@@ -102,13 +102,7 @@ export const RemoteHandler = HttpApiBuilder.group(VibestApi, "server.remote", (h
 
           const ran = yield* inbound.run(scope.remote, scope.project, scope.session, payload)
 
-          return {
-            sessionId: ran.sessionId,
-            harness: ran.harness,
-            ...(ran.provider !== undefined && { provider: ran.provider }),
-            ...(ran.model !== undefined && { model: ran.model }),
-            routing: { decisions: ran.decisions, trace: ran.trace },
-          }
+          return { sessionId: ran.sessionId }
         }),
       )
       .handle("remote.outbox", () => Effect.map(remoteOf("remote.outbox"), (id) => inbound.outbox(id)))

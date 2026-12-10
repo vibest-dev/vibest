@@ -23,7 +23,6 @@ type Output int
 const (
 	OutputJSON Output = iota
 	OutputTerminal
-	OutputQueued
 	OutputRemoved
 	OutputArray
 	OutputObject

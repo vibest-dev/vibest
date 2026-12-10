@@ -4,6 +4,7 @@ import { GuidedError } from "./error.ts"
 import { PositiveInt } from "./event.ts"
 import { generatedId, ProjectId, SessionId } from "./id.ts"
 import { ProjectFolder } from "./project-folder.ts"
+import { Info as SessionInfo } from "./session.ts"
 
 export * as Issue from "./issue.ts"
 
@@ -61,6 +62,12 @@ export const Info = Schema.Struct({
 }).annotate({ identifier: "IssueInfo" })
 
 export type Info = typeof Info.Type
+
+export const Result = Schema.Struct({ issue: Info, sessions: Schema.Array(SessionInfo) }).annotate({
+  identifier: "IssueResult",
+})
+
+export type Result = typeof Result.Type
 
 export const CreateInput = Schema.Struct({
   title: Schema.String.annotate({ description: "Its title" }),

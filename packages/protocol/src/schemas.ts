@@ -3,7 +3,6 @@ import { MachineName } from "@vibest/schema/id"
 import { Machine, MachineKind } from "@vibest/schema/machine"
 import { Project } from "@vibest/schema/project"
 import { HarnessInfo, Session } from "@vibest/schema/session"
-import { SessionRef } from "@vibest/schema/terminal"
 import { Schema, SchemaTransformation } from "effect"
 
 export const BooleanFromQuery = Schema.Literals(["true", "false"]).pipe(
@@ -19,13 +18,6 @@ export const BooleanFromQuery = Schema.Literals(["true", "false"]).pipe(
 export const IntFromQuery = Schema.FiniteFromString.check(Schema.isInt())
 
 export const NonNegativeIntFromQuery = Schema.FiniteFromString.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0))
-
-export const SessionEdge = Schema.Struct({
-  from: SessionRef,
-  to: SessionRef,
-})
-
-export type SessionEdge = typeof SessionEdge.Type
 
 export const WatchEvent = Schema.Union([
   Schema.Struct({

@@ -1,6 +1,6 @@
 {
-  "protocol": 47,
-  "generation": 17,
+  "protocol": 48,
+  "generation": 18,
   "capabilities": {
     "http": true,
     "requests": true,
@@ -148,7 +148,7 @@
     "openapi": "3.1.0",
     "info": {
       "title": "vibest HttpApi",
-      "version": "47"
+      "version": "48"
     },
     "paths": {
       "/api/project/location": {
@@ -2150,73 +2150,11 @@
           "security": [],
           "responses": {
             "200": {
-              "description": "Success",
+              "description": "SessionScreen",
               "content": {
                 "application/json": {
                   "schema": {
-                    "type": "object",
-                    "properties": {
-                      "text": {
-                        "type": "string"
-                      },
-                      "terminal": {
-                        "anyOf": [
-                          {
-                            "type": "object",
-                            "properties": {
-                              "runtime": {
-                                "type": "string",
-                                "minLength": 1
-                              },
-                              "machine": {
-                                "anyOf": [
-                                  {
-                                    "type": "string",
-                                    "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
-                              },
-                              "target": {
-                                "type": "object",
-                                "propertyNames": {
-                                  "type": "string",
-                                  "minLength": 1
-                                },
-                                "additionalProperties": {
-                                  "type": "string",
-                                  "minLength": 1
-                                }
-                              }
-                            },
-                            "required": [
-                              "runtime",
-                              "target"
-                            ],
-                            "additionalProperties": false
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "view": {
-                        "anyOf": [
-                          {
-                            "type": "string"
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      }
-                    },
-                    "required": [
-                      "text"
-                    ],
-                    "additionalProperties": false
+                    "$ref": "#/components/schemas/SessionScreen"
                   }
                 }
               }
@@ -2362,222 +2300,11 @@
           "security": [],
           "responses": {
             "200": {
-              "description": "Success",
+              "description": "SessionAck",
               "content": {
                 "application/json": {
                   "schema": {
-                    "type": "object",
-                    "properties": {
-                      "sessionId": {
-                        "type": "string",
-                        "pattern": "^(?:(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+\\/)?ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
-                      },
-                      "machine": {
-                        "anyOf": [
-                          {
-                            "type": "string",
-                            "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "harness": {
-                        "type": "string"
-                      },
-                      "provider": {
-                        "anyOf": [
-                          {
-                            "type": "string"
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "model": {
-                        "anyOf": [
-                          {
-                            "type": "string"
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "routing": {
-                        "type": "object",
-                        "properties": {
-                          "decisions": {
-                            "type": "object",
-                            "additionalProperties": {
-                              "type": "string"
-                            }
-                          },
-                          "trace": {
-                            "type": "array",
-                            "items": {
-                              "type": "object",
-                              "properties": {
-                                "plugin": {
-                                  "type": "string"
-                                },
-                                "hook": {
-                                  "type": "string"
-                                },
-                                "outcome": {
-                                  "type": "string",
-                                  "enum": [
-                                    "ok",
-                                    "refused",
-                                    "crashed",
-                                    "timeout"
-                                  ]
-                                },
-                                "durationMs": {
-                                  "anyOf": [
-                                    {
-                                      "type": "number"
-                                    },
-                                    {
-                                      "type": "string",
-                                      "enum": [
-                                        "Infinity",
-                                        "-Infinity",
-                                        "NaN"
-                                      ]
-                                    }
-                                  ]
-                                },
-                                "changes": {
-                                  "type": "array",
-                                  "items": {
-                                    "type": "object",
-                                    "properties": {
-                                      "field": {
-                                        "type": "string"
-                                      },
-                                      "from": {
-                                        "anyOf": [
-                                          {},
-                                          {
-                                            "type": "null"
-                                          }
-                                        ]
-                                      },
-                                      "to": {
-                                        "anyOf": [
-                                          {},
-                                          {
-                                            "type": "null"
-                                          }
-                                        ]
-                                      },
-                                      "overwrote": {
-                                        "anyOf": [
-                                          {
-                                            "type": "string"
-                                          },
-                                          {
-                                            "type": "null"
-                                          }
-                                        ]
-                                      }
-                                    },
-                                    "required": [
-                                      "field"
-                                    ],
-                                    "additionalProperties": false
-                                  }
-                                },
-                                "reason": {
-                                  "anyOf": [
-                                    {
-                                      "type": "string"
-                                    },
-                                    {
-                                      "type": "null"
-                                    }
-                                  ]
-                                },
-                                "error": {
-                                  "anyOf": [
-                                    {
-                                      "type": "string"
-                                    },
-                                    {
-                                      "type": "null"
-                                    }
-                                  ]
-                                }
-                              },
-                              "required": [
-                                "plugin",
-                                "hook",
-                                "outcome",
-                                "durationMs",
-                                "changes"
-                              ],
-                              "additionalProperties": false
-                            }
-                          }
-                        },
-                        "required": [
-                          "decisions",
-                          "trace"
-                        ],
-                        "additionalProperties": false
-                      },
-                      "notes": {
-                        "anyOf": [
-                          {
-                            "type": "array",
-                            "items": {
-                              "type": "object",
-                              "properties": {
-                                "plugin": {
-                                  "anyOf": [
-                                    {
-                                      "type": "string"
-                                    },
-                                    {
-                                      "type": "null"
-                                    }
-                                  ]
-                                },
-                                "message": {
-                                  "type": "string"
-                                },
-                                "fix": {
-                                  "anyOf": [
-                                    {
-                                      "type": "string"
-                                    },
-                                    {
-                                      "type": "null"
-                                    }
-                                  ]
-                                }
-                              },
-                              "required": [
-                                "message"
-                              ],
-                              "additionalProperties": false
-                            }
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      }
-                    },
-                    "required": [
-                      "sessionId",
-                      "harness",
-                      "routing"
-                    ],
-                    "additionalProperties": false
+                    "$ref": "#/components/schemas/SessionAck"
                   }
                 }
               }
@@ -3285,74 +3012,11 @@
           "security": [],
           "responses": {
             "200": {
-              "description": "Success",
+              "description": "SessionAck",
               "content": {
                 "application/json": {
                   "schema": {
-                    "type": "object",
-                    "properties": {
-                      "sessionId": {
-                        "type": "string",
-                        "minLength": 1
-                      },
-                      "machine": {
-                        "anyOf": [
-                          {
-                            "type": "string",
-                            "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "notes": {
-                        "anyOf": [
-                          {
-                            "type": "array",
-                            "items": {
-                              "type": "object",
-                              "properties": {
-                                "plugin": {
-                                  "anyOf": [
-                                    {
-                                      "type": "string"
-                                    },
-                                    {
-                                      "type": "null"
-                                    }
-                                  ]
-                                },
-                                "message": {
-                                  "type": "string"
-                                },
-                                "fix": {
-                                  "anyOf": [
-                                    {
-                                      "type": "string"
-                                    },
-                                    {
-                                      "type": "null"
-                                    }
-                                  ]
-                                }
-                              },
-                              "required": [
-                                "message"
-                              ],
-                              "additionalProperties": false
-                            }
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      }
-                    },
-                    "required": [
-                      "sessionId"
-                    ],
-                    "additionalProperties": false
+                    "$ref": "#/components/schemas/SessionAck"
                   }
                 }
               }
@@ -3508,7 +3172,7 @@
             "hide": [
               "actor"
             ],
-            "output": "queued"
+            "output": "object"
           }
         }
       },
@@ -3531,36 +3195,11 @@
           "security": [],
           "responses": {
             "200": {
-              "description": "Success",
+              "description": "SessionAck",
               "content": {
                 "application/json": {
                   "schema": {
-                    "type": "object",
-                    "properties": {
-                      "sessionId": {
-                        "type": "string",
-                        "minLength": 1
-                      },
-                      "machine": {
-                        "anyOf": [
-                          {
-                            "type": "string",
-                            "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "message": {
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "sessionId",
-                      "message"
-                    ],
-                    "additionalProperties": false
+                    "$ref": "#/components/schemas/SessionAck"
                   }
                 }
               }
@@ -3715,36 +3354,11 @@
           "security": [],
           "responses": {
             "200": {
-              "description": "Success",
+              "description": "SessionAck",
               "content": {
                 "application/json": {
                   "schema": {
-                    "type": "object",
-                    "properties": {
-                      "sessionId": {
-                        "type": "string",
-                        "minLength": 1
-                      },
-                      "machine": {
-                        "anyOf": [
-                          {
-                            "type": "string",
-                            "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "message": {
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "sessionId",
-                      "message"
-                    ],
-                    "additionalProperties": false
+                    "$ref": "#/components/schemas/SessionAck"
                   }
                 }
               }
@@ -3900,53 +3514,11 @@
           "security": [],
           "responses": {
             "200": {
-              "description": "Success",
+              "description": "SessionAck",
               "content": {
                 "application/json": {
                   "schema": {
-                    "type": "object",
-                    "properties": {
-                      "sessionId": {
-                        "type": "string",
-                        "pattern": "^(?:(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+\\/)?ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
-                      },
-                      "harness": {
-                        "type": "string"
-                      },
-                      "provider": {
-                        "anyOf": [
-                          {
-                            "type": "string"
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "model": {
-                        "anyOf": [
-                          {
-                            "type": "string"
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "runtime": {
-                        "type": "string"
-                      },
-                      "message": {
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "sessionId",
-                      "harness",
-                      "runtime",
-                      "message"
-                    ],
-                    "additionalProperties": false
+                    "$ref": "#/components/schemas/SessionAck"
                   }
                 }
               }
@@ -4157,104 +3729,97 @@
               "content": {
                 "application/json": {
                   "schema": {
-                    "anyOf": [
-                      {
-                        "type": "object",
-                        "properties": {
-                          "sessionId": {
-                            "type": "string",
-                            "pattern": "^(?:(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+\\/)?ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
-                          },
-                          "machine": {
-                            "anyOf": [
-                              {
-                                "type": "string",
-                                "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          },
-                          "processes": {
-                            "type": "string",
-                            "enum": [
-                              "exited",
-                              "alive",
-                              "unknown"
-                            ]
-                          },
-                          "pane": {
-                            "type": "string",
-                            "enum": [
-                              "closed",
-                              "kept",
-                              "none"
-                            ]
-                          },
-                          "workspace": {
-                            "type": "string",
-                            "enum": [
-                              "closed",
-                              "kept",
-                              "none"
-                            ]
-                          },
-                          "worktree": {
-                            "type": "string",
-                            "enum": [
-                              "removed",
-                              "kept",
-                              "gone"
-                            ]
-                          },
-                          "path": {
-                            "type": "string"
-                          },
-                          "branches": {
-                            "type": "array",
-                            "items": {
-                              "type": "object",
-                              "properties": {
-                                "repository": {
-                                  "type": "string",
-                                  "minLength": 1
-                                },
-                                "branch": {
-                                  "type": "string",
-                                  "minLength": 1
-                                }
-                              },
-                              "required": [
-                                "repository",
-                                "branch"
-                              ],
-                              "additionalProperties": false
-                            }
-                          },
-                          "reasons": {
-                            "type": "array",
-                            "items": {
-                              "type": "string"
-                            }
-                          }
-                        },
-                        "required": [
-                          "sessionId",
-                          "processes",
-                          "pane",
-                          "workspace",
-                          "worktree",
-                          "path",
-                          "branches",
-                          "reasons"
-                        ],
-                        "additionalProperties": false
+                    "type": "object",
+                    "properties": {
+                      "sessionId": {
+                        "type": "string",
+                        "pattern": "^(?:(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+\\/)?ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
                       },
-                      {
-                        "type": "null"
+                      "machine": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "processes": {
+                        "type": "string",
+                        "enum": [
+                          "exited",
+                          "alive",
+                          "unknown"
+                        ]
+                      },
+                      "pane": {
+                        "type": "string",
+                        "enum": [
+                          "closed",
+                          "kept",
+                          "none"
+                        ]
+                      },
+                      "workspace": {
+                        "type": "string",
+                        "enum": [
+                          "closed",
+                          "kept",
+                          "none"
+                        ]
+                      },
+                      "worktree": {
+                        "type": "string",
+                        "enum": [
+                          "removed",
+                          "kept",
+                          "gone"
+                        ]
+                      },
+                      "path": {
+                        "type": "string"
+                      },
+                      "branches": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "repository": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "branch": {
+                              "type": "string",
+                              "minLength": 1
+                            }
+                          },
+                          "required": [
+                            "repository",
+                            "branch"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "reasons": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
                       }
-                    ]
+                    },
+                    "required": [
+                      "sessionId",
+                      "processes",
+                      "pane",
+                      "workspace",
+                      "worktree",
+                      "path",
+                      "branches",
+                      "reasons"
+                    ],
+                    "additionalProperties": false
                   }
                 }
               }
@@ -4423,78 +3988,11 @@
           "security": [],
           "responses": {
             "200": {
-              "description": "Success",
+              "description": "SessionEdges",
               "content": {
                 "application/json": {
                   "schema": {
-                    "type": "object",
-                    "properties": {
-                      "edges": {
-                        "type": "array",
-                        "items": {
-                          "type": "object",
-                          "properties": {
-                            "from": {
-                              "type": "object",
-                              "properties": {
-                                "sessionId": {
-                                  "type": "string",
-                                  "minLength": 1
-                                },
-                                "machine": {
-                                  "anyOf": [
-                                    {
-                                      "type": "string",
-                                      "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                                    },
-                                    {
-                                      "type": "null"
-                                    }
-                                  ]
-                                }
-                              },
-                              "required": [
-                                "sessionId"
-                              ],
-                              "additionalProperties": false
-                            },
-                            "to": {
-                              "type": "object",
-                              "properties": {
-                                "sessionId": {
-                                  "type": "string",
-                                  "minLength": 1
-                                },
-                                "machine": {
-                                  "anyOf": [
-                                    {
-                                      "type": "string",
-                                      "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                                    },
-                                    {
-                                      "type": "null"
-                                    }
-                                  ]
-                                }
-                              },
-                              "required": [
-                                "sessionId"
-                              ],
-                              "additionalProperties": false
-                            }
-                          },
-                          "required": [
-                            "from",
-                            "to"
-                          ],
-                          "additionalProperties": false
-                        }
-                      }
-                    },
-                    "required": [
-                      "edges"
-                    ],
-                    "additionalProperties": false
+                    "$ref": "#/components/schemas/SessionEdges"
                   }
                 }
               }
@@ -4639,78 +4137,11 @@
           "security": [],
           "responses": {
             "200": {
-              "description": "Success",
+              "description": "SessionEdges",
               "content": {
                 "application/json": {
                   "schema": {
-                    "type": "object",
-                    "properties": {
-                      "edges": {
-                        "type": "array",
-                        "items": {
-                          "type": "object",
-                          "properties": {
-                            "from": {
-                              "type": "object",
-                              "properties": {
-                                "sessionId": {
-                                  "type": "string",
-                                  "minLength": 1
-                                },
-                                "machine": {
-                                  "anyOf": [
-                                    {
-                                      "type": "string",
-                                      "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                                    },
-                                    {
-                                      "type": "null"
-                                    }
-                                  ]
-                                }
-                              },
-                              "required": [
-                                "sessionId"
-                              ],
-                              "additionalProperties": false
-                            },
-                            "to": {
-                              "type": "object",
-                              "properties": {
-                                "sessionId": {
-                                  "type": "string",
-                                  "minLength": 1
-                                },
-                                "machine": {
-                                  "anyOf": [
-                                    {
-                                      "type": "string",
-                                      "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                                    },
-                                    {
-                                      "type": "null"
-                                    }
-                                  ]
-                                }
-                              },
-                              "required": [
-                                "sessionId"
-                              ],
-                              "additionalProperties": false
-                            }
-                          },
-                          "required": [
-                            "from",
-                            "to"
-                          ],
-                          "additionalProperties": false
-                        }
-                      }
-                    },
-                    "required": [
-                      "edges"
-                    ],
-                    "additionalProperties": false
+                    "$ref": "#/components/schemas/SessionEdges"
                   }
                 }
               }
@@ -12433,11 +11864,11 @@
           "security": [],
           "responses": {
             "200": {
-              "description": "IssueDetail",
+              "description": "IssueResult",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/IssueDetail"
+                    "$ref": "#/components/schemas/IssueResult"
                   }
                 }
               }
@@ -14116,222 +13547,11 @@
           "security": [],
           "responses": {
             "200": {
-              "description": "Success",
+              "description": "SessionAck",
               "content": {
                 "application/json": {
                   "schema": {
-                    "type": "object",
-                    "properties": {
-                      "sessionId": {
-                        "type": "string",
-                        "pattern": "^(?:(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+\\/)?ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
-                      },
-                      "machine": {
-                        "anyOf": [
-                          {
-                            "type": "string",
-                            "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "harness": {
-                        "type": "string"
-                      },
-                      "provider": {
-                        "anyOf": [
-                          {
-                            "type": "string"
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "model": {
-                        "anyOf": [
-                          {
-                            "type": "string"
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "routing": {
-                        "type": "object",
-                        "properties": {
-                          "decisions": {
-                            "type": "object",
-                            "additionalProperties": {
-                              "type": "string"
-                            }
-                          },
-                          "trace": {
-                            "type": "array",
-                            "items": {
-                              "type": "object",
-                              "properties": {
-                                "plugin": {
-                                  "type": "string"
-                                },
-                                "hook": {
-                                  "type": "string"
-                                },
-                                "outcome": {
-                                  "type": "string",
-                                  "enum": [
-                                    "ok",
-                                    "refused",
-                                    "crashed",
-                                    "timeout"
-                                  ]
-                                },
-                                "durationMs": {
-                                  "anyOf": [
-                                    {
-                                      "type": "number"
-                                    },
-                                    {
-                                      "type": "string",
-                                      "enum": [
-                                        "Infinity",
-                                        "-Infinity",
-                                        "NaN"
-                                      ]
-                                    }
-                                  ]
-                                },
-                                "changes": {
-                                  "type": "array",
-                                  "items": {
-                                    "type": "object",
-                                    "properties": {
-                                      "field": {
-                                        "type": "string"
-                                      },
-                                      "from": {
-                                        "anyOf": [
-                                          {},
-                                          {
-                                            "type": "null"
-                                          }
-                                        ]
-                                      },
-                                      "to": {
-                                        "anyOf": [
-                                          {},
-                                          {
-                                            "type": "null"
-                                          }
-                                        ]
-                                      },
-                                      "overwrote": {
-                                        "anyOf": [
-                                          {
-                                            "type": "string"
-                                          },
-                                          {
-                                            "type": "null"
-                                          }
-                                        ]
-                                      }
-                                    },
-                                    "required": [
-                                      "field"
-                                    ],
-                                    "additionalProperties": false
-                                  }
-                                },
-                                "reason": {
-                                  "anyOf": [
-                                    {
-                                      "type": "string"
-                                    },
-                                    {
-                                      "type": "null"
-                                    }
-                                  ]
-                                },
-                                "error": {
-                                  "anyOf": [
-                                    {
-                                      "type": "string"
-                                    },
-                                    {
-                                      "type": "null"
-                                    }
-                                  ]
-                                }
-                              },
-                              "required": [
-                                "plugin",
-                                "hook",
-                                "outcome",
-                                "durationMs",
-                                "changes"
-                              ],
-                              "additionalProperties": false
-                            }
-                          }
-                        },
-                        "required": [
-                          "decisions",
-                          "trace"
-                        ],
-                        "additionalProperties": false
-                      },
-                      "notes": {
-                        "anyOf": [
-                          {
-                            "type": "array",
-                            "items": {
-                              "type": "object",
-                              "properties": {
-                                "plugin": {
-                                  "anyOf": [
-                                    {
-                                      "type": "string"
-                                    },
-                                    {
-                                      "type": "null"
-                                    }
-                                  ]
-                                },
-                                "message": {
-                                  "type": "string"
-                                },
-                                "fix": {
-                                  "anyOf": [
-                                    {
-                                      "type": "string"
-                                    },
-                                    {
-                                      "type": "null"
-                                    }
-                                  ]
-                                }
-                              },
-                              "required": [
-                                "message"
-                              ],
-                              "additionalProperties": false
-                            }
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      }
-                    },
-                    "required": [
-                      "sessionId",
-                      "harness",
-                      "routing"
-                    ],
-                    "additionalProperties": false
+                    "$ref": "#/components/schemas/SessionAck"
                   }
                 }
               }
@@ -14488,158 +13708,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "agent": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
-                    "title": {
-                      "type": "string"
-                    },
-                    "harness": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
-                    "provider": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
-                    "model": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
-                    "runtime": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
-                    "start": {
-                      "type": "object",
-                      "properties": {
-                        "projectId": {
-                          "type": "string",
-                          "minLength": 1
-                        },
-                        "repository": {
-                          "type": "string",
-                          "minLength": 1
-                        },
-                        "identity": {
-                          "type": "string",
-                          "minLength": 1
-                        },
-                        "commit": {
-                          "type": "string",
-                          "minLength": 1
-                        },
-                        "repositories": {
-                          "type": "array",
-                          "items": {
-                            "type": "object",
-                            "properties": {
-                              "folder": {
-                                "type": "string",
-                                "minLength": 1
-                              },
-                              "repository": {
-                                "type": "string",
-                                "minLength": 1
-                              },
-                              "identity": {
-                                "type": "string",
-                                "minLength": 1
-                              },
-                              "commit": {
-                                "type": "string",
-                                "minLength": 1
-                              }
-                            },
-                            "required": [
-                              "folder",
-                              "repository",
-                              "commit"
-                            ],
-                            "additionalProperties": false
-                          }
-                        }
-                      },
-                      "additionalProperties": false
-                    },
-                    "prompt": {
-                      "type": "string"
-                    },
-                    "files": {
-                      "anyOf": [
-                        {
-                          "type": "array",
-                          "items": {
-                            "type": "object",
-                            "properties": {
-                              "name": {
-                                "type": "string"
-                              },
-                              "content": {
-                                "type": "string",
-                                "format": "byte",
-                                "contentEncoding": "base64"
-                              }
-                            },
-                            "required": [
-                              "name",
-                              "content"
-                            ],
-                            "additionalProperties": false
-                          }
-                        },
-                        {
-                          "type": "null"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
-                    "requestId": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "title",
-                    "start",
-                    "prompt",
-                    "requestId"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/SessionRemoteRunInput"
                 }
               }
             },
@@ -15043,56 +14112,11 @@
           "security": [],
           "responses": {
             "200": {
-              "description": "Success",
+              "description": "SessionEdges",
               "content": {
                 "application/json": {
                   "schema": {
-                    "type": "object",
-                    "properties": {
-                      "edges": {
-                        "type": "array",
-                        "items": {
-                          "type": "object",
-                          "properties": {
-                            "from": {
-                              "type": "string"
-                            },
-                            "to": {
-                              "type": "string"
-                            },
-                            "machineId": {
-                              "anyOf": [
-                                {
-                                  "type": "string"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            },
-                            "incoming": {
-                              "anyOf": [
-                                {
-                                  "type": "boolean"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            }
-                          },
-                          "required": [
-                            "from",
-                            "to"
-                          ],
-                          "additionalProperties": false
-                        }
-                      }
-                    },
-                    "required": [
-                      "edges"
-                    ],
-                    "additionalProperties": false
+                    "$ref": "#/components/schemas/SessionEdges"
                   }
                 }
               }
@@ -15194,52 +14218,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "edges": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "from": {
-                            "type": "string"
-                          },
-                          "to": {
-                            "type": "string"
-                          },
-                          "machineId": {
-                            "anyOf": [
-                              {
-                                "type": "string"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          },
-                          "incoming": {
-                            "anyOf": [
-                              {
-                                "type": "boolean"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          }
-                        },
-                        "required": [
-                          "from",
-                          "to"
-                        ],
-                        "additionalProperties": false
-                      }
-                    }
-                  },
-                  "required": [
-                    "edges"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/SessionEdges"
                 }
               }
             },
@@ -15257,56 +14236,11 @@
           "security": [],
           "responses": {
             "200": {
-              "description": "Success",
+              "description": "SessionEdges",
               "content": {
                 "application/json": {
                   "schema": {
-                    "type": "object",
-                    "properties": {
-                      "edges": {
-                        "type": "array",
-                        "items": {
-                          "type": "object",
-                          "properties": {
-                            "from": {
-                              "type": "string"
-                            },
-                            "to": {
-                              "type": "string"
-                            },
-                            "machineId": {
-                              "anyOf": [
-                                {
-                                  "type": "string"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            },
-                            "incoming": {
-                              "anyOf": [
-                                {
-                                  "type": "boolean"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            }
-                          },
-                          "required": [
-                            "from",
-                            "to"
-                          ],
-                          "additionalProperties": false
-                        }
-                      }
-                    },
-                    "required": [
-                      "edges"
-                    ],
-                    "additionalProperties": false
+                    "$ref": "#/components/schemas/SessionEdges"
                   }
                 }
               }
@@ -15408,52 +14342,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "edges": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "from": {
-                            "type": "string"
-                          },
-                          "to": {
-                            "type": "string"
-                          },
-                          "machineId": {
-                            "anyOf": [
-                              {
-                                "type": "string"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          },
-                          "incoming": {
-                            "anyOf": [
-                              {
-                                "type": "boolean"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          }
-                        },
-                        "required": [
-                          "from",
-                          "to"
-                        ],
-                        "additionalProperties": false
-                      }
-                    }
-                  },
-                  "required": [
-                    "edges"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/SessionEdges"
                 }
               }
             },
@@ -18715,6 +17604,72 @@
           ],
           "additionalProperties": false
         },
+        "SessionEdges": {
+          "type": "object",
+          "properties": {
+            "edges": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/SessionEdge"
+              }
+            }
+          },
+          "required": [
+            "edges"
+          ],
+          "additionalProperties": false
+        },
+        "SessionEdge": {
+          "type": "object",
+          "properties": {
+            "from": {
+              "$ref": "#/components/schemas/SessionEdgeEnd"
+            },
+            "to": {
+              "$ref": "#/components/schemas/SessionEdgeEnd"
+            }
+          },
+          "required": [
+            "from",
+            "to"
+          ],
+          "additionalProperties": false
+        },
+        "SessionEdgeEnd": {
+          "type": "object",
+          "properties": {
+            "sessionId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "machine": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "machineId": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "description": "Between machines: the id of the machine the session runs on, when it is not the machine called"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "sessionId"
+          ],
+          "additionalProperties": false
+        },
         "RuntimeIncompatibleEncoded": {
           "type": "object",
           "properties": {
@@ -19118,6 +18073,233 @@
             "_tag",
             "plugin",
             "reason"
+          ],
+          "additionalProperties": false
+        },
+        "SessionAck": {
+          "type": "object",
+          "properties": {
+            "sessionId": {
+              "type": "string",
+              "pattern": "^(?:(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+\\/)?ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+            },
+            "machine": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "message": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "notes": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "plugin": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "message": {
+                        "type": "string"
+                      },
+                      "fix": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "message"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "sessionId"
+          ],
+          "additionalProperties": false
+        },
+        "SessionRemoteRunInput": {
+          "type": "object",
+          "properties": {
+            "agent": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": {
+              "type": "string"
+            },
+            "harness": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "provider": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "model": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "runtime": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "start": {
+              "type": "object",
+              "properties": {
+                "projectId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "repository": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "identity": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "commit": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "repositories": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "folder": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "repository": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "identity": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "commit": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "folder",
+                      "repository",
+                      "commit"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "additionalProperties": false
+            },
+            "prompt": {
+              "type": "string"
+            },
+            "files": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "content": {
+                        "type": "string",
+                        "format": "byte",
+                        "contentEncoding": "base64"
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "content"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "requestId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "title",
+            "start",
+            "prompt",
+            "requestId"
           ],
           "additionalProperties": false
         },
@@ -20070,7 +19252,26 @@
           ],
           "additionalProperties": false
         },
-        "IssueDetail": {
+        "IssueResult": {
+          "type": "object",
+          "properties": {
+            "issue": {
+              "$ref": "#/components/schemas/IssueInfo"
+            },
+            "sessions": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/SessionInfo"
+              }
+            }
+          },
+          "required": [
+            "issue",
+            "sessions"
+          ],
+          "additionalProperties": false
+        },
+        "IssueInfo": {
           "type": "object",
           "properties": {
             "issueId": {
@@ -20095,7 +19296,8 @@
             "sessions": {
               "type": "array",
               "items": {
-                "$ref": "#/components/schemas/SessionInfo"
+                "type": "string",
+                "pattern": "^(?:(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+\\/)?ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
               }
             },
             "artifacts": {
@@ -20177,86 +19379,6 @@
           "required": [
             "data",
             "cursor"
-          ],
-          "additionalProperties": false
-        },
-        "IssueInfo": {
-          "type": "object",
-          "properties": {
-            "issueId": {
-              "$ref": "#/components/schemas/IssueId"
-            },
-            "projectId": {
-              "type": "string",
-              "pattern": "^prj_[0-9a-f]{12}[0-9A-Za-z]{14}$"
-            },
-            "number": {
-              "type": "integer",
-              "maximum": 9007199254740991,
-              "exclusiveMinimum": 0
-            },
-            "title": {
-              "type": "string",
-              "minLength": 1
-            },
-            "status": {
-              "$ref": "#/components/schemas/IssueStatus"
-            },
-            "sessions": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "pattern": "^(?:(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+\\/)?ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
-              }
-            },
-            "artifacts": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "minLength": 1
-              }
-            },
-            "createdAt": {
-              "anyOf": [
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "string",
-                  "enum": [
-                    "Infinity",
-                    "-Infinity",
-                    "NaN"
-                  ]
-                }
-              ]
-            },
-            "updatedAt": {
-              "anyOf": [
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "string",
-                  "enum": [
-                    "Infinity",
-                    "-Infinity",
-                    "NaN"
-                  ]
-                }
-              ]
-            }
-          },
-          "required": [
-            "issueId",
-            "projectId",
-            "number",
-            "title",
-            "status",
-            "sessions",
-            "artifacts",
-            "createdAt",
-            "updatedAt"
           ],
           "additionalProperties": false
         },
@@ -27308,6 +26430,71 @@
           "required": [
             "prompt",
             "callerEnv"
+          ],
+          "additionalProperties": false
+        },
+        "SessionScreen": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string"
+            },
+            "terminal": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "runtime": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "machine": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "target": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "additionalProperties": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    }
+                  },
+                  "required": [
+                    "runtime",
+                    "target"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "view": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "text"
           ],
           "additionalProperties": false
         },

@@ -1,6 +1,5 @@
 import { Issue } from "@vibest/schema/issue"
 import { ProjectNotFound } from "@vibest/schema/project"
-import { Session } from "@vibest/schema/session"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 
@@ -16,10 +15,6 @@ const refParam = {
       "An issue: its number (1 or I-1) in this project, its id (iss_…), or a unique prefix of the id; outside a project only the id or its prefix",
   }),
 }
-
-export const IssueDetail = Schema.Struct({ ...Issue.Info.fields, sessions: Schema.Array(Session.Info) }).annotate({
-  identifier: "IssueDetail",
-})
 
 const ISSUE_REF = {
   name: "id",
@@ -100,7 +95,7 @@ const endpoints = HttpApiGroup.make("server.issue").add(
   HttpApiEndpoint.get("issue.get", "/api/issue/:issueId", {
     params: refParam,
     headers: ProjectHeaders,
-    success: IssueDetail,
+    success: Issue.Result,
     error: [Forbidden, ProjectNotFound, Issue.IssueNotFound, Issue.AmbiguousIssue, Issue.InvalidIssue],
   }).pipe(
     described("Get one issue and its sessions", "agent", {
