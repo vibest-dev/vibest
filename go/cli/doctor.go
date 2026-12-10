@@ -423,9 +423,9 @@ func runtimeSections(rows []api.RuntimeDoctorPageDataItem, width int) []doctorSe
 			findings = append(findings, update.Finding{Mark: failing, Text: row.Status + ": " + reason})
 		}
 		for _, check := range row.Checks {
-			text := check.Text
+			text := check.Message
 			if check.Subject != nil && *check.Subject != "" {
-				text = padRight(*check.Subject, width) + "  " + check.Text
+				text = padRight(*check.Subject, width) + "  " + check.Message
 			}
 			mark := failing
 			if check.Ok {

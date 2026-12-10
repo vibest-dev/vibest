@@ -28572,7 +28572,7 @@
                             }
                           ]
                         },
-                        "text": {
+                        "message": {
                           "type": "string"
                         },
                         "fix": {
@@ -28588,7 +28588,7 @@
                       },
                       "required": [
                         "ok",
-                        "text"
+                        "message"
                       ],
                       "additionalProperties": false
                     }

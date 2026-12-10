@@ -47,7 +47,7 @@ export const RuntimeDoctor = Schema.Struct({
     Schema.Struct({
       ok: Schema.Boolean,
       subject: Schema.optional(Schema.String),
-      text: Schema.String,
+      message: Schema.String,
       fix: Schema.optional(Schema.String),
     }),
   ),

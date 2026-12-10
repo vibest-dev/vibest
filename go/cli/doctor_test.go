@@ -19,8 +19,8 @@ func sectionFindings(sections []doctorSection) []update.Finding {
 
 func TestDoctorFormattingAndVerdictMatchTypescriptUnitTests(t *testing.T) {
 	hcOnline := api.RuntimeDoctorPageDataItem{Runtime: "hc", Status: "online", Name: "herdr-core 0.1.22", Checks: []api.RuntimeDoctorPageDataItemChecksItem{}}
-	herdrMissing := api.RuntimeDoctorPageDataItem{Runtime: "herdr", Status: "blocked", Reason: new("herdr is not installed"), Name: "herdr", Checks: []api.RuntimeDoctorPageDataItemChecksItem{{Text: "herdr is not on PATH", Fix: new("install herdr: https://herdr.dev")}}}
-	hcOffline := api.RuntimeDoctorPageDataItem{Runtime: "hc", Status: "offline", Reason: new("no herdr-core answers"), Name: "herdr-core", Checks: []api.RuntimeDoctorPageDataItemChecksItem{{Text: "herdr-core is not running", Fix: new("hc server start")}}}
+	herdrMissing := api.RuntimeDoctorPageDataItem{Runtime: "herdr", Status: "blocked", Reason: new("herdr is not installed"), Name: "herdr", Checks: []api.RuntimeDoctorPageDataItemChecksItem{{Message: "herdr is not on PATH", Fix: new("install herdr: https://herdr.dev")}}}
+	hcOffline := api.RuntimeDoctorPageDataItem{Runtime: "hc", Status: "offline", Reason: new("no herdr-core answers"), Name: "herdr-core", Checks: []api.RuntimeDoctorPageDataItemChecksItem{{Message: "herdr-core is not running", Fix: new("hc server start")}}}
 
 	sections := runtimeSections([]api.RuntimeDoctorPageDataItem{hcOnline, herdrMissing}, 0)
 	if got := doctorVerdict(sectionFindings(sections)); got != "Ready." {
@@ -36,7 +36,7 @@ func TestDoctorFormattingAndVerdictMatchTypescriptUnitTests(t *testing.T) {
 	if got := doctorVerdict(allOffline); got != "4 problems; run the fix lines above." {
 		t.Fatal(got)
 	}
-	hookMissing := api.RuntimeDoctorPageDataItem{Runtime: "herdr", Status: "online", Name: "herdr 0.9.5", Checks: []api.RuntimeDoctorPageDataItemChecksItem{{Subject: new("pi"), Text: "herdr cannot see its state", Fix: new("herdr integration install pi")}}}
+	hookMissing := api.RuntimeDoctorPageDataItem{Runtime: "herdr", Status: "online", Name: "herdr 0.9.5", Checks: []api.RuntimeDoctorPageDataItemChecksItem{{Subject: new("pi"), Message: "herdr cannot see its state", Fix: new("herdr integration install pi")}}}
 	mixed := sectionFindings(runtimeSections([]api.RuntimeDoctorPageDataItem{hcOffline, hookMissing}, 6))
 	problems := 0
 	for _, finding := range mixed {

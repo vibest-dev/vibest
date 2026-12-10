@@ -5079,7 +5079,7 @@ func (v *RequestCountPage) UnmarshalJSON(data []byte) error {
 type RuntimeDoctorPageDataItemChecksItem struct {
 	Ok      bool    `json:"ok"`
 	Subject *string `json:"subject,omitzero"`
-	Text    string  `json:"text"`
+	Message string  `json:"message"`
 	Fix     *string `json:"fix,omitzero"`
 }
 
