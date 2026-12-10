@@ -44,7 +44,6 @@ export const AttentionHandler = HttpApiBuilder.group(VibestApi, "server.attentio
       )
       .handle("attention.resolve", ({ payload }) =>
         Effect.gen(function* () {
-          const project = yield* scope("attention.resolve")
           const by = yield* actor
 
           if (payload.message !== undefined && by.type !== "user")
@@ -52,6 +51,8 @@ export const AttentionHandler = HttpApiBuilder.group(VibestApi, "server.attentio
               method: "attention.resolve",
               message: "only the user answers an item with a message; an agent withdraws its own without one",
             })
+
+          const project = yield* scope("attention.resolve")
 
           if (payload.message !== undefined) {
             const item = yield* attention.answerable(project.id, payload)

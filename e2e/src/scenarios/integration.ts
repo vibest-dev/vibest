@@ -325,7 +325,7 @@ const checks: ReadonlyArray<Check> = [
         const ls = await vibest("skill", "ls")
         expect(ls.code === 0, `skill ls: ${ls.stderr}`)
         const names = (JSON.parse(ls.stdout) as { data: Array<{ name: string }> }).data.map((skill) => skill.name)
-        expect(names.join() === "core,delegate,mcp,pipeline", `skills: ${names.join()}`)
+        expect(names.join() === "attention,core,delegate,mcp,pipeline", `skills: ${names.join()}`)
 
         const core = await vibest("skill", "get", "core")
         expect(

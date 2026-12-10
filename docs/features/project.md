@@ -91,7 +91,7 @@ A folder becomes a Project only when the user opens it: bare `vibest` there (`se
 `vibest project add` (`project.add`) or the local interface's Add project; `vibest project create` and `vibest
 project clone` make a new one. Every other call finds a recorded Project or answers `ProjectNotFound`, whose message
 tells the person to run `vibest` in that folder, and records nothing. From a git repository that is no Project this
-holds for `vibest issue create|update|ls|get`, `vibest attention open|reply|resolve|ls`, `vibest ls --issue`,
+holds for `vibest issue create|update|ls|get`, `vibest attention open|resolve|ls`, `vibest ls --issue`,
 `vibest session link|unlink`, `vibest automation create`, and `project.locate`. It counts as
 working when each of them, run there, fails with `ProjectNotFound`, the project table is unchanged, and after `vibest
 project add` the same `vibest issue ls` answers.
