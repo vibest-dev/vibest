@@ -77,7 +77,7 @@ const decodePidFile = Schema.decodeUnknownSync(
 const decodeRows = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Array(Schema.Unknown)))
 
 const stop = async (home: string) => {
-  const text = await fs.readFile(path.join(home, "vibestd.pid"), "utf8").catch(() => "")
+  const text = await fs.readFile(path.join(home, "vibestd.json"), "utf8").catch(() => "")
   const pid = text === "" ? undefined : decodePidFile(text).pid
 
   if (!Predicate.isNumber(pid) || pid <= 0) return
@@ -202,9 +202,9 @@ const one = async (n: number) => {
       throw new Error(`vibest server start exited ${started.code}: ${started.stderr || started.stdout}`)
     await Bun.sleep(idleMs)
     const ls = await time(directory, ["ls"], env, n)
-    const pid = decodePidFile(await fs.readFile(path.join(home, "vibestd.pid"), "utf8")).pid
+    const pid = decodePidFile(await fs.readFile(path.join(home, "vibestd.json"), "utf8")).pid
 
-    if (!Predicate.isNumber(pid)) throw new Error("vibestd.pid has no pid")
+    if (!Predicate.isNumber(pid)) throw new Error("vibestd.json has no pid")
     const before = cpuSeconds(pid)
     await Bun.sleep(cpuMs)
     const cpu = cpuSeconds(pid) - before

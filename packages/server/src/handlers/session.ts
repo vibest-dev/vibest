@@ -417,7 +417,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
             const agent =
               input.agent ??
               (yield* plugins.agent({
-                project: project.directory,
+                directory: project.directory,
                 parentSessionId: c.sessionId,
                 prompt: input.prompt,
                 files: (input.files ?? []).map((f) => f.name),

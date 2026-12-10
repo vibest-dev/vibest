@@ -63,7 +63,7 @@ export class Meter {
     const dir = path.join(w.root, "memory-probe")
     await fs.mkdir(dir, { recursive: true })
 
-    return new Meter(w, dir, { VIBEST_SERVER_EXEC: binary, VIBEST_MEMORY_PROBE: dir })
+    return new Meter(w, dir, { VIBEST_SERVER_PATH: binary, VIBEST_MEMORY_PROBE: dir })
   }
 
   async sample(label: string, ask: { snapshot?: string | undefined } = {}): Promise<Sample> {

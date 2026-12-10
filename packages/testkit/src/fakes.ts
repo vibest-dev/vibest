@@ -162,7 +162,7 @@ const run = (
       concurrency: 3,
     })
 
-    if (env.VIBEST_HOME !== undefined) yield* noteRecorded(`${env.VIBEST_HOME}/vibestd.pid`)
+    if (env.VIBEST_HOME !== undefined) yield* noteRecorded(`${env.VIBEST_HOME}/vibestd.json`)
 
     return { stdout, stderr, code }
   }).pipe(Effect.scoped, Effect.orDie)

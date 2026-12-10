@@ -100,7 +100,7 @@ export const thisInstall = async (w: World, root: string) => {
   const script = path.join(checkout, "packages", "cli", "install.sh")
 
   const installed = await w.run(root, ["sh", "-c", 'curl -fsSL "$0" | sh', `file://${script}`], {
-    env: { VIBEST_DOWNLOAD_URL: `file://${root}`, VIBEST_INSTALL: share, VIBEST_BIN: bin },
+    env: { VIBEST_DOWNLOAD_URL: `file://${root}`, VIBEST_INSTALL_DIR: share, VIBEST_BIN_DIR: bin },
     timeoutMs: 120_000,
   })
 
@@ -239,7 +239,7 @@ const installThisOver = async (w: World, root: string, older: Awaited<ReturnType
   const script = path.join(checkout, "packages", "cli", "install.sh")
 
   const installed = await w.run(root, ["sh", "-c", 'curl -fsSL "$0" | sh', `file://${script}`], {
-    env: { VIBEST_DOWNLOAD_URL: `file://${root}`, VIBEST_INSTALL: older.share, VIBEST_BIN: older.bin },
+    env: { VIBEST_DOWNLOAD_URL: `file://${root}`, VIBEST_INSTALL_DIR: older.share, VIBEST_BIN_DIR: older.bin },
     timeoutMs: 120_000,
   })
 

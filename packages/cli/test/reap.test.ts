@@ -104,7 +104,7 @@ it("runVibest forwards VIBEST_REAP_FILE and BUN_OPTIONS so spawned children and 
     if (savedBunOptions === undefined) delete process.env.BUN_OPTIONS
     else process.env.BUN_OPTIONS = savedBunOptions
 
-    await Effect.runPromise(stopRecorded(path.join(vibestHome, "vibestd.pid")).pipe(Effect.provide(Platform.services)))
+    await Effect.runPromise(stopRecorded(path.join(vibestHome, "vibestd.json")).pipe(Effect.provide(Platform.services)))
     await endNoted(reapPath)
     fs.rmSync(dir, { recursive: true, force: true })
   })
@@ -130,7 +130,7 @@ it("runVibest forwards VIBEST_REAP_FILE and BUN_OPTIONS so spawned children and 
   )
 
   assert.strictEqual(serverResult.code, 0)
-  const info = JSON.parse(fs.readFileSync(path.join(vibestHome, "vibestd.pid"), "utf8")) as { pid?: number }
+  const info = JSON.parse(fs.readFileSync(path.join(vibestHome, "vibestd.json"), "utf8")) as { pid?: number }
   const serverPid = info.pid
   assert.isNumber(serverPid)
   assert.isTrue(alive(serverPid!))

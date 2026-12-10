@@ -482,7 +482,7 @@ const checks: ReadonlyArray<Check> = [
           "-H",
           "content-type: text/plain",
           "--data-binary",
-          JSON.stringify({ type: "agent_settled", text: LATE, error: "", aborted: false }),
+          JSON.stringify({ type: "execution.end", reply: LATE }),
           "http://vibest/api/hook/pi/execution-end",
         ])
 

@@ -155,6 +155,7 @@ export const run = (host: Host, replacements: Replacements) =>
 
           yield* acquired.write(Schema.encodeSync(ServerInfoJson)(info)).pipe(Effect.orDie)
           yield* fs.remove(`${layout.home}/vibestd.lock`, { force: true }).pipe(Effect.ignore)
+          yield* fs.remove(`${layout.home}/vibestd.pid`, { force: true }).pipe(Effect.ignore)
         }),
       ),
       deps: [TcpListener.node],

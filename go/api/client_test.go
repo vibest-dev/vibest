@@ -390,7 +390,7 @@ func TestEnsureServerSpawnsDetachedWithArg0AndPolls(t *testing.T) {
 
 home = os.environ["VIBEST_HOME"]
 sock_path = os.path.join(home, "vibest.sock")
-with open(os.path.join(home, "vibestd.pid"), "w") as f:
+with open(os.path.join(home, "vibestd.json"), "w") as f:
     f.write(str(os.getpid()))
 
 time.sleep(0.15)
@@ -428,7 +428,7 @@ finally:
 	if err != nil || !strings.HasPrefix(strings.TrimSpace(string(psLine)), "/canonical/bin/vibest") {
 		t.Fatalf("ps line %q %v", psLine, err)
 	}
-	if pidText, err := os.ReadFile(filepath.Join(dir, "vibestd.pid")); err == nil {
+	if pidText, err := os.ReadFile(filepath.Join(dir, "vibestd.json")); err == nil {
 		if pid, err := strconv.Atoi(strings.TrimSpace(string(pidText))); err == nil {
 			_ = syscall.Kill(pid, syscall.SIGKILL)
 		}

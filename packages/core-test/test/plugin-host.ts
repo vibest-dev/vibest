@@ -16,14 +16,14 @@ export const candidate = (
 ): Candidate => ({ source, revision, options, plugin })
 
 export const event = {
-  project: "/r",
+  directory: "/r",
   agent: "general",
   parentSessionId: undefined,
   prompt: "p",
   harness: undefined,
   provider: undefined,
   model: undefined,
-  machine: { id: "local" },
+  machine: "local",
   runtime: undefined,
   parentRuntime: undefined,
   machines: [],

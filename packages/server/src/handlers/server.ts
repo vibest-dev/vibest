@@ -49,7 +49,7 @@ export const ServerHandler = HttpApiBuilder.group(VibestApi, "server.server", (h
           Effect.map((machines) =>
             machines.flatMap((machine) =>
               machine.runtimes.map((r) => ({
-                kind: r.kind,
+                kind: r.runtime,
                 status: r.status,
                 ...(r.reason !== undefined && { reason: r.reason }),
               })),

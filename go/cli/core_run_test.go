@@ -273,7 +273,7 @@ func TestSkillLsAndGetExecuteNativelyWithoutExecingCLIOrServer(t *testing.T) {
 			t.Errorf("%q: %+v", bad, out)
 		}
 	}
-	if _, err := os.Stat(filepath.Join(h.home, "vibestd.pid")); err == nil || h.sentinelRan() {
+	if _, err := os.Stat(filepath.Join(h.home, "vibestd.json")); err == nil || h.sentinelRan() {
 		t.Error("server touched")
 	}
 }
@@ -319,7 +319,7 @@ func TestStatusReportsStoppedNativelyWithoutStartingServer(t *testing.T) {
 func TestStatusReportsRunningServerLoadRecordedPidAndUpdateNotice(t *testing.T) {
 	h := harnessWithHomeAndWorkdir(t)
 	version := cliVersion(t)
-	_ = os.WriteFile(filepath.Join(h.home, "vibestd.pid"), []byte(`{"pid":4242,"version":"`+version+`","socket":"`+h.sock+`","startedAt":1700000000000}`), 0o644)
+	_ = os.WriteFile(filepath.Join(h.home, "vibestd.json"), []byte(`{"pid":4242,"version":"`+version+`","socket":"`+h.sock+`","startedAt":1700000000000}`), 0o644)
 	ping := `{"protocol":` + sock.Protocol + `,"version":"` + version + `","machineKind":"mac-mini","runtimes":[{"kind":"hc","status":"online"}],"update":{"checked":1,"latest":"99.0.0","checking":false},"pid":4242,"instance":"ins_1","command":["/bin/vibest"],"startedAt":1700000000000,"capabilities":{"load":true}}`
 	load := `{"sampledAt":1700000001000,"cpu":{"count":8,"utilization":0.15},"memory":{"total":16000,"available":8000},"executions":{"working":0}}`
 	server := spawnScriptedServer(t, h.sock, ok200(ping), ok200(load))
@@ -359,7 +359,7 @@ func TestStatusOmitsLoadWhenUnreadAndSuppressesNoticeInSession(t *testing.T) {
 func TestStatusEmptySuppressionEnvVarsDoNotSuppressUpdateNotice(t *testing.T) {
 	h := harnessWithHomeAndWorkdir(t)
 	server := spawnOneShotServer(t, h.sock, "200 OK", `{"protocol":39,"version":"0.0.0","update":{"checked":1,"latest":"99.0.0","checking":false}}`)
-	out := h.run(t, []string{"status"}, "VIBEST_SESSION_ID=", "VIBEST_NO_UPDATE_CHECK=")
+	out := h.run(t, []string{"status"}, "VIBEST_SESSION_ID=", "VIBEST_UPDATE_CHECK=")
 	req := server.one(t)
 	if out.Code != 0 || req.Route != "/api/server/ping" || h.sentinelRan() || out.Stderr != "vibest 99.0.0 is available (current: "+cliVersion(t)+"); upgrade with: vibest upgrade\n" {
 		t.Errorf("%+v", out)
@@ -367,7 +367,7 @@ func TestStatusEmptySuppressionEnvVarsDoNotSuppressUpdateNotice(t *testing.T) {
 }
 
 func vibestdStub() string {
-	return "#!/bin/sh\nprintf 'CLI:%s\\n' \"$VIBEST_CLI\"\nprintf 'ARGC:%s\\n' \"$#\"\nfor a in \"$@\"; do printf 'ARG:%s\\n' \"$a\"; done\n"
+	return "#!/bin/sh\nprintf 'CLI:%s\\n' \"$VIBEST_CLI_PATH\"\nprintf 'ARGC:%s\\n' \"$#\"\nfor a in \"$@\"; do printf 'ARG:%s\\n' \"$a\"; done\n"
 }
 
 func TestServerForegroundExecsVibestdWithExactArgvAndVibestCLI(t *testing.T) {
@@ -382,7 +382,7 @@ func TestServerForegroundExecsVibestdWithExactArgvAndVibestCLI(t *testing.T) {
 	if out.Code != 0 || out.Stdout != "CLI:"+bin+"\nARGC:0\n" {
 		t.Errorf("%+v", out)
 	}
-	preserved := baseCommand(dir, stub, dir, "server", "--foreground").with("VIBEST_CLI=/custom/bin/vibest").run(t)
+	preserved := baseCommand(dir, stub, dir, "server", "--foreground").with("VIBEST_CLI_PATH=/custom/bin/vibest").run(t)
 	if preserved.Code != 0 || !strings.HasPrefix(preserved.Stdout, "CLI:/custom/bin/vibest\n") {
 		t.Errorf("%+v", preserved)
 	}
@@ -455,7 +455,7 @@ func TestConnectFastPathSpeaksVBHTTP01DirectlyWithoutExecingCLI(t *testing.T) {
 		}
 	}()
 	cmd := exec.Command(vibestBin, "connect")
-	cmd.Env = append(hostEnv(), "VIBEST_HOME="+h.home, "VIBEST_SERVER_EXEC="+h.stub)
+	cmd.Env = append(hostEnv(), "VIBEST_HOME="+h.home, "VIBEST_SERVER_PATH="+h.stub)
 	stdin, _ := cmd.StdinPipe()
 	stdout, _ := cmd.StdoutPipe()
 	if err := cmd.Start(); err != nil {

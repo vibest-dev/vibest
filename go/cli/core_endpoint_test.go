@@ -180,7 +180,7 @@ func pingProtocolText() string {
 func TestLsFromAgentSessionSendsFullSessionHeaders(t *testing.T) {
 	h := newHarness(t, false)
 	server := spawnOneShotServer(t, h.sock, "200 OK", `{"data":[],"cursor":{},"machines":[]}`)
-	out := h.run(t, []string{"ls"}, "VIBEST_SESSION_ID=ses_caller", "VIBEST_PROJECT_ID=prj_caller", "VIBEST_HARNESS=claude", "VIBEST_PROCESS=7")
+	out := h.run(t, []string{"ls"}, "VIBEST_SESSION_ID=ses_caller", "VIBEST_PROJECT_ID=prj_caller", "VIBEST_HARNESS=claude", "VIBEST_PROCESS_ID=7")
 	req := server.one(t)
 	if out.Code != 0 || h.sentinelRan() || out.Stdout != "{\"data\":[],\"cursor\":{},\"machines\":[]}\n" {
 		t.Errorf("%+v", out)

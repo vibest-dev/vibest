@@ -25,7 +25,7 @@ const states = path.join(root, "status-state")
 
 const reported = (name: string) =>
   fs.readFile(path.join(states, name), "utf8").then(
-    (text) => text.trim() as Runtime.AgentState,
+    (text) => text.trim() as Runtime.AgentStatus,
     () => "unknown" as const,
   )
 

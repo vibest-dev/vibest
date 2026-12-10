@@ -10,11 +10,13 @@ import {
   StableCallerMiddleware,
 } from "@vibest/protocol/middleware"
 import { protocolMismatch } from "@vibest/protocol/protocol"
+import { ConfigFile } from "@vibest/schema/config-file"
+import { envFlag } from "@vibest/schema/env-flag"
 import { AUTHORIZATION_HEADER, bearerToken, HEADERS, PROTOCOL_HEADER } from "@vibest/schema/headers"
 import { Layout } from "@vibest/schema/layout"
 import { PROTOCOL } from "@vibest/schema/version"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Config, Context, Data, Effect, FileSystem, Layer, Option, Schema } from "effect"
+import { Context, Data, Effect, FileSystem, Layer, Option, Schema } from "effect"
 import { Hex } from "effect/encoding"
 import { Etag, Headers, HttpPlatform, HttpRouter, HttpServer, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
@@ -46,11 +48,7 @@ export type Endpoint = typeof Endpoint.Type
 
 export class Service extends Context.Service<Service, Option.Option<Endpoint>>()("vibest/TcpListener") {}
 
-const ConfigFile = Schema.Struct({
-  tcpListener: Schema.optional(Schema.Boolean),
-})
-
-const decodeConfig = Schema.decodeUnknownOption(ConfigFile)
+const decodeConfig = Schema.decodeUnknownOption(Schema.Struct({ tcpListener: ConfigFile.fields.tcpListener }))
 const Callers = Data.taggedEnum<CallerIdentity>()
 
 declare const crypto: { readonly getRandomValues: (bytes: Uint8Array) => Uint8Array }
@@ -73,16 +71,8 @@ const tokenMatches = (expected: Uint8Array, candidate: string | undefined): bool
   return diff === 0
 }
 
-const isDisabledEnv = (value: string) => {
-  const normalized = value.trim().toLowerCase()
-
-  return normalized === "0" || normalized === "false"
-}
-
 const enabled = Effect.gen(function* () {
-  const env = yield* Config.option(Config.String("VIBEST_TCP_LISTENER")).pipe(Effect.orElseSucceed(() => Option.none()))
-
-  if (Option.isSome(env) && isDisabledEnv(env.value)) return false
+  if (!(yield* envFlag("VIBEST_TCP_LISTENER", true))) return false
 
   const layout = yield* Layout
   const fs = yield* FileSystem.FileSystem

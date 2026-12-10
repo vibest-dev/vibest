@@ -83,7 +83,7 @@ export const locate = (
     const session = remote.link.session
     const target = remote.target
 
-    if (session === undefined) return { missing: false, terminals: NONE, note: `${remote.id} gave no herdr link` }
+    if (session === undefined) return { missing: false, terminals: NONE, note: `${remote.machine} gave no herdr link` }
     const rows = yield* profiles(cli)
     const profile = mirrorOf(rows, target, session)
 
@@ -109,7 +109,7 @@ export const locate = (
       terminals,
       as: profile.label,
       ...(terminals.size < sessions.size && {
-        note: `herdr here has no enabled saved machine for that agent's herdr session on ${remote.id}`,
+        note: `herdr here has no enabled saved machine for that agent's herdr session on ${remote.machine}`,
       }),
     }
   }).pipe(Effect.catch((note) => Effect.succeed({ missing: false, terminals: NONE, note })))

@@ -111,7 +111,7 @@ refuses nothing.
 ## S42. Agent definitions
 
 Every session runs as an agent definition: an id, a description and a system prompt, optionally with a harness, provider, model and MCP servers;
-guard rules come from plugins, not from the definition. The agent of a new session is the one `--agent` names, else it is chosen once, by the `session.agent` hooks on the
+guard rules come from plugins, not from the definition. The agent of a new session is the one `--agent` names, else it is chosen once, by the `session.agent.choose` hooks on the
 machine that starts it: bare `vibest` opens the entry session as `coordinator` and `vibest run` starts a `general` session (builtin
 `vibest.agent`) unless `--agent` names another registered id; a run on another machine sends the chosen id, which is looked up there. An
 id that is not registered is refused with the registered ids listed (or, for an invalid file, its error), before any
@@ -122,7 +122,7 @@ interrupt, read and archive only the sessions whose nearest unarchived creator i
 
 A user defines an agent with one Markdown file, `~/.vibest/agents/<id>.md`: the file name is the id (lowercase letters,
 digits and `-`, starting with a letter, at most 32 characters), the frontmatter holds `description` (required) and
-optionally `name` (equal to the file name), `harness`, `provider`, `model` and `mcpServers`, and the text after it is the prompt.
+optionally `name` (equal to the file name; the key is `name`, as in Claude and OpenCode agent files, though it is the agent's id), `harness`, `provider`, `model` and `mcpServers`, and the text after it is the prompt.
 Each file is a whole definition: it does not take another agent's prompt.
 
 ```markdown
@@ -222,7 +222,7 @@ still waits to start with `<id> is not running; archive it to cancel the queued 
 execution as it was. The event log records the process's end as `stopped` and who stopped it. The entry session
 and an archived session are refused. A session on another machine is stopped the same way, by its id alone; the stop fails while that
 machine is not connected. A plugin stops a session with
-`ctx.session.stop(id)`, recorded as the plugin; with `{ idleSince }` it stops the session only if it has done nothing
+`ctx.session.stop(id)`, recorded as the plugin; with `{ idleSinceAt }` it stops the session only if it has done nothing
 since then and nothing waits for it, and answers whether it stopped it.
 
 ## S75. Per-agent MCP server scoping

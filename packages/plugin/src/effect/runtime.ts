@@ -1,7 +1,10 @@
+import type { AgentStatus } from "@vibest/schema/session"
 import { formatTerminalTarget } from "@vibest/schema/terminal"
 import { Effect, Option, PubSub, Schema, Stream } from "effect"
 
 import type { Transform } from "./registration.ts"
+
+export type { AgentStatus }
 
 export interface Launch {
   readonly harness?: string
@@ -18,7 +21,7 @@ export type Terminal = TerminalTarget
 export type TerminalSchema<T> = Schema.Codec<T, TerminalTarget>
 
 export interface Remote {
-  readonly id: string
+  readonly machine: string
   readonly target: string
   readonly link: Readonly<Record<string, string>>
 }
@@ -39,8 +42,6 @@ export type RuntimeStatus =
   | { readonly status: "online" }
   | { readonly status: "offline" | "blocked"; readonly reason: string }
 
-export type AgentState = "idle" | "working" | "blocked" | "unknown"
-
 export interface RuntimeCheck {
   readonly ok: boolean
   readonly subject?: string
@@ -54,14 +55,14 @@ export interface RuntimeReport {
 }
 
 export interface Seen {
-  readonly finished: number
-  readonly seen: number | null
+  readonly finishedTurns: number
+  readonly seenTurn: number | null
 }
 
 export type RuntimeEvent<T = TerminalTarget> =
   | { readonly type: "exited"; readonly terminal: T }
   | { readonly type: "seen"; readonly terminal: T }
-  | { readonly type: "state"; readonly terminal: T; readonly state: AgentState }
+  | { readonly type: "status"; readonly terminal: T; readonly status: AgentStatus }
   | { readonly type: "reset" }
 
 export const eventsFrom = <T = TerminalTarget>(
@@ -86,7 +87,7 @@ export interface RuntimeCaller<T = TerminalTarget> {
 }
 
 export interface OpenInput<T = TerminalTarget> {
-  readonly project: string
+  readonly directory: string
   readonly cwd: string
   readonly launch: Launch
   readonly label: string
@@ -117,10 +118,10 @@ export interface RuntimeDefinition<T = TerminalTarget> {
   readonly close: (terminal: T) => Effect.Effect<void, RuntimeError>
   readonly events: Stream.Stream<RuntimeEvent<T>>
 
-  readonly state?: (terminal: T) => Effect.Effect<AgentState, RuntimeError>
-  readonly session?: (terminal: T) => Effect.Effect<string | null, RuntimeError>
+  readonly agentStatus?: (terminal: T) => Effect.Effect<AgentStatus, RuntimeError>
+  readonly harnessSessionId?: (terminal: T) => Effect.Effect<string | null, RuntimeError>
   readonly seen?: (terminal: T) => Effect.Effect<Seen, RuntimeError>
-  readonly see?: (terminal: T, finished: number) => Effect.Effect<void, RuntimeError>
+  readonly see?: (terminal: T, finishedTurns: number) => Effect.Effect<void, RuntimeError>
   readonly run?: (terminal: T, launch: Launch) => Effect.Effect<void, RuntimeError>
   readonly focus?: (terminal: T) => Effect.Effect<void, RuntimeError>
   readonly present?: (terminal: T, info: Readonly<Record<string, string>>) => Effect.Effect<void, RuntimeError>
@@ -184,7 +185,7 @@ export const define = <T>(spec: TypedRuntimeDefinition<T>): RuntimeDefinition =>
         const near = input.near === undefined ? undefined : yield* decode(input.near)
 
         const opened = yield* spec.open({
-          project: input.project,
+          directory: input.directory,
           cwd: input.cwd,
           launch: input.launch,
           label: input.label,
@@ -207,11 +208,11 @@ export const define = <T>(spec: TypedRuntimeDefinition<T>): RuntimeDefinition =>
         event.type === "reset" ? event : { ...event, terminal: encode(event.terminal) },
       ),
     ),
-    ...(spec.state !== undefined && { state: wrap(spec.state) }),
-    ...(spec.session !== undefined && { session: wrap(spec.session) }),
+    ...(spec.agentStatus !== undefined && { agentStatus: wrap(spec.agentStatus) }),
+    ...(spec.harnessSessionId !== undefined && { harnessSessionId: wrap(spec.harnessSessionId) }),
     ...(spec.seen !== undefined && { seen: wrap(spec.seen) }),
     ...(spec.see !== undefined && {
-      see: (raw, finished) => Effect.flatMap(decode(raw), (t) => spec.see!(t, finished)),
+      see: (raw, finishedTurns) => Effect.flatMap(decode(raw), (t) => spec.see!(t, finishedTurns)),
     }),
     ...(spec.run !== undefined && { run: (raw, launch) => Effect.flatMap(decode(raw), (t) => spec.run!(t, launch)) }),
     ...(spec.focus !== undefined && { focus: wrap(spec.focus) }),

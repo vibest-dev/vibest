@@ -226,7 +226,7 @@ execution changes nothing. A report that names no execution is not applied. Clau
 already knew; agy cannot, so its end report does not choose an execution.
 
 A report that names an execution is written on that execution and leaves a successor and the session unchanged. The harness's integration sends the
-process id vibestd started it as (`VIBEST_PROCESS`, or the one the ready report's answer gave after an in-place
+process id vibestd started it as (`VIBEST_PROCESS_ID`, or the one the ready report's answer gave after an in-place
 restart), and a report naming another process is dropped. A reported end is also written only for the harness the
 current process runs, and, for a harness whose integration reports ready, only after that process's ready report
 unless the report names the current process: the integration sends its ready report on its own, so under load an

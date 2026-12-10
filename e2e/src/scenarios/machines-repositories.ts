@@ -8,7 +8,7 @@ import { ask } from "../fake-model.ts"
 import { alive, binary, buildVersion, checkout, expect, until, type World } from "../world.ts"
 import { buildPackagedVibest } from "../world/packaged.ts"
 import { fakeSsh, sh } from "./fake-ssh.ts"
-import { setup, stopVibestd, type Setup } from "./machines.ts"
+import { recordedVibestd, setup, stopVibestd, type Setup } from "./machines.ts"
 import { packThis, releaseRoutes, serve, sha256, workDir } from "./update.ts"
 
 const git = async (w: World, cwd: string, ...args: ReadonlyArray<string>) => {
@@ -214,7 +214,7 @@ const checks: ReadonlyArray<Check> = [
         const link = path.join(binB, "vibest")
         const home = s.bEnv.VIBEST_HOME
         await fs.mkdir(binB, { recursive: true })
-        const bEnv = { ...s.bEnv, PATH: `${binB}:${s.bEnv.PATH}`, VIBEST_INSTALL: share, VIBEST_BIN: binB }
+        const bEnv = { ...s.bEnv, PATH: `${binB}:${s.bEnv.PATH}`, VIBEST_INSTALL_DIR: share, VIBEST_BIN_DIR: binB }
 
         const exports = Object.entries(bEnv)
           .flatMap(([k, v]) => (v === undefined ? [] : [`${k}=${sh(v)}`]))
@@ -234,8 +234,7 @@ const checks: ReadonlyArray<Check> = [
           await fs.symlink(olderBin, link)
         }
 
-        const vibestdOnB = async () =>
-          (JSON.parse(await fs.readFile(path.join(home, "vibestd.pid"), "utf8")) as { pid: number }).pid
+        const vibestdOnB = async () => (JSON.parse(await recordedVibestd(home)) as { pid: number }).pid
 
         const onA = (args: ReadonlyArray<string>, url = release!.url) =>
           w.run(w.repository, [binary, ...args], {
@@ -274,6 +273,10 @@ const checks: ReadonlyArray<Check> = [
         expect((await fs.readlink(link)) === thisOnB, `${link} links ${await fs.readlink(link)}`)
         const replaced = await vibestdOnB()
         expect(replaced !== older && alive(replaced) && !alive(older), `B's vibestd ${older} -> ${replaced}`)
+        expect(
+          !(await Bun.file(path.join(home, "vibestd.pid")).exists()),
+          "the new vibestd on B left the older vibestd's vibestd.pid",
+        )
         const first = (await listed())[0]
         expect(first?.state === "connected" && first.version === buildVersion, `after add: ${JSON.stringify(first)}`)
 

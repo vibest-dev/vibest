@@ -207,7 +207,7 @@ const readyOnStart = LayerNode.make({
           pidsBySession.set(session, startedPid)
           yield* processes.trackRunning(startedPid)
           yield* sessionStore.patchLive(session, { ready: at, pid: startedPid })
-          const raw = launch?.working ? launch.env.VIBEST_EXECUTION : undefined
+          const raw = launch?.working ? launch.env.VIBEST_EXECUTION_ID : undefined
           const execution = raw !== undefined && /^[1-9]\d*$/.test(raw) ? Number(raw) : undefined
           const harness = launch?.env.VIBEST_HARNESS
 

@@ -161,8 +161,8 @@ const curlSteps: Array<Step> = curlLeg
           env: {
             ...process.env,
             VIBEST_DOWNLOAD_URL: `file://${release}`,
-            VIBEST_INSTALL: path.join(curl, "share"),
-            VIBEST_BIN: path.join(curl, "bin"),
+            VIBEST_INSTALL_DIR: path.join(curl, "share"),
+            VIBEST_BIN_DIR: path.join(curl, "bin"),
           },
         },
       ],

@@ -178,7 +178,7 @@ describe.skipIf(rexBin === undefined)("runtime-rex against an isolated Rex serve
           fs.rmSync(out, { force: true })
 
           const terminal = yield* runtime.open({
-            project: cwd,
+            directory: cwd,
             cwd,
             launch: { argv: [process.execPath, script, out], env: {} },
             label: "paste",
@@ -213,24 +213,28 @@ describe.skipIf(rexBin === undefined)("runtime-rex against an isolated Rex serve
             Effect.forkScoped,
           )
 
-          const terminal = yield* runtime.open({ project: cwd, cwd, launch: { argv: [], env: {} }, label: "state" })
-          assert.strictEqual(yield* runtime.state!(terminal), "unknown")
+          const terminal = yield* runtime.open({ directory: cwd, cwd, launch: { argv: [], env: {} }, label: "state" })
+          assert.strictEqual(yield* runtime.agentStatus!(terminal), "unknown")
           yield* runtime.send(terminal, { text: "printf '\\033]7501;state=blocked\\007'" })
-          yield* until(runtime.state!(terminal), (state) => state === "blocked", "the state did not become blocked")
+          yield* until(
+            runtime.agentStatus!(terminal),
+            (state) => state === "blocked",
+            "the state did not become blocked",
+          )
           yield* until(
             Ref.get(seen),
             (events) =>
               events.some(
                 (e) =>
-                  e.type === "state" &&
+                  e.type === "status" &&
                   e.terminal["session"] === terminal["session"] &&
                   e.terminal["block"] === terminal["block"] &&
-                  e.state === "blocked",
+                  e.status === "blocked",
               ),
             "no blocked state event",
           )
           yield* runtime.send(terminal, { text: "printf '\\033]7501;state=done\\007'" })
-          yield* until(runtime.state!(terminal), (state) => state === "idle", "done did not read as idle")
+          yield* until(runtime.agentStatus!(terminal), (state) => state === "idle", "done did not read as idle")
           yield* runtime.close(terminal)
         }).pipe(Effect.scoped),
       ),
@@ -243,10 +247,10 @@ describe.skipIf(rexBin === undefined)("runtime-rex against an isolated Rex serve
       withRuntime((runtime) =>
         Effect.gen(function* () {
           const cwd = fs.realpathSync(root)
-          const near = yield* runtime.open({ project: cwd, cwd, launch: { argv: [], env: {} }, label: "near" })
+          const near = yield* runtime.open({ directory: cwd, cwd, launch: { argv: [], env: {} }, label: "near" })
 
           const beside = yield* runtime.open({
-            project: cwd,
+            directory: cwd,
             cwd,
             launch: { argv: [], env: {} },
             label: "beside",
@@ -283,7 +287,7 @@ describe.skipIf(rexBin === undefined)("runtime-rex against an isolated Rex serve
           const cwd = fs.realpathSync(root)
 
           const terminal = yield* runtime.open({
-            project: cwd,
+            directory: cwd,
             cwd,
             launch: {
               argv: [
@@ -316,7 +320,7 @@ describe.skipIf(rexBin === undefined)("runtime-rex against an isolated Rex serve
       withRuntime((runtime) =>
         Effect.gen(function* () {
           const cwd = fs.realpathSync(root)
-          const terminal = yield* runtime.open({ project: cwd, cwd, launch: { argv: [], env: {} }, label: "both" })
+          const terminal = yield* runtime.open({ directory: cwd, cwd, launch: { argv: [], env: {} }, label: "both" })
           yield* runtime.send(terminal, { text: "echo vbt-both-$((6*7))", keys: ["esc"] })
           yield* until(runtime.read(terminal, 20), (text) => text.includes("vbt-both-42"), "the text was not submitted")
           yield* runtime.close(terminal)
@@ -364,7 +368,7 @@ describe.skipIf(rexBin === undefined)("runtime-rex against an isolated Rex serve
           const anchor = { session: sessionId, block: parsed.initial_windows[0]!.block_ids[0]! }
 
           const keeper = yield* runtime.open({
-            project: cwd,
+            directory: cwd,
             cwd,
             launch: { argv: [], env: {} },
             label: "keeper",
@@ -376,7 +380,7 @@ describe.skipIf(rexBin === undefined)("runtime-rex against an isolated Rex serve
           yield* runtime.close(anchor)
 
           const afterClose = yield* runtime.open({
-            project: cwd,
+            directory: cwd,
             cwd,
             launch: { argv: [], env: {} },
             label: "after-close",
@@ -401,7 +405,7 @@ describe.skipIf(rexBin === undefined)("runtime-rex against an isolated Rex serve
           const deadSession = "session:11111111-1111-4111-8111-111111111111"
 
           const opened = yield* runtime.open({
-            project: cwd,
+            directory: cwd,
             cwd,
             launch: { argv: [], env: {} },
             label: "fallback",

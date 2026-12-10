@@ -117,7 +117,7 @@ describe("runtime-herdr-core errors, reconnects and doctor", () => {
       })
 
       const opened = yield* runtime.open({
-        project: "/work/demo",
+        directory: "/work/demo",
         cwd: "/work/demo",
         launch: { argv: [], env: {} },
         label: "main",
@@ -186,7 +186,7 @@ describe("runtime-herdr-core errors, reconnects and doctor", () => {
         })
 
         yield* runtime.open({
-          project: "/work/demo",
+          directory: "/work/demo",
           cwd: "/work/demo",
           launch: { argv: [], env: {} },
           label: "entry",
@@ -198,7 +198,7 @@ describe("runtime-herdr-core errors, reconnects and doctor", () => {
         assert.isUndefined(seen[0]?.params.parent)
 
         yield* runtime.open({
-          project: "/work/demo",
+          directory: "/work/demo",
           cwd: "/work/demo",
           launch: { argv: [], env: {} },
           label: "subagent",
@@ -212,7 +212,7 @@ describe("runtime-herdr-core errors, reconnects and doctor", () => {
         assert.isUndefined(seen[1]?.params.no_parent)
 
         yield* runtime.open({
-          project: "/work/demo",
+          directory: "/work/demo",
           cwd: "/work/demo",
           launch: { argv: [], env: {} },
           label: "orphan",

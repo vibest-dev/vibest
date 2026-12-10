@@ -118,6 +118,9 @@ const make = Effect.gen(function* () {
   const lock = yield* KeyedMutex.make<string>()
   const changes = yield* PubSub.unbounded<MachineChange>()
 
+  const pluginRuntimes = (runtimes: ReadonlyArray<RuntimeThere>) =>
+    runtimes.map(({ kind, ...rest }) => ({ runtime: kind, ...rest }))
+
   const heard = (name: string, runtimes: ReadonlyArray<RuntimeThere> | undefined) =>
     Effect.map(Clock.currentTimeMillis, (at) => void there.set(name, { runtimes: runtimes ?? [], at }))
 
@@ -125,11 +128,16 @@ const make = Effect.gen(function* () {
     Effect.gen(function* () {
       const fired = yield* plugins.machine(
         hook,
-        { name: row.name, target: row.target, vibestd: row.remoteId, runtimes: there.get(row.name)?.runtimes ?? [] },
+        {
+          name: row.name,
+          target: row.target,
+          machineId: row.remoteId,
+          runtimes: pluginRuntimes(there.get(row.name)?.runtimes ?? []),
+        },
         runtime,
       )
 
-      if (hook === "connect") {
+      if (hook === "connect.after") {
         const at = yield* Clock.currentTimeMillis
         const kept = noted.get(row.name) ?? new Map()
 
@@ -177,7 +185,7 @@ const make = Effect.gen(function* () {
                     : `${kind} on ${name} is ${reported.status}${reported.reason ? ` (${reported.reason})` : ""}`,
             }
 
-          const look = locate({ id: name, target: row.target, link: reported.link }, sessions).pipe(
+          const look = locate({ machine: name, target: row.target, link: reported.link }, sessions).pipe(
             Effect.catchCause((cause) =>
               Effect.succeed({
                 missing: false,
@@ -199,7 +207,7 @@ const make = Effect.gen(function* () {
             (yield* Clock.currentTimeMillis) - last.at < Duration.toMillis(REPAIR_PAUSE)
           )
             return { terminals: NONE, note: last.note }
-          const notes = yield* fire(row, "connect", kind)
+          const notes = yield* fire(row, "connect.after", kind)
           const again = yield* look
 
           if (!again.missing) {
@@ -334,7 +342,7 @@ const make = Effect.gen(function* () {
         link: opened.link,
       })
 
-      if (first === undefined) yield* Effect.forkScoped(lock.withLock(row.name)(fire(row, "connect")))
+      if (first === undefined) yield* Effect.forkScoped(lock.withLock(row.name)(fire(row, "connect.after")))
       const link = opened.link
 
       const outbox = Stream.unwrap(
@@ -409,7 +417,7 @@ const make = Effect.gen(function* () {
       Effect.flatMap(remoteStore.machines, (rows) =>
         Effect.forEach(
           rows.filter((row) => entries.get(row.name)?.state === "connected"),
-          (row) => Effect.forEach(started, (runtime) => lock.withLock(row.name)(fire(row, "connect", runtime))),
+          (row) => Effect.forEach(started, (runtime) => lock.withLock(row.name)(fire(row, "connect.after", runtime))),
           { concurrency: "unbounded", discard: true },
         ),
       ),
@@ -662,7 +670,7 @@ const make = Effect.gen(function* () {
 
       yield* start(name, { row: added, opened, scope: pipe })
       yield* heard(name, opened.hello.runtimes)
-      const notes = yield* lock.withLock(name)(fire(added, "connect"))
+      const notes = yield* lock.withLock(name)(fire(added, "connect.after"))
 
       return {
         name,
@@ -721,7 +729,7 @@ const make = Effect.gen(function* () {
           machines: (yield* remoteStore.machines).map((row) => row.name),
         })
       yield* PubSub.publish(changes, MachineChanges.Removed({ name }))
-      const notes = yield* lock.withLock(name)(fire(row, "remove"))
+      const notes = yield* lock.withLock(name)(fire(row, "remove.after"))
       there.delete(name)
       noted.delete(name)
 

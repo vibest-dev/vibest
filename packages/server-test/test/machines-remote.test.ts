@@ -254,7 +254,7 @@ describe("vibest run --machine and remote sessions", () => {
         assert.strictEqual(
           b.runs[0]!.agent,
           "general",
-          "A's session.agent hooks choose the agent of a session another session starts",
+          "A's session.agent.choose hooks choose the agent of a session another session starts",
         )
         yield* finish(b.db, onB(ran.sessionId), "General Agent completed")
         const [notice] = yield* until(a.run(inboxOf(entryId)), (rows) => rows.length === 1)

@@ -18,7 +18,7 @@ type FailureHandlers = {
 }
 
 const handleFailure: FailureHandlers = {
-  agent: (cause) => (isSessionRefused(cause) ? Effect.fail(cause) : Effect.die(cause)),
+  "agent.choose": (cause) => (isSessionRefused(cause) ? Effect.fail(cause) : Effect.die(cause)),
   "start.before": (cause) => (isSessionRefused(cause) ? Effect.fail(cause) : Effect.die(cause)),
   "tool.execute.before": (cause) => (isToolRefused(cause) ? Effect.fail(cause) : Effect.die(cause)),
 }
@@ -90,7 +90,7 @@ export const fromPromise =
             register(host.session.hook(name, (event) => refusable(name, () => callback(event)))),
           list: () => run(host.session.list()),
           get: (id) => run(host.session.get(id)),
-          sentIn: (id, execution) => run(host.session.sentIn(id, execution)),
+          sentIn: (sessionId, executionId) => run(host.session.sentIn(sessionId, executionId)),
           send: (input) => run(host.session.send(input)),
           stop: (id, options) => run(host.session.stop(id, options)),
           handoff: (id, choice) => run(host.session.handoff(id, choice)),

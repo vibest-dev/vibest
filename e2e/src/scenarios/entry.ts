@@ -127,7 +127,7 @@ const checks: ReadonlyArray<Check> = [
         expect(entry.directory === root, `entry session directory ${entry.directory}, not ${root}`)
         const terminal = (JSON.parse(entry.runtime ?? "{}") as { id?: string }).id ?? ""
         expect(terminal.startsWith(`${w.herdrSession}/`), `entry session terminal ${terminal}`)
-        const file = path.join(w.root, "tmp", "vibest", entry.id, "system-prompt.md")
+        const file = path.join(w.root, "tmp", `vibest-${process.getuid!()}`, entry.id, "system-prompt.md")
         await until(
           "Pi lists the system prompt file in its loaded context",
           async () => (await screen(socket, pane)).replace(/\s+/g, "").includes(file),

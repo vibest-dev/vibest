@@ -515,17 +515,21 @@ export default Plugin.define({
       const seen = (await fs.readFile(seenLog, "utf8"))
         .trim()
         .split("\n")
-        .map((line) => JSON.parse(line) as { by: string; session: { sessionId: string; project: string }; cwd: string })
+        .map(
+          (line) => JSON.parse(line) as { by: string; session: { sessionId: string; projectId: string }; cwd: string },
+        )
 
       expect(
         seen.some(
-          (e) => e.by === "effect" && e.session.sessionId === entry.sessionId && e.session.project === entry.projectId,
+          (e) =>
+            e.by === "effect" && e.session.sessionId === entry.sessionId && e.session.projectId === entry.projectId,
         ),
         `effect plugin did not receive session context: ${JSON.stringify(seen)}`,
       )
       expect(
         seen.some(
-          (e) => e.by === "promise" && e.session.sessionId === entry.sessionId && e.session.project === entry.projectId,
+          (e) =>
+            e.by === "promise" && e.session.sessionId === entry.sessionId && e.session.projectId === entry.projectId,
         ),
         `promise plugin did not receive session context: ${JSON.stringify(seen)}`,
       )

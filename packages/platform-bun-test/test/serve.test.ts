@@ -16,7 +16,7 @@ const execFile = util.promisify(childProcess.execFile)
 const server = (home: string, extraEnv: Record<string, string> = {}) =>
   runVibestd(home, { HOME: home, VIBEST_HOME: home, PATH: PATH_WITHOUT_HARNESS_CLIS, ...extraEnv })
 
-describe.concurrent("vibestd.pid lock", () => {
+describe.concurrent("vibestd.json lock", () => {
   it.live("a lock file this user may only read: vibestd fails as unavailable, never as a second holder", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
@@ -95,7 +95,7 @@ describe.concurrent("vibestd.pid lock", () => {
   )
 
   it.live(
-    "an vibestd killed with SIGKILL, its PID in vibestd.pid now another live process: the next vibestd starts and signals nobody",
+    "an vibestd killed with SIGKILL, its PID in vibestd.json now another live process: the next vibestd starts and signals nobody",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem
@@ -149,7 +149,7 @@ describe.concurrent("vibestd.pid lock", () => {
   )
 
   it.live(
-    "tightens pre-existing 0644 vibestd.pid to 0600, publishes ws inside ServerInfo, removes stale vibest-ws.json, and truncates on stop",
+    "tightens pre-existing 0644 vibestd.json to 0600, publishes ws inside ServerInfo, removes stale vibest-ws.json, and truncates on stop",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem

@@ -306,7 +306,7 @@ by `vibest interrupt`. Text the user types into a subagent's pane is recorded as
 opens no such Message; when that execution ends, the user's text and the subagent's reply go to the entry session as one
 `notice` (information, delivered with its next input, never a task it must act on).
 
-**Answers** come through the best channel (D11): the integration sends its execution-end event to vibestd, which writes the agent's last reply (Claude `last_assistant_message`, Pi `text`, agy the transcript step its `Stop` names) in `session.execution.succeeded`; the projection keeps it as `execution.reply`, read with `vibest result` and shown as the summary in `vibest ls`. agy's reply is empty when that transcript is missing or not in the shape vibestd knows, and the execution still ends. Nothing is sent to anyone: an agent that has something to say runs `vibest send <id>`; `herdr agent read` is last.
+**Answers** come through the best channel (D11): the integration sends its execution-end event to vibestd, which writes the agent's last reply (the `reply` of the `execution.end` body the Claude, Pi and OpenCode integrations write, agy the transcript step its `Stop` names) in `session.execution.succeeded`; the projection keeps it as `execution.reply`, read with `vibest result` and shown as the summary in `vibest ls`. agy's reply is empty when that transcript is missing or not in the shape vibestd knows, and the execution still ends. Nothing is sent to anyone: an agent that has something to say runs `vibest send <id>`; `herdr agent read` is last.
 
 The subagent's rules ask for a message whose first line is one sentence the recipient can relay, then the details, and an
 optional `## Remember`. The recipient gets it as:
@@ -620,7 +620,7 @@ entry session's integration delivers it as new input     ← back in the main co
   `vibest` in a Project directory opens the Project's entry session in the `root` Workspace,
   creating it on first use and resuming it if its pane is gone. The user chats with it like with any CLI agent.
 - **Workers.** Only the entry session runs `vibest run "…" --agent <definition>` (without `--agent`, the
-  default subagent definition from configuration). Every Agent's pane gets `VIBEST_AGENT_ID` at `tab.create`;
+  default subagent definition from configuration). Every Agent's pane gets `VIBEST_SESSION_ID` at `tab.create`;
   the server takes the caller's role from that Agent's stored row (§13) and refuses `run` from any other Agent,
   so subagents never nest. (Today; §1.1 plans nesting, for example a lead that runs workers.) Run from a plain terminal,
   the parent is still the entry session, so every result lands in the main conversation. A subagent may only
@@ -810,15 +810,15 @@ and facts committed between that and the next revision's subscription are not de
 its own copy of a fact. A plugin runs its consumer in its own scope (`Effect.forkScoped`); the 5 s setup bound covers
 starting it, not its life.
 
-**Agent hooks** (OpenCode V2 semantics, one hook domain: `context.session.hook("agent" | "start.before" | "tool.execute.before", ...)`):
+**Agent hooks** (OpenCode V2 semantics, one hook domain: `context.session.hook("agent.choose" | "start.before" | "tool.execute.before", ...)`):
 
 | Hook                          | Changes / Refusal                                                                                    | Runs                                                      |
 | ----------------------------- | ---------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
-| `session.agent`               | `agent`; refuses with `SessionRefused`                                                               | once per new session with no agent named, where it starts |
+| `session.agent.choose`        | `agent`; refuses with `SessionRefused`                                                               | once per new session with no agent named, where it starts |
 | `session.start.before`        | any of `prompt`, `harness`, `provider`, `model`, `machine`, `runtime`; refuses with `SessionRefused` | before every Agent starts, the entry session included     |
 | `session.tool.execute.before` | read-only event `{ session, tool, input, cwd }`; refuses with `ToolRefused`                          | before a harness runs a tool call (`Integration.guard`)   |
 
-`session.agent` carries only what every machine knows when it starts a session: `project`, `parentSessionId`, `prompt`,
+`session.agent.choose` carries only what every machine knows when it starts a session: `directory`, `parentSessionId`, `prompt`,
 `files` and `issues`; it is not asked when the caller named an agent, which is final. When no callback leaves an `agent`, the start fails with "no plugin chose an agent; name one with
 --agent". The chosen agent's definition then sets the harness, provider and model the caller did not name, and
 `session.start.before` reads `agent` without changing it. Every `session.start.before` event carries the Project, the caller and the current Subscriptions. `session.start.before` also carries `files`, the absolute paths of the copies of the files attached with `vibest run --file`; it is read only. A callback returns
@@ -900,7 +900,7 @@ subagent's execution completes without the subagent sending a message, it sends 
 (request `vibest.report-reminder:<session>:<execution>`), and on activation it checks each session's latest execution.
 `vibest.idle-stop` looks at the running sessions when it activates and then every few minutes (option `idleMinutes`,
 default 30): it stops each subagent of a creator on this machine idle that long with nothing waiting
-(`session.stop` with `idleSince`, checked again under the session lock) and tells its creator when it stopped it.
+(`session.stop` with `idleSinceAt`, checked again under the session lock) and tells its creator when it stopped it.
 
 **Extension places and rules.** An extension is one of three kinds:
 
@@ -984,7 +984,7 @@ works on day one.
 | Read-only      | arguments that keep the CLI from editing files (plan or read-only sandbox modes)                                                                                                         | the instruction "do not edit files" |
 | Interrupt      | how the agent's current work is stopped: `interrupt: { keys }` sends a key sequence, `interrupt: "integration"` puts an interrupt on the session's inbox stream for the harness's plugin | `Escape`                            |
 
-**Integration side: plugins embedded in the binary and loaded at launch, never installed.** vibest's plugin for each harness (`harnesses/<harness>`, `script/build-harnesses.ts`) and `skills/` are packed into one deterministic archive and embedded inside the compiled `vibest` binary at build time. On `vibestd` startup, embedded assets are materialized idempotently to `<VIBEST_HOME>/cache/assets/<version>-<hash>/`; `VIBEST_HARNESSES` overrides embedded assets in tests, and source runs fall back to looking beside the binary. The adapter loads the plugin into each session it starts: Pi `-e <dir>/extension.mjs`, Claude Code `--plugin-dir <dir>`, Grok Build `--no-leader --plugin-dir <dir>`, OpenCode `OPENCODE_CONFIG_CONTENT` naming `<dir>` as a plugin package. agy cannot load a plugin's hooks at launch: vibestd keeps `<VIBEST_HOME>/harnesses` a link to the current `harnesses/`, and `vibest harness setup agy` registers `<VIBEST_HOME>/harnesses/agy` in `~/.gemini/config/plugins.json` after the user confirms the shown diff, replacing an older `<VIBEST_HOME>/harnesses/agy/.agents/plugins` entry.
+**Integration side: plugins embedded in the binary and loaded at launch, never installed.** vibest's plugin for each harness (`harnesses/<harness>`, `script/build-harnesses.ts`) and `skills/` are packed into one deterministic archive and embedded inside the compiled `vibest` binary at build time. On `vibestd` startup, embedded assets are materialized idempotently to `<VIBEST_HOME>/cache/assets/<version>-<hash>/`; `VIBEST_HARNESSES_DIR` overrides embedded assets in tests, and source runs fall back to looking beside the binary. The adapter loads the plugin into each session it starts: Pi `-e <dir>/extension.mjs`, Claude Code `--plugin-dir <dir>`, Grok Build `--no-leader --plugin-dir <dir>`, OpenCode `OPENCODE_CONFIG_CONTENT` naming `<dir>` as a plugin package. agy cannot load a plugin's hooks at launch: vibestd keeps `<VIBEST_HOME>/harnesses` a link to the current `harnesses/`, and `vibest harness setup agy` registers `<VIBEST_HOME>/harnesses/agy` in `~/.gemini/config/plugins.json` after the user confirms the shown diff, replacing an older `<VIBEST_HOME>/harnesses/agy/.agents/plugins` entry.
 Each of these adds to what the harness loads; the user's own plugins, extensions and hooks keep loading beside it
 (checked against Pi 1.4 and Claude Code 2.1.316). Why not install into the harness's config:
 
@@ -1210,7 +1210,7 @@ the same preflight `Run` routes by, so the catalog and a run never disagree; `vi
 print it. `Project.StartEntry` routes by availability alone (binary on PATH and plugin folder) and lists
 no models, so entering a project waits on no harness CLI), `Runtimes.Doctor`, `Subscriptions`, `Republish` (put terminal labels back after the runtime started or restarted;
 answers how many), the hooks' `ExecutionEnd` and `Prompt` (verbatim harness JSON read with the adapter's `executionEnd` /
-`userPrompt`; unknown ids, another harness than the session's, and events the adapter ignores change nothing; a
+`prompt`; unknown ids, another harness than the session's, and events the adapter ignores change nothing; a
 prompt from the entry session or from vibest's own delivery is ignored). Of the rest:
 
 - `Run` (`session.run`): `harness` is optional when a routing plugin picks it; `agent` defaults to general and may not be the
@@ -1289,14 +1289,14 @@ See [drain admission](server.md#admission-while-draining).
 **Session requests:** each request is checked against its session and Project; entry session starts are serialized
 per Project. See [session requests](server.md#session-requests).
 
-**Integration hook and inbox routes** (on the same `vibest.sock` `HttpApi`, `packages/protocol/src/groups/hook.ts` and `inbox.ts`): what harness integrations call directly (`$.http.fetch`, `"$VIBEST_CLI" harness hook`, or in-process HTTP/SSE). Every route uses the shared protocol and session headers. `vibest harness hook <route> [header: value]...` (handled natively in Go by `go/hook` inside `bin/vibest`) posts stdin to the route with the session headers from the environment plus the given ones, prints the answer of a 2xx, and otherwise exits 1 with the reason on stderr (`vibestd unreachable`, or `vibest harness hook failed (<HTTP status or error code>)`) and appends the details to `vibestd.log`. Like the `curl` it replaces (some endpoint protection kills `curl` at random), it retries only what vibestd never handled: no connection and HTTP 503, four attempts 0.1, 0.3 and 0.9 s apart, each with a 5 s timeout.
+**Integration hook and inbox routes** (on the same `vibest.sock` `HttpApi`, `packages/protocol/src/groups/hook.ts` and `inbox.ts`): what harness integrations call directly (`$.http.fetch`, `"$VIBEST_CLI_PATH" harness hook`, or in-process HTTP/SSE). Every route uses the shared protocol and session headers. `vibest harness hook <route> [header: value]...` (handled natively in Go by `go/hook` inside `bin/vibest`) posts stdin to the route with the session headers from the environment plus the given ones, prints the answer of a 2xx, and otherwise exits 1 with the reason on stderr (`vibestd unreachable`, or `vibest harness hook failed (<HTTP status or error code>)`) and appends the details to `vibestd.log`. Like the `curl` it replaces (some endpoint protection kills `curl` at random), it retries only what vibestd never handled: no connection and HTTP 503, four attempts 0.1, 0.3 and 0.9 s apart, each with a 5 s timeout.
 
 | Route                                   | Answer                                  | What                                                                                                      |
 | --------------------------------------- | --------------------------------------- | --------------------------------------------------------------------------------------------------------- |
 | `POST /api/inbox/wait`                  | `{ ready, interrupt?: execution }`      | held until a batch can be taken, vibestd interrupts the session, or 25 s pass (Inbox.wait); takes nothing |
 | `POST /api/inbox/take`                  | `{ execution, ids, line, text }` or 204 | the session's next batch when idle and no execution is open (Inbox.take)                                  |
 | `POST /api/hook/:harness/execution-end` | 204                                     | the adapter's `executionEnd`, kept as the execution's reply; a settlement                                 |
-| `POST /api/hook/:harness/prompt`        | 204                                     | the adapter's `userPrompt`: the execution starts; a settlement                                            |
+| `POST /api/hook/:harness/prompt`        | 204                                     | the adapter's `prompt`: the execution starts; a settlement                                                |
 | `POST /api/hook/:harness/guard`         | `{ deny? }`                             | Guard.check with the session's own agent and project folder                                               |
 
 Errors are structured tagged JSON errors with explicit HTTP status codes: 409 protocol mismatch, 404 no such session or route, 403 another
@@ -1322,7 +1322,7 @@ npm in its prefix. Its own entries:
   vibest.db                  the event log and read model (with its -wal and -shm files)
   identity.json              this machine's id, name and machine_id; created or rewritten at every vibestd start
   vibest.sock                vibestd's unified HttpApi Unix socket (0600)
-  vibestd.pid  vibestd.log   vibestd's start lock and record, and its log (bounded in place; see logging.md)
+  vibestd.json  vibestd.log   vibestd's start lock and record, and its log (bounded in place; see logging.md)
   projects/<project id>/     the project folder: preferences.md, notes.md, memory/, artifacts/
   worktrees/<repository>/<name>/   isolated Workspaces (omac naming, `.worktreeinclude` copied)
 ```
@@ -1331,7 +1331,7 @@ A leftover `memories/` is folded into `memory/` and removed when vibestd starts,
 
 The system prompt each harness gets is not kept here. It is generated again from the session's row and the
 Project's files on every harness start (new, resume, restart, handoff to another harness) and written to
-`$TMPDIR/vibest/<session id>/system-prompt.md`; without TMPDIR, to `/tmp/vibest-<uid>/<session id>/`, a directory
+`$TMPDIR/vibest-<uid>/<session id>/system-prompt.md` (`/tmp` without TMPDIR), the same private root as the project scratchpads and the agy and grok hook files, a directory
 that must be the user's own with mode 0700 and no symlink, checked with one `lstat` that does not follow a link, so
 nothing can be swapped between two checks. Archive removes the session's directory once its processes have exited
 (they may still read the prompt or report an execution end); the system cleans the rest.

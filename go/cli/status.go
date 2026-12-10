@@ -2,8 +2,6 @@ package cli
 
 import (
 	"encoding/json"
-	"os"
-	"path/filepath"
 	"time"
 	"unicode/utf8"
 
@@ -39,8 +37,8 @@ func isJSONNumber(value any) bool {
 	return ok
 }
 
-func readRecordedPid(path string) any {
-	data, err := os.ReadFile(path)
+func readRecordedPid(home string) any {
+	data, err := sock.ReadServerInfo(home)
 	if err != nil || !utf8.Valid(data) {
 		return nil
 	}
@@ -115,7 +113,7 @@ func vibestdStatus(socket, log, version string, ping *sock.Object, recordedPid a
 func probeVibestd(version string, withLoad bool) (*sock.Object, *sock.Object) {
 	home := sock.VibestHome()
 	socket := sock.SocketPathIn(home)
-	recordedPid := readRecordedPid(filepath.Join(home, "vibestd.pid"))
+	recordedPid := readRecordedPid(home)
 	ping, _ := probePing(socket)
 	var load any
 	if ping != nil && withLoad {
@@ -138,8 +136,7 @@ func buildStatusValue(version string, command []any, ping, server *sock.Object) 
 func statusRun(m *Matches) int {
 	ping, server := probeVibestd(Version, true)
 	_, isSession := sock.AgentSessionFromEnv()
-	_, noUpdateCheck := sock.NonEmptyEnv("VIBEST_NO_UPDATE_CHECK")
-	if notice, ok := updateNoticeLine(ping, Version, isSession, noUpdateCheck); ok {
+	if notice, ok := updateNoticeLine(ping, Version, isSession, !sock.EnvFlag("VIBEST_UPDATE_CHECK", true)); ok {
 		WriteStderrLine(notice)
 	}
 	writeJSONLine(buildStatusValue(Version, clientCommand(), ping, server))

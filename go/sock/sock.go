@@ -1,6 +1,8 @@
 package sock
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -10,6 +12,16 @@ import (
 func NonEmptyEnv(name string) (string, bool) {
 	value := os.Getenv(name)
 	return value, value != ""
+}
+
+func EnvFlag(name string, fallback bool) bool {
+	switch os.Getenv(name) {
+	case "1":
+		return true
+	case "0":
+		return false
+	}
+	return fallback
 }
 
 func AgentSessionFromEnv() (string, bool) {
@@ -25,6 +37,18 @@ func VibestHome() string {
 
 func SocketPathIn(home string) string {
 	return filepath.Join(home, "vibest.sock")
+}
+
+func ServerInfoPathIn(home string) string {
+	return filepath.Join(home, "vibestd.json")
+}
+
+func ReadServerInfo(home string) ([]byte, error) {
+	data, err := os.ReadFile(ServerInfoPathIn(home))
+	if errors.Is(err, fs.ErrNotExist) {
+		return os.ReadFile(filepath.Join(home, "vibestd.pid"))
+	}
+	return data, err
 }
 
 func LogPathIn(home string) string {

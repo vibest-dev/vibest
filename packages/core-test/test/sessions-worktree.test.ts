@@ -205,7 +205,7 @@ describe.concurrent("Session", () => {
       )
       yield* owner.sessions.send(id, "start again")
       const opens = yield* until(herdr.callsTo("open"), (calls) => calls.length === created + 2)
-      const reporter = Number(opens.at(-1)!.env.VIBEST_PROCESS)
+      const reporter = Number(opens.at(-1)!.env.VIBEST_PROCESS_ID)
       yield* until(
         owner.sessionStore.getSession(id),
         (w) => w !== undefined && exitedAt(w) === null && terminalOf(w) !== null,

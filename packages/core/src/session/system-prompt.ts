@@ -211,12 +211,11 @@ const readMcpConfigFile = (fs: FileSystem.FileSystem, filePath: string) =>
   )
 
 export const configuredMcpServers = Effect.fn("configuredMcpServers")(function* (
-  vibestHome: string,
+  mcpConfig: string,
   allowedMcpServers?: ReadonlyArray<string>,
 ) {
   const fs = yield* FileSystem.FileSystem
-  const path = yield* Path.Path
-  const merged = yield* readMcpConfigFile(fs, path.join(vibestHome, "mcp.json"))
+  const merged = yield* readMcpConfigFile(fs, mcpConfig)
   const allowed = allowedMcpServers !== undefined ? new Set(allowedMcpServers) : undefined
 
   return Object.entries(merged).flatMap(([name, config]) =>

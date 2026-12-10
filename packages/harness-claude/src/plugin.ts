@@ -3,7 +3,7 @@ import { formatDelivery, parseExecution, type Taken } from "@vibest/schema/sessi
 import type { EngineInterface, On, Register, ToolCallInput } from "claude-code"
 import * as Predicate from "effect/Predicate"
 
-declare const VIBEST_PLUGIN_VERSION: string
+declare const VIBEST_VERSION: string
 
 export const RETRY_MS = 1000
 export const WAIT_TRY_MS = 28_000
@@ -28,8 +28,8 @@ type Env =
   | "VIBEST_HARNESS"
   | "VIBEST_RUNTIME"
   | "VIBEST_HOME"
-  | "VIBEST_PROCESS"
-  | "VIBEST_EXECUTION"
+  | "VIBEST_PROCESS_ID"
+  | "VIBEST_EXECUTION_ID"
   | "HOME"
 
 function nativeHost($: EngineInterface) {
@@ -46,10 +46,10 @@ function nativeHost($: EngineInterface) {
           return $.env.get("VIBEST_RUNTIME")
         case "VIBEST_HOME":
           return $.env.get("VIBEST_HOME")
-        case "VIBEST_PROCESS":
-          return $.env.get("VIBEST_PROCESS")
-        case "VIBEST_EXECUTION":
-          return $.env.get("VIBEST_EXECUTION")
+        case "VIBEST_PROCESS_ID":
+          return $.env.get("VIBEST_PROCESS_ID")
+        case "VIBEST_EXECUTION_ID":
+          return $.env.get("VIBEST_EXECUTION_ID")
         case "HOME":
           return $.env.get("HOME")
       }
@@ -107,6 +107,12 @@ const isFields = (value: Json | undefined): value is { readonly [key: string]: J
 
 const member = (body: Json | undefined, name: string) => (isFields(body) ? body[name] : undefined)
 
+const refusalFailure = (refusal: { readonly category: string | null; readonly explanation: string | null }) => {
+  const why = [refusal.category, refusal.explanation].filter((x) => x !== null && x !== "").join(": ")
+
+  return `refusal: ${why || "the model refused to answer"}`
+}
+
 const errorOf = (body: Json | undefined) => {
   const message = member(body, "message")
 
@@ -142,7 +148,7 @@ export function register(on: On) {
   const ensureInitialBound = async (host: Host) => {
     if (initialBoundRead) return
     initialBoundRead = true
-    const initial = parseExecution(await host.env("VIBEST_EXECUTION").catch(() => undefined))
+    const initial = parseExecution(await host.env("VIBEST_EXECUTION_ID").catch(() => undefined))
 
     if (bound === undefined && initial !== undefined) {
       bound = initial
@@ -169,9 +175,9 @@ export function register(on: On) {
       projectId: await host.env("VIBEST_PROJECT_ID"),
       harnessSessionId: await host.conversation().catch(() => undefined),
       harness: (await host.env("VIBEST_HARNESS")) || "claude",
-      cwd: await host.cwd().catch(() => undefined),
-      pluginVersion: VIBEST_PLUGIN_VERSION,
-      process: processId ?? (await host.env("VIBEST_PROCESS")),
+      directory: await host.cwd().catch(() => undefined),
+      pluginVersion: VIBEST_VERSION,
+      process: processId ?? (await host.env("VIBEST_PROCESS_ID")),
     })
 
     const r = await timeout(
@@ -310,7 +316,9 @@ export function register(on: On) {
     inOrder(() => {
       bound = undefined
 
-      return report(host, hookRoute("claude", "prompt"), { hook_event_name: "PromptSubmit", text, origin }, bind(host))
+      return origin === "composer" || origin === "bridge"
+        ? report(host, hookRoute("claude", "prompt"), { type: "input", text }, bind(host))
+        : Promise.resolve()
     })
 
   const reportTaken = (host: Host, taken: Taken) => {
@@ -320,12 +328,7 @@ export function register(on: On) {
     return inOrder(() => {
       bound = undefined
 
-      return report(
-        host,
-        hookRoute("claude", "prompt"),
-        { hook_event_name: "PromptSubmit", origin: "vibest", ids: taken.ids },
-        bind(host),
-      )
+      return report(host, hookRoute("claude", "prompt"), { type: "accepted", messageIds: taken.ids }, bind(host))
     })
   }
 
@@ -378,11 +381,7 @@ export function register(on: On) {
       })
 
       if (bound !== undefined)
-        void report(host, hookRoute("claude", "prompt"), {
-          hook_event_name: "PromptSubmit",
-          origin: "vibest",
-          execution: bound,
-        })
+        void report(host, hookRoute("claude", "prompt"), { type: "accepted", executionId: bound })
     }
 
     if (bound !== undefined) running = LAUNCH_TURN
@@ -426,12 +425,7 @@ export function register(on: On) {
           if (r.drop !== undefined) {
             forget(line, batch)
             retyped = batch
-            void report(host, hookRoute("claude", "prompt"), {
-              hook_event_name: "PromptSubmit",
-              origin: "vibest",
-              ids: batch.ids,
-              refused: true,
-            })
+            void report(host, hookRoute("claude", "prompt"), { type: "accepted", messageIds: batch.ids, refused: true })
           }
 
           if (queue.length > 0) host.redraw()
@@ -466,18 +460,17 @@ export function register(on: On) {
       initialPending = undefined
 
       if (who) {
-        const conversation = await host.conversation().catch(() => "")
         void inOrder(() => {
-          const execution = bound
+          const executionId = bound
           bound = undefined
 
           return report(host, hookRoute("claude", "execution-end"), {
-            hook_event_name: "ExecutionComplete",
-            session_id: conversation,
-            reason: event.reason,
-            last_assistant_message: event.answer,
-            ...(execution !== undefined && { execution }),
-            ...(event.reason === "refusal" && { refusal: event.refusal }),
+            type: "execution.end",
+            reply: event.answer,
+            ...(event.reason === "aborted" && { interrupted: true }),
+            ...(event.reason === "refusal" && { failure: refusalFailure(event.refusal) }),
+            ...(event.reason === "error" && { failure: "error: the execution ended on an API error" }),
+            ...(executionId !== undefined && { executionId }),
           })
         })
 

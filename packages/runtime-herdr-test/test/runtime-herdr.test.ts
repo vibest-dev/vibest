@@ -144,14 +144,14 @@ describe("pane events", () => {
       )
 
       const first = yield* runtime.events!.pipe(Stream.take(2), Stream.runCollect, Effect.forkChild)
-      const installPaneSubscription = runtime.state!(TerminalRuntime.terminalOf("s", "w1:p2")).pipe(Effect.ignore)
+      const installPaneSubscription = runtime.agentStatus!(TerminalRuntime.terminalOf("s", "w1:p2")).pipe(Effect.ignore)
       yield* installPaneSubscription
 
       for (let i = 0; i < 10; i++) yield* Effect.yieldNow
       yield* Deferred.succeed(go, undefined)
       assert.deepStrictEqual(yield* Fiber.join(first), [
         { type: "reset" },
-        { type: "state", terminal: TerminalRuntime.terminalOf("s", "w1:p2"), state: "idle" },
+        { type: "status", terminal: TerminalRuntime.terminalOf("s", "w1:p2"), status: "idle" },
       ])
     }).pipe(Effect.provide(Platform.services)),
   )
@@ -242,7 +242,7 @@ describe("open with stale near", () => {
       })
 
       const opened = yield* runtime.open({
-        project: "/work/demo",
+        directory: "/work/demo",
         cwd: "/work/demo",
         launch: { argv: [], env: {} },
         label: "fresh",
@@ -303,7 +303,7 @@ describe("open with stale near", () => {
       })
 
       const opened = yield* runtime.open({
-        project: "/work/demo",
+        directory: "/work/demo",
         cwd: "/work/demo",
         launch: { argv: [], env: {} },
         label: "fresh",

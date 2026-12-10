@@ -427,7 +427,7 @@ const checks: ReadonlyArray<Check> = [
       const quote = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`
 
       const subagent = (task: string) =>
-        ['"$VIBEST_CLI"', "run", "pi", "--runtime-session", `${w.herdrSession}-s9`, "--", ask(task)]
+        ['"$VIBEST_CLI_PATH"', "run", "pi", "--runtime-session", `${w.herdrSession}-s9`, "--", ask(task)]
           .map((word, i) => (i === 0 ? word : quote(word)))
           .join(" ")
 

@@ -551,7 +551,7 @@ func makeWritable(dir string, withContents bool) string {
 }
 
 func resolveCurlBinDir(shareDir string) string {
-	if explicit, ok := sock.NonEmptyEnv("VIBEST_BIN"); ok {
+	if explicit, ok := sock.NonEmptyEnv("VIBEST_BIN_DIR"); ok {
 		return explicit
 	}
 	if recorded, err := os.ReadFile(joinPath(shareDir, "bin")); err == nil && utf8.Valid(recorded) {

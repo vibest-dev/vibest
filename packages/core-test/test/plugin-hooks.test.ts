@@ -12,20 +12,19 @@ describe("plugins: hook events are detached copies", () => {
   it.effect("a reference a plugin keeps cannot change the result or the trace after its callback succeeded", () =>
     host((h) =>
       Effect.gen(function* () {
-        const kept: Array<{ id: string }> = []
+        const kept: Array<SessionStartBefore> = []
         yield* h.activate([
           hooked("keeper", (e) =>
             Effect.sync(() => {
-              const machine = { id: "chosen" }
-              kept.push(machine)
-              e.machine = machine
+              kept.push(e)
+              e.machine = "chosen"
             }),
           ),
         ])
         const decision = yield* h.service.start(event)
-        kept.at(-1)!.id = "changed later"
-        assert.strictEqual(decision.machine.id, "chosen")
-        assert.deepStrictEqual(decision.trace[0]!.changes[0]!.to, { id: "chosen" })
+        kept.at(-1)!.machine = "changed later"
+        assert.strictEqual(decision.machine, "chosen")
+        assert.deepStrictEqual(decision.trace[0]!.changes[0]!.to, "chosen")
       }),
     ),
   )

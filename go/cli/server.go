@@ -246,7 +246,7 @@ func serverOptionsForTarget(home string, targetCommand, startedFrom []string) (a
 	args := append(slices.Clone(targetCommand[1:]), "server", "--foreground")
 	options := api.ServerOptionsForCommand(home, program, program, args)
 	if len(targetCommand) == 1 {
-		options.Env = append(options.Env, [2]string{"VIBEST_CLI", program})
+		options.Env = append(options.Env, [2]string{"VIBEST_CLI_PATH", program})
 	}
 	return options, nil
 }
@@ -624,7 +624,7 @@ func unansweringServer(home string, pingErr error) (api.PingResult, bool) {
 	if status, ok := apiErr.StatusCode(); !ok || status != 404 {
 		return api.PingResult{}, false
 	}
-	data, err := os.ReadFile(filepath.Join(home, "vibestd.pid"))
+	data, err := sock.ReadServerInfo(home)
 	if err != nil {
 		return api.PingResult{}, false
 	}
