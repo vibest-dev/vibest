@@ -20,9 +20,7 @@ const endpoints = HttpApiGroup.make("server.machine").add(
   HttpApiEndpoint.get("machine.list", "/api/machine", {
     success: Page("MachinePage", Machine.Info),
     error: [Forbidden],
-  })
-    .middleware(UserMiddleware)
-    .pipe(described("List machines", "user", { codemode: "offered" })),
+  }).pipe(described("List machines", "open", { codemode: "offered" })),
   HttpApiEndpoint.post("machine.add", "/api/machine", {
     payload: Machine.AddInput,
     success: Machine.Added,
@@ -34,7 +32,7 @@ const endpoints = HttpApiGroup.make("server.machine").add(
     query: Schema.Struct({ machine: Schema.optional(MachineName) }),
     success: MachineLoad,
     error: [Forbidden, MachineNotFound, MachineUnavailable, MachineIncompatible],
-  }).pipe(described("Read machine load", "cli", { codemode: "offered" })),
+  }).pipe(described("Read machine load", "open", { codemode: "offered" })),
   HttpApiEndpoint.post("machine.connect", "/api/machine/:machine/connect", {
     params: Schema.Struct({ machine: MachineName }),
     success: Machine.Info,
