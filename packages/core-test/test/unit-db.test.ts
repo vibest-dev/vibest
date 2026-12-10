@@ -342,8 +342,8 @@ describe("Db", () => {
           task: "do it",
         })
         assert.deepStrictEqual(
-          yield* sql`SELECT content, status FROM inbox WHERE recipient_session_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'`,
-          [{ content: "do it", status: "pending" }],
+          yield* sql`SELECT text, status FROM inbox WHERE recipient_session_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'`,
+          [{ text: "do it", status: "pending" }],
         )
         assert.deepStrictEqual(yield* db.inbox.pendingInbox("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"), [])
         assert.strictEqual(
@@ -361,7 +361,7 @@ describe("Db", () => {
           id: (yield* sql<{
             id: number
           }>`SELECT id FROM inbox WHERE recipient_session_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'`)[0]!.id,
-          content: "do it",
+          text: "do it",
         })
         yield* db.inbox.linkTask("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
         assert.isUndefined(yield* db.inbox.untakenTask("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"))
@@ -431,7 +431,7 @@ describe("Db", () => {
           Effect.map(
             sql<{
               recipient: string
-            }>`SELECT recipient_session_id AS recipient FROM inbox WHERE sender_type = 'vibest' AND instr(content, ${summary}) > 0`,
+            }>`SELECT recipient_session_id AS recipient FROM inbox WHERE sender_type = 'vibest' AND instr(text, ${summary}) > 0`,
             (rows) => rows.map((row) => row.recipient),
           )
 
@@ -483,7 +483,7 @@ describe("Db", () => {
           sender: "aaaaaaaa",
           machine: "mb",
           actor: { type: "session" as const, sessionId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" },
-          content: "done on mb",
+          text: "done on mb",
         })
 
         const rows = () =>
@@ -630,7 +630,7 @@ describe("Db", () => {
           const noticeStatus = (content: string) =>
             Effect.map(
               sql<{ status: string }>`SELECT status FROM inbox
-              WHERE about_session_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' AND sender_type = 'vibest' AND content = ${noticeEnvelope(content)}`,
+              WHERE about_session_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' AND sender_type = 'vibest' AND text = ${noticeEnvelope(content)}`,
               (rows) => rows.map((row) => row.status).join(),
             )
 

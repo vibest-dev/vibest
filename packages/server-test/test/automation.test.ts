@@ -197,7 +197,7 @@ describe("vibestd /api/automation endpoints", () => {
         assert.include(afterCode.lastOutput ?? "", claimed.sessionId)
 
         const inboxAfterCode = yield* sql<{ content: string }>`
-          SELECT content FROM inbox
+          SELECT text AS content FROM inbox
           WHERE recipient_session_id = ${claimed.sessionId} AND sender_type = 'session'
             AND sender_session_id = ${claimed.sessionId}
           ORDER BY id
@@ -224,7 +224,7 @@ describe("vibestd /api/automation endpoints", () => {
         })
 
         const inboxAfterPrompt = yield* sql<{ content: string }>`
-          SELECT content FROM inbox
+          SELECT text AS content FROM inbox
           WHERE recipient_session_id = ${claimed.sessionId} AND sender_type = 'session'
             AND sender_session_id = ${claimed.sessionId}
           ORDER BY id
@@ -439,7 +439,7 @@ describe("vibestd /api/automation endpoints", () => {
         const senders = () =>
           sql<{ senderType: string; senderSessionId: string | null }>`
             SELECT sender_type AS "senderType", sender_session_id AS "senderSessionId" FROM inbox
-            WHERE recipient_session_id = ${target.sessionId} AND content LIKE '%from the creator%'
+            WHERE recipient_session_id = ${target.sessionId} AND text LIKE '%from the creator%'
           `
 
         assert.strictEqual((yield* automation["automation.runNow"](params)).lastOutcome, "fired")
@@ -453,8 +453,8 @@ describe("vibestd /api/automation endpoints", () => {
         assert.include(paused.lastOutput ?? "", "belongs to another project")
 
         const told = yield* sql<{ content: string }>`
-          SELECT content FROM inbox
-          WHERE recipient_session_id = ${creator.sessionId} AND sender_type = 'vibest' AND content LIKE ${`%${created.automationId}%`}
+          SELECT text AS content FROM inbox
+          WHERE recipient_session_id = ${creator.sessionId} AND sender_type = 'vibest' AND text LIKE ${`%${created.automationId}%`}
         `
 
         assert.strictEqual(told.length, 1)

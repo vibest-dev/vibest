@@ -12,7 +12,7 @@ import { memorySqlite } from "@vibest/testkit/bun"
 import { Effect, Layer } from "effect"
 import { SqlClient } from "effect/sql"
 
-import { beforeStoredNames } from "./before-stored-names.ts"
+import { beforeStoredNames, inboxBeforeStoredNames } from "./before-stored-names.ts"
 
 const replaying = () => Layer.fresh(Projectors.replay.pipe(Layer.provideMerge(memorySqlite)))
 
@@ -86,7 +86,7 @@ const seedBeforeActorNames = Effect.gen(function* () {
   yield* sql`DROP TABLE inbox`
 
   for (const statement of CORE_PROJECTION_SCHEMA.filter((s) => /^CREATE TABLE inbox |ON inbox \(/.test(s)))
-    yield* sql.unsafe(statement.replace("('session', 'plugin'", "('agent', 'plugin'"))
+    yield* sql.unsafe(inboxBeforeStoredNames(statement.replace("('session', 'plugin'", "('agent', 'plugin'")))
 
   for (const [index, [aggregate, type, data]] of oldEvents.entries()) {
     yield* sql`INSERT INTO event_sequence (aggregate_id, seq) VALUES (${aggregate}, 1)

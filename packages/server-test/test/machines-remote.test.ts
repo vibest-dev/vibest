@@ -159,7 +159,7 @@ describe("vibest run --machine and remote sessions", () => {
       const b = yield* repoStack(net, {}, "git@github.com:o/r.git")
       const second = yield* tempDirectory("vibest-b-second-")
       yield* (yield* b.run(FakeGit)).repository(second, { ...REPOSITORY, origin: "https://github.com/o/r" })
-      yield* b.db.project.createProject(second, [{ path: second, remote: "https://github.com/o/r" }])
+      yield* b.db.project.createProject(second, [{ path: second, url: "https://github.com/o/r" }])
       net.route("b-host", b.layout.socket)
       yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }))
       yield* until(

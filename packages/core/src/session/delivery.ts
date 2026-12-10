@@ -84,7 +84,7 @@ export const make = Effect.gen(function* () {
     const task = yield* inboxStore.untakenTask(session.id)
 
     if (task !== undefined) {
-      const first = yield* taskInput(session, task.content)
+      const first = yield* taskInput(session, task.text)
 
       const notStarted = yield* into(first.text, first.onHandover)
 

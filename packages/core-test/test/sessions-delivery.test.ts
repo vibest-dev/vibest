@@ -81,7 +81,7 @@ describe.concurrent("Session", () => {
 
       const sent = yield* sql<{
         id: number
-      }>`SELECT id FROM inbox WHERE recipient_session_id = ${id} AND content IN ('one', 'two') ORDER BY id`
+      }>`SELECT id FROM inbox WHERE recipient_session_id = ${id} AND text IN ('one', 'two') ORDER BY id`
 
       assert.strictEqual(execution!.input, "one\n\ntwo")
       assert.strictEqual(execution!.inbox, sent[1]!.id)
@@ -212,9 +212,7 @@ describe.concurrent("Session", () => {
       yield* untilVirtual(
         sql<{
           status: string
-        }>`SELECT status AS status FROM inbox WHERE recipient_session_id = ${id} AND content = 'next'`.pipe(
-          Effect.orDie,
-        ),
+        }>`SELECT status AS status FROM inbox WHERE recipient_session_id = ${id} AND text = 'next'`.pipe(Effect.orDie),
         (rows) => rows[0]?.status === "delivering",
       )
       assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "succeeded")
@@ -225,9 +223,7 @@ describe.concurrent("Session", () => {
       assert.deepStrictEqual(
         yield* sql<{
           status: string
-        }>`SELECT status AS status FROM inbox WHERE recipient_session_id = ${id} AND content = 'next'`.pipe(
-          Effect.orDie,
-        ),
+        }>`SELECT status AS status FROM inbox WHERE recipient_session_id = ${id} AND text = 'next'`.pipe(Effect.orDie),
         [{ status: "delivering" }],
       )
     }),
@@ -333,9 +329,7 @@ describe.concurrent("Session", () => {
       assert.deepStrictEqual(
         yield* sql<{
           status: string
-        }>`SELECT status AS status FROM inbox WHERE recipient_session_id = ${id} AND content = 'next'`.pipe(
-          Effect.orDie,
-        ),
+        }>`SELECT status AS status FROM inbox WHERE recipient_session_id = ${id} AND text = 'next'`.pipe(Effect.orDie),
         [{ status: "delivering" }],
       )
       assert.include(yield* replyOf(id), "landed")
@@ -362,9 +356,7 @@ describe.concurrent("Session", () => {
       assert.deepStrictEqual(
         yield* sql<{
           status: string
-        }>`SELECT status AS status FROM inbox WHERE recipient_session_id = ${id} AND content = 'next'`.pipe(
-          Effect.orDie,
-        ),
+        }>`SELECT status AS status FROM inbox WHERE recipient_session_id = ${id} AND text = 'next'`.pipe(Effect.orDie),
         [{ status: "failed" }],
       )
     }),
@@ -779,9 +771,7 @@ describe.concurrent("Session", () => {
 
         const [row] = yield* sql<{
           status: string
-        }>`SELECT status AS status FROM inbox WHERE recipient_session_id = ${id} AND content = 'hello'`.pipe(
-          Effect.orDie,
-        )
+        }>`SELECT status AS status FROM inbox WHERE recipient_session_id = ${id} AND text = 'hello'`.pipe(Effect.orDie)
 
         const sent = (yield* herdr.callsTo("send")).filter((call) => call.text?.includes("hello")).length
         assert.deepStrictEqual({ status: row?.status, sent }, { status: "failed", sent: 0 })
@@ -947,7 +937,7 @@ describe.concurrent("Session", () => {
         WHERE recipient_session_id = ${id} AND request_id = ${"refusal"}`.pipe(Effect.orDie)
 
       const notices = yield* sql<{ recipient: string }>`SELECT recipient_session_id AS recipient FROM inbox
-        WHERE sender_type = 'vibest' AND instr(content, ${text}) > 0`.pipe(Effect.orDie)
+        WHERE sender_type = 'vibest' AND instr(text, ${text}) > 0`.pipe(Effect.orDie)
 
       assert.equal(row?.status, "failed")
       assert.equal(notices.filter((notice) => notice.recipient === entryId).length, 1)

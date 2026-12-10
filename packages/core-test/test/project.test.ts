@@ -65,8 +65,8 @@ describe("Project", () => {
         })
         assert.deepStrictEqual(
           yield* project.repositories("/missing/unmounted/dir", [
-            { path: "/missing/unmounted/dir", remote: "work:team/app.git" },
-            { path: "/missing/unmounted/local", remote: null },
+            { path: "/missing/unmounted/dir", url: "work:team/app.git" },
+            { path: "/missing/unmounted/local", url: null },
           ]),
           [
             { path: "/missing/unmounted/dir", identity: "git.internal.example/team/app" },

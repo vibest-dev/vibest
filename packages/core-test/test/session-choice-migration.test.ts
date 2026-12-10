@@ -19,7 +19,7 @@ import { memorySqlite } from "@vibest/testkit/bun"
 import { Effect, Layer } from "effect"
 import { SqlClient } from "effect/sql"
 
-import { beforeStoredNames } from "./before-stored-names.ts"
+import { beforeStoredNames, inboxBeforeStoredNames } from "./before-stored-names.ts"
 
 const replaying = () => Layer.fresh(Projectors.replay.pipe(Layer.provideMerge(memorySqlite)))
 
@@ -83,7 +83,7 @@ const seedBeforeChoice = Effect.gen(function* () {
   yield* sql`DROP TABLE inbox`
 
   for (const statement of CORE_PROJECTION_SCHEMA.filter((s) => /^CREATE TABLE inbox |ON inbox \(/.test(s)))
-    yield* sql.unsafe(statement.replace("('session', 'plugin'", "('agent', 'plugin'"))
+    yield* sql.unsafe(inboxBeforeStoredNames(statement.replace("('session', 'plugin'", "('agent', 'plugin'")))
   yield* sql`ALTER TABLE inbox DROP COLUMN enqueued_at`
   yield* sql`INSERT INTO kv (key, value) VALUES ('ledger', 'before-session-choice')`
 
@@ -268,8 +268,8 @@ describe("20261204000000_session_choice", () => {
 
         assert.strictEqual(yield* inspectSchema(), "ready")
         assert.deepStrictEqual(
-          yield* sql`SELECT name FROM pragma_table_info('inbox') WHERE name IN ('steer', 'enqueued_at') ORDER BY name`,
-          [{ name: "enqueued_at" }, { name: "steer" }],
+          yield* sql`SELECT name FROM pragma_table_info('inbox') WHERE name IN ('delivery', 'enqueued_at') ORDER BY name`,
+          [{ name: "delivery" }, { name: "enqueued_at" }],
         )
         assert.deepStrictEqual(
           (yield* sql<{ id: string }>`SELECT id FROM migration ORDER BY rowid`).map((row) => row.id).slice(-6),

@@ -53,7 +53,7 @@ const seed = Effect.gen(function* () {
       )
       yield* bus.publish(
         SessionEvent.InboxEnqueued,
-        { sessionId: SUB, messageId: 1, sender: { type: "session", sessionId: MAIN }, content: "hi" },
+        { sessionId: SUB, messageId: 1, sender: { type: "session", sessionId: MAIN }, delivery: "queue", text: "hi" },
         { at: 130 },
       )
     }),

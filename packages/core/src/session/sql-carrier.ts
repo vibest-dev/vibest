@@ -38,7 +38,7 @@ export const carrierSql = (
         yield* queueInbox(sql, publish, {
           recipient: id,
           sender: { type: "vibest" },
-          content: noticeEnvelope(input),
+          text: noticeEnvelope(input),
           request: `${HANDOFF_REQUEST}${at}`,
           at,
         })

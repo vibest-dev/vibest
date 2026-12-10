@@ -1,7 +1,8 @@
-import { Schema } from "effect"
+import { Schema, SchemaTransformation } from "effect"
 
 import { Event, ExecutionFailure, ExecutionObservation, PositiveInt, Actor, StoredActor } from "./event.ts"
 import { Routing, StoredRouting } from "./plugin.ts"
+import { Delivery } from "./session.ts"
 
 export * as SessionEvent from "./session-event.ts"
 
@@ -253,23 +254,45 @@ export const ExecutionInputTyped = Event.durable({
 
 export type ExecutionInputTyped = Event.Payload<typeof ExecutionInputTyped>
 
-const inboxEnqueued = {
+const enqueuedCommon = {
   ...Base,
   messageId: PositiveInt,
   sender: Actor,
-  content: Schema.String,
   senderExecutionId: optional(PositiveInt),
   requestId: optional(Text),
   transferId: optional(Text),
   aboutSessionId: optional(Text),
-  steer: optional(Schema.Literal(true)),
 }
+
+const inboxEnqueued = { ...enqueuedCommon, text: Schema.String, delivery: Delivery }
+
+const storedEnqueued = (sender: typeof Actor | typeof StoredActor) =>
+  Schema.Struct({ ...enqueuedCommon, sender, content: Schema.String, steer: optional(Schema.Literal(true)) }).pipe(
+    Schema.decodeTo(
+      Schema.Struct(inboxEnqueued),
+      SchemaTransformation.transform({
+        decode: ({ content, steer, ...rest }) => ({
+          ...rest,
+          text: content,
+          delivery: steer === true ? ("steer" as const) : ("queue" as const),
+        }),
+        encode: ({ text, delivery, ...rest }) => ({
+          ...rest,
+          content: text,
+          ...(delivery === "steer" && { steer: true as const }),
+        }),
+      }),
+    ),
+  )
 
 export const InboxEnqueued = Event.durable({
   type: "session.inbox.enqueued",
-  ...next,
+  ...third,
   schema: inboxEnqueued,
-  previous: [{ version: 1, schema: Schema.Struct({ ...inboxEnqueued, sender: StoredActor }) }],
+  previous: [
+    { version: 1, schema: storedEnqueued(StoredActor) },
+    { version: 2, schema: storedEnqueued(Actor) },
+  ],
 })
 
 export type InboxEnqueued = Event.Payload<typeof InboxEnqueued>

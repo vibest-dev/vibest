@@ -212,25 +212,25 @@ export const layer = Layer.effectDiscard(
       id: number,
       row: {
         readonly sender: Parameters<typeof actorColumns>[0]
-        readonly content: string
+        readonly text: string
         readonly status: string
         readonly senderExecutionId?: number | undefined
         readonly requestId?: string | undefined
         readonly transferId?: string | undefined
         readonly aboutSessionId?: string | undefined
-        readonly steer?: true | undefined
+        readonly delivery?: "steer" | "queue" | undefined
       },
       at: number,
     ) => {
       const sender = actorColumns(row.sender)
 
       return sql`INSERT INTO inbox (recipient_session_id, id, sender_type, sender_session_id, sender_agent, sender_title,
-          sender_machine, sender_plugin, sender_key, about_session_id, content, request_id, transfer_id, status,
-          sender_execution_id, steer, enqueued_at)
+          sender_machine, sender_plugin, sender_key, about_session_id, text, request_id, transfer_id, status,
+          sender_execution_id, delivery, enqueued_at)
         VALUES (${session}, ${id}, ${sender.type}, ${sender.session}, ${sender.agent}, ${sender.title},
-          ${sender.machine}, ${sender.plugin}, ${actorKey(row.sender)}, ${row.aboutSessionId ?? null}, ${row.content},
+          ${sender.machine}, ${sender.plugin}, ${actorKey(row.sender)}, ${row.aboutSessionId ?? null}, ${row.text},
           ${row.requestId ?? null}, ${row.transferId ?? null}, ${row.status}, ${row.senderExecutionId ?? null},
-          ${row.steer === true ? 1 : 0}, ${at})`
+          ${row.delivery ?? "queue"}, ${at})`
     }
 
     yield* bus.project(

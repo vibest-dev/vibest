@@ -96,7 +96,7 @@ describe("observed execution end", () => {
 
       const [delivered] = yield* sql<{ status: string; execution: number }>`SELECT status,
           recipient_execution_id AS execution FROM inbox
-        WHERE recipient_session_id = ${id} AND content = 'Turn 2 question'`
+        WHERE recipient_session_id = ${id} AND text = 'Turn 2 question'`
 
       assert.deepStrictEqual(delivered, { status: "delivered", execution: first + 1 })
     }),
@@ -245,7 +245,7 @@ describe("observed execution end", () => {
 
       const [row] = yield* until(
         sql<{ status: string; execution: number | null }>`SELECT status, recipient_execution_id AS execution FROM inbox
-          WHERE recipient_session_id = ${id} AND content = 'next'`.pipe(Effect.orDie),
+          WHERE recipient_session_id = ${id} AND text = 'next'`.pipe(Effect.orDie),
         (rows) => rows[0]?.status === "delivered",
       )
 

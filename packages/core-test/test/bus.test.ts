@@ -55,12 +55,12 @@ const story = Effect.gen(function* () {
   const ids = yield* commit(
     Effect.gen(function* () {
       yield* emit(MachineEvent.Added, { name: "mb", target: "root@mb", machineId: MACHINE }, { at: 100 })
-      yield* emit(MachineEvent.Connected, { machineId: MACHINE, name: "mb" }, { at: 150 })
+      yield* emit(MachineEvent.Connected, { name: "mb" }, { at: 150 })
       yield* emit(MachineEvent.RemoteSeen, { machineId: PEER, name: "mac" }, { at: 160 })
       yield* emit(MachineEvent.RemoteSeen, { machineId: PEER, name: "mac2" }, { at: 170 })
       yield* emit(
         ProjectEvent.Created,
-        { projectId: P, directory: "/w/app", repositories: [{ path: "/w/app", identity: "git@x:app.git" }] },
+        { projectId: P, directory: "/w/app", repositories: [{ path: "/w/app", url: "git@x:app.git" }] },
         { at: 200 },
       )
       yield* emit(
@@ -124,7 +124,8 @@ const story = Effect.gen(function* () {
           sessionId: SUB,
           messageId: task,
           sender: { type: "session", sessionId: MAIN },
-          content: "fix it",
+          delivery: "queue",
+          text: "fix it",
           requestId: "r-1",
         },
         { at: 301 },
@@ -177,7 +178,8 @@ const story = Effect.gen(function* () {
           messageId: result,
           sender: { type: "vibest" },
           aboutSessionId: SUB,
-          content: "",
+          delivery: "queue",
+          text: "",
         },
         { at: 322 },
       )
@@ -204,7 +206,7 @@ const story = Effect.gen(function* () {
           projectId: P,
           from: "/w/app",
           to: "/src/app",
-          repositories: [{ path: "/src/app", identity: "git@x:app.git" }],
+          repositories: [{ path: "/src/app", url: "git@x:app.git" }],
         },
         { at: 410 },
       )
@@ -225,15 +227,15 @@ const story = Effect.gen(function* () {
       )
       yield* emit(
         MachineEvent.OutboxQueued,
-        { id: ITEM, machineId: PEER, sessionId: REMOTE, content: "done" },
+        { itemId: ITEM, machineId: PEER, sessionId: REMOTE, text: "done" },
         { at: 510 },
       )
       yield* emit(
         MachineEvent.OutboxQueued,
-        { id: ITEM_2, machineId: PEER, sessionId: REMOTE, type: "send", content: "archived" },
+        { itemId: ITEM_2, machineId: PEER, sessionId: REMOTE, type: "send", text: "archived" },
         { at: 511 },
       )
-      yield* emit(MachineEvent.OutboxAcked, { machineId: PEER, ids: [ITEM] }, { at: 520 })
+      yield* emit(MachineEvent.OutboxAcked, { machineId: PEER, itemIds: [ITEM] }, { at: 520 })
 
       const notice = 2
       yield* emit(
@@ -242,7 +244,8 @@ const story = Effect.gen(function* () {
           sessionId: MAIN,
           messageId: notice,
           sender: { type: "vibest" },
-          content: "remote done",
+          delivery: "queue",
+          text: "remote done",
           transferId: ITEM,
         },
         { at: 530 },
@@ -264,7 +267,7 @@ const story = Effect.gen(function* () {
         { sessionId: MAIN, executionId: typed, failure: { message: "model overloaded" } },
         { at: 541 },
       )
-      yield* emit(MachineEvent.Removed, { machineId: MACHINE, name: "mb" }, { at: 600 })
+      yield* emit(MachineEvent.Removed, { name: "mb" }, { at: 600 })
 
       return { mainProcess, task, subProcess, execution, result, placeholder, notice, typed }
     }),
@@ -283,10 +286,9 @@ describe("projectors", () => {
       const [project] = yield* rowsOf<{ directory: string }>(sql, "SELECT directory FROM project")
 
       assert.strictEqual(project!.directory, "/src/app")
-      assert.deepStrictEqual(
-        yield* rowsOf(sql, "SELECT project_id, path, identity FROM project_repository ORDER BY path"),
-        [{ projectId: P, path: "/src/app", identity: "git@x:app.git" }],
-      )
+      assert.deepStrictEqual(yield* rowsOf(sql, "SELECT project_id, path, url FROM project_repository ORDER BY path"), [
+        { projectId: P, path: "/src/app", url: "git@x:app.git" },
+      ])
       assert.deepStrictEqual(yield* rowsOf(sql, "SELECT id, directory FROM session ORDER BY id"), [
         { id: MAIN, directory: "/src/app" },
         { id: SUB, directory: "/src/app/wt" },
@@ -308,16 +310,16 @@ describe("projectors", () => {
           yield* bus.publish(ProjectEvent.Created, { projectId: OTHER_PROJECT, repositories: [] })
           yield* bus.publish(ProjectEvent.RepositoriesChanged, {
             projectId: OTHER_PROJECT,
-            repositories: [{ path: "/a", identity: "r" }],
+            repositories: [{ path: "/a", url: "r" }],
           })
           yield* bus.publish(ProjectEvent.RepositoriesChanged, {
             projectId: P,
-            repositories: [{ path: "/a", identity: "mine" }],
+            repositories: [{ path: "/a", url: "mine" }],
           })
         }),
       )
-      assert.deepStrictEqual(yield* rowsOf(sql, "SELECT project_id, path, identity FROM project_repository"), [
-        { projectId: P, path: "/a", identity: "mine" },
+      assert.deepStrictEqual(yield* rowsOf(sql, "SELECT project_id, path, url FROM project_repository"), [
+        { projectId: P, path: "/a", url: "mine" },
       ])
     }).pipe(Effect.provide(memory())),
   )
@@ -588,7 +590,7 @@ describe("projectors", () => {
       assert.deepStrictEqual(
         yield* rowsOf(
           sql,
-          `SELECT id, recipient_session_id AS session_id, sender_session_id, about_session_id, content, request_id AS request, transfer_id,
+          `SELECT id, recipient_session_id AS session_id, sender_session_id, about_session_id, text, request_id AS request, transfer_id,
             status, recipient_execution_id FROM inbox ORDER BY recipient_session_id = '${SUB}' DESC, id`,
         ),
         [
@@ -597,7 +599,7 @@ describe("projectors", () => {
             sessionId: SUB,
             senderSessionId: MAIN,
             aboutSessionId: null,
-            content: "fix it",
+            text: "fix it",
             request: "r-1",
             transferId: null,
             status: "delivered",
@@ -608,7 +610,7 @@ describe("projectors", () => {
             sessionId: MAIN,
             senderSessionId: null,
             aboutSessionId: SUB,
-            content: "",
+            text: "",
             request: null,
             transferId: null,
             status: "delivering",
@@ -619,7 +621,7 @@ describe("projectors", () => {
             sessionId: MAIN,
             senderSessionId: null,
             aboutSessionId: null,
-            content: "remote done",
+            text: "remote done",
             request: null,
             transferId: ITEM,
             status: "pending",
@@ -640,7 +642,8 @@ describe("projectors", () => {
             sessionId: MAIN,
             messageId: 3,
             sender: { type: "vibest" },
-            content: "again",
+            delivery: "queue",
+            text: "again",
             transferId: ITEM,
           }),
         )
@@ -667,10 +670,10 @@ describe("projectors", () => {
           id: ITEM_2,
           seq: queued!.seq,
           machineId: PEER,
-          recipient: null,
+          recipientSessionId: null,
           sessionId: REMOTE,
           type: "send",
-          content: "archived",
+          text: "archived",
           actorSessionId: null,
           actorAgent: null,
           actorTitle: null,
@@ -683,7 +686,7 @@ describe("projectors", () => {
       yield* bus.transaction(
         bus.publish(MachineEvent.Added, { name: "mc", target: "mc", machineId: MACHINE }, { at: 900 }),
       )
-      yield* bus.transaction(bus.publish(MachineEvent.Connected, { machineId: MACHINE, name: "mc" }, { at: 950 }))
+      yield* bus.transaction(bus.publish(MachineEvent.Connected, { name: "mc" }, { at: 950 }))
       assert.deepStrictEqual(yield* rowsOf(sql, "SELECT * FROM machine"), [
         { name: "mc", target: "mc", machineId: MACHINE, connectedAt: 950, createdAt: 900 },
       ])
@@ -712,7 +715,7 @@ describe("bus", () => {
   it.effect("publish outside a transaction commits and publishes it on its own", () =>
     Effect.gen(function* () {
       const { bus, published, sql } = yield* opened
-      yield* bus.publish(MachineEvent.Connected, { machineId: MACHINE, name: "mb" })
+      yield* bus.publish(MachineEvent.Connected, { name: "mb" })
       assert.strictEqual(yield* eventCount(sql), 1)
       assert.deepStrictEqual(
         (yield* published).map((event) => event.type),
@@ -727,9 +730,7 @@ describe("bus", () => {
 
       const exit = yield* bus
         .transaction(
-          Effect.forkChild(bus.publish(MachineEvent.Connected, { machineId: MACHINE, name: "mb" })).pipe(
-            Effect.flatMap(Fiber.join),
-          ),
+          Effect.forkChild(bus.publish(MachineEvent.Connected, { name: "mb" })).pipe(Effect.flatMap(Fiber.join)),
         )
         .pipe(Effect.exit)
 
@@ -765,7 +766,7 @@ describe("bus", () => {
       yield* bus.transaction(
         Effect.gen(function* () {
           yield* bus.publish(MachineEvent.Added, { name: "mb", target: "mb", machineId: MACHINE })
-          yield* bus.transaction(bus.publish(MachineEvent.Connected, { machineId: MACHINE, name: "mb" }))
+          yield* bus.transaction(bus.publish(MachineEvent.Connected, { name: "mb" }))
           assert.deepStrictEqual(yield* published, [])
         }),
       )
@@ -825,7 +826,8 @@ describe("bus", () => {
             sessionId: MAIN,
             messageId: 1,
             sender: { type: "session", sessionId: MAIN },
-            content: "hi",
+            delivery: "queue",
+            text: "hi",
           })
           yield* bus.publish(MachineEvent.RemoteSeen, { machineId: PEER, name: "a" })
           yield* bus.publish(ProjectEvent.Moved, {
@@ -841,7 +843,7 @@ describe("bus", () => {
         [
           { position: 1, aggregateId: P, seq: 1, type: "project.created.2" },
           { position: 2, aggregateId: MAIN, seq: 1, type: "session.created.3" },
-          { position: 3, aggregateId: MAIN, seq: 2, type: "session.inbox.enqueued.2" },
+          { position: 3, aggregateId: MAIN, seq: 2, type: "session.inbox.enqueued.3" },
           { position: 4, aggregateId: PEER, seq: 1, type: "remote.seen.2" },
           { position: 5, aggregateId: P, seq: 2, type: "project.moved.2" },
         ],
@@ -888,7 +890,7 @@ describe("bus", () => {
       yield* bus.transaction(
         Effect.gen(function* () {
           yield* bus.publish(MachineEvent.Added, { name: "mb", target: "mb", machineId: MACHINE }, { at: 500 })
-          yield* bus.publish(MachineEvent.Connected, { machineId: MACHINE, name: "mb" }, { at: 400 })
+          yield* bus.publish(MachineEvent.Connected, { name: "mb" }, { at: 400 })
         }),
       )
       assert.deepStrictEqual(yield* rowsOf(sql, "SELECT created FROM event ORDER BY seq"), [
@@ -901,7 +903,7 @@ describe("bus", () => {
   it.effect("the log refuses updates and never reuses a position or sequence", () =>
     Effect.gen(function* () {
       const { bus, sql } = yield* opened
-      const emitConnected = bus.transaction(bus.publish(MachineEvent.Connected, { machineId: MACHINE, name: "mb" }))
+      const emitConnected = bus.transaction(bus.publish(MachineEvent.Connected, { name: "mb" }))
       const first = yield* emitConnected
       const second = yield* emitConnected
       const update = yield* sql`UPDATE event SET created = 0 WHERE seq = ${first.durable.seq}`.pipe(Effect.exit)
@@ -940,7 +942,7 @@ describe("delivery order", () => {
       const second = yield* bus.subscribe([MachineEvent.RemoteSeen, MachineEvent.Connected])
       yield* Stream.fromSubscription(first).pipe(
         Stream.take(1),
-        Stream.runForEach(() => bus.publish(MachineEvent.Connected, { machineId: MACHINE, name: "mb" })),
+        Stream.runForEach(() => bus.publish(MachineEvent.Connected, { name: "mb" })),
         Effect.forkScoped,
       )
       yield* Effect.yieldNow

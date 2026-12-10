@@ -192,7 +192,7 @@ export const make = Effect.gen(function* () {
                               machine: (yield* remoteName(sql, origin.machineId)) ?? origin.machineId,
                             }
                           : { type: "user" },
-                    content: task,
+                    text: task,
                     request,
                     at: row.createdAt,
                   })
@@ -377,7 +377,7 @@ export const make = Effect.gen(function* () {
                   ? yield* queueInbox(sql, publish, {
                       recipient: targetId,
                       sender: { type: "user" },
-                      content: start.firstInput,
+                      text: start.firstInput,
                       at,
                     })
                   : undefined
@@ -451,7 +451,7 @@ export const make = Effect.gen(function* () {
                   const queued = yield* queueInbox(sql, publish, {
                     recipient: targetId,
                     sender: { type: "user" },
-                    content: start.firstInput,
+                    text: start.firstInput,
                     at,
                   })
 

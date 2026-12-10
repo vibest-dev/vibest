@@ -65,7 +65,7 @@ const probedLines = (file: string) =>
 const pluginRows = (w: World, recipient: string) =>
   rows<{ content: string; status: string }>(
     w,
-    `SELECT content, status FROM inbox WHERE recipient_session_id = ? AND sender_plugin = 'session-probe' ORDER BY id`,
+    `SELECT text AS content, status FROM inbox WHERE recipient_session_id = ? AND sender_plugin = 'session-probe' ORDER BY id`,
     recipient,
   )
 
@@ -151,7 +151,7 @@ const pluginSessionChecks: ReadonlyArray<Check> = [
           60_000,
         )
         expect(
-          inboxRows(w, "recipient_session_id = ? AND content LIKE '%after-archive%'", quiet) === 0,
+          inboxRows(w, "recipient_session_id = ? AND text LIKE '%after-archive%'", quiet) === 0,
           "the message was queued for the archived subagent",
         )
       } finally {
@@ -169,7 +169,7 @@ const REMINDER = "vibest.report-reminder"
 const reminders = (w: World, recipient: string, about: string) =>
   rows<{ content: string; status: string }>(
     w,
-    `SELECT content, status FROM inbox WHERE recipient_session_id = ? AND sender_plugin = 'vibest.report-reminder' AND content LIKE ? ORDER BY id`,
+    `SELECT text AS content, status FROM inbox WHERE recipient_session_id = ? AND sender_plugin = 'vibest.report-reminder' AND text LIKE ? ORDER BY id`,
     recipient,
     `%(${about})%`,
   )
@@ -286,7 +286,7 @@ const idleStopChecks: ReadonlyArray<Check> = [
       const idleMessages = (recipient: string, about: string) =>
         rows<{ content: string; status: string }>(
           w,
-          "SELECT content, status FROM inbox WHERE recipient_session_id = ? AND sender_type = 'plugin' AND sender_plugin = ? AND content LIKE ?",
+          "SELECT text AS content, status FROM inbox WHERE recipient_session_id = ? AND sender_type = 'plugin' AND sender_plugin = ? AND text LIKE ?",
           recipient,
           IDLE_STOP,
           `%(${about})%`,

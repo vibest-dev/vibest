@@ -49,7 +49,7 @@ describe("execution lifecycle", () => {
       assert.strictEqual(typed?.typed, "typed line")
       assert.isNull(typed?.started)
       assert.strictEqual(
-        (yield* sql<{ n: number }>`SELECT count(*) AS n FROM inbox WHERE content = 'typed line'`)[0]?.n,
+        (yield* sql<{ n: number }>`SELECT count(*) AS n FROM inbox WHERE text = 'typed line'`)[0]?.n,
         0,
       )
       yield* db.session.closeExecution(S, (yield* db.session.openExecution(S))!, "succeeded")
@@ -179,11 +179,11 @@ describe("execution lifecycle", () => {
           bus.publish(
             MachineEvent.OutboxQueued,
             {
-              id: "66666666-6666-4666-8666-666666666661",
+              itemId: "66666666-6666-4666-8666-666666666661",
               machineId: "55555555-5555-4555-8555-555555555555",
               sessionId: S,
               type: "send",
-              content: "remote",
+              text: "remote",
               executionId: again,
             },
             { at: 9 },
@@ -194,10 +194,10 @@ describe("execution lifecycle", () => {
           bus.publish(
             MachineEvent.OutboxQueued,
             {
-              id: "66666666-6666-4666-8666-666666666662",
+              itemId: "66666666-6666-4666-8666-666666666662",
               machineId: "55555555-5555-4555-8555-555555555555",
               sessionId: S,
-              content: "a notice",
+              text: "a notice",
               executionId: again,
             },
             { at: 10 },
@@ -207,7 +207,7 @@ describe("execution lifecycle", () => {
         yield* bus.transaction(
           bus.publish(
             MachineEvent.OutboxAcked,
-            { machineId: "55555555-5555-4555-8555-555555555555", ids: ["66666666-6666-4666-8666-666666666661"] },
+            { machineId: "55555555-5555-4555-8555-555555555555", itemIds: ["66666666-6666-4666-8666-666666666661"] },
             { at: 11 },
           ),
         )

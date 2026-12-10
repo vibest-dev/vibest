@@ -47,11 +47,11 @@ const inboundOn = Effect.gen(function* () {
   const git = yield* Effect.provideContext(FakeGit, context)
   const projects = yield* Effect.provideContext(ProjectStore.Service, context)
 
-  const project = (rows: ReadonlyArray<{ readonly path: string; readonly remote: string }>, root?: string) =>
+  const project = (rows: ReadonlyArray<{ readonly path: string; readonly url: string }>, root?: string) =>
     Effect.gen(function* () {
       const dir = root ?? (yield* tempDirectory("vibest-b-project-"))
 
-      for (const row of rows) yield* git.repository(row.path, { ...REPOSITORY, origin: row.remote })
+      for (const row of rows) yield* git.repository(row.path, { ...REPOSITORY, origin: row.url })
 
       return { id: yield* projects.createProject(dir, rows), dir }
     })
@@ -85,8 +85,8 @@ describe("Inbound.run for a project of several repositories", () => {
 
           const { id } = yield* b.project(
             [
-              { path: paths[0], remote: x },
-              { path: paths[1], remote: y },
+              { path: paths[0], url: x },
+              { path: paths[1], url: y },
             ],
             dir,
           )
@@ -153,12 +153,12 @@ describe("Inbound.run for a project of several repositories", () => {
 
             if (mode === "scope") {
               const other = yield* tempDirectory("vibest-b-other-")
-              yield* b.project([{ path: other, remote: x }], other)
+              yield* b.project([{ path: other, url: x }], other)
             }
 
             const root = yield* tempDirectory("vibest-b-pair-")
             yield* b.project(
-              urls.map((remote, i) => ({ path: `${root}/r${i}`, remote })),
+              urls.map((url, i) => ({ path: `${root}/r${i}`, url })),
               root,
             )
 
@@ -210,7 +210,7 @@ describe("Inbound.run for a project of several repositories", () => {
           Effect.gen(function* () {
             const parent = yield* tempDirectory("vibest-b-parent-")
             const child = `${parent}/r`
-            const rows = [x, ...others].map((remote, i) => ({ path: i === 0 ? child : `${parent}/o${i}`, remote }))
+            const rows = [x, ...others].map((url, i) => ({ path: i === 0 ? child : `${parent}/o${i}`, url }))
             yield* b.project(rows, parent)
 
             return { parent, child, synced: b.sync({ repository: x, commit: COMMIT }) }
@@ -218,7 +218,7 @@ describe("Inbound.run for a project of several repositories", () => {
 
         const both = yield* inboundOn
         const plain = yield* tempDirectory("vibest-b-plain-")
-        const own = yield* both.project([{ path: plain, remote: x }], plain)
+        const own = yield* both.project([{ path: plain, url: x }], plain)
         const ambiguous = yield* parentProject(both, ["https://host/o/y"])
         const several = (yield* ambiguous.synced).refused
         assert.include(several, `several projects for ${x}: ${own.id} (${plain}), `)
@@ -241,9 +241,9 @@ describe("Inbound.run for a project of several repositories", () => {
         const x = "https://host/o/x"
         const b = yield* inboundOn
         const other = yield* tempDirectory("vibest-b-other-")
-        yield* b.project([{ path: other, remote: x }], other)
+        yield* b.project([{ path: other, url: x }], other)
         const root = yield* tempDirectory("vibest-b-named-")
-        const { id } = yield* b.project([{ path: root, remote: `${x}.git` }], root)
+        const { id } = yield* b.project([{ path: root, url: `${x}.git` }], root)
 
         assert.isUndefined(
           (yield* b.sync({ repository: x, identity: "host/o/x", commit: COMMIT, projectId: id })).refused,
@@ -269,7 +269,7 @@ describe("A sends the project's repositories", () => {
             yield* fs.makeDirectory(path)
             yield* git.repository(path, { ...REPOSITORY, origin })
 
-            return { path, remote: origin }
+            return { path, url: origin }
           })
 
         const project = yield* a.db.project.createProject(root, [yield* add("r", REMOTE)])
@@ -300,7 +300,7 @@ describe("A sends the project's repositories", () => {
         const child = `${root}/shop`
         yield* fs.makeDirectory(child)
         yield* (yield* a.run(FakeGit)).repository(child, { ...REPOSITORY, origin: REMOTE })
-        const project = yield* a.db.project.createProject(root, [{ path: child, remote: REMOTE }])
+        const project = yield* a.db.project.createProject(root, [{ path: child, url: REMOTE }])
         const { asEntry } = yield* entryOn({ ...a, project, directory: root })
         yield* asEntry(
           a.raw["server.session"]["session.run"]({

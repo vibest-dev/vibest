@@ -27,7 +27,7 @@ export type OutboxRow = {
   readonly id: string
   readonly seq: number
   readonly sessionId: string
-  readonly content: string
+  readonly text: string
   readonly type: "send" | "notice"
   readonly actor: SessionActor | null
   readonly createdAt: number
@@ -51,7 +51,7 @@ export const queueForRemote = (
   recipientSession: string | null,
   row: {
     readonly sessionId: string
-    readonly content: string
+    readonly text: string
     readonly type: "send" | "notice"
     readonly actor?: SessionActor | undefined
     readonly at?: number
@@ -76,12 +76,12 @@ export const queueForRemote = (
     yield* publish(
       MachineEvent.OutboxQueued,
       {
-        id,
+        itemId: id,
         machineId: remote,
         sessionId: row.sessionId,
-        recipient: recipientSession,
+        recipientSessionId: recipientSession,
         type: row.type,
-        content: row.content,
+        text: row.text,
         ...(row.actor !== undefined && { actor: row.actor }),
         ...(open !== undefined && { executionId: open.id }),
       },
@@ -105,12 +105,12 @@ export const remoteName = (sql: SqlClient.SqlClient, id: string) =>
     UNION ALL SELECT name FROM remote WHERE id = ${id}`.pipe(Effect.map((rows) => rows[0]?.name))
 
 export const outboxOf = (sql: SqlClient.SqlClient, remote: string, after: number, limit: number) =>
-  sql<Omit<OutboxRow, "actor"> & SessionActorSql>`SELECT o.id, o.seq, o.session_id, o.type, o.content,
+  sql<Omit<OutboxRow, "actor"> & SessionActorSql>`SELECT o.id, o.seq, o.session_id, o.type, o.text,
       o.actor_session_id, o.actor_agent, o.actor_title, o.actor_machine, o.created_at,
-      coalesce(o.recipient, s.origin_session_id) AS recipient_session_id
+      coalesce(o.recipient_session_id, s.origin_session_id) AS recipient_session_id
     FROM outbox o LEFT JOIN session s ON s.id = o.session_id
     WHERE o.machine_id = ${remote} AND o.acked_at IS NULL AND o.seq > ${after}
-      AND coalesce(o.recipient, s.origin_session_id) IS NOT NULL AND o.session_id IS NOT o.recipient
+      AND coalesce(o.recipient_session_id, s.origin_session_id) IS NOT NULL AND o.session_id IS NOT o.recipient_session_id
     ORDER BY o.seq LIMIT ${limit}`.pipe(
     Effect.map((rows) =>
       rows.map(({ actorSessionId, actorAgent, actorTitle, actorMachine, ...row }): OutboxRow => ({

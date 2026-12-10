@@ -293,7 +293,7 @@ const checks: ReadonlyArray<Check> = [
 
         const delivered = row<{ n: number }>(
           w,
-          "SELECT count(*) AS n FROM event WHERE aggregate_id = ? AND type = 'session.inbox.delivered.1' AND json_extract(data, '$.messageId') = (SELECT id FROM inbox WHERE recipient_session_id = ? AND content LIKE '%s73-pending%')",
+          "SELECT count(*) AS n FROM event WHERE aggregate_id = ? AND type = 'session.inbox.delivered.1' AND json_extract(data, '$.messageId') = (SELECT id FROM inbox WHERE recipient_session_id = ? AND text LIKE '%s73-pending%')",
           id,
           id,
         )?.n

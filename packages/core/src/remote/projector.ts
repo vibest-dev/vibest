@@ -30,10 +30,10 @@ export const layer = Layer.effectDiscard(
     yield* bus.project(
       MachineEvent.OutboxQueued,
       (event) =>
-        sql`INSERT INTO outbox (id, seq, machine_id, session_id, recipient, type, content, actor_session_id, actor_agent,
+        sql`INSERT INTO outbox (id, seq, machine_id, session_id, recipient_session_id, type, text, actor_session_id, actor_agent,
             actor_title, actor_machine, execution_id, created_at)
-          VALUES (${event.data.id}, ${event.durable.seq}, ${event.data.machineId}, ${event.data.sessionId}, ${event.data.recipient ?? null},
-            ${event.data.type ?? "notice"}, ${event.data.content}, ${event.data.actor?.sessionId ?? null},
+          VALUES (${event.data.itemId}, ${event.durable.seq}, ${event.data.machineId}, ${event.data.sessionId}, ${event.data.recipientSessionId ?? null},
+            ${event.data.type ?? "notice"}, ${event.data.text}, ${event.data.actor?.sessionId ?? null},
             ${event.data.actor?.agent ?? null}, ${event.data.actor?.title ?? null}, ${event.data.actor?.machine ?? null},
             ${event.data.executionId ?? null}, ${event.created})`,
     )
@@ -41,7 +41,7 @@ export const layer = Layer.effectDiscard(
       MachineEvent.OutboxAcked,
       (event) =>
         sql`UPDATE outbox SET acked_at = ${event.created}
-          WHERE machine_id = ${event.data.machineId} AND acked_at IS NULL AND ${sql.in("id", event.data.ids)}`,
+          WHERE machine_id = ${event.data.machineId} AND acked_at IS NULL AND ${sql.in("id", event.data.itemIds)}`,
     )
   }),
 )

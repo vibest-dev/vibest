@@ -190,7 +190,7 @@ files, the runtime kind, the request id, and `start`, where the session runs: ei
 multi-repository project (`folder`, its folder name inside A's project, `repository`, `identity`, `commit`). A
 multi-repository project is just a folder holding several git repositories, on both machines. B finds the one project
 whose repositories are exactly that set, one to one, no extra and no missing repository. Within each project B
-first pairs every entry with a checkout whose stored `identity` (the raw URL) equals `repository`, then pairs the entries left with a
+first pairs every entry with a checkout whose stored `url` equals `repository`, then pairs the entries left with a
 remaining checkout of the same repository identity as `identity`; another project's URL spelling never decides for
 this one. A repository no project of B holds is refused naming it ("<B> has no checkout of <url>: … run vibest
 project add …"); no project of exactly that set and several such projects are refused, the second listing them with
@@ -247,7 +247,7 @@ Which remote a checkout is known by is chosen the same way on both machines (`Gi
 `url.<base>.insteadOf` applies) has a network form (not a local path or a `file://` URL): the remote the GitHub CLI marked as default (`remote.<name>.gh-resolved`, only when present),
 then `upstream`, then `origin`, then the others by name. A reads it from each checkout when it runs
 `vibest run --machine`, B from each checkout of its projects when it answers, so a remote added or changed after
-`vibest project add` counts; the stored `identity` is recorded with the same choice. A checkout with no such remote is
+`vibest project add` counts; the stored `url` is recorded with the same choice. A checkout with no such remote is
 refused for remote runs, naming it ("<dir> has no remote with a network URL"), on A; on B it matches nothing. The rule
 is the same for every host: GitHub, GitLab with nested groups, Bitbucket, Gitea or a self-hosted server.
 
@@ -263,7 +263,7 @@ on the machine that reads it: A resolves its own remote, B the remotes of its ow
 looked up, nor a bracketed IPv6 host or a one-letter host (a Windows path such as `C:/src/r`): those have no identity. A sends both the raw URL
 and the identity; B pairs checkouts whose raw URL equals A's before it pairs by identity (see "B: agents for
 another machine"; `ssh -G` runs on B for its checkouts at once), and every `NoProject`
-message names A's raw URL. The raw URL is stored unchanged as `identity`.
+message names A's raw URL. The raw URL is stored unchanged as `url`.
 
 Known limits of the identity: the user and a leading `/` or `~/` are dropped from ssh paths, so on a self-hosted plain
 ssh server two different repositories (`alice@h:r` and `bob@h:r`, or `h:/srv/r` and `h:~/r`) get one identity; the
@@ -446,7 +446,7 @@ replacing a mirror row when B's vibestd moved to another hc session on the same 
 ## Tables
 
 Read-model tables of the event log (schema.md), written only by their facts: `machine.added`, `machine.connected` and
-`machine.removed`; `remote.seen`; `remote.outbox.queued` and `remote.outbox.acked`, durable events in the aggregate of the machine name or the remote id; `remote.outbox.queued`
+`machine.removed`; `remote.seen`; `remote.outbox.queued` and `remote.outbox.acked`, durable events in the aggregate of the machine name (`machine.*`) or of the other machine's id (`machineId`, `remote.*`); `remote.outbox.queued`
 names the sending session and, when the receiver is not the sender's own creator (a send or notice that passes an ended creator on to the nearest living one on another machine), the receiving session (`recipient`) in its data. A session that runs on B is only in B's event log, its `session.created` naming A in its `origin`; A
 holds only its edges to it and issue references by address, and asks B for everything else.
 
@@ -473,7 +473,7 @@ CREATE TABLE outbox (              -- B: what this vibestd delivers, or delivere
   session_id TEXT NOT NULL,        -- the session that sends it
   recipient  TEXT,                 -- the session on the remote that receives it; null in rows from before it existed (then the sender's origin_session)
   type       TEXT NOT NULL CHECK (type IN ('send', 'notice')),
-  content    TEXT NOT NULL,        -- the text, rendered on A by type
+  text       TEXT NOT NULL,        -- the message, rendered on A by type
   created_at INTEGER NOT NULL,
   acked_at   INTEGER               -- its remote.outbox.acked; null: still to deliver
 ) STRICT;

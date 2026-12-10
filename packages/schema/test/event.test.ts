@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { Effect, Exit, Schema } from "effect"
+import { Effect, Exit, Schema, SchemaAST } from "effect"
 
 import {
   AllDurableDefinitions,
@@ -42,6 +42,56 @@ describe("event primitives and manifest", () => {
       fields
         .filter(
           ({ at, name }) => /^by$|By$/.test(name) || (name === "sender" && at !== "session.inbox.enqueued.sender"),
+        )
+        .map(({ at }) => at),
+      [],
+    )
+  })
+
+  it("stored keys follow the naming rules: no remote for a machine, entity references end in Id, instants in At, durations in Ms", () => {
+    const keysOf = (
+      ast: SchemaAST.AST,
+      at: string,
+    ): ReadonlyArray<{ readonly at: string; readonly name: string; readonly ast: SchemaAST.AST }> => {
+      if (SchemaAST.isObjects(ast))
+        return ast.propertySignatures.flatMap((property) => [
+          { at: `${at}.${String(property.name)}`, name: String(property.name), ast: property.type },
+          ...keysOf(property.type, `${at}.${String(property.name)}`),
+        ])
+
+      if (SchemaAST.isArrays(ast))
+        return [...ast.elements, ...ast.rest].flatMap((element) => keysOf(element, `${at}[]`))
+
+      if (SchemaAST.isUnion(ast)) return ast.types.flatMap((member) => keysOf(member, at))
+
+      return []
+    }
+
+    const entities = [
+      "id",
+      "ids",
+      "session",
+      "project",
+      "process",
+      "execution",
+      "parent",
+      "recipient",
+      "issue",
+      "attention",
+    ]
+
+    const keys = AllDurableDefinitions.flatMap((definition) =>
+      keysOf(SchemaAST.toType(definition.data.ast), definition.type),
+    )
+
+    assert.deepStrictEqual(
+      keys
+        .filter(
+          ({ name, ast }) =>
+            /remote/i.test(name) ||
+            entities.includes(name) ||
+            (SchemaAST.isNumber(ast) &&
+              (name === "ms" || /Time$|^(timeout|duration)$|(created|updated|started|ended|seen)$/i.test(name))),
         )
         .map(({ at }) => at),
       [],
@@ -97,10 +147,10 @@ describe("event primitives and manifest", () => {
     assert.strictEqual(SessionEvent.Created.durable.version, 3)
   })
 
-  it("PublicEvents has 25 public events and zero process.*, automation.*, or internal events; DurableEvents has 72 versioned entries", () => {
+  it("PublicEvents has 25 public events and zero process.*, automation.*, or internal events; DurableEvents has 71 versioned entries", () => {
     assert.strictEqual(PublicEvents.length, 25)
     assert.strictEqual(AllDurableDefinitions.length, 39)
-    assert.strictEqual(DurableEvents.size, 72)
+    assert.strictEqual(DurableEvents.size, 71)
 
     const publicTypes = PublicEvents.map((definition) => definition.type)
     assert.isFalse(publicTypes.some((type) => type.startsWith("process.")))
@@ -226,10 +276,13 @@ describe("event primitives and manifest", () => {
         ),
       )
 
-      assert.deepStrictEqual(enqueued.durable.version, 2)
+      assert.deepStrictEqual(enqueued.durable.version, 3)
       assert.deepInclude(enqueued.data, {
         sender: { type: "session", sessionId: "s2", agent: "lead", machine: "mb" },
+        text: "hi",
+        delivery: "queue",
       })
+      assert.notProperty(enqueued.data, "content")
       assert.deepInclude(created.data, {
         projectId: "prj_1",
         title: "alpha",

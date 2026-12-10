@@ -422,7 +422,7 @@ describe.concurrent("an idle session takes its next batch", () => {
             agent: "general",
             title: "Ask me",
           },
-          content: "report from afar",
+          text: "report from afar",
         }),
         "queued",
       )

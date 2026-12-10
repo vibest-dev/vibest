@@ -189,11 +189,11 @@ describe("multi-repository project", () => {
 
       for (const at of [root, link])
         assert.deepStrictEqual(yield* projectRepositories(at), [
-          { path: app, remote: "git@github.com:O/App.git" },
-          { path: path.join(root, "sdk"), remote: undefined },
+          { path: app, url: "git@github.com:O/App.git" },
+          { path: path.join(root, "sdk"), url: undefined },
         ])
       assert.deepStrictEqual(yield* projectRepositories(path.join(link, "app")), [
-        { path: app, remote: "git@github.com:O/App.git" },
+        { path: app, url: "git@github.com:O/App.git" },
       ])
     }),
   )

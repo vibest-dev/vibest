@@ -169,7 +169,7 @@ const dropUnmappedRemoteReferences = (tx: SqlClient.SqlClient) =>
       if (first === undefined) continue
 
       const ids = [first.id, ...rest.map((row) => row.id)] as const
-      yield* append(remoteId, MachineEvent.OutboxAcked, { machineId: remoteId, ids })
+      yield* append(remoteId, MachineEvent.OutboxAcked, { machineId: remoteId, itemIds: ids })
       yield* tx`UPDATE outbox SET acked_at = ${at} WHERE remote_id = ${remoteId} AND acked_at IS NULL
         AND ${tx.in("id", ids)}`
     }

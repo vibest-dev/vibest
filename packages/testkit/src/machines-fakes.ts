@@ -307,7 +307,7 @@ export const repoStack = (net?: Net, options: TestOptions = {}, remote = REMOTE)
 
     const directory = yield* tempDirectory("vibest-b-checkout-")
     yield* (yield* run(FakeGit)).repository(directory, { ...REPOSITORY, origin: remote })
-    const project = yield* db.project.createProject(directory, [{ path: directory, remote }])
+    const project = yield* db.project.createProject(directory, [{ path: directory, url: remote }])
     const raw = yield* connect(layout.socket)
     const cli = <A, E>(effect: Effect.Effect<A, E>) => withHeaders(effect, cliHeaders())
 
@@ -410,7 +410,7 @@ export const inboxOf = (recipient: string) =>
       sql<{
         content: string
         senderType: string
-      }>`SELECT content, sender_type FROM inbox WHERE recipient_session_id = ${recipient} ORDER BY id`,
+      }>`SELECT text AS content, sender_type FROM inbox WHERE recipient_session_id = ${recipient} ORDER BY id`,
   )
 
 export const outboxRows = Effect.flatMap(

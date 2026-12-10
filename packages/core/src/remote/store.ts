@@ -63,10 +63,8 @@ export const make = Effect.gen(function* () {
     removeMachine: Effect.fn("RemoteStore.removeMachine")((name: string) =>
       tx(
         Effect.gen(function* () {
-          const machine = yield* machineNamed(name)
-
-          if (machine === undefined) return false
-          yield* publish(MachineEvent.Removed, { machineId: machine.machineId, name })
+          if ((yield* machineNamed(name)) === undefined) return false
+          yield* publish(MachineEvent.Removed, { name })
 
           return true
         }),
@@ -76,9 +74,7 @@ export const make = Effect.gen(function* () {
     machineConnected: Effect.fn("RemoteStore.machineConnected")((name: string) =>
       tx(
         Effect.gen(function* () {
-          const machine = yield* machineNamed(name)
-
-          if (machine !== undefined) yield* publish(MachineEvent.Connected, { machineId: machine.machineId, name })
+          if ((yield* machineNamed(name)) !== undefined) yield* publish(MachineEvent.Connected, { name })
         }),
       ).pipe(Effect.orDie),
     ),
@@ -92,7 +88,7 @@ export const make = Effect.gen(function* () {
         readonly sender: string
         readonly machine: string
         readonly actor?: SessionActor
-        readonly content: string
+        readonly text: string
       }): Effect.Effect<"unknown" | "ungranted" | "duplicate" | "queued"> =>
         tx(
           Effect.gen(function* () {
@@ -121,10 +117,10 @@ export const make = Effect.gen(function* () {
 
             const shown = (id: string) => (actor.machine ? address(actor.machine, id) : id)
 
-            const content =
+            const text =
               item.type === "send"
-                ? sessionEnvelope(shown(actor.sessionId), item.content, { machine: actor.machine })
-                : noticeEnvelope(`${shown(item.sender)}: ${item.content}`)
+                ? sessionEnvelope(shown(actor.sessionId), item.text, { machine: actor.machine })
+                : noticeEnvelope(`${shown(item.sender)}: ${item.text}`)
 
             const target = heir !== undefined && "local" in heir ? heir.local : undefined
 
@@ -132,7 +128,7 @@ export const make = Effect.gen(function* () {
               const queued = yield* queueInbox(sql, publish, {
                 recipient: item.recipient,
                 sender,
-                content,
+                text,
                 transfer: item.id,
               })
 
@@ -146,7 +142,7 @@ export const make = Effect.gen(function* () {
             yield* queueInbox(sql, publish, {
               recipient: target,
               sender,
-              content,
+              text,
               transfer: item.id,
             })
 
@@ -173,7 +169,7 @@ export const make = Effect.gen(function* () {
               const [first, ...rest] = found.map((row) => row.id)
 
               if (first !== undefined)
-                yield* publish(MachineEvent.OutboxAcked, { machineId: remoteId, ids: [first, ...rest] })
+                yield* publish(MachineEvent.OutboxAcked, { machineId: remoteId, itemIds: [first, ...rest] })
             }),
           )
       ).pipe(Effect.orDie),
@@ -223,7 +219,7 @@ export const make = Effect.gen(function* () {
             const queued = yield* queueForRemote(sql, publish, match!.remote, match!.session, {
               sessionId,
               type: "send",
-              content: text,
+              text,
               request,
               actor: yield* sessionActorOf(sql, sessionId),
             })
@@ -240,7 +236,7 @@ export const make = Effect.gen(function* () {
             return yield* queueForRemote(sql, publish, remoteId, recipient, {
               sessionId: sender,
               type: "send",
-              content: text,
+              text,
               request,
               actor: yield* sessionActorOf(sql, sender),
             })

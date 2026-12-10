@@ -87,16 +87,23 @@ const seedBeforeOneMachine = Effect.gen(function* () {
       )
       yield* bus.publish(
         MachineEvent.OutboxQueued,
-        { machineId: MB, id: HELD, sessionId: COPY, recipient: COPY, type: "send", content: "held" },
+        { machineId: MB, itemId: HELD, sessionId: COPY, recipientSessionId: COPY, type: "send", text: "held" },
         at,
       )
       yield* bus.publish(
         MachineEvent.OutboxQueued,
-        { machineId: MB, id: RELAY, sessionId: LEAD, recipient: `mc:${COPY}`, type: "send", content: "relay" },
+        {
+          machineId: MB,
+          itemId: RELAY,
+          sessionId: LEAD,
+          recipientSessionId: `mc:${COPY}`,
+          type: "send",
+          text: "relay",
+        },
         at,
       )
-      yield* bus.publish(MachineEvent.OutboxQueued, { machineId: MB, id: KEPT, sessionId: LEAD, content: "done" }, at)
-      yield* bus.publish(MachineEvent.OutboxAcked, { machineId: MB, ids: [HELD, KEPT] }, at)
+      yield* bus.publish(MachineEvent.OutboxQueued, { machineId: MB, itemId: KEPT, sessionId: LEAD, text: "done" }, at)
+      yield* bus.publish(MachineEvent.OutboxAcked, { machineId: MB, itemIds: [HELD, KEPT] }, at)
     }),
   )
 

@@ -240,7 +240,7 @@ export const projectRoot = Effect.fn("Project.projectRoot")(function* (directory
 
 export interface RepositoryPlace {
   readonly path: string
-  readonly remote: string | undefined
+  readonly url: string | undefined
 }
 
 export const projectRepositories = Effect.fn("Project.projectRepositories")(function* (root: string) {
@@ -261,7 +261,7 @@ export const projectRepositories = Effect.fn("Project.projectRepositories")(func
     uniquePaths,
     (repoPath) =>
       Git.Service.use((git) => git.remoteUrl(repoPath)).pipe(
-        Effect.map((remote): RepositoryPlace => ({ path: repoPath, remote })),
+        Effect.map((url): RepositoryPlace => ({ path: repoPath, url })),
       ),
     { concurrency: REPO_CONCURRENCY },
   )

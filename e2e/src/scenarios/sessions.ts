@@ -541,7 +541,7 @@ const checks: ReadonlyArray<Check> = [
         const notices = (sender: string) =>
           row<{ n: number }>(
             w,
-            "SELECT count(*) AS n FROM inbox WHERE recipient_session_id = ? AND sender_type = 'vibest' AND instr(content, ?) > 0 AND instr(content, 'was not delivered') > 0 AND instr(content, ?) > 0",
+            "SELECT count(*) AS n FROM inbox WHERE recipient_session_id = ? AND sender_type = 'vibest' AND instr(text, ?) > 0 AND instr(text, 'was not delivered') > 0 AND instr(text, ?) > 0",
             sender,
             two,
             ask("two"),

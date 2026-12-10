@@ -420,7 +420,7 @@ describe("Automation core", () => {
         assert.strictEqual(firstRequestId, `aut:${created.automationId}:1`)
 
         yield* sql`INSERT INTO inbox (
-          recipient_session_id, id, sender_type, sender_key, content, request_id, status
+          recipient_session_id, id, sender_type, sender_key, text, request_id, status
         ) VALUES (${SESSION_ID}, 1, 'vibest', 'vibest', 'Check build status', ${firstRequestId!}, 'pending')`
 
         yield* TestClock.adjust(Duration.minutes(1))

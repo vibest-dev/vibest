@@ -60,7 +60,7 @@ describe("sends from sessions", () => {
           sender: "remote-b/dddddddd",
           machine: "remote-b",
           actor: { type: "session" as const, sessionId: remote },
-          content: "orig",
+          text: "orig",
         }
 
         assert.strictEqual(yield* db.remote.receiveRemoteItem(back), "queued")
@@ -215,7 +215,7 @@ describe("sends from sessions", () => {
           assert.deepStrictEqual(heir, { remote, session: reportTo })
           assert.isTrue(yield* db.remote.sendToRemote(X, remote, reportTo, "report"))
           const out = yield* db.remote.outboxOf(remote)
-          assert.deepInclude(out[0]!, { type: "send", content: "report", recipientSessionId: reportTo })
+          assert.deepInclude(out[0]!, { type: "send", text: "report", recipientSessionId: reportTo })
           assert.deepStrictEqual(out[0]!.actor, {
             type: "session",
             sessionId: X,

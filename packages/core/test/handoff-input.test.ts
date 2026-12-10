@@ -15,7 +15,7 @@ const record = {
     kind: "sent" as const,
     at,
     to: "ses_0",
-    content: `reply ${at} ${"x".repeat(100)}`,
+    text: `reply ${at} ${"x".repeat(100)}`,
   })),
 }
 

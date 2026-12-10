@@ -332,7 +332,7 @@ export const sessionSql = (
       if (ids.length === 0) return new Map<string, SessionBrief>()
 
       const rows = yield* sql<{ id: string; task: string | null }>`SELECT s.id,
-          (SELECT i.content FROM inbox i WHERE i.recipient_session_id = s.id AND i.id = s.message_id) AS task
+          (SELECT i.text FROM inbox i WHERE i.recipient_session_id = s.id AND i.id = s.message_id) AS task
         FROM session s WHERE ${sql.in("s.id", ids)}`
 
       return new Map(

@@ -20,7 +20,7 @@ const noticesTo = (id: string) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient
 
-    const rows = yield* sql<{ content: string }>`SELECT content FROM inbox
+    const rows = yield* sql<{ content: string }>`SELECT text AS content FROM inbox
       WHERE recipient_session_id = ${id} AND sender_type = 'vibest' ORDER BY id`.pipe(Effect.orDie)
 
     return rows.map((row) => row.content)

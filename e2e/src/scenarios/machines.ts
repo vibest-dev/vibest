@@ -164,7 +164,7 @@ export const noticesOf =
   (id: string, marker: string, machine = "mb") =>
     row<{ n: number }>(
       w,
-      "SELECT count(*) AS n FROM inbox WHERE sender_type != 'vibest' AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = inbox.recipient_session_id AND s.message_id = inbox.id) AND content LIKE ? AND content LIKE ? AND content LIKE ?",
+      "SELECT count(*) AS n FROM inbox WHERE sender_type != 'vibest' AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = inbox.recipient_session_id AND s.message_id = inbox.id) AND text LIKE ? AND text LIKE ? AND text LIKE ?",
       `%<session-id>${machine}/${local(id)}</session-id>%`,
       `%<machine>${machine}</machine>%`,
       `%done-${marker}%`,
@@ -318,7 +318,7 @@ export const setup = async (
     const sessionsOnB = () => bDb<{ n: number }>("SELECT count(*) AS n FROM session")?.n ?? 0
     const before = sessionsOnB()
     await refusedOnA(marker, ...texts)
-    const onA = row<{ n: number }>(w, "SELECT count(*) AS n FROM inbox WHERE content LIKE ?", `%done-${marker}%`)?.n
+    const onA = row<{ n: number }>(w, "SELECT count(*) AS n FROM inbox WHERE text LIKE ?", `%done-${marker}%`)?.n
     expect(
       onA === 0 && sessionsOnB() === before,
       `a refused run left ${onA} inputs on A and ${sessionsOnB() - before} sessions on B`,

@@ -64,11 +64,11 @@ const outboxItem = (row: OutboxRow): OutboxItem => {
     ...(row.actor !== null && { actor: row.actor }),
   }
 
-  const { read } = new TextEncoder().encodeInto(row.content, new Uint8Array(OUTBOX_ITEM_MAX))
+  const { read } = new TextEncoder().encodeInto(row.text, new Uint8Array(OUTBOX_ITEM_MAX))
 
-  return read === row.content.length
-    ? { ...base, text: row.content }
-    : { ...base, text: row.content.slice(0, read), truncated: true }
+  return read === row.text.length
+    ? { ...base, text: row.text }
+    : { ...base, text: row.text.slice(0, read), truncated: true }
 }
 
 const make = Effect.gen(function* () {

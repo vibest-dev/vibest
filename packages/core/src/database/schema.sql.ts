@@ -180,7 +180,7 @@ export const CORE_PROJECTION_SCHEMA = [
   `CREATE TABLE project_repository (
     project_id TEXT NOT NULL,
     path       TEXT NOT NULL UNIQUE,
-    identity   TEXT
+    url        TEXT
   ) STRICT`,
   `CREATE INDEX project_repository_project ON project_repository (project_id)`,
   `CREATE TABLE session (
@@ -264,14 +264,14 @@ export const CORE_PROJECTION_SCHEMA = [
     sender_plugin          TEXT,
     sender_key             TEXT    NOT NULL,
     about_session_id       TEXT,
-    content                TEXT    NOT NULL,
+    text                   TEXT    NOT NULL,
     request_id             TEXT,
     transfer_id            TEXT,
     status                 TEXT    NOT NULL CHECK (status IN ('pending', 'delivering', 'delivered', 'failed', 'dropped')),
     sender_execution_id    INTEGER,
     recipient_execution_id INTEGER,
-    steer                  INTEGER NOT NULL DEFAULT 0 CHECK (steer IN (0, 1)),
     enqueued_at            INTEGER NOT NULL DEFAULT 0,
+    delivery               TEXT    NOT NULL DEFAULT 'queue' CHECK (delivery IN ('steer', 'queue')),
     PRIMARY KEY (recipient_session_id, id)
   ) STRICT`,
   `CREATE INDEX inbox_status ON inbox (status, recipient_session_id)`,
@@ -298,9 +298,9 @@ export const CORE_PROJECTION_SCHEMA = [
     seq          INTEGER NOT NULL,
     machine_id   TEXT NOT NULL,
     session_id   TEXT NOT NULL,
-    recipient    TEXT,
+    recipient_session_id TEXT,
     type         TEXT NOT NULL CHECK (type IN ('send', 'notice')),
-    content      TEXT NOT NULL,
+    text         TEXT NOT NULL,
     actor_session_id TEXT,
     actor_agent      TEXT,
     actor_title      TEXT,

@@ -31,9 +31,9 @@ const when = (at: number) => new Date(at).toISOString()
 const line = (entry: RecordEntry) => {
   switch (entry.kind) {
     case "received":
-      return `[${when(entry.at)}] received from ${entry.from}:\n${unwrapped(entry.content)}`
+      return `[${when(entry.at)}] received from ${entry.from}:\n${unwrapped(entry.text)}`
     case "sent":
-      return `[${when(entry.at)}] sent to session ${entry.to}:\n${unwrapped(entry.content)}`
+      return `[${when(entry.at)}] sent to session ${entry.to}:\n${unwrapped(entry.text)}`
     case "execution":
       return [
         `[${when(entry.at)}] execution ${entry.id} ended ${entry.outcome}`,

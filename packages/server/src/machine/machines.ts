@@ -264,7 +264,7 @@ const make = Effect.gen(function* () {
     Effect.gen(function* () {
       const name = (yield* remoteStore.nameForRemote(row.machineId)) ?? row.name
       const sender = item.sessionId
-      const content = `${item.text}${item.truncated ? `… (full text: vibest result ${address(name, sender)})` : ""}`
+      const text = `${item.text}${item.truncated ? `… (full text: vibest result ${address(name, sender)})` : ""}`
 
       const outcome = yield* remoteStore.receiveRemoteItem({
         id: item.itemId,
@@ -274,7 +274,7 @@ const make = Effect.gen(function* () {
         sender,
         machine: name,
         ...(item.actor !== undefined && { actor: item.actor }),
-        content,
+        text,
       })
 
       if (outcome === "unknown")

@@ -18,7 +18,13 @@ export const storedNamesMigration: Migration = {
       yield* tx`ALTER TABLE outbox RENAME COLUMN kind TO type`
       yield* tx`DROP INDEX outbox_remote`
       yield* tx.unsafe(OUTBOX_MACHINE_INDEX)
-      yield* tx`ALTER TABLE project_repository RENAME COLUMN remote_url TO identity`
+      yield* tx`ALTER TABLE project_repository RENAME COLUMN remote_url TO url`
+      yield* tx`ALTER TABLE outbox RENAME COLUMN content TO text`
+      yield* tx`ALTER TABLE outbox RENAME COLUMN recipient TO recipient_session_id`
+      yield* tx`ALTER TABLE inbox RENAME COLUMN content TO text`
+      yield* tx`ALTER TABLE inbox ADD COLUMN delivery TEXT NOT NULL DEFAULT 'queue' CHECK (delivery IN ('steer', 'queue'))`
+      yield* tx`UPDATE inbox SET delivery = 'steer' WHERE steer = 1`
+      yield* tx`ALTER TABLE inbox DROP COLUMN steer`
 
       for (const row of yield* tx<{ sessionId: string; id: number; routing: string }>`SELECT session_id, id, routing
         FROM process WHERE routing IS NOT NULL`)

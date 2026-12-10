@@ -149,7 +149,7 @@ export const make = Effect.gen(function* () {
     ),
 
     projectRemote: Effect.fn("ProjectStore.projectRemote")((projectId: string) =>
-      sql<{ path: string; remote: string | null }>`SELECT path, identity AS remote FROM project_repository
+      sql<{ path: string; url: string | null }>`SELECT path, url FROM project_repository
         WHERE project_id = ${projectId} ORDER BY rowid`.pipe(Effect.orDie),
     ),
   }

@@ -25,14 +25,14 @@ describe("bus stamps", () => {
       Effect.gen(function* () {
         const { bus, sql } = yield* opened
         yield* TestClock.setTime(1000)
-        yield* bus.publish(MachineEvent.Connected, { machineId: "m1", name: "mb" })
-        yield* bus.publish(MachineEvent.Connected, { machineId: "m1", name: "mb" })
+        yield* bus.publish(MachineEvent.Connected, { name: "mb" })
+        yield* bus.publish(MachineEvent.Connected, { name: "mb" })
         yield* TestClock.setTime(900)
-        yield* bus.publish(MachineEvent.Connected, { machineId: "m1", name: "mb" })
+        yield* bus.publish(MachineEvent.Connected, { name: "mb" })
         yield* TestClock.setTime(2000)
-        yield* bus.publish(MachineEvent.Connected, { machineId: "m1", name: "mb" })
-        yield* bus.publish(MachineEvent.Connected, { machineId: "m1", name: "mb" }, { at: 50 })
-        yield* bus.publish(MachineEvent.Connected, { machineId: "m1", name: "mb" })
+        yield* bus.publish(MachineEvent.Connected, { name: "mb" })
+        yield* bus.publish(MachineEvent.Connected, { name: "mb" }, { at: 50 })
+        yield* bus.publish(MachineEvent.Connected, { name: "mb" })
         assert.deepStrictEqual(
           (yield* rowsOf<{ created: number }>(sql, "SELECT created FROM event ORDER BY position")).map(
             (row) => row.created,
@@ -46,10 +46,10 @@ describe("bus stamps", () => {
     Effect.gen(function* () {
       const { bus, sql } = yield* opened
       yield* TestClock.setTime(5000)
-      yield* bus.publish(MachineEvent.Connected, { machineId: "m1", name: "mb" })
+      yield* bus.publish(MachineEvent.Connected, { name: "mb" })
       yield* TestClock.setTime(4000)
       const restarted = yield* Bus.Service.pipe(Effect.provide(Layer.fresh(Projectors.replay)))
-      yield* restarted.publish(MachineEvent.Connected, { machineId: "m1", name: "mb" })
+      yield* restarted.publish(MachineEvent.Connected, { name: "mb" })
       assert.deepStrictEqual(
         (yield* rowsOf<{ created: number }>(sql, "SELECT created FROM event ORDER BY position")).map(
           (row) => row.created,
@@ -63,11 +63,11 @@ describe("bus stamps", () => {
     Effect.gen(function* () {
       const { bus, sql } = yield* opened
       yield* TestClock.setTime(1000)
-      yield* bus.publish(MachineEvent.Connected, { machineId: "m1", name: "mb" })
+      yield* bus.publish(MachineEvent.Connected, { name: "mb" })
       yield* TestClock.setTime(900)
-      yield* bus.publish(MachineEvent.Connected, { machineId: "m1", name: "mb" }, { at: 900 })
+      yield* bus.publish(MachineEvent.Connected, { name: "mb" }, { at: 900 })
       const restarted = yield* Bus.Service.pipe(Effect.provide(Layer.fresh(Projectors.replay)))
-      yield* restarted.publish(MachineEvent.Connected, { machineId: "m1", name: "mb" })
+      yield* restarted.publish(MachineEvent.Connected, { name: "mb" })
       assert.deepStrictEqual(
         (yield* rowsOf<{ created: number }>(sql, "SELECT created FROM event ORDER BY position")).map(
           (row) => row.created,

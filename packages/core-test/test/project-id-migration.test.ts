@@ -79,7 +79,8 @@ const seedOldLog = Effect.gen(function* () {
           sessionId: WORKER,
           messageId: 1,
           sender: { type: "session", sessionId: LEAD, agent: "lead" },
-          content: `read ~/.vibest/projects/${UUID_PROJECT}/notes.md, not ${SHA_PROJECT}0`,
+          delivery: "queue",
+          text: `read ~/.vibest/projects/${UUID_PROJECT}/notes.md, not ${SHA_PROJECT}0`,
         },
         { at: 2300 },
       )
@@ -188,7 +189,7 @@ describe("20261130000000_project_id", () => {
         assert.deepStrictEqual(yield* sql`SELECT project_id AS project FROM issue`, [{ project: first }])
         assert.deepStrictEqual(yield* sql`SELECT project_id AS project FROM attention`, [{ project: second }])
         assert.deepStrictEqual(yield* sql`SELECT project_id AS project FROM automation`, [{ project: first }])
-        assert.deepStrictEqual(yield* sql`SELECT content FROM inbox`, [
+        assert.deepStrictEqual(yield* sql`SELECT text AS content FROM inbox`, [
           { content: `read ~/.vibest/projects/${first}/notes.md, not ${SHA_PROJECT}0` },
         ])
         assert.isUndefined(yield* equalToReplay(sql).pipe(Effect.provide(replaying())))

@@ -630,7 +630,7 @@ const checks: ReadonlyArray<Check> = [
           )?.n
 
         expect(
-          fact("type = 'session.inbox.enqueued.2' AND json_extract(data, '$.messageId') = ?") === 1 &&
+          fact("type = 'session.inbox.enqueued.3' AND json_extract(data, '$.messageId') = ?") === 1 &&
             fact("type = 'session.inbox.delivered.1' AND json_extract(data, '$.messageId') = ?") === 1,
           `the send ${sent()[0]!.id} has not exactly one session.inbox.enqueued and one session.inbox.delivered`,
         )

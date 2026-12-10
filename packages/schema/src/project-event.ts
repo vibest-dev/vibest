@@ -10,9 +10,9 @@ export * as ProjectEvent from "./project-event.ts"
 const Text = Schema.NonEmptyString
 const optional = <S extends Schema.Top>(schema: S) => Schema.optionalKey(schema)
 
-const Repository = Schema.Struct({ path: Text, identity: optional(Text) })
+const Repository = Schema.Struct({ path: Text, url: optional(Text) })
 const Repositories = Schema.Array(Repository)
-const StoredRepositories = Schema.Array(Repository.pipe(Schema.encodeKeys({ identity: "remote" })))
+const StoredRepositories = Schema.Array(Repository.pipe(Schema.encodeKeys({ url: "remote" })))
 
 const Base = { projectId: Text }
 const options = { durable: { aggregate: "projectId", version: 1 } } as const

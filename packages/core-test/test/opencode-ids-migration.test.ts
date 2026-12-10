@@ -94,7 +94,8 @@ const seedOldLog = Effect.gen(function* () {
           sessionId: WORKER,
           messageId: 1,
           sender: { type: "session", sessionId: LEAD, agent: "lead" },
-          content: `from ${LEAD}`,
+          delivery: "queue",
+          text: `from ${LEAD}`,
           aboutSessionId: LEAD,
         },
         at,
@@ -104,16 +105,23 @@ const seedOldLog = Effect.gen(function* () {
         MachineEvent.OutboxQueued,
         {
           machineId: REMOTE,
-          id: OUTBOX,
+          itemId: OUTBOX,
           sessionId: WORKER,
-          content: "done",
+          text: "done",
           actor: { type: "session", sessionId: WORKER },
         },
         at,
       )
       yield* bus.publish(
         MachineEvent.OutboxQueued,
-        { machineId: REMOTE, id: STUCK, sessionId: WORKER, recipient: REMOTE_SESSION, type: "send", content: "hi" },
+        {
+          machineId: REMOTE,
+          itemId: STUCK,
+          sessionId: WORKER,
+          recipientSessionId: REMOTE_SESSION,
+          type: "send",
+          text: "hi",
+        },
         at,
       )
     }),
@@ -174,7 +182,7 @@ describe("20261129000000_opencode_ids", () => {
           { a: lead, b: worker.id },
         ])
         assert.deepStrictEqual(
-          yield* sql`SELECT sender_session_id AS sender, about_session_id AS about, sender_key AS skey, content FROM inbox`,
+          yield* sql`SELECT sender_session_id AS sender, about_session_id AS about, sender_key AS skey, text AS content FROM inbox`,
           [{ sender: lead, about: lead, skey: `/${lead}`, content: `from ${lead}` }],
         )
         assert.deepStrictEqual(

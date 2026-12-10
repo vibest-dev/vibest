@@ -150,7 +150,7 @@ export type RunBefore = {
   readonly routing: typeof Routing.Type | undefined
 }
 
-export type RepositoryRow = { readonly path: string; readonly remote: string | undefined }
+export type RepositoryRow = { readonly path: string; readonly url: string | undefined }
 
 export type ProcessStart = {
   readonly harness: string
@@ -222,9 +222,9 @@ export const sessionActorOfRow = (row: SessionActorSql): SessionActor | null =>
 export type InboxSql = ActorSql & {
   readonly id: number
   readonly sessionId: string
-  readonly content: string
+  readonly text: string
   readonly status: string
-  readonly steer: number
+  readonly delivery: "steer" | "queue"
 }
 
 export type ExecutionEnd = {
@@ -265,9 +265,9 @@ export const toInbox = (row: InboxSql) => {
     id: row.id,
     sender: actorOfRow(row),
     recipient: row.sessionId,
-    text: row.content,
+    text: row.text,
     status: row.status,
-    delivery: row.steer === 1 ? ("steer" as const) : ("queue" as const),
+    delivery: row.delivery,
   }
 }
 
