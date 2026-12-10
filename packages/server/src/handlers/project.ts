@@ -32,13 +32,13 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
 
     const byId = (ref: string) =>
       Effect.gen(function* () {
-        if (!ProjectPrefix.test(ref)) return yield* new ProjectNotFound({ project: ref })
+        if (!ProjectPrefix.test(ref)) return yield* new ProjectNotFound({ projectId: ref })
 
         const found = (yield* projectStore.listProjects({ includeArchived: true })).filter((row) =>
           row.id.startsWith(ref),
         )
 
-        if (found.length === 0) return yield* new ProjectNotFound({ project: ref })
+        if (found.length === 0) return yield* new ProjectNotFound({ projectId: ref })
 
         if (found.length > 1)
           return yield* new Forbidden({
@@ -131,7 +131,7 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
             })
 
           if ((yield* projectStore.projectDirectory(caller.projectId)) === undefined)
-            return yield* new ProjectNotFound({ project: caller.projectId })
+            return yield* new ProjectNotFound({ projectId: caller.projectId })
 
           return yield* project.info({ id: caller.projectId })
         }),

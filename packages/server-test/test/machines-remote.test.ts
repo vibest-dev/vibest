@@ -624,7 +624,7 @@ describe("vibest run --machine and remote sessions", () => {
         yield* asEntry(a.raw["server.issue"]["issue.create"]({ headers: {}, payload: { title: "Ship it" } }))
         yield* asEntry(
           a.raw["server.session"]["session.run"]({
-            payload: { agent: "general", machine: "mb", prompt: "do it", callerEnv: {}, issue: "I-1" },
+            payload: { agent: "general", machine: "mb", prompt: "do it", callerEnv: {}, issueId: "I-1" },
           }),
         )
         yield* asEntry(a.raw["server.attention"]["attention.open"]({ headers: {}, payload: { summary: "pick one" } }))
@@ -678,14 +678,14 @@ describe("vibest run --machine and remote sessions", () => {
               prompt: "do it",
               callerEnv: {},
               machine: "mb",
-              issue: "I-1",
+              issueId: "I-1",
             },
           }),
         )
 
         yield* until(b.db.session.getSession(onB(id)), (row) => (row?.process?.placedAt ?? null) !== null)
 
-        const listed = (query: { readonly issue?: string; readonly limit?: number }) =>
+        const listed = (query: { readonly issueId?: string; readonly limit?: number }) =>
           Effect.map(asEntry(a.raw["server.session"]["session.list"]({ headers: {}, query })), ({ data: sessions }) => {
             const row = sessions.find((session) => session.sessionId === id)
 
@@ -694,7 +694,7 @@ describe("vibest run --machine and remote sessions", () => {
 
         const unfiltered = yield* listed({ limit: 100 })
         assert.deepStrictEqual(unfiltered, { outcome: null, issues: ["I-1"], machine: "mb" })
-        assert.deepStrictEqual(yield* listed({ issue: "I-1" }), unfiltered)
+        assert.deepStrictEqual(yield* listed({ issueId: "I-1" }), unfiltered)
 
         const onIssue = (yield* asEntry(
           a.raw["server.issue"]["issue.get"]({ headers: {}, params: { issueId: "I-1" } }),

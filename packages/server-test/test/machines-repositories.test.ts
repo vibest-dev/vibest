@@ -97,7 +97,7 @@ describe("Inbound.run for a project of several repositories", () => {
         const syncWanted = (
           repositories: ReadonlyArray<{ folder: string; repository: string; commit: string }>,
           project?: string,
-        ) => b.sync({ repositories, ...(project !== undefined && { project }) })
+        ) => b.sync({ repositories, ...(project !== undefined && { projectId: project }) })
 
         const wanted = [
           { folder: "y", repository: y, commit: COMMIT },
@@ -246,7 +246,7 @@ describe("Inbound.run for a project of several repositories", () => {
         const { id } = yield* b.project([{ path: root, remote: `${x}.git` }], root)
 
         assert.isUndefined(
-          (yield* b.sync({ repository: x, identity: "host/o/x", commit: COMMIT, project: id })).refused,
+          (yield* b.sync({ repository: x, identity: "host/o/x", commit: COMMIT, projectId: id })).refused,
         )
         assert.strictEqual(b.runs.at(-1)!.root, root)
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),

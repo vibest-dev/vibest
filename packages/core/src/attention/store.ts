@@ -36,7 +36,7 @@ export const make = Effect.gen(function* () {
           const summary = input.summary.trim()
 
           if (summary === "") return yield* invalid("an attention item needs a summary")
-          const issueId = yield* issueOf(projectId, input.issue)
+          const issueId = yield* issueOf(projectId, input.issueId)
           yield* unarchive(sql, publish, projectId)
           const id = yield* openAttention(sql, publish, { projectId, sessionId, issueId, summary, actor })
 

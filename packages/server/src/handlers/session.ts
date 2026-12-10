@@ -276,8 +276,8 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
             continue
           }
 
-          if (from.local) localEdges.push({ from: from.id, to: to.id, remote: to.remoteId })
-          else onMachine(from.machine, { from: from.id, to: to.id, remote: to.remoteId })
+          if (from.local) localEdges.push({ from: from.id, to: to.id, machineId: to.remoteId })
+          else onMachine(from.machine, { from: from.id, to: to.id, machineId: to.remoteId })
 
           if (to.local) localEdges.push({ from: from.id, to: to.id })
           else onMachine(to.machine, { from: from.id, to: to.id, incoming: true })
@@ -329,7 +329,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
     }
 
     return handlers
-      .handle("session.list", ({ query: { stopped, all, issue, limit, cursor } }) =>
+      .handle("session.list", ({ query: { stopped, all, issueId: issue, limit, cursor } }) =>
         Effect.gen(function* () {
           const page = yield* pageRequest({ limit, cursor })
           const reached = yield* listScope(all)
@@ -412,7 +412,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
             const fromEndpoints = yield* Effect.forEach(input.from ?? [], resolve)
             const toEndpoints = yield* Effect.forEach(input.to ?? [], resolve)
             const withEndpoints = yield* Effect.forEach(input.with ?? [], resolve)
-            const bound = input.issue === undefined ? undefined : yield* issueStore.get(project.id, input.issue)
+            const bound = input.issueId === undefined ? undefined : yield* issueStore.get(project.id, input.issueId)
 
             const agent =
               input.agent ??
@@ -437,7 +437,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
               remoteId: machine.remoteId,
             }
 
-            yield* sessionStore.linkSessions([{ from: c.sessionId, to: runEp.id, remote: runEp.remoteId }])
+            yield* sessionStore.linkSessions([{ from: c.sessionId, to: runEp.id, machineId: runEp.remoteId }])
             yield* linkRunEndpoints(runEp, fromEndpoints, toEndpoints, withEndpoints)
 
             if (bound !== undefined)
@@ -448,7 +448,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
             return ran
           }
 
-          if (input.project !== undefined)
+          if (input.projectId !== undefined)
             return yield* new MachineFailed({
               message: "--project names a project of another machine; give --machine too",
             })
@@ -478,7 +478,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
               parentSessionId: c.sessionId,
               request: input.request,
               files: input.files,
-              issue: input.issue,
+              issue: input.issueId,
               ...(allEndpoints.length > 0 &&
                 !anyRemoteLink && {
                   from: fromEndpoints.map((ep) => ep.id),

@@ -443,7 +443,7 @@ func (v *AttentionNotFoundEncoded) UnmarshalJSON(data []byte) error {
 
 type AttentionOpenInput struct {
 	Summary string  `json:"summary"`
-	Issue   *string `json:"issue,omitzero"`
+	IssueId *string `json:"issueId,omitzero"`
 }
 
 func (v AttentionOpenInput) MarshalJSON() ([]byte, error) {
@@ -4900,26 +4900,13 @@ func (v *ProjectCreateFailedEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type ProjectNotFoundEncodedReason string
-
-const ProjectNotFoundEncodedReasonUnknown ProjectNotFoundEncodedReason = "unknown"
-const ProjectNotFoundEncodedReasonNotAdded ProjectNotFoundEncodedReason = "notAdded"
-
-func (v ProjectNotFoundEncodedReason) serdeEnum() serdeEnum {
-	return serdeEnum{name: "ProjectNotFoundEncodedReason", variants: []string{"unknown", "notAdded"}}
-}
-
-func (v *ProjectNotFoundEncodedReason) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type ProjectNotFoundEncoded struct {
-	Tag      string                        `json:"_tag"`
-	Message  *string                       `json:"message,omitzero"`
-	Action   *string                       `json:"action,omitzero"`
-	ActionBy *ErrorActionBy                `json:"actionBy,omitzero"`
-	Project  string                        `json:"project"`
-	Reason   *ProjectNotFoundEncodedReason `json:"reason,omitzero"`
+	Tag       string         `json:"_tag"`
+	Message   *string        `json:"message,omitzero"`
+	Action    *string        `json:"action,omitzero"`
+	ActionBy  *ErrorActionBy `json:"actionBy,omitzero"`
+	ProjectId *string        `json:"projectId,omitzero"`
+	Directory *string        `json:"directory,omitzero"`
 }
 
 func (v ProjectNotFoundEncoded) MarshalJSON() ([]byte, error) {
@@ -6972,10 +6959,10 @@ func (v *RemoteHelloResponse) UnmarshalJSON(data []byte) error {
 }
 
 type RemoteLinkRequestEdgesItem struct {
-	From     string  `json:"from"`
-	To       string  `json:"to"`
-	Remote   *string `json:"remote,omitzero"`
-	Incoming *bool   `json:"incoming,omitzero"`
+	From      string  `json:"from"`
+	To        string  `json:"to"`
+	MachineId *string `json:"machineId,omitzero"`
+	Incoming  *bool   `json:"incoming,omitzero"`
 }
 
 func (v RemoteLinkRequestEdgesItem) MarshalJSON() ([]byte, error) {
@@ -6999,10 +6986,10 @@ func (v *RemoteLinkRequest) UnmarshalJSON(data []byte) error {
 }
 
 type RemoteLinkResponseEdgesItem struct {
-	From     string  `json:"from"`
-	To       string  `json:"to"`
-	Remote   *string `json:"remote,omitzero"`
-	Incoming *bool   `json:"incoming,omitzero"`
+	From      string  `json:"from"`
+	To        string  `json:"to"`
+	MachineId *string `json:"machineId,omitzero"`
+	Incoming  *bool   `json:"incoming,omitzero"`
 }
 
 func (v RemoteLinkResponseEdgesItem) MarshalJSON() ([]byte, error) {
@@ -7088,7 +7075,7 @@ func (v *RemoteRunRequestStartRepositoriesItem) UnmarshalJSON(data []byte) error
 }
 
 type RemoteRunRequestStart struct {
-	Project      *string                                 `json:"project,omitzero"`
+	ProjectId    *string                                 `json:"projectId,omitzero"`
 	Repository   *string                                 `json:"repository,omitzero"`
 	Identity     *string                                 `json:"identity,omitzero"`
 	Commit       *string                                 `json:"commit,omitzero"`
@@ -7219,10 +7206,10 @@ func (v *RemoteRunResponse) UnmarshalJSON(data []byte) error {
 }
 
 type RemoteUnlinkRequestEdgesItem struct {
-	From     string  `json:"from"`
-	To       string  `json:"to"`
-	Remote   *string `json:"remote,omitzero"`
-	Incoming *bool   `json:"incoming,omitzero"`
+	From      string  `json:"from"`
+	To        string  `json:"to"`
+	MachineId *string `json:"machineId,omitzero"`
+	Incoming  *bool   `json:"incoming,omitzero"`
 }
 
 func (v RemoteUnlinkRequestEdgesItem) MarshalJSON() ([]byte, error) {
@@ -7246,10 +7233,10 @@ func (v *RemoteUnlinkRequest) UnmarshalJSON(data []byte) error {
 }
 
 type RemoteUnlinkResponseEdgesItem struct {
-	From     string  `json:"from"`
-	To       string  `json:"to"`
-	Remote   *string `json:"remote,omitzero"`
-	Incoming *bool   `json:"incoming,omitzero"`
+	From      string  `json:"from"`
+	To        string  `json:"to"`
+	MachineId *string `json:"machineId,omitzero"`
+	Incoming  *bool   `json:"incoming,omitzero"`
 }
 
 func (v RemoteUnlinkResponseEdgesItem) MarshalJSON() ([]byte, error) {
@@ -7531,7 +7518,7 @@ func (v *SessionListQueryAll) UnmarshalJSON(data []byte) error {
 type SessionListQuery struct {
 	Stopped *SessionListQueryStopped `json:"stopped,omitzero"`
 	All     *SessionListQueryAll     `json:"all,omitzero"`
-	Issue   *string                  `json:"issue,omitzero"`
+	IssueId *string                  `json:"issueId,omitzero"`
 	Limit   *string                  `json:"limit,omitzero"`
 	Cursor  *string                  `json:"cursor,omitzero"`
 }
@@ -7983,12 +7970,12 @@ type SessionRunRequest struct {
 	Runtime        *string                      `json:"runtime,omitzero"`
 	Request        *string                      `json:"request,omitzero"`
 	Machine        *string                      `json:"machine,omitzero"`
-	Project        *string                      `json:"project,omitzero"`
+	ProjectId      *string                      `json:"projectId,omitzero"`
 	Files          []SessionRunRequestFilesItem `json:"files,omitzero"`
 	From           []SessionRunRequestFromItem  `json:"from,omitzero"`
 	To             []SessionRunRequestToItem    `json:"to,omitzero"`
 	With           []SessionRunRequestWithItem  `json:"with,omitzero"`
-	Issue          *string                      `json:"issue,omitzero"`
+	IssueId        *string                      `json:"issueId,omitzero"`
 }
 
 func (v SessionRunRequest) MarshalJSON() ([]byte, error) {
