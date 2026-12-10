@@ -95,6 +95,8 @@ export const codex: Harness.HarnessDefinition = {
     "--dangerously-bypass-hook-trust",
     "-c",
     "check_for_update_on_startup=false",
+    "-c",
+    `projects={${JSON.stringify(i.worktreeDir)}={trust_level="trusted"}}`,
     ...codexHooks(i.pluginDir),
     "--add-dir",
     i.projectDir,

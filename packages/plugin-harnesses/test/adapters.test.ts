@@ -340,6 +340,7 @@ describe("HarnessAdapter", () => {
       fresh.find((arg) => arg.startsWith("hooks.PreToolUse=")),
       'onFailure="block"',
     )
+    assert.include(fresh, `projects={"${input.worktreeDir}"={trust_level="trusted"}}`)
     assert.deepStrictEqual(fresh.slice(-4), ["--add-dir", input.projectDir, "--add-dir", "/tmp/scratch"])
 
     const resumed = codex.launchArgs({ ...at, resume: true, model: "gpt-6.2-sol" })
