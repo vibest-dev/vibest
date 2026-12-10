@@ -13,7 +13,7 @@ if (names.size === 0) throw new Error("no skills in skills/")
 
 fs.rmSync(outdir, { recursive: true, force: true })
 
-for (const harness of ["pi", "claude", "agy", "grok", "opencode"]) {
+for (const harness of ["pi", "claude", "agy", "grok", "opencode", "codex"]) {
   const harnessDir = path.join(packagesDir, `harness-${harness}`)
 
   const { exitCode } = Bun.spawnSync([process.execPath, "run", "build", path.join(outdir, harness)], {
@@ -23,7 +23,7 @@ for (const harness of ["pi", "claude", "agy", "grok", "opencode"]) {
 
   if (exitCode !== 0) process.exit(exitCode)
 
-  if (harness === "grok") continue
+  if (harness === "grok" || harness === "codex") continue
   const skillsOut = path.join(outdir, harness, harness === "agy" ? "vibest/skills" : "skills")
 
   for (const { rel, file } of skills) {

@@ -72,9 +72,9 @@ test("every harness build depends on the workspace packages it bundles", () => {
   }
 })
 
-test("the agy and grok build keys hold the shared harness file writer", () => {
-  expect(Object.keys(task("@vibest/harness-agy#build").inputs)).toContain("../../tools/harness-files.ts")
-  expect(Object.keys(task("@vibest/harness-grok#build").inputs)).toContain("../../tools/harness-files.ts")
+test("the agy, grok and codex build keys hold the shared harness file writer", () => {
+  for (const harness of ["agy", "grok", "codex"])
+    expect(Object.keys(task(`@vibest/harness-${harness}#build`).inputs)).toContain("../../tools/harness-files.ts")
 })
 
 const lintText = Bun.spawnSync(["pnpm", "exec", "turbo", "run", "lint", "--dry=json"], { cwd: root }).stdout.toString()

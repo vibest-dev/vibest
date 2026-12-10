@@ -83,6 +83,11 @@
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tools/harness-files.ts"],
       "outputs": ["dist/**"]
     },
+    "@vibest/harness-codex#build": {
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tools/harness-files.ts"],
+      "outputs": ["dist/**"]
+    },
     "@vibest/harness-pi#build": {
       "dependsOn": ["^build"],
       "outputs": ["dist/**"]
@@ -131,6 +136,10 @@
       "outputs": []
     },
     "@vibest/harness-grok#test": {
+      "dependsOn": ["^typecheck", "@vibest/cli#build"],
+      "outputs": []
+    },
+    "@vibest/harness-codex#test": {
       "dependsOn": ["^typecheck", "@vibest/cli#build"],
       "outputs": []
     },

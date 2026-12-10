@@ -9,6 +9,7 @@ import type { Schema } from "effect"
 
 import { agy as agyWith, agyModels } from "../src/agy.ts"
 import { claude, claudeMenuKey, claudeModels } from "../src/claude.ts"
+import { codex, codexModels } from "../src/codex.ts"
 import { grok, grokModels } from "../src/grok.ts"
 import { opencode } from "../src/opencode.ts"
 import { pi, piModels } from "../src/pi.ts"
@@ -320,6 +321,84 @@ describe("HarnessAdapter", () => {
   it("grok's guard answer allows, or denies with the reason", () => {
     assert.deepStrictEqual(grok.guardAnswer!(undefined), { decision: "allow" })
     assert.deepStrictEqual(grok.guardAnswer!("no"), { decision: "deny", reason: "no" })
+  })
+
+  it("codex loads vibest's hooks for this launch only, outside its daemon, and resumes its own session id", () => {
+    const at = { ...input, scratchpadDir: "/tmp/scratch" }
+    const fresh = codex.launchArgs(at)
+    assert.notInclude(fresh, "resume")
+    assert.includeMembers([...fresh], ["--no-daemon", "--dangerously-bypass-hook-trust"])
+    assert.deepStrictEqual(
+      fresh.filter((arg) => arg.startsWith("hooks.")).map((arg) => arg.slice(0, arg.indexOf("="))),
+      ["hooks.SessionStart", "hooks.UserPromptSubmit", "hooks.PreToolUse", "hooks.Stop", "hooks.Interrupt"],
+    )
+    assert.include(
+      fresh.find((arg) => arg.startsWith("hooks.Stop=")),
+      `"sh '${input.pluginDir}/hooks/vibest.sh' stop"`,
+    )
+    assert.include(
+      fresh.find((arg) => arg.startsWith("hooks.PreToolUse=")),
+      'onFailure="block"',
+    )
+    assert.deepStrictEqual(fresh.slice(-4), ["--add-dir", input.projectDir, "--add-dir", "/tmp/scratch"])
+
+    const resumed = codex.launchArgs({ ...at, resume: true, model: "gpt-6.2-sol" })
+    assert.deepStrictEqual(resumed.slice(0, 2), ["resume", "uuid-1"])
+    assert.deepStrictEqual(resumed.slice(-2), ["-m", "gpt-6.2-sol"])
+    assert.deepStrictEqual(Harness.harnessArgv(codex, { ...input, resume: true }, message).slice(-2), ["--", message])
+  })
+
+  it("codex's execution ends at its own Stop with the last reply or at Interrupt; a subagent's is none", () => {
+    const end = codex.executionEnd!
+    const stop = { hook_event_name: "Stop", session_id: "s1", last_assistant_message: "done" }
+    assert.deepStrictEqual(end(stop), { reply: "done", harnessSessionId: "s1" })
+    assert.deepStrictEqual(end({ ...stop, last_assistant_message: null }), { reply: "", harnessSessionId: "s1" })
+    assert.deepStrictEqual(end({ hook_event_name: "Interrupt", session_id: "s1" }), {
+      reply: "",
+      interrupted: true,
+      harnessSessionId: "s1",
+    })
+    assert.isUndefined(end({ ...stop, agent_id: "a1" }))
+    assert.isUndefined(end({ hook_event_name: "PostModelRequest", session_id: "s1", status: "failed" }))
+    assert.deepStrictEqual(codex.prompt!({ hook_event_name: "UserPromptSubmit", session_id: "s1", prompt: "go" }), {
+      text: "go",
+    })
+    assert.isUndefined(codex.prompt!({ hook_event_name: "UserPromptSubmit", prompt: "go", agent_id: "a1" }))
+    assert.isUndefined(codex.prompt!({ hook_event_name: "SessionStart", session_id: "s1" }))
+    assert.strictEqual(codex.harnessSessionIdOf!({ hook_event_name: "SessionStart", session_id: "s1" }), "s1")
+  })
+
+  it("codex's shell and apply_patch calls reach the guard in the shape it reads, and a refusal denies in PreToolUse's shape", () => {
+    assert.deepStrictEqual(codex.guardCall!({ cwd: "/w", tool_name: "Bash", tool_input: { command: "ls" } }), {
+      cwd: "/w",
+      tool_name: "Bash",
+      tool_input: { command: "ls" },
+    })
+    const patch = "*** Begin Patch\n*** Update File: src/a.ts\n@@\n-a\n+b\n*** End Patch"
+    assert.deepStrictEqual(codex.guardCall!({ cwd: "/w", tool_name: "apply_patch", tool_input: { command: patch } }), {
+      cwd: "/w",
+      tool_name: "Edit",
+      tool_input: { path: "src/a.ts" },
+    })
+    assert.isUndefined(codex.guardCall!({ cwd: "/w", tool_name: "mcp__x__y", tool_input: {} }))
+    assert.deepStrictEqual(codex.guardAnswer!(undefined), {})
+    assert.deepStrictEqual(codex.guardAnswer!("no"), {
+      hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: "no" },
+    })
+  })
+
+  it("codex lists the models its catalog shows, read from codex debug models", () => {
+    const json = JSON.stringify({
+      models: [
+        { slug: "gpt-6.2-sol", display_name: "GPT-6.2-Sol", description: "Fast", visibility: "list" },
+        { slug: "hidden", visibility: "hide" },
+      ],
+    })
+
+    assert.deepStrictEqual(codexModels([json]), [
+      { model: "gpt-6.2-sol", name: "GPT-6.2-Sol", description: "Fast", default: false },
+    ])
+    assert.isUndefined(codexModels(["error: not signed in"]))
   })
 
   it("claude and pi read the execution end vibest's integrations write: reply, interrupted over a failure, the execution", () => {
