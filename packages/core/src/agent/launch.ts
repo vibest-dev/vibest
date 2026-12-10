@@ -156,7 +156,7 @@ export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input
   const message = input.message ?? (saved.firstInput === undefined ? undefined : withTask(promptText, saved.firstInput))
 
   const launchInput = {
-    worktree: input.worktree ?? input.root,
+    worktreeDir: input.worktree ?? input.root,
     projectDir: layout.project(saved.projectId),
     scratchpadDir,
     systemPromptFile: promptPath,
@@ -165,7 +165,7 @@ export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input
     harnessSessionId: saved.harnessSessionId,
     resume: saved.harnessSessionId !== null,
     pluginDir,
-    vibest,
+    vibestArgv: vibest,
     env: commandEnv,
   }
 

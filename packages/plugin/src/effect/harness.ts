@@ -4,7 +4,7 @@ import type { Effect, Schema, Types } from "effect"
 import type { Transform } from "./registration.ts"
 
 export interface LaunchInput {
-  readonly worktree: string
+  readonly worktreeDir: string
   readonly projectDir: string
   readonly scratchpadDir?: string | undefined
   readonly systemPromptFile: string
@@ -13,7 +13,7 @@ export interface LaunchInput {
   readonly harnessSessionId: string | null
   readonly resume: boolean
   readonly pluginDir: string
-  readonly vibest: ReadonlyArray<string>
+  readonly vibestArgv: ReadonlyArray<string>
   readonly env: Readonly<Record<string, string>>
 }
 
@@ -46,7 +46,7 @@ export interface SubscriptionRead {
 type HarnessEvent = Schema.JsonObject
 
 export interface SetupContext {
-  readonly home: string
+  readonly userHome: string
   readonly pluginDir: string
 }
 
@@ -81,7 +81,7 @@ export interface HarnessDefinition {
   readonly models: ModelLister
   readonly setup?: Setup
   readonly version?: HarnessVersion
-  readonly subscription?: (home: string, binary: string) => Effect.Effect<ReadonlyArray<SubscriptionRead>>
+  readonly subscription?: (userHome: string, binary: string) => Effect.Effect<ReadonlyArray<SubscriptionRead>>
   readonly guardAnswer?: (reason: string | undefined) => Schema.Json
   readonly guardCall?: (event: HarnessEvent) => HarnessEvent | undefined
   readonly executionEnd?: (event: HarnessEvent) =>

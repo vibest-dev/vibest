@@ -17,7 +17,7 @@ const agy = agyWith((file) => fs.readFileSync(file, "utf8"))
 const ADAPTERS = { pi, claude }
 
 const launchInput: Parameters<Harness.HarnessDefinition["launchArgs"]>[0] = {
-  worktree: "/h/.vibest/worktrees/abcd1234-abcd-4abc-8abc-abcd1234abcd",
+  worktreeDir: "/h/.vibest/worktrees/abcd1234-abcd-4abc-8abc-abcd1234abcd",
   projectDir: "/h/.vibest/projects/0f5a8b2c-1d3e-4f60-8a7b-9c0d1e2f3a4b",
   systemPromptFile: "/tmp/vibest/abcd1234-abcd-4abc-8abc-abcd1234abcd/system-prompt.md",
   provider: null,
@@ -25,7 +25,7 @@ const launchInput: Parameters<Harness.HarnessDefinition["launchArgs"]>[0] = {
   harnessSessionId: "uuid-1",
   resume: false,
   pluginDir: "/opt/vibest/harnesses/x",
-  vibest: ["/usr/bin/bun", "/src/main.ts"],
+  vibestArgv: ["/usr/bin/bun", "/src/main.ts"],
   env: {
     VIBEST_AGENT: "general",
     VIBEST_SESSION_ID: "abcd1234-abcd-4abc-8abc-abcd1234abcd",
@@ -89,7 +89,7 @@ describe("HarnessAdapter", () => {
   })
 
   describe("agy's setup registers vibest's plugin in agy's plugins.json", () => {
-    const context = { home: "/h", pluginDir: "/h/.vibest/harnesses/agy" }
+    const context = { userHome: "/h", pluginDir: "/h/.vibest/harnesses/agy" }
     const entry = { path: "/h/.vibest/harnesses/agy" }
     const legacy = { path: "/h/.vibest/harnesses/agy/.agents/plugins" }
     const setup = agy.setup!

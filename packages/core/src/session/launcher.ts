@@ -223,7 +223,7 @@ export const make = Effect.gen(function* () {
       yield* inboxStore.insertNoticeTo(session.id, promptChangedNotice(systemPromptFile))
 
     const launchInput = {
-      worktree,
+      worktreeDir: worktree,
       projectDir: layout.project(session.projectId),
       scratchpadDir,
       systemPromptFile,
@@ -232,7 +232,7 @@ export const make = Effect.gen(function* () {
       harnessSessionId: id,
       resume: resumeThis,
       pluginDir,
-      vibest,
+      vibestArgv: vibest,
       env,
     }
 

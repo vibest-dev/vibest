@@ -25,7 +25,7 @@ const marked: HarnessPlugin.HarnessDefinition = {
   models: { args: () => [], answer: () => [] },
   setup: {
     description: "Mark the plugin",
-    file: ({ home }) => path.join(home, "harness", "config.txt"),
+    file: ({ userHome }) => path.join(userHome, "harness", "config.txt"),
     edit: (current, { pluginDir }) =>
       current === "broken"
         ? { reason: "broken" }

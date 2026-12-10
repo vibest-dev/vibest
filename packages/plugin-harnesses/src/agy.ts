@@ -127,7 +127,7 @@ const SESSION_SETTINGS = JSON.stringify({ allowNonWorkspaceAccess: true })
 export const agySetup: Harness.Setup = {
   description:
     "Register vibest's agy plugin with agy. Its hooks report a vibest session's work to vibestd and act only inside vibest sessions; its skills are listed in every agy session",
-  file: ({ home }) => `${home}/.gemini/config/plugins.json`,
+  file: ({ userHome }) => `${userHome}/.gemini/config/plugins.json`,
   edit: (current, { pluginDir: path }) => {
     const legacy = `${path}/.agents/plugins`
     const config = current === undefined ? {} : record(parseJson(current))
