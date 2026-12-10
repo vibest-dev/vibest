@@ -34,8 +34,8 @@ const make = Effect.gen(function* () {
 
   const noteConversation = (definition: HarnessDefinition, who: HookCaller, raw: string) =>
     Effect.gen(function* () {
-      const event = definition.conversationOf === undefined ? undefined : jsonObject(raw)
-      const conversation = event && definition.conversationOf?.(event)
+      const event = definition.harnessSessionIdOf === undefined ? undefined : jsonObject(raw)
+      const conversation = event && definition.harnessSessionIdOf?.(event)
 
       if (conversation) yield* sessionStore.noteConversation(who.id, conversation, who.process)
     })
@@ -98,11 +98,11 @@ const make = Effect.gen(function* () {
       if (execution === undefined) return
       yield* sessionStore.setStatus(who.id, "working")
 
-      return { execution }
+      return { executionId: execution }
     }
 
-    if ("execution" in prompt) {
-      if (yield* sessionStore.acceptExecution(who.id, prompt.execution))
+    if ("executionId" in prompt) {
+      if (yield* sessionStore.acceptExecution(who.id, prompt.executionId))
         yield* sessionStore.setStatus(who.id, "working")
 
       return
@@ -117,7 +117,7 @@ const make = Effect.gen(function* () {
 
     const execution = yield* sessions.userPrompt(who.id, prompt.text, yield* Clock.currentTimeMillis, who.process)
 
-    return execution === undefined ? undefined : { execution }
+    return execution === undefined ? undefined : { executionId: execution }
   })
 
   const ready = Effect.fn("Integration.ready")(function* (
@@ -142,7 +142,7 @@ const make = Effect.gen(function* () {
 
       return yield* Guard.check(
         {
-          id: row.id,
+          sessionId: row.id,
           agent: row.agent,
           project: row.projectId,
           projectDir: layout.project(row.projectId),

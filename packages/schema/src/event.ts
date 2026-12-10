@@ -202,29 +202,38 @@ export const durableMap = <const D extends Definition>(
 const Text = Schema.NonEmptyString
 const optional = <S extends Schema.Top>(schema: S) => Schema.optionalKey(schema)
 
-export const AgentFrom = Schema.Struct({
+export const UntaggedSessionActor = Schema.Struct({
   session: Schema.String,
   agent: optional(Schema.String),
   title: optional(Schema.String),
   machine: optional(Schema.String),
 })
 
-export type AgentFrom = typeof AgentFrom.Type
+export type UntaggedSessionActor = typeof UntaggedSessionActor.Type
 
-export const AgentSender = Schema.Struct({ type: Schema.Literal("agent"), ...AgentFrom.fields })
+export const SessionActor = Schema.Struct({ type: Schema.Literal("agent"), ...UntaggedSessionActor.fields })
 
-export type AgentSender = typeof AgentSender.Type
+export type SessionActor = typeof SessionActor.Type
 
-export const PluginSender = Schema.Struct({ type: Schema.Literal("plugin"), plugin: Text })
+export const PluginActor = Schema.Struct({ type: Schema.Literal("plugin"), plugin: Text })
 
-export const Sender = Schema.Union([
-  AgentSender,
-  PluginSender,
-  Schema.Struct({ type: Schema.Literal("vibest") }),
-  Schema.Struct({ type: Schema.Literal("user") }),
-])
+export const UserActor = Schema.Struct({
+  type: Schema.Literal("user"),
+  harness: optional(Text),
+  harnessSessionId: optional(Text),
+  app: optional(Text),
+  appSessionId: optional(Text),
+})
 
-export type Sender = typeof Sender.Type
+export type UserActor = typeof UserActor.Type
+
+export type Declared = Omit<UserActor, "type">
+
+export const VibestActor = Schema.Struct({ type: Schema.Literal("vibest") })
+
+export const Actor = Schema.Union([SessionActor, PluginActor, VibestActor, UserActor])
+
+export type Actor = typeof Actor.Type
 
 export const ProcessEndReason = Schema.Literals([
   "exited",
@@ -238,7 +247,7 @@ export const ProcessEndReason = Schema.Literals([
 
 export type ProcessEndReason = typeof ProcessEndReason.Type
 
-export const ExecutionOutcome = Schema.Literals(["completed", "failed", "interrupted", "lost", "not_started"])
+export const ExecutionOutcome = Schema.Literals(["succeeded", "failed", "interrupted", "lost", "not_started"])
 
 export type ExecutionOutcome = typeof ExecutionOutcome.Type
 

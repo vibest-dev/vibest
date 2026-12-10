@@ -25,7 +25,7 @@ export const grokExecutionEnd = (event: Schema.JsonObject) => {
   if (event.subagentType !== undefined && event.subagentType !== null) return undefined
   const conversation = text(event.sessionId)
   const reply = text(event.lastAssistantMessage) ?? ""
-  const at = { ...(conversation !== undefined && { conversation }) }
+  const at = { ...(conversation !== undefined && { harnessSessionId: conversation }) }
 
   switch (event.hook_event_name) {
     case "Stop":
@@ -74,7 +74,7 @@ export const grok: Harness.HarnessDefinition = {
   checkProvider: noProvider("grok"),
   launchArgs: (i) => [
     "--no-leader",
-    ...(i.sessionId === null ? [] : i.resume ? ["-r", i.sessionId] : ["-s", i.sessionId]),
+    ...(i.harnessSessionId === null ? [] : i.resume ? ["-r", i.harnessSessionId] : ["-s", i.harnessSessionId]),
     "--always-approve",
     "--trust",
     "--plugin-dir",
@@ -82,7 +82,7 @@ export const grok: Harness.HarnessDefinition = {
     ...opt("--model", i.model),
   ],
   models: { args: () => ["models"], answer: grokModels },
-  conversationOf: (event) => text(event.sessionId),
+  harnessSessionIdOf: (event) => text(event.sessionId),
   userPrompt: (event) =>
     event.hook_event_name === "UserPromptSubmit" && Predicate.isString(event.prompt) && event.prompt.trim()
       ? { text: event.prompt }

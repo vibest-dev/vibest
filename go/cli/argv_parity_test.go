@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"flag"
 	"fmt"
 	"io"
 	"net"
@@ -21,6 +22,8 @@ import (
 
 const parityFixture = "testdata/argv_parity.jsonl"
 
+var updateParity = flag.Bool("update", false, "rewrite the expected stdout and stderr of testdata/argv_parity.jsonl with what the binary prints")
+
 type route struct {
 	method  string
 	pattern string
@@ -29,22 +32,22 @@ type route struct {
 
 var parityRoutes = []route{
 	{"GET", "/api/server/ping", `PING`},
-	{"GET", "/api/project/locate", `LOCATE`},
-	{"GET", "/api/session", `{"data":[{"id":"ses_1","name":"Build","agent":"general","status":"idle","task":"do it","reply":"done","harness":"pi","machine":null}],"cursor":{},"machines":[{"name":"mini","state":"connected","id":null}]}`},
-	{"GET", "/api/session/ses_pane/peek", `{"text":"one","terminal":{"machine":null,"target":{"pane":"%42"}},"view":null}`},
-	{"POST", "/api/session/ses_m/send", `{"id":"ses_1","machine":"mini"}`},
-	{"GET", "/api/session/*/peek", `{"text":"line one\nline two","terminal":{"machine":null,"target":{"pane":"p1","runtime":"herdr"}},"view":"tab 2"}`},
-	{"GET", "/api/session/*", `{"id":"ses_1","name":"Build","agent":"general","status":"idle","task":"do it","reply":"done","harness":"pi","machine":null}`},
-	{"POST", "/api/session/run", `{"id":"ses_2","harness":"pi","runtime":"herdr","machine":null,"notes":[{"message":"note"}]}`},
-	{"POST", "/api/session/*/send", `{"id":"ses_1"}`},
-	{"POST", "/api/session/*/interrupt", `{"id":"ses_1","message":"done"}`},
-	{"POST", "/api/session/*/stop", `{"id":"ses_1","message":"done"}`},
-	{"POST", "/api/session/*/handoff", `{"id":"ses_1","harness":"pi","runtime":"herdr"}`},
+	{"GET", "/api/project/location", `LOCATE`},
+	{"GET", "/api/session", `{"data":[{"sessionId":"ses_1","title":"Build","agent":"general","status":"idle","task":"do it","reply":"done","harness":"pi","machine":null}],"cursor":{},"machines":[{"name":"mini","state":"connected","id":null}]}`},
+	{"GET", "/api/session/ses_pane/read", `{"text":"one","terminal":{"machine":null,"target":{"pane":"%42"}},"view":null}`},
+	{"POST", "/api/session/ses_m/send", `{"sessionId":"ses_1","machine":"mini"}`},
+	{"GET", "/api/session/*/read", `{"text":"line one\nline two","terminal":{"machine":null,"target":{"pane":"p1","runtime":"herdr"}},"view":"tab 2"}`},
+	{"GET", "/api/session/*", `{"sessionId":"ses_1","title":"Build","agent":"general","status":"idle","task":"do it","reply":"done","harness":"pi","machine":null}`},
+	{"POST", "/api/session/run", `{"sessionId":"ses_2","harness":"pi","runtime":"herdr","machine":null,"notes":[{"message":"note"}]}`},
+	{"POST", "/api/session/*/send", `{"sessionId":"ses_1"}`},
+	{"POST", "/api/session/*/interrupt", `{"sessionId":"ses_1","message":"done"}`},
+	{"POST", "/api/session/*/stop", `{"sessionId":"ses_1","message":"done"}`},
+	{"POST", "/api/session/*/handoff", `{"sessionId":"ses_1","harness":"pi","runtime":"herdr"}`},
 	{"POST", "/api/session/*/archive", `null`},
-	{"POST", "/api/session/link", `{"edges":[{"from":{"id":"ses_1","machine":null},"to":{"id":"ses_2","machine":"mini"}}]}`},
-	{"POST", "/api/session/unlink", `{"edges":[{"from":{"id":"ses_1","machine":null},"to":{"id":"ses_2","machine":"mini"}}]}`},
+	{"POST", "/api/session/link", `{"edges":[{"from":{"sessionId":"ses_1","machine":null},"to":{"sessionId":"ses_2","machine":"mini"}}]}`},
+	{"POST", "/api/session/unlink", `{"edges":[{"from":{"sessionId":"ses_1","machine":null},"to":{"sessionId":"ses_2","machine":"mini"}}]}`},
 	{"GET", "/api/issue", `{"data":[{"id":"iss_1","number":1,"ref":"I-1","title":"Ship","status":"todo","sessions":[],"artifacts":[],"createdAt":1,"updatedAt":2}],"cursor":{}}`},
-	{"GET", "/api/issue/*", `{"id":"iss_1","number":1,"ref":"I-1","title":"Ship","status":"todo","sessions":[{"id":"ses_1","name":"Build"}],"artifacts":[],"createdAt":1,"updatedAt":2}`},
+	{"GET", "/api/issue/*", `{"id":"iss_1","number":1,"ref":"I-1","title":"Ship","status":"todo","sessions":[{"sessionId":"ses_1","title":"Build"}],"artifacts":[],"createdAt":1,"updatedAt":2}`},
 	{"POST", "/api/issue", `{"id":"iss_1","number":1,"ref":"I-1","title":"Ship","status":"todo","sessions":[],"artifacts":[],"createdAt":1,"updatedAt":2}`},
 	{"PATCH", "/api/issue/*", `{"id":"iss_1","number":1,"ref":"I-1","title":"Ship","status":"todo","sessions":[],"artifacts":[],"createdAt":1,"updatedAt":2}`},
 	{"GET", "/api/attention", `{"data":[{"id":"att_1","number":1,"summary":"Decide","status":"open","sessionId":"ses_1","createdAt":1,"updatedAt":2}],"cursor":{}}`},
@@ -63,11 +66,11 @@ var parityRoutes = []route{
 	{"GET", "/api/harness/*/models", `{"models":[{"provider":"p","id":"m"}]}`},
 	{"GET", "/api/agent", `{"agents":[{"name":"general","description":"d"}]}`},
 	{"GET", "/api/machine", `{"machines":[{"name":"mini","target":"mini.local","state":"connected","id":"m1"}]}`},
-	{"GET", "/api/mcp", `[{"name":"fs","description":null,"status":{"state":"connected","error":null}}]`},
-	{"GET", "/api/mcp/tools", `[{"server":"fs","name":"read","description":"r","inputSchema":null}]`},
-	{"GET", "/api/mcp/fs/skills", `[{"name":"s","frontmatter":{"description":null},"resources":[{"uri":"u","mimeType":null}]}]`},
-	{"GET", "/api/mcp/fs/events", `[{"name":"e","description":null}]`},
-	{"GET", "/api/mcp/fs/tools/read", `{"server":"fs","name":"read","description":null}`},
+	{"GET", "/api/mcp", `{"data":[{"name":"fs","description":null,"status":{"state":"connected","error":null}}],"cursor":{}}`},
+	{"GET", "/api/mcp/tool", `{"data":[{"server":"fs","name":"read","description":"r","inputSchema":null}],"cursor":{}}`},
+	{"GET", "/api/mcp/server/fs/skill", `{"data":[{"name":"s","frontmatter":{"description":null},"resources":[{"uri":"u","mimeType":null}]}],"cursor":{}}`},
+	{"GET", "/api/mcp/server/fs/event", `{"data":[{"name":"e","description":null}],"cursor":{}}`},
+	{"GET", "/api/mcp/server/fs/tool/read", `{"server":"fs","name":"read","description":null}`},
 	{"GET", "/api/secret", `{"secrets":[{"name":"TOKEN","description":"d"}]}`},
 	{"GET", "*", `{}`},
 	{"*", "*", `{"ok":true}`},
@@ -128,6 +131,7 @@ func answer(method, target, version string, reply *string) string {
 }
 
 type parityCase struct {
+	Line   string          `json:"-"`
 	Test   string          `json:"test"`
 	Argv   []string        `json:"argv"`
 	Agent  bool            `json:"agent"`
@@ -436,7 +440,7 @@ func readParityCases(t *testing.T) []*parityCase {
 		if strings.TrimSpace(line) == "" {
 			continue
 		}
-		var c parityCase
+		c := parityCase{Line: line}
 		if err := json.Unmarshal([]byte(line), &c); err != nil {
 			t.Fatalf("%v: %s", err, line)
 		}
@@ -486,7 +490,12 @@ func TestRemovedUnitTestArgvKeepTheirBehaviour(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			defer func() { <-limit }()
-			differences := parityDifferences(c, runParity(t, version, c))
+			got := runParity(t, version, c)
+			if *updateParity {
+				c.Line = updatedStreams(c, got)
+				return
+			}
+			differences := parityDifferences(c, got)
 			if len(differences) > 0 {
 				mu.Lock()
 				failures = append(failures, fmt.Sprintf("%s (%q):\n  %s", c.Test, c.Argv, strings.Join(differences, "\n  ")))
@@ -495,10 +504,38 @@ func TestRemovedUnitTestArgvKeepTheirBehaviour(t *testing.T) {
 		}()
 	}
 	wg.Wait()
+	if *updateParity {
+		lines := make([]string, len(cases))
+		for i, c := range cases {
+			lines[i] = c.Line
+		}
+		if err := os.WriteFile(parityFixture, []byte(strings.Join(lines, "\n")+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
 	t.Logf("argv parity: %d cases", ran)
 	if len(failures) > 0 {
 		t.Errorf("%d of %d failed:\n%s", len(failures), ran, strings.Join(failures, "\n"))
 	}
+}
+
+func updatedStreams(c *parityCase, got parityResult) string {
+	line := c.Line
+	for i, want := range []json.RawMessage{c.Stdout, c.Stderr} {
+		if len(want) == 0 || want[0] != '"' || sameOutput(decodeString(want), []string{got.stdout, got.stderr}[i]) {
+			continue
+		}
+		key := []string{"\"stdout\":", "\"stderr\":"}[i]
+		line = strings.Replace(line, key+string(want), key+compactJSON([]string{got.stdout, got.stderr}[i]), 1)
+	}
+	return line
+}
+
+func decodeString(raw json.RawMessage) string {
+	var text string
+	_ = json.Unmarshal(raw, &text)
+	return text
 }
 
 func codeText(code *int) string {

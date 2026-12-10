@@ -15,7 +15,7 @@ import { SessionStore } from "./store.ts"
 export * as Update from "./update.ts"
 
 export interface Outdated {
-  readonly id: string
+  readonly sessionId: string
   readonly agent: string
   readonly harness: HarnessId
   readonly integration: string | null
@@ -76,7 +76,7 @@ export const make = Effect.gen(function* () {
             terminalOf(row) !== null,
         )
         .map((row): Outdated => ({
-          id: row.id,
+          sessionId: row.id,
           agent: row.agent,
           harness: row.choice.harness,
           integration: row.process?.integration?.version ?? null,

@@ -1,15 +1,16 @@
 import { withHeaders } from "@vibest/client/client"
 import { type PipeClient } from "@vibest/client/pipe"
 import { App } from "@vibest/core/app"
-import { RemotePort } from "@vibest/core/dispatch/remote-port"
 import { PlatformNode } from "@vibest/core/effect/platform"
 import { Identity } from "@vibest/core/identity"
 import { errorMessage, type MachineHook, type PluginNote, Plugins } from "@vibest/core/plugin"
 import type { MachineRow } from "@vibest/core/remote/sql"
 import { RemoteStore } from "@vibest/core/remote/store"
 import { Runtimes } from "@vibest/core/runtime/registry"
+import { SessionStore } from "@vibest/core/session/store"
 import { type Runtime } from "@vibest/plugin/effect"
-import { remoteHeaders } from "@vibest/protocol/protocol"
+import { type PeerCaller, peerHeaders } from "@vibest/protocol/protocol"
+import { address } from "@vibest/schema/id"
 import {
   AlreadyAdded,
   type ListedMachine,
@@ -22,7 +23,7 @@ import {
   type OutboxItem,
   type RuntimeThere,
   type RuntimeView,
-  UnknownMachine,
+  MachineNotFound,
 } from "@vibest/schema/machine"
 import type { Terminal, TerminalTarget } from "@vibest/schema/terminal"
 import { KeyedMutex } from "@vibest/util/keyed-mutex"
@@ -37,23 +38,14 @@ import {
   Exit,
   Fiber,
   Layer,
-  Option,
+  Match,
   Predicate,
   PubSub,
   Scope,
   Stream,
 } from "effect"
 
-import {
-  EXIT_WAIT,
-  exitReason,
-  type Link,
-  Line,
-  type LineError,
-  MachineDown,
-  machineTransportNode,
-  unrejected,
-} from "./line.ts"
+import { EXIT_WAIT, type Link, Line, type LineError, MachineDown, machineTransportNode, unrejected } from "./line.ts"
 import { nameProblem, targetProblem } from "./ssh.ts"
 
 export * as Machines from "./machines.ts"
@@ -69,7 +61,7 @@ export const LOGIN_RETRY = [Duration.minutes(2), Duration.minutes(5), Duration.m
 export const REPAIR_PAUSE = Duration.seconds(30)
 
 const cannotShow = (name: string, kind: string) =>
-  `${name}'s ${kind} agents cannot be shown here; vibest peek <id> reads them`
+  `${name}'s ${kind} agents cannot be shown here; vibest read <id> reads them`
 
 const shownKind = (here: ReadonlyArray<{ readonly id: string; readonly name?: string }>, kind: string) =>
   here.find((runtime) => runtime.id === kind)?.name ?? kind
@@ -111,7 +103,7 @@ type Entry = {
 
 const make = Effect.gen(function* () {
   const remoteStore = yield* RemoteStore.Service
-  const remotePort = yield* RemotePort.Service
+  const sessionStore = yield* SessionStore.Service
   const self = yield* Identity.Service
 
   const scope = yield* Effect.scope
@@ -261,32 +253,18 @@ const make = Effect.gen(function* () {
     })
 
   const ack = (link: Link, id: string) =>
-    withHeaders(link.client["server.remote"]["remote.ack"]({ payload: { ids: [id] } }), remoteHeaders(self.id))
+    withHeaders(link.client["server.remote"]["remote.ack"]({ payload: { ids: [id] } }), peerHeaders(self.id))
 
   const receive = (row: MachineRow, link: Link, item: OutboxItem) =>
     Effect.gen(function* () {
       const name = (yield* remoteStore.nameForRemote(row.remoteId)) ?? row.name
-      const sender = item.session
-      const content = `${item.content}${item.cut ? `… (full text: vibest result ${sender})` : ""}`
-      const from = { machine: name, ...(item.from ?? { session: item.session }) }
-      const sep = item.recipient.indexOf(":")
-
-      if (sep > 0) {
-        const settled = yield* remotePort.relay({
-          id: item.id,
-          remote: item.recipient.slice(0, sep),
-          session: item.recipient.slice(sep + 1),
-          content,
-          from,
-        })
-
-        if (settled) yield* ack(link, item.id)
-
-        return
-      }
+      const sender = item.sessionId
+      const content = `${item.content}${item.cut ? `… (full text: vibest result ${address(name, sender)})` : ""}`
+      const from = { machine: name, ...(item.actor ?? { session: item.sessionId }) }
 
       const outcome = yield* remoteStore.receiveRemoteItem({
         id: item.id,
+        remoteId: row.remoteId,
         recipient: item.recipient,
         kind: item.kind,
         sender,
@@ -298,6 +276,32 @@ const make = Effect.gen(function* () {
         yield* Effect.logWarning(
           `${name}: dropped a ${item.kind} for session ${item.recipient}, which this vibestd does not have`,
         )
+
+      if (outcome === "ungranted") {
+        yield* Effect.logWarning(
+          `${name}: dropped a ${item.kind} from ${sender} for session ${item.recipient}, which has no link to ${name}`,
+        )
+
+        if (item.kind === "send")
+          yield* askLink(
+            link,
+            "session.send",
+            (client) =>
+              client["server.session"]["session.send"]({
+                params: { sessionId: sender },
+                payload: {
+                  message: `Your message to ${item.recipient} was not delivered: no link from ${sender} to ${item.recipient}; link them with vibest session link\n\n${item.content}`,
+                  actor: { session: item.recipient },
+                },
+              }),
+            { projectId: yield* sessionStore.projectOfSession(item.recipient) },
+          ).pipe(
+            Effect.catch((e) =>
+              Effect.logWarning(`${name}: could not tell ${sender} that its message was not delivered: ${e.message}`),
+            ),
+          )
+      }
+
       yield* ack(link, item.id)
     })
 
@@ -331,33 +335,19 @@ const make = Effect.gen(function* () {
       const link = opened.link
 
       const outbox = Stream.unwrap(
-        withHeaders(link.client["server.remote"]["remote.outbox"](), remoteHeaders(self.id)),
+        withHeaders(link.client["server.remote"]["remote.outbox"](), peerHeaders(self.id)),
       ).pipe(
         Stream.runForEach((item) => receive(row, link, item)),
         Effect.matchCauseEffect({
-          onSuccess: () => Effect.succeed(`${row.name} closed the connection`),
-          onFailure: (cause) =>
-            Cause.hasInterruptsOnly(cause) ? Effect.interrupt : Effect.succeed(`${row.name} stopped answering`),
+          onSuccess: () => Effect.void,
+          onFailure: (cause) => (Cause.hasInterruptsOnly(cause) ? Effect.interrupt : Effect.void),
         }),
+        Effect.andThen(Effect.sleep(EXIT_WAIT)),
       )
 
-      const reason = yield* link.exited.pipe(
-        Effect.map((exit) => exitReason(row.name, exit)),
-        Effect.raceFirst(
-          outbox.pipe(
-            Effect.flatMap((fallback) =>
-              link.exited.pipe(
-                Effect.timeoutOption(EXIT_WAIT),
-                Effect.map((exit) =>
-                  Option.match(exit, { onNone: () => fallback, onSome: (e) => exitReason(row.name, e) }),
-                ),
-              ),
-            ),
-          ),
-        ),
-      )
+      yield* link.exited.pipe(Effect.raceFirst(outbox))
 
-      return yield* new MachineDown({ message: reason, held: true })
+      return yield* new MachineDown({ message: `${row.name} dropped the line`, held: true })
     }).pipe(Effect.scoped)
 
   const supervise = (name: string, first: First | undefined) =>
@@ -433,6 +423,7 @@ const make = Effect.gen(function* () {
       ? new MachineIncompatible({ machine: name, message: entry.why ?? `${name} runs another vibest generation` })
       : new MachineUnavailable({
           machine: name,
+          state: entry?.state ?? "connecting",
           message:
             entry === undefined || entry.state === "connecting"
               ? `still connecting to ${name}; try again in a moment`
@@ -503,7 +494,7 @@ const make = Effect.gen(function* () {
   )
 
   const viewSessions = <
-    R extends { readonly id: string; readonly runtime: string; readonly terminal: Terminal | null },
+    R extends { readonly sessionId: string; readonly runtime: string; readonly terminal: Terminal | null },
   >(
     name: string,
     rows: ReadonlyArray<R>,
@@ -522,7 +513,7 @@ const make = Effect.gen(function* () {
               new Map(
                 shown.flatMap((row) =>
                   row.terminal !== null && row.terminal.runtime === kind
-                    ? [[row.id, row.terminal.target] as const]
+                    ? [[row.sessionId, row.terminal.target] as const]
                     : [],
                 ),
               ),
@@ -533,7 +524,7 @@ const make = Effect.gen(function* () {
 
       return rows.map((row): R => {
         const found = row.terminal === null ? undefined : views.get(row.terminal.runtime)
-        const target = found?.terminals.get(row.id)
+        const target = found?.terminals.get(row.sessionId)
 
         return {
           ...row,
@@ -563,18 +554,17 @@ const make = Effect.gen(function* () {
     link: Link,
     op: string,
     f: (client: PipeClient) => Effect.Effect<A, E | LineError>,
-    project?: string,
-    by?: string,
+    caller: PeerCaller = {},
   ) =>
     Effect.flatMap(offers(link, op), (found) =>
-      found.call(withHeaders(f(found.client), remoteHeaders(self.id, project, by))),
+      found.call(withHeaders(f(found.client), peerHeaders(self.id, caller))),
     ).pipe(Effect.mapError(unrejected))
 
   const known = Effect.fn("Machines.known")(function* (name: string) {
     const row = yield* remoteStore.machineNamed(name)
 
     if (row === undefined)
-      return yield* UnknownMachine.of({
+      return yield* MachineNotFound.of({
         machine: name,
         machines: (yield* remoteStore.machines).map((machine) => machine.name),
       })
@@ -617,18 +607,8 @@ const make = Effect.gen(function* () {
     name: string,
     op: string,
     f: (client: PipeClient) => Effect.Effect<A, E | LineError>,
-    options: { readonly project?: string; readonly by?: string } = {},
-  ) => Effect.flatMap(link(name), (found) => askLink(found, op, f, options.project, options.by))
-
-  const answer = <A, E>(
-    name: string,
-    op: string,
-    f: (client: PipeClient) => Effect.Effect<A, E | LineError>,
-    options: { readonly project?: string; readonly by?: string } = {},
-  ) =>
-    Effect.flatMap(usable(name, op), (found) =>
-      found.call(withHeaders(f(found.client), remoteHeaders(self.id, options.project, options.by))),
-    )
+    caller: PeerCaller = {},
+  ) => Effect.flatMap(link(name), (found) => askLink(found, op, f, caller))
 
   return {
     add: Effect.fn("Machines.add")(function* (name: string, target: string) {
@@ -646,13 +626,19 @@ const make = Effect.gen(function* () {
           orElse: () => Effect.fail(new MachineDown({ message: `${name} did not answer in 30 s` })),
         }),
         Effect.mapError((e) =>
-          e.stop === "mismatch"
-            ? new MachineIncompatible({ machine: name, message: e.message })
-            : failed(
-                e.stop === "login"
-                  ? `${e.message}; set up a key or an agent so that ssh ${target} logs in without a prompt, then add it again`
-                  : e.message,
-              ),
+          Match.value(e.stop).pipe(
+            Match.when("mismatch", () => new MachineIncompatible({ machine: name, message: e.message })),
+            Match.when(
+              "login",
+              () =>
+                new MachineUnavailable({
+                  machine: name,
+                  state: "needs_login",
+                  message: `${e.message}; set up a key or an agent so that ssh ${target} logs in without a prompt, then add it again`,
+                }),
+            ),
+            Match.orElse(() => new MachineUnavailable({ machine: name, state: "unreachable", message: e.message })),
+          ),
         ),
         Effect.onError(() => Scope.close(pipe, Exit.void)),
       )
@@ -699,7 +685,7 @@ const make = Effect.gen(function* () {
       const rows = yield* remoteStore.machines
 
       if (!rows.some((row) => row.name === name))
-        return yield* UnknownMachine.of({ machine: name, machines: rows.map((row) => row.name) })
+        return yield* MachineNotFound.of({ machine: name, machines: rows.map((row) => row.name) })
 
       if (entries.get(name)?.state !== "connected") {
         const changed = yield* PubSub.subscribe(changes)
@@ -727,7 +713,7 @@ const make = Effect.gen(function* () {
       entries.delete(name)
 
       if (row === undefined || !(yield* remoteStore.removeMachine(name)))
-        return yield* UnknownMachine.of({
+        return yield* MachineNotFound.of({
           machine: name,
           machines: (yield* remoteStore.machines).map((row) => row.name),
         })
@@ -746,13 +732,15 @@ const make = Effect.gen(function* () {
         Effect.flatMap((found) =>
           askLink(found, "machine.load", (client) => client["server.machine"]["machine.load"]({ query: {} })),
         ),
-        Effect.catchTag("NoSuchSession", (e) =>
-          Effect.fail(new MachineUnavailable({ machine: name, message: e.message })),
+        Effect.catchTag("SessionNotFound", (e) =>
+          Effect.fail(new MachineUnavailable({ machine: name, state: "connected", message: e.message })),
         ),
         Effect.timeoutOrElse({
           duration: LOAD_TIMEOUT,
           orElse: () =>
-            Effect.fail(new MachineUnavailable({ machine: name, message: `${name} did not answer in 3 s` })),
+            Effect.fail(
+              new MachineUnavailable({ machine: name, state: "connected", message: `${name} did not answer in 3 s` }),
+            ),
         }),
       )
     }),
@@ -760,8 +748,6 @@ const make = Effect.gen(function* () {
     link,
     usable,
     ask,
-
-    answer,
   }
 })
 
@@ -776,7 +762,7 @@ export const node = LayerNode.make({
   layer: layer,
   deps: [
     RemoteStore.node,
-    RemotePort.node,
+    SessionStore.node,
     machineTransportNode,
     Plugins.node,
     Runtimes.node,

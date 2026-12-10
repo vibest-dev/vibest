@@ -93,8 +93,8 @@ describe("turn replies", () => {
   })
 
   it("asks for a session's whole history first, and only what came after the last event it has seen on a reconnect", () => {
-    expect(repliesPath("ses 1", 0)).toBe("/api/event?session=ses%201&follow=true")
-    expect(repliesPath("ses_1", 42)).toBe("/api/event?session=ses_1&follow=true&after=42")
+    expect(repliesPath("ses 1", 0)).toBe("/api/event?sessionId=ses%201&follow=true")
+    expect(repliesPath("ses_1", 42)).toBe("/api/event?sessionId=ses_1&follow=true&after=42")
   })
 
   it("leaves only the latest reader live when a session is followed again after another", () => {

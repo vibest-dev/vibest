@@ -8,7 +8,7 @@ when it counts as working.
 `vibest` typed in a Rex block, without `--runtime`, starts the entry session in that block. A session it starts with
 `vibest run` opens in a new window of the same Rex session; its multiline `vibest send` reaches the entry session as one
 message with its lines intact, and a message sent to it is its next execution. `vibest run --split` opens beside that
-session, a split in the same window. `vibest peek` reads the session's block, `vibest doctor` names the Rex
+session, a split in the same window. `vibest read` reads the session's block, `vibest doctor` names the Rex
 server and its API revision, and `vibest archive` closes the session's block.
 
 ## RX2. Starting in Rex from outside, stopping, resuming and restarting
@@ -23,7 +23,7 @@ resumes the same conversation in a new block; after `vibest server restart` a se
 With the user's default Pi provider and model, the entry session started in a Rex block follows a task to start a
 session with `vibest run` and a second with `--worktree` and `--split`: the first commits a file in its worktree and sends its creator a
 report of five or more lines, which reaches the entry session's harness whole and wakes it to summarise the report; a
-message sent to the first session is answered, `vibest peek` shows its answer, and archive closes both blocks.
+message sent to the first session is answered, `vibest read` shows its answer, and archive closes both blocks.
 
 ## RX5. Directory and pane, chosen separately
 

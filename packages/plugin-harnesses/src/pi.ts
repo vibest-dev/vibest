@@ -68,7 +68,7 @@ export const pi: Harness.HarnessDefinition = {
   ready: "integration",
   checkProvider: () => undefined,
   launchArgs: (i) => [
-    ...opt("--session-id", i.sessionId),
+    ...opt("--session-id", i.harnessSessionId),
     "--append-system-prompt",
     i.systemPromptFile,
     "-e",
@@ -89,7 +89,7 @@ export const pi: Harness.HarnessDefinition = {
 
       if (ids.length > 0) return { ids }
 
-      return Predicate.isNumber(event.execution) ? { execution: event.execution } : undefined
+      return Predicate.isNumber(event.execution) ? { executionId: event.execution } : undefined
     }
 
     if (event.source === VIBEST_DELIVERY_SOURCE || event.type !== "input") return undefined
@@ -108,7 +108,7 @@ export const pi: Harness.HarnessDefinition = {
     return {
       reply,
       ...(aborted ? { interrupted: true } : error !== "" ? { failure: error } : {}),
-      ...(Predicate.isNumber(event.execution) && { execution: event.execution }),
+      ...(Predicate.isNumber(event.execution) && { executionId: event.execution }),
     }
   },
   guardAnswer: (reason) => (reason ? { deny: reason } : {}),

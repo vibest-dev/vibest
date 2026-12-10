@@ -40,10 +40,9 @@ func runCommand() *Command {
 	}
 }
 
-const (
-	fileCap          = 10 * 1024 * 1024
-	noCallingSession = "NoCallingSession: vibest run is run by an agent in a session; to start working, run vibest in a terminal"
-)
+const fileCap = 10 * 1024 * 1024
+
+var noCallingSession = guidance("NoCallingSession", "vibest run is run by an agent in a session, and this caller is not one", "To start working, run `vibest` in a terminal.", "user")
 
 func runRun(m *Matches) int {
 	if _, ok := sock.AgentSessionFromEnv(); !ok {
@@ -70,13 +69,8 @@ func runRun(m *Matches) int {
 		WriteStderrLine(noCurrentDir)
 		return 1
 	}
-	callerEnv := map[string]string{}
-	for _, entry := range os.Environ() {
-		key, value, _ := strings.Cut(entry, "=")
-		callerEnv[key] = value
-	}
 	ran, ok := withRequested(caller, func(client *api.Client, _ api.PingResult, requestID string) (api.SessionRunResponse, error) {
-		return attemptRun(client, m, prompt, attachments, requestID, callerEnv)
+		return attemptRun(client, m, prompt, attachments, requestID, callerEnvFrom(os.Environ()))
 	})
 	if !ok {
 		return 1
@@ -133,7 +127,7 @@ func sessionRefs[T any](ids []string, item func(string) T) []T {
 
 func buildRunRequest(m *Matches, prompt string, files []api.SessionRunRequestFilesItem, requestID string, callerEnv map[string]string) api.SessionRunRequest {
 	request := api.SessionRunRequest{
-		Name:           m.Optional("title"),
+		Title:          m.Optional("title"),
 		Prompt:         prompt,
 		Provider:       m.Optional("provider"),
 		Model:          m.Optional("model"),
@@ -149,13 +143,13 @@ func buildRunRequest(m *Matches, prompt string, files []api.SessionRunRequestFil
 		Project:        m.Optional("project"),
 		Issue:          m.Optional("issue"),
 		From: sessionRefs(m.Values("from"), func(id string) api.SessionRunRequestFromItem {
-			return api.SessionRunRequestFromItem{Id: id}
+			return api.SessionRunRequestFromItem{SessionId: id}
 		}),
 		To: sessionRefs(m.Values("to"), func(id string) api.SessionRunRequestToItem {
-			return api.SessionRunRequestToItem{Id: id}
+			return api.SessionRunRequestToItem{SessionId: id}
 		}),
 		With: sessionRefs(m.Values("with"), func(id string) api.SessionRunRequestWithItem {
-			return api.SessionRunRequestWithItem{Id: id}
+			return api.SessionRunRequestWithItem{SessionId: id}
 		}),
 	}
 	if words := m.Values("words"); len(words) == 2 {
@@ -168,7 +162,7 @@ func buildRunRequest(m *Matches, prompt string, files []api.SessionRunRequestFil
 }
 
 func runOutput(ran api.SessionRunResponse) *sock.Object {
-	out := sock.NewObject().Set("id", ran.Id)
+	out := sock.NewObject().Set("sessionId", ran.SessionId)
 	if ran.Machine != nil {
 		out.Set("machine", *ran.Machine)
 	}
@@ -191,7 +185,7 @@ func attemptRun(client *api.Client, m *Matches, prompt string, attachments []api
 		}
 		for _, choice := range choices.Data {
 			if choice.Id == prompt {
-				return ran, validationError("EmptyInput: the prompt is missing: " + prompt + " is a harness; give the prompt after it")
+				return ran, validationError(guidance("EmptyInput", "the prompt is missing: "+prompt+" is a harness", "Give the prompt after it: `vibest run "+prompt+" -- <prompt>`; nothing was started.", "caller"))
 			}
 		}
 	}

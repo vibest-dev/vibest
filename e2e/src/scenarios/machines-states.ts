@@ -3,6 +3,7 @@ import path from "node:path"
 
 import type { Check } from "../check.ts"
 import { binary, expect, until } from "../world.ts"
+import { sh } from "./fake-ssh.ts"
 import { setup, stopVibestd, type Setup } from "./machines.ts"
 
 type Machine = { state: string; why?: string }
@@ -11,7 +12,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M5",
     title:
-      "clear failures: an unknown machine, vibest missing on the target, ssh exiting 255, the target being this vibestd, agents running vibest connect, machine add or machine login, ssh refusing the key (needs_login, a call fails naming vibest machine login, which logs in and reconnects at once), and a different vibestd behind the target (unreachable saying so)",
+      "clear failures: an unknown machine, vibest missing on the target (needs_update), a vibest only the interactive login shell's rc puts on PATH, as bun and npm do, is found (the add reaches the vibestd already added), ssh exiting 255, the target being this vibestd, agents running vibest connect, machine add or machine login, ssh refusing the key (needs_login, a call fails naming vibest machine login, which logs in and reconnects at once), and a different vibestd behind the target (unreachable saying so)",
     run: async (w) => {
       let s: Setup | undefined
 
@@ -30,6 +31,15 @@ const checks: ReadonlyArray<Check> = [
         expect(JSON.parse(await s.okA(["machine", "ls"])).length === 0, "a failed add was recorded")
 
         await s.okA(["machine", "add", "mb", "b-host"])
+
+        const rcHome = path.join(w.root, "rc-home")
+        await fs.mkdir(rcHome, { recursive: true })
+        await fs.writeFile(path.join(rcHome, ".bash_profile"), 'echo "profile banner"\n. "$HOME/.bashrc"\n')
+        await fs.writeFile(
+          path.join(rcHome, ".bashrc"),
+          `case $- in *i*) ;; *) return;; esac\necho "rc banner"\nexport PATH=${sh(s.bEnv.PATH)}\n`,
+        )
+        await failed(["machine", "add", "mrc", "rc-host"], "this is the vibestd already added as mb")
 
         const agent = { VIBEST_SESSION_ID: crypto.randomUUID() }
 

@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 
-import { AgentFrom, Event, PositiveInt } from "./event.ts"
+import { UntaggedSessionActor, Event, PositiveInt } from "./event.ts"
 
 export * as MachineEvent from "./machine-event.ts"
 
@@ -48,6 +48,7 @@ export const RemoteSeen = Event.durable({
   schema: {
     remoteId: Text,
     name: Text,
+    callsMe: optional(Text),
   },
 })
 
@@ -63,7 +64,7 @@ export const OutboxQueued = Event.durable({
     recipient: optional(Text),
     kind: optional(Schema.Literals(["send", "notice"])),
     content: Schema.String,
-    from: optional(AgentFrom),
+    from: optional(UntaggedSessionActor),
     execution: optional(PositiveInt),
   },
 })

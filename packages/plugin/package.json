@@ -2,7 +2,7 @@
   "name": "@vibest/plugin",
   "version": "0.0.2-dev",
   "description": "Authoring API for vibest plugins (experimental). vibestd provides this module (and effect) to plugins at runtime.",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/vibest-dev/vibest.git",
@@ -10,7 +10,8 @@
   },
   "files": [
     "src",
-    "LICENSE"
+    "LICENSE",
+    "NOTICE"
   ],
   "type": "module",
   "exports": {

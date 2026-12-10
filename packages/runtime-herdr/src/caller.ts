@@ -1,9 +1,12 @@
 import { Herdr } from "@vibest/herdr-sdk"
+import { HERDR_CALLER_ENV as CALLER_ENV } from "@vibest/schema/caller-env"
 import { Effect, Schema } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 
 import { SessionList } from "./pool.ts"
 import { encodeTarget, type HerdrTerminal, terminalOf } from "./terminal-runtime.ts"
+
+export { CALLER_ENV }
 
 export const targetFrom = (env: Readonly<Record<string, string | undefined>>, named?: string): string | undefined => {
   if (named !== undefined) return encodeTarget({ session: named })
@@ -13,8 +16,6 @@ export const targetFrom = (env: Readonly<Record<string, string | undefined>>, na
 
   return encodeTarget({ socketPath })
 }
-
-export const CALLER_ENV = ["HERDR_PANE_ID", "HERDR_SOCKET_PATH"] as const
 
 const decodeSessionList = Schema.decodeUnknownEffect(SessionList)
 

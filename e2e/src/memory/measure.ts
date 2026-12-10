@@ -3,10 +3,11 @@ import http from "node:http"
 import path from "node:path"
 
 import { buildBinaries } from "../../../packages/cli/script/build.ts"
+import { PROJECT_HEADER, PROTOCOL_HEADER } from "../../../packages/schema/src/headers.ts"
 import { entryModel, piDir } from "../fake-model.ts"
 import { isolatedCore } from "../scenarios/hc.ts"
 import { project } from "../scenarios/inbox.ts"
-import { checkout, expect, runId, until, vibestd, type World } from "../world.ts"
+import { expect, harnesses, runId, until, vibestd, type World } from "../world.ts"
 
 export interface Sample {
   readonly label: string
@@ -32,7 +33,7 @@ type Probed = {
 export const buildProbed = async (out: string) => {
   const code = await buildBinaries([{ outfile: out }], {
     entry: path.join(import.meta.dirname, "probed-vibestd.ts"),
-    harnessesDir: path.join(checkout, "packages/cli/dist/harnesses"),
+    harnessesDir: harnesses,
     prebuiltHarnesses: true,
   })
 
@@ -112,14 +113,14 @@ export class Meter {
   }
 }
 
-type Listed = { readonly status: string; readonly executionState: string }
+type Listed = { readonly status: string; readonly execution: { readonly outcome: string | null } | null }
 
 export const settle = async (w: World, cwd: string, ms = 2_000) => {
   await until(
     "every session idle",
     async () =>
       (await w.json<{ data: Array<Listed> }>(["ls"], { cwd })).data.every(
-        (s) => s.status !== "working" && s.executionState !== "running",
+        (s) => s.status !== "working" && (s.execution === null || s.execution.outcome !== null),
       ),
     180_000,
   )
@@ -129,7 +130,7 @@ export const settle = async (w: World, cwd: string, ms = 2_000) => {
 export const watcher = async (w: World, repo: string) => {
   let events = 0
   const ping = (await vibestd(w, repo, "GET", "/api/server/ping")).result as { protocol: number }
-  const located = await vibestd(w, repo, "GET", `/api/project/locate?directory=${encodeURIComponent(repo)}`)
+  const located = await vibestd(w, repo, "GET", `/api/project/location?directory=${encodeURIComponent(repo)}`)
   const { projectId } = located.result as { projectId: string }
 
   const req = http.request(
@@ -137,7 +138,7 @@ export const watcher = async (w: World, repo: string) => {
       socketPath: path.join(w.vibestHome, "vibest.sock"),
       method: "GET",
       path: "/api/watch",
-      headers: { "vibest-caller": "cli", "vibest-project-id": projectId, "vibest-protocol": String(ping.protocol) },
+      headers: { [PROJECT_HEADER]: projectId, [PROTOCOL_HEADER]: String(ping.protocol) },
     },
     (res) => res.on("data", () => events++),
   )

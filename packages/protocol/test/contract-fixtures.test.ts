@@ -1,7 +1,15 @@
 import fs from "node:fs"
 
 import { assert, describe, it } from "@effect/vitest"
-import { GO_ENDPOINTS, GO_PROTOCOL, GO_TYPES, OPENAPI_JSON, render, renderGo } from "@vibest/protocol/script/contract"
+import {
+  GO_ENDPOINTS,
+  GO_ERRORS,
+  GO_PROTOCOL,
+  GO_TYPES,
+  OPENAPI_JSON,
+  render,
+  renderGo,
+} from "@vibest/protocol/script/contract"
 
 describe("contract", () => {
   it("openapi.json is what VibestApi generates", () => {
@@ -28,6 +36,14 @@ describe("contract", () => {
     assert.strictEqual(
       fs.readFileSync(GO_PROTOCOL, "utf8"),
       renderGo().protocol,
+      "run pnpm --filter @vibest/protocol contract",
+    )
+  })
+
+  it("go/api/testdata/errors.jsonl holds one body of every error VibestApi declares", () => {
+    assert.strictEqual(
+      fs.readFileSync(GO_ERRORS, "utf8"),
+      renderGo().errors,
       "run pnpm --filter @vibest/protocol contract",
     )
   })

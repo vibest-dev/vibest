@@ -1,11 +1,11 @@
 import { assert, describe, it } from "@effect/vitest"
 import { detailOf, noticeEnvelope, sessionEnvelope } from "@vibest/core/session/replies"
-import type { Sender } from "@vibest/schema/event"
+import type { Actor } from "@vibest/schema/event"
 
 const A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
-const alpha: Sender = { type: "agent", session: A, agent: "general", title: "Alpha" }
+const alpha: Actor = { type: "agent", session: A, agent: "general", title: "Alpha" }
 
-const row = (message: string, sender: Sender) => ({ sender, message })
+const row = (message: string, sender: Actor) => ({ sender, message })
 
 describe("delivery detail", () => {
   it("an agent message keeps the sender and the unwrapped text", () => {

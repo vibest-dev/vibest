@@ -19,7 +19,7 @@ import (
 	"github.com/vibest-dev/vibest/go/update"
 )
 
-const loginPath = `l=$("$SHELL" -lc env </dev/null 2>/dev/null | sed -n "s/^PATH=//p" | tail -n 1); PATH=$HOME/.local/bin:${l:+$l:}$PATH; export PATH; `
+const loginPath = `r() { t=$(mktemp) || return; "$SHELL" "$1" env >"$t" 2>&1 & s=$!; (sleep 8; kill -9 $s) >/dev/null & w=$!; wait $s && sed -n "s/^PATH=//p" "$t" | tail -n 1; kill $w; rm -f "$t"; }; l=$(r -lic </dev/null 2>/dev/null); [ -n "$l" ] || l=$(r -lc </dev/null 2>/dev/null); PATH=$HOME/.local/bin:${l:+$l:}$PATH; export PATH; `
 
 const probeScript = loginPath + `uname -s; uname -m; sysctl -n sysctl.proc_translated 2>/dev/null || echo 0; ` +
 	`if [ -f /etc/alpine-release ] || ldd --version 2>&1 | grep -qi musl; then echo musl; else echo glibc; fi; ` +
@@ -301,14 +301,16 @@ func withoutEnv(env []string, key string) []string {
 }
 
 func savedTarget(client *api.Client, name string) (string, error) {
-	var machines []savedMachine
+	var machines struct {
+		Data []savedMachine `json:"data"`
+	}
 	if err := client.GetJSON(api.EndpointMachineList.Path, &machines); err != nil {
 		return "", err
 	}
-	for _, machine := range machines {
+	for _, machine := range machines.Data {
 		if machine.Name == name {
 			return machine.Target, nil
 		}
 	}
-	return "", bridgeError("UnknownMachine: unknown machine " + strconv.Quote(name) + "; vibest machine ls lists them")
+	return "", bridgeError(guidance("MachineNotFound", "unknown machine "+strconv.Quote(name), "Run `vibest machine ls` and use a listed name.", "caller"))
 }

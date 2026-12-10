@@ -3,7 +3,7 @@ import { CodeMode } from "@vibest/core/codemode"
 import { ToolOutput } from "@vibest/core/tool-output"
 import { VibestApi } from "@vibest/protocol/api"
 import { Forbidden } from "@vibest/protocol/errors"
-import { CALLER_HEADER, CWD_HEADER, PROJECT_HEADER, PROTOCOL_HEADER, SESSION_HEADER } from "@vibest/protocol/protocol"
+import { DIRECTORY_HEADER, PROJECT_HEADER, PROTOCOL_HEADER, SESSION_HEADER } from "@vibest/schema/headers"
 import { Effect, Option } from "effect"
 import { Headers, HttpServerRequest } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
@@ -12,7 +12,7 @@ import { VIBEST_NAMESPACE } from "../codemode/vibest-api-tools.ts"
 import { agentOutput } from "./agent-output.ts"
 import * as CallerChecks from "./caller.ts"
 
-const FORWARDED_CALLER_HEADERS = [PROTOCOL_HEADER, CALLER_HEADER, SESSION_HEADER, PROJECT_HEADER, CWD_HEADER] as const
+const FORWARDED_CALLER_HEADERS = [PROTOCOL_HEADER, SESSION_HEADER, PROJECT_HEADER, DIRECTORY_HEADER] as const
 
 const extractCallerHeaders = (headers: Headers.Headers): Record<string, string> | undefined => {
   const out: Record<string, string> = {}
@@ -23,7 +23,7 @@ const extractCallerHeaders = (headers: Headers.Headers): Record<string, string> 
     if (value !== undefined) out[name] = value
   }
 
-  return CALLER_HEADER in out ? out : undefined
+  return PROTOCOL_HEADER in out ? out : undefined
 }
 
 const assertAllowedServers = (
@@ -35,7 +35,7 @@ const assertAllowedServers = (
 
   for (const server of servers) {
     if (server !== VIBEST_NAMESPACE && !scope.value.allowed.has(server)) {
-      return Effect.fail(new Forbidden({ method, message: mcpDisallowedMessage(scope.value.agent, server) }))
+      return Effect.fail(new Forbidden({ method, message: mcpDisallowedMessage(scope.value, server) }))
     }
   }
 
@@ -75,7 +75,6 @@ export const CodeModeHandler = HttpApiBuilder.group(VibestApi, "server.codemode"
           const allowedExternalServers = Option.isSome(scope) ? [...scope.value.allowed] : undefined
 
           return yield* codemode.declarations({
-            directory: query.directory,
             ...(servers !== undefined && { servers }),
             ...(allowedExternalServers !== undefined && { allowedExternalServers }),
           })

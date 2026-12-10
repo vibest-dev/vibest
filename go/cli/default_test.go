@@ -36,9 +36,18 @@ func parsedBody(t *testing.T, body string) *sock.Object {
 	return object
 }
 
-func TestCallerEnvSkipsNonUTF8Entries(t *testing.T) {
-	env := callerEnvFrom([]string{"TERM=xterm", "B\xff=ignored", "BAD_VAL=\xfeV", "HOME=/tmp/home"})
-	if !reflect.DeepEqual(env, map[string]string{"HOME": "/tmp/home", "TERM": "xterm"}) {
+func TestCallerEnvKeepsRecognisedKeysOnly(t *testing.T) {
+	env := callerEnvFrom([]string{
+		"TERM=xterm",
+		"B\xff=ignored",
+		"BAD_VAL=\xfeV",
+		"HOME=/tmp/home",
+		"HERDR_PANE_ID=p1",
+		"AWS_SECRET_ACCESS_KEY=secret",
+		"REX_BLOCK=b1",
+		"HC_TERMINAL_SOCKET=",
+	})
+	if !reflect.DeepEqual(env, map[string]string{"HC_TERMINAL_SOCKET": "", "HERDR_PANE_ID": "p1", "REX_BLOCK": "b1"}) {
 		t.Fatalf("%v", env)
 	}
 }
@@ -165,7 +174,7 @@ func TestDefaultNoRuntimeDetectedFallsBackToChooseRuntimeAndHarness(t *testing.T
 		case method == "POST" && path == "/api/runtime/doctor":
 			return 200, `[{"kind":"hc","status":"online","name":"hc","checks":[]},{"kind":"rex","status":"online","name":"rex","checks":[]}]`
 		case method == "GET" && path == "/api/harness":
-			return 200, `{"data":[{"id":"claude","binary":"claude","status":{"type":"available"},"listing":{"type":"pending"}},{"id":"pi","binary":"pi","status":{"type":"available"},"listing":{"type":"pending"}}]}`
+			return 200, `{"data":[{"id":"claude","binary":"claude","status":{"type":"available"},"listing":{"type":"pending"}},{"id":"pi","binary":"pi","status":{"type":"available"},"listing":{"type":"pending"}}],"cursor":{}}`
 		case method == "POST" && path == "/api/session/launch":
 			mu.Lock()
 			launches = append(launches, body)
@@ -224,7 +233,7 @@ func TestDefaultRefusalsAndBinaryExecutionWithoutCLIFallback(t *testing.T) {
 
 	missing := filepath.Join(dir, "must-not-exec")
 	agent := baseCommand(dir, missing, dir).with("VIBEST_SESSION_ID=ses_agent").run(t)
-	if agent.Code != 1 || agent.Stdout != "" || !strings.Contains(agent.Stderr, "Forbidden: an agent may not run vibest;") {
+	if agent.Code != 1 || agent.Stdout != "" || !strings.Contains(agent.Stderr, "Forbidden: an agent may not run vibest.") {
 		t.Fatalf("agent: %+v", agent)
 	}
 	bare := baseCommand(dir, missing, dir).with("VIBEST_NO_UPDATE_CHECK=1").run(t)

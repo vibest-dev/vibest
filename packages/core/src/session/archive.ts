@@ -1,12 +1,11 @@
-import type { Sender } from "@vibest/schema/event"
+import type { Actor } from "@vibest/schema/event"
 import { sessionLabel } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
-import { NoSuchSession, RuntimeUnreachable, SessionBusy } from "@vibest/schema/session"
+import { SessionNotFound, RuntimeUnreachable, SessionBusy } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Duration, Effect, FileSystem, Layer } from "effect"
 
 import { type SessionRow, sessionEnded, runtimeOf, terminalOf, exitedAt, archived } from "../database/rows.ts"
-import { RemotePort } from "../dispatch/remote-port.ts"
 import { PlatformNode } from "../effect/platform.ts"
 import { Inbox } from "../inbox.ts"
 import { InboxStore } from "../inbox/store.ts"
@@ -23,6 +22,8 @@ import { SessionStore, requireSession } from "./store.ts"
 
 export * as Archive from "./archive.ts"
 
+export type ArchiveOptions = { readonly keepWorktree?: boolean | undefined; readonly actor?: Actor | undefined }
+
 const interruptNote = (stopped: boolean) =>
   stopped
     ? "it was working: interrupted, then "
@@ -35,7 +36,6 @@ export const make = Effect.gen(function* () {
   const layout = yield* Layout
   const runtimes = yield* Runtimes.Service
   const inbox = yield* Inbox.Service
-  const remotePort = yield* RemotePort.Service
   const releaser = yield* Release.make
   const locks = yield* SessionLocks.Service
   const sessionLive = yield* SessionLive.Service
@@ -49,7 +49,7 @@ export const make = Effect.gen(function* () {
   const release = (id: string) =>
     sessionStore.getSession(id).pipe(Effect.flatMap((row) => sessionLive.release(id, sessionEnded(row))))
 
-  const archiveOwned = (id: string, options: { readonly keepWorktree?: boolean | undefined }) =>
+  const archiveOwned = (id: string, options: ArchiveOptions) =>
     Effect.gen(function* () {
       let session = yield* requireSession(sessionStore, id)
       const h = session.process === null ? undefined : yield* live(session)
@@ -63,7 +63,7 @@ export const make = Effect.gen(function* () {
         let stopped = false
 
         if (working && h !== undefined && owned !== undefined) {
-          stopped = yield* interruptAgent(h, session, owned)
+          stopped = yield* interruptAgent(h, session, owned, options.actor)
           const still = execution !== undefined && (yield* sessionStore.openExecution(id)) === execution
           reasons.push(
             !stopped
@@ -78,7 +78,7 @@ export const make = Effect.gen(function* () {
       }
 
       if (!archived(session)) {
-        yield* sessionStore.archive(id)
+        yield* sessionStore.archive(id, options.actor)
         yield* dropQueue(session, "it was archived")
 
         session = yield* requireSession(sessionStore, id)
@@ -103,25 +103,18 @@ export const make = Effect.gen(function* () {
       return out
     })
 
-  const archiveLocked = (id: string, options: { readonly keepWorktree?: boolean | undefined }) =>
+  const archiveLocked = (id: string, options: ArchiveOptions) =>
     Effect.flatMap(requireSession(sessionStore, id), (session) => terminalLocked(session)(archiveOwned(id, options)))
 
   const archive = Effect.fn("Archive.archive")(
-    function* (id: string, options: { readonly keepWorktree?: boolean | undefined } = {}) {
-      const row = yield* requireSession(sessionStore, id)
-
-      if (row.choice.machine !== "") {
-        if (!archived(row)) yield* sessionStore.archive(id)
-        yield* remotePort.push(row.choice.machine, id, { archived: true }).pipe(Effect.ignore)
-
-        return undefined
-      }
+    function* (id: string, options: ArchiveOptions = {}) {
+      yield* requireSession(sessionStore, id)
 
       return yield* Effect.acquireUseRelease(
         sessionLive.stop(id),
         ({ already }) =>
           Effect.gen(function* () {
-            if (already) return yield* new SessionBusy({ id, message: `${id} is already being archived` })
+            if (already) return yield* new SessionBusy({ sessionId: id, message: `${id} is already being archived` })
 
             return (yield* locked(id)(archiveLocked(id, options)))!
           }),
@@ -131,14 +124,14 @@ export const make = Effect.gen(function* () {
     Effect.catchTag("PlatformError", () => Effect.die(new Error("a platform error blocked an archive"))),
   )
 
-  const stop = Effect.fn("Archive.stop")(function* (id: string, by: Sender, idleSince?: number) {
+  const stop = Effect.fn("Archive.stop")(function* (id: string, actor: Actor, idleSince?: number) {
     const known = yield* requireSession(sessionStore, id)
 
     return yield* locked(id)(
       Effect.gen(function* () {
         const session = yield* requireSession(sessionStore, id)
 
-        if (archived(session)) return yield* new NoSuchSession({ id, message: `${id} was archived` })
+        if (archived(session)) return yield* new SessionNotFound({ sessionId: id, message: `${id} was archived` })
 
         if (session.process === null || exitedAt(session) !== null)
           return {
@@ -164,7 +157,7 @@ export const make = Effect.gen(function* () {
         )
           return { stopped: false, message: `${id} is not idle; it keeps running` }
         const working = busy(state) || (yield* sessionStore.executionAccepted(id))
-        const interrupted = working ? yield* interruptAgent(h, session, terminal) : false
+        const interrupted = working ? yield* interruptAgent(h, session, terminal, actor) : false
 
         if (interrupted && execution !== undefined) yield* sessionStore.closeExecution(id, execution, "interrupted")
 
@@ -174,11 +167,11 @@ export const make = Effect.gen(function* () {
         )
 
         if (failed?.code === "unreachable")
-          return yield* new RuntimeUnreachable({ session: runtimeOf(session), message: failed.message })
+          return yield* new RuntimeUnreachable({ sessionId: runtimeOf(session), message: failed.message })
 
         if (failed !== undefined)
           return yield* new SessionBusy({
-            id,
+            sessionId: id,
             message: `closing its terminal failed: ${failed.message}; it still runs`,
           })
 
@@ -188,7 +181,7 @@ export const make = Effect.gen(function* () {
             execution,
             (yield* sessionStore.executionAccepted(id)) ? "lost" : "not_started",
           )
-        yield* sessionStore.stopProcess(id, by)
+        yield* sessionStore.stopProcess(id, actor)
         yield* recount(runtimeOf(session), session.projectId).pipe(Effect.ignore)
         const before = working ? interruptNote(interrupted) : ""
 
@@ -199,7 +192,7 @@ export const make = Effect.gen(function* () {
       }),
     ).pipe(
       Effect.catchTag("RuntimeError", (e) =>
-        Effect.fail(new RuntimeUnreachable({ session: runtimeOf(known), message: e.message })),
+        Effect.fail(new RuntimeUnreachable({ sessionId: runtimeOf(known), message: e.message })),
       ),
     )
   })
@@ -249,7 +242,6 @@ export const node = LayerNode.make({
     Runtimes.node,
     SessionLive.node,
     SessionLocks.node,
-    RemotePort.node,
     Git.node,
     PlatformNode.fileSystem,
     PlatformNode.layout,

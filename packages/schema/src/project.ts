@@ -1,9 +1,13 @@
 import { Schema } from "effect"
 
-import { MachineIncompatible, MachineUnavailable, UnknownMachine } from "./machine.ts"
-import { NoSuchSession } from "./session.ts"
+import { GuidedError } from "./error.ts"
+import { SessionId } from "./id.ts"
+import { LocalPath } from "./local-path.ts"
+import { MachineIncompatible, MachineUnavailable, MachineNotFound } from "./machine.ts"
+import { ProjectFolder } from "./project-folder.ts"
+import { SessionNotFound } from "./session.ts"
 
-export const ProjectKind = Schema.Literals(["memory", "artifacts"])
+export const ProjectKind = Schema.Literals([ProjectFolder.memory, ProjectFolder.artifacts])
 
 export type ProjectKind = typeof ProjectKind.Type
 
@@ -21,26 +25,26 @@ export const ProjectActivity = Schema.Literals(["blocked", "done", "working", "i
 
 export type ProjectActivity = typeof ProjectActivity.Type
 
-export class ProjectCloneFailed extends Schema.TaggedError<ProjectCloneFailed>()(
+export class ProjectCloneFailed extends GuidedError<ProjectCloneFailed>()(
   "ProjectCloneFailed",
   {
     message: Schema.String,
   },
-  { httpApiStatus: 500 },
+  500,
+  () => ({ action: "Fix the cause the message names (address, access or target folder) and clone again." }),
 ) {}
 
 export const CloneFailed = Schema.Union([
   ProjectCloneFailed,
-  NoSuchSession,
-  UnknownMachine,
+  SessionNotFound,
+  MachineNotFound,
   MachineUnavailable,
   MachineIncompatible,
 ])
 
 export const CloneRequest = {
   url: Schema.String,
-  directory: Schema.optional(Schema.String),
-  machine: Schema.optional(Schema.String),
+  directory: Schema.optional(LocalPath),
 }
 
 export const CloneStep = Schema.Union([
@@ -48,30 +52,60 @@ export const CloneStep = Schema.Union([
   Schema.Struct({ projectId: Schema.String, directory: Schema.String }),
 ])
 
-export class ProjectCreateFailed extends Schema.TaggedError<ProjectCreateFailed>()(
+export class ProjectCreateFailed extends GuidedError<ProjectCreateFailed>()(
   "ProjectCreateFailed",
   {
     message: Schema.String,
   },
-  { httpApiStatus: 500 },
+  500,
+  () => ({ action: "Fix the cause the message names and create the project again." }),
 ) {}
 
-export class ProjectArchiveRefused extends Schema.TaggedError<ProjectArchiveRefused>()(
+export const ProjectArchiveReason = Schema.Union([
+  Schema.Struct({
+    type: Schema.tag("live-sessions"),
+    sessionIds: Schema.Array(SessionId),
+  }),
+  Schema.Struct({
+    type: Schema.tag("session-archive-failed"),
+    sessionId: SessionId,
+  }),
+]).pipe(Schema.toTaggedUnion("type"), Schema.annotate({ identifier: "ProjectArchiveReason" }))
+
+export type ProjectArchiveReason = typeof ProjectArchiveReason.Type
+
+export class ProjectArchiveRefused extends GuidedError<ProjectArchiveRefused>()(
   "ProjectArchiveRefused",
   {
     message: Schema.String,
+    reason: Schema.optionalKey(ProjectArchiveReason),
   },
-  { httpApiStatus: 409 },
+  409,
+  (e) => ({
+    action:
+      e.reason?.type === "session-archive-failed"
+        ? `Archive ${e.reason.sessionId} alone (\`vibest archive ${e.reason.sessionId}\`) to see why it failed, then archive the project again; the project was not archived.`
+        : "Stop or archive the sessions the message lists, then archive the project again; the project was not archived.",
+  }),
 ) {}
 
-export class NoSuchProject extends Schema.TaggedError<NoSuchProject>()(
-  "NoSuchProject",
+export class ProjectNotFound extends GuidedError<ProjectNotFound>()(
+  "ProjectNotFound",
   {
     project: Schema.String,
+    reason: Schema.optionalKey(Schema.Literals(["unknown", "notAdded"])),
   },
-  { httpApiStatus: 404 },
-) {
-  override get message() {
-    return `no project ${this.project} on this machine; run vibest in its folder to start one`
-  }
-}
+  404,
+  (e) =>
+    e.reason === "notAdded"
+      ? {
+          message: `${e.project} is a repository no project of this machine holds`,
+          action: `Ask the user to add it (\`vibest project add ${e.project}\`) or work in a project's folder; reading never adds a project.`,
+          actionBy: "user",
+        }
+      : {
+          message: `no project ${e.project} on this machine`,
+          action:
+            "Use the project this session runs in (VIBEST_PROJECT_ID) or ask the user which project is meant; do not create a project for a stale id.",
+        },
+) {}

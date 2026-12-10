@@ -1,5 +1,6 @@
 import { Duration, Option, Schema } from "effect"
 
+import { GuidedError } from "./error.ts"
 import { SessionId } from "./id.ts"
 
 export * as Automation from "./automation.ts"
@@ -177,7 +178,6 @@ export const Info = Schema.Struct({
   name: Schema.NonEmptyString,
   projectId: Schema.String,
   sessionId: optional(SessionId),
-  directory: Schema.String,
   trigger: Trigger,
   tz: Schema.String,
   action: Action,
@@ -224,19 +224,21 @@ export const UpdateInput = Schema.Struct({
 
 export type UpdateInput = typeof UpdateInput.Type
 
-export class NotFoundError extends Schema.TaggedError<NotFoundError>()(
-  "AutomationNotFoundError",
+export class AutomationNotFound extends GuidedError<AutomationNotFound>()(
+  "AutomationNotFound",
   {
     automationId: Schema.String,
     message: Schema.String,
   },
-  { httpApiStatus: 404 },
+  404,
+  () => ({ action: "Run `vibest automation ls` and use a listed id." }),
 ) {}
 
-export class InvalidError extends Schema.TaggedError<InvalidError>()(
+export class InvalidError extends GuidedError<InvalidError>()(
   "AutomationInvalidError",
   {
     message: Schema.String,
   },
-  { httpApiStatus: 400 },
+  400,
+  () => ({ action: "Fix the automation as the message says and retry; nothing was saved." }),
 ) {}

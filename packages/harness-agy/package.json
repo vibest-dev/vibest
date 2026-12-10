@@ -3,7 +3,7 @@
   "version": "0.0.2-dev",
   "private": true,
   "description": "vibest's Antigravity CLI plugin: a plugin registered in agy's plugins.json by `vibest harness setup agy` whose hooks report a vibest session's conversation, work and execution end, and do nothing outside vibest.",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/vibest-dev/vibest.git",
@@ -13,7 +13,8 @@
     "src",
     "dist",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "NOTICE"
   ],
   "type": "module",
   "exports": {

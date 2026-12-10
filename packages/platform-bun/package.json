@@ -2,7 +2,7 @@
   "name": "@vibest/platform-bun",
   "version": "0.0.2-dev",
   "private": true,
-  "license": "MIT",
+  "license": "Apache-2.0",
   "type": "module",
   "imports": {
     "#platform": {
@@ -14,7 +14,7 @@
   },
   "scripts": {
     "typecheck": "tsrs --noEmit --fast && tsrs --noEmit --fast -p test/tsconfig.json",
-    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/platform-bun",
+    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/platform-bun/",
     "lint": "cd ../.. && oxlint packages/platform-bun"
   },
   "dependencies": {

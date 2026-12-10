@@ -14,13 +14,14 @@ const (
 	KindText Kind = iota
 	KindInt
 	KindBool
+	KindNumber
+	KindJSON
 )
 
 type Output int
 
 const (
 	OutputJSON Output = iota
-	OutputTitled
 	OutputSessions
 	OutputTerminal
 	OutputQueued
@@ -44,6 +45,37 @@ type Endpoint struct {
 	Aliases   []string
 	Body      []string
 	Params    []Param
+}
+
+type Group struct {
+	Name  string
+	About string
+}
+
+type Operation struct {
+	ID      string
+	Group   string
+	Method  string
+	Path    string
+	Summary string
+	About   string
+	Stream  bool
+	HasBody bool
+	Project bool
+	Machine bool
+	Fields  []Field
+}
+
+type Field struct {
+	Name      string
+	Place     Place
+	Type      string
+	Kind      Kind
+	List      bool
+	Required  bool
+	LocalPath bool
+	About     string
+	Choices   []string
 }
 
 type Param struct {

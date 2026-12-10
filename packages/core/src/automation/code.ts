@@ -1,6 +1,6 @@
 import { Automation } from "@vibest/schema/automation"
 import type { CodeMode as CodeModeSchema } from "@vibest/schema/codemode"
-import { encodeHeaderValue } from "@vibest/schema/header"
+import { PROJECT_HEADER, SESSION_HEADER } from "@vibest/schema/headers"
 import { Effect, Option, Result, type Schema } from "effect"
 
 import type { CodeMode } from "../codemode.ts"
@@ -74,7 +74,6 @@ export type Outcome =
 
 export const run = Effect.fn("AutomationCode.run")(function* (
   codemode: CodeMode.Interface,
-  directory: string,
   action: Automation.CodeAction,
   input: RunInput,
 ): Effect.fn.Return<Outcome> {
@@ -95,10 +94,8 @@ export const run = Effect.fn("AutomationCode.run")(function* (
   const headers =
     input.caller !== undefined
       ? {
-          "vibest-caller": "session",
-          "vibest-session-id": input.caller.sessionId,
-          "vibest-project-id": input.caller.projectId,
-          "vibest-repository": encodeHeaderValue(directory),
+          [SESSION_HEADER]: input.caller.sessionId,
+          [PROJECT_HEADER]: input.caller.projectId,
         }
       : undefined
 
@@ -106,7 +103,6 @@ export const run = Effect.fn("AutomationCode.run")(function* (
     .execute(
       {
         code: action.code,
-        directory,
         bindings: { ...payload, input: payload },
         limits: CODE_LIMITS,
       },

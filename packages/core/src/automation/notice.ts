@@ -1,5 +1,5 @@
 import { Automation } from "@vibest/schema/automation"
-import type { NoSuchProject } from "@vibest/schema/project"
+import type { ProjectNotFound } from "@vibest/schema/project"
 import { Effect } from "effect"
 
 import type { AttentionStore } from "../attention/store.ts"
@@ -41,7 +41,7 @@ export const pausedText = (info: Automation.Info, reason: string): string =>
 export interface Deps {
   readonly sessions: Session.Interface
   readonly attention: AttentionStore.Interface
-  readonly projectOf: (info: Automation.Info) => Effect.Effect<Project, NoSuchProject>
+  readonly projectOf: (info: Automation.Info) => Effect.Effect<Project, ProjectNotFound>
   readonly entryOf: (projectId: string) => Effect.Effect<string | undefined>
 }
 
@@ -75,7 +75,7 @@ export const make =
     const tellSession = <E>(id: string, message: string, otherwise: Effect.Effect<void, E>) =>
       sessions.send(id, message, { type: "vibest" }, request).pipe(
         Effect.asVoid,
-        Effect.catchTag("NoSuchSession", () => otherwise),
+        Effect.catchTag("SessionNotFound", () => otherwise),
       )
 
     const startAgent = (agent: string) =>

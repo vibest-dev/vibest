@@ -3,14 +3,14 @@ import {
   type ExecutionObservation,
   type ExecutionOutcome,
   type ProcessEndReason,
-  type Sender,
+  type Actor,
 } from "@vibest/schema/event"
 import { sessionLabel } from "@vibest/schema/id"
 import { Identifier } from "@vibest/schema/identifier"
 import type { PageRequest } from "@vibest/schema/page"
 import { Routing } from "@vibest/schema/plugin"
 import { ProcessEvent } from "@vibest/schema/process-event"
-import { type AgentStatus, NoSuchSession } from "@vibest/schema/session"
+import { type AgentStatus, SessionNotFound } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
 import { canonicalTarget, TerminalTarget } from "@vibest/schema/terminal"
 import { Clock, Effect, Schema } from "effect"
@@ -22,7 +22,6 @@ import { pageLimit } from "../database/page.ts"
 import {
   archived,
   decodeRoutingJson,
-  isMessageStatus,
   SessionRow,
   type ExecutionEnd,
   type Integration,
@@ -64,7 +63,7 @@ export type SessionColumns = {
   readonly id: string
   readonly project: string
   readonly agent: string
-  readonly name: string
+  readonly title: string
   readonly createdAt: number
   readonly endedAt: number | null
   readonly activeAt: number | null
@@ -72,7 +71,6 @@ export type SessionColumns = {
   readonly cProvider: string | null
   readonly cModel: string | null
   readonly cRuntime: string
-  readonly cMachine: string
   readonly pId: number | null
   readonly harness: string | null
   readonly provider: string | null
@@ -91,7 +89,7 @@ export type SessionColumns = {
   readonly pEndReason: string | null
   readonly oId: number | null
   readonly oProcess: number | null
-  readonly oBooked: number | null
+  readonly oAllocated: number | null
   readonly oAt: number | null
   readonly lId: number | null
   readonly lProcess: number | null
@@ -146,7 +144,7 @@ const processOf = (row: SessionColumns) =>
       }
 
 const openExecutionOf = (row: SessionColumns) =>
-  row.oId === null ? null : { id: row.oId, process: row.oProcess, bookedAt: row.oBooked ?? 0, startedAt: row.oAt }
+  row.oId === null ? null : { id: row.oId, process: row.oProcess, allocatedAt: row.oAllocated ?? 0, startedAt: row.oAt }
 
 const lastExecutionOf = (row: SessionColumns) =>
   row.lId === null
@@ -168,7 +166,7 @@ export const sessionOf = (row: SessionColumns, live: Live = NOT_LIVE) => ({
   id: row.id,
   projectId: row.project,
   agent: row.agent,
-  name: row.name,
+  title: row.title,
   status: live.status,
   createdAt: row.createdAt,
   lastActive: row.activeAt ?? row.createdAt,
@@ -179,7 +177,6 @@ export const sessionOf = (row: SessionColumns, live: Live = NOT_LIVE) => ({
     provider: row.cProvider,
     model: row.cModel,
     runtime: row.cRuntime,
-    machine: row.cMachine,
   },
   process: processOf(row),
   openExecution: openExecutionOf(row),
@@ -312,13 +309,13 @@ export const sessionSql = (
     process?: number,
     page?: PageRequest,
   ) =>
-    sql<SessionColumns>`SELECT * FROM (SELECT s.id, s.project_id AS project, s.agent, s.name,
+    sql<SessionColumns>`SELECT * FROM (SELECT s.id, s.project_id AS project, s.agent, s.title,
         s.created_at, s.ended_at, s.active_at, s.parent_session_id AS parent,
         s.harness AS c_harness, s.provider AS c_provider, s.model AS c_model, s.runtime AS c_runtime,
-        s.machine AS c_machine, p.id AS p_id, p.harness, p.provider, p.model, p.routing, p.runtime, p.terminal, p.pid,
+        p.id AS p_id, p.harness, p.provider, p.model, p.routing, p.runtime, p.terminal, p.pid,
         p.integration_version, p.integration_protocol, p.harness_session_id, p.placed_at, p.ready_at,
         p.ended_at AS p_ended, p.end_reason AS p_end_reason,
-        o.id AS o_id, o.process_id AS o_process, o.booked_at AS o_booked, o.started_at AS o_at,
+        o.id AS o_id, o.process_id AS o_process, o.allocated_at AS o_allocated, o.started_at AS o_at,
         l.id AS l_id, l.process_id AS l_process, l.outcome AS l_outcome, l.started_at AS l_at,
         l.ended_at AS l_ended, l.reply AS l_reply, l.failure AS l_failure, l.failure_kind AS l_failure_kind
       FROM session s LEFT JOIN process p ON p.session_id = s.id
@@ -334,41 +331,13 @@ export const sessionSql = (
     Effect.gen(function* () {
       if (ids.length === 0) return new Map<string, SessionBrief>()
 
-      const rows = yield* sql<{
-        id: string
-        task: string | null
-        executionId: number | null
-        outcome: string | null
-        endedAt: number | null
-        reply: string | null
-        owner: number | null
-      }>`SELECT s.id,
-          (SELECT i.content FROM inbox i WHERE i.recipient_session_id = s.id AND i.id = s.message_id) AS task,
-          t.id AS execution_id, t.outcome, t.ended_at, t.reply, t.owner AS owner
-        FROM session s LEFT JOIN execution t ON t.session_id = s.id AND t.id = (SELECT max(id) FROM execution WHERE session_id = s.id)
-        WHERE ${sql.in("s.id", ids)}`
+      const rows = yield* sql<{ id: string; task: string | null }>`SELECT s.id,
+          (SELECT i.content FROM inbox i WHERE i.recipient_session_id = s.id AND i.id = s.message_id) AS task
+        FROM session s WHERE ${sql.in("s.id", ids)}`
 
-      const found = new Map<string, SessionBrief>()
-
-      for (const row of rows) {
-        const raw =
-          row.executionId === null
-            ? undefined
-            : row.owner === 1 && row.outcome === null
-              ? "working"
-              : (row.outcome ?? undefined)
-
-        const status = raw !== undefined && isMessageStatus(raw) ? raw : undefined
-        found.set(row.id, {
-          task: row.task === null ? null : unwrapped(row.task),
-          latest:
-            status === undefined
-              ? null
-              : { status, summary: row.reply?.trim().split("\n")[0] ?? "", endedAt: row.endedAt ?? null },
-        })
-      }
-
-      return found
+      return new Map(
+        rows.map((row): [string, SessionBrief] => [row.id, { task: row.task === null ? null : unwrapped(row.task) }]),
+      )
     })
 
   const selectSessions = (
@@ -421,8 +390,8 @@ export const sessionSql = (
     )
 
   const executionOutcome = (sessionId: string, execution: number) =>
-    sql<{ outcome: string | null; started: number | null; booked: number; process: number | null }>`SELECT
-        outcome, started_at AS started, booked_at AS booked, process_id AS process FROM execution
+    sql<{ outcome: string | null; started: number | null; allocated: number; process: number | null }>`SELECT
+        outcome, started_at AS started, allocated_at AS allocated, process_id AS process FROM execution
       WHERE session_id = ${sessionId} AND id = ${execution}`.pipe(Effect.map((rows) => rows[0]))
 
   const accept = (id: string, execution: number) =>
@@ -460,7 +429,7 @@ export const sessionSql = (
       Effect.map((rows) => rows.length > 0),
     )
 
-  const endProcess = (id: string, reason: ProcessEndReason, at?: number, process?: number, by?: Sender) =>
+  const endProcess = (id: string, reason: ProcessEndReason, at?: number, process?: number, actor?: Actor) =>
     Effect.gen(function* () {
       const current = yield* currentProcess(id)
 
@@ -477,7 +446,7 @@ export const sessionSql = (
 
       yield* publish(
         ProcessEvent.Ended,
-        { sessionId: id, processId: current.id, reason, ...(by !== undefined && { by }) },
+        { sessionId: id, processId: current.id, reason, ...(actor !== undefined && { actor }) },
         timed(at),
       )
       yield* afterCommitLive(sessionLive.forgetProcess(id))
@@ -632,25 +601,25 @@ export const sessionSql = (
 
   const rename = (id: string, name: string) =>
     Effect.gen(function* () {
-      const [row] = yield* sql<{ name: string }>`SELECT name FROM session WHERE id = ${id}`
+      const [row] = yield* sql<{ title: string }>`SELECT title FROM session WHERE id = ${id}`
 
-      if (row === undefined || row.name === name) return false
+      if (row === undefined || row.title === name) return false
       yield* publish(SessionEvent.Renamed, { sessionId: id, name })
 
       return true
     })
 
   const labelOf = (id: string) =>
-    sql<{ name: string }>`SELECT name FROM session WHERE id = ${id}`.pipe(
-      Effect.map(([row]) => sessionLabel({ id, name: row?.name ?? "" })),
+    sql<{ title: string }>`SELECT title FROM session WHERE id = ${id}`.pipe(
+      Effect.map(([row]) => sessionLabel({ id, title: row?.title ?? "" })),
     )
 
-  const archive = (id: string) =>
+  const archive = (id: string, actor?: Actor) =>
     Effect.gen(function* () {
       const [row] = yield* sql<{ endedAt: number | null }>`SELECT ended_at FROM session WHERE id = ${id}`
 
       if (row === undefined || row.endedAt !== null) return false
-      yield* publish(SessionEvent.Archived, { sessionId: id })
+      yield* publish(SessionEvent.Archived, { sessionId: id, ...(actor !== undefined && { actor }) })
       yield* resolveOpenAttention(sql, publish, sql`session_id = ${id}`, "session_archived", { type: "vibest" })
       yield* afterCommitLive(sessionLive.ended(id))
 
@@ -683,7 +652,7 @@ export const sessionSql = (
       const options = timed(at)
       const reply = end.reply
 
-      if (end.outcome === "completed")
+      if (end.outcome === "succeeded")
         yield* publish(
           SessionEvent.ExecutionSucceeded,
           { sessionId: id, executionId: execution, ...(reply !== undefined && { reply }) },
@@ -696,7 +665,8 @@ export const sessionSql = (
           { sessionId: id, executionId: execution, failure, ...(reply !== undefined && { reply }) },
           options,
         )
-      } else if (end.outcome === "interrupted")
+      } else if (end.outcome === "interrupted") {
+        const actor = yield* sessionLive.interrupter(id, execution)
         yield* publish(
           SessionEvent.ExecutionInterrupted,
           {
@@ -704,10 +674,11 @@ export const sessionSql = (
             executionId: execution,
             ...(end.failure !== undefined && { reason: end.failure.message }),
             ...(reply !== undefined && { reply }),
+            ...(actor !== undefined && { actor }),
           },
           options,
         )
-      else {
+      } else {
         const observation: ExecutionObservation = end.outcome === "not_started" ? "not_started" : "lost"
         yield* publish(
           SessionEvent.ExecutionUnresolved,
@@ -729,7 +700,7 @@ export const sessionSql = (
     publish(SessionEvent.ExecutionInput, { sessionId, executionId: execution, typed })
 
   const confirmedOutcome = (outcome: string | null) =>
-    outcome === "completed" || outcome === "failed" || outcome === "interrupted"
+    outcome === "succeeded" || outcome === "failed" || outcome === "interrupted"
 
   const recordObservedEnd = (
     id: string,
@@ -889,12 +860,12 @@ export const sessionSql = (
 
   const latestReply = (sessionId: string) =>
     sql<{
-      execution: number
-      status: typeof ExecutionOutcome.Type
+      executionId: number
+      outcome: typeof ExecutionOutcome.Type
       text: string | null
       failure: string | null
       endedAt: number | null
-    }>`SELECT id AS execution, outcome AS status, reply AS text, failure, ended_at FROM execution
+    }>`SELECT id AS "executionId", outcome, reply AS text, failure, ended_at FROM execution
       WHERE session_id = ${sessionId} AND outcome IS NOT NULL ORDER BY id DESC LIMIT 1`.pipe(
       Effect.map((rows) => rows[0]),
       Effect.orDie,
@@ -947,6 +918,6 @@ export const requireSession = <A, E, R>(
 ) =>
   Effect.flatMap(store.getSession(id), (session) =>
     session === undefined
-      ? Effect.fail(new NoSuchSession({ id, message: `no session ${id}` }))
+      ? Effect.fail(new SessionNotFound({ sessionId: id, message: `no session ${id}` }))
       : Effect.succeed(session),
   )

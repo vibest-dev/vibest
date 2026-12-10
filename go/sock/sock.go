@@ -90,31 +90,65 @@ func isASCIIAlnum(b byte) bool {
 }
 
 type VibestHeaders struct {
-	Caller    string
-	SessionID string
-	ProjectID string
-	Harness   string
-	Runtime   string
-	Process   string
-	Cwd       string
+	SessionID      string
+	Process        string
+	ProjectID      string
+	Harness        string
+	HarnessSession string
+	App            string
+	AppSession     string
+	Directory      string
+	Machine        string
+	UserAgent      string
 }
 
 func (v VibestHeaders) ToHeaders() Headers {
-	headers := Headers{{"vibest-protocol", Protocol}}
+	headers := Headers{{HeaderProtocol, Protocol}}
 	for _, pair := range [][2]string{
-		{"vibest-caller", v.Caller},
-		{"vibest-session-id", v.SessionID},
-		{"vibest-project-id", v.ProjectID},
-		{"vibest-harness", v.Harness},
-		{"vibest-runtime", v.Runtime},
-		{"vibest-process", v.Process},
-		{"vibest-cwd", v.Cwd},
+		{HeaderSessionId, SessionValue(v.SessionID, v.Process)},
+		{HeaderProjectId, v.ProjectID},
+		{HeaderHarness, ItemValue(v.Harness, v.HarnessSession)},
+		{HeaderApp, ItemValue(v.App, v.AppSession)},
+		{HeaderDirectory, v.Directory},
+		{HeaderMachine, v.Machine},
+		{HeaderUserAgent, v.UserAgent},
 	} {
 		if pair[1] != "" {
 			headers = append(headers, Header{pair[0], pair[1]})
 		}
 	}
 	return headers
+}
+
+func SessionValue(sessionID, process string) string {
+	if sessionID == "" {
+		return ""
+	}
+	if n, err := strconv.ParseUint(process, 10, 63); err == nil && strings.Trim(process, "0123456789") == "" {
+		return sessionID + ";process=" + strconv.FormatUint(n, 10)
+	}
+	return sessionID
+}
+
+func ItemValue(token, session string) string {
+	if !isToken(token) {
+		return ""
+	}
+	if session == "" || strings.IndexFunc(session, func(r rune) bool { return r < 0x20 || r > 0x7e }) >= 0 {
+		return token
+	}
+	return token + ";session=\"" + strings.NewReplacer("\\", "\\\\", "\"", "\\\"").Replace(session) + "\""
+}
+
+func isToken(value string) bool {
+	for i := 0; i < len(value); i++ {
+		b := value[i]
+		letter := b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z'
+		if i == 0 && !letter && b != '*' || i > 0 && !letter && !(b >= '0' && b <= '9') && !strings.ContainsRune("!#$%&'*+-.^_`|~:/", rune(b)) {
+			return false
+		}
+	}
+	return value != ""
 }
 
 func ProtocolNumber() uint32 {

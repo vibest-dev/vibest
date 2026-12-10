@@ -95,7 +95,8 @@ export interface StoryEvalContext {
   readonly turns: ReadonlyArray<TurnTrace>
   readonly httpRequests: ReadonlyArray<HttpRequestCount>
   readonly runVibest: (args: ReadonlyArray<string>) => Promise<CommandResult>
-  readonly runShell: (cwd: string, argv: ReadonlyArray<string>) => Promise<CommandResult>
+  readonly runShell: (cwd: string, argv: ReadonlyArray<string>, timeoutMs?: number) => Promise<CommandResult>
+  readonly worktrees: ReadonlyArray<string>
 }
 
 export interface StorySpec {
@@ -104,6 +105,7 @@ export interface StorySpec {
   readonly title: string
   readonly personaGoal: string
   readonly promptTemplate: string
+  readonly isolate?: boolean
   readonly setup: (worldRoot: string, extRoot: string, repoDir: string) => Promise<StorySetupResult>
   readonly grade: (ctx: StoryEvalContext) => Promise<ReadonlyArray<CheckResult>>
 }
@@ -125,6 +127,9 @@ export interface StoryRunReport {
   readonly bonusTotal: number
   readonly checks: ReadonlyArray<CheckResult>
   readonly metrics: TranscriptMetrics
+  readonly childSessionIds: ReadonlyArray<string>
+  readonly reReviewAttempts: number
+  readonly attentionRequests: number
   readonly replyText: string
   readonly turns: ReadonlyArray<TurnTrace>
   readonly httpRequests: ReadonlyArray<HttpRequestCount>

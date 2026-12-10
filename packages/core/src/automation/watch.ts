@@ -78,7 +78,7 @@ export const createWatchManager = ({
           const scope = yield* resolveMcpScope(row.sessionId)
 
           if (Option.isSome(scope) && !scope.value.allowed.has(trigger.server)) {
-            yield* pauseWith(row, now, mcpDisallowedMessage(scope.value.agent, trigger.server), {
+            yield* pauseWith(row, now, mcpDisallowedMessage(scope.value, trigger.server), {
               lastRunAt: now,
             })
 
@@ -86,9 +86,7 @@ export const createWatchManager = ({
           }
         }
 
-        const resolved = yield* Effect.result(
-          AutomationEventStream.resolve(mcp, trigger, row.directory, eventPos.cursor),
-        )
+        const resolved = yield* Effect.result(AutomationEventStream.resolve(mcp, trigger, eventPos.cursor))
 
         if (Result.isFailure(resolved)) {
           if (Predicate.isTagged(resolved.failure, "AutomationEventStreamInvalid")) {

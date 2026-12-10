@@ -1,3 +1,4 @@
+import type { Actor } from "@vibest/schema/event"
 import { SessionPrefix } from "@vibest/schema/id"
 import { SessionEvent } from "@vibest/schema/session-event"
 import type { SessionRef } from "@vibest/schema/terminal"
@@ -19,9 +20,9 @@ export interface RunLinks {
 }
 
 export type EdgeSpec<R = SessionRef> =
-  | { readonly _tag: "Mutual"; readonly ids: ReadonlyArray<R> }
+  | { readonly _tag: "Mutual"; readonly sessions: ReadonlyArray<R> }
   | { readonly _tag: "Directed"; readonly from: ReadonlyArray<R>; readonly to: ReadonlyArray<R> }
-  | { readonly _tag: "Chain"; readonly ids: ReadonlyArray<R> }
+  | { readonly _tag: "Chain"; readonly sessions: ReadonlyArray<R> }
 
 export const resolveEdgeRefs = (
   edges: ReadonlyArray<{ readonly id: string; readonly remote?: string }>,
@@ -29,8 +30,8 @@ export const resolveEdgeRefs = (
 ): ReadonlyArray<SessionRef> =>
   edges.map((edge) =>
     edge.remote === undefined
-      ? { id: edge.id }
-      : { id: edge.id, machine: machineByRemote.get(edge.remote) ?? edge.remote },
+      ? { sessionId: edge.id }
+      : { sessionId: edge.id, machine: machineByRemote.get(edge.remote) ?? edge.remote },
   )
 
 export const dedupePairs = <T>(
@@ -65,7 +66,7 @@ export const expandEdgeSpec = <Ref, T, E1, E2, R>(
     const raw: Array<readonly [T, T]> = []
 
     if (Predicate.isTagged(spec, "Mutual")) {
-      const resolved = yield* Effect.forEach(spec.ids, resolve)
+      const resolved = yield* Effect.forEach(spec.sessions, resolve)
       const unique = new Map<string, T>()
 
       for (const item of resolved) if (!unique.has(keyOf(item))) unique.set(keyOf(item), item)
@@ -96,7 +97,7 @@ export const expandEdgeSpec = <Ref, T, E1, E2, R>(
       return pairs
     }
 
-    const items = yield* Effect.forEach(spec.ids, resolve)
+    const items = yield* Effect.forEach(spec.sessions, resolve)
 
     if (items.length < 2) return yield* fail("give at least two sessions for --chain")
 
@@ -130,7 +131,7 @@ export const queryRemoteEdges = (
 export const sessionEdges = (sql: SqlClient.SqlClient, bus: Bus.Interface) => {
   const { publish, transaction: tx } = bus
 
-  const mutateEdges = (edges: ReadonlyArray<SessionEdge>, add: boolean) =>
+  const mutateEdges = (edges: ReadonlyArray<SessionEdge>, add: boolean, actor?: Actor) =>
     tx(
       Effect.gen(function* () {
         const out: Array<SessionEdge> = []
@@ -149,12 +150,14 @@ export const sessionEdges = (sql: SqlClient.SqlClient, bus: Bus.Interface) => {
               sessionId: edge.from,
               to: edge.to,
               ...(remote !== "" && { remote }),
+              ...(actor !== undefined && { actor }),
             })
           else if (!add && exists)
             yield* publish(SessionEvent.Unlinked, {
               sessionId: edge.from,
               to: edge.to,
               ...(remote !== "" && { remote }),
+              ...(actor !== undefined && { actor }),
             })
 
           out.push({ from: edge.from, to: edge.to, ...(remote !== "" && { remote }) })
@@ -209,9 +212,9 @@ export const sessionEdges = (sql: SqlClient.SqlClient, bus: Bus.Interface) => {
       sql<{
         id: string
         remoteId: string
-        name: string | null
+        title: string | null
         machine: string | null
-      }>`SELECT e.to_session_id AS id, e.to_remote_id AS remote_id, s.name,
+      }>`SELECT e.to_session_id AS id, e.to_remote_id AS remote_id, s.title,
           coalesce(
             (SELECT m.name FROM machine m WHERE m.remote_id = e.to_remote_id),
             (SELECT r.name FROM remote r WHERE r.id = e.to_remote_id)
@@ -227,8 +230,8 @@ export const sessionEdges = (sql: SqlClient.SqlClient, bus: Bus.Interface) => {
             id: row.id,
             label:
               row.remoteId === ""
-                ? row.name
-                  ? `agent ${row.name}`
+                ? row.title
+                  ? `agent ${row.title}`
                   : row.id
                 : row.machine
                   ? `on ${row.machine}`
@@ -244,12 +247,12 @@ export const sessionEdges = (sql: SqlClient.SqlClient, bus: Bus.Interface) => {
         queryRemoteEdges(sql, fromSessionId, target, remoteId).pipe(Effect.orDie),
     ),
 
-    linkSessions: Effect.fn("SessionStore.linkSessions")((edges: ReadonlyArray<SessionEdge>) =>
-      mutateEdges(edges, true),
+    linkSessions: Effect.fn("SessionStore.linkSessions")((edges: ReadonlyArray<SessionEdge>, actor?: Actor) =>
+      mutateEdges(edges, true, actor),
     ),
 
-    unlinkSessions: Effect.fn("SessionStore.unlinkSessions")((edges: ReadonlyArray<SessionEdge>) =>
-      mutateEdges(edges, false),
+    unlinkSessions: Effect.fn("SessionStore.unlinkSessions")((edges: ReadonlyArray<SessionEdge>, actor?: Actor) =>
+      mutateEdges(edges, false, actor),
     ),
   }
 }

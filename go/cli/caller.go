@@ -4,10 +4,13 @@ import (
 	"encoding/json"
 	"errors"
 	"net/url"
+	"os"
+	"strings"
 	"syscall"
 	"unicode/utf8"
 
 	"github.com/vibest-dev/vibest/go/api"
+	"github.com/vibest-dev/vibest/go/harnessdetect"
 	"github.com/vibest-dev/vibest/go/sock"
 )
 
@@ -16,8 +19,9 @@ type CallerContext struct {
 	SessionID string
 	ProjectID string
 	Harness   string
-	Runtime   string
 	Process   string
+	Machine   string
+	Detected  harnessdetect.Result
 }
 
 func callerFromEnv() (CallerContext, bool) {
@@ -28,9 +32,22 @@ func callerFromEnv() (CallerContext, bool) {
 	sessionID, _ := sock.AgentSessionFromEnv()
 	projectID, _ := sock.NonEmptyEnv("VIBEST_PROJECT_ID")
 	harness, _ := sock.NonEmptyEnv("VIBEST_HARNESS")
-	runtime, _ := sock.NonEmptyEnv("VIBEST_RUNTIME")
 	process, _ := sock.NonEmptyEnv("VIBEST_PROCESS")
-	return CallerContext{Cwd: cwd, SessionID: sessionID, ProjectID: projectID, Harness: harness, Runtime: runtime, Process: process}, true
+	caller := CallerContext{Cwd: cwd, SessionID: sessionID, ProjectID: projectID, Harness: harness, Process: process}
+	if sessionID == "" {
+		caller.Detected = harnessdetect.Detect(environment())
+	}
+	return caller, true
+}
+
+func environment() map[string]string {
+	env := map[string]string{}
+	for _, entry := range os.Environ() {
+		if name, value, ok := strings.Cut(entry, "="); ok {
+			env[name] = value
+		}
+	}
+	return env
 }
 
 func (c CallerContext) isSession() bool {
@@ -39,17 +56,29 @@ func (c CallerContext) isSession() bool {
 
 func (c CallerContext) headers() sock.Headers {
 	if !c.isSession() {
-		return sock.VibestHeaders{Caller: "cli", ProjectID: c.ProjectID}.ToHeaders()
+		return sock.VibestHeaders{
+			ProjectID:      c.ProjectID,
+			Harness:        c.Detected.Harness,
+			HarnessSession: c.Detected.HarnessSessionID,
+			App:            c.Detected.Host,
+			AppSession:     c.Detected.HostSessionID,
+			Machine:        c.Machine,
+			UserAgent:      userAgent(),
+		}.ToHeaders()
 	}
 	return sock.VibestHeaders{
-		Caller:    "session",
 		SessionID: c.SessionID,
+		Process:   c.Process,
 		ProjectID: c.ProjectID,
 		Harness:   c.Harness,
-		Runtime:   c.Runtime,
-		Process:   c.Process,
-		Cwd:       c.Cwd,
+		Directory: c.Cwd,
+		Machine:   c.Machine,
+		UserAgent: userAgent(),
 	}.ToHeaders()
+}
+
+func userAgent() string {
+	return "vibest/" + Version
 }
 
 func optional(value string) *string {
@@ -61,13 +90,21 @@ func optional(value string) *string {
 
 func (c CallerContext) apiHeaders() api.CallerHeaders {
 	if !c.isSession() {
-		return api.CLIHeaders(optional(c.ProjectID))
+		headers := api.UserHeaders(optional(c.ProjectID))
+		headers.Machine = optional(c.Machine)
+		headers.Harness = optional(c.Detected.Harness)
+		headers.HarnessSession = optional(c.Detected.HarnessSessionID)
+		headers.App = optional(c.Detected.Host)
+		headers.AppSession = optional(c.Detected.HostSessionID)
+		headers.UserAgent = new(userAgent())
+		return headers
 	}
 	headers := api.SessionHeaders(c.SessionID, optional(c.ProjectID))
+	headers.Machine = optional(c.Machine)
 	headers.Harness = optional(c.Harness)
-	headers.Cwd = new(c.Cwd)
-	headers.Runtime = optional(c.Runtime)
+	headers.Directory = new(c.Cwd)
 	headers.Process = optional(c.Process)
+	headers.UserAgent = new(userAgent())
 	return headers
 }
 
@@ -125,7 +162,7 @@ func userOnlyRefusal(command, sessionID string) string {
 	if command != "" {
 		run = "vibest " + command
 	}
-	return "Forbidden: an agent may not run " + run + "; ask the user to. This shell carries agent session " + sessionID + ". If you are the user, run it as env -u VIBEST_SESSION_ID " + run + ", or open a terminal that was not started from an agent."
+	return guidance("Forbidden", "an agent may not run "+run+". This shell carries agent session "+sessionID, "Ask the user to run `"+run+"`. If you are the user, run it as `env -u VIBEST_SESSION_ID "+run+"`, or open a terminal that was not started from an agent.", "user")
 }
 
 func checkUserOnly(command string) error {
@@ -147,7 +184,7 @@ func refuseToAgent(command, run string) error {
 	if _, ok := sock.AgentSessionFromEnv(); !ok {
 		return nil
 	}
-	return errors.New("Forbidden: " + command + " is for the user, and agents never handle secret values.\nTell the user to run this in a terminal of their own:\n  " + run)
+	return errors.New(guidance("Forbidden", command+" is for the user, and agents never handle secret values", "Ask the user to run `"+run+"` in a terminal of their own.", "user"))
 }
 
 func commandLine(command string, args ...*string) string {

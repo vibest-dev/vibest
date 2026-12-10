@@ -1,6 +1,6 @@
 import { Attention } from "@vibest/schema/attention"
-import { NoSuchProject } from "@vibest/schema/project"
-import { NoSuchSession } from "@vibest/schema/session"
+import { ProjectNotFound } from "@vibest/schema/project"
+import { SessionNotFound } from "@vibest/schema/session"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 
@@ -12,18 +12,20 @@ import { InvalidCursor, Page, PAGE_FIELDS, PageQuery } from "../page.ts"
 import { ProjectHeaders } from "../protocol.ts"
 import { BooleanFromQuery } from "../schemas.ts"
 
-const refParam = { ref: Schema.String }
+const refParam = {
+  attentionId: Schema.String.annotate({ description: "An attention item id (att_…), or a unique prefix of one" }),
+}
 
 const ITEM_REF = { name: "id", help: "An attention item id (att_…), or a unique prefix of one" }
 
-const LOOKUP_ERRORS = [Forbidden, NoSuchProject, Attention.NoSuchAttention, Attention.AmbiguousAttention] as const
+const LOOKUP_ERRORS = [Forbidden, ProjectNotFound, Attention.AttentionNotFound, Attention.AmbiguousAttention] as const
 
 const endpoints = HttpApiGroup.make("server.attention").add(
   HttpApiEndpoint.post("attention.open", "/api/attention", {
     headers: ProjectHeaders,
     payload: Attention.OpenInput,
     success: Attention.Info,
-    error: [Forbidden, NoSuchProject, Attention.InvalidAttention],
+    error: [Forbidden, ProjectNotFound, Attention.InvalidAttention],
   }).pipe(
     described("Ask the user for a decision, review or unblock", "agent", {
       cli: {
@@ -39,12 +41,14 @@ const endpoints = HttpApiGroup.make("server.attention").add(
       },
     }),
   ),
-  HttpApiEndpoint.post("attention.reply", "/api/attention/:ref/reply", {
+  HttpApiEndpoint.post("attention.reply", "/api/attention/:attentionId/reply", {
     params: refParam,
     headers: ProjectHeaders,
-    payload: Schema.Struct({ message: Schema.String }),
+    payload: Schema.Struct({
+      message: Schema.String.annotate({ description: "The reply text; - reads it from stdin" }),
+    }),
     success: Attention.Info,
-    error: [...LOOKUP_ERRORS, Attention.InvalidAttention, NoSuchSession],
+    error: [...LOOKUP_ERRORS, Attention.InvalidAttention, SessionNotFound],
   })
     .middleware(UserMiddleware)
     .middleware(AdmissionMiddleware)
@@ -55,8 +59,8 @@ const endpoints = HttpApiGroup.make("server.attention").add(
           output: "object",
           about:
             "Answer an open item: the message goes to its session as yours, and the item is resolved. Only the user runs this",
-          args: ["ref", "message"],
-          fields: { ref: { ...ITEM_REF, nonEmpty: false }, message: { help: TEXT_HELP, stdin: true } },
+          args: ["attentionId", "message"],
+          fields: { attentionId: { ...ITEM_REF, nonEmpty: false }, message: { help: TEXT_HELP, stdin: true } },
         },
       }),
     ),
@@ -79,9 +83,9 @@ const endpoints = HttpApiGroup.make("server.attention").add(
   ),
   HttpApiEndpoint.get("attention.list", "/api/attention", {
     headers: ProjectHeaders,
-    query: { all: Schema.optional(BooleanFromQuery), ...PageQuery },
+    query: { all: Schema.optional(BooleanFromQuery).annotateKey({ description: "Resolved items too" }), ...PageQuery },
     success: Page("AttentionPage", Attention.Info),
-    error: [Forbidden, NoSuchProject, InvalidCursor],
+    error: [Forbidden, ProjectNotFound, InvalidCursor],
   }).pipe(
     described("List attention items", "agent", {
       cli: {
@@ -100,4 +104,9 @@ export type AttentionEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
 export const AttentionGroup = endpoints
   .middleware(CallerMiddleware)
   .middleware(ProtocolMiddleware)
-  .annotateMerge(OpenApi.annotations({ title: "attention" }))
+  .annotateMerge(
+    OpenApi.annotations({
+      title: "attention",
+      description: "Items that wait on the user: ask for a decision, review or unblock, list, answer, resolve",
+    }),
+  )

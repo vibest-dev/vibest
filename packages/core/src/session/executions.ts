@@ -1,3 +1,4 @@
+import type { Actor } from "@vibest/schema/event"
 import { sessionLabel } from "@vibest/schema/id"
 import { LaunchFailed, NotReady } from "@vibest/schema/session"
 import { canonicalTarget } from "@vibest/schema/terminal"
@@ -98,7 +99,7 @@ export const make = Effect.gen(function* () {
             orElse: () =>
               Effect.fail(
                 new NotReady({
-                  id,
+                  sessionId: id,
                   message: `did not become ready in ${Duration.format(READY_TIMEOUT)} (${adapter.binary} may be signed out: sign in with ${adapter.binary}; or a startup dialog vibest could not answer: open ${adapter.binary} once in the repository and accept it)`,
                 }),
               ),
@@ -112,6 +113,7 @@ export const make = Effect.gen(function* () {
     h: Runtime,
     session: SessionRow,
     terminal: Terminal,
+    actor?: Actor,
   ) {
     const adapter = harnesses.find(harnessIdOf(session))
     const interrupt = adapter?.interrupt
@@ -123,6 +125,9 @@ export const make = Effect.gen(function* () {
         : h.send(terminal, { keys: interrupt.keys }).pipe(Effect.ignore)
 
     const open = yield* sessionStore.openExecution(session.id)
+
+    if (actor !== undefined && open !== undefined)
+      yield* Ref.set((yield* track(session.id)).interruptedBy, { execution: open, actor })
 
     const ownInput =
       clearKeys !== undefined &&
@@ -324,7 +329,7 @@ export const make = Effect.gen(function* () {
 
     yield* sessionStore.closeExecution(session.id, execution, "not_started", { failure: { message } })
 
-    if (notReady) return yield* new NotReady({ id: session.id, message })
+    if (notReady) return yield* new NotReady({ sessionId: session.id, message })
 
     return Pickup.NotStarted({ message })
   }, Effect.scoped)

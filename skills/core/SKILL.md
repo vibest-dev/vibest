@@ -18,23 +18,24 @@ vibest runs coding agents (sessions) in terminal panes, one worktree each, and c
 
 ## Commands
 
-| Need                     | Command                                                              |
-| ------------------------ | -------------------------------------------------------------------- |
-| Start an agent           | `vibest run [<harness>] [--issue <n>] --title '<Title>' -- '<task>'` |
-| Sessions and their state | `vibest ls` (`--issue <n>` for one issue, `--all` for archived too)  |
-| Message a session        | `vibest send <id> -- '<text>'`                                       |
-| A session's latest reply | `vibest result <id>`                                                 |
-| A session's terminal now | `vibest peek <id>`                                                   |
-| Stop work / end for good | `vibest interrupt <id>`, `vibest stop <id>`, `vibest archive <id>`   |
-| Move to another harness  | `vibest handoff <id> --harness <harness>`                            |
-| Issues                   | `vibest issue create`, `update`, `ls`, `get`                         |
-| Ask the user             | `vibest attention open '<summary>'`                                  |
-| Harnesses and models     | `vibest harness ls`, `vibest harness models`                         |
-| Agent definitions        | `vibest agent ls`                                                    |
-| MCP and automations      | `vibest mcp …`, `vibest automation …`                                |
-| Skills                   | `vibest skill ls`, `vibest skill get <name>`                         |
+| Need                     | Command                                                                                        |
+| ------------------------ | ---------------------------------------------------------------------------------------------- |
+| Start an agent           | `vibest run [<harness>] [--issue <n>] --title '<Title>' -- '<task>'`                           |
+| Sessions and their state | `vibest ls` (`--issue <n>` for one issue, `--stopped` for archived, `--all` for every project) |
+| Message a session        | `vibest send <id> -- '<text>'`                                                                 |
+| A session's latest reply | `vibest result <id>`                                                                           |
+| A session's terminal now | `vibest read <id>`                                                                             |
+| Stop work / end for good | `vibest interrupt <id>`, `vibest stop <id>`, `vibest archive <id>`                             |
+| Move to another harness  | `vibest handoff <id> --harness <harness>`                                                      |
+| Issues                   | `vibest issue create`, `update`, `ls`, `get`                                                   |
+| Ask the user             | `vibest attention open '<summary>'`                                                            |
+| Harnesses and models     | `vibest harness ls`, `vibest harness models`                                                   |
+| Agent definitions        | `vibest agent ls`                                                                              |
+| MCP and automations      | `vibest mcp …`, `vibest automation …`                                                          |
+| Skills                   | `vibest skill ls`, `vibest skill get <name>`                                                   |
+| Anything else            | `vibest api`, `vibest api <group>`, `vibest api --search '<words>'`                            |
 
-Every command has `--help` with its full flags.
+Every command has `--help` with its full flags. Anything the commands above do not cover goes through `vibest api`, which reaches every vibestd operation: start with `vibest api` (its groups), `vibest api <group>` or `vibest api --search '<words>'`, then `vibest api <operation> --help` for its fields and an example. It takes each field as a flag in kebab case (`--session-id`), a repeated flag for a list and `--data '<json>'` for nested values, and prints vibestd's answer as JSON.
 
 ## Secrets and sign-in
 

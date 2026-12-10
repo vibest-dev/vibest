@@ -1,6 +1,6 @@
 import type { ArchiveOutcome } from "@vibest/schema/archive"
 import { messageOf } from "@vibest/schema/error"
-import type { Sender } from "@vibest/schema/event"
+import type { Actor } from "@vibest/schema/event"
 import type { Issue } from "@vibest/schema/issue"
 import type { SessionRefused, PluginsNotActive } from "@vibest/schema/plugin"
 import {
@@ -9,10 +9,10 @@ import {
   NoCallingSession,
   NoHarnessChosen,
   NoRuntime,
-  NoSuchSession,
+  SessionNotFound,
   RuntimeUnreachable,
   SessionBusy,
-  type UnknownAgent,
+  type AgentNotFound,
   HarnessUnavailable,
 } from "@vibest/schema/session"
 import { canonicalTarget } from "@vibest/schema/terminal"
@@ -49,7 +49,7 @@ export {
   NoCallingSession,
   NoHarnessChosen,
   NoRuntime,
-  NoSuchSession,
+  SessionNotFound,
   NotReady,
   RuntimeUnreachable,
   SessionBusy,
@@ -109,54 +109,58 @@ export interface Interface {
     | AllocationFailed
     | HarnessUnavailable
     | NoCallingSession
-    | UnknownAgent
+    | AgentNotFound
     | NoHarnessChosen
     | NoRuntime
     | SessionRefused
     | PluginsNotActive
-    | NoSuchSession
+    | SessionNotFound
     | AmbiguousSession
     | LinkRefused
-    | Issue.NoSuchIssue
+    | Issue.IssueNotFound
     | Issue.AmbiguousIssue
   >
   readonly handoff: Handoff
   readonly send: (
     id: string,
     message: string,
-    sender?: Sender,
+    sender?: Actor,
     request?: string,
     steer?: boolean,
-  ) => Effect.Effect<boolean, NoSuchSession>
+  ) => Effect.Effect<boolean, SessionNotFound>
   readonly admit: (
     sender: { readonly sessionId: string; readonly projectId: string },
     input: string,
     message: string,
     request?: string,
     steer?: boolean,
-  ) => Effect.Effect<{ readonly id: string; readonly queued?: boolean }, NoSuchSession | AmbiguousSession | SendRefused>
+  ) => Effect.Effect<
+    { readonly sessionId: string; readonly queued?: boolean },
+    SessionNotFound | AmbiguousSession | SendRefused
+  >
   readonly interrupt: (
     id: string,
     only?: number,
-  ) => Effect.Effect<{ message: string }, NoRuntime | NoSuchSession | SessionBusy | RuntimeUnreachable>
+    actor?: Actor,
+  ) => Effect.Effect<{ message: string }, NoRuntime | SessionNotFound | SessionBusy | RuntimeUnreachable>
   readonly archive: (
     id: string,
-    options?: { readonly keepWorktree?: boolean | undefined },
+    options?: Archive.ArchiveOptions,
   ) => Effect.Effect<
     ArchiveOutcome | undefined,
-    NoRuntime | NoSuchSession | SessionBusy | RuntimeUnreachable | RuntimeError
+    NoRuntime | SessionNotFound | SessionBusy | RuntimeUnreachable | RuntimeError
   >
   readonly stop: (
     id: string,
-    by: Sender,
+    actor: Actor,
     idleSince?: number,
   ) => Effect.Effect<
     { stopped: boolean; message: string },
-    NoRuntime | NoSuchSession | SessionBusy | RuntimeUnreachable
+    NoRuntime | SessionNotFound | SessionBusy | RuntimeUnreachable
   >
-  readonly get: (id: string) => Effect.Effect<SessionView, NoSuchSession>
-  readonly peek: (id: string, lines: number) => Effect.Effect<string, NoSuchSession | NoRuntime | RuntimeUnreachable>
-  readonly seen: (id: string, finished: number) => Effect.Effect<void, NoSuchSession | RuntimeUnreachable>
+  readonly get: (id: string) => Effect.Effect<SessionView, SessionNotFound>
+  readonly read: (id: string, lines: number) => Effect.Effect<string, SessionNotFound | NoRuntime | RuntimeUnreachable>
+  readonly seen: (id: string, finished: number) => Effect.Effect<void, SessionNotFound | RuntimeUnreachable>
   readonly list: (filter?: SessionFilter) => Effect.Effect<ReadonlyArray<SessionView>>
   readonly check: (id: string, bound?: number) => Effect.Effect<void>
   readonly userPrompt: (id: string, text: string, at?: number, process?: number) => Effect.Effect<number | undefined>
@@ -193,7 +197,7 @@ export const make = Effect.gen(function* () {
   const seen = Effect.fn("Session.seen")(function* (id: string, finished: number) {
     const identity = yield* sessionStore.sessionIdentity(id)
 
-    if (identity === undefined) return yield* new NoSuchSession({ id, message: `no session ${id}` })
+    if (identity === undefined) return yield* new SessionNotFound({ sessionId: id, message: `no session ${id}` })
     const at = yield* sessionStore.getSession(id)
     const terminal = at === undefined ? null : terminalOf(at)
 
@@ -205,7 +209,7 @@ export const make = Effect.gen(function* () {
     const readSeen = rt.seen
 
     const unreachableSeen = (e: { readonly message: string }) =>
-      new RuntimeUnreachable({ session: id, message: e.message })
+      new RuntimeUnreachable({ sessionId: id, message: e.message })
 
     yield* Effect.gen(function* () {
       const now = yield* readSeen(terminal.target).pipe(Effect.mapError(unreachableSeen))
@@ -214,14 +218,14 @@ export const make = Effect.gen(function* () {
     }).pipe(seenLocked.withLock(`${terminal.runtime}\n${canonicalTarget(terminal.target)}`))
   })
 
-  const peek = Effect.fn("Session.peek")(function* (id: string, lines: number) {
+  const read = Effect.fn("Session.read")(function* (id: string, lines: number) {
     const session = yield* requireSession(sessionStore, id)
     const terminal = terminalOf(session)
 
     if (exitedAt(session) !== null || terminal === null)
-      return yield* new NoSuchSession({
-        id,
-        message: `${id} has no terminal to peek at (it exited or never started)`,
+      return yield* new SessionNotFound({
+        sessionId: id,
+        message: `${id} has no terminal to read (it exited or never started)`,
       })
     const h = yield* runtimes.route(terminal.runtime)
 
@@ -322,7 +326,7 @@ export const make = Effect.gen(function* () {
         Effect.flatMap((rows) =>
           Effect.forEach(
             rows,
-            (row) => view(row).pipe(Effect.catchTag("NoSuchSession", () => Effect.succeed(unlocated(row)))),
+            (row) => view(row).pipe(Effect.catchTag("SessionNotFound", () => Effect.succeed(unlocated(row)))),
             { concurrency: LIST_CONCURRENCY },
           ),
         ),
@@ -335,7 +339,7 @@ export const make = Effect.gen(function* () {
     send,
     admit,
     interrupt,
-    peek,
+    read,
     seen,
     archive,
     stop,

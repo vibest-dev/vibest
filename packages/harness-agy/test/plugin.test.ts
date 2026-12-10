@@ -57,11 +57,10 @@ describe("@vibest/harness-agy", () => {
     assert.strictEqual(recorded[0]!.method, "POST")
     assert.strictEqual(recorded[0]!.path, "/api/hook/agy/prompt")
     assert.strictEqual(recorded[0]!.headers["vibest-protocol"], String(PROTOCOL))
-    assert.strictEqual(recorded[0]!.headers["vibest-plugin-version"], pkg.version)
-    assert.strictEqual(recorded[0]!.headers["vibest-session-id"], agent.VIBEST_SESSION_ID)
+    assert.strictEqual(recorded[0]!.headers["user-agent"], `vibest-agy/${pkg.version}`)
+    assert.strictEqual(recorded[0]!.headers["vibest-session-id"], `${agent.VIBEST_SESSION_ID};process=3`)
     assert.strictEqual(recorded[0]!.headers["vibest-project-id"], agent.VIBEST_PROJECT_ID)
     assert.strictEqual(recorded[0]!.headers["vibest-harness"], "agy")
-    assert.strictEqual(recorded[0]!.headers["vibest-process"], "3")
 
     assert.deepStrictEqual(await run("SessionStart", { conversationId: "sub" }), { code: 0, stdout: "{}" })
     assert.deepStrictEqual(await run("Stop", { conversationId: "sub" }), { code: 0, stdout: '{"decision":"allow"}' })

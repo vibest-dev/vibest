@@ -6,6 +6,7 @@
   "futureFlags": {
     "experimentalGoWorkspaces": true
   },
+  "globalEnv": ["RUNNER_OS", "RUNNER_ARCH"],
   "globalDependencies": [
     "mise.toml",
     "tools/tsconfig/base.json",
@@ -27,6 +28,7 @@
         "$TURBO_ROOT$/packages/harness-*/src/**",
         "$TURBO_ROOT$/packages/harness-*/{script,hooks}/**",
         "$TURBO_ROOT$/packages/harness-*/{package.json,README.md,LICENSE}",
+        "$TURBO_ROOT$/NOTICE",
         "$TURBO_ROOT$/tools/harness-files.ts",
         "$TURBO_ROOT$/skills/**"
       ],
@@ -39,6 +41,7 @@
         "$TURBO_ROOT$/packages/harness-*/src/**",
         "$TURBO_ROOT$/packages/harness-*/{script,hooks}/**",
         "$TURBO_ROOT$/packages/harness-*/{package.json,README.md,LICENSE}",
+        "$TURBO_ROOT$/NOTICE",
         "$TURBO_ROOT$/tools/harness-files.ts",
         "$TURBO_ROOT$/skills/**"
       ],
@@ -52,6 +55,7 @@
         "package.json",
         "README.md",
         "LICENSE",
+        "$TURBO_ROOT$/NOTICE",
         "$TURBO_ROOT$/packages/schema/src/**",
         "$TURBO_ROOT$/packages/schema/tsconfig.json",
         "$TURBO_ROOT$/packages/schema/package.json"
@@ -70,10 +74,12 @@
       "cache": false
     },
     "@vibest/harness-agy#build": {
+      "dependsOn": ["^build"],
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tools/harness-files.ts"],
       "outputs": ["dist/**"]
     },
     "@vibest/harness-grok#build": {
+      "dependsOn": ["^build"],
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tools/harness-files.ts"],
       "outputs": ["dist/**"]
     },
@@ -108,7 +114,15 @@
       "dependsOn": ["^typecheck", "@vibest/cli#build"],
       "outputs": []
     },
+    "@vibest/platform-bun-test#test": {
+      "dependsOn": ["^typecheck", "@vibest/cli#build"],
+      "outputs": []
+    },
     "@vibest/server#test": {
+      "dependsOn": ["^typecheck", "@vibest/cli#build"],
+      "outputs": []
+    },
+    "@vibest/server-test#test": {
       "dependsOn": ["^typecheck", "@vibest/cli#build"],
       "outputs": []
     },
@@ -132,6 +146,18 @@
       "inputs": ["e2e/src/**"],
       "outputs": [],
       "cache": true
+    },
+    "@vibest/replay#replay": {
+      "dependsOn": ["@vibest/cli#build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/e2e/src/**",
+        "$TURBO_ROOT$/tools/reap.ts",
+        "$TURBO_ROOT$/.github/actions/e2e-tools/action.yml"
+      ],
+      "outputs": [],
+      "env": ["CI"],
+      "passThroughEnv": ["*"]
     },
     "@vibest/protocol#test": {
       "dependsOn": ["^typecheck"],

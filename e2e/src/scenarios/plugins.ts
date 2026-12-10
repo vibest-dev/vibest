@@ -2,6 +2,12 @@ import fs from "node:fs/promises"
 import path from "node:path"
 import url from "node:url"
 
+import {
+  HARNESS_HEADER,
+  PROJECT_HEADER,
+  PROTOCOL_HEADER,
+  SESSION_HEADER,
+} from "../../../packages/schema/src/headers.ts"
 import { PROTOCOL } from "../../../packages/schema/src/version.ts"
 import type { Check } from "../check.ts"
 import { expect, until, type World } from "../world.ts"
@@ -17,7 +23,11 @@ type Info = {
   crashed: number
 }
 
-const list = (w: World) => w.ok(["server", "start"]).then(() => w.api<Array<Info>>("/api/plugin"))
+const list = (w: World) =>
+  w
+    .ok(["server", "start"])
+    .then(() => w.api<{ data: Array<Info> }>("/api/plugin"))
+    .then((page) => page.data)
 
 const plugin = (
   id: string,
@@ -180,7 +190,7 @@ export default Plugin.define({ id: "a-throw", effect: () => { throw new Error("e
     title: "a refusing session.start.before blocks run with its reason, before any worktree",
     entry: true,
     run: async (w) => {
-      const sessions = () => w.json<{ data: Array<unknown> }>(["ls", "--all"]).then((l) => l.data.length)
+      const sessions = () => w.json<{ data: Array<unknown> }>(["ls", "--stopped"]).then((l) => l.data.length)
       const sessionsBefore = await sessions()
       await write(
         path.join(w.vibestHome, "plugins", "refuse.ts"),
@@ -426,7 +436,9 @@ export default Plugin.define({
       })
 
       const entry = (
-        await w.json<{ data: Array<{ id: string; projectId: string; harness: string }> }>(["ls"]).then((l) => l.data)
+        await w
+          .json<{ data: Array<{ sessionId: string; projectId: string; harness: string }> }>(["ls"])
+          .then((l) => l.data)
       )[0]!
 
       const guard = async (tool: string, input: Record<string, string>) => {
@@ -440,15 +452,13 @@ export default Plugin.define({
           "-X",
           "POST",
           "-H",
-          `vibest-protocol: ${PROTOCOL}`,
+          `${PROTOCOL_HEADER}: ${PROTOCOL}`,
           "-H",
-          "vibest-caller: session",
+          `${SESSION_HEADER}: ${entry.sessionId}`,
           "-H",
-          `vibest-session-id: ${entry.id}`,
+          `${PROJECT_HEADER}: ${entry.projectId}`,
           "-H",
-          `vibest-project-id: ${entry.projectId}`,
-          "-H",
-          `vibest-harness: ${entry.harness}`,
+          `${HARNESS_HEADER}: ${entry.harness}`,
           "-H",
           "content-type: text/plain",
           "--data-binary",
@@ -501,14 +511,18 @@ export default Plugin.define({
       const seen = (await fs.readFile(seenLog, "utf8"))
         .trim()
         .split("\n")
-        .map((line) => JSON.parse(line) as { by: string; session: { id: string; project: string }; cwd: string })
+        .map((line) => JSON.parse(line) as { by: string; session: { sessionId: string; project: string }; cwd: string })
 
       expect(
-        seen.some((e) => e.by === "effect" && e.session.id === entry.id && e.session.project === entry.projectId),
+        seen.some(
+          (e) => e.by === "effect" && e.session.sessionId === entry.sessionId && e.session.project === entry.projectId,
+        ),
         `effect plugin did not receive session context: ${JSON.stringify(seen)}`,
       )
       expect(
-        seen.some((e) => e.by === "promise" && e.session.id === entry.id && e.session.project === entry.projectId),
+        seen.some(
+          (e) => e.by === "promise" && e.session.sessionId === entry.sessionId && e.session.project === entry.projectId,
+        ),
         `promise plugin did not receive session context: ${JSON.stringify(seen)}`,
       )
 

@@ -1,22 +1,61 @@
 package sock
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 )
 
-func TestVibestHeadersSendCwdAsItIs(t *testing.T) {
-	headers := VibestHeaders{Caller: "session", SessionID: "ses_1", Cwd: "/tmp/my repo/100%/中文/a-_.!~*'()"}.ToHeaders()
-	if value, _ := headers.Get("vibest-protocol"); value != Protocol {
+func TestVibestHeadersSendTheDirectoryAsItIs(t *testing.T) {
+	headers := VibestHeaders{SessionID: "ses_1", Directory: "/tmp/my repo/100%/中文/a-_.!~*'()"}.ToHeaders()
+	if value, _ := headers.Get(HeaderProtocol); value != Protocol {
 		t.Fatal(value)
 	}
-	if value, _ := headers.Get("vibest-cwd"); value != "/tmp/my repo/100%/中文/a-_.!~*'()" {
+	if value, _ := headers.Get(HeaderDirectory); value != "/tmp/my repo/100%/中文/a-_.!~*'()" {
 		t.Fatal(value)
 	}
-	if _, ok := headers.Get("vibest-harness"); ok {
+	if _, ok := headers.Get(HeaderHarness); ok {
 		t.Fatal("absent harness sent")
+	}
+}
+
+func TestStructuredValuesMatchTheSharedFixtures(t *testing.T) {
+	raw, err := os.ReadFile("../../packages/protocol/fixtures/headers.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fixtures struct {
+		Session []struct{ SessionId, Process, Wire string }
+		Harness []struct{ Harness, Session, Wire string }
+	}
+	if err := json.Unmarshal(raw, &fixtures); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range fixtures.Session {
+		if got := SessionValue(c.SessionId, c.Process); got != c.Wire {
+			t.Errorf("SessionValue(%q, %q) = %q, want %q", c.SessionId, c.Process, got, c.Wire)
+		}
+	}
+	for _, c := range fixtures.Harness {
+		if got := ItemValue(c.Harness, c.Session); got != c.Wire {
+			t.Errorf("ItemValue(%q, %q) = %q, want %q", c.Harness, c.Session, got, c.Wire)
+		}
+	}
+}
+
+func TestItemValueLeavesOutWhatCannotBeWritten(t *testing.T) {
+	for _, c := range []struct{ token, session, want string }{
+		{"claude", "a\nb", "claude"},
+		{"claude", "中文", "claude"},
+		{"claude", "a\x7fb", "claude"},
+		{"not a token", "s", ""},
+		{"", "s", ""},
+	} {
+		if got := ItemValue(c.token, c.session); got != c.want {
+			t.Errorf("ItemValue(%q, %q) = %q, want %q", c.token, c.session, got, c.want)
+		}
 	}
 }
 

@@ -24,7 +24,7 @@ export default Plugin.define({
             return
           }
           const got = yield* ctx.session.get(id)
-          const listed = (yield* ctx.session.list()).some((s) => s.id === id)
+          const listed = (yield* ctx.session.list()).some((s) => s.sessionId === id)
           log({ id, execution: fact.data.executionId, got, listed })
           if (got === undefined || got.parentId === null) return
           for (const _ of [1, 2])
@@ -48,7 +48,7 @@ type Probed = {
   got?: {
     title: string
     parentId: string | null
-    latest: { execution: number; outcome: string; sent: number; endedAt: number } | null
+    latest: { executionId: number; outcome: string; sent: number; endedAt: number } | null
   }
 }
 
@@ -96,7 +96,7 @@ const pluginSessionChecks: ReadonlyArray<Check> = [
         const sender = await runSub(w, m.repo, session, sending.url, "pi-probe-sender", "send to the entry session")
 
         const probed = async (id: string) =>
-          (await probedLines(log)).find((line) => line.id === id && line.got?.latest?.execution === line.execution)
+          (await probedLines(log)).find((line) => line.id === id && line.got?.latest?.executionId === line.execution)
 
         await until(
           "both subagents probed",
@@ -115,7 +115,7 @@ const pluginSessionChecks: ReadonlyArray<Check> = [
             line.listed &&
               line.got?.parentId === entryId &&
               line.got.title !== "" &&
-              line.got.latest?.outcome === "completed" &&
+              line.got.latest?.outcome === "succeeded" &&
               line.got.latest.sent === sent,
             `${id} probed as ${JSON.stringify(line)}; expected parent ${entryId} and ${sent} sent`,
           )
@@ -175,7 +175,7 @@ const reminders = (w: World, recipient: string, about: string) =>
   )
 
 const completed = (w: World, id: string) =>
-  until(`${id} completed`, () => lastExecution(w, id)?.status === "completed", 90_000)
+  until(`${id} completed`, () => lastExecution(w, id)?.status === "succeeded", 90_000)
 
 const reminderChecks: ReadonlyArray<Check> = [
   {
@@ -308,7 +308,7 @@ const idleStopChecks: ReadonlyArray<Check> = [
           w,
           "SELECT data FROM event WHERE aggregate_id = ? AND type = 'process.ended.1' ORDER BY seq DESC LIMIT 1",
           quiet,
-        ).map((r) => (JSON.parse(r.data) as { by?: unknown }).by)[0]
+        ).map((r) => (JSON.parse(r.data) as { actor?: unknown }).actor)[0]
 
         expect(
           JSON.stringify(by) === JSON.stringify({ type: "plugin", plugin: IDLE_STOP }),

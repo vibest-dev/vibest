@@ -1,0 +1,18 @@
+{
+  "name": "@vibest/replay",
+  "version": "0.0.2-dev",
+  "private": true,
+  "description": "Recorded real-model team runs, replayed with only the model mocked. Not published.",
+  "type": "module",
+  "scripts": {
+    "replay": "bun src/main.ts",
+    "typecheck": "tsrs --noEmit --fast -p tsconfig.json",
+    "test": "bun test test",
+    "lint": "cd .. && oxlint replay"
+  },
+  "dependencies": {
+    "@vibest/cli": "workspace:*",
+    "@vibest/e2e": "workspace:*",
+    "effect": "catalog:"
+  }
+}

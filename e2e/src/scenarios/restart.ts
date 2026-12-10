@@ -1,6 +1,12 @@
 import fs from "node:fs/promises"
 import path from "node:path"
 
+import {
+  HARNESS_HEADER,
+  PROJECT_HEADER,
+  PROTOCOL_HEADER,
+  SESSION_HEADER,
+} from "../../../packages/schema/src/headers.ts"
 import { PROTOCOL } from "../../../packages/schema/src/version.ts"
 import type { Check } from "../check.ts"
 import { answerFolderTrust, typeAndEnter } from "../drivers/claude.ts"
@@ -202,8 +208,10 @@ const checks: ReadonlyArray<Check> = [
         })
 
         const zero = (
-          JSON.parse(await viaEntry(["run", "pi", "--session", session, "--env", piEnv, ask("zero")])) as { id: string }
-        ).id
+          JSON.parse(await viaEntry(["run", "pi", "--session", session, "--env", piEnv, ask("zero")])) as {
+            sessionId: string
+          }
+        ).sessionId
 
         await reached("the entry session's execution on the first message", result("done-zero"))
         await until("the subagent reports the old integration", () => {
@@ -228,9 +236,9 @@ const checks: ReadonlyArray<Check> = [
         const address = async () =>
           (
             await w
-              .json<{ data: Array<{ id: string; terminal: unknown }> }>(["ls"], { cwd: repo, env })
+              .json<{ data: Array<{ sessionId: string; terminal: unknown }> }>(["ls"], { cwd: repo, env })
               .then((l) => l.data)
-          ).find((e) => e.id === before.id)?.terminal
+          ).find((e) => e.sessionId === before.id)?.terminal
 
         const addressBefore = await address()
         await viaEntry(["run", "pi", "--session", session, "--env", piEnv, ask("slow")])
@@ -263,9 +271,8 @@ const checks: ReadonlyArray<Check> = [
           unix: path.join(w.vibestHome, "vibest.sock"),
           method: "POST",
           headers: {
-            "vibest-protocol": "2",
-            "vibest-caller": "session",
-            "vibest-session-id": before.id,
+            [PROTOCOL_HEADER]: "2",
+            [SESSION_HEADER]: before.id,
             "content-type": "application/json",
           },
           body: "{}",
@@ -273,7 +280,9 @@ const checks: ReadonlyArray<Check> = [
 
         const answer = (await refused.json()) as { message?: string; action?: string }
         expect(
-          refused.status === 409 && answer.action === "vibest update" && /vibest update/.test(answer.message ?? ""),
+          refused.status === 409 &&
+            (answer.action ?? "").includes("`vibest update`") &&
+            /vibest update/.test(answer.message ?? ""),
           `an old protocol's call got ${refused.status} ${JSON.stringify(answer)}`,
         )
 
@@ -387,8 +396,8 @@ const checks: ReadonlyArray<Check> = [
         const id = (
           JSON.parse(
             await viaEntry(["run", "pi", "--session", session, "--env", `PI_CODING_AGENT_DIR=${agentDir}`, ask("one")]),
-          ) as { id: string }
-        ).id
+          ) as { sessionId: string }
+        ).sessionId
 
         await until(
           "the subagent reports the old integration and its conversation",
@@ -451,15 +460,13 @@ const checks: ReadonlyArray<Check> = [
           "-X",
           "POST",
           "-H",
-          `vibest-protocol: ${PROTOCOL}`,
+          `${PROTOCOL_HEADER}: ${PROTOCOL}`,
           "-H",
-          `vibest-session-id: ${id}`,
+          `${SESSION_HEADER}: ${id};process=${oldProcess}`,
           "-H",
-          `vibest-project-id: ${projectId}`,
+          `${PROJECT_HEADER}: ${projectId}`,
           "-H",
-          "vibest-harness: pi",
-          "-H",
-          `vibest-process: ${oldProcess}`,
+          `${HARNESS_HEADER}: pi`,
           "-H",
           "content-type: text/plain",
           "--data-binary",
@@ -535,8 +542,8 @@ const checks: ReadonlyArray<Check> = [
               ensureRuntime(["run", "claude", "--session", session, ...envArgs(claudeVars), "--", `Work on ${TASK}.`]),
               { cwd: repo, env, bin: wrapper },
             ),
-          ) as { id: string }
-        ).id
+          ) as { sessionId: string }
+        ).sessionId
 
         const accepted = () =>
           rows<{ n: number }>(
@@ -573,7 +580,7 @@ const checks: ReadonlyArray<Check> = [
 
         await until(
           "the restarted Claude subagent completes its first execution",
-          () => outcomes().some((e) => e.outcome === "completed" && (e.reply ?? "").includes(DONE)),
+          () => outcomes().some((e) => e.outcome === "succeeded" && (e.reply ?? "").includes(DONE)),
           120_000,
         ).catch(async (e: Error) => {
           const log = await fs.readFile(path.join(w.vibestHome, "vibestd.log"), "utf8").catch(() => "")

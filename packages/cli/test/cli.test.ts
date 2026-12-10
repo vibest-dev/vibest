@@ -23,7 +23,10 @@ describe("vibest CLI without vibestd", () => {
         const agent = { VIBEST_AGENT: "general", VIBEST_SESSION_ID: "abcd1234-abcd-4abc-8abc-abcd1234abcd" }
         const r = yield* vibest(home, { HOME: home, VIBEST_HOME: vibestHome, ...agent }, ["ls"])
         assert.deepStrictEqual([r.code, r.stdout], [1, ""])
-        assert.match(r.stderr, /^ServerUnavailable: vibestd is unreachable on .*; ask the user to check it/)
+        assert.match(
+          r.stderr,
+          /^ServerUnavailable: vibestd is unreachable on .*\nNext \(the user\): Ask the user to check it/,
+        )
         assert.isFalse(yield* fs.exists(vibestHome))
 
         for (const dir of [".claude", ".pi"]) assert.isFalse(yield* fs.exists(path.join(home, dir)), dir)
@@ -96,10 +99,10 @@ describe("vibest CLI without vibestd", () => {
     "send whose connection drops after the request: sent once more with the same request id, the output unchanged",
     () =>
       Effect.gen(function* () {
-        const d = yield* fakeServer({ requests: true }, (n) => (n === 1 ? undefined : { id }))
+        const d = yield* fakeServer({ requests: true }, (n) => (n === 1 ? undefined : { sessionId: id }))
         const r = yield* d.send
         assert.strictEqual(r.code, 0, r.stderr)
-        assert.deepStrictEqual(decodeJson(r.stdout), { id, queued: true })
+        assert.deepStrictEqual(decodeJson(r.stdout), { sessionId: id, queued: true })
         assert.lengthOf(d.sends, 2)
         assert.match(d.sends[0]!.request!, /^[0-9a-f-]{36}$/)
         assert.strictEqual(d.sends[1]!.request, d.sends[0]!.request)
@@ -111,7 +114,7 @@ describe("vibest CLI without vibestd", () => {
     "send to a vibestd without request ids carries none and is not sent again when its connection drops",
     () =>
       Effect.gen(function* () {
-        const d = yield* fakeServer({ http: true }, (n) => (n === 1 ? undefined : { id }))
+        const d = yield* fakeServer({ http: true }, (n) => (n === 1 ? undefined : { sessionId: id }))
         const r = yield* d.send
         assert.strictEqual(r.code, 1, r.stdout)
         assert.lengthOf(d.sends, 1)
@@ -125,9 +128,9 @@ describe("vibest run links and vibest session link/unlink", () => {
   type RunCall = {
     harness?: string | null
     prompt?: string
-    from?: ReadonlyArray<{ id: string; machine?: string }>
-    to?: ReadonlyArray<{ id: string; machine?: string }>
-    with?: ReadonlyArray<{ id: string; machine?: string }>
+    from?: ReadonlyArray<{ sessionId: string; machine?: string }>
+    to?: ReadonlyArray<{ sessionId: string; machine?: string }>
+    with?: ReadonlyArray<{ sessionId: string; machine?: string }>
   }
 
   type LinkCall = { method: "Session.Link" | "Session.Unlink"; spec: unknown }
@@ -149,7 +152,7 @@ describe("vibest run links and vibest session link/unlink", () => {
           runs.push(params)
 
           return replyJson(res, {
-            id: runId,
+            sessionId: runId,
             harness: params.harness ?? "pi",
             decidedBy: {},
             trace: [],
@@ -163,7 +166,7 @@ describe("vibest run links and vibest session link/unlink", () => {
             spec: body.spec ?? null,
           })
 
-          return replyJson(res, { edges: [{ from: { id: "a" }, to: { id: "b" } }] })
+          return replyJson(res, { edges: [{ from: { sessionId: "a" }, to: { sessionId: "b" } }] })
         }
       })
 
@@ -195,13 +198,13 @@ describe("vibest run links and vibest session link/unlink", () => {
         ])
 
         assert.strictEqual(r.code, 0, r.stderr)
-        assert.deepStrictEqual(JSON.parse(r.stdout), { id: runId })
+        assert.deepStrictEqual(JSON.parse(r.stdout), { sessionId: runId })
         assert.deepInclude(d.runs[0], {
           harness: "pi",
           prompt: "do work",
-          from: [{ id: "aaaa1111" }, { id: "bbbb2222" }],
-          to: [{ id: "cccc3333" }],
-          with: [{ id: "dddd4444" }],
+          from: [{ sessionId: "aaaa1111" }, { sessionId: "bbbb2222" }],
+          to: [{ sessionId: "cccc3333" }],
+          with: [{ sessionId: "dddd4444" }],
         })
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
     TIMEOUT,
@@ -215,7 +218,9 @@ describe("vibest run links and vibest session link/unlink", () => {
 
         const mutual = yield* d.run(["session", "link", "a", "b", "c"])
         assert.strictEqual(mutual.code, 0, mutual.stderr)
-        assert.deepStrictEqual(JSON.parse(mutual.stdout), { edges: [{ from: { id: "a" }, to: { id: "b" } }] })
+        assert.deepStrictEqual(JSON.parse(mutual.stdout), {
+          edges: [{ from: { sessionId: "a" }, to: { sessionId: "b" } }],
+        })
 
         const directed = yield* d.run(["session", "link", "a", "b", "--to", "c", "--to", "d"])
         assert.strictEqual(directed.code, 0, directed.stderr)
@@ -227,13 +232,25 @@ describe("vibest run links and vibest session link/unlink", () => {
         assert.strictEqual(unlinked.code, 0, unlinked.stderr)
 
         assert.deepStrictEqual(d.links, [
-          { method: "Session.Link", spec: EdgeMutual.make({ ids: [{ id: "a" }, { id: "b" }, { id: "c" }] }) },
           {
             method: "Session.Link",
-            spec: EdgeDirected.make({ from: [{ id: "a" }, { id: "b" }], to: [{ id: "c" }, { id: "d" }] }),
+            spec: EdgeMutual.make({ sessions: [{ sessionId: "a" }, { sessionId: "b" }, { sessionId: "c" }] }),
           },
-          { method: "Session.Link", spec: EdgeChain.make({ ids: [{ id: "a" }, { id: "b" }, { id: "c" }] }) },
-          { method: "Session.Unlink", spec: EdgeDirected.make({ from: [{ id: "a" }], to: [{ id: "b" }] }) },
+          {
+            method: "Session.Link",
+            spec: EdgeDirected.make({
+              from: [{ sessionId: "a" }, { sessionId: "b" }],
+              to: [{ sessionId: "c" }, { sessionId: "d" }],
+            }),
+          },
+          {
+            method: "Session.Link",
+            spec: EdgeChain.make({ sessions: [{ sessionId: "a" }, { sessionId: "b" }, { sessionId: "c" }] }),
+          },
+          {
+            method: "Session.Unlink",
+            spec: EdgeDirected.make({ from: [{ sessionId: "a" }], to: [{ sessionId: "b" }] }),
+          },
         ])
 
         const bad = yield* d.run(["session", "link", "--chain", "a", "--to", "b"])
@@ -261,7 +278,7 @@ describe("bare vibest --detach and non-TTY session.claim", () => {
       const claims: Array<unknown> = []
 
       yield* fakeVibestd(home, { agents: true }, async (req, res, url) => {
-        if (req.method === "POST" && url.pathname === "/api/project/open")
+        if (req.method === "POST" && url.pathname === "/api/project/location")
           return replyJson(res, { projectId: "prj_11111111111111111111111111", directory: home })
 
         if (req.method === "POST" && url.pathname === "/api/session/attach") {

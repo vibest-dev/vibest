@@ -4,7 +4,7 @@ import { cliHeaders, connect, withHeaders } from "@vibest/client/client"
 import { stdioSocket } from "@vibest/client/pipe"
 import type { SocketConnector } from "@vibest/client/socket-connector"
 import type { Bus } from "@vibest/core/bus"
-import { senderOfRow, type SenderSql } from "@vibest/core/database/rows"
+import { actorOfRow, type ActorSql } from "@vibest/core/database/rows"
 import { Identity } from "@vibest/core/identity"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { ProjectStore } from "@vibest/core/project/store"
@@ -12,8 +12,9 @@ import { RemoteStore } from "@vibest/core/remote/store"
 import type { RunInput, Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import { servePipe } from "@vibest/platform-bun/pipe-server"
-import { remoteHeaders, sessionHeaders } from "@vibest/protocol/protocol"
-import { Sender } from "@vibest/schema/event"
+import { peerHeaders, sessionHeaders } from "@vibest/protocol/protocol"
+import { Actor } from "@vibest/schema/event"
+import { randomId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import type { Line } from "@vibest/server/machine/line"
 import { Array as Arr, Cause, Clock, Deferred, Effect, Exit, Layer, Option, Predicate, Schema, Stream } from "effect"
@@ -269,7 +270,7 @@ export const fakeRuns =
         const before = Predicate.isObject(inserted) && "id" in inserted ? inserted : undefined
 
         return {
-          id: before?.id ?? id,
+          sessionId: before?.id ?? id,
           harness: "pi" as const,
           provider: undefined,
           model: undefined,
@@ -316,35 +317,36 @@ export const repoStack = (net?: Net, options: TestOptions = {}, remote = REMOTE)
           raw["server.remote"]["remote.hello"]({
             payload: { id: remote, name: `a-${remote.slice(0, 4)}`, callsMe: "mb" },
           }),
-          remoteHeaders(remote),
+          peerHeaders(remote),
         )
 
-        const call = <A, E>(effect: Effect.Effect<A, E>) => withHeaders(effect, remoteHeaders(remote, aProject, by))
+        const call = <A, E>(effect: Effect.Effect<A, E>) =>
+          withHeaders(effect, peerHeaders(remote, { projectId: aProject, ...(by !== "user" && { sessionId: by }) }))
 
         return Object.assign(call, {
           outbox: Stream.unwrap(
-            withHeaders(raw["server.remote"]["remote.outbox"](), remoteHeaders(remote, aProject, by)),
+            withHeaders(
+              raw["server.remote"]["remote.outbox"](),
+              peerHeaders(remote, { projectId: aProject, ...(by !== "user" && { sessionId: by }) }),
+            ),
           ),
         })
       })
 
-    const sync = (call: <A, E>(effect: Effect.Effect<A, E>) => Effect.Effect<A, E>, session = newSessionId()) =>
-      Effect.map(
-        call(
-          raw["server.remote"]["remote.sessionSync"]({
-            payload: {
-              session,
-              agent: "general",
-              name: "do it",
-              start: { repository: REMOTE, commit: COMMIT },
-              prompt: "do it",
-            },
-          }),
-        ),
-        (answer) => ({ ...answer, session }),
+    const start = (call: <A, E>(effect: Effect.Effect<A, E>) => Effect.Effect<A, E>, request = randomId()) =>
+      call(
+        raw["server.remote"]["remote.run"]({
+          payload: {
+            agent: "general",
+            title: "do it",
+            start: { repository: REMOTE, commit: COMMIT },
+            prompt: "do it",
+            request,
+          },
+        }),
       )
 
-    return { run, db, raw, cli, as, sync, runs, directory, project, layout, id: (yield* run(Identity.Service)).id }
+    return { run, db, raw, cli, as, start, runs, directory, project, layout, id: (yield* run(Identity.Service)).id }
   })
 
 export const entryOn = (stack: Effect.Success<ReturnType<typeof repoStack>>) =>
@@ -376,12 +378,15 @@ export const twoMachines = (options: { readonly a?: TestOptions; readonly b?: Te
     net.route("b-host", b.layout.socket)
     const { entryId, asEntry } = yield* entryOn(a)
     yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }))
-    yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (rows) => rows[0]?.state === "connected")
+    yield* until(
+      a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
+      (rows) => rows[0]?.state === "connected",
+    )
 
     return { net, a, b, entryId, asEntry }
   })
 
-const decodeSender = Schema.decodeUnknownSync(Sender)
+const decodeActor = Schema.decodeUnknownSync(Actor)
 
 export const sendersTo = (recipient: string, which: "task" | "send" | "notice" = "send") =>
   Effect.flatMap(SqlClient.SqlClient, (sql) => {
@@ -394,9 +399,9 @@ export const sendersTo = (recipient: string, which: "task" | "send" | "notice" =
 
     if (which === "notice") where = notice
 
-    return sql<SenderSql>`SELECT sender_type, sender_session_id, sender_agent, sender_title, sender_machine,
+    return sql<ActorSql>`SELECT sender_type, sender_session_id, sender_agent, sender_title, sender_machine,
         sender_plugin FROM inbox WHERE recipient_session_id = ${recipient} AND ${where} ORDER BY id`
-  }).pipe(Effect.map((rows) => rows.map((row) => decodeSender(senderOfRow(row)))))
+  }).pipe(Effect.map((rows) => rows.map((row) => decodeActor(actorOfRow(row)))))
 
 export const inboxOf = (recipient: string) =>
   Effect.flatMap(

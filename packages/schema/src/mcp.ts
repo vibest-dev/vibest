@@ -1,5 +1,7 @@
 import { Schema } from "effect"
 
+import { GuidedError } from "./error.ts"
+
 export * as Mcp from "./mcp.ts"
 
 export const ServerName = Schema.NonEmptyString.pipe(Schema.brand("Mcp.ServerName")).annotate({
@@ -300,49 +302,56 @@ export const ReadResourceResult = Schema.Struct({
 
 export type ReadResourceResult = typeof ReadResourceResult.Type
 
-export class NotFoundError extends Schema.TaggedError<NotFoundError>()(
-  "McpNotFoundError",
+export class McpServerNotFound extends GuidedError<McpServerNotFound>()(
+  "McpServerNotFound",
   {
     server: Schema.String,
     message: Schema.String,
   },
-  { httpApiStatus: 404 },
+  404,
+  () => ({ action: "Run `vibest mcp ls` and use a listed server." }),
 ) {}
 
-export class ToolNotFoundError extends Schema.TaggedError<ToolNotFoundError>()(
-  "McpToolNotFoundError",
+export class McpToolNotFound extends GuidedError<McpToolNotFound>()(
+  "McpToolNotFound",
   {
     server: Schema.String,
     tool: Schema.String,
     message: Schema.String,
   },
-  { httpApiStatus: 404 },
+  404,
+  (e) => ({ action: `Run \`vibest mcp ls ${e.server}\` and use a listed tool.` }),
 ) {}
 
-export class ToolCallError extends Schema.TaggedError<ToolCallError>()(
+export class ToolCallError extends GuidedError<ToolCallError>()(
   "McpToolCallError",
   {
     server: Schema.String,
     tool: Schema.String,
     message: Schema.String,
   },
-  { httpApiStatus: 502 },
+  502,
+  (e) => ({
+    action: `Check the arguments against \`vibest mcp ls ${e.server} ${e.tool}\`; the tool may have run, so inspect its effect before retrying a write.`,
+  }),
 ) {}
 
-export class AuthError extends Schema.TaggedError<AuthError>()(
+export class AuthError extends GuidedError<AuthError>()(
   "McpAuthError",
   {
     server: Schema.String,
     message: Schema.String,
     requiredScope: Schema.optional(Schema.String),
   },
-  { httpApiStatus: 401 },
+  401,
+  (e) => ({ action: `Ask the user to sign in to ${e.server} (\`vibest auth login ${e.server}\`).`, actionBy: "user" }),
 ) {}
 
-export class ConfigError extends Schema.TaggedError<ConfigError>()(
+export class ConfigError extends GuidedError<ConfigError>()(
   "McpConfigError",
   {
     message: Schema.String,
   },
-  { httpApiStatus: 400 },
+  400,
+  () => ({ action: "Fix the MCP server's settings as the message says, then retry; nothing was saved." }),
 ) {}

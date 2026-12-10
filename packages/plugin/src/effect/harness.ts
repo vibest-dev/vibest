@@ -10,7 +10,7 @@ export interface LaunchInput {
   readonly systemPromptFile: string
   readonly provider: string | null
   readonly model: string | null
-  readonly sessionId: string | null
+  readonly harnessSessionId: string | null
   readonly resume: boolean
   readonly pluginDir: string
   readonly vibest: ReadonlyArray<string>
@@ -89,19 +89,19 @@ export interface HarnessDefinition {
         readonly reply: string
         readonly failure?: string
         readonly interrupted?: boolean
-        readonly conversation?: string
-        readonly execution?: number
+        readonly harnessSessionId?: string
+        readonly executionId?: number
       }
     | undefined
   readonly userPrompt?: (
     event: HarnessEvent,
   ) =>
     | { readonly text: string }
-    | { readonly execution: number }
+    | { readonly executionId: number }
     | { readonly ids: ReadonlyArray<number>; readonly refused?: true }
     | { readonly activity: true }
     | undefined
-  readonly conversationOf?: (event: HarnessEvent) => string | undefined
+  readonly harnessSessionIdOf?: (event: HarnessEvent) => string | undefined
 }
 
 export interface HarnessEditor {

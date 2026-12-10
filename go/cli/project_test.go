@@ -91,7 +91,7 @@ func TestProjectCreateAddMoveAndArchiveMatchContract(t *testing.T) {
 		{"project", "archive"},
 	} {
 		out := h.run(t, args, "VIBEST_SESSION_ID=ses_agent1")
-		if out.Code != 1 || !strings.HasPrefix(out.Stderr, "Forbidden: an agent may not run vibest project "+args[1]+";") {
+		if out.Code != 1 || !strings.HasPrefix(out.Stderr, "Forbidden: an agent may not run vibest project "+args[1]+".") {
 			t.Fatalf("%v: %+v", args, out)
 		}
 	}
@@ -101,13 +101,13 @@ func TestProjectCreateAddMoveAndArchiveMatchContract(t *testing.T) {
 	configWant(t, out, 0,
 		"{\"directory\":\"/tmp/combo\",\"folders\":[{\"name\":\"app\",\"source\":\"/src/app\",\"path\":\"/tmp/combo/app\",\"branch\":\"main\",\"uncommitted\":[\" M a.ts\",\"?? b.ts\"]}]}\n",
 		"warning: /src/app: uncommitted changes were not copied:\n   M a.ts\n  ?? b.ts\n")
-	if req.Method != "POST" || req.Route != "/api/project/create" || req.Body != `{"directory":"/tmp/combo","from":["/src/app"]}` {
+	if req.Method != "POST" || req.Route != "/api/project" || req.Body != `{"directory":"/tmp/combo","from":["/src/app"]}` {
 		t.Fatalf("create request %+v", req)
 	}
 
 	out, req = h.configCall(t, []string{"project", "add", "sub/repo"}, "200 OK", `{"projectId":"prj_12345678","directory":"/x"}`)
 	configWant(t, out, 0, "{\"projectId\":\"prj_12345678\",\"directory\":\"/x\"}\n", "")
-	if req.Method != "POST" || req.Route != "/api/project/open" || req.Body != `{"directory":"`+canonical+`/sub/repo"}` {
+	if req.Method != "POST" || req.Route != "/api/project/location" || req.Body != `{"directory":"`+canonical+`/sub/repo"}` {
 		t.Fatalf("add request %+v", req)
 	}
 
@@ -116,7 +116,7 @@ func TestProjectCreateAddMoveAndArchiveMatchContract(t *testing.T) {
 	if out.Code != 0 || out.Stderr != "a worktree of yours still names the old place; to repair it, run: git worktree repair /ext\n" {
 		t.Fatalf("move %+v", out)
 	}
-	if req.Method != "POST" || req.Route != "/api/project/move" || configField(t, req.Body, "from") != canonical+"/old-repo" {
+	if req.Method != "PATCH" || req.Route != "/api/project/location" || configField(t, req.Body, "from") != canonical+"/old-repo" {
 		t.Fatalf("move request %+v", req)
 	}
 
@@ -125,7 +125,7 @@ func TestProjectCreateAddMoveAndArchiveMatchContract(t *testing.T) {
 	if out.Code != 0 || out.Stderr != "kept /wt/dirty: it has changes; remove it yourself once you no longer need them\n" {
 		t.Fatalf("archive %+v", out)
 	}
-	if req.Method != "POST" || req.Route != "/api/project/archive" || req.Body != `{"project":"prj_12345678","force":true}` {
+	if req.Method != "POST" || req.Route != "/api/project/prj_12345678/archive" || req.Body != `{"force":true}` {
 		t.Fatalf("archive request %+v", req)
 	}
 	if h.sentinelRan() {
@@ -150,7 +150,7 @@ func TestProjectCloneStreamsSSEProgressAndHandlesFailures(t *testing.T) {
 	out := h.run(t, []string{"project", "clone", "https://example.com/repo.git", "--machine", "mini", "--dir", "custom"})
 	seen := <-done
 	configWant(t, out, 0, "{\"projectId\":\"prj_clone1234\",\"directory\":\"/code/repo\",\"machine\":\"mini\"}\n", "Cloning into 'repo'...\nReceiving objects: 100%\n")
-	if len(seen) != 2 || seen[1].Method != "POST" || seen[1].Route != "/api/project/clone" || seen[1].Body != `{"url":"https://example.com/repo.git","directory":"custom","machine":"mini"}` {
+	if len(seen) != 2 || seen[1].Method != "POST" || seen[1].Route != "/api/project/clone" || seen[1].Body != `{"url":"https://example.com/repo.git","directory":"custom"}` || seen[1].Headers["vibest-machine"] != "mini" {
 		t.Fatalf("clone requests %+v", seen)
 	}
 
@@ -168,12 +168,12 @@ func TestProjectCloneStreamsSSEProgressAndHandlesFailures(t *testing.T) {
 func TestProjectLsEnforcesUserOnlyAndPrintsTheList(t *testing.T) {
 	h := newHarness(t, false)
 	refused := h.run(t, []string{"project", "ls"}, "VIBEST_SESSION_ID=ses_blocked")
-	configWant(t, refused, 1, "", "Forbidden: an agent may not run vibest project ls; ask the user to. This shell carries agent session ses_blocked. If you are the user, run it as env -u VIBEST_SESSION_ID vibest project ls, or open a terminal that was not started from an agent.\n")
+	configWant(t, refused, 1, "", userOnlyRefusal("project ls", "ses_blocked")+"\n")
 
 	list := `{"data":[{"id":"prj_1","directory":"/tmp/repo","archivedAt":null}],"cursor":{}}`
 	out, req := h.mockOne(t, []string{"project", "ls", "--all"}, "200 OK", list)
 	configWant(t, out, 0, list+"\n", "")
-	if req.Route != "/api/project/list?all=true" {
+	if req.Route != "/api/project?all=true" {
 		t.Fatalf("route %q", req.Route)
 	}
 	if h.sentinelRan() {

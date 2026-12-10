@@ -69,7 +69,7 @@ export const make = Effect.gen(function* () {
       const last = yield* sessionStore.latestReply(session.id)
       yield* notice(
         session,
-        text(last?.status === "failed" ? ` after its execution ended with an error: ${last.failure ?? ""}` : ""),
+        text(last?.outcome === "failed" ? ` after its execution ended with an error: ${last.failure ?? ""}` : ""),
       )
     })
 

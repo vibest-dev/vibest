@@ -5,7 +5,7 @@ import { Effect, Layer } from "effect"
 import { SqlClient } from "effect/sql"
 
 import { Bus, type Definition, type Projector } from "../bus.ts"
-import { senderColumns, senderKey } from "../database/rows.ts"
+import { actorColumns, actorKey } from "../database/rows.ts"
 
 export const layer = Layer.effectDiscard(
   Effect.gen(function* () {
@@ -25,26 +25,24 @@ export const layer = Layer.effectDiscard(
       const { data } = event
       const origin = data.origin
 
-      return sql`INSERT INTO session (id, project_id, parent_session_id, agent, name, directory, origin_remote,
-          origin_project, origin_session, created_at, active_at, message_id, harness, provider, model, runtime, machine,
-          start)
+      return sql`INSERT INTO session (id, project_id, parent_session_id, agent, title, directory, origin_remote,
+          origin_project, origin_session, created_at, active_at, message_id, harness, provider, model, runtime)
         VALUES (${data.sessionId}, ${data.project}, ${data.parent ?? null}, ${data.agent}, ${data.name},
           ${data.directory}, ${origin?.remote ?? null}, ${origin?.project ?? null}, ${origin?.session ?? null},
           ${event.created}, ${origin === undefined ? null : event.created}, ${data.messageId ?? null}, ${data.harness},
-          ${data.provider ?? null}, ${data.model ?? null}, ${data.runtime}, ${data.machine},
-          ${data.start === undefined ? null : JSON.stringify(data.start)})`
+          ${data.provider ?? null}, ${data.model ?? null}, ${data.runtime})`
     })
     yield* bus.project(SessionEvent.Handoff, (event) => {
       const { data } = event
 
       return sql`UPDATE session SET harness = ${data.harness}, provider = ${data.provider ?? null},
-          model = ${data.model ?? null}, runtime = ${data.runtime}, machine = ${data.machine},
+          model = ${data.model ?? null}, runtime = ${data.runtime},
           process_id = coalesce(${data.process ?? null}, process_id)
         WHERE id = ${data.sessionId}`
     })
     yield* bus.project(
       SessionEvent.Renamed,
-      (event) => sql`UPDATE session SET name = ${event.data.name} WHERE id = ${event.data.sessionId}`,
+      (event) => sql`UPDATE session SET title = ${event.data.name} WHERE id = ${event.data.sessionId}`,
     )
     yield* bus.project(
       SessionEvent.DirectoryChanged,
@@ -148,7 +146,7 @@ export const layer = Layer.effectDiscard(
       active((event) =>
         Effect.gen(function* () {
           const session = event.data.sessionId
-          yield* sql`INSERT INTO execution (session_id, id, process_id, typed, booked_at, owner)
+          yield* sql`INSERT INTO execution (session_id, id, process_id, typed, allocated_at, owner)
               VALUES (${session}, ${event.data.executionId}, ${event.data.processId ?? null},
                 ${event.data.typed ?? null}, ${event.created}, 0)`
           yield* sql`UPDATE execution SET owner = 1 WHERE session_id = ${session} AND id = ${event.data.executionId}
@@ -174,7 +172,7 @@ export const layer = Layer.effectDiscard(
       SessionEvent.ExecutionSucceeded,
       active(
         (event) =>
-          sql`UPDATE execution SET outcome = 'completed', reply = ${event.data.reply ?? null}, ended_at = ${event.created}, owner = 0,
+          sql`UPDATE execution SET outcome = 'succeeded', reply = ${event.data.reply ?? null}, ended_at = ${event.created}, owner = 0,
               failure = null, failure_kind = null
             WHERE ${openEnded(event.data.sessionId, event.data.executionId)}`,
       ),
@@ -213,7 +211,7 @@ export const layer = Layer.effectDiscard(
       session: string,
       id: number,
       row: {
-        readonly sender: Parameters<typeof senderColumns>[0]
+        readonly sender: Parameters<typeof actorColumns>[0]
         readonly content: string
         readonly status: string
         readonly senderExecutionId?: number | undefined
@@ -224,13 +222,13 @@ export const layer = Layer.effectDiscard(
       },
       at: number,
     ) => {
-      const sender = senderColumns(row.sender)
+      const sender = actorColumns(row.sender)
 
       return sql`INSERT INTO inbox (recipient_session_id, id, sender_type, sender_session_id, sender_agent, sender_title,
           sender_machine, sender_plugin, sender_key, about_session_id, content, request_id, transfer_id, status,
           sender_execution_id, steer, enqueued_at)
         VALUES (${session}, ${id}, ${sender.type}, ${sender.session}, ${sender.agent}, ${sender.title},
-          ${sender.machine}, ${sender.plugin}, ${senderKey(row.sender)}, ${row.aboutSessionId ?? null}, ${row.content},
+          ${sender.machine}, ${sender.plugin}, ${actorKey(row.sender)}, ${row.aboutSessionId ?? null}, ${row.content},
           ${row.requestId ?? null}, ${row.transferId ?? null}, ${row.status}, ${row.senderExecutionId ?? null},
           ${row.steer === true ? 1 : 0}, ${at})`
     }

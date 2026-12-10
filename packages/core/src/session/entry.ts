@@ -5,7 +5,7 @@ import {
   describeRun,
   LaunchFailed,
   NoRuntime,
-  NoSuchSession,
+  SessionNotFound,
   type RuntimeMachine,
   HarnessUnavailable,
   type HarnessId,
@@ -16,7 +16,7 @@ import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Duration, Effect, Exit, FileSystem, Layer, Option, Path, Schema } from "effect"
 
 import * as Launch from "../agent/launch.ts"
-import { Agents, unknownAgent } from "../agent/registry.ts"
+import { Agents, agentNotFound } from "../agent/registry.ts"
 import { Bus } from "../bus.ts"
 import { archived, harnessIdOf, pidOf, placedTerminal, type SessionRow } from "../database/rows.ts"
 import { PlatformNode } from "../effect/platform.ts"
@@ -126,9 +126,10 @@ const make = Effect.gen(function* () {
       const row = yield* sessionStore.getSession(sessionId)
 
       if (row === undefined || row.projectId !== projectId)
-        return yield* new NoSuchSession({ id: sessionId, message: `no session ${sessionId}` })
+        return yield* new SessionNotFound({ sessionId: sessionId, message: `no session ${sessionId}` })
 
-      if (archived(row)) return yield* new NoSuchSession({ id: sessionId, message: `${sessionId} was archived` })
+      if (archived(row))
+        return yield* new SessionNotFound({ sessionId: sessionId, message: `${sessionId} was archived` })
 
       return row
     })
@@ -146,7 +147,7 @@ const make = Effect.gen(function* () {
 
     return id === undefined || agents.find(id) !== undefined
       ? Effect.succeed(id)
-      : Effect.fail(unknownAgent(id, agents))
+      : Effect.fail(agentNotFound(id, agents))
   }
 
   const decide = (input: {
@@ -352,7 +353,7 @@ const make = Effect.gen(function* () {
               const sessionId = existing === undefined ? yield* sessionStore.newSessionId : existing.id
 
               const openCwd = yield* sessionCwd(existing, root)
-              const title = existing?.name || entryLabel(root)
+              const title = existing?.title || entryLabel(root)
 
               const near =
                 at.target === undefined || at.target === ""
@@ -485,7 +486,7 @@ const make = Effect.gen(function* () {
 
         const cwd = yield* sessionCwd(existing, directory)
         const existingPrompt = existing === undefined ? undefined : yield* launcher.systemPromptOf(existing)
-        const title = existing?.name || entryLabel(directory)
+        const title = existing?.title || entryLabel(directory)
 
         let claimed:
           | {

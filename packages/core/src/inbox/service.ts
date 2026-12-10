@@ -1,4 +1,4 @@
-import { type Sender } from "@vibest/schema/event"
+import { type Actor } from "@vibest/schema/event"
 import { sessionLabel } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import type { InboxRow, InboxSignal, Taken } from "@vibest/schema/session"
@@ -54,7 +54,7 @@ export type Undelivered = ReadonlyArray<{
   readonly id: number
   readonly message: string
   readonly kind?: string
-  readonly sender?: Sender
+  readonly sender?: Actor
 }>
 
 export interface Interface {
@@ -98,7 +98,7 @@ export const layer = Layer.effect(
     const tell = (subscriber: Subscriber, entry: Interrupting) => {
       if (entry.told.has(subscriber.process)) return
       entry.told.add(subscriber.process)
-      Queue.offerUnsafe(subscriber.interrupts, { type: "interrupt", execution: entry.execution })
+      Queue.offerUnsafe(subscriber.interrupts, { type: "interrupt", executionId: entry.execution })
     }
 
     const interrupt = (sessionId: string, execution: number) =>
@@ -206,7 +206,7 @@ export const layer = Layer.effect(
       stream(sessionId, process).pipe(
         Stream.mapEffect((signal) =>
           signal.type === "interrupt"
-            ? Effect.succeed<Waited>({ interrupt: signal.execution })
+            ? Effect.succeed<Waited>({ interrupt: signal.executionId })
             : Effect.map(ready(sessionId, process), (isReady): Waited => (isReady ? "ready" : undefined)),
         ),
         Stream.filter(Predicate.isNotUndefined),

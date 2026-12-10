@@ -22,6 +22,8 @@ write(".claude-plugin/plugin.json", `${JSON.stringify({ ...manifest, version }, 
 
 for (const name of ["hooks/hooks.json", "README.md", "LICENSE"]) write(name, fs.readFileSync(path.join(root, name)))
 
+write("NOTICE", fs.readFileSync(path.join(root, "..", "..", "NOTICE")))
+
 process.chdir(root)
 
 const result = await Bun.build({

@@ -80,7 +80,7 @@ A project is archived softly (`project.archived`, `archived_at` set), never dele
 vibestd once at start for a project whose directory is gone while its parent directory still exists (an unmounted volume
 is left alone) and that has no live session. Archiving pauses the project's active automations and archives any exited
 unarchived sessions first (a worktree with changes is kept); without `--force` a live session refuses it, while
-`--force` archives live sessions too. The repository and `projects/<project id>/` are never touched. An archived project leaves the project list
+`--force` archives live sessions too. The refusal keeps its message and carries `reason`: the live session ids, or the one session whose archive failed. `reason` may be absent, so a newer caller still reads a refusal from an older peer of the same generation. The repository and `projects/<project id>/` are never touched. An archived project leaves the project list
 and Watch (`ProjectRemoved`). Starting a session there (`vibest`, `vibest run`), `vibest project add`, creating an issue, or opening an attention item records `project.unarchived`, as does `vibest project move`. A read does not. Its paused automations stay paused.
 
 Agents read and write the project folder with their own file tools; vibestd only names its paths and searches its

@@ -3,6 +3,7 @@ import type * as VibestPlugin from "@vibest/plugin/effect"
 import { Runtime as RuntimeApi } from "@vibest/plugin/effect"
 import { launchLine, typedLine } from "@vibest/plugin/effect/launch"
 import { Host } from "@vibest/plugin/host"
+import { REX_CALLER_ENV as CALLER_ENV } from "@vibest/schema/caller-env"
 import {
   Clock,
   Deferred,
@@ -39,8 +40,6 @@ export type AgentState = VibestPlugin.Runtime.AgentState
 export const formatRexTerminal = (terminal: RexTerminal): string => `${terminal.session}/${terminal.block}`
 
 export const KIND = "rex"
-
-const CALLER_ENV = ["REX_BLOCK"] as const
 
 export const MIN_API_REVISION = API_REVISION
 

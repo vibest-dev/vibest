@@ -1,5 +1,5 @@
 import { Attention } from "@vibest/schema/attention"
-import { type Sender } from "@vibest/schema/event"
+import { type Actor } from "@vibest/schema/event"
 import { Identifier } from "@vibest/schema/identifier"
 import { type Issue } from "@vibest/schema/issue"
 import type { PageRequest } from "@vibest/schema/page"
@@ -33,12 +33,12 @@ const columns = (sql: SqlClient.SqlClient) =>
 export const attentionSql = (sql: SqlClient.SqlClient) => ({
   resolve: (projectId: string, ref: string) =>
     Effect.gen(function* () {
-      if (!ID_REF.test(ref)) return yield* new Attention.NoSuchAttention({ ref })
+      if (!ID_REF.test(ref)) return yield* new Attention.AttentionNotFound({ ref })
 
       const rows = yield* sql<AttentionRow>`${columns(sql)} WHERE project_id = ${projectId}
         AND id >= ${ref} AND id < ${`${ref}~`} ORDER BY id LIMIT 11`.pipe(Effect.orDie)
 
-      if (rows.length === 0) return yield* new Attention.NoSuchAttention({ ref })
+      if (rows.length === 0) return yield* new Attention.AttentionNotFound({ ref })
 
       if (rows.length > 1)
         return yield* new Attention.AmbiguousAttention({ prefix: ref, matches: rows.map((row) => row.id) })
@@ -79,7 +79,7 @@ export const openAttention = (
     readonly sessionId?: string | undefined
     readonly issueId?: Issue.ID | undefined
     readonly summary: string
-    readonly actor: Sender
+    readonly actor: Actor
   },
 ) =>
   Effect.gen(function* () {
@@ -125,7 +125,7 @@ export const resolveOpenAttention = (
   publish: Bus.Interface["publish"],
   where: Statement.Fragment,
   reason: Attention.ResolveReason,
-  actor: Sender,
+  actor: Actor,
 ) =>
   Effect.gen(function* () {
     const rows = yield* sql<{ id: string; projectId: string }>`SELECT id, project_id FROM attention

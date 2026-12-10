@@ -170,7 +170,6 @@ export function register(on: On) {
       harnessSessionId: await host.conversation().catch(() => undefined),
       harness: (await host.env("VIBEST_HARNESS")) || "claude",
       cwd: await host.cwd().catch(() => undefined),
-      runtime: await host.env("VIBEST_RUNTIME"),
       pluginVersion: VIBEST_PLUGIN_VERSION,
       process: processId ?? (await host.env("VIBEST_PROCESS")),
     })
@@ -281,7 +280,7 @@ export function register(on: On) {
   }
 
   const bind = (host: Host) => (body: Json | undefined) => {
-    const execution = member(body, "execution")
+    const execution = member(body, "executionId")
 
     if (!Predicate.isNumber(execution)) return
     bound = execution
@@ -351,7 +350,7 @@ export function register(on: On) {
   const takeRetyped = (text: string) => {
     const taken = retyped
 
-    if (taken === undefined || !text.trimEnd().endsWith(taken.content.trim())) return undefined
+    if (taken === undefined || !text.includes(taken.content.trim())) return undefined
     retyped = undefined
 
     return taken
@@ -500,7 +499,7 @@ export function register(on: On) {
       if (own && taken === undefined) return next(event)
 
       if (taken !== undefined) {
-        const entered = event.text.trimEnd().endsWith(taken.content.trim())
+        const entered = event.text.includes(taken.content.trim())
           ? event
           : { ...event, context: [...(event.context ?? []), taken.content] }
 

@@ -1,12 +1,11 @@
 import { InvalidRequestError } from "@vibest/schema/error"
 import {
   Generate,
-  ModelNotFoundError,
+  ModelNotFound,
   ProviderRequestError,
   ServiceUnavailableError,
   UnsupportedModelError,
 } from "@vibest/schema/provider"
-import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 
 import { described } from "../endpoint.ts"
@@ -16,11 +15,11 @@ import { CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
 const endpoints = HttpApiGroup.make("server.generate").add(
   HttpApiEndpoint.post("experimental.generate.decisions", "/api/experimental/generate/decisions", {
     payload: Generate.DecisionRequest,
-    success: Schema.Struct({ data: Generate.DecisionResult }).annotate({ identifier: "GenerateDecisionsResponse" }),
+    success: Generate.DecisionResult,
     error: [
       Forbidden,
       InvalidRequestError,
-      ModelNotFoundError,
+      ModelNotFound,
       UnsupportedModelError,
       ProviderRequestError,
       ServiceUnavailableError,
@@ -39,4 +38,9 @@ export type GenerateEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
 export const GenerateGroup = endpoints
   .middleware(CallerMiddleware)
   .middleware(ProtocolMiddleware)
-  .annotateMerge(OpenApi.annotations({ title: "generate" }))
+  .annotateMerge(
+    OpenApi.annotations({
+      title: "generate",
+      description: "Experimental: ask a decision model typed questions about some input",
+    }),
+  )

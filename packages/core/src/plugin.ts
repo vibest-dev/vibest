@@ -21,7 +21,7 @@ import {
 } from "effect"
 
 import { definitionLaunch, type LaunchChoice } from "./agent/launch.ts"
-import { Agents, unknownAgent } from "./agent/registry.ts"
+import { Agents, agentNotFound } from "./agent/registry.ts"
 import { Bus } from "./bus.ts"
 import { Admission } from "./dispatch/admission.ts"
 import { HandoffPort } from "./dispatch/handoff-port.ts"
@@ -448,7 +448,7 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
     const start = Effect.fn("Plugins.start")(function* (input: StartInput, inherit?: LaunchChoice) {
       const definition = agents.find(input.agent)
 
-      if (definition === undefined) return yield* unknownAgent(input.agent, agents)
+      if (definition === undefined) return yield* agentNotFound(input.agent, agents)
       const trace: Array<TraceEntry> = []
       const entries = yield* admit("session.start.before")
 

@@ -1,18 +1,20 @@
 import { InvalidRequestError } from "@vibest/schema/error"
+import { LocalPath } from "@vibest/schema/local-path"
 import { ServiceUnavailableError } from "@vibest/schema/provider"
-import { Info, Name, SecretNotFoundError } from "@vibest/schema/secret"
+import { Info, Name, SecretNotFound } from "@vibest/schema/secret"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
 
 import { described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
 import { CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
+import { Page } from "../page.ts"
 
-const nameParam = { name: Schema.String }
+const nameParam = { secret: Schema.String }
 
 const endpoints = HttpApiGroup.make("server.secret").add(
   HttpApiEndpoint.get("secret.list", "/api/secret", {
-    success: Schema.Struct({ data: Schema.Array(Info) }),
+    success: Page("SecretPage", Info),
     error: [Forbidden, ServiceUnavailableError],
   }).pipe(
     described("List secrets", "agent", {
@@ -20,28 +22,28 @@ const endpoints = HttpApiGroup.make("server.secret").add(
         "List stored secret names, descriptions and update times, and auth/<integration> for active keys, without values.",
     }),
   ),
-  HttpApiEndpoint.put("secret.set", "/api/secret/:name", {
-    params: { name: Name },
+  HttpApiEndpoint.put("secret.set", "/api/secret/:secret", {
+    params: { secret: Name },
     payload: Schema.Struct({ value: Schema.String, description: Schema.optional(Schema.String) }),
     success: HttpApiSchema.NoContent,
     error: [Forbidden, ServiceUnavailableError],
   }).pipe(described("Set secret", "user", { description: "Store or replace a secret value." })),
-  HttpApiEndpoint.delete("secret.remove", "/api/secret/:name", {
+  HttpApiEndpoint.delete("secret.remove", "/api/secret/:secret", {
     params: nameParam,
     success: HttpApiSchema.NoContent,
-    error: [Forbidden, SecretNotFoundError, ServiceUnavailableError],
+    error: [Forbidden, SecretNotFound, ServiceUnavailableError],
   }).pipe(described("Remove secret", "user", { description: "Remove a stored secret." })),
-  HttpApiEndpoint.get("secret.reveal", "/api/secret/:name/value", {
+  HttpApiEndpoint.get("secret.reveal", "/api/secret/:secret/value", {
     params: nameParam,
     success: Schema.Struct({ value: Schema.String }),
-    error: [Forbidden, SecretNotFoundError, ServiceUnavailableError],
+    error: [Forbidden, SecretNotFound, ServiceUnavailableError],
   }).pipe(
     described("Reveal secret", "user", {
       description: "Return a stored secret value or the active key of auth/<integration>; the user only.",
     }),
   ),
   HttpApiEndpoint.post("secret.read", "/api/secret/read", {
-    payload: Schema.Struct({ path: Schema.String }),
+    payload: Schema.Struct({ path: LocalPath }),
     success: Schema.Struct({ content: Schema.String }),
     error: [Forbidden, InvalidRequestError, ServiceUnavailableError],
   }).pipe(
@@ -51,7 +53,7 @@ const endpoints = HttpApiGroup.make("server.secret").add(
     }),
   ),
   HttpApiEndpoint.post("secret.write", "/api/secret/write", {
-    payload: Schema.Struct({ path: Schema.String, content: Schema.String }),
+    payload: Schema.Struct({ path: LocalPath, content: Schema.String }),
     success: Schema.Struct({ restored: Schema.Number }),
     error: [Forbidden, InvalidRequestError, ServiceUnavailableError],
   }).pipe(
@@ -67,4 +69,9 @@ export type SecretEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
 export const SecretGroup = endpoints
   .middleware(CallerMiddleware)
   .middleware(ProtocolMiddleware)
-  .annotateMerge(OpenApi.annotations({ title: "secret" }))
+  .annotateMerge(
+    OpenApi.annotations({
+      title: "secret",
+      description: "Stored secrets: names, set, remove, reveal, and files read or written with placeholders",
+    }),
+  )

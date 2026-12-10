@@ -194,7 +194,7 @@ const checks: ReadonlyArray<Check> = [
         await until("the exit seen", () => p.exited(sub) && p.notices(sub, "exited") === 1, 30_000)
         await nothingMoreComesWithin(2_000)
         expect(
-          p.executionEnds(sub) === 1 && p.lastEnd(sub)?.status === "completed" && p.sent(sub) === 1,
+          p.executionEnds(sub) === 1 && p.lastEnd(sub)?.status === "succeeded" && p.sent(sub) === 1,
           `executions ${p.executionEnds(sub)}, last ${JSON.stringify(p.lastEnd(sub))}, rows sent ${p.sent(sub)}`,
         )
       } finally {
@@ -239,7 +239,7 @@ const checks: ReadonlyArray<Check> = [
         const one = async (sub: string, what: string) => {
           await until(
             `${what}: one completed execution`,
-            () => p.executionEnds(sub) === 1 && p.lastEnd(sub)?.status === "completed",
+            () => p.executionEnds(sub) === 1 && p.lastEnd(sub)?.status === "succeeded",
             60_000,
           )
           await nothingMoreComesWithin(3_000)
@@ -476,7 +476,7 @@ const checks: ReadonlyArray<Check> = [
         await nothingMoreComesWithin(3_000)
         expect(p.executionEnds(sub) === 1, `${p.executionEnds(sub)} executions ended`)
         expect(p.model.asked("t1") === 1, `the task was asked ${p.model.asked("t1")} times`)
-        const told = p.lastEnd(sub)?.status === "completed" ? 0 : 1
+        const told = p.lastEnd(sub)?.status === "succeeded" ? 0 : 1
         expect(p.sent(sub) === told, `${p.sent(sub)} rows sent by the session, outcome ${p.lastEnd(sub)?.status}`)
 
         const input = row<{ n: number }>(
@@ -489,6 +489,48 @@ const checks: ReadonlyArray<Check> = [
         )?.n
 
         expect(input === 1, `the task is the input of ${input} executions`)
+      } finally {
+        await p.close()
+      }
+    },
+  },
+  {
+    id: "S29-stopped",
+    title:
+      "vibestd stopped (SIGTERM, as a system shutdown sends) as soon as a subagent's terminal is placed: the stop leaves its harness running in that terminal, so the model is asked the task once, one execution ends, and it is still the session's first process",
+    run: async (w) => {
+      const p = await piProject(w, "s29s")
+
+      try {
+        const sub = await p.runSub("t1")
+
+        const placed = () =>
+          row<{ n: number }>(
+            w,
+            "SELECT count(*) AS n FROM process WHERE session_id = ? AND coalesce(terminal, '') != ''",
+            sub,
+          )?.n === 1
+
+        for (const deadline = Date.now() + 60_000; !placed(); await Bun.sleep(1))
+          expect(Date.now() < deadline, `${sub}: its terminal never opened`)
+        await w.stopServer()
+        await p.startServer()
+        p.model.release()
+        await until("its one execution ended", () => p.executionEnds(sub) === 1, 60_000)
+        await nothingMoreComesWithin(3_000)
+        expect(p.executionEnds(sub) === 1, `${p.executionEnds(sub)} executions ended`)
+        expect(p.model.asked("t1") === 1, `the task was asked ${p.model.asked("t1")} times`)
+
+        const processes = row<{ n: number; ended: number }>(
+          w,
+          "SELECT count(*) AS n, count(ended_at) AS ended FROM process WHERE session_id = ?",
+          sub,
+        )
+
+        expect(
+          processes?.n === 1 && processes.ended === 0,
+          `${sub} has ${processes?.n} processes, ${processes?.ended} ended`,
+        )
       } finally {
         await p.close()
       }

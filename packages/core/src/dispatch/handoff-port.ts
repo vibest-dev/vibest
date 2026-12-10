@@ -1,4 +1,4 @@
-import type { Sender } from "@vibest/schema/event"
+import type { Actor } from "@vibest/schema/event"
 import type { PluginsNotActive, SessionRefused } from "@vibest/schema/plugin"
 import type {
   AllocationFailed,
@@ -8,7 +8,7 @@ import type {
   LaunchFailed,
   NoHarnessChosen,
   NoRuntime,
-  NoSuchSession,
+  SessionNotFound,
   SessionBusy,
 } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
@@ -24,7 +24,7 @@ export interface HandoffInput {
 }
 
 export interface HandedOff {
-  readonly id: string
+  readonly sessionId: string
   readonly harness: string
   readonly provider?: string
   readonly model?: string
@@ -34,7 +34,7 @@ export interface HandedOff {
 
 export type HandoffError =
   | AllocationFailed
-  | NoSuchSession
+  | SessionNotFound
   | HandoffRefused
   | SessionBusy
   | SessionRefused
@@ -44,15 +44,15 @@ export type HandoffError =
   | NoRuntime
   | LaunchFailed
 
-export type Handoff = (id: string, input: HandoffInput, by: Sender) => Effect.Effect<HandedOff, HandoffError>
+export type Handoff = (id: string, input: HandoffInput, actor: Actor) => Effect.Effect<HandedOff, HandoffError>
 
 export const make = Effect.gen(function* () {
   const bound = yield* Deferred.make<Handoff>()
 
   return {
     bind: (handoff: Handoff) => Deferred.succeed(bound, handoff),
-    handoff: (id: string, input: HandoffInput, by: Sender) =>
-      Deferred.await(bound).pipe(Effect.flatMap((handoff) => handoff(id, input, by))),
+    handoff: (id: string, input: HandoffInput, actor: Actor) =>
+      Deferred.await(bound).pipe(Effect.flatMap((handoff) => handoff(id, input, actor))),
   }
 })
 

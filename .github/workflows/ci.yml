@@ -11,7 +11,9 @@ permissions:
 
 # The gate checks the Linux e2e jobs leave out, and why: .github/e2e-elsewhere, which release.yml reads too.
 # The e2e jobs run release.yml's own commands: pnpm verify's curl and npm legs, on an archive and npm tarballs built once.
-# Agent-tier checks (a real model, the agy and grok sign-ins) are not run here yet: pnpm e2e --tier agent, locally.
+# Recorded real-model team runs (replay/recordings) replay in the replay jobs: pnpm replay. Agent-tier checks (a real
+# model, the agy and grok sign-ins) are not run here yet: pnpm e2e --tier agent, locally.
+# The macOS Rex job is skipped for now; Rex checks run only locally on demand: pnpm e2e rex.
 
 # The e2e jobs build and check this commit under a release-shaped version (the development version with -dev made
 # -beta.999, newer than any published beta of that line), set as release.yml sets the release version, so what differs
@@ -37,38 +39,25 @@ jobs:
     # GitHub-hosted: free for this public repository, and a fresh VM each run.
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    # Turborepo's Remote Cache (Vercel), shared across runs, branches and pull requests. Only the jobs and steps that run
+    # turbo get the token: check, e2e-build and e2e · rex's build step, never a step that runs harness binaries. RUNNER_OS
+    # and RUNNER_ARCH are in every hash (turbo.json globalEnv), so Linux and macOS never replay each other's results.
+    # Without the token (a fork's pull request) turbo says "Remote caching disabled" and uses its local cache only.
+    env:
+      TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
+      TURBO_TEAM: ${{ vars.TURBO_TEAM }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: 26.13.0
-          cache: pnpm
-      # Turborepo's local cache, carried between runs (a run saves under its commit, restores the newest earlier one). Each job
-      # has its own key prefix: a key is saved once, so a job sharing check's key and ending first would keep check's
-      # typecheck and test results out of it.
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: .turbo/cache
-          key: turbo-check-${{ runner.os }}-${{ github.sha }}
-          restore-keys: turbo-check-${{ runner.os }}-
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version: 1.4.4
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
-        with:
-          go-version-file: go.work
-          cache-dependency-path: go/go.sum
+      - uses: ./.github/actions/setup
 
       - name: Confirm Linux x86_64
         run: |
           test "$(uname -s)" = Linux
           test "$(uname -m)" = x86_64
 
-      - run: pnpm install --frozen-lockfile --prefer-offline
       - run: pnpm run build
       - run: pnpm run typecheck
       - run: bun packages/protocol/script/compat.ts
@@ -85,6 +74,9 @@ jobs:
       )
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
+      TURBO_TEAM: ${{ vars.TURBO_TEAM }}
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
@@ -98,11 +90,6 @@ jobs:
       - uses: ./.github/actions/set-version
         with:
           version: ${{ steps.version.outputs.version }}
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: .turbo/cache
-          key: turbo-e2e-build-${{ runner.os }}-${{ github.sha }}
-          restore-keys: turbo-e2e-build-${{ runner.os }}-
       - run: pnpm run build
       - name: The gate checks the Linux e2e jobs leave out
         run: |
@@ -208,7 +195,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # The deferred checks of .github/e2e-elsewhere (known defects no gate runs), run without gating, so that one that passes
+  # The checks in .github/e2e-elsewhere that no gate runs, run without gating, so that one that passes
   # again is seen: the job summary says pass or fail for each, and a pass is a warning that its line may be stale.
   e2e-deferred:
     name: e2e · deferred (not gating)
@@ -254,15 +241,56 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # The checks that need Rex, a macOS app.
+  # pnpm replay: each check is one multi-agent run recorded on a developer machine against the real model
+  # (replay/recordings/<id>.json) and replayed by the fake model server with no network and no secret. One check per
+  # runner: a run is several harness processes and terminals. A missing recording, or a request it does not hold, fails.
+  # The recorder releases one model response at a time, only when the team is at rest, so the recorded order is the
+  # schedule; S1-fanout, two children racing to report, replays 20 times to show that holds. It runs on e2e-build's
+  # binary (--only), with turbo's local cache only (--force for the repeats). S62-pipeline, whose Claude Code member is
+  # recorded on macOS, is left out while macOS runners are not assigned.
+  replay:
+    name: replay · ${{ matrix.check }}
+    needs: e2e-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [S1-team, S1-fanout, S42-team, S22-team]
+        include:
+          - { check: S1-fanout, repeat: 20 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/set-version
+        with:
+          version: ${{ needs.e2e-build.outputs.version }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: cli-build
+      - run: tar -xf cli-build.tar packages/cli/dist && rm cli-build.tar
+      - uses: ./.github/actions/e2e-tools
+      - run: |
+          for i in $(seq ${{ matrix.repeat || 1 }}); do
+            pnpm exec turbo run replay --only --force -- ${{ matrix.check }} || exit 1
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: replay-evidence-${{ matrix.check }}
+          path: |
+            replay/evidence
+            /tmp/vbe-*/vibest/vibestd.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # The checks that need Rex, a macOS app. Skipped while GitHub-hosted macos-latest runners are not
+  # assigned (owner, 2026-12-09). Delete `false &&` on the if line to turn the job back on.
   e2e-macos:
     name: e2e · rex
-    if: >-
-      github.event_name != 'pull_request' ||
-      (
-        github.event.pull_request.head.repo.full_name == github.repository &&
-        contains(fromJSON(vars.TRUSTED_PR_AUTHORS || '[]'), github.event.pull_request.user.login)
-      )
+    if: ${{ false && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && contains(fromJSON(vars.TRUSTED_PR_AUTHORS || '[]'), github.event.pull_request.user.login))) }}
     runs-on: macos-latest
     timeout-minutes: 40
     steps:
@@ -276,13 +304,13 @@ jobs:
       - uses: ./.github/actions/set-version
         with:
           version: ${{ steps.version.outputs.version }}
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: .turbo/cache
-          key: turbo-e2e-macos-${{ runner.os }}-${{ github.sha }}
-          restore-keys: turbo-e2e-macos-${{ runner.os }}-
+      # The build alone holds the Remote Cache token; the E2E step after it runs harness binaries without it.
+      - run: pnpm run build
+        env:
+          TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
+          TURBO_TEAM: ${{ vars.TURBO_TEAM }}
       - uses: ./.github/actions/e2e-tools
-      - run: pnpm run verify --stage build,archive,e2e --leg curl --jobs 1 rex H19-rex
+      - run: pnpm run verify --stage archive,e2e --leg curl --jobs 1 rex H19-rex
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:

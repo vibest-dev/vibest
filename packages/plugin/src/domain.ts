@@ -21,7 +21,7 @@ export class SessionStopFailed extends Schema.TaggedError<SessionStopFailed>()("
 }) {}
 
 export interface PluginSession {
-  readonly id: string
+  readonly sessionId: string
   readonly projectId: string
   readonly agent: string
   readonly title: string
@@ -31,7 +31,7 @@ export interface PluginSession {
   readonly lastActive: number
   readonly waiting: boolean
   readonly latest: {
-    readonly execution: number
+    readonly executionId: number
     readonly outcome: ExecutionOutcome
     readonly sent: number
     readonly endedAt: number
@@ -138,7 +138,7 @@ export interface SessionHandoff {
 
 export interface SessionToolExecuteBefore {
   readonly session: {
-    readonly id: string
+    readonly sessionId: string
     readonly agent: string
     readonly project: string
     readonly projectDir: string

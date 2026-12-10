@@ -1,5 +1,5 @@
-import { type AgentFrom } from "@vibest/schema/event"
-import { randomId } from "@vibest/schema/id"
+import { type UntaggedSessionActor } from "@vibest/schema/event"
+import { address } from "@vibest/schema/id"
 import { MachineEvent } from "@vibest/schema/machine-event"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, Layer } from "effect"
@@ -13,12 +13,11 @@ import { queryRemoteEdges } from "../session/sql-edges.ts"
 import { nearestAlive } from "../session/sql.ts"
 import {
   hasRemoteItem,
-  heldFor,
   listMachines,
   outboxOf,
   queueForRemote,
   remoteName,
-  senderOf,
+  sessionActorOf,
   type MachineRow,
 } from "./sql.ts"
 
@@ -83,12 +82,13 @@ export const make = Effect.gen(function* () {
     receiveRemoteItem: Effect.fn("RemoteStore.receiveRemoteItem")(
       (item: {
         readonly id: string
+        readonly remoteId: string
         readonly recipient: string
         readonly kind: "send" | "notice"
         readonly sender: string
-        readonly from: AgentFrom
+        readonly from: UntaggedSessionActor
         readonly content: string
-      }): Effect.Effect<"unknown" | "duplicate" | "queued"> =>
+      }): Effect.Effect<"unknown" | "ungranted" | "duplicate" | "queued"> =>
         tx(
           Effect.gen(function* () {
             const [route] = yield* sql<{ alive: number }>`SELECT s.ended_at IS NULL AS alive
@@ -96,58 +96,25 @@ export const make = Effect.gen(function* () {
 
             if (route === undefined) return "unknown" as const
 
+            const granted = yield* sql`SELECT 1 FROM session_edge
+              WHERE (from_session_id = ${item.recipient} AND to_remote_id = ${item.remoteId})
+                OR (from_session_id = ${item.sender} AND to_remote_id = '' AND to_session_id = ${item.recipient})
+              LIMIT 1`
+
+            if (granted.length === 0) return "ungranted" as const
+
             if (yield* hasRemoteItem(sql, item.id)) return "duplicate" as const
-
-            const [forwarded] = yield* sql<{ session: string }>`SELECT session_id AS session FROM outbox
-              WHERE id = ${item.id}`
-
-            if (forwarded !== undefined && forwarded.session === item.recipient) return "duplicate" as const
 
             const heir = route.alive === 1 ? { local: item.recipient } : yield* nearestAlive(sql, item.recipient)
 
             const sender = item.kind === "send" ? { type: "agent" as const, ...item.from } : { type: "vibest" as const }
 
-            const noticeSender = item.from.machine ? `${item.sender} (on ${item.from.machine})` : item.sender
+            const shown = (id: string) => (item.from.machine ? address(item.from.machine, id) : id)
 
             const content =
               item.kind === "send"
-                ? sessionEnvelope(item.from.session, item.content, { machine: item.from.machine })
-                : noticeEnvelope(`${noticeSender}: ${item.content}`)
-
-            if (heir !== undefined && "remote" in heir) {
-              const id = forwarded === undefined ? item.id : randomId()
-
-              const queued = yield* queueForRemote(sql, publish, heir.remote, heir.session, {
-                id,
-                sessionId: item.recipient,
-                kind: item.kind,
-                ...(item.kind === "send" && { from: item.from }),
-                content: item.kind === "send" ? item.content : `${noticeSender}: ${item.content}`,
-              })
-
-              if (!queued) return "unknown" as const
-
-              if (id !== item.id) {
-                const receipt = yield* queueInbox(sql, publish, {
-                  recipient: item.recipient,
-                  sender,
-                  content,
-                  transfer: item.id,
-                })
-
-                yield* moveInbox(
-                  sql,
-                  bus,
-                  sql`recipient_session_id = ${item.recipient} AND id = ${receipt}`,
-                  "dropped",
-                  {
-                    reason: "forwarded",
-                  },
-                )
-              }
-
-              return "queued" as const
-            }
+                ? sessionEnvelope(shown(item.from.session), item.content, { machine: item.from.machine })
+                : noticeEnvelope(`${shown(item.sender)}: ${item.content}`)
 
             const target = heir !== undefined && "local" in heir ? heir.local : undefined
 
@@ -181,16 +148,6 @@ export const make = Effect.gen(function* () {
     projectCheckouts: sql<{ id: string; directory: string | null; path: string }>`SELECT p.id, p.directory, r.path
         FROM project p JOIN project_repository r ON r.project_id = p.id ORDER BY p.rowid, r.rowid`.pipe(Effect.orDie),
 
-    heldTo: Effect.fn("RemoteStore.heldTo")((recipient: string) =>
-      sql<{ count: number }>`SELECT count(*) AS count FROM outbox
-          WHERE recipient = ${recipient} AND session_id = recipient AND acked_at IS NULL`.pipe(
-        Effect.map((rows) => rows[0]?.count ?? 0),
-        Effect.orDie,
-      ),
-    ),
-
-    heldFor: Effect.fn("RemoteStore.heldFor")((remoteId: string) => heldFor(sql, remoteId).pipe(Effect.orDie)),
-
     outboxOf: Effect.fn("RemoteStore.outboxOf")((remoteId: string, after = 0, limit = -1) =>
       outboxOf(sql, remoteId, after, limit).pipe(Effect.orDie),
     ),
@@ -211,45 +168,26 @@ export const make = Effect.gen(function* () {
       ).pipe(Effect.orDie),
     ),
 
-    holdSend: Effect.fn("RemoteStore.holdSend")(
-      (row: {
-        readonly remoteId: string
-        readonly recipient: string
-        readonly content: string
-        readonly from?: AgentFrom | undefined
-        readonly request?: string | undefined
-      }) =>
+    noteRemote: Effect.fn("RemoteStore.noteRemote")(
+      (row: { readonly id: string; readonly name: string; readonly callsMe: string }) =>
         tx(
           Effect.gen(function* () {
-            const id = row.request ?? randomId()
+            const rows = yield* sql<{ name: string; callsMe: string }>`SELECT name, calls_me FROM remote
+            WHERE id = ${row.id}`
 
-            if ((yield* sql`SELECT 1 FROM outbox WHERE id = ${id}`).length > 0) return
-
-            yield* publish(MachineEvent.OutboxQueued, {
-              id,
-              remoteId: row.remoteId,
-              session: row.recipient,
-              recipient: row.recipient,
-              kind: "send",
-              content: row.content,
-              ...(row.from !== undefined && { from: row.from }),
+            if (rows[0]?.name === row.name && rows[0].callsMe === row.callsMe) return
+            yield* publish(MachineEvent.RemoteSeen, {
+              remoteId: row.id,
+              name: row.name,
+              ...(row.callsMe !== "" && { callsMe: row.callsMe }),
             })
           }),
         ).pipe(Effect.orDie),
     ),
 
-    noteRemote: Effect.fn("RemoteStore.noteRemote")((row: { readonly id: string; readonly name: string }) =>
-      tx(
-        Effect.gen(function* () {
-          const rows = yield* sql<{ name: string }>`SELECT name FROM remote WHERE id = ${row.id}`
-
-          if (rows[0]?.name === row.name) return
-          yield* publish(MachineEvent.RemoteSeen, { remoteId: row.id, name: row.name })
-        }),
-      ).pipe(Effect.orDie),
+    sessionActorOf: Effect.fn("RemoteStore.sessionActorOf")((sessionId: string) =>
+      sessionActorOf(sql, sessionId).pipe(Effect.orDie),
     ),
-
-    senderOf: Effect.fn("RemoteStore.senderOf")((sessionId: string) => senderOf(sql, sessionId).pipe(Effect.orDie)),
 
     nameForRemote: Effect.fn("RemoteStore.nameForRemote")((id: string) => remoteName(sql, id).pipe(Effect.orDie)),
 
@@ -276,7 +214,7 @@ export const make = Effect.gen(function* () {
               kind: "send",
               content: message,
               request,
-              from: yield* senderOf(sql, sessionId),
+              from: yield* sessionActorOf(sql, sessionId),
             })
 
             return queued ? ({ sent: match!.session } as const) : ("unknown" as const)
@@ -293,7 +231,7 @@ export const make = Effect.gen(function* () {
               kind: "send",
               content: message,
               request,
-              from: yield* senderOf(sql, sender),
+              from: yield* sessionActorOf(sql, sender),
             })
           }),
         ).pipe(Effect.orDie),

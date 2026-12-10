@@ -108,7 +108,8 @@ export const make = Effect.gen(function* () {
     if (Option.isNone(maybe)) return
     const seen = maybe.value
     const reportedPid = session.process?.pid
-    const pidExited = Predicate.isNumber(reportedPid) && (yield* processes.liveness(reportedPid)) === "exited"
+    const liveness = Predicate.isNumber(reportedPid) ? yield* processes.liveness(reportedPid) : "unknown"
+    const pidExited = liveness === "exited"
     const state = pidExited || stateOf(seen) === "unknown" ? undefined : stateOf(seen)
 
     if (state !== undefined && session.status !== state) yield* sessionStore.setStatus(session.id, state)
@@ -118,7 +119,7 @@ export const make = Effect.gen(function* () {
       (yield* Effect.gen(function* () {
         const terminalRunning = terminal !== undefined && (yield* alive(h, terminal))
 
-        return !terminalRunning || pidExited
+        return pidExited || (liveness !== "alive" && !terminalRunning)
       }))
 
     if (state === undefined) {

@@ -252,7 +252,7 @@ func runUserServer(command string, action func(*api.Client, api.PingResult, stri
 	if !utf8.ValidString(cwd) {
 		return errors.New(launchFailed("current directory is not valid UTF-8"))
 	}
-	client, ping, err := connectServer(api.CLIHeaders(nil))
+	client, ping, err := connectServer(api.UserHeaders(nil))
 	if err != nil {
 		return err
 	}

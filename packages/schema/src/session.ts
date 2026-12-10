@@ -1,6 +1,8 @@
 import { Schema } from "effect"
 
-import { Sender } from "./event.ts"
+import { GuidedError } from "./error.ts"
+import { Actor } from "./event.ts"
+import { address } from "./id.ts"
 
 export const AgentStatus = Schema.Literals(["idle", "working", "blocked", "done", "unknown"])
 
@@ -9,7 +11,7 @@ export type AgentStatus = typeof AgentStatus.Type
 export const ExecutionState = Schema.Literals([
   "none",
   "open",
-  "completed",
+  "succeeded",
   "failed",
   "interrupted",
   "lost",
@@ -40,7 +42,7 @@ export type RuntimeMachine = typeof RuntimeMachine.Type
 
 export const InboxRow = Schema.Struct({
   id: Schema.Number,
-  sender: Sender,
+  sender: Actor,
   recipient: Schema.NullOr(Schema.String),
   message: Schema.String,
   status: InboxStatus,
@@ -50,7 +52,7 @@ export const InboxRow = Schema.Struct({
 export type InboxRow = typeof InboxRow.Type
 
 export const Detail = Schema.Struct({
-  sender: Sender,
+  sender: Actor,
   message: Schema.String,
 })
 
@@ -70,11 +72,11 @@ const agentHead = (sender: Extract<Detail["sender"], { readonly type: "agent" }>
   const id = sender.session
 
   if (sender.agent !== undefined)
-    return `Message from @${titledSender(sender.agent)} · ${sender.title ?? ""} (${sender.machine === undefined ? id : `${id} on ${sender.machine}`})`
+    return `Message from @${titledSender(sender.agent)} · ${sender.title ?? ""} (${sender.machine === undefined ? id : address(sender.machine, id)})`
 
   return sender.machine === undefined
     ? `Message from @${titledSender(id)}`
-    : `Message from @${titledSender(sender.machine)} · (${id} on ${sender.machine})`
+    : `Message from @${titledSender(sender.machine)} · (${address(sender.machine, id)})`
 }
 
 export const senderHead = (sender: Detail["sender"]) => {
@@ -103,11 +105,11 @@ export const Taken = Schema.Struct({
 
 export type Taken = typeof Taken.Type
 
-export const Accepted = Schema.Struct({ execution: Schema.Number })
+export const Accepted = Schema.Struct({ executionId: Schema.Number })
 
 export const InboxSignal = Schema.Union([
   Schema.Struct({ type: Schema.tag("wake") }),
-  Schema.Struct({ type: Schema.tag("interrupt"), execution: Schema.Number }),
+  Schema.Struct({ type: Schema.tag("interrupt"), executionId: Schema.Number }),
 ]).pipe(Schema.toTaggedUnion("type"), Schema.annotate({ identifier: "Inbox.Signal" }))
 
 export type InboxSignal = typeof InboxSignal.Type
@@ -119,156 +121,175 @@ export type HarnessId = string
 export const addPluginHint =
   "a harness comes from a plugin: add one that provides it to `plugins` in vibest.json in the vibest home"
 
-export class RuntimeUnreachable extends Schema.TaggedError<RuntimeUnreachable>()(
+export class RuntimeUnreachable extends GuidedError<RuntimeUnreachable>()(
   "RuntimeUnreachable",
   {
-    session: Schema.String,
+    sessionId: Schema.String,
     message: Schema.String,
   },
-  { httpApiStatus: 503 },
+  503,
+  () => ({ action: "Retry once the session's terminal runtime answers; `vibest doctor` shows the runtimes it sees." }),
 ) {}
 
-export class NoRuntime extends Schema.TaggedError<NoRuntime>()(
-  "NoRuntime",
-  { message: Schema.String },
-  { httpApiStatus: 503 },
-) {}
+export class NoRuntime extends GuidedError<NoRuntime>()("NoRuntime", { message: Schema.String }, 503, () => ({
+  action:
+    "Ask the user to start vibest inside a terminal runtime (herdr, hc or Rex); `vibest doctor` shows what is detected.",
+  actionBy: "user",
+})) {}
 
-export class RuntimeIncompatible extends Schema.TaggedError<RuntimeIncompatible>()(
+export class RuntimeIncompatible extends GuidedError<RuntimeIncompatible>()(
   "RuntimeIncompatible",
   {
-    session: Schema.String,
+    sessionId: Schema.String,
     message: Schema.String,
   },
-  { httpApiStatus: 409 },
+  409,
+  () => ({
+    action: "Ask the user to update the runtime the message names; `vibest doctor` shows its version.",
+    actionBy: "user",
+  }),
 ) {}
 
-export class NoSuchSession extends Schema.TaggedError<NoSuchSession>()(
-  "NoSuchSession",
+export class SessionNotFound extends GuidedError<SessionNotFound>()(
+  "SessionNotFound",
   {
-    id: Schema.String,
+    sessionId: Schema.String,
     message: Schema.String,
   },
-  { httpApiStatus: 404 },
+  404,
+  () => ({ action: "Run `vibest ls --stopped` and use a listed session id." }),
 ) {}
 
-export class AmbiguousSession extends Schema.TaggedError<AmbiguousSession>()(
+export class AmbiguousSession extends GuidedError<AmbiguousSession>()(
   "AmbiguousSession",
   {
     prefix: Schema.String,
     matches: Schema.Array(Schema.String),
   },
-  { httpApiStatus: 409 },
-) {
-  override get message() {
-    return `${this.prefix} matches ${this.matches.join(", ")}; retry with more characters of the session id`
-  }
-}
+  409,
+  (e) => ({
+    message: `${e.prefix} matches ${e.matches.join(", ")}`,
+    action: "Retry with more characters of the session id.",
+  }),
+) {}
 
-export class MoveRefused extends Schema.TaggedError<MoveRefused>()(
+export class MoveRefused extends GuidedError<MoveRefused>()(
   "MoveRefused",
   {
     message: Schema.String,
   },
-  { httpApiStatus: 403 },
+  403,
+  () => ({ action: "Do what the message names, then move again; nothing was moved." }),
 ) {}
 
-export class AllocationFailed extends Schema.TaggedError<AllocationFailed>()(
+export class AllocationFailed extends GuidedError<AllocationFailed>()(
   "AllocationFailed",
   {
     message: Schema.String,
   },
-  { httpApiStatus: 500 },
+  500,
+  () => ({
+    action:
+      "Check `vibest ls` before retrying: the session may exist without a running execution; `vibest doctor` shows the runtime.",
+  }),
 ) {}
 
-export class SessionBusy extends Schema.TaggedError<SessionBusy>()(
+export class SessionBusy extends GuidedError<SessionBusy>()(
   "SessionBusy",
   {
-    id: Schema.String,
+    sessionId: Schema.String,
     message: Schema.String,
   },
-  { httpApiStatus: 409 },
+  409,
+  (e) => ({
+    action: `Wait for ${e.sessionId} to end its turn, or interrupt it (\`vibest interrupt ${e.sessionId}\`), then retry.`,
+  }),
 ) {}
 
-export class HandoffRefused extends Schema.TaggedError<HandoffRefused>()(
+export class HandoffRefused extends GuidedError<HandoffRefused>()(
   "HandoffRefused",
   {
-    id: Schema.String,
+    sessionId: Schema.String,
     message: Schema.String,
   },
-  { httpApiStatus: 422 },
+  422,
+  () => ({ action: "Do what the message names, then hand off again; the session keeps running where it was." }),
 ) {}
 
-export class NotReady extends Schema.TaggedError<NotReady>()(
+export class NotReady extends GuidedError<NotReady>()(
   "NotReady",
   {
-    id: Schema.String,
+    sessionId: Schema.String,
     message: Schema.String,
   },
-  { httpApiStatus: 503 },
+  503,
+  () => ({ action: "Retry in a few seconds; the harness is still starting." }),
 ) {}
 
-export class NoCallingSession extends Schema.TaggedError<NoCallingSession>()(
-  "NoCallingSession",
-  {},
-  { httpApiStatus: 422 },
-) {
-  override get message() {
-    return "vibest run is run by an agent in a session; to start working, run vibest in a terminal"
-  }
-}
+export class NoCallingSession extends GuidedError<NoCallingSession>()("NoCallingSession", {}, 422, () => ({
+  message: "vibest run is run by an agent in a session, and this caller is not one",
+  action: "To start working, run `vibest` in a terminal.",
+  actionBy: "user",
+})) {}
 
-export class UnknownAgent extends Schema.TaggedError<UnknownAgent>()(
-  "UnknownAgent",
+export class AgentNotFound extends GuidedError<AgentNotFound>()(
+  "AgentNotFound",
   {
     agent: Schema.String,
     known: Schema.Array(Schema.Struct({ id: Schema.String, description: Schema.String })),
     invalid: Schema.optional(Schema.String),
   },
-  { httpApiStatus: 404 },
-) {
-  override get message() {
-    if (this.invalid !== undefined) return `agent definition ${this.agent} is invalid: ${this.invalid}`
-    const known = this.known.map((definition) => `${definition.id} (${definition.description})`).join("; ")
-
-    return `no agent definition ${this.agent}; registered: ${known || "none"}`
-  }
-}
+  404,
+  (e) =>
+    e.invalid !== undefined
+      ? {
+          message: `agent definition ${e.agent} is invalid: ${e.invalid}`,
+          action: `Fix the definition file of ${e.agent} as the message says, or use another agent (\`vibest agent ls\`).`,
+        }
+      : {
+          message: `no agent definition ${e.agent}; registered: ${e.known.map((d) => `${d.id} (${d.description})`).join("; ") || "none"}`,
+          action: "Use one of the registered agents.",
+        },
+) {}
 
 export const runnableNote = (runnable: ReadonlyArray<string>) =>
   runnable.length === 0 ? "" : `; this machine can run: ${runnable.join(", ")}`
 
-export class NoHarnessChosen extends Schema.TaggedError<NoHarnessChosen>()(
+export class NoHarnessChosen extends GuidedError<NoHarnessChosen>()(
   "NoHarnessChosen",
   {
     runnable: Schema.Array(Schema.String),
   },
-  { httpApiStatus: 422 },
-) {
-  override get message() {
-    return `no harness to inherit: name one, for example \`vibest run claude -- <prompt>\`${runnableNote(this.runnable)}`
-  }
-}
+  422,
+  (e) => ({
+    message: `no harness to inherit${runnableNote(e.runnable)}`,
+    action:
+      "Name a harness: `vibest run <harness> -- <prompt>` for a new session, or `vibest handoff <sessionId> --harness <harness>` for a handoff.",
+  }),
+) {}
 
 export const NO_RUNTIME_DETECTED = "no runtime was detected in this environment"
 
-export class LaunchFailed extends Schema.TaggedError<LaunchFailed>()(
+export class LaunchFailed extends GuidedError<LaunchFailed>()(
   "LaunchFailed",
   {
     message: Schema.String,
   },
-  { httpApiStatus: 500 },
+  500,
+  () => ({
+    action: "Fix the cause the message names and start it again; `vibest ls` shows whether a session was kept.",
+  }),
 ) {}
 
-export class NotInRepository extends Schema.TaggedError<NotInRepository>()(
+export class NotInRepository extends GuidedError<NotInRepository>()(
   "NotInRepository",
   { path: Schema.String },
-  { httpApiStatus: 422 },
-) {
-  override get message() {
-    return `${this.path} is not inside a git repository`
-  }
-}
+  422,
+  (e) => ({
+    message: `${e.path} is not inside a git repository`,
+    action: "Run it from a git repository's folder; nothing was done.",
+  }),
+) {}
 
 export const describeRun = (s: {
   harness: string
@@ -305,14 +326,32 @@ export const HarnessStatus = Schema.Union([
 
 export type HarnessStatus = typeof HarnessStatus.Type
 
-export class HarnessUnavailable extends Schema.TaggedError<HarnessUnavailable>()(
+export class HarnessUnavailable extends GuidedError<HarnessUnavailable>()(
   "HarnessUnavailable",
   {
     harness: Schema.String,
     message: Schema.String,
     status: Schema.optionalKey(HarnessStatus),
   },
-  { httpApiStatus: 422 },
+  422,
+  (e) => {
+    switch (e.status?.type) {
+      case "missing":
+        return {
+          action: `Ask the user to install ${e.harness}, or choose another harness (\`vibest harness ls\`).`,
+          actionBy: "user",
+        }
+      case "outdated":
+        return {
+          action: `Ask the user to update ${e.harness}, or choose another harness (\`vibest harness ls\`).`,
+          actionBy: "user",
+        }
+      case "setup":
+        return { action: `Ask the user to run \`vibest harness setup ${e.harness}\`.`, actionBy: "user" }
+      default:
+        return { action: "Choose another harness (`vibest harness ls`), or fix what the message names." }
+    }
+  },
 ) {}
 
 export const HarnessListingReason = Schema.Literals(["timeout", "no-list", "failed"]).annotate({
@@ -346,17 +385,21 @@ export const HarnessInfo = Schema.Struct({
 
 export type HarnessInfo = typeof HarnessInfo.Type
 
-export class HarnessNotFound extends Schema.TaggedError<HarnessNotFound>()(
+export class HarnessNotFound extends GuidedError<HarnessNotFound>()(
   "HarnessNotFound",
   {
     harness: Schema.String,
     harnesses: Schema.Array(Schema.String),
     message: Schema.String,
   },
-  { httpApiStatus: 404 },
+  404,
+  (e) => ({
+    action: e.harnesses.length === 0 ? addPluginHint : `Use one of: ${e.harnesses.join(", ")}.`,
+    ...(e.harnesses.length === 0 && { actionBy: "user" as const }),
+  }),
 ) {}
 
-export class HarnessListingFailed extends Schema.TaggedError<HarnessListingFailed>()(
+export class HarnessListingFailed extends GuidedError<HarnessListingFailed>()(
   "HarnessListingFailed",
   {
     harness: Schema.String,
@@ -365,7 +408,8 @@ export class HarnessListingFailed extends Schema.TaggedError<HarnessListingFaile
     listedAt: Schema.Int,
     retryAt: Schema.Int,
   },
-  { httpApiStatus: 502 },
+  502,
+  (e) => ({ action: `Retry after ${new Date(e.retryAt).toISOString()}, when ${e.harness} is listed again.` }),
 ) {}
 
 export const HarnessSetup = Schema.Struct({
@@ -378,31 +422,28 @@ export const HarnessSetup = Schema.Struct({
 
 export type HarnessSetup = typeof HarnessSetup.Type
 
-export const AgentListing = Schema.Struct({
-  agents: Schema.Array(
-    Schema.Struct({
-      id: Schema.String,
-      description: Schema.String,
-      plugin: Schema.String,
-      harness: Schema.optional(Schema.String),
-      provider: Schema.optional(Schema.String),
-      model: Schema.optional(Schema.String),
-      mcpServers: Schema.optional(Schema.Array(Schema.String)),
-      warnings: Schema.optional(Schema.Array(Schema.String)),
-      system: Schema.String,
-    }),
-  ),
-  invalid: Schema.Array(
-    Schema.Struct({
-      id: Schema.optional(Schema.String),
-      source: Schema.String,
-      error: Schema.String,
-      plugin: Schema.String,
-    }),
-  ),
+export const AgentEntry = Schema.Struct({
+  id: Schema.String,
+  description: Schema.String,
+  plugin: Schema.String,
+  harness: Schema.optional(Schema.String),
+  provider: Schema.optional(Schema.String),
+  model: Schema.optional(Schema.String),
+  mcpServers: Schema.optional(Schema.Array(Schema.String)),
+  warnings: Schema.optional(Schema.Array(Schema.String)),
+  system: Schema.String,
 })
 
-export type AgentListing = typeof AgentListing.Type
+export type AgentEntry = typeof AgentEntry.Type
+
+export const InvalidAgent = Schema.Struct({
+  id: Schema.optional(Schema.String),
+  source: Schema.String,
+  error: Schema.String,
+  plugin: Schema.String,
+})
+
+export type InvalidAgent = typeof InvalidAgent.Type
 
 export const parseExecution = (raw: string | undefined) => {
   if (raw === undefined || !/^[1-9]\d*$/.test(raw)) return undefined

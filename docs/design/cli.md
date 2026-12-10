@@ -6,7 +6,7 @@ The command surface: what each command is for, and who calls it. Help text (`vib
 - **Agent.** A session. Its environment has `VIBEST_SESSION_ID`. `vibest run` is how it starts another session.
 - **Harness integration.** The plugin or hook vibest installed in a harness. It reports prompts, execution ends and tool calls. An agent does not run these commands.
 
-A session interrupts, peeks at and archives the sessions whose nearest unarchived creator it is (the sessions it started, and theirs once those are archived), and sends only to the sessions it is linked to (`vibest run` links a new session and the session that started it both ways). The entry session is not interrupted, peeked at or archived this way: end it in its own terminal.
+A session interrupts, reads and archives the sessions whose nearest unarchived creator it is (the sessions it started, and theirs once those are archived), and sends only to the sessions it is linked to (`vibest run` links a new session and the session that started it both ways). The entry session is not interrupted, shown at or archived this way: end it in its own terminal.
 
 An id is the session id (`ses_…`), or a unique prefix of it that starts with `ses_`. A text argument is literal, or `-` to read stdin. Put `--` before text that starts with `-`.
 
@@ -40,6 +40,20 @@ commands are declared in the command tree in `go/cli/tree.go`, each with its han
 `packages/cli/test/help-and-skills.test.ts` checks the root page (`connect` hidden since another machine's vibestd
 runs it, the paths and the agent section last).
 
+## vibest api
+
+`vibest api <operationId>` calls any vibestd operation the CLI or an agent may call and prints its answer unchanged,
+as JSON (a stream as one JSON line per event). It is generated from `packages/protocol/openapi.json` into `Groups` and
+`Operations` in `go/cli/endpoints.gen.go`: path and scalar fields are flags in kebab case, an array is a repeated flag,
+nested values go in `--data '<json object>'`, which the flags override; flags take their value literally, and only `--data` takes `@path` (a file) or
+`-` (stdin). A path field (`format: local-path`) is resolved from the caller's directory, except with `--machine`, which
+forwards the call to another machine where the operation can be forwarded and has no `machine` field of its own. The
+call carries the same caller headers as every vibest command. Discovery has four levels, all from the contract:
+`vibest api` lists the groups with their operation count and description, `vibest api <group>` lists its operations
+one line each, `vibest api <operationId> --help` shows the description, the fields and one example, and
+`vibest api --search '<words>'` lists the operations whose id or description holds every word. Exit codes: 0 success,
+1 the call failed, 2 the command line is wrong. The hand-written commands below stay as they are.
+
 ## Lifecycle
 
 Three levels, three verbs. Each leaves more of the session in place than the one below it.
@@ -60,7 +74,7 @@ The user, or a session for a session it started.
 
 ### archive
 
-Session level. `vibest archive <id>` ends the session for good. It closes the terminal and removes a clean worktree. It keeps the record, the messages, the replies and the branch. A worktree with unsaved work stays, and the command says why. `--keep-worktree` keeps it anyway. Nothing about an archived session comes back; start a new one. `vibest ls --all` still lists it, as exited.
+Session level. `vibest archive <id>` ends the session for good. It closes the terminal and removes a clean worktree. It keeps the record, the messages, the replies and the branch. A worktree with unsaved work stays, and the command says why. `--keep-worktree` keeps it anyway. Nothing about an archived session comes back; start a new one. `vibest ls --stopped` still lists it, as exited.
 
 The user, or a session for a session it started.
 
@@ -95,8 +109,8 @@ The user, or a session for a session it started. A plugin calls `ctx.session.han
 | `vibest run [<harness>] <prompt>` | Start a session on a task and print its id at once. vibestd makes its own worktree, detached, on no branch, before it accepts the run; in a project of several repositories, one worktree of each, side by side. The session starts now when a slot is free, else it waits for one. An execution end sends nothing: the session messages with `vibest send` when it decides to. `--issue <n>` puts it on that project issue in the same transaction, names the issue in its session facts and sets `VIBEST_ISSUE_ID`; without it the session is on no issue, whatever issues the caller is on. | Agent         |
 | `vibest send <id> <message>`      | Queue a message. Delivered when the session is idle; it does not interrupt a running execution unless `--steer` is given (see [Lifecycle](#interrupt)). A session with no live process (stopped, or its harness exited) is resumed with the message, within the admission limit. Prints at once.                                                                                                                                                                                                                                                                                               | User or agent |
 | `vibest result <id>`              | A session object, as JSON, for an id that exists. `reply` is null until the first result; test `reply`, not the object.                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | User or agent |
-| `vibest ls`                       | Sessions that have not exited, as JSON: agent, issues, state (waiting for a slot, waiting for machine, running, idle, stopped, refused or archived, all derived from the records), machine, harness, provider and model, task (cut to 500 characters), latest result. `--all` includes exited ones; `--issue` lists the sessions on one issue.                                                                                                                                                                                                                                                 | User or agent |
-| `vibest peek <id>`                | The last lines of the session's terminal, read now, as plain text. Where to look when a result says the execution ended with no reply or did not start. Not the entry session.                                                                                                                                                                                                                                                                                                                                                                                                                 | User or agent |
+| `vibest ls`                       | Sessions that have not exited, as JSON: agent, issues, state (waiting for a slot, running, idle, stopped, refused or archived, all derived from the records), machine, harness, provider and model, task (cut to 500 characters), latest result. `--stopped` includes exited ones; `--all` lists every project's sessions; `--issue` lists the sessions on one issue.                                                                                                                                                                                                                          | User or agent |
+| `vibest read <id>`                | The last lines of the session's terminal, read now, as plain text. Where to look when a result says the execution ended with no reply or did not start. Not the entry session.                                                                                                                                                                                                                                                                                                                                                                                                                 | User or agent |
 | `vibest interrupt <id>`           | See [Lifecycle](#interrupt).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | User or agent |
 | `vibest stop <id>`                | See [Lifecycle](#stop).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | User or agent |
 | `vibest handoff <id>`             | Hand this session over to another harness, provider or model; the session id and conversation continue. See [Handoff](#handoff).                                                                                                                                                                                                                                                                                                                                                                                                                                                               | User or agent |
@@ -149,7 +163,7 @@ Only the user. Another machine's vibestd is reached over ssh.
 | `vibest machine rm <name>`           | Forget the machine and stop the connection. Agents there keep running; adding it again delivers their results.      |
 | `vibest connect`                     | What the other machine's vibestd runs over ssh. Not for direct use.                                                 |
 
-`vibest run --machine` starts a session there. The session keeps one id on both machines, and this machine knows where each of its sessions runs, so `send`, `result`, `peek`, `interrupt`, `stop`, `archive` and `session link` take the id alone. `ls` takes no id; its list includes sessions on other machines. `--machine` remains on `run`, `handoff`, `project clone`, `harness ls` and `agent ls`.
+`vibest run --machine` starts a session there. The session keeps one id on both machines, and this machine knows where each of its sessions runs, so `send`, `result`, `read`, `interrupt`, `stop`, `archive` and `session link` take the id alone. `ls` takes no id; its list includes sessions on other machines. `--machine` remains on `run`, `handoff`, `project clone`, `harness ls` and `agent ls`.
 
 ### Maintenance
 

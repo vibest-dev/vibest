@@ -1,4 +1,4 @@
-import type { Sender } from "@vibest/schema/event"
+import type { Actor } from "@vibest/schema/event"
 import type { Detail, HarnessId } from "@vibest/schema/session"
 import { Option, Schema } from "effect"
 
@@ -66,7 +66,7 @@ export const sessionEnvelope = (
 
 export const noticeEnvelope = (message: string) => envelope("vibest-message", [], ["message", message])
 
-export const envelopeFrom = (sender: Sender, message: string) => {
+export const envelopeOf = (sender: Actor, message: string) => {
   switch (sender.type) {
     case "user":
       return message
@@ -85,7 +85,7 @@ const ENVELOPED =
 export const unwrapped = (rendered: string) => ENVELOPED.exec(rendered)?.[2] ?? rendered
 
 type Delivered = {
-  readonly sender: Sender
+  readonly sender: Actor
   readonly message: string
 }
 
@@ -98,7 +98,7 @@ export const detailOf = (batch: ReadonlyArray<Delivered>): ReadonlyArray<Detail>
 export type ObservedEnd = {
   readonly harness: HarnessId
   readonly at: number
-  readonly status: "completed" | "failed" | "interrupted"
+  readonly status: "succeeded" | "failed" | "interrupted"
   readonly reply: string
   readonly failure: string | undefined
   readonly limited: boolean
@@ -125,23 +125,23 @@ export const executionEndFrom = (
     readonly reply: string
     readonly failure?: string
     readonly interrupted?: boolean
-    readonly conversation?: string
-    readonly execution?: number
+    readonly harnessSessionId?: string
+    readonly executionId?: number
   },
   at: number,
 ): ObservedEnd => {
   const failure = observed.interrupted ? undefined : observed.failure
-  const conversation = observed.conversation
+  const conversation = observed.harnessSessionId
 
   return {
     harness: adapter.id,
     at,
-    status: observed.interrupted ? "interrupted" : failure ? "failed" : "completed",
+    status: observed.interrupted ? "interrupted" : failure ? "failed" : "succeeded",
     reply: observed.reply,
     failure,
     limited: isUsageLimitError(failure),
     conversation: conversation !== undefined && PLAIN_ID_NOT_A_FLAG.test(conversation) ? conversation : undefined,
     needsReady: adapter.ready === "integration",
-    ...(observed.execution !== undefined && { execution: observed.execution }),
+    ...(observed.executionId !== undefined && { execution: observed.executionId }),
   }
 }

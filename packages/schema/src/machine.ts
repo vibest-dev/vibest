@@ -1,63 +1,98 @@
 import { Schema, Struct } from "effect"
 
-import { AgentFrom } from "./event.ts"
+import { GuidedError } from "./error.ts"
+import { UntaggedSessionActor } from "./event.ts"
 
-export class MachineFailed extends Schema.TaggedError<MachineFailed>()(
+export class MachineFailed extends GuidedError<MachineFailed>()(
   "MachineFailed",
   { message: Schema.String },
-  { httpApiStatus: 502 },
+  502,
+  () => ({
+    action:
+      "The call may have run on the other machine: check its effect there before retrying a write; `vibest ls` shows each machine's state.",
+  }),
 ) {}
 
-export class UnknownMachine extends Schema.TaggedError<UnknownMachine>()(
-  "UnknownMachine",
+export class MachineNotFound extends GuidedError<MachineNotFound>()(
+  "MachineNotFound",
   {
     machine: Schema.String,
     machines: Schema.Array(Schema.String),
     message: Schema.String,
   },
-  { httpApiStatus: 404 },
+  404,
+  (e) =>
+    e.machines.length === 0
+      ? { action: "Ask the user to add the machine (`vibest machine add <name> <target>`).", actionBy: "user" }
+      : { action: "Use one of the listed machine names." },
 ) {
   static of({ machine, machines }: { readonly machine: string; readonly machines: ReadonlyArray<string> }) {
-    const known = machines.length === 0 ? "none is added (vibest machine add)" : `machines: ${machines.join(", ")}`
+    const known = machines.length === 0 ? "none is added" : `machines: ${machines.join(", ")}`
 
-    return new UnknownMachine({ machine, machines, message: `unknown machine ${JSON.stringify(machine)}; ${known}` })
-  }
-}
-
-export class MachineUnavailable extends Schema.TaggedError<MachineUnavailable>()(
-  "MachineUnavailable",
-  {
-    machine: Schema.String,
-    message: Schema.String,
-  },
-  { httpApiStatus: 503 },
-) {}
-
-export class MachineIncompatible extends Schema.TaggedError<MachineIncompatible>()(
-  "MachineIncompatible",
-  {
-    machine: Schema.String,
-    message: Schema.String,
-  },
-  { httpApiStatus: 409 },
-) {}
-
-export class AlreadyAdded extends Schema.TaggedError<AlreadyAdded>()(
-  "AlreadyAdded",
-  {
-    machine: Schema.String,
-    id: Schema.String,
-  },
-  { httpApiStatus: 409 },
-) {
-  override get message() {
-    return `this is the vibestd already added as ${this.machine} (${this.id.slice(0, 8)}); use that name`
+    return new MachineNotFound({ machine, machines, message: `unknown machine ${JSON.stringify(machine)}; ${known}` })
   }
 }
 
 export const MachineState = Schema.Literals(["connecting", "connected", "needs_login", "needs_update", "unreachable"])
 
 export type MachineState = typeof MachineState.Type
+
+export class MachineUnavailable extends GuidedError<MachineUnavailable>()(
+  "MachineUnavailable",
+  {
+    machine: Schema.String,
+    state: MachineState,
+    message: Schema.String,
+  },
+  503,
+  (e) => {
+    switch (e.state) {
+      case "needs_login":
+        return {
+          action: `Ask the user to sign in on ${e.machine} (\`vibest machine login ${e.machine}\`).`,
+          actionBy: "user",
+        }
+      case "needs_update":
+        return {
+          action: `Ask the user to update ${e.machine} (\`vibest machine update ${e.machine}\`).`,
+          actionBy: "user",
+        }
+      case "connecting":
+        return { action: `Retry in a few seconds; ${e.machine} is connecting and nothing was sent.` }
+      case "unreachable":
+      case "connected":
+        return {
+          action: `Retry once ${e.machine} is reachable (\`vibest ls\` shows each machine's state); nothing was sent.`,
+        }
+    }
+  },
+) {}
+
+export class MachineIncompatible extends GuidedError<MachineIncompatible>()(
+  "MachineIncompatible",
+  {
+    machine: Schema.String,
+    message: Schema.String,
+  },
+  409,
+  (e) => ({
+    action: `Ask the user to update the side the message names (\`vibest update\` here, \`vibest machine update ${e.machine}\` there).`,
+    actionBy: "user",
+  }),
+) {}
+
+export class AlreadyAdded extends GuidedError<AlreadyAdded>()(
+  "AlreadyAdded",
+  {
+    machine: Schema.String,
+    id: Schema.String,
+  },
+  409,
+  (e) => ({
+    message: `this is the vibestd already added as ${e.machine} (${e.id.slice(0, 8)})`,
+    action: `Use the name ${e.machine}.`,
+  }),
+) {}
 
 export const MACHINE_KINDS = ["server", "cloud", "linux", "desktop", "laptop", "mac-mini", "mac-studio"] as const
 
@@ -126,39 +161,36 @@ export const ListedMachine = MachineInfo.mapFields(Struct.pick(["name", "state",
 
 export type ListedMachine = typeof ListedMachine.Type
 
-export class NoProject extends Schema.TaggedError<NoProject>()(
-  "NoProject",
-  { message: Schema.String },
-  { httpApiStatus: 422 },
-) {}
+export class NoProject extends GuidedError<NoProject>()("NoProject", { message: Schema.String }, 422, () => ({
+  action:
+    "Name the project or repositories the message asks for (`vibest run --project <id>` or `--with`), then run again; no session was started.",
+})) {}
 
-export class NoCommit extends Schema.TaggedError<NoCommit>()(
-  "NoCommit",
-  { message: Schema.String },
-  { httpApiStatus: 422 },
-) {}
+export class NoCommit extends GuidedError<NoCommit>()("NoCommit", { message: Schema.String }, 422, () => ({
+  action: "Commit in the repository the message names, then run again; no session was started.",
+})) {}
 
 export const OUTBOX_ITEM_MAX = 1024 * 1024
 
 export const PROMPT_MAX = 1024 * 1024
 
-export class PromptTooLarge extends Schema.TaggedError<PromptTooLarge>()(
+export class PromptTooLarge extends GuidedError<PromptTooLarge>()(
   "PromptTooLarge",
   { bytes: Schema.Number },
-  { httpApiStatus: 422 },
-) {
-  override get message() {
-    return `the prompt is ${this.bytes} bytes; another machine takes at most ${PROMPT_MAX} bytes (1 MiB)`
-  }
-}
+  422,
+  (e) => ({
+    message: `the prompt is ${e.bytes} bytes; another machine takes at most ${PROMPT_MAX} bytes (1 MiB)`,
+    action: "Shorten the prompt: put the long content in a file in the repository and name the file; nothing was sent.",
+  }),
+) {}
 
 export const OutboxItem = Schema.Struct({
   id: Schema.String,
-  session: Schema.String,
+  sessionId: Schema.String,
   recipient: Schema.String,
   kind: Schema.Literals(["send", "notice"]),
   content: Schema.String,
-  from: Schema.optional(AgentFrom),
+  actor: Schema.optional(UntaggedSessionActor),
   cut: Schema.optional(Schema.Boolean),
 })
 

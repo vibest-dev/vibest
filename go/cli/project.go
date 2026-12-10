@@ -80,7 +80,7 @@ func projectLs(m *Matches) int {
 	if refusedToAgent("project ls") {
 		return 1
 	}
-	route := buildQuery("/api/project/list", queryParam{"all", new(strconv.FormatBool(m.Flag("all")))}, queryParam{"limit", m.Optional("limit")}, queryParam{"cursor", m.Optional("cursor")})
+	route := buildQuery("/api/project", queryParam{"all", new(strconv.FormatBool(m.Flag("all")))}, queryParam{"limit", m.Optional("limit")}, queryParam{"cursor", m.Optional("cursor")})
 	return executeGetJSONLine(route, expectPage)
 }
 
@@ -133,8 +133,15 @@ func projectClone(m *Matches) int {
 		}
 		directory = &resolved
 	}
-	payload := api.ProjectCloneRequest{Url: url, Directory: directory, Machine: machine}
-	return runVibest(func(client *api.Client, ping api.PingResult) (int, error) {
+	caller, ok := callerFromEnv()
+	if !ok {
+		WriteStderrLine(noCurrentDir)
+		return 1
+	}
+	headers := caller.apiHeaders()
+	headers.Machine = machine
+	payload := api.ProjectCloneRequest{Url: url, Directory: directory}
+	return runVibestWithHeaders(headers, !caller.isSession(), func(client *api.Client, ping api.PingResult) (int, error) {
 		stream, err := client.PostSSE(api.EndpointProjectClone.Path, payload)
 		if err != nil {
 			return 1, err
@@ -180,7 +187,7 @@ func projectAdd(m *Matches) int {
 		WriteStderrLine(noCurrentDir)
 		return 1
 	}
-	return runVibestWithHeaders(api.CLIHeaders(nil), true, func(client *api.Client, _ api.PingResult) (int, error) {
+	return runVibestWithHeaders(api.UserHeaders(nil), true, func(client *api.Client, _ api.PingResult) (int, error) {
 		var opened api.ProjectOpenResponse
 		if err := client.PostJSON(api.EndpointProjectOpen.Path, api.ProjectOpenRequest{Directory: root}, &opened); err != nil {
 			return 1, err
@@ -202,7 +209,7 @@ func projectMove(m *Matches) int {
 	}
 	return runVibest(func(client *api.Client, _ api.PingResult) (int, error) {
 		var moved api.ProjectMoveResponse
-		if err := client.PostJSON(api.EndpointProjectMove.Path, api.ProjectMoveRequest{From: from, Directory: here}, &moved); err != nil {
+		if err := client.PatchJSON(api.EndpointProjectMove.Path, api.ProjectMoveRequest{From: from, Directory: here}, &moved); err != nil {
 			return 1, err
 		}
 		for _, command := range moved.Manual {
@@ -225,7 +232,7 @@ func projectArchive(m *Matches) int {
 		}
 		found, err := locateProject(resolved)
 		if err == nil && found == "" {
-			err = errors.New("NoSuchProject: " + resolved + " is in no git repository")
+			err = errors.New("ProjectNotFound: " + resolved + " is in no git repository")
 		}
 		if err != nil {
 			WriteStderrLine(err.Error())
@@ -233,10 +240,11 @@ func projectArchive(m *Matches) int {
 		}
 		project = found
 	}
-	payload := api.ProjectArchiveRequest{Project: project, Force: new(m.Flag("force"))}
+	payload := api.ProjectArchiveRequest{Force: new(m.Flag("force"))}
+	route := strings.ReplaceAll(api.EndpointProjectArchive.Path, "{projectId}", sock.EncodeURIComponent(project))
 	return runVibest(func(client *api.Client, _ api.PingResult) (int, error) {
 		var archived api.ProjectArchiveResponse
-		if err := client.PostJSON(api.EndpointProjectArchive.Path, payload, &archived); err != nil {
+		if err := client.PostJSON(route, payload, &archived); err != nil {
 			return 1, err
 		}
 		for _, worktree := range archived.KeptWorktrees {

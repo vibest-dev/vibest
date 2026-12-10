@@ -1,5 +1,7 @@
 import { Schema } from "effect"
 
+import { GuidedError } from "./error.ts"
+
 export const NAME_PATTERN = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/
 
 export const Name = Schema.String.check(Schema.isPattern(NAME_PATTERN)).annotate({ identifier: "SecretName" })
@@ -21,8 +23,11 @@ export const Info = Schema.Struct({
 
 export type Info = typeof Info.Type
 
-export class SecretNotFoundError extends Schema.TaggedError<SecretNotFoundError>()(
-  "SecretNotFoundError",
+export class SecretNotFound extends GuidedError<SecretNotFound>()(
+  "SecretNotFound",
   { name: Schema.String, message: Schema.String },
-  { httpApiStatus: 404 },
+  404,
+  (e) => ({
+    action: `Run \`vibest secret list\` for the names; if ${e.name} should exist, ask the user to set it.`,
+  }),
 ) {}

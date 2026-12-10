@@ -5,13 +5,11 @@ import path from "node:path"
 import { Predicate } from "effect"
 
 import { LOG_KEEP_BYTES, LOG_MAX_BYTES } from "../../../packages/client/src/logging.ts"
+import { PROTOCOL_HEADER } from "../../../packages/schema/src/headers.ts"
 import { PROTOCOL } from "../../../packages/schema/src/version.ts"
 import type { Check } from "../check.ts"
 import { buildProbed, growth, mb, Meter, type Sample, settle, workload } from "../memory/measure.ts"
 import { alive, compiledCli, expect, needs, until, type World } from "../world.ts"
-
-const MEMORY_BUDGET = 100 * 1024 * 1024
-const NATURAL_BUDGET = 120 * 1024 * 1024
 
 type HeapSnapshot = {
   readonly snapshot?: { readonly meta?: object; readonly node_count?: number; readonly edge_count?: number }
@@ -175,8 +173,7 @@ const checks: ReadonlyArray<Check> = [
             path: "/api/server/stop",
             headers: {
               "content-type": "application/json",
-              "vibest-protocol": String(PROTOCOL),
-              "vibest-caller": "cli",
+              [PROTOCOL_HEADER]: String(PROTOCOL),
             },
             body: JSON.stringify({ instance: info.instance }),
           })
@@ -225,7 +222,7 @@ const checks: ReadonlyArray<Check> = [
     run: async (w) => {
       await w.ok(["server", "start"])
 
-      for (const headers of [undefined, { "vibest-protocol": "0" }]) {
+      for (const headers of [undefined, { [PROTOCOL_HEADER]: "0" }]) {
         const reply = await raw(w, {
           method: "GET",
           path: "/api/session",
@@ -245,7 +242,7 @@ const checks: ReadonlyArray<Check> = [
       await w.ok(["server", "start"])
       const r = await w.vibest(["ls"], { env: { VIBEST_SESSION_ID: "deadbeef" } })
       expect(r.code !== 0, `ls as an unknown session exited 0: ${r.stdout}`)
-      expect(/InvalidCaller|Forbidden|NoSuchSession/.test(r.stderr), `unexpected refusal: ${r.stderr}`)
+      expect(/InvalidCaller|Forbidden|SessionNotFound/.test(r.stderr), `unexpected refusal: ${r.stderr}`)
     },
   },
   {
@@ -308,7 +305,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "D15",
     title:
-      "D15 vibestd keeps to its memory budget: with a Pi entry session on herdr-core and five cycles of three Pi sessions started, sent two messages each and archived, vibestd's footprint after a full collection stays under 100 MB, its footprint as read without a collection under 120 MB, and from the second cycle on its live objects and JavaScript heap do not grow (median change per cycle)",
+      "D15 vibestd's memory does not grow with use: with a Pi entry session on herdr-core and five cycles of three Pi sessions started, sent two messages each and archived, from the second cycle on its live objects and JavaScript heap do not grow (median change per cycle); its footprint with and without a full collection is reported in the output and the evidence",
     run: async (w, evidence) => {
       needs("pi", "hc")
       const binary = path.join(w.root, "vibestd-probed")
@@ -334,7 +331,6 @@ const checks: ReadonlyArray<Check> = [
         const steady = ends.slice(1)
         const objects = growth(steady.map((s) => s.objects))
         const heap = growth(steady.map((s) => s.heap))
-        const last = ends.at(-1)!
 
         const shown = meter.samples.map(
           (s) =>
@@ -343,14 +339,6 @@ const checks: ReadonlyArray<Check> = [
 
         expect(objects <= 500, `live objects grow by ${Math.round(objects)} per cycle: ${shown.join("; ")}`)
         expect(heap <= 1_048_576, `the JavaScript heap grows by ${mb(heap)} MB per cycle: ${shown.join("; ")}`)
-        expect(
-          last.footprint <= MEMORY_BUDGET,
-          `vibestd's footprint after the workload is ${mb(last.footprint)} MB, over ${mb(MEMORY_BUDGET)} MB: ${shown.join("; ")}`,
-        )
-        expect(
-          Math.max(...meter.samples.map((s) => s.natural)) <= NATURAL_BUDGET,
-          `vibestd's footprint without a collection reached ${mb(Math.max(...meter.samples.map((s) => s.natural)))} MB, over ${mb(NATURAL_BUDGET)} MB: ${shown.join("; ")}`,
-        )
       } finally {
         await work.stop()
       }

@@ -136,7 +136,7 @@ export const make = Effect.gen(function* () {
               error.code === "unreachable"
                 ? Effect.fail(
                     new RuntimeUnreachable({
-                      session: runtimeOf(session),
+                      sessionId: runtimeOf(session),
                       message: `closing terminal ${label}: ${error.message}`,
                     }),
                   )

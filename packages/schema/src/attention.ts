@@ -1,5 +1,6 @@
 import { Schema } from "effect"
 
+import { GuidedError } from "./error.ts"
 import { ProjectId, SessionId } from "./id.ts"
 import { Issue } from "./issue.ts"
 
@@ -36,41 +37,54 @@ export const Info = Schema.Struct({
 export type Info = typeof Info.Type
 
 export const OpenInput = Schema.Struct({
-  summary: Schema.String,
-  issue: Schema.optionalKey(Schema.String),
+  summary: Schema.String.annotate({ description: "What the user needs to decide or do" }),
+  issue: Schema.optionalKey(
+    Schema.String.annotate({
+      description: "The issue it is about: its number (1 or I-1) or id (iss_…)",
+    }),
+  ),
 }).annotate({ identifier: "AttentionOpenInput" })
 
 export type OpenInput = typeof OpenInput.Type
 
 export const ResolveInput = Schema.Struct({
-  id: Schema.optionalKey(Schema.String),
-  all: Schema.optionalKey(Schema.Boolean),
+  id: Schema.optionalKey(
+    Schema.String.annotate({
+      description: "An attention item id (att_…), or a unique prefix of one",
+    }),
+  ),
+  all: Schema.optionalKey(
+    Schema.Boolean.annotate({
+      description: "Every open item of this project (the user only)",
+    }),
+  ),
 }).annotate({ identifier: "AttentionResolveInput" })
 
 export type ResolveInput = typeof ResolveInput.Type
 
-export class NoSuchAttention extends Schema.TaggedError<NoSuchAttention>()(
-  "NoSuchAttention",
+export class AttentionNotFound extends GuidedError<AttentionNotFound>()(
+  "AttentionNotFound",
   { ref: Schema.String },
-  { httpApiStatus: 404 },
-) {
-  override get message() {
-    return `no attention item ${this.ref} in this project`
-  }
-}
+  404,
+  (e) => ({
+    message: `no attention item ${e.ref} in this project`,
+    action: "Run `vibest attention ls` and use a listed id.",
+  }),
+) {}
 
-export class AmbiguousAttention extends Schema.TaggedError<AmbiguousAttention>()(
+export class AmbiguousAttention extends GuidedError<AmbiguousAttention>()(
   "AmbiguousAttention",
   { prefix: Schema.String, matches: Schema.Array(Schema.String) },
-  { httpApiStatus: 409 },
-) {
-  override get message() {
-    return `${this.prefix} matches ${this.matches.join(", ")}; retry with more characters of the attention id`
-  }
-}
+  409,
+  (e) => ({
+    message: `${e.prefix} matches ${e.matches.join(", ")}`,
+    action: "Retry with more characters of the attention id.",
+  }),
+) {}
 
-export class InvalidAttention extends Schema.TaggedError<InvalidAttention>()(
+export class InvalidAttention extends GuidedError<InvalidAttention>()(
   "InvalidAttention",
   { message: Schema.String },
-  { httpApiStatus: 422 },
+  422,
+  () => ({ action: "Fix the input as the message says and retry; nothing was recorded." }),
 ) {}

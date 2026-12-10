@@ -1,4 +1,4 @@
-import { Accepted, HarnessUnavailable, NoSuchSession } from "@vibest/schema/session"
+import { Accepted, HarnessUnavailable, SessionNotFound } from "@vibest/schema/session"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
 
@@ -10,10 +10,11 @@ const endpoints = HttpApiGroup.make("server.hook").add(
   HttpApiEndpoint.post("hook.ready", "/api/hook/ready", {
     payload: Schema.Struct({
       pid: Schema.optional(Schema.Int),
-      conversation: Schema.optional(Schema.Struct({ harness: Schema.String, id: Schema.String })),
+      harness: Schema.optional(Schema.String),
+      harnessSessionId: Schema.optional(Schema.String),
     }),
     success: Schema.Struct({ process: Schema.optional(Schema.Number) }),
-    error: [Forbidden, NoSuchSession],
+    error: [Forbidden, SessionNotFound],
   })
     .middleware(AgentMiddleware)
     .middleware(CallerMiddleware)
@@ -50,4 +51,9 @@ const endpoints = HttpApiGroup.make("server.hook").add(
 
 export type HookEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
 
-export const HookGroup = endpoints.annotateMerge(OpenApi.annotations({ title: "hook" }))
+export const HookGroup = endpoints.annotateMerge(
+  OpenApi.annotations({
+    title: "hook",
+    description: "What harness hooks report to vibestd: ready, prompt, execution end, tool call guard",
+  }),
+)

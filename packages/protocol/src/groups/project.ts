@@ -1,5 +1,6 @@
-import { MachineName, ProjectId, SessionId } from "@vibest/schema/id"
-import { MachineIncompatible, MachineUnavailable, UnknownMachine } from "@vibest/schema/machine"
+import { ProjectId, SessionId } from "@vibest/schema/id"
+import { LocalPath } from "@vibest/schema/local-path"
+import { MachineIncompatible, MachineUnavailable, MachineNotFound } from "@vibest/schema/machine"
 import {
   CloneFailed,
   CloneRequest,
@@ -9,7 +10,7 @@ import {
   ProjectInfoResult,
   ProjectKind,
 } from "@vibest/schema/project"
-import { NoSuchProject } from "@vibest/schema/project"
+import { ProjectNotFound } from "@vibest/schema/project"
 import { MoveRefused, NotInRepository } from "@vibest/schema/session"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
@@ -25,31 +26,30 @@ import { BooleanFromQuery } from "../schemas.ts"
 const ProjectLocation = Schema.Struct({ projectId: ProjectId, directory: Schema.String })
 
 const endpoints = HttpApiGroup.make("server.project").add(
-  HttpApiEndpoint.post("project.open", "/api/project/open", {
+  HttpApiEndpoint.post("project.open", "/api/project/location", {
     payload: Schema.Struct({
-      directory: Schema.String,
-      machine: Schema.optional(MachineName),
+      directory: LocalPath,
     }),
     success: ProjectLocation,
-    error: [Forbidden, NotInRepository, UnknownMachine, MachineUnavailable, MachineIncompatible],
-  }).pipe(described("Open project", ["user", "remote"])),
-  HttpApiEndpoint.get("project.locate", "/api/project/locate", {
-    query: { directory: Schema.String },
+    error: [Forbidden, NotInRepository, MachineNotFound, MachineUnavailable, MachineIncompatible],
+  }).pipe(described("Open project", "user")),
+  HttpApiEndpoint.get("project.locate", "/api/project/location", {
+    query: { directory: LocalPath },
     success: ProjectLocation,
-    error: [Forbidden, NotInRepository, NoSuchProject],
+    error: [Forbidden, NotInRepository, ProjectNotFound],
   })
     .middleware(UserMiddleware)
     .pipe(described("Find the project of a folder", "user")),
-  HttpApiEndpoint.post("project.create", "/api/project/create", {
-    payload: Schema.Struct({ directory: Schema.String, from: Schema.Array(Schema.String) }),
+  HttpApiEndpoint.post("project.create", "/api/project", {
+    payload: Schema.Struct({ directory: LocalPath, from: Schema.Array(LocalPath) }),
     success: ProjectCreateSuccess,
     error: [Forbidden, ProjectCreateFailed],
   })
     .middleware(UserMiddleware)
     .middleware(AdmissionMiddleware)
     .pipe(described("Create multi-repo project", "user")),
-  HttpApiEndpoint.post("project.move", "/api/project/move", {
-    payload: Schema.Struct({ from: Schema.String, directory: Schema.String }),
+  HttpApiEndpoint.patch("project.move", "/api/project/location", {
+    payload: Schema.Struct({ from: LocalPath, directory: LocalPath }),
     success: Schema.Struct({
       projectId: ProjectId,
       directory: Schema.String,
@@ -61,19 +61,18 @@ const endpoints = HttpApiGroup.make("server.project").add(
   })
     .middleware(UserMiddleware)
     .pipe(described("Move project", "user")),
-  HttpApiEndpoint.post("project.archive", "/api/project/archive", {
-    payload: Schema.Struct({ project: Schema.String, force: Schema.optional(Schema.Boolean) }),
+  HttpApiEndpoint.post("project.archive", "/api/project/:projectId/archive", {
+    params: Schema.Struct({ projectId: Schema.String }),
+    payload: Schema.Struct({ force: Schema.optional(Schema.Boolean) }),
     success: Schema.Struct({
       id: ProjectId,
       archivedSessions: Schema.Array(SessionId),
       keptWorktrees: Schema.Array(Schema.String),
       pausedAutomations: Schema.Array(Schema.String),
     }),
-    error: [Forbidden, NoSuchProject, ProjectArchiveRefused],
-  })
-    .middleware(UserMiddleware)
-    .pipe(described("Archive project", "user")),
-  HttpApiEndpoint.get("project.list", "/api/project/list", {
+    error: [Forbidden, ProjectNotFound, ProjectArchiveRefused],
+  }).pipe(described("Archive project", "user")),
+  HttpApiEndpoint.get("project.list", "/api/project", {
     query: Schema.Struct({ all: Schema.optional(BooleanFromQuery), ...PageQuery }),
     success: Page(
       "ProjectPage",
@@ -83,27 +82,31 @@ const endpoints = HttpApiGroup.make("server.project").add(
   })
     .middleware(UserMiddleware)
     .pipe(described("List projects", "user")),
-  HttpApiEndpoint.get("project.info", "/api/project/info", {
+  HttpApiEndpoint.get("project.info", "/api/project/current", {
     headers: ProjectHeaders,
     success: ProjectInfoResult,
-    error: [Forbidden, NoSuchProject],
-  }).pipe(described("Project info", "agent", { codemode: "default" })),
-  HttpApiEndpoint.get("project.search", "/api/project/search", {
+    error: [Forbidden, ProjectNotFound],
+  }).pipe(
+    described("The project folder: its directory and its preferences, notes, memory and artifacts paths", "agent", {
+      codemode: "default",
+    }),
+  ),
+  HttpApiEndpoint.get("project.search", "/api/project/current/search", {
     headers: ProjectHeaders,
     query: Schema.Struct({
       query: Schema.String,
       kind: Schema.optional(ProjectKind),
     }),
-    success: Schema.Array(Schema.String),
-    error: [Forbidden, NoSuchProject],
-  }).pipe(described("Search project folder", "agent", { codemode: "default" })),
+    success: Page("ProjectSearchPage", Schema.String),
+    error: [Forbidden, ProjectNotFound],
+  }).pipe(described("Search the project folder's memory and artifacts for text", "agent", { codemode: "default" })),
   HttpApiEndpoint.post("project.clone", "/api/project/clone", {
     payload: Schema.Struct(CloneRequest),
     success: HttpApiSchema.StreamSse({ data: CloneStep, error: Schema.Union([Forbidden, CloneFailed]) }),
-    error: [Forbidden, CloneFailed],
+    error: [Forbidden, ...CloneFailed.members],
   })
     .middleware(AdmissionMiddleware)
-    .pipe(described("Clone project", ["agent", "remote"])),
+    .pipe(described("Clone project", "agent")),
 )
 
 export type ProjectEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
@@ -111,4 +114,9 @@ export type ProjectEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
 export const ProjectGroup = endpoints
   .middleware(CallerMiddleware)
   .middleware(ProtocolMiddleware)
-  .annotateMerge(OpenApi.annotations({ title: "project" }))
+  .annotateMerge(
+    OpenApi.annotations({
+      title: "project",
+      description: "Projects: open, locate, create, clone, move, archive, list, its folder and search",
+    }),
+  )

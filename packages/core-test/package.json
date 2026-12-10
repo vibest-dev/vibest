@@ -1,0 +1,27 @@
+{
+  "name": "@vibest/core-test",
+  "version": "0.0.2-dev",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsrs --noEmit --fast -p test/tsconfig.json",
+    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/core-test/",
+    "lint": "cd ../.. && oxlint packages/core-test"
+  },
+  "devDependencies": {
+    "@effect/platform-bun": "catalog:",
+    "@effect/platform-node-shared": "catalog:",
+    "@effect/sql-sqlite-bun": "catalog:",
+    "@opencode/ai": "catalog:",
+    "@vibest/client": "workspace:*",
+    "@vibest/core": "workspace:*",
+    "@vibest/plugin": "workspace:*",
+    "@vibest/protocol": "workspace:*",
+    "@vibest/runtime-herdr": "workspace:*",
+    "@vibest/schema": "workspace:*",
+    "@vibest/testkit": "workspace:*",
+    "@vibest/util": "workspace:*",
+    "effect": "catalog:"
+  }
+}

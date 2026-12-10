@@ -117,7 +117,7 @@ func TestRequestBytesOnTheWire(t *testing.T) {
 		io.WriteString(conn, "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 2\r\n\r\n{}")
 	})
 	caller := SessionHeaders("ses_1", new("prj_1"))
-	caller.Cwd = new("/tmp/a b")
+	caller.Directory = new("/tmp/a b")
 	client := UnixWithHeaders(path, caller)
 	var out any
 	ignore(func() error { _, err := client.Ping(); return err })
@@ -169,7 +169,7 @@ func TestUnixSocketJSONPropagatesHeadersAndKeepsKeyOrder(t *testing.T) {
 	done := serve(t, listener, 3, func(conn net.Conn, request capturedRequest) {
 		switch request.method + " " + request.target {
 		case "GET /api/server/ping":
-			io.WriteString(conn, jsonResponse("200 OK", `{"protocol":31,"version":"0.0.2-dev","pid":42,"instance":"inst_a","capabilities":{"events":true}}`))
+			io.WriteString(conn, jsonResponse("200 OK", `{"protocol":37,"version":"0.0.2-dev","pid":42,"instance":"inst_a","capabilities":{"events":true}}`))
 		case "POST /api/server/stop":
 			var parsed ServerStopRequest
 			if err := decodeInto(request.body, &parsed); err != nil {
@@ -181,7 +181,7 @@ func TestUnixSocketJSONPropagatesHeadersAndKeepsKeyOrder(t *testing.T) {
 		}
 	})
 	caller := SessionHeaders("ses_123", new("prj_456"))
-	caller.Cwd = new("/tmp/my repo/中文")
+	caller.Directory = new("/tmp/my repo/中文")
 	client := UnixWithHeaders(path, caller)
 
 	ping, err := client.Ping()
@@ -207,11 +207,10 @@ func TestUnixSocketJSONPropagatesHeadersAndKeepsKeyOrder(t *testing.T) {
 		t.Fatalf("captured %d", len(captured))
 	}
 	want := map[string]string{
-		HeaderProtocol:  sock.Protocol,
-		HeaderCaller:    "session",
-		HeaderSessionId: "ses_123",
-		HeaderProjectId: "prj_456",
-		HeaderCwd:       "/tmp/my repo/中文",
+		sock.HeaderProtocol:  sock.Protocol,
+		sock.HeaderSessionId: "ses_123",
+		sock.HeaderProjectId: "prj_456",
+		sock.HeaderDirectory: "/tmp/my repo/中文",
 	}
 	for _, request := range captured {
 		for name, value := range want {
@@ -225,10 +224,10 @@ func TestUnixSocketJSONPropagatesHeadersAndKeepsKeyOrder(t *testing.T) {
 func TestStructuredAPIErrorsDecodeTaggedAndPlainResponses(t *testing.T) {
 	path, listener := listen(t)
 	responses := [][2]string{
-		{"404 Not Found", `{"_tag":"NoSuchSession","id":"ses_missing","message":"no session ses_missing"}`},
-		{"409 Conflict", `{"_tag":"AmbiguousSession","prefix":"ses_a","matches":["ses_a1","ses_a2"]}`},
+		{"404 Not Found", `{"_tag":"SessionNotFound","sessionId":"ses_missing","message":"no session ses_missing"}`},
+		{"409 Conflict", `{"_tag":"AmbiguousSession","prefix":"ses_a","matches":["ses_a1","ses_a2"],"message":"ses_a matches ses_a1, ses_a2","action":"Retry with more characters of the session id.","actionBy":"caller"}`},
 		{"409 Conflict", `{"_tag":"ProtocolRejected","protocol":21,"version":"0.2.0","message":"mismatch","action":"vibest update","method":"session.list","callerProtocol":"20"}`},
-		{"409 Conflict", `{"_tag":"ServerBusy","blockers":[{"id":"ses_1","reason":"running"}]}`},
+		{"409 Conflict", `{"_tag":"ServerBusy","blockers":[{"id":"ses_1","reason":"running"}],"message":"vibestd was not stopped; still in use by:\n  ses_1: running","action":"Let the listed work finish or stop it, then stop vibestd again.","actionBy":"user"}`},
 		{"426 Upgrade Required", `{"_tag":"ProtocolRejected","protocol":21,"version":"0.2.0","message":"upgrade required","action":"vibest update","method":"session.list","callerProtocol":"20"}`},
 		{"500 Internal Server Error", `{"message":"boom"}`},
 	}
@@ -243,11 +242,11 @@ func TestStructuredAPIErrorsDecodeTaggedAndPlainResponses(t *testing.T) {
 		text     string
 		rejected bool
 	}{
-		{404, "NoSuchSession: no session ses_missing", false},
-		{409, "AmbiguousSession: ses_a matches ses_a1, ses_a2; retry with more characters of the session id", false},
-		{409, "ProtocolRejected: mismatch", true},
-		{409, "ServerBusy: vibestd was not stopped; still in use by:\n  ses_1: running", false},
-		{426, "ProtocolRejected: upgrade required", true},
+		{404, "SessionNotFound: no session ses_missing", false},
+		{409, "AmbiguousSession: ses_a matches ses_a1, ses_a2\nNext: Retry with more characters of the session id.", false},
+		{409, "ProtocolRejected: mismatch\nNext: vibest update", true},
+		{409, "ServerBusy: vibestd was not stopped; still in use by:\n  ses_1: running\nNext (the user): Let the listed work finish or stop it, then stop vibestd again.", false},
+		{426, "ProtocolRejected: upgrade required\nNext: vibest update", true},
 		{500, "boom", false},
 	}
 	for i, c := range cases {
@@ -278,7 +277,7 @@ func TestChunkedSSESkipsKeepaliveAndDecodesStoredEvents(t *testing.T) {
 		io.WriteString(conn, chunk("event: "+EffectStreamFailureEvent+"\ndata: {\"_tag\":\"WatchLagged\",\"message\":\"consumer fell behind\"}\n\n"))
 		io.WriteString(conn, "0\r\n\r\n")
 	})
-	stream, err := UnixWithHeaders(path, CLIHeaders(new("prj_1"))).GetSSE(EndpointEventSubscribe.Path)
+	stream, err := UnixWithHeaders(path, UserHeaders(new("prj_1"))).GetSSE(EndpointEventSubscribe.Path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -371,7 +370,7 @@ func TestDecodeErrorsReadLikeSerde(t *testing.T) {
 func TestEnsureServerReturnsAtOnceWhenRunning(t *testing.T) {
 	path, listener := listen(t)
 	serve(t, listener, 1, func(conn net.Conn, _ capturedRequest) {
-		io.WriteString(conn, jsonResponse("200 OK", `{"protocol":31,"version":"0.0.2-dev","instance":"existing_inst"}`))
+		io.WriteString(conn, jsonResponse("200 OK", `{"protocol":37,"version":"0.0.2-dev","instance":"existing_inst"}`))
 	})
 	options := ServerOptionsForCommand(filepath.Dir(path), "/nonexistent/should-not-run", "vibest", nil)
 	ping, err := EnsureServer(options)
@@ -401,7 +400,7 @@ srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
 srv.bind(sock_path)
 srv.listen(5)
 srv.settimeout(5.0)
-body = b'{"protocol":31,"version":"0.0.2-dev","instance":"spawned_inst"}'
+body = b'{"protocol":37,"version":"0.0.2-dev","instance":"spawned_inst"}'
 resp = (
     b"HTTP/1.1 200 OK\r\n"
     b"Content-Type: application/json\r\n"

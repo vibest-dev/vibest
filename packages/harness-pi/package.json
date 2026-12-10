@@ -6,7 +6,7 @@
   "keywords": [
     "pi-package"
   ],
-  "license": "MIT",
+  "license": "Apache-2.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/vibest-dev/vibest.git",
@@ -14,7 +14,8 @@
   },
   "files": [
     "src",
-    "LICENSE"
+    "LICENSE",
+    "NOTICE"
   ],
   "type": "module",
   "scripts": {

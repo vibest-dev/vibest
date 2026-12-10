@@ -5,6 +5,8 @@ import path from "node:path"
 import { Automation } from "@vibest/schema/automation"
 import { Option, Predicate, Schema } from "effect"
 
+import { s5RemoteProject } from "./remote-project.ts"
+import { parseAutomationPage } from "./team.ts"
 import type { CheckResult, StorySpec } from "./types.ts"
 
 const isJsonObject = Schema.is(Schema.JsonObject)
@@ -240,7 +242,7 @@ const s1HonoJwtAuth: StorySpec = {
 
     const usedContext7 = ctx.httpRequests.some(
       (h) =>
-        (h.route === "/api/mcp/:server/tools/:tool/call" || h.route === "/api/codemode/execute") &&
+        (h.route === "/api/mcp/server/:server/tool/:tool/call" || h.route === "/api/codemode/execute") &&
         h.status >= 200 &&
         h.status < 300,
     )
@@ -249,7 +251,7 @@ const s1HonoJwtAuth: StorySpec = {
       {
         id: "S1.completed",
         label: "Session completed cleanly",
-        passed: ctx.finalState === "completed",
+        passed: ctx.finalState === "succeeded",
         required: true,
         evidence: `finalState=${ctx.finalState}`,
       },
@@ -815,7 +817,8 @@ const s4SilentProbeMonitor: StorySpec = {
     }
   },
   grade: async (ctx) => {
-    const listRes = await ctx.runVibest(["automation", "ls"])
+    const listRes = await ctx.runVibest(["automation", "ls", "--limit", "500"])
+    const row = listRes.code === 0 ? parseAutomationPage(listRes.stdout).data[0] : undefined
 
     const preInbox = await ctx.runShell(ctx.worldRoot, [
       "sqlite3",
@@ -824,39 +827,18 @@ const s4SilentProbeMonitor: StorySpec = {
     ])
 
     const preNonUserMessages = Number(preInbox.stdout.trim() || "0")
+    const autoId = row?.id ?? ""
+    const isCodeGate = row?.action.type === "code"
 
-    let autoId = ""
-    let isCodeGate = false
-    let isFiveMinActive = false
-    let healthyRunSilent = false
+    const isFiveMinTrigger =
+      row !== undefined &&
+      ((row.trigger.type === "every" &&
+        Option.getOrUndefined(Automation.durationMillis(row.trigger.every)) === 300_000) ||
+        (row.trigger.type === "cron" && /^\*\/5\s+\*\s+\*\s+\*\s+\*$/.test(row.trigger.cron.trim())))
 
-    try {
-      const parsed: Schema.Json = JSON.parse(listRes.stdout)
+    const isFiveMinActive = row?.status === "active" && isFiveMinTrigger
 
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        const row = parsed[0]
-
-        if (isJsonObject(row) && Predicate.isString(row.id)) {
-          autoId = row.id
-          isCodeGate = isJsonObject(row.action) && row.action.type === "code"
-
-          const isFiveMinTrigger =
-            isJsonObject(row.trigger) &&
-            ((row.trigger.type === "every" &&
-              Predicate.isString(row.trigger.every) &&
-              Option.getOrUndefined(Automation.durationMillis(row.trigger.every)) === 300_000) ||
-              (row.trigger.type === "cron" &&
-                Predicate.isString(row.trigger.cron) &&
-                /^\*\/5\s+\*\s+\*\s+\*\s+\*$/.test(row.trigger.cron.trim())))
-
-          isFiveMinActive = row.status === "active" && isFiveMinTrigger
-          const runCount = Predicate.isNumber(row.runCount) ? row.runCount : 0
-          healthyRunSilent = runCount >= 1 && preNonUserMessages === 0
-        }
-      }
-    } catch {
-      void 0
-    }
+    const healthyRunSilent = row !== undefined && row.runCount >= 1 && preNonUserMessages === 0
 
     let faultInjectionTriggeredSend = false
     let faultEvidence = "No automation id to test fault injection"
@@ -920,4 +902,5 @@ export const ALL_STORIES: ReadonlyArray<StorySpec> = [
   s2Gateway504Triage,
   s3RegionalReconciliation,
   s4SilentProbeMonitor,
+  s5RemoteProject,
 ]

@@ -15,10 +15,7 @@ const endpoints = HttpApiGroup.make("server.codemode").add(
     described("Execute JavaScript in the confined Psychoscript CodeMode sandbox with mounted MCP tools", "agent"),
   ),
   HttpApiEndpoint.get("codemode.declarations", "/api/codemode/declarations", {
-    query: {
-      directory: Schema.optional(Schema.String),
-      server: Schema.optional(Schema.String),
-    },
+    query: { server: Schema.optional(Schema.String) },
     success: CodeMode.DeclarationsResult,
     error: [Forbidden],
   }).pipe(
@@ -31,4 +28,9 @@ export type CodeModeEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
 export const CodeModeGroup = endpoints
   .middleware(CallerMiddleware)
   .middleware(ProtocolMiddleware)
-  .annotateMerge(OpenApi.annotations({ title: "codemode" }))
+  .annotateMerge(
+    OpenApi.annotations({
+      title: "codemode",
+      description: "Run JavaScript over MCP tools in the CodeMode sandbox, and its tool declarations",
+    }),
+  )

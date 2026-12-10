@@ -158,7 +158,7 @@ const checks: ReadonlyArray<Check> = [
         expect(openExecution(w, id)?.id === execution, "the open execution was not kept")
 
         release()
-        await until("Claude completed its execution", () => lastExecution(w, id)?.status === "completed", 120_000)
+        await until("Claude completed its execution", () => lastExecution(w, id)?.status === "succeeded", 120_000)
 
         const both = await Promise.all([s.handoff(id, "--harness", "pi"), s.handoff(id, "--harness", "pi")])
         const done = both.find((r) => r.code === 0)
@@ -197,7 +197,7 @@ const checks: ReadonlyArray<Check> = [
 
         await until(
           "Pi answered the handoff input",
-          () => lastExecution(w, id)?.status === "completed" && openExecution(w, id) === undefined,
+          () => lastExecution(w, id)?.status === "succeeded" && openExecution(w, id) === undefined,
           120_000,
         )
         expect(
@@ -216,7 +216,7 @@ const checks: ReadonlyArray<Check> = [
             (
               row<{ reply: string | null }>(
                 w,
-                "SELECT reply FROM execution WHERE session_id = ? AND outcome = 'completed' ORDER BY id DESC LIMIT 1",
+                "SELECT reply FROM execution WHERE session_id = ? AND outcome = 'succeeded' ORDER BY id DESC LIMIT 1",
                 id,
               )?.reply ?? ""
             ).includes("s72-pi-after"),

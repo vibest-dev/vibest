@@ -87,7 +87,7 @@ func startOnboardServer(t *testing.T, dir string, handler onboardHandler) string
 				if err != nil {
 					return
 				}
-				if request.Route == "/api/project/open" {
+				if request.Route == "/api/project/location" {
 					_ = testkit.WriteJSONResponse(conn, "200 OK", `{"projectId":"prj_1","directory":"/repo/root"}`)
 					return
 				}
@@ -100,7 +100,7 @@ func startOnboardServer(t *testing.T, dir string, handler onboardHandler) string
 }
 
 func onboardClient(socket string) *api.Client {
-	return api.UnixWithHeaders(socket, api.CLIHeaders(nil))
+	return api.UnixWithHeaders(socket, api.UserHeaders(nil))
 }
 
 func onboardEnvIn(dir, releasesURL string) OnboardEnv {
@@ -286,14 +286,14 @@ func TestOnboardRefusesNonInteractiveAndSavesRuntimeAndHarness(t *testing.T) {
 		case method == "POST" && path == "/api/runtime/doctor":
 			return 200, `[{"kind":"hc","status":"online","name":"hc","checks":[]}]`
 		case method == "GET" && strings.HasPrefix(path, "/api/harness/setup"):
-			return 200, `[{"harness":"agy","description":"Register the plugin","file":"/h/.gemini/config/plugins.json","before":"{\"entries\":[]}","after":"{\"entries\":[{\"path\":\"/p\"}]}"}]`
+			return 200, `{"data":[{"harness":"agy","description":"Register the plugin","file":"/h/.gemini/config/plugins.json","before":"{\"entries\":[]}","after":"{\"entries\":[{\"path\":\"/p\"}]}"}],"cursor":{}}`
 		case method == "POST" && path == "/api/harness/setup":
 			mu.Lock()
 			installed = append(installed, body)
 			mu.Unlock()
 			return 204, ""
 		case method == "GET" && path == "/api/harness":
-			return 200, `{"data":[{"id":"claude","binary":"claude","status":{"type":"available"},"listing":{"type":"pending"}},{"id":"pi","binary":"pi","status":{"type":"available"},"listing":{"type":"pending"}}]}`
+			return 200, `{"data":[{"id":"claude","binary":"claude","status":{"type":"available"},"listing":{"type":"pending"}},{"id":"pi","binary":"pi","status":{"type":"available"},"listing":{"type":"pending"}}],"cursor":{}}`
 		}
 		return 404, "{}"
 	})
@@ -352,13 +352,13 @@ func TestConnectServerPingsWithoutCallerHeadersAndDoesNotSwallowHTTPErrors(t *te
 			case "/api/server/ping":
 				body = `{"protocol":` + sock.Protocol + `,"version":"` + Version + `"}`
 			case "/api/harness":
-				body = `{"data":[]}`
+				body = `{"data":[],"cursor":{}}`
 			}
 			_ = testkit.WriteJSONResponse(conn, "200 OK", body)
 			_ = conn.Close()
 		}
 	}()
-	client, ping, err := connectServerAt(socket, api.CLIHeaders(new("prj_1")), false)
+	client, ping, err := connectServerAt(socket, api.UserHeaders(new("prj_1")), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -383,7 +383,7 @@ func TestConnectServerPingsWithoutCallerHeadersAndDoesNotSwallowHTTPErrors(t *te
 			t.Fatalf("ping carries %s", name)
 		}
 	}
-	if recorded[1].Headers["vibest-caller"] != "cli" || recorded[1].Headers["vibest-project-id"] != "prj_1" {
+	if recorded[1].Headers["vibest-project-id"] != "prj_1" {
 		t.Fatalf("%+v", recorded[1].Headers)
 	}
 
@@ -391,7 +391,7 @@ func TestConnectServerPingsWithoutCallerHeadersAndDoesNotSwallowHTTPErrors(t *te
 	failing := startOnboardServer(t, errDir, func(_, _, _ string) (int, string) {
 		return 500, `{"message":"ping exploded"}`
 	})
-	if _, _, err := connectServerAt(failing, api.CLIHeaders(nil), true); err == nil || !strings.Contains(err.Error(), "ping exploded") {
+	if _, _, err := connectServerAt(failing, api.UserHeaders(nil), true); err == nil || !strings.Contains(err.Error(), "ping exploded") {
 		t.Fatalf("500 ping: %v", err)
 	}
 	_, err = api.Unix(filepath.Join(errDir, "missing.sock")).Ping()

@@ -484,8 +484,7 @@ func currentDirLossy() string {
 }
 
 func sendStopRequest(client *api.Client, oldInstance string, replyTimeout time.Duration) (string, *replaceFailed) {
-	headers := api.CLIHeaders(nil)
-	headers.OlderRepository = new(currentDirLossy())
+	headers := api.StopHeaders(currentDirLossy())
 	stopClient := client.WithHeaders(headers).WithTimeout(replyTimeout)
 	var reply api.ServerStopResponse
 	err := stopClient.PostJSON(api.EndpointServerStop.Path, api.ServerStopRequest{Instance: oldInstance}, &reply)
@@ -533,7 +532,7 @@ const (
 
 func connectedCLIClient(home string) (*api.Client, error) {
 	socket := sock.SocketPathIn(home)
-	client := api.UnixWithHeaders(socket, api.CLIHeaders(nil))
+	client := api.UnixWithHeaders(socket, api.UserHeaders(nil))
 	ping, err := client.Ping()
 	if err != nil {
 		return nil, errors.New(serverUnreachableForAgent(socket))
@@ -550,10 +549,11 @@ func restartAgents(version string, yes bool, caller restartCaller, afterPid uint
 	if err != nil {
 		return err
 	}
-	var outdated api.AgentOutdatedResponse
-	if err := client.GetJSON(api.EndpointAgentOutdated.Path, &outdated); err != nil {
+	var page api.AgentOutdatedResponse
+	if err := client.GetJSON(api.EndpointAgentOutdated.Path, &page); err != nil {
 		return err
 	}
+	outdated := page.Data
 	if len(outdated) == 0 {
 		if caller == restartForServer {
 			WriteStdoutLine("No agent runs an old integration.")
@@ -562,17 +562,17 @@ func restartAgents(version string, yes bool, caller restartCaller, afterPid uint
 	}
 	var ids, working, restartable []string
 	for _, item := range outdated {
-		ids = append(ids, item.Id)
+		ids = append(ids, item.SessionId)
 		if item.Working {
-			working = append(working, item.Id)
+			working = append(working, item.SessionId)
 		}
 		if item.Blocked == nil {
-			restartable = append(restartable, item.Id)
+			restartable = append(restartable, item.SessionId)
 		}
 	}
 	for _, item := range outdated {
 		if item.Blocked != nil {
-			WriteStdoutLine(item.Id + " cannot be restarted in place: " + *item.Blocked + ".")
+			WriteStdoutLine(item.SessionId + " cannot be restarted in place: " + *item.Blocked + ".")
 		}
 	}
 	if len(restartable) == 0 {
@@ -599,7 +599,7 @@ func restartAgents(version string, yes bool, caller restartCaller, afterPid uint
 		}
 	}
 	after := api.Float(afterPid)
-	if err := client.PostNoContent(api.EndpointAgentRestart.Path, api.AgentRestartRequest{Ids: restartable, After: &after}); err != nil {
+	if err := client.PostNoContent(api.EndpointAgentRestart.Path, api.AgentRestartRequest{SessionIds: restartable, After: &after}); err != nil {
 		return err
 	}
 	WriteStdoutLine("Restarting " + strings.Join(restartable, ", ") + " in place once this command exits (outcomes in " + home + "/vibestd.log).")

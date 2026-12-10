@@ -123,10 +123,10 @@
 {"type":"RuntimeDoctorResponse","input":"[1,2","want":"ERR invalid type: integer `1`, expected struct RuntimeDoctorResponseItem at line 1 column 2"}
 {"type":"RuntimeDoctorResponse","input":"null","want":"ERR invalid type: null, expected a sequence at line 1 column 4"}
 {"type":"RuntimeDoctorResponse","input":"\"x\"","want":"ERR invalid type: string \"x\", expected a sequence at line 1 column 3"}
-{"type":"HarnessSetupResponse","input":"{\"ok\":true}","want":"ERR invalid type: map, expected a sequence at line 1 column 0"}
-{"type":"HarnessSetupResponse","input":"[{\"harness\":\"h\",\"description\":\"d\",\"file\":\"f\",\"after\":\"a\"}]","want":"OK"}
-{"type":"HarnessSetupResponse","input":"[{\"harness\":\"h\",\"description\":\"d\",\"file\":\"f\",\"after\":\"a\",\"before\":1}]","want":"ERR invalid type: integer `1`, expected a string at line 1 column 67"}
-{"type":"HarnessSetupResponse","input":"[{\"harness\":\"h\",\"description\":\"d\",\"file\":\"f\"}]","want":"ERR missing field `after` at line 1 column 45"}
+{"type":"HarnessSetupResponse","input":"{\"ok\":true}","want":"ERR missing field `data` at line 1 column 11"}
+{"type":"HarnessSetupResponse","input":"{\"data\":[{\"harness\":\"h\",\"description\":\"d\",\"file\":\"f\",\"after\":\"a\"}],\"cursor\":{}}","want":"OK"}
+{"type":"HarnessSetupResponse","input":"{\"data\":[{\"harness\":\"h\",\"description\":\"d\",\"file\":\"f\",\"after\":\"a\",\"before\":1}],\"cursor\":{}}","want":"ERR invalid type: integer `1`, expected a string at line 1 column 75"}
+{"type":"HarnessSetupResponse","input":"{\"data\":[{\"harness\":\"h\",\"description\":\"d\",\"file\":\"f\"}],\"cursor\":{}}","want":"ERR missing field `after` at line 1 column 53"}
 {"type":"SessionAttachResponse","input":"{\"ok\":true}","want":"ERR missing field `projectId` at line 1 column 11"}
 {"type":"SessionAttachResponse","input":"{\"projectId\":\"p\",\"directory\":\"d\",\"hasRoot\":true,\"place\":{\"in\":\"launch\",\"runtime\":\"r\"}}","want":"OK"}
 {"type":"SessionAttachResponse","input":"{\"projectId\":\"p\",\"directory\":\"d\",\"hasRoot\":1,\"place\":{\"in\":\"launch\",\"runtime\":\"r\"}}","want":"ERR invalid type: integer `1`, expected a boolean at line 1 column 44"}

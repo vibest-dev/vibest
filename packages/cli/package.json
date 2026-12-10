@@ -2,7 +2,7 @@
   "name": "@vibest/cli",
   "version": "0.0.2-dev",
   "description": "vibest: vibestd and the vibest CLI. An entry session directing sessions in herdr panes.",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/vibest-dev/vibest.git",
@@ -13,7 +13,8 @@
   },
   "files": [
     "bin",
-    "LICENSE"
+    "LICENSE",
+    "NOTICE"
   ],
   "type": "module",
   "imports": {

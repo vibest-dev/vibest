@@ -3,11 +3,11 @@ package cli
 import "github.com/vibest-dev/vibest/go/sock"
 
 func harnessLs(m *Matches) int {
-	return executeGetJSONLine(buildQuery("/api/harness", queryParam{"machine", m.Optional("machine")}), harnessData)
+	return executeGetJSONLineOn(m.Optional("machine"), "/api/harness", harnessData)
 }
 
 func agentLs(m *Matches) int {
-	return executeGetJSONLine(buildQuery("/api/agent", queryParam{"machine", m.Optional("machine")}), transformAgentList)
+	return executeGetJSONLineOn(m.Optional("machine"), "/api/agent", transformAgentList)
 }
 
 func harnessData(value any) (any, bool) {
@@ -16,7 +16,7 @@ func harnessData(value any) (any, bool) {
 }
 
 func transformAgentList(value any) (any, bool) {
-	rawAgents, ok := member(value, "agents").([]any)
+	rawAgents, ok := member(value, "data").([]any)
 	if !ok {
 		return nil, false
 	}

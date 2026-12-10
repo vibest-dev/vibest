@@ -2,14 +2,14 @@
   "name": "@vibest/server",
   "version": "0.0.2-dev",
   "private": true,
-  "license": "MIT",
+  "license": "Apache-2.0",
   "type": "module",
   "exports": {
     "./*": "./src/*.ts"
   },
   "scripts": {
     "typecheck": "tsrs --noEmit --fast && tsrs --noEmit --fast -p test/tsconfig.json",
-    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/server",
+    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/server/",
     "lint": "cd ../.. && oxlint packages/server"
   },
   "dependencies": {

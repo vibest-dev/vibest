@@ -1,10 +1,9 @@
-import { Event, ExecutionOutcome } from "@vibest/schema/event"
+import { Event, ExecutionOutcome, ProcessEndReason } from "@vibest/schema/event"
 import { MachineName, ProjectId, SessionId } from "@vibest/schema/id"
 import { ListedMachine, MachineKind } from "@vibest/schema/machine"
-import { MessageStatus } from "@vibest/schema/model"
 import { Routing } from "@vibest/schema/plugin"
 import { ProjectActivity } from "@vibest/schema/project"
-import { AgentStatus, ExecutionState, HarnessInfo } from "@vibest/schema/session"
+import { AgentStatus, HarnessInfo } from "@vibest/schema/session"
 import { SessionRef, Terminal } from "@vibest/schema/terminal"
 import { Schema, SchemaTransformation } from "effect"
 
@@ -86,31 +85,29 @@ export const GitInfo = Schema.Struct({
   unknown: Schema.optional(Schema.String),
 })
 
-export const SessionState = Schema.Literals([
-  "waiting for a slot",
-  "waiting for machine",
-  "running",
-  "idle",
-  "stopped",
-  "refused",
-  "archived",
-]).annotate({ identifier: "SessionState" })
+export const SessionExecution = Schema.Struct({
+  executionId: Schema.Number,
+  outcome: Schema.NullOr(ExecutionOutcome),
+  summary: Schema.String,
+  endedAt: Schema.NullOr(Schema.Number),
+})
 
-export type SessionState = typeof SessionState.Type
+export type SessionExecution = typeof SessionExecution.Type
 
 export const SessionInfo = Schema.Struct({
-  id: SessionId,
-  name: Schema.String,
+  sessionId: SessionId,
+  title: Schema.String,
   agent: Schema.String,
   issues: Schema.Array(Schema.String),
-  state: SessionState,
   harness: Schema.String,
   provider: Schema.NullOr(Schema.String),
   model: Schema.NullOr(Schema.String),
   status: AgentStatus,
   startedAt: Schema.NullOr(Schema.Number),
   exitedAt: Schema.NullOr(Schema.Number),
-  executionState: ExecutionState,
+  exitReason: Schema.NullOr(ProcessEndReason),
+  waiting: Schema.Boolean,
+  archivedAt: Schema.NullOr(Schema.Number),
   projectId: ProjectId,
   runtime: Schema.String,
   terminal: Schema.NullOr(Terminal),
@@ -121,23 +118,16 @@ export const SessionInfo = Schema.Struct({
   createdAt: Schema.Number,
   lastActive: Schema.Number,
   task: Schema.NullOr(Schema.String),
-  latest: Schema.NullOr(
-    Schema.Struct({
-      status: MessageStatus,
-      summary: Schema.String,
-      endedAt: Schema.NullOr(Schema.Number),
-    }),
-  ),
+  execution: Schema.NullOr(SessionExecution),
   machine: Schema.optional(MachineName),
   view: Schema.optional(Schema.String),
-  held: Schema.optional(Schema.Number),
 })
 
 export type SessionInfo = typeof SessionInfo.Type
 
 export const SessionReply = Schema.Struct({
-  execution: Schema.Number,
-  status: ExecutionOutcome,
+  executionId: Schema.Number,
+  outcome: ExecutionOutcome,
   text: Schema.NullOr(Schema.String),
   failure: Schema.NullOr(Schema.String),
   endedAt: Schema.NullOr(Schema.Number),
@@ -166,14 +156,14 @@ export const ProjectRow = Schema.Struct({
 
 export type ProjectRow = typeof ProjectRow.Type
 
-export const EdgeMutual = Schema.TaggedStruct("Mutual", { ids: Schema.Array(SessionRef) })
+export const EdgeMutual = Schema.TaggedStruct("Mutual", { sessions: Schema.Array(SessionRef) })
 
 export const EdgeDirected = Schema.TaggedStruct("Directed", {
   from: Schema.Array(SessionRef),
   to: Schema.Array(SessionRef),
 })
 
-export const EdgeChain = Schema.TaggedStruct("Chain", { ids: Schema.Array(SessionRef) })
+export const EdgeChain = Schema.TaggedStruct("Chain", { sessions: Schema.Array(SessionRef) })
 
 export const EdgeSpec = Schema.Union([EdgeMutual, EdgeDirected, EdgeChain])
 
@@ -206,7 +196,7 @@ export const WatchEvent = Schema.Union([
   Schema.TaggedStruct("ProjectRemoved", { id: ProjectId, machine: Schema.optional(MachineName) }),
   Schema.TaggedStruct("Session", { session: WatchSession }),
   Schema.TaggedStruct("SessionEnded", {
-    id: SessionId,
+    sessionId: SessionId,
     projectId: ProjectId,
     machine: Schema.optional(MachineName),
   }),

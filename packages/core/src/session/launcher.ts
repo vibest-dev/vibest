@@ -2,7 +2,7 @@ import { Harness as PluginHarness } from "@vibest/plugin/effect"
 import { messageOf } from "@vibest/schema/error"
 import { randomId } from "@vibest/schema/id"
 import { Layout, VibestCommand } from "@vibest/schema/layout"
-import { NoSuchSession } from "@vibest/schema/session"
+import { SessionNotFound } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Cause, Clock, Context, Effect, Exit, FileSystem, Layer, Path, Ref } from "effect"
 import { ChildProcessSpawner } from "effect/process"
@@ -114,8 +114,8 @@ export const make = Effect.gen(function* () {
         directory
           ? Effect.succeed(directory)
           : Effect.fail(
-              new NoSuchSession({
-                id: session.id,
+              new SessionNotFound({
+                sessionId: session.id,
                 message: `${session.id} records no directory; nothing was deleted`,
               }),
             ),
@@ -169,11 +169,7 @@ export const make = Effect.gen(function* () {
       projectDir: layout.project(session.projectId),
       scratchpadDir: layout.scratchpadDir(session.projectId),
       agents: agents.all,
-      mcpServers: yield* configuredMcpServers(
-        layout.home,
-        directory || projectDirectory || undefined,
-        definition.mcpServers,
-      ),
+      mcpServers: yield* configuredMcpServers(layout.home, definition.mcpServers),
       board: yield* boardFor(session),
       ...(yield* projectText(layout.project(session.projectId))),
     } satisfies SystemPromptInput
@@ -211,7 +207,7 @@ export const make = Effect.gen(function* () {
     const env = { ...vibestEnv(session, input.board.own[0]?.id), ...(yield* cliEnv(vibest, adapter.id)) }
 
     const worktree = yield* worktreeOf(session).pipe(
-      Effect.catchTag("NoSuchSession", (error) =>
+      Effect.catchTag("SessionNotFound", (error) =>
         projectStore
           .projectDirectory(session.projectId)
           .pipe(Effect.flatMap((dir) => (dir ? Effect.succeed(dir) : Effect.fail(error)))),
@@ -233,7 +229,7 @@ export const make = Effect.gen(function* () {
       systemPromptFile,
       provider: session.process?.provider ?? null,
       model: session.process?.model ?? null,
-      sessionId: id,
+      harnessSessionId: id,
       resume: resumeThis,
       pluginDir,
       vibest,
@@ -300,7 +296,7 @@ export const make = Effect.gen(function* () {
       Effect.gen(function* () {
         const opened = yield* Ref.get(execution)
 
-        if (opened === undefined) return
+        if (opened === undefined || Cause.hasInterruptsOnly(cause)) return
         const failure = (yield* limitOf(session, messageOf(Cause.squash(cause))))?.failure
         yield* sessionStore.closeExecution(session.id, opened, failure === undefined ? "not_started" : "failed", {
           failure,
@@ -327,7 +323,7 @@ export const make = Effect.gen(function* () {
       yield* h.present(terminal, {
         agent: session.agent,
         harness: harnessIdOf(session),
-        title: session.name,
+        title: session.title,
         definition: session.agent,
         session: session.id,
         project: yield* projectName(root),
@@ -341,7 +337,10 @@ export const make = Effect.gen(function* () {
   const undoOnFailure = <A, E, R, R2>(
     acquire: Effect.Effect<A, E, R>,
     undo: (a: A) => Effect.Effect<unknown, unknown, R2>,
-  ) => Effect.acquireRelease(acquire, (a, exit) => (Exit.isFailure(exit) ? undo(a).pipe(Effect.ignore) : Effect.void))
+  ) =>
+    Effect.acquireRelease(acquire, (a, exit) =>
+      Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause) ? undo(a).pipe(Effect.ignore) : Effect.void,
+    )
 
   const nearCreator = (session: SessionRow, kind: string) =>
     Effect.gen(function* () {
@@ -406,7 +405,7 @@ export const make = Effect.gen(function* () {
       project: input.project,
       cwd: input.cwd,
       launch,
-      label: session.name.slice(0, 60),
+      label: session.title.slice(0, 60),
       ...(creator !== undefined && { parent: creator }),
       ...(near !== undefined && { near }),
       ...(input.split === true && { split: true }),
@@ -422,11 +421,14 @@ export const make = Effect.gen(function* () {
       const beside = yield* sessionStore.getSession(splitFrom)
 
       if (beside === undefined)
-        return yield* new NoSuchSession({ id: splitFrom, message: `--split ${splitFrom}: no session ${splitFrom}` })
+        return yield* new SessionNotFound({
+          sessionId: splitFrom,
+          message: `--split ${splitFrom}: no session ${splitFrom}`,
+        })
 
       if (terminalOf(beside) === null)
-        return yield* new NoSuchSession({
-          id: splitFrom,
+        return yield* new SessionNotFound({
+          sessionId: splitFrom,
           message: `--split ${splitFrom}: it has no terminal in the runtime to open beside`,
         })
 

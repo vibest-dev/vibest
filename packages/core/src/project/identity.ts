@@ -1,5 +1,5 @@
 import { Layout } from "@vibest/schema/layout"
-import { NoSuchProject } from "@vibest/schema/project"
+import { ProjectNotFound } from "@vibest/schema/project"
 import { MoveRefused } from "@vibest/schema/session"
 import { Effect, FileSystem, Path } from "effect"
 
@@ -75,7 +75,7 @@ export const knownProject = Effect.fn("Project.knownProject")(function* (
 ) {
   const found = yield* projectStore.projectAt(located.root)
 
-  if (found === undefined) return yield* new NoSuchProject({ project: located.root })
+  if (found === undefined) return yield* new ProjectNotFound({ project: located.root, reason: "notAdded" })
 
   return { id: found.id, directory: found.directory ?? located.root }
 })

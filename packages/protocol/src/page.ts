@@ -12,8 +12,8 @@ export const PageQuery = {
       Schema.isGreaterThanOrEqualTo(1),
       Schema.isLessThanOrEqualTo(MAX_LIMIT),
     ),
-  ),
-  cursor: Schema.optional(Schema.String),
+  ).annotateKey({ description: `At most this many items (default 50, at most ${MAX_LIMIT})` }),
+  cursor: Schema.optional(Schema.String.annotate({ description: "Continue after the previous page: its cursor.next" })),
 }
 
 export const PageCursor = Schema.Struct({ next: Schema.optional(Schema.String) }).annotate({ identifier: "PageCursor" })

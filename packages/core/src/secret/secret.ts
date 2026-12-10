@@ -1,6 +1,6 @@
 import { InvalidRequestError } from "@vibest/schema/error"
 import type { Credential as Schemas, ServiceUnavailableError } from "@vibest/schema/provider"
-import { type Entry, type Info, SecretNotFoundError } from "@vibest/schema/secret"
+import { type Entry, type Info, SecretNotFound } from "@vibest/schema/secret"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Clock, Context, Effect, FileSystem, Layer, Match, Option, Path, Predicate, Schema } from "effect"
 import { Digest } from "effect/crypto"
@@ -21,9 +21,9 @@ export interface SetInput {
 
 export interface Interface {
   readonly list: Effect.Effect<ReadonlyArray<Info>, ServiceUnavailableError>
-  readonly reveal: (name: string) => Effect.Effect<string, SecretNotFoundError | ServiceUnavailableError>
+  readonly reveal: (name: string) => Effect.Effect<string, SecretNotFound | ServiceUnavailableError>
   readonly set: (input: SetInput) => Effect.Effect<void, ServiceUnavailableError>
-  readonly remove: (name: string) => Effect.Effect<void, SecretNotFoundError | ServiceUnavailableError>
+  readonly remove: (name: string) => Effect.Effect<void, SecretNotFound | ServiceUnavailableError>
   readonly known: Effect.Effect<ReadonlyArray<Redact.Known>, ServiceUnavailableError>
   readonly redact: (text: string) => string
   readonly redactJson: (text: string) => string
@@ -88,7 +88,7 @@ const redactStrings = (value: Schema.Json, redact: (text: string) => string): Sc
 
 const invalid = (message: string) => new InvalidRequestError({ message })
 
-const notFound = (name: string) => new SecretNotFoundError({ name, message: `Secret not found: ${name}` })
+const notFound = (name: string) => new SecretNotFound({ name, message: `Secret not found: ${name}` })
 
 export const make = Effect.gen(function* () {
   const store = yield* SecretStore.Service
