@@ -66,7 +66,7 @@ func serve(t *testing.T, listener *net.UnixListener, replies ...string) (<-chan 
 func runHook(t *testing.T, home string, args []string, env map[string]string, stdin string) hookOutput {
 	t.Helper()
 	t.Setenv("VIBEST_HOME", home)
-	for _, name := range []string{"VIBEST_SESSION_ID", "VIBEST_PROJECT_ID", "VIBEST_PROCESS_ID"} {
+	for _, name := range []string{"VIBEST_SESSION_ID", "VIBEST_PROCESS_ID"} {
 		t.Setenv(name, env[name])
 	}
 	var stdout, stderr bytes.Buffer
@@ -98,13 +98,12 @@ func assertOutput(t *testing.T, got hookOutput, want hookOutput) {
 }
 
 func TestBuildsIdentityHeadersAndAppliesOverrides(t *testing.T) {
-	headers := buildHeaders(hookEnv{vibestHome: "/tmp/vibest", sessionID: "ses_123", projectID: "prj_456", process: "789"},
+	headers := buildHeaders(hookEnv{vibestHome: "/tmp/vibest", sessionID: "ses_123", process: "789"},
 		[]string{"Content-Type: application/json", "vibest-harness: grok", "user-agent: vibest-grok/0.0.2"})
 	want := map[string]string{
 		"content-type":      "application/json",
 		"vibest-protocol":   sock.Protocol,
 		"vibest-session-id": "ses_123;process=789",
-		"vibest-project-id": "prj_456",
 		"vibest-harness":    "grok",
 		"user-agent":        "vibest-grok/0.0.2",
 	}
@@ -143,7 +142,7 @@ func TestTimeoutDoesNotRetry(t *testing.T) {
 		time.Sleep(400 * time.Millisecond)
 		_ = conn.Close()
 	}()
-	headers := buildHeaders(hookEnv{vibestHome: home, sessionID: "ses_t", projectID: "prj_t"}, nil)
+	headers := buildHeaders(hookEnv{vibestHome: home, sessionID: "ses_t"}, nil)
 	result := postWithRetry(sock.SocketPathIn(home), "/api/hook/slow", headers, []byte("{}"),
 		[]time.Duration{10 * time.Millisecond, 20 * time.Millisecond, 30 * time.Millisecond}, 100*time.Millisecond)
 	<-done
@@ -172,7 +171,7 @@ func TestPostsHeadersAndEchoes200Body(t *testing.T) {
 
 	output := runHook(t, home,
 		[]string{"/api/hook/grok/guard", "vibest-harness: grok", "user-agent: vibest-grok/0.0.2-beta.11", "content-type: application/json"},
-		map[string]string{"VIBEST_SESSION_ID": "ses_alpha", "VIBEST_PROJECT_ID": "prj_beta", "VIBEST_PROCESS_ID": "3"},
+		map[string]string{"VIBEST_SESSION_ID": "ses_alpha", "VIBEST_PROCESS_ID": "3"},
 		`{"tool":"bash"}`)
 	captured := <-requests
 
@@ -184,7 +183,6 @@ func TestPostsHeadersAndEchoes200Body(t *testing.T) {
 	want := map[string]string{
 		"vibest-protocol":   sock.Protocol,
 		"vibest-session-id": "ses_alpha;process=3",
-		"vibest-project-id": "prj_beta",
 		"vibest-harness":    "grok",
 		"user-agent":        "vibest-grok/0.0.2-beta.11",
 		"content-type":      "application/json",

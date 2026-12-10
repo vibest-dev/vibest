@@ -106,7 +106,7 @@ const zshKeepingHistoryInTheWorld = async (dir: string) => {
   await fsPromises.writeFile(path.join(dir, ".zlogin"), user(".zlogin") + history)
 }
 
-const releaseStandIn = () =>
+export const releaseStandIn = () =>
   Bun.serve({
     port: 0,
     hostname: "127.0.0.1",
@@ -232,7 +232,6 @@ export class World {
         GIT_COMMITTER_NAME: "vibest e2e",
         GIT_COMMITTER_EMAIL: "e2e@vibest.invalid",
         npm_config_registry: `http://127.0.0.1:${this.releases.port}`,
-        VIBEST_UPDATE_CHECK: "0",
       },
       extra,
     )

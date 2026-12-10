@@ -231,20 +231,14 @@ func TestProbeBinaryVersionRejectsNonzeroExitEvenWithSemverStdout(t *testing.T) 
 	}
 }
 
-func TestUpdateNoticeFromEnvTreatsEmptyEnvVarsAsUnset(t *testing.T) {
+func TestUpdateNoticeFromEnvTreatsEmptySessionAsUnset(t *testing.T) {
 	t.Setenv("VIBEST_SESSION_ID", "")
-	t.Setenv("VIBEST_UPDATE_CHECK", "")
 	if got, ok := UpdateNoticeFromEnv("0.1.0", "0.2.0"); !ok || got != "vibest 0.2.0 is available (current: 0.1.0); upgrade with: vibest upgrade" {
 		t.Fatalf("notice = %q, %v", got, ok)
 	}
 	t.Setenv("VIBEST_SESSION_ID", "ses_123")
 	if _, ok := UpdateNoticeFromEnv("0.1.0", "0.2.0"); ok {
 		t.Fatal("session must suppress")
-	}
-	t.Setenv("VIBEST_SESSION_ID", "")
-	t.Setenv("VIBEST_UPDATE_CHECK", "0")
-	if _, ok := UpdateNoticeFromEnv("0.1.0", "0.2.0"); ok {
-		t.Fatal("VIBEST_UPDATE_CHECK=0 must suppress")
 	}
 }
 
