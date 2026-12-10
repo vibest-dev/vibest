@@ -10,7 +10,7 @@ you can watch and step into (herdr first; the runtime is a port, D14). It is not
 The daily experience, which every part of this document serves:
 
 1. `cd shop && vibest` opens the Project's entry session and resumes its conversation (the Project is created on
-   first use); `vibest --new` starts a new conversation in the same Project, with the same knowledge.
+   first use); `vibest --fresh` starts a new conversation in the same Project, with the same knowledge.
 2. You say what you want. The entry session decides how to split it, runs subagents with `vibest run`, and does not
    block: you keep talking while they work in panes beside it, grouped under the Project.
 3. A subagent tells the entry session what it found by sending a message when it decides to; the entry session checks it and reports. An execution end sends nothing.
@@ -49,7 +49,7 @@ Reference implementations:
 | D1  | The runtime (herdr first) runs panes and processes. What happens inside a CLI agent reaches vibest first through harness integrations (hooks, plugins, extensions); the runtime's state detection and screen reading are the fallback. Per-CLI differences live only in harness adapters.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | D2  | The core defines the domain (schema contracts, lifecycles, execution, and Dispatch, the vibestd component that starts, queues, resumes, pushes to other machines and hands off sessions). Implementations and rules are plugins, builtin by default. "Scheduler" means Automation only.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | D3  | The unit of work is the vibest **session** (`ses_`): one instance of an agent definition, with a stable id and one continuous conversation, started by `vibest run` and ended only by `vibest archive`. The harness session underneath it (the carrier) can be replaced with `vibest handoff` while the id and the conversation stay. A **Run** is one or more sessions working on one input. The core defines no orchestration patterns and no roles. Every session is controlled by the session (or the user) that started it. A flow over several subagents is a skill the entry session follows; there is no workflow engine or program controller. Plugins observe, refuse, transform, and enforce rules (such as "a writing subagent is done only when the tests pass"), and may hand a session off (`ctx.session.handoff`); they never start sessions or steer their work. |
-| D4  | `vibest` runs inside a Project directory and opens that Project's entry session; there is always exactly one, with one active conversation and earlier ones kept (`vibest --new`). There is no separate `launch` command: the entry session starts through the same path as every Agent, placed in the current terminal. `vibest run` starts subagents, and any session can run it (a terminal that is not a session is refused): a subagent may start its own subagents. A result reaches the entry session only when the subagent sends it with `vibest send`; `vibest result` shows a session's latest execution status and the most recently ended execution's reply, if any. Status: this describes today and the default mode; D13 and §1.1 plan an optional entry session, nested leads and routing as data.                                                               |
+| D4  | `vibest` runs inside a Project directory and opens that Project's entry session; there is always exactly one, with one active conversation and earlier ones kept (`vibest --fresh`). There is no separate `launch` command: the entry session starts through the same path as every Agent, placed in the current terminal. `vibest run` starts subagents, and any session can run it (a terminal that is not a session is refused): a subagent may start its own subagents. A result reaches the entry session only when the subagent sends it with `vibest send`; `vibest result` shows a session's latest execution status and the most recently ended execution's reply, if any. Status: this describes today and the default mode; D13 and §1.1 plan an optional entry session, nested leads and routing as data.                                                             |
 | D5  | Plugins follow OpenCode V2: `{ id, effect }` or `{ id, setup }` with Promises.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | D6  | Products are composed per host from shared packages; hosts are fully isolated (no shared vibestd, database, or Runs). The Herdr TUI product comes first; the herdr-core desktop application comes after the base capabilities.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | D7  | Machine and multi-repository Project dimensions exist from the first commit; one machine and one repository are special cases. Several repositories are composed by copying them into one directory, never by symlinks (Node and other toolchains break on symlinked folders).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
@@ -113,7 +113,7 @@ manages it. Items marked planned are not built.
   remove mutual, directed, or chained edges at runtime.
 - **User-opened root sessions** (`parent_session_id IS NULL AND origin_remote_id IS NULL`): bare `vibest` reopens the most
   recent live or resumable user-opened session of the project (or starts a new `coordinator` session when none exists or
-  `--new` is passed); `vibest <id>` reopens a specific session. There is no `project.entry_session_id` pointer, and no
+  `--fresh` is passed); `vibest <id>` reopens a specific session. There is no `project.entry_session_id` pointer, and no
   message falls back to a root session.
 - **Harnesses registered by plugins**: a plugin adds a `HarnessDefinition` with
   `context.harness.transform((editor) => editor.add(definition))`, like a runtime with `context.runtime.transform`.
@@ -241,7 +241,7 @@ AgentDefinition    Harness    Subscription    Machine
   over; plugins decide which harness to use and when to hand a session off. Waiting for a slot is Dispatch's
   admission limit (§3.2), not a plugin decision: a session with pending input and no live process starts in
   `created_at` order once the limit has room.
-- **Conversations.** The entry session has one active conversation per Project; `vibest --new` starts another and
+- **Conversations.** The entry session has one active conversation per Project; `vibest --fresh` starts another and
   keeps the earlier ones (their harness session ids) so they can be resumed. Knowledge belongs to the Project, so
   every conversation and every subagent sees the same preferences and memory index.
 - **Project folder** (`VIBEST_PROJECT_DIR`, `projects/<project id>/`): `preferences.md` (how the user likes work done), `notes.md`
@@ -423,7 +423,7 @@ How these modules keep the rules:
   session's latest `process.ended {reason: stopped}`, so a stop holds back what came before it and the next send
   wakes the session; an unexpected exit fails the queued sends (below), so it restarts nothing until the next input.
   The entry session is opened by the user in a terminal and bypasses Dispatch, except that a `CONTINUE` after
-  `vibest update` resumes it the same way. Nothing about waiting is stored: the wait queue is that query ordered by
+  `vibest upgrade` resumes it the same way. Nothing about waiting is stored: the wait queue is that query ordered by
   `created_at` (`waitQueue`, served by the partial index `session_waiting`), so after a vibestd restart
   sessions start in their original order with their original choice. Dispatch walks it at boot, on every
   `process.ended` (a freed slot, an exit), on every new inbox row (a send, a handoff input, an update's
@@ -1166,7 +1166,7 @@ The commands, who calls them, and the lifecycle verbs are in [cli.md](cli.md). T
 
 ```
 vibest project create <directory> --from <repository>…   copy repositories into a new Project directory
-vibest [--new] [--harness <h>]          in a Project directory: open its entry session here (create or resume it)
+vibest [--fresh] [--harness <h>]        in a Project directory: open its entry session here (create or resume it)
 vibest run [--agent <definition>] [--in <run>] [--once] [--machine …] [--workspace …] [--wait] "prompt" | -- <prompt|->
 vibest send <agent> -- <text|->         queue; delivered when the agent is idle
 vibest interrupt <agent>                stop its current work, keep it
@@ -1193,7 +1193,7 @@ invocation and send a call whose connection dropped once more with it, and vibes
 only to a vibestd that has the flag, since an older one would act on a repeat twice, and never after an answer, a
 refusal included). A mismatch is
 answered with HTTP 409 and what vibestd speaks (protocol, package version), a message and the command to run (`protocol.ts`
-`protocolMismatch`, the command in `MISMATCH_ACTION`): both ways it is `vibest update`, which restarts the agents on
+`protocolMismatch`, the command in `MISMATCH_ACTION`): both ways it is `vibest upgrade`, which restarts the agents on
 the new version; an older caller is told vibest was updated, a newer one that vibestd is older. Scoped endpoints need caller headers
 (`user` with a Project directory, or `agent` with `VIBEST_SESSION_ID`); the role comes from the stored row, and
 missing or mixed headers are `InvalidCaller`, never the user. The ACCESS table lists every endpoint, checked at
@@ -1254,7 +1254,7 @@ prompt from the entry session or from vibest's own delivery is ignored). Of the 
   pages (`Bus.log`) and uses the Bus subscription only to wake, so no fact is skipped or repeated whatever order the Bus published commits in;
   A read without `follow` stops at the latest `seq` (or log position) captured when it starts; `follow` continues past it and keeps the stream open for facts committed later, and only a following read subscribes to the Bus. `after` (valid only with `session`) starts after that `seq` with no gap or repeat; the whole log has no resume cursor, and the log position never leaves vibestd.
 - `server.stop` (user only, naming the instance from Ping): accepted, not exited; a client sends it once and
-  watches Ping. `vibest update` and `vibest server restart` replace vibestd with it: the old vibestd never starts the
+  watches Ping. `vibest upgrade` and `vibest server restart` replace vibestd with it: the old vibestd never starts the
   new one; the CLI starts it once the old one has stopped answering.
 - A restart in place types the entry session's harness command into its shell with the identity variables as an env prefix, so the shell does not keep them.
   `Session.Ready` is the integration saying the harness takes input, with the harness's own `pid` (or, with `conversation`, the
@@ -1342,7 +1342,7 @@ with `VIBEST_ISSUE_ID` set to the first one's id), the active issues (todo, in_p
 of the prompt without that board, preferences and memory, which change on their own. Claude and Pi read the
 rewritten file on every resume. A harness that takes its system prompt in its first message (agy, grok) does not:
 when it resumes a conversation and the revision differs from the one written at its previous start (after
-`vibest update` or an agent definition change), or no revision was written (a session started before revisions
+`vibest upgrade` or an agent definition change), or no revision was written (a session started before revisions
 existed, or a cleaned temp directory), the session gets one vibest notice naming the rewritten file; the resume then
 writes the revision, so the next resume adds nothing. A fresh start writes the revision without a notice.
 

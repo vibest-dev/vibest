@@ -389,7 +389,7 @@ describe("vibest.sock", () => {
       if (Predicate.isTagged(wrongAgent, "LaunchFailed")) {
         assert.include(
           wrongAgent.message,
-          "this session runs as coordinator; add --new to start a new conversation as general",
+          "this session runs as coordinator; add --fresh to start a new conversation as general",
         )
       }
     }),

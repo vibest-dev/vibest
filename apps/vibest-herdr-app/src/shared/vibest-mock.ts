@@ -48,7 +48,7 @@ export const mockState = (now: number): VibestState => ({
   note: "Mock data",
   machines: [
     { name: "mac-mini", state: "connected", why: "" },
-    { name: "devbox", state: "unreachable", why: "devbox runs an older vibest; run vibest update there" },
+    { name: "devbox", state: "unreachable", why: "devbox runs an older vibest; run vibest upgrade there" },
   ],
   projects: [
     project("p-vibest", LOCAL, "/Users/me/code/vibest", "working", ["github.com/acme/vibest"]),

@@ -9,8 +9,8 @@ counts as working.
 repository, detached, at its HEAD. Its options work: `--title` names it, `--provider` and `--model` choose what it runs on, `--env` reaches the harness but is
 never stored (so a run with `--env` that would have to wait for a slot is refused: `no free slot; --env cannot be kept
 for a later start`); `--env` applies to the session's first harness run only, and a later run (a resume, a
-restart after `vibest update`) starts with what vibest resolves itself (the provider and model the session records,
-keys from the vault by reference) plus the runtime's own environment, and `--session` picks the herdr session it opens in. `--worktree` and `--split` place the directory and the pane separately (S76–S79). `--file <path>` attaches a file (S57). `vibest ls` shows the title, harness, provider, model and where it runs. The started session records the session that ran
+restart after `vibest upgrade`) starts with what vibest resolves itself (the provider and model the session records,
+keys from the vault by reference) plus the runtime's own environment, and `--runtime-session` picks the herdr session it opens in. `--worktree` and `--split` place the directory and the pane separately (S76–S79). `--file <path>` attaches a file (S57). `vibest ls` shows the title, harness, provider, model and where it runs. The started session records the session that ran
 it as its creator. `vibest run` in a terminal that is not a session is refused and says to open a session with bare
 `vibest`: no worktree or pane is made. The worktree is made when the run is accepted, before its harness starts, so a
 session that waits for a slot already has it; a launch that fails keeps the worktree, and the session's next input
@@ -22,11 +22,11 @@ Neither `--worktree` nor `--split`: the session gets its own worktree, and its p
 
 ## S77. `--split` alone
 
-`vibest run --split <id>` gives the new session its own worktree and opens its pane as a split of that session's pane, when that runtime can split. On Rex the split is in the same window. hc has no split, so the run is refused and says hc has no split. Leaving `--runtime` out uses that session's runtime. Another `--runtime`, `--session`, or `--machine` is refused, and so is a session on another runtime.
+`vibest run --split <id>` gives the new session its own worktree and opens its pane as a split of that session's pane, when that runtime can split. On Rex the split is in the same window. hc has no split, so the run is refused and says hc has no split. Leaving `--runtime` out uses that session's runtime. Another `--runtime`, `--runtime-session`, or `--machine` is refused, and so is a session on another runtime.
 
 ## S78. `--worktree` alone
 
-`vibest run --worktree <id>` works in that session's directory and opens the pane the usual way. The directory goes when the last live session in it is archived. `--runtime` and `--session` still place the pane. `--machine` is refused, because the directory stays on this machine. A session that is archived, in another project, or whose directory is gone, is refused.
+`vibest run --worktree <id>` works in that session's directory and opens the pane the usual way. The directory goes when the last live session in it is archived. `--runtime` and `--runtime-session` still place the pane. `--machine` is refused, because the directory stays on this machine. A session that is archived, in another project, or whose directory is gone, is refused.
 
 ## S79. Both flags
 
@@ -167,8 +167,8 @@ the file restores the builtin.
 ## S64. The entry session as another agent
 
 `vibest --agent <id>` opens a project's entry session as that agent when it starts a new conversation (none yet, or
-`--new`), on the agent's harness when no flag names one. A conversation keeps the agent it started with: bare `vibest`
-reopens it as that agent, and naming another agent without `--new` is refused and changes nothing.
+`--fresh`), on the agent's harness when no flag names one. A conversation keeps the agent it started with: bare `vibest`
+reopens it as that agent, and naming another agent without `--fresh` is refused and changes nothing.
 
 ## S65. Agents from a plugin
 

@@ -255,7 +255,7 @@ describe("vibest run links and vibest session link/unlink", () => {
 
         const bad = yield* d.run(["session", "link", "--chain", "a", "--to", "b"])
         assert.notStrictEqual(bad.code, 0, bad.stdout)
-        assert.include(bad.stderr, "EmptyInput: give --chain or --to, not both")
+        assert.include(bad.stderr, "InvalidInput: give --chain or --to, not both")
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
     TIMEOUT,
   )

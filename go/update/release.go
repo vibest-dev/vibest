@@ -193,7 +193,7 @@ func UpdateNoticeMessage(currentVersion, latestVersion string, suppressed bool) 
 	if suppressed || latestVersion == "" || !IsOutdated(currentVersion, latestVersion) {
 		return "", false
 	}
-	return "vibest " + latestVersion + " is available (current: " + currentVersion + "); update with: vibest update", true
+	return "vibest " + latestVersion + " is available (current: " + currentVersion + "); upgrade with: vibest upgrade", true
 }
 
 func UpdateNoticeFromEnv(currentVersion, latestVersion string) (string, bool) {

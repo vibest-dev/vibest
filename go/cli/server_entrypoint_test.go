@@ -140,10 +140,10 @@ func TestLocalChecksFailNativelyWithoutExecingCLI(t *testing.T) {
 		{[]string{"project", "move", "/old"}, true, "Forbidden: an agent may not run vibest project move."},
 		{[]string{"project", "archive"}, true, "Forbidden: an agent may not run vibest project archive."},
 		{[]string{"machine", "add", "mini", "user@host"}, true, "Forbidden: an agent may not run vibest machine add."},
-		{[]string{"mcp", "add", "srv"}, false, "McpConfigError: Provide either --url or a local command"},
-		{[]string{"mcp", "call", "srv"}, false, "McpConfigError: Specify <server> <tool> [json] or <server.tool> [json]"},
-		{[]string{"mcp", "exec"}, false, "McpConfigError: Provide JavaScript code or --file <script.js>"},
-		{[]string{"automation", "create", "job"}, false, "AutomationInvalidError: Specify exactly one trigger:"},
+		{[]string{"mcp", "add", "srv"}, false, "InvalidInput: Provide either --url or a local command"},
+		{[]string{"mcp", "call", "srv"}, false, "InvalidInput: Specify <server> <tool> [json] or <server.tool> [json]"},
+		{[]string{"mcp", "exec"}, false, "InvalidInput: Provide JavaScript code or --file <script.js>"},
+		{[]string{"automation", "create", "job"}, false, "InvalidAutomation: Specify exactly one trigger:"},
 	}
 	env := append(hostEnv(), "VIBEST_SERVER_PATH="+missingCLI(t))
 	for _, c := range cases {

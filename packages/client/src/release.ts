@@ -60,7 +60,7 @@ const newestOrFail = (channel: Channel, url: string, versions: ReadonlyArray<str
     new UpdateError({
       message:
         channel === "stable"
-          ? `no stable vibest release yet (${url}: ${found}); the newest beta: vibest update --beta`
+          ? `no stable vibest release yet (${url}: ${found}); the newest beta: vibest upgrade --beta`
           : `no vibest release at ${url} (${found})`,
     }),
   )

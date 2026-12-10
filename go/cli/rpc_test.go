@@ -20,13 +20,13 @@ func objectOf(t *testing.T, text string) *sock.Object {
 func TestClassifyResponseReportsIncompatibleServerOn426And409ProtocolRejected(t *testing.T) {
 	missing := "/tmp/vibest-nonexistent-protocol-test.sock"
 	r426 := incompatibleServerFromBody(missing, objectOf(t, `{"protocol":1,"version":"0.0.1","message":"upgrade"}`))
-	for _, want := range []string{"0.0.1", "vibest update"} {
+	for _, want := range []string{"0.0.1", "vibest upgrade"} {
 		if !strings.HasPrefix(r426, "IncompatibleServer: ") || !strings.Contains(r426, want) {
 			t.Errorf("426: %s", r426)
 		}
 	}
-	r409 := incompatibleServerFromBody(missing, objectOf(t, `{"_tag":"ProtocolRejected","protocol":999,"version":"9.9.9","message":"mismatch","action":"vibest update","method":"session.send","callerProtocol":"20"}`))
-	for _, want := range []string{"9.9.9", "protocol 999", "vibest update"} {
+	r409 := incompatibleServerFromBody(missing, objectOf(t, `{"_tag":"ProtocolRejected","protocol":999,"version":"9.9.9","message":"mismatch","action":"vibest upgrade","method":"session.send","callerProtocol":"20"}`))
+	for _, want := range []string{"9.9.9", "protocol 999", "vibest upgrade"} {
 		if !strings.HasPrefix(r409, "IncompatibleServer: ") || !strings.Contains(r409, want) {
 			t.Errorf("409: %s", r409)
 		}

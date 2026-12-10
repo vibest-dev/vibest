@@ -19,7 +19,7 @@ import (
 
 func TestADeniedPackageManagerNamesTheSudoCommand(t *testing.T) {
 	shown := "npm install -g --prefix /usr/local @vibest/cli@0.2.0"
-	want := " It may not write there as you; install it as root with: sudo " + shown + ", then run vibest update to move vibestd and the agents onto it."
+	want := " It may not write there as you; install it as root with: sudo " + shown + ", then run vibest upgrade to move vibestd and the agents onto it."
 	if got := permissionFix(shown, "npm error code EACCES\nnpm error syscall mkdir"); got != want {
 		t.Fatalf("got %q", got)
 	}
@@ -143,7 +143,7 @@ func releaseArchive(t testing.TB, dir, name, reported string) (string, []byte, s
 }
 
 func curlUpdate(h *harness, bin, url string) invocation {
-	return invocation{bin: bin, args: []string{"update"}, dir: h.workdir, env: append(hostEnv(), "VIBEST_HOME="+h.home, "VIBEST_DOWNLOAD_URL="+url, "PATH=/usr/bin:/bin")}
+	return invocation{bin: bin, args: []string{"upgrade"}, dir: h.workdir, env: append(hostEnv(), "VIBEST_HOME="+h.home, "VIBEST_DOWNLOAD_URL="+url, "PATH=/usr/bin:/bin")}
 }
 
 func readTrimmed(t testing.TB, path string) string {
@@ -159,12 +159,12 @@ func TestUpdateHandlesDevCheckoutFlagConflictAndPinnedHTTPInstallFlows(t *testin
 	version := testVersion(t)
 	h := harnessWithHomeAndWorkdir(t)
 
-	conflict := h.run(t, []string{"update", "--beta", "--stable"})
-	if conflict.Code != 1 || !strings.Contains(conflict.Stderr, "UpdateError: --beta and --stable choose opposite channels; pass one") {
+	conflict := h.run(t, []string{"upgrade", "--beta", "--stable"})
+	if conflict.Code != 1 || !strings.Contains(conflict.Stderr, "InvalidInput: --beta and --stable choose opposite channels; pass one") {
 		t.Fatalf("conflict: %+v", conflict)
 	}
 
-	dev := h.run(t, []string{"update"}, "PATH=/usr/bin:/bin")
+	dev := h.run(t, []string{"upgrade"}, "PATH=/usr/bin:/bin")
 	if dev.Code != 0 || h.sentinelRan() || !strings.Contains(dev.Stdout, "was not installed by npm or install.sh; nothing to install.") {
 		t.Fatalf("dev checkout: %+v", dev)
 	}
@@ -240,7 +240,7 @@ func TestUpdateRefusesVersionMismatchWithoutInstalling(t *testing.T) {
 	if refused.Code != 1 {
 		t.Fatalf("refused: %+v", refused)
 	}
-	for _, part := range []string{"reports 0.0.1, not 998.0.0", "Nothing was installed: vibest " + version + " stays", "was not stopped and keeps working", "run vibest update again"} {
+	for _, part := range []string{"reports 0.0.1, not 998.0.0", "Nothing was installed: vibest " + version + " stays", "was not stopped and keeps working", "run vibest upgrade again"} {
 		if !strings.Contains(refused.Stderr, part) {
 			t.Fatalf("stderr lacks %q: %s", part, refused.Stderr)
 		}
@@ -279,7 +279,7 @@ func TestUpdateReplacesRunningServerAndChecksOutdatedAgents(t *testing.T) {
 		return "404 Not Found", "{}"
 	})
 
-	out := h.run(t, []string{"update", "--yes"}, "PATH=/usr/bin:/bin")
+	out := h.run(t, []string{"upgrade", "--yes"}, "PATH=/usr/bin:/bin")
 	if out.Code != 0 || h.sentinelRan() || !stopped.Load() || !restarted.Load() {
 		t.Fatalf("update: %+v", out)
 	}
@@ -293,7 +293,7 @@ func TestUpdateReplacesRunningServerAndChecksOutdatedAgents(t *testing.T) {
 func TestUpdateRestartAgentsAfterRejectsAPidOutsideU32(t *testing.T) {
 	h := harnessWithHomeAndWorkdir(t)
 	for _, pid := range []string{"-1", "4294967296"} {
-		out := h.run(t, []string{"update", "--restart-agents-after", pid})
+		out := h.run(t, []string{"upgrade", "--restart-agents-after", pid})
 		if out != (outcome{Code: 2, Stderr: "vibest: invalid command arguments\n"}) {
 			t.Fatalf("%s: %+v", pid, out)
 		}

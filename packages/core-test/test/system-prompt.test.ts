@@ -84,7 +84,7 @@ describe("systemPrompt: the definition body first, then facts that name the chan
 
     assert.include(
       prompt,
-      "Configured MCP servers in this workspace: context7 (remote), team_kb (local) (inspect tools with `vibest mcp ls <server>` or `vibest mcp search <query>`; batch multi-tool calls with `vibest mcp exec`).",
+      "Configured MCP servers in this workspace: context7 (remote), team_kb (local) (inspect tools with `vibest mcp get <server>` or `vibest mcp search <query>`; batch multi-tool calls with `vibest mcp exec`).",
     )
   })
 

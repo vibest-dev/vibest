@@ -395,7 +395,7 @@ describe("vibest run --machine and remote sessions", () => {
         )
 
       assert.include((yield* run({ env: { A: "1" } })).message, "--env is not sent to another machine")
-      assert.include((yield* run({ runtimeSession: "s1" })).message, "--session is not sent to another machine")
+      assert.include((yield* run({ runtimeSession: "s1" })).message, "--runtime-session is not sent to another machine")
       assert.include(
         (yield* run({ worktree: "ses_1" })).message,
         "--worktree does not go with --machine: the directory is on this machine",

@@ -189,7 +189,7 @@ export const make = Effect.gen(function* () {
   })
 
   const promptChangedNotice = (promptFile: string) =>
-    `Your system prompt changed since this conversation began (for example after vibest update). Read ${promptFile} before you continue: it holds your current instructions and session facts.`
+    `Your system prompt changed since this conversation began (for example after vibest upgrade). Read ${promptFile} before you continue: it holds your current instructions and session facts.`
 
   const launchOf = Effect.fn("Launcher.launchOf")(function* (
     session: SessionRow,
