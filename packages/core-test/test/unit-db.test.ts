@@ -268,7 +268,7 @@ describe("Db", () => {
           assert.isUndefined(yield* db.session.endObserved(id, { ...end, needsReady: true }))
           const current = (yield* db.session.getSession(id))!.process!.id
           assert.strictEqual(
-            yield* db.session.endObserved(id, { ...end, execution, needsReady: true }, current),
+            (yield* db.session.endObserved(id, { ...end, execution, needsReady: true }, current))?.status,
             "succeeded",
           )
         }),
@@ -279,8 +279,6 @@ describe("Db", () => {
     memory(
       Effect.gen(function* () {
         const db = yield* stores
-
-        const sql = yield* SqlClient.SqlClient
         const id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
         const parent = yield* db.session.startRoot(yield* projectOf("r"), "pi", false, place, ENTRY)
         yield* db.session.insertSession(session(id), yield* projectOf("r"), {
@@ -290,7 +288,6 @@ describe("Db", () => {
         yield* db.session.startObserved(id, "typed", 1)
         const execution = yield* db.session.openExecution(id)
         assert.strictEqual((yield* db.session.getSession(id))?.status, "working")
-        yield* sql`CREATE TRIGGER no_notice BEFORE INSERT ON inbox BEGIN SELECT RAISE(ABORT, 'no notice'); END`
 
         const end = {
           harness: "pi",
@@ -304,7 +301,8 @@ describe("Db", () => {
           needsReady: false,
         }
 
-        assert.isTrue(Exit.isFailure(yield* Effect.exit(db.session.endObserved(id, end))))
+        const rolledBack = Effect.andThen(db.session.endObserved(id, end), Effect.fail("rolled back"))
+        assert.isTrue(Exit.isFailure(yield* Effect.exit((yield* Bus.Service).transaction(rolledBack))))
         assert.strictEqual((yield* db.session.getSession(id))?.status, "working")
       }),
     ),

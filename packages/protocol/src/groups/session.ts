@@ -1,7 +1,9 @@
 import { ArchiveOutcome } from "@vibest/schema/archive"
+import { Entry } from "@vibest/schema/entry"
+import { Event } from "@vibest/schema/event"
 import { Issue } from "@vibest/schema/issue"
 import {
-  ListedMachine,
+  Machine,
   MachineFailed,
   MachineIncompatible,
   MachineNote,
@@ -28,6 +30,7 @@ import {
   RuntimeUnreachable,
   SessionBusy,
   AgentNotFound,
+  Session,
 } from "@vibest/schema/session"
 import { SessionRef, Terminal } from "@vibest/schema/terminal"
 import { Schema } from "effect"
@@ -38,31 +41,9 @@ import { described } from "../endpoint.ts"
 import { Forbidden, InvalidCaller } from "../errors.ts"
 import { AdmissionMiddleware, CallerMiddleware, ProtocolMiddleware, UserMiddleware } from "../middleware.ts"
 import { InvalidCursor, Page, PAGE_FIELDS, PageCursor, PageQuery } from "../page.ts"
-import {
-  AttachPayload,
-  AttachSuccess,
-  ClaimPayload,
-  ClaimSuccess,
-  HandoffPayload,
-  HandoffSuccess,
-  LaunchPayload,
-  LaunchSuccess,
-  SeenBody,
-  SendBody,
-  RunPayload,
-  RunSuccess,
-} from "../payloads.ts"
+import { HandoffSuccess, RunSuccess } from "../payloads.ts"
 import { ProjectHeaders } from "../protocol.ts"
-import {
-  BooleanFromQuery,
-  EdgeSpec,
-  IntFromQuery,
-  NonNegativeIntFromQuery,
-  SessionEdge,
-  SessionInfo,
-  SessionStatusInfo,
-  StoredEvent,
-} from "../schemas.ts"
+import { BooleanFromQuery, IntFromQuery, NonNegativeIntFromQuery, SessionEdge } from "../schemas.ts"
 
 const LINE_ERRORS = [MachineNotFound, MachineUnavailable, MachineIncompatible] as const
 
@@ -88,9 +69,9 @@ const endpoints = HttpApiGroup.make("server.session").add(
       ...PageQuery,
     }),
     success: Schema.Struct({
-      data: Schema.Array(SessionInfo),
+      data: Schema.Array(Session.Info),
       cursor: PageCursor,
-      machines: Schema.Array(ListedMachine),
+      machines: Schema.Array(Machine.Info),
     }).annotate({ identifier: "SessionPage" }),
     error: [Forbidden, ProjectNotFound, Issue.IssueNotFound, Issue.AmbiguousIssue, Issue.InvalidIssue, InvalidCursor],
   }).pipe(
@@ -100,7 +81,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
         command: "ls",
         brief: "List sessions that have not exited, as JSON",
         about:
-          "Sessions that have not exited, as JSON: each session's agent, the issues it is on, its state (waiting for a slot, running, idle, stopped or archived), the machine it runs on, its harness, provider and model, its task cut to 500 characters, and its latest result. vibest result has the full task",
+          "Sessions that have not exited, as JSON: each session's agent, its state (waiting, running, idle, stopped or archived), the machine it runs on, its harness, provider and model, the sessions it links to, its task cut to 500 characters, and its latest result. The full task stays in the session's log; vibest ls --issue lists the sessions on an issue",
         fields: {
           stopped: {
             help: "Include sessions that are not running, archived ones too",
@@ -117,13 +98,13 @@ const endpoints = HttpApiGroup.make("server.session").add(
           },
           ...PAGE_FIELDS,
         },
-        output: "sessions",
+        output: "page",
       },
     }),
   ),
   HttpApiEndpoint.get("session.get", "/api/session/:sessionId", {
     params: Schema.Struct({ sessionId: Schema.String.annotate({ description: SESSION_ID_HELP }) }),
-    success: SessionStatusInfo,
+    success: Session.Result,
     error: [Forbidden, SessionNotFound, AmbiguousSession, ...LINE_ERRORS],
   }).pipe(
     described("Get session", "agent", {
@@ -132,13 +113,18 @@ const endpoints = HttpApiGroup.make("server.session").add(
         command: "result",
         brief: "A session and its latest reply, as JSON",
         about:
-          "A session, as JSON (the session.get operation; the command is named for what it is read for). For an id that exists the object is always returned; reply is null until the first result. Test reply, not the object",
+          "A session and its latest reply, as JSON: { session, reply } (the session.get operation; the command is named for what it is read for). For an id that exists the object is always returned; reply is null until the first result. Test reply, not the object",
         args: ["sessionId"],
         fields: { sessionId: SESSION_ID },
-        output: "sessions",
+        output: "object",
       },
     }),
   ),
+  HttpApiEndpoint.get("session.status", "/api/session/:sessionId/status", {
+    params: Schema.Struct({ sessionId: Schema.String.annotate({ description: SESSION_ID_HELP }) }),
+    success: Session.Status,
+    error: [Forbidden, SessionNotFound, AmbiguousSession, ...LINE_ERRORS],
+  }).pipe(described("Get session status: the agent's observed status, finished turns and git state", "agent")),
   HttpApiEndpoint.get("session.read", "/api/session/:sessionId/read", {
     params: Schema.Struct({ sessionId: Schema.String }),
     query: Schema.Struct({ lines: Schema.optional(IntFromQuery) }),
@@ -166,7 +152,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
     }),
   ),
   HttpApiEndpoint.post("session.run", "/api/session/run", {
-    payload: RunPayload,
+    payload: Session.RunInput,
     success: RunSuccess,
     error: [
       InvalidCaller,
@@ -200,8 +186,8 @@ const endpoints = HttpApiGroup.make("server.session").add(
     .pipe(described("Run session", "agent")),
   HttpApiEndpoint.post("session.launch", "/api/session/launch", {
     headers: ProjectHeaders,
-    payload: LaunchPayload,
-    success: LaunchSuccess,
+    payload: Entry.LaunchInput,
+    success: Entry.Launched,
     error: [
       InvalidCaller,
       Forbidden,
@@ -219,8 +205,8 @@ const endpoints = HttpApiGroup.make("server.session").add(
     .pipe(described("Start a project's entry session in a new terminal pane (bare vibest)", "user")),
   HttpApiEndpoint.post("session.attach", "/api/session/attach", {
     headers: ProjectHeaders,
-    payload: AttachPayload,
-    success: AttachSuccess,
+    payload: Entry.AttachInput,
+    success: Entry.Attached,
     error: [
       InvalidCaller,
       Forbidden,
@@ -236,8 +222,8 @@ const endpoints = HttpApiGroup.make("server.session").add(
     .pipe(described("Find the entry session that bare vibest attaches this terminal to", "cli")),
   HttpApiEndpoint.post("session.claim", "/api/session/claim", {
     headers: ProjectHeaders,
-    payload: ClaimPayload,
-    success: ClaimSuccess,
+    payload: Entry.ClaimInput,
+    success: Entry.Claimed,
     error: [
       InvalidCaller,
       Forbidden,
@@ -259,7 +245,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
     .pipe(described("Start the entry session in the calling terminal (bare vibest)", "cli")),
   HttpApiEndpoint.post("session.send", "/api/session/:sessionId/send", {
     params: Schema.Struct({ sessionId: Schema.String }),
-    payload: SendBody,
+    payload: Session.SendInput,
     success: Schema.Struct({ ...SessionRef.fields, notes: Schema.optional(Schema.Array(MachineNote)) }),
     error: [...PROCESS_ERRORS],
   })
@@ -323,7 +309,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
     ),
   HttpApiEndpoint.post("session.handoff", "/api/session/:sessionId/handoff", {
     params: Schema.Struct({ sessionId: Schema.String.annotate({ description: SESSION_ID_HELP }) }),
-    payload: HandoffPayload,
+    payload: Session.HandoffInput,
     success: HandoffSuccess,
     error: [
       ...PROCESS_ERRORS,
@@ -360,7 +346,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
     ),
   HttpApiEndpoint.post("session.archive", "/api/session/:sessionId/archive", {
     params: Schema.Struct({ sessionId: Schema.String }),
-    payload: Schema.Struct({ keepWorktree: Schema.optional(Schema.Boolean) }),
+    payload: Session.ArchiveInput,
     success: Schema.NullOr(ArchiveOutcome),
     error: [...PROCESS_ERRORS],
   })
@@ -382,7 +368,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
     ),
   HttpApiEndpoint.post("session.link", "/api/session/link", {
     headers: ProjectHeaders,
-    payload: Schema.Struct({ spec: EdgeSpec }),
+    payload: Session.LinkInput,
     success: Schema.Struct({ edges: Schema.Array(SessionEdge) }),
     error: [Forbidden, SessionNotFound, AmbiguousSession, ProjectNotFound, ...LINE_ERRORS],
   })
@@ -390,7 +376,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
     .pipe(described("Link sessions", "agent")),
   HttpApiEndpoint.post("session.unlink", "/api/session/unlink", {
     headers: ProjectHeaders,
-    payload: Schema.Struct({ spec: EdgeSpec }),
+    payload: Session.LinkInput,
     success: Schema.Struct({ edges: Schema.Array(SessionEdge) }),
     error: [Forbidden, SessionNotFound, AmbiguousSession, ProjectNotFound, ...LINE_ERRORS],
   })
@@ -398,7 +384,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
     .pipe(described("Unlink sessions", "agent")),
   HttpApiEndpoint.post("session.seen", "/api/session/:sessionId/seen", {
     params: Schema.Struct({ sessionId: Schema.String }),
-    payload: SeenBody,
+    payload: Session.SeenInput,
     success: HttpApiSchema.NoContent,
     error: [Forbidden, SessionNotFound, RuntimeUnreachable],
   })
@@ -413,7 +399,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
       }),
       limit: PageQuery.limit,
     }),
-    success: Page("SessionLog", StoredEvent),
+    success: Page("SessionLog", Event.Stored),
     error: [Forbidden, SessionNotFound, ...LINE_ERRORS],
   })
     .middleware(UserMiddleware)

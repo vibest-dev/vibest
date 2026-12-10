@@ -26,10 +26,10 @@ export const EventHandler = HttpApiBuilder.group(VibestApi, "server.event", (han
 
         const frames = Stream.unwrap(
           Effect.gen(function* () {
-            if (Predicate.isTagged(caller, "Remote")) return yield* feed.subscribe({ user: false, types })
+            if (Predicate.isTagged(caller, "Remote")) return yield* feed.subscribe({ types })
 
             const relayed = yield* relay.open(feed.item, types)
-            const local = yield* feed.subscribe({ user: true, types })
+            const local = yield* feed.subscribe({ types })
             const connected = yield* Deferred.make<void>()
 
             return Stream.merge(

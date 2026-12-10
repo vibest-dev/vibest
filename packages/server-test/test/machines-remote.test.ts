@@ -88,7 +88,7 @@ describe("vibest run --machine and remote sessions", () => {
       )
       assert.isUndefined(listed.machines[0]!.why)
       assert.match(listed.machines[1]!.why ?? "", /closed|refused/)
-      assert.isNumber(listed.machines[1]!.statusChangedAt)
+      assert.strictEqual(listed.machines[1]!.target, "c-host")
       assert.lengthOf(b.runs, 1)
       assert.lengthOf(c.runs, 1)
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
@@ -265,8 +265,8 @@ describe("vibest run --machine and remote sessions", () => {
 
         const got = yield* asEntry(a.raw["server.session"]["session.get"]({ params: { sessionId: prefix } }))
 
-        assert.strictEqual(got.sessionId, ran.sessionId)
-        assert.strictEqual(got.machine, "mb")
+        assert.strictEqual(got.session.sessionId, ran.sessionId)
+        assert.strictEqual(got.session.machine, "mb")
         assert.strictEqual(got.reply, null, "the forwarded get keeps B's reply field")
         assert.deepStrictEqual(
           yield* asEntry(
@@ -692,21 +692,18 @@ describe("vibest run --machine and remote sessions", () => {
           Effect.map(asEntry(a.raw["server.session"]["session.list"]({ headers: {}, query })), ({ data: sessions }) => {
             const row = sessions.find((session) => session.sessionId === id)
 
-            return { outcome: row?.execution?.outcome, issues: row?.issues, machine: row?.machine }
+            return { outcome: row?.execution?.outcome, machine: row?.machine }
           })
 
         const unfiltered = yield* listed({ limit: 100 })
-        assert.deepStrictEqual(unfiltered, { outcome: null, issues: ["I-1"], machine: "mb" })
+        assert.deepStrictEqual(unfiltered, { outcome: null, machine: "mb" })
         assert.deepStrictEqual(yield* listed({ issueId: "I-1" }), unfiltered)
 
         const onIssue = (yield* asEntry(
           a.raw["server.issue"]["issue.get"]({ headers: {}, params: { issueId: "I-1" } }),
         )).sessions.find((session) => session.sessionId === id)
 
-        assert.deepStrictEqual(
-          { outcome: onIssue?.execution?.outcome, issues: onIssue?.issues, machine: onIssue?.machine },
-          unfiltered,
-        )
+        assert.deepStrictEqual({ outcome: onIssue?.execution?.outcome, machine: onIssue?.machine }, unfiltered)
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 

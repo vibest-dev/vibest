@@ -116,38 +116,6 @@ describe("AttentionStore", () => {
       }).pipe(Effect.provide(memory())),
   )
 
-  it.effect("the user typing into a session's terminal answers its open item", () =>
-    Effect.gen(function* () {
-      const attention = yield* AttentionStore.Service
-      const sessions = yield* SessionStore.Service
-      const project = yield* projectOf("/r")
-      yield* sessions.insertSession(session(LEAD), project)
-      yield* sessions.insertSession(session(ASKER), project, { parentSessionId: LEAD })
-      const asked = yield* attention.open(project, ASKER, { summary: "approve the plan?" }, agent(ASKER))
-
-      yield* sessions.startObserved(ASKER, "yes, approved", 1)
-
-      assert.isNotNull((yield* attention.get(project, asked.attentionId)).resolvedAt)
-      assert.isUndefined(yield* equalToReplay(yield* SqlClient.SqlClient).pipe(Effect.provide(replaying())))
-    }).pipe(Effect.provide(memory())),
-  )
-
-  it.effect("a delivered message the harness reports as typed leaves the open item alone", () =>
-    Effect.gen(function* () {
-      const attention = yield* AttentionStore.Service
-      const sessions = yield* SessionStore.Service
-      const project = yield* projectOf("/r")
-      yield* sessions.insertSession(session(LEAD), project)
-      yield* sessions.insertSession(session(ASKER), project, { parentSessionId: LEAD })
-      const asked = yield* attention.open(project, ASKER, { summary: "approve the plan?" }, agent(ASKER))
-
-      yield* sessions.startExecution(ASKER, 1)
-      yield* sessions.startObserved(ASKER, "a message from another agent", 2)
-
-      assert.isNull((yield* attention.get(project, asked.attentionId)).resolvedAt)
-    }).pipe(Effect.provide(memory())),
-  )
-
   it.effect("an agent withdraws only its own item; another's item and --all are the user's", () =>
     Effect.gen(function* () {
       const attention = yield* AttentionStore.Service

@@ -1,29 +1,56 @@
 import { Schema } from "effect"
 
 import { GuidedError } from "./error.ts"
-import { SessionId } from "./id.ts"
+import { ephemeral } from "./event.ts"
+import { MachineName, ProjectId, SessionId } from "./id.ts"
 import { LocalPath } from "./local-path.ts"
 import { MachineIncompatible, MachineUnavailable, MachineNotFound } from "./machine.ts"
 import { ProjectFolder } from "./project-folder.ts"
 import { SessionNotFound } from "./session.ts"
 
+export * as Project from "./project.ts"
+
 export const ProjectKind = Schema.Literals([ProjectFolder.memory, ProjectFolder.artifacts])
 
 export type ProjectKind = typeof ProjectKind.Type
 
-export const ProjectInfoResult = Schema.Struct({
+export const Repository = Schema.Struct({
+  path: Schema.String,
+  identity: Schema.NullOr(Schema.String),
+}).annotate({ identifier: "ProjectRepository" })
+
+export type Repository = typeof Repository.Type
+
+export const Info = Schema.Struct({
+  projectId: ProjectId,
+  directory: Schema.String,
+  archivedAt: Schema.NullOr(Schema.Number),
+  repositories: Schema.Array(Repository),
+  machine: Schema.optional(MachineName),
+}).annotate({ identifier: "ProjectInfo" })
+
+export type Info = typeof Info.Type
+
+export const Event = {
+  Updated: ephemeral({ type: "project.updated", schema: { project: Info } }),
+  Removed: ephemeral({ type: "project.removed", schema: { projectId: ProjectId } }),
+}
+
+export const Folder = Schema.Struct({
   directory: Schema.String,
   preferences: Schema.String,
   notes: Schema.String,
   memory: Schema.String,
   artifacts: Schema.String,
-})
+}).annotate({ identifier: "ProjectFolder" })
+
+export type Folder = typeof Folder.Type
+
+export const AddInput = Schema.Struct({ directory: LocalPath }).annotate({ identifier: "ProjectAddInput" })
+
+export type AddInput = typeof AddInput.Type
 
 export const ProjectSearchInput = Schema.Struct({ query: Schema.String, kind: Schema.optional(ProjectKind) })
-
-export const ProjectStatus = Schema.Literals(["blocked", "done", "working", "idle"])
-
-export type ProjectStatus = typeof ProjectStatus.Type
 
 export class ProjectCloneFailed extends GuidedError<ProjectCloneFailed>()(
   "ProjectCloneFailed",
@@ -51,6 +78,51 @@ export const CloneStep = Schema.Union([
   Schema.Struct({ progress: Schema.String }),
   Schema.Struct({ projectId: Schema.String, directory: Schema.String }),
 ])
+
+export const CreateInput = Schema.Struct({ directory: LocalPath, repositories: Schema.Array(LocalPath) }).annotate({
+  identifier: "ProjectCreateInput",
+})
+
+export const Created = Schema.Struct({
+  directory: Schema.String,
+  folders: Schema.Array(
+    Schema.Struct({
+      name: Schema.String,
+      source: Schema.String,
+      path: Schema.String,
+      branch: Schema.String,
+      url: Schema.optional(Schema.String),
+      uncommitted: Schema.Array(Schema.String),
+    }),
+  ),
+}).annotate({ identifier: "ProjectCreated" })
+
+export type Created = typeof Created.Type
+
+export const MoveInput = Schema.Struct({ from: LocalPath, to: LocalPath }).annotate({ identifier: "ProjectMoveInput" })
+
+export const Moved = Schema.Struct({
+  projectId: ProjectId,
+  from: Schema.String,
+  to: Schema.String,
+  repaired: Schema.Array(Schema.String),
+  manual: Schema.Array(Schema.String),
+}).annotate({ identifier: "ProjectMoved" })
+
+export type Moved = typeof Moved.Type
+
+export const ArchiveInput = Schema.Struct({ force: Schema.optional(Schema.Boolean) }).annotate({
+  identifier: "ProjectArchiveInput",
+})
+
+export const Archived = Schema.Struct({
+  projectId: ProjectId,
+  archivedSessionIds: Schema.Array(SessionId),
+  keptWorktrees: Schema.Array(Schema.String),
+  pausedAutomationIds: Schema.Array(Schema.String),
+}).annotate({ identifier: "ProjectArchived" })
+
+export type Archived = typeof Archived.Type
 
 export class ProjectCreateFailed extends GuidedError<ProjectCreateFailed>()(
   "ProjectCreateFailed",

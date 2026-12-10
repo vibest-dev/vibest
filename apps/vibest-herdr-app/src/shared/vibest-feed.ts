@@ -9,10 +9,14 @@ import { target } from "./vibest-api.ts"
 import { NOT_CONNECTED, refusalNote, type WatchedState } from "./vibest-model.ts"
 import { VIEW } from "./view-state-slots.ts"
 import {
-  applyFrame,
+  applyEvent,
   firstDelivery,
   harnessListsOf,
   issuesOf,
+  ListOrder,
+  type ListRead,
+  type Lists,
+  listsRead,
   NOTHING_PUBLISHED,
   published,
   RECONNECTING,
@@ -43,6 +47,7 @@ export interface FeedHost {
   readonly connect: (port: number) => Promise<Socket>
   readonly read: (key: string) => string
   readonly write: (key: string, value: string) => void
+  readonly lists: (machine: string) => Promise<Lists>
 }
 
 export const auth = (d: Server) => ({
@@ -115,6 +120,24 @@ export class VibestFeed {
     cx.notify()
   }
 
+  read(cx: AsyncContext, run: number, order: ListOrder, read: ListRead): void {
+    cx.spawn(async (task) => {
+      const lists = await this.host.lists(read.machine).catch((): null => null)
+
+      if (run !== this.run || !order.current(read)) return
+
+      if (lists === null) {
+        task.timer.after(RETRY_MS, (again) => this.read(again, run, order, read))
+
+        return
+      }
+
+      const held = order.settle(read)
+
+      if (held !== null) this.set(task, listsRead(this.state, read, lists, held, Date.now()), run)
+    })
+  }
+
   async watch(cx: AsyncContext, run: number): Promise<void> {
     const d = await this.host.server()
 
@@ -128,6 +151,8 @@ export class VibestFeed {
       `GET ${target("event.subscribe")} HTTP/1.0\r\naccept: text/event-stream\r\n${headers.join("")}\r\n`,
     )
 
+    const order = new ListOrder()
+
     try {
       for (;;) {
         const bytes = await socket.read()
@@ -140,11 +165,22 @@ export class VibestFeed {
           return this.set(cx, { ...this.state, note }, run)
         }
 
-        const frames = sse.push(bytes)
+        const now = Date.now()
+        let state = this.state
 
-        if (frames.length > 0) this.set(cx, frames.reduce(applyFrame, this.state), run)
+        for (const frame of sse.push(bytes)) {
+          if (frame.error) return this.set(cx, { ...state, note: RECONNECTING }, run)
 
-        if (frames.some((frame) => frame.error)) return
+          for (const item of frame.result ?? []) {
+            const { apply, read } = order.arrive(item)
+
+            state = apply.reduce((next, event) => applyEvent(next, event, now), state)
+
+            if (read !== null) this.read(cx, run, order, read)
+          }
+        }
+
+        if (state !== this.state) this.set(cx, state, run)
       }
     } finally {
       socket.close()

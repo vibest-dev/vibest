@@ -163,20 +163,18 @@ describe("another machine's terminals here", () => {
           { plugin: "view-a", message: "added mb" },
         ])
         const [row] = yield* a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data)))
+        assert.deepStrictEqual(row!.here, [
+          {
+            runtime: "herdr",
+            visible: false,
+            note: "mb's herdr agents cannot be shown here; vibest read <id> reads them",
+          },
+          { runtime: "view", visible: true, as: "mb" },
+        ])
         assert.deepStrictEqual(
-          row!.runtimes?.map((r) => [r.runtime, r.here]),
-          [
-            [
-              "herdr",
-              {
-                visible: false,
-                note: "mb's herdr agents cannot be shown here; vibest read <id> reads them",
-              },
-            ],
-            ["view", { visible: true, as: "mb" }],
-          ],
+          row!.runtimes?.map((r) => r.runtime),
+          ["herdr", "view"],
         )
-        assert.isNumber(row!.runtimesAt)
         assert.deepStrictEqual(
           row!.notes?.map((n) => [n.plugin, n.message]),
           [["view-a", "added mb"]],
@@ -195,14 +193,12 @@ describe("another machine's terminals here", () => {
         assert.lengthOf(A.connects, 1)
         const events = (yield* a.run(FakeRuntime)).events
         const foreign = { id: `${row.terminal!.target["id"]}@/a.sock` }
+        const status = here(a.raw["server.session"]["session.status"]({ params: { sessionId: ran.sessionId } }))
+        const before = yield* status
         yield* PubSub.publish(events, { type: "status", terminal: foreign, status: "working" })
         yield* PubSub.publish(events, { type: "exited", terminal: foreign })
         yield* yieldToIo
-        assert.deepStrictEqual(
-          (yield* listed(ran.sessionId)).status,
-          row.status,
-          "events for unknown terminals are ignored",
-        )
+        assert.deepStrictEqual(yield* status, before, "events for unknown terminals are ignored")
         A.mirror.clear()
         assert.deepStrictEqual((yield* listed(ran.sessionId)).terminal, row.terminal)
         assert.lengthOf(A.connects, 2)
@@ -210,7 +206,7 @@ describe("another machine's terminals here", () => {
 
         const got = yield* here(a.raw["server.session"]["session.get"]({ params: { sessionId: ran.sessionId } }))
 
-        assert.deepStrictEqual(got.terminal, row.terminal)
+        assert.deepStrictEqual(got.session.terminal, row.terminal)
         assert.lengthOf(A.connects, 3)
         A.mirror.clear()
         const again = yield* runOnB()
@@ -224,7 +220,6 @@ describe("another machine's terminals here", () => {
           machine: "mb",
           target: { id: `t-${onB(other.sessionId)}` },
         })
-        assert.include(plain.view ?? "", "cannot be shown here")
 
         const shown = yield* here(
           a.raw["server.session"]["session.read"]({ params: { sessionId: ran.sessionId }, query: {} }),
@@ -260,8 +255,7 @@ describe("another machine's terminals here", () => {
           const queued = yield* Effect.forkChild(listed(ran.sessionId))
           yield* yieldToIo
           yield* TestClock.adjust(MACHINE_TIMEOUT)
-          const row = yield* Fiber.join(first)
-          assert.include(row.view ?? "", "timed out after 30")
+          yield* Fiber.join(first)
           yield* Fiber.join(queued)
           yield* TestClock.adjust(Duration.seconds(1))
           yield* listed(ran.sessionId)
@@ -279,7 +273,7 @@ describe("another machine's terminals here", () => {
           const { A, a, net, runOnB, listed } = yield* pair([counting(seen)], { late: true })
           assert.deepStrictEqual(seen, ["mb"])
           const ran = yield* runOnB()
-          assert.include((yield* listed(ran.sessionId)).view ?? "", "cannot be shown here")
+          yield* listed(ran.sessionId)
           const dials = net.argv.length
           yield* (yield* a.run(PluginHost)).load([counting(seen), viewPlugin(A)])
           yield* until(
@@ -309,7 +303,6 @@ describe("another machine's terminals here", () => {
           machine: "mb",
           target: { id: `t-${onB(ran.sessionId)}` },
         })
-        assert.strictEqual(row.view, "cannot add; fix: add by hand")
         assert.lengthOf(A.connects, 2)
         yield* listed(ran.sessionId)
         assert.lengthOf(A.connects, 2, "within the pause")

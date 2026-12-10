@@ -2,11 +2,9 @@ import { withHeaders } from "@vibest/client/client"
 import { Identity } from "@vibest/core/identity"
 import { SessionStore } from "@vibest/core/session/store"
 import { Host } from "@vibest/plugin/host"
-import type { EventStream } from "@vibest/protocol/event-stream"
 import { peerHeaders } from "@vibest/protocol/protocol"
-import type { WatchSession } from "@vibest/protocol/schemas"
-import { address } from "@vibest/schema/id"
-import type { ListedMachine } from "@vibest/schema/machine"
+import { EventStream } from "@vibest/schema/event-stream"
+import type { Machine } from "@vibest/schema/machine"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Cause, Context, Duration, Effect, FiberMap, Layer, Match, Queue, type Scope, Stream } from "effect"
 
@@ -35,38 +33,17 @@ const make = Effect.gen(function* () {
   const self = yield* Identity.Service
   const sessionStore = yield* SessionStore.Service
 
-  const here = (session: WatchSession): WatchSession => ({
-    ...session,
-    to: session.to.map((ref) => (ref.machine === self.id ? { sessionId: ref.sessionId } : ref)),
-  })
+  const viewed = (name: string, item: EventStream.Item) =>
+    item.type === "session.updated"
+      ? Effect.map(machines.viewSessions(name, [item.data.session]), ([session]) =>
+          EventStream.onMachine(item, name, session),
+        )
+      : Effect.succeed(EventStream.onMachine(item, name))
 
-  const shown = (name: string, sessions: ReadonlyArray<WatchSession>) =>
-    Effect.flatMap(machines.viewSessions(name, sessions), (rows) =>
-      Address.localized(sessionStore, name, rows.map(here)),
-    )
-
-  const relayed = (name: string, item: EventStream.Item): Effect.Effect<EventStream.Item | undefined> => {
-    const at = { machine: name }
-
-    if (item.type.startsWith("machine.")) return Effect.succeed(undefined)
-
-    if (item.type === "server.connected") return Effect.succeed({ ...item, ...at })
-
-    if (item.type === "session.updated")
-      return Effect.map(shown(name, [item.data.session]), ([session]) => ({
-        ...item,
-        ...at,
-        data: { session: session! },
-      }))
-
-    if (item.type === "project.updated")
-      return Effect.succeed({ ...item, ...at, data: { project: { ...item.data.project, ...at } } })
-
-    if (item.type === "session.removed")
-      return Effect.succeed({ ...item, ...at, data: { ...item.data, sessionId: address(name, item.data.sessionId) } })
-
-    return Effect.map(Address.localized(sessionStore, name, item), (localized) => ({ ...localized, ...at }))
-  }
+  const relayed = (name: string, item: EventStream.Item): Effect.Effect<EventStream.Item | undefined> =>
+    item.type.startsWith("machine.")
+      ? Effect.succeed(undefined)
+      : Effect.flatMap(viewed(name, item), (shown) => Address.localized(sessionStore, name, shown))
 
   const open = (
     item: (change: EventStream.Change) => Effect.Effect<EventStream.Item>,
@@ -101,7 +78,7 @@ const make = Effect.gen(function* () {
             Effect.asVoid,
           )
 
-      const sync = (machine: ListedMachine, link: Line.Link | undefined) =>
+      const sync = (machine: Machine.Info, link: Line.Link | undefined) =>
         Effect.gen(function* () {
           if (machine.status === "connected" && link !== undefined) {
             if (links.get(machine.name) !== link) {

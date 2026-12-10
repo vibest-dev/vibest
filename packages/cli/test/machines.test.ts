@@ -178,8 +178,8 @@ describe("machine add, ls and rm", () => {
           a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }),
         )
 
-        assert.strictEqual(added.machineId, b.id)
-        assert.strictEqual(added.vibestd, "test-host")
+        assert.strictEqual(added.machine.machineId, b.id)
+        assert.strictEqual(added.machine.status, "connected")
         assert.include(net.argv[0]!.join(" "), "BatchMode=yes")
 
         const [listed] = yield* until(
@@ -188,7 +188,6 @@ describe("machine add, ls and rm", () => {
         )
 
         assert.strictEqual(listed!.machineId, b.id)
-        assert.strictEqual(listed!.vibestd, "test-host")
         assert.lengthOf(net.argv, 1, "add dials once and keeps that connection")
         assert.deepStrictEqual(yield* b.run(remotes), [{ id: a.id, name: "test-host" }])
 
@@ -298,10 +297,10 @@ describe("machine add, ls and rm", () => {
       net.route("b-host", b.layout.socket)
       yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }))
 
-      const first = (yield* until(
+      yield* until(
         a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
         (r) => r[0]?.status === "connected",
-      ))[0]!
+      )
 
       net.fail("b-host", 255, "ssh: connect to host b-host port 22: Connection refused")
       yield* net.cutAll("b-host")
@@ -314,12 +313,11 @@ describe("machine add, ls and rm", () => {
       assert.match(down.why ?? "", /closed|refused/)
       net.route("b-host", b.layout.socket)
 
-      const back = (yield* untilVirtual(
+      yield* untilVirtual(
         a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
         (r) => r[0]?.status === "connected",
-      ))[0]!
+      )
 
-      assert.isAbove(back.connectedAt, first.connectedAt - 1)
       assert.isAtLeast(net.argv.length, 2)
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
@@ -581,7 +579,7 @@ describe("machine add, ls and rm", () => {
           a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }),
         )
 
-        assert.strictEqual(readded.machineId, c.id)
+        assert.strictEqual(readded.machine.machineId, c.id)
         yield* until(
           a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
           (r) => r[0]?.status === "connected" && r[0].machineId === c.id,
@@ -830,7 +828,8 @@ describe("another machine's vibestd runs agents here", () => {
         "SessionNotFound",
       )
       assert.strictEqual(
-        (yield* a1(b.raw["server.session"]["session.get"]({ params: { sessionId: session.slice(0, 20) } }))).sessionId,
+        (yield* a1(b.raw["server.session"]["session.get"]({ params: { sessionId: session.slice(0, 20) } }))).session
+          .sessionId,
         session,
       )
       yield* a1(b.raw["server.session"]["session.send"]({ params: { sessionId: session }, payload: { text: "again" } }))
@@ -848,7 +847,7 @@ describe("another machine's vibestd runs agents here", () => {
       assert.strictEqual((yield* Effect.flip(withHeaders(get, garbled)))._tag, "InvalidCaller")
 
       for (const headers of [peerHeaders(a, { projectId: "aproj" }), peerHeaders(a)])
-        assert.strictEqual((yield* withHeaders(get, headers)).sessionId, session, "the user may reach it")
+        assert.strictEqual((yield* withHeaders(get, headers)).session.sessionId, session, "the user may reach it")
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 

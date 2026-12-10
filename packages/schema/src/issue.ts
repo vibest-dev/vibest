@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 
 import { GuidedError } from "./error.ts"
-import { PositiveInt } from "./event.ts"
+import { ephemeral, PositiveInt } from "./event.ts"
 import { generatedId, ProjectId, SessionId } from "./id.ts"
 import { ProjectFolder } from "./project-folder.ts"
 
@@ -61,6 +61,10 @@ export const Info = Schema.Struct({
 }).annotate({ identifier: "IssueInfo" })
 
 export type Info = typeof Info.Type
+
+export const Event = {
+  Updated: ephemeral({ type: "issue.updated", schema: { issue: Info } }),
+}
 
 export const CreateInput = Schema.Struct({
   title: Schema.String.annotate({ description: "Its title" }),

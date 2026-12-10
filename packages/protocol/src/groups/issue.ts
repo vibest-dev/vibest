@@ -1,5 +1,6 @@
 import { Issue } from "@vibest/schema/issue"
 import { ProjectNotFound } from "@vibest/schema/project"
+import { Session } from "@vibest/schema/session"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 
@@ -8,7 +9,6 @@ import { Forbidden } from "../errors.ts"
 import { CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
 import { InvalidCursor, Page, PAGE_FIELDS, PageQuery } from "../page.ts"
 import { ProjectHeaders } from "../protocol.ts"
-import { SessionInfo } from "../schemas.ts"
 
 const refParam = {
   issueId: Schema.String.annotate({
@@ -17,7 +17,7 @@ const refParam = {
   }),
 }
 
-export const IssueDetail = Schema.Struct({ ...Issue.Info.fields, sessions: Schema.Array(SessionInfo) }).annotate({
+export const IssueDetail = Schema.Struct({ ...Issue.Info.fields, sessions: Schema.Array(Session.Info) }).annotate({
   identifier: "IssueDetail",
 })
 
@@ -106,7 +106,7 @@ const endpoints = HttpApiGroup.make("server.issue").add(
     described("Get one issue and its sessions", "agent", {
       cli: {
         command: "issue get",
-        output: "sessions",
+        output: "object",
         about: "One issue, with its sessions listed as vibest ls --issue lists them",
         args: ["issueId"],
         fields: { issueId: { ...ISSUE_REF, nonEmpty: false } },

@@ -8,6 +8,7 @@ import { Bus, SessionChanged } from "../bus.ts"
 import { Database } from "../database/database.ts"
 import { type RepositoryRow } from "../database/rows.ts"
 import { Projectors } from "../reactor.ts"
+import type { ProjectRow } from "./info.ts"
 import { projectSql, repositoriesOf, unarchive } from "./sql.ts"
 
 export * as ProjectStore from "./store.ts"
@@ -101,11 +102,7 @@ export const make = Effect.gen(function* () {
     ),
 
     pageProjects: Effect.fn("ProjectStore.pageProjects")((includeArchived: boolean, page: PageRequest) =>
-      sql<{
-        projectId: string
-        directory: string
-        archivedAt: number | null
-      }>`SELECT id AS project_id, directory, archived_at
+      sql<ProjectRow>`SELECT id AS project_id, directory, archived_at
         FROM project WHERE directory IS NOT NULL ${includeArchived ? sql`` : sql`AND archived_at IS NULL`}
         ${page.after === undefined ? sql`` : sql`AND id > ${page.after[0]!}`}
         ORDER BY id LIMIT ${page.limit + 1}`.pipe(
@@ -129,16 +126,18 @@ export const make = Effect.gen(function* () {
       ).pipe(Effect.orDie),
     ),
 
-    watchProjects: Effect.fn("ProjectStore.watchProjects")((id?: string) =>
-      sql<{
-        projectId: string
-        directory: string | null
-        openAttentionCount: number
-      }>`SELECT id AS project_id, directory,
-          (SELECT count(*) FROM attention a WHERE a.project_id = project.id AND a.resolved_at IS NULL)
-            AS open_attention_count
+    activeProjects: Effect.fn("ProjectStore.activeProjects")((id?: string) =>
+      sql<ProjectRow>`SELECT id AS project_id, directory, archived_at
           FROM project WHERE directory IS NOT NULL AND archived_at IS NULL ${id === undefined ? sql`` : sql`AND id = ${id}`}
           ORDER BY rowid`.pipe(Effect.orDie),
+    ),
+
+    projectRow: Effect.fn("ProjectStore.projectRow")((id: string) =>
+      sql<ProjectRow>`SELECT id AS project_id, directory, archived_at
+          FROM project WHERE directory IS NOT NULL AND id = ${id}`.pipe(
+        Effect.map((rows) => rows[0]),
+        Effect.orDie,
+      ),
     ),
 
     projectDirectory: Effect.fn("ProjectStore.projectDirectory")((id: string) =>

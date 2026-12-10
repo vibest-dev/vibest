@@ -38,9 +38,7 @@ import { dropHerdrSession } from "./inbox.ts"
 
 type Listed = {
   sessionId: string
-  status: string
   execution: { outcome: string | null } | null
-  worktree: string
 }
 
 export const listed = async (w: World, id: string, cwd = w.repository) =>

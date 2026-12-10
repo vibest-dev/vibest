@@ -12,20 +12,18 @@ import { type Runtime } from "@vibest/plugin/effect"
 import { type PeerCaller, peerHeaders } from "@vibest/protocol/protocol"
 import { address } from "@vibest/schema/id"
 import {
+  type Machine,
   MachineAlreadyAdded,
-  type ListedMachine,
   MachineFailed,
   MachineIncompatible,
-  type MachineInfo,
   type MachineKind,
   type MachineStatus,
   MachineUnavailable,
   type OutboxItem,
-  type RuntimeThere,
-  type RuntimeView,
   MachineNotFound,
 } from "@vibest/schema/machine"
-import type { Terminal, TerminalTarget } from "@vibest/schema/terminal"
+import type { Status as RuntimeStatus } from "@vibest/schema/runtime"
+import type { SessionRef, Terminal, TerminalTarget } from "@vibest/schema/terminal"
 import { KeyedMutex } from "@vibest/util/keyed-mutex"
 import { LayerNode } from "@vibest/util/layer-node"
 import {
@@ -49,8 +47,6 @@ import { EXIT_WAIT, type Link, Line, type LineError, MachineDown, machineTranspo
 import { nameProblem, targetProblem } from "./ssh.ts"
 
 export * as Machines from "./machines.ts"
-
-const DOWN: ReadonlySet<MachineStatus> = new Set(["needs_login", "needs_update", "unreachable"])
 
 const MACHINE_TIMEOUT = Duration.seconds(30)
 const LOAD_TIMEOUT = Duration.seconds(3)
@@ -81,7 +77,7 @@ const alreadyNamed = (name: string) =>
 
 export type MachineChange = Data.TaggedEnum<{
   readonly Updated: {
-    readonly machine: ListedMachine
+    readonly machine: Machine.Info
     readonly link: Link | undefined
   }
   readonly Removed: {
@@ -92,13 +88,35 @@ export type MachineChange = Data.TaggedEnum<{
 const MachineChanges = Data.taggedEnum<MachineChange>()
 
 type Entry = {
+  readonly row: MachineRow
   readonly status: MachineStatus
-  readonly since: number
   readonly why?: string | undefined
-  readonly vibestd?: string | undefined
   readonly version?: string | undefined
   readonly kind?: MachineKind | undefined
   readonly link?: Link | undefined
+}
+
+const outdated = (entry: Entry): Entry =>
+  entry.status === "connected" && entry.link !== undefined && !entry.link.offered.has("event.subscribe")
+    ? {
+        ...entry,
+        status: "needs_update",
+        why: `${entry.row.name} runs vibest ${entry.link.version}, which has no event.subscribe; ${entry.link.advice}`,
+      }
+    : entry
+
+const info = (raw: Entry): Machine.Info => {
+  const entry = outdated(raw)
+
+  return {
+    name: entry.row.name,
+    machineId: entry.row.machineId,
+    target: entry.row.target,
+    status: entry.status,
+    ...(entry.why !== undefined && entry.status !== "connected" && { why: entry.why }),
+    ...(entry.kind !== undefined && { kind: entry.kind }),
+    ...(entry.status === "connected" && entry.version !== undefined && { version: entry.version }),
+  }
 }
 
 const make = Effect.gen(function* () {
@@ -112,14 +130,14 @@ const make = Effect.gen(function* () {
   const runtimes = yield* Runtimes.Service
   const entries = new Map<string, Entry>()
   const fibers = new Map<string, Fiber.Fiber<void>>()
-  const there = new Map<string, { readonly runtimes: ReadonlyArray<RuntimeThere>; readonly at: number }>()
+  const there = new Map<string, { readonly runtimes: ReadonlyArray<RuntimeStatus> }>()
   const noted = new Map<string, Map<string, { readonly notes: ReadonlyArray<PluginNote>; readonly at: number }>>()
   const repairs = new Map<string, { readonly at: number; readonly note: string }>()
   const lock = yield* KeyedMutex.make<string>()
   const changes = yield* PubSub.unbounded<MachineChange>()
 
-  const heard = (name: string, runtimes: ReadonlyArray<RuntimeThere> | undefined) =>
-    Effect.map(Clock.currentTimeMillis, (at) => void there.set(name, { runtimes: runtimes ?? [], at }))
+  const heard = (name: string, runtimes: ReadonlyArray<RuntimeStatus> | undefined) =>
+    Effect.sync(() => void there.set(name, { runtimes: runtimes ?? [] }))
 
   const fire = (row: MachineRow, hook: MachineHook, runtime?: string) =>
     Effect.gen(function* () {
@@ -221,54 +239,22 @@ const make = Effect.gen(function* () {
       ),
   )
 
-  const listedMachine = (
-    name: string,
-    entry: {
-      readonly status: MachineStatus
-      readonly since: number
-      readonly why?: string | undefined
-      readonly kind?: MachineKind | undefined
-      readonly link?: Link | undefined
-    },
-  ): ListedMachine => {
-    const link = entry.status === "connected" ? entry.link : undefined
-
-    if (link !== undefined && !link.offered.has("event.subscribe"))
-      return {
-        name,
-        status: "needs_update",
-        statusChangedAt: entry.since,
-        why: `${name} runs vibest ${link.version}, which has no event.subscribe; ${link.advice}`,
-        ...(entry.kind !== undefined && { kind: entry.kind }),
-      }
-
-    return {
-      name,
-      status: entry.status,
-      statusChangedAt: entry.since,
-      ...(entry.why !== undefined && entry.status !== "connected" && { why: entry.why }),
-      ...(entry.kind !== undefined && { kind: entry.kind }),
-    }
-  }
-
-  const set = (name: string, entry: Omit<Entry, "since">) =>
+  const set = (entry: Entry) =>
     Effect.gen(function* () {
+      const name = entry.row.name
       const before = entries.get(name)
-      const now = yield* Clock.currentTimeMillis
-      const stillDown = before !== undefined && DOWN.has(before.status) && DOWN.has(entry.status)
-      const updated: Entry = { ...entry, since: stillDown ? before.since : now }
-      entries.set(name, updated)
-
-      if (before?.status !== entry.status || before.why !== entry.why)
-        yield* Effect.logInfo(`machine ${name}: ${entry.status}${entry.why ? ` (${entry.why})` : ""}`)
+      entries.set(name, entry)
 
       yield* PubSub.publish(
         changes,
         MachineChanges.Updated({
-          machine: listedMachine(name, updated),
-          link: updated.status === "connected" ? updated.link : undefined,
+          machine: info(entry),
+          link: entry.status === "connected" ? entry.link : undefined,
         }),
       )
+
+      if (before?.status !== entry.status || before.why !== entry.why)
+        yield* Effect.logInfo(`machine ${name}: ${entry.status}${entry.why ? ` (${entry.why})` : ""}`)
     })
 
   const ack = (link: Link, id: string) =>
@@ -345,9 +331,9 @@ const make = Effect.gen(function* () {
         })
       yield* remoteStore.machineConnected(row.name)
       yield* heard(row.name, opened.hello.runtimes)
-      yield* set(row.name, {
+      yield* set({
+        row,
         status: "connected",
-        vibestd: opened.hello.name,
         version: opened.version,
         kind: opened.hello.kind,
         link: opened.link,
@@ -377,7 +363,10 @@ const make = Effect.gen(function* () {
       let given = first
       let backoff = RETRY_FIRST
       let logins = 0
-      yield* set(name, { status: "connecting", kind: entries.get(name)?.kind })
+      const initial = first?.row ?? (yield* remoteStore.machineNamed(name))
+
+      if (initial === undefined) return
+      yield* set({ row: initial, status: "connecting", kind: entries.get(name)?.kind })
 
       for (;;) {
         const row = given?.row ?? (yield* remoteStore.machineNamed(name))
@@ -390,17 +379,18 @@ const make = Effect.gen(function* () {
         if (down.held === true) {
           backoff = RETRY_FIRST
           logins = 0
-          yield* set(name, { status: "connecting", kind })
+          yield* set({ row, status: "connecting", kind })
           continue
         }
 
         if (down.stop === "login") {
-          yield* set(name, { status: "needs_login", why: down.message, kind })
+          yield* set({ row, status: "needs_login", why: down.message, kind })
           yield* Effect.sleep(LOGIN_RETRY[Math.min(logins++, LOGIN_RETRY.length - 1)]!)
           continue
         }
 
-        yield* set(name, {
+        yield* set({
+          row,
           status: down.stop === "mismatch" ? "needs_update" : "unreachable",
           why: down.message,
           kind: down.stop === "different" ? undefined : kind,
@@ -455,71 +445,46 @@ const make = Effect.gen(function* () {
         })
 
   const states = Effect.map(remoteStore.machines, (rows) =>
-    rows.map((row) => {
-      const entry = entries.get(row.name) ?? { status: "connecting" as const, since: row.connectedAt }
-      const connected = entry.status === "connected"
-
-      const info: MachineInfo = {
-        ...listedMachine(row.name, entry),
-        target: row.target,
-        machineId: row.machineId,
-        connectedAt: row.connectedAt,
-        ...(connected && entry.vibestd !== undefined && { vibestd: entry.vibestd }),
-        ...(connected && entry.version !== undefined && { version: entry.version }),
-      }
-
-      return info
-    }),
+    rows.map((row) => info({ ...(entries.get(row.name) ?? { status: "connecting" as const }), row })),
   )
 
   const listing = Effect.flatMap(states, (rows) =>
     Effect.forEach(
       rows,
-      (info) =>
+      (machine) =>
         Effect.gen(function* () {
-          const seen = there.get(info.name)
+          const runtimes = there.get(machine.name)?.runtimes ?? []
 
-          const views = yield* Effect.forEach(
-            seen?.runtimes ?? [],
+          const here = yield* Effect.forEach(
+            runtimes,
             (r) =>
-              (info.status === "connected"
-                ? ensure(info.name, r.runtime, new Map())
-                : Effect.succeed<View>({ terminals: NONE, note: `${info.name} is ${info.status}` })
+              (machine.status === "connected"
+                ? ensure(machine.name, r.runtime, new Map())
+                : Effect.succeed<View>({ terminals: NONE, note: `${machine.name} is ${machine.status}` })
               ).pipe(
-                Effect.map((view): RuntimeView => ({
+                Effect.map((view): Machine.Shown => ({
                   runtime: r.runtime,
-                  status: r.status,
-                  ...(r.reason !== undefined && { reason: r.reason }),
-                  here: {
-                    visible: view.note === undefined,
-                    ...(view.as !== undefined && { as: view.as }),
-                    ...(view.note !== undefined && { note: view.note }),
-                  },
+                  visible: view.note === undefined,
+                  ...(view.as !== undefined && { as: view.as }),
+                  ...(view.note !== undefined && { note: view.note }),
                 })),
               ),
             { concurrency: "unbounded" },
           )
 
-          const notes = [...(noted.get(info.name)?.values() ?? [])].flatMap((kept) =>
+          const notes = [...(noted.get(machine.name)?.values() ?? [])].flatMap((kept) =>
             kept.notes.map((note) => ({ ...note, at: kept.at })),
           )
 
-          return {
-            ...info,
-            runtimes: views,
-            ...(seen !== undefined && { runtimesAt: seen.at }),
-            notes,
-          } satisfies MachineInfo
+          return { ...machine, runtimes, here, notes } satisfies Machine.Info
         }),
       { concurrency: "unbounded" },
     ),
   )
 
-  const viewSessions = <
-    R extends { readonly sessionId: string; readonly runtime: string; readonly terminal: Terminal | null },
-  >(
+  const viewTerminals = (
     name: string,
-    rows: ReadonlyArray<R>,
+    rows: ReadonlyArray<{ readonly sessionId: string; readonly terminal: Terminal | null }>,
   ) =>
     Effect.gen(function* () {
       const shown = rows.filter((row) => row.terminal !== null)
@@ -544,23 +509,40 @@ const make = Effect.gen(function* () {
         ),
       )
 
-      return rows.map((row): R => {
+      return rows.map((row) => {
         const found = row.terminal === null ? undefined : views.get(row.terminal.runtime)
         const target = found?.terminals.get(row.sessionId)
 
         return {
-          ...row,
-          machine: name,
           terminal:
             row.terminal === null
               ? null
               : target !== undefined
                 ? { runtime: row.terminal.runtime, target }
                 : { runtime: row.terminal.runtime, machine: name, target: row.terminal.target },
-          ...(target === undefined && found?.note !== undefined && { view: found.note }),
+          view: target === undefined ? found?.note : undefined,
         }
       })
     })
+
+  const viewSessions = <
+    R extends {
+      readonly sessionId: string
+      readonly terminal: Terminal | null
+      readonly to: ReadonlyArray<SessionRef>
+    },
+  >(
+    name: string,
+    rows: ReadonlyArray<R>,
+  ) =>
+    Effect.map(viewTerminals(name, rows), (placed) =>
+      rows.map((row, i): R => ({
+        ...row,
+        machine: name,
+        terminal: placed[i]!.terminal,
+        to: row.to.map((ref) => (ref.machine === self.id ? { sessionId: ref.sessionId } : ref)),
+      })),
+    )
 
   const offers = (link: Link, op: string) =>
     link.offered.has(op)
@@ -684,11 +666,7 @@ const make = Effect.gen(function* () {
       const notes = yield* lock.withLock(name)(fire(added, "connect.after"))
 
       return {
-        name,
-        machineId: id,
-        vibestd: opened.hello.name,
-        version: opened.version,
-        ...(opened.hello.kind !== undefined && { kind: opened.hello.kind }),
+        machine: info({ row: added, status: "connected", version: opened.version, kind: opened.hello.kind }),
         notes: [...(yield* coreNotes(name)), ...notes],
       }
     }),
@@ -698,6 +676,8 @@ const make = Effect.gen(function* () {
     known,
 
     viewSessions,
+
+    viewTerminals,
 
     listing,
 
@@ -721,8 +701,8 @@ const make = Effect.gen(function* () {
     watchStates: Effect.gen(function* () {
       const subscription = yield* PubSub.subscribe(changes)
 
-      const initial = Array.from(entries.entries(), ([name, entry]) => ({
-        machine: listedMachine(name, entry),
+      const initial = Array.from(entries.values(), (entry) => ({
+        machine: info(entry),
         link: entry.status === "connected" ? entry.link : undefined,
       }))
 
@@ -746,7 +726,7 @@ const make = Effect.gen(function* () {
 
       for (const key of repairs.keys()) if (key.startsWith(`${name}\0`)) repairs.delete(key)
 
-      return { notes }
+      return { machine: name, notes }
     }),
 
     reading: Effect.fn("Machines.reading")(function* (name: string) {

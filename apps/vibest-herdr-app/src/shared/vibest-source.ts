@@ -3,7 +3,7 @@ import net from "net"
 import type { Attention } from "@vibest/schema/attention"
 import { MACHINE_HEADER, PROJECT_HEADER } from "@vibest/schema/headers"
 import type { Issue } from "@vibest/schema/issue"
-import type { ProjectInfoResult } from "@vibest/schema/project"
+import type { Project } from "@vibest/schema/project"
 import { projectNotesPath } from "@vibest/schema/project-folder"
 import type { AsyncContext } from "gpui-kit"
 import { appHome, home, readTextFile, setShared, shared } from "herdr"
@@ -26,7 +26,7 @@ import {
 import { type HarnessList, LOCAL, type SessionReply, type VibestState } from "./vibest-model.ts"
 import { SIGNAL } from "./view-state-slots.ts"
 import { LEASE_MS, leaseStep, parseLease, type WatchLease } from "./watch-lease.ts"
-import { harnessListsOf, issuesOf, repliesOf, viewOf } from "./watch-state.ts"
+import { harnessListsOf, issuesOf, type Lists, repliesOf, viewOf } from "./watch-state.ts"
 
 interface FeedConfig {
   readonly home?: string
@@ -51,8 +51,6 @@ export type VibestIssueStatus = Issue.Status
 export type VibestIssue = typeof Issue.Info.Encoded
 
 export type VibestAttention = typeof Attention.Info.Encoded
-
-export type VibestProjectInfo = typeof ProjectInfoResult.Type
 
 export { VibestdError }
 
@@ -132,7 +130,7 @@ export const resolveAttention = async (projectId: string, attentionId: string): 
 export interface ProjectSnapshot {
   readonly issues: VibestIssue[]
   readonly attention: VibestAttention[]
-  readonly info: VibestProjectInfo | null
+  readonly info: Project.Folder | null
   readonly notes: string | null
 }
 
@@ -169,6 +167,33 @@ export const projectSnapshot = async (projectId: string): Promise<ProjectSnapsho
   return { issues, attention, info, notes }
 }
 
+const LIMIT = "500"
+
+const lists = async (machine: string): Promise<Lists> => {
+  const local = machine === LOCAL
+
+  const [projects, sessions, harnesses, machines, ping] = await Promise.all([
+    everyPage((cursor) => call("project.list", { query: { limit: LIMIT, cursor }, machine })),
+    everyPage((cursor) => call("session.list", { query: { allProjects: "true", limit: LIMIT, cursor }, machine })),
+    call("harness.list", { machine }),
+    local ? call("machine.list") : undefined,
+    local ? call("server.ping") : undefined,
+  ])
+
+  const statuses = await Promise.all(
+    sessions.map((session) => call("session.status", { params: { sessionId: session.sessionId }, machine })),
+  )
+
+  return {
+    projects,
+    sessions,
+    statuses: statuses.flatMap((status) => (status === null ? [] : [status])),
+    harnesses: harnesses?.data ?? [],
+    ...(machines !== undefined && { machines: machines?.data ?? [] }),
+    ...(ping !== undefined && { machineKind: ping?.machineKind ?? null }),
+  }
+}
+
 const LEASE = SIGNAL.watchLease
 
 const host: FeedHost = {
@@ -176,6 +201,7 @@ const host: FeedHost = {
   connect: (port) => net.connect("127.0.0.1", port),
   read: (key) => String(shared(key) ?? ""),
   write: setShared,
+  lists,
 }
 
 export class SharedVibestState {

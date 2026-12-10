@@ -8,7 +8,6 @@ import { SessionStore } from "@vibest/core/session/store"
 import { Plugin } from "@vibest/plugin/effect"
 import { REMOTE_CALLS } from "@vibest/protocol/access"
 import { EventDeliveryFailed } from "@vibest/protocol/errors"
-import { EventStream } from "@vibest/protocol/event-stream"
 import { EventGroup } from "@vibest/protocol/groups/event"
 import { HarnessGroup } from "@vibest/protocol/groups/harness"
 import { RemoteGroup } from "@vibest/protocol/groups/remote"
@@ -25,6 +24,7 @@ import {
   StableSchemaErrorMiddleware,
 } from "@vibest/protocol/middleware"
 import { GENERATION, peerHeaders } from "@vibest/protocol/protocol"
+import { EventStream } from "@vibest/schema/event-stream"
 import { randomId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import type { HarnessInfo } from "@vibest/schema/session"
@@ -85,31 +85,22 @@ const item = <T extends Item["type"]>(type: T, data: Of<T>["data"]): Item =>
 
 const remoteSession = (sessionId: string, projectId: string, name: string) => ({
   sessionId,
+  projectId,
+  parentSessionId: null,
   title: name,
   agent: "general",
-  issues: [],
   harness: "pi",
   provider: null,
   model: null,
-  status: "idle" as const,
-  startedAt: 1000,
-  exitedAt: null,
-  exitReason: null,
-  waiting: false,
-  archivedAt: null,
-  projectId,
   runtime: "herdr",
+  directory: `/remote/${name}`,
   terminal: { runtime: "herdr", target: { id: `r/${name}` } },
-  worktree: `/remote/${name}`,
-  repositoryRoot: `/remote/${name}`,
-  git: null,
-  createdAt: 1000,
-  lastActiveAt: 1000,
+  to: [],
   task: null,
   execution: null,
-  parentSessionId: null,
-  finishedTurns: null,
-  to: [],
+  state: "idle" as const,
+  createdAt: 1000,
+  activeAt: 1000,
 })
 
 const FakeRemoteApi = HttpApi.make("fake-remote").add(ServerGroup).add(RemoteGroup).add(EventGroup).add(HarnessGroup)
@@ -700,18 +691,18 @@ describe("the event stream with remote machines", () => {
 
         assert.deepStrictEqual(sessions.find((s) => s.sessionId === aEntry.sessionId)?.terminal, expectedLocal)
         assert.deepStrictEqual(listed.data.find((s) => s.sessionId === aEntry.sessionId)?.terminal, expectedLocal)
-        assert.deepStrictEqual(gotLocal?.terminal, expectedLocal)
+        assert.deepStrictEqual(gotLocal?.session.terminal, expectedLocal)
 
         assert.deepStrictEqual(sessions.find((s) => s.sessionId === aSecondaryId)?.terminal, expectedSecondary)
         assert.deepStrictEqual(listed.data.find((s) => s.sessionId === aSecondaryId)?.terminal, expectedSecondary)
-        assert.deepStrictEqual(gotSecondary?.terminal, expectedSecondary)
+        assert.deepStrictEqual(gotSecondary?.session.terminal, expectedSecondary)
 
         assert.deepStrictEqual(sessions.find((s) => s.sessionId === `mac-mini/${bRemoteId}`)?.terminal, expectedRemote)
         assert.deepStrictEqual(
           listed.data.find((s) => s.sessionId === `mac-mini/${bRemoteId}` && s.machine === "mac-mini")?.terminal,
           expectedRemote,
         )
-        assert.deepStrictEqual(gotRemote?.terminal, expectedRemote)
+        assert.deepStrictEqual(gotRemote?.session.terminal, expectedRemote)
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 })

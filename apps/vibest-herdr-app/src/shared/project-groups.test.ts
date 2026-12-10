@@ -10,9 +10,8 @@ const base: VibestProject = {
   id: "x",
   machine: LOCAL,
   directory: "/a/b",
-  activity: "idle",
   repositories: [],
-  openAttention: 0,
+  changedAt: 0,
 }
 
 describe("groupKey", () => {

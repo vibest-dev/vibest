@@ -391,7 +391,7 @@ func doctorVerdict(findings []update.Finding) string {
 	return word + "."
 }
 
-func runtimeIsHealthy(row api.RuntimeDoctorPageDataItem) bool {
+func runtimeIsHealthy(row api.RuntimeCheck) bool {
 	if row.Status != "online" {
 		return false
 	}
@@ -403,7 +403,7 @@ func runtimeIsHealthy(row api.RuntimeDoctorPageDataItem) bool {
 	return true
 }
 
-func runtimeSections(rows []api.RuntimeDoctorPageDataItem, width int) []doctorSection {
+func runtimeSections(rows []api.RuntimeCheck, width int) []doctorSection {
 	anyHealthy := false
 	for _, row := range rows {
 		anyHealthy = anyHealthy || runtimeIsHealthy(row)

@@ -1,9 +1,9 @@
+import { EventStream } from "@vibest/schema/event-stream"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
 
 import { described } from "../endpoint.ts"
 import { EventDeliveryFailed, Forbidden } from "../errors.ts"
-import { EventStream } from "../event-stream.ts"
 import { CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
 
 const endpoints = HttpApiGroup.make("server.event").add(

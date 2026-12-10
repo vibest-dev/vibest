@@ -12,7 +12,7 @@ import { local, setup, stopVibestd, type Setup } from "./machines.ts"
 
 type Listed = { sessionId: string; state?: string }
 
-type OnIssue = { sessionId: string; machine?: string; issues: Array<string> }
+type OnIssue = { sessionId: string; machine?: string }
 
 const exists = (file: string) =>
   fs.access(file).then(
@@ -150,7 +150,7 @@ const checks: ReadonlyArray<Check> = [
 
         expect(
           [got.sessions, listed].every((rows) =>
-            rows.some((r) => r.sessionId === printed.sessionId && r.machine === "mb" && r.issues.includes("I-1")),
+            rows.some((r) => r.sessionId === printed.sessionId && r.machine === "mb"),
           ),
           `issue get 1: ${JSON.stringify(got.sessions)}; ls --issue 1: ${JSON.stringify(listed)}`,
         )
@@ -217,7 +217,7 @@ const checks: ReadonlyArray<Check> = [
           (JSON.parse(await s!.okB(["ls"])) as { data: Array<Listed> }).data.find((r) => r.sessionId === local(second))
             ?.state
 
-        await until("the second waits for a slot on B", async () => (await stateOnB()) === "waiting for a slot", 30_000)
+        await until("the second waits for a slot on B", async () => (await stateOnB()) === "waiting", 30_000)
 
         const pidOfB = async () =>
           (
@@ -239,7 +239,7 @@ const checks: ReadonlyArray<Check> = [
           },
           60_000,
         )
-        expect((await stateOnB()) === "waiting for a slot", `the second after B's restart: ${await stateOnB()}`)
+        expect((await stateOnB()) === "waiting", `the second after B's restart: ${await stateOnB()}`)
         expect(!s.subs.asked("mqueued"), "the second started before a slot was free")
         await s.okA(["archive", first])
         await until("the second's notice", () => s!.notices(second, "mqueued") === 1, 120_000)

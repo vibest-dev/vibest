@@ -35,7 +35,7 @@ import {
 } from "../world.ts"
 import { project } from "./inbox.ts"
 
-type Entry = { sessionId: string; agent: string; status: string; execution: { outcome: string | null } | null }
+type Entry = { sessionId: string; agent: string; execution: { outcome: string | null } | null }
 
 type Sample = { at: number; end: number; status: string; outcome: string | null | undefined }
 
@@ -171,21 +171,16 @@ const checks: ReadonlyArray<Check> = [
         const samples = new Map<string, Array<Sample>>()
         let sampling = true
 
+        const events = await vibestdEvents(w, repo)
+
         const sampler = (async () => {
           while (sampling) {
             const at = Date.now()
 
-            const listed = await w
-              .json<{ data: Array<Entry> }>(["ls"], { cwd: repo })
-              .then((l) => l.data)
-              .catch(() => [] as Array<Entry>)
-
-            const end = Date.now()
-
-            for (const e of listed)
+            for (const e of events.view.statuses.values())
               samples.set(e.sessionId, [
                 ...(samples.get(e.sessionId) ?? []),
-                { at, end, status: e.status, outcome: e.execution?.outcome },
+                { at, end: at, status: e.status, outcome: events.view.sessions.get(e.sessionId)?.execution?.outcome },
               ])
             await Bun.sleep(100)
           }
@@ -205,6 +200,7 @@ const checks: ReadonlyArray<Check> = [
         )
         sampling = false
         await sampler
+        events.close()
 
         const projectId = row<{ p: string }>(w, `SELECT project_id AS p FROM ${SESSIONS} s WHERE id = ?`, entryId)?.p
         const entryAt = runtimeOf(w, entryId)
@@ -480,7 +476,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S36",
     title:
-      "herdr-core runtime: a subagent execution that ended unwatched is done on the event stream, for it and its project; Session.Seen raises herdr.seen to that execution and it is idle",
+      "herdr-core runtime: a subagent execution that ended unwatched is done on the event stream; Session.Seen raises herdr.seen to that execution and it is idle",
     run: async (w) => {
       needs("pi", "hc")
       const model = delegatingModel("pi")
@@ -516,38 +512,22 @@ const checks: ReadonlyArray<Check> = [
           },
         )
 
-        const rows = () =>
-          events.events.flatMap((e) =>
-            e.type === "session.updated" && e.data?.session?.sessionId === sub ? [e.data.session] : [],
-          )
+        const status = () => events.view.statuses.get(sub)
 
-        const isDone = (s: ReturnType<typeof rows>[number]) => s.status === "done" && (s.finishedTurns ?? 0) >= 1
         await until(
           "the subagent done on the event stream after its execution",
-          () => rows().some(isDone),
+          async () => status()?.status === "done" && (status()?.finishedTurns ?? 0) >= 1,
           180_000,
         ).catch(async (e: Error) => {
-          throw new Error(`${e.message}; rows: ${JSON.stringify(rows())}\nterminals:\n${await core.screens()}`)
+          throw new Error(`${e.message}; status: ${JSON.stringify(status())}\nterminals:\n${await core.screens()}`)
         })
 
-        const done = rows().find(isDone)!
-        const finished = done.finishedTurns
-        await until(
-          "the project done on the event stream",
-          async () =>
-            events.events.some(
-              (e) =>
-                e.type === "project.updated" &&
-                e.data?.project?.projectId === done.projectId &&
-                e.data?.project?.status === "done",
-            ),
-          30_000,
-        )
+        const finished = status()!.finishedTurns
         const marked = await vibestd(w, repo, "POST", `/api/session/${sub}/seen`, { finishedTurns: finished })
         expect(marked.error === undefined, `Session.Seen: ${JSON.stringify(marked)}`)
-        await until("the subagent idle after Session.Seen", async () => rows().at(-1)?.status === "idle", 30_000).catch(
+        await until("the subagent idle after Session.Seen", async () => status()?.status === "idle", 30_000).catch(
           (e: Error) => {
-            throw new Error(`${e.message}; rows: ${JSON.stringify(rows())}`)
+            throw new Error(`${e.message}; status: ${JSON.stringify(status())}`)
           },
         )
         events.close()

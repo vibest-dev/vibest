@@ -26,6 +26,7 @@ it("reads vibestd's address again after the connection drops and reconnects to i
     },
     read: () => "",
     write: () => undefined,
+    lists: async () => ({ projects: [], sessions: [], statuses: [], harnesses: [] }),
   }
 
   const cx: FakeContext = {

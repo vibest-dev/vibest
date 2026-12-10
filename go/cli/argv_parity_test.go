@@ -35,11 +35,11 @@ type route struct {
 var parityRoutes = []route{
 	{"GET", "/api/server/ping", `PING`},
 	{"GET", "/api/project/location", `LOCATE`},
-	{"GET", "/api/session", `{"data":[{"sessionId":"ses_1","title":"Build","agent":"general","status":"idle","task":"do it","reply":"done","harness":"pi","machine":null}],"cursor":{},"machines":[{"name":"mini","state":"connected","id":null}]}`},
+	{"GET", "/api/session", `{"data":[{"sessionId":"ses_1","title":"Build","agent":"general","harness":"pi","task":"do it","state":"idle"}],"cursor":{},"machines":[{"name":"mini","state":"connected","id":null}]}`},
 	{"GET", "/api/session/ses_pane/read", `{"text":"one","terminal":{"machine":null,"target":{"pane":"%42"}},"view":null}`},
 	{"POST", "/api/session/ses_m/send", `{"sessionId":"ses_1","machine":"mini"}`},
 	{"GET", "/api/session/*/read", `{"text":"line one\nline two","terminal":{"machine":null,"target":{"pane":"p1","runtime":"herdr"}},"view":"tab 2"}`},
-	{"GET", "/api/session/*", `{"sessionId":"ses_1","title":"Build","agent":"general","status":"idle","task":"do it","reply":"done","harness":"pi","machine":null}`},
+	{"GET", "/api/session/*", `{"session":{"sessionId":"ses_1","title":"Build","agent":"general","harness":"pi","task":"do it","state":"idle"},"reply":{"executionId":1,"outcome":"succeeded","text":"done","failure":null,"endedAt":2}}`},
 	{"POST", "/api/session/run", `{"sessionId":"ses_2","harness":"pi","runtime":"herdr","machine":null,"notes":[{"message":"note"}]}`},
 	{"POST", "/api/session/*/send", `{"sessionId":"ses_1"}`},
 	{"POST", "/api/session/*/interrupt", `{"sessionId":"ses_1","message":"done"}`},
@@ -49,7 +49,7 @@ var parityRoutes = []route{
 	{"POST", "/api/session/link", `{"edges":[{"from":{"sessionId":"ses_1","machine":null},"to":{"sessionId":"ses_2","machine":"mini"}}]}`},
 	{"POST", "/api/session/unlink", `{"edges":[{"from":{"sessionId":"ses_1","machine":null},"to":{"sessionId":"ses_2","machine":"mini"}}]}`},
 	{"GET", "/api/issue", `{"data":[{"issueId":"iss_1","number":1,"ref":"I-1","title":"Ship","status":"todo","sessions":[],"artifacts":[],"createdAt":1,"updatedAt":2}],"cursor":{}}`},
-	{"GET", "/api/issue/*", `{"issueId":"iss_1","number":1,"ref":"I-1","title":"Ship","status":"todo","sessions":[{"sessionId":"ses_1","title":"Build"}],"artifacts":[],"createdAt":1,"updatedAt":2}`},
+	{"GET", "/api/issue/*", `{"issueId":"iss_1","number":1,"ref":"I-1","title":"Ship","status":"todo","sessions":[{"sessionId":"ses_1","title":"Build","state":"idle"}],"artifacts":[],"createdAt":1,"updatedAt":2}`},
 	{"POST", "/api/issue", `{"issueId":"iss_1","number":1,"ref":"I-1","title":"Ship","status":"todo","sessions":[],"artifacts":[],"createdAt":1,"updatedAt":2}`},
 	{"PATCH", "/api/issue/*", `{"issueId":"iss_1","number":1,"ref":"I-1","title":"Ship","status":"todo","sessions":[],"artifacts":[],"createdAt":1,"updatedAt":2}`},
 	{"GET", "/api/attention", `{"data":[{"attentionId":"att_1","number":1,"summary":"Decide","status":"open","sessionId":"ses_1","createdAt":1,"updatedAt":2}],"cursor":{}}`},
@@ -124,7 +124,7 @@ func answer(method, target, version string, reply *string) string {
 		return pingBody(version)
 	}
 	if body == "LOCATE" {
-		return `{"projectId":"prj_1","directory":"/repo"}`
+		return `{"projectId":"prj_1","directory":"/repo","archivedAt":null,"repositories":[]}`
 	}
 	if reply != nil {
 		return *reply

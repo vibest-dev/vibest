@@ -10,10 +10,8 @@ import {
   TerminalState,
 } from "@vibest/core/bus"
 import { EventDeliveryFailed } from "@vibest/protocol/errors"
-import { EventStream } from "@vibest/protocol/event-stream"
-import type { WatchSession } from "@vibest/protocol/schemas"
 import { isPublicEventType, type PublicDurableEvent, PublicEvents } from "@vibest/schema/durable-event-manifest"
-import { address } from "@vibest/schema/id"
+import { EventStream } from "@vibest/schema/event-stream"
 import { Identifier } from "@vibest/schema/identifier"
 import { ProjectEvent } from "@vibest/schema/project-event"
 import { LayerNode } from "@vibest/util/layer-node"
@@ -56,21 +54,10 @@ const factFrame = (event: PublicDurableEvent) =>
     ),
   )
 
-export const addressed = (session: WatchSession): WatchSession => ({
-  ...session,
-  to: session.to.map((ref) =>
-    ref.machine === undefined ? ref : { ...ref, sessionId: address(ref.machine, ref.sessionId) },
-  ),
-})
-
-const userForm = (item: EventStream.Item): EventStream.Item =>
-  item.type === "session.updated" ? { ...item, data: { session: addressed(item.data.session) } } : item
-
 const isFact = (event: BusEvent): event is PublicDurableEvent => "durable" in event && isPublicEventType(event.type)
 
 interface Subscriber {
   readonly queue: Queue.Queue<string, EventDeliveryFailed>
-  readonly user: boolean
   readonly types: ReadonlySet<string> | undefined
   queued: number
 }
@@ -78,7 +65,6 @@ interface Subscriber {
 const selected = (subscriber: Subscriber, type: string) => subscriber.types === undefined || subscriber.types.has(type)
 
 export interface SubscribeInput {
-  readonly user: boolean
   readonly types?: ReadonlyArray<string> | undefined
 }
 
@@ -100,11 +86,9 @@ export const layer = Layer.effect(
     const ids = Identifier.make()
 
     const item = (change: EventStream.Change) =>
-      Effect.map(Clock.currentTimeMillis, (createdAt): EventStream.Item => ({
-        ...change,
-        eventId: `evt_${ids.ascending(createdAt)}`,
-        createdAt,
-      }))
+      Effect.map(Clock.currentTimeMillis, (createdAt) =>
+        EventStream.stamped(change, `evt_${ids.ascending(createdAt)}`, createdAt),
+      )
 
     const fail = (subscriber: Subscriber, reason: EventDeliveryFailed["reason"], message: string) => {
       subscribers.delete(subscriber)
@@ -120,12 +104,9 @@ export const layer = Layer.effect(
 
     const publish = (event: EventStream.Item) =>
       Effect.sync(() => {
-        let plain: string | undefined
-        let user: string | undefined
+        const text = frame(event)
 
-        for (const subscriber of subscribers)
-          if (selected(subscriber, event.type))
-            offer(subscriber, subscriber.user ? (user ??= frame(userForm(event))) : (plain ??= frame(event)))
+        for (const subscriber of subscribers) if (selected(subscriber, event.type)) offer(subscriber, text)
       })
 
     const publishFact = (event: PublicDurableEvent) =>
@@ -170,7 +151,6 @@ export const layer = Layer.effect(
         const subscriber = yield* Effect.acquireRelease(
           Effect.map(Queue.unbounded<string, EventDeliveryFailed>(), (queue): Subscriber => ({
             queue,
-            user: input.user,
             types: input.types === undefined || input.types.length === 0 ? undefined : new Set(input.types),
             queued: 0,
           })),

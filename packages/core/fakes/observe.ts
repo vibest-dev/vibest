@@ -3,6 +3,7 @@ import { Clock, Duration, Effect, Path, Predicate, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 
+import { Integration } from "../src/harness/integration.ts"
 import { Harnesses } from "../src/harness/registry.ts"
 import { Session } from "../src/session.ts"
 import { executionEndFrom } from "../src/session/replies.ts"
@@ -88,7 +89,7 @@ export const writeEnd = (id: string, harness: string, payload: Schema.JsonObject
     const observed = adapter.executionEnd?.(body)
 
     if (observed === undefined) return
-    yield* sessionStore.endObserved(id, executionEndFrom(adapter, observed, at))
+    yield* (yield* Integration.Service).observedEnd({ id, harness }, executionEndFrom(adapter, observed, at))
   })
 
 const decodeEventData = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Record(Schema.String, Schema.Json)))

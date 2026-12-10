@@ -38,11 +38,13 @@ Neither `--worktree` nor `--split`: the session gets its own worktree, and its p
 execution's status and reply text, kept in the execution row; an execution vibestd ended itself, lost or by an exit, has no text; a
 reply that arrives after vibestd gave up its execution as lost is recorded on that same execution, not on a later one); `vibest status` says vibestd is
 running and which process it is; `vibest ls` lists the entry session and each session with its latest reply, its agent,
-the issues it is on and its state: `waiting for a slot`, `running` (an execution is open), `idle`, `stopped` (by
-`vibest stop`, until the next message), `refused` (its start was refused) or `archived`. When one session's worktree cannot be read,
-the list still has every session: that row's `git.unknown` is the error (`git cannot read it` when the folder is gone)
-and the other rows keep their git state. After
-`vibest archive`, only `vibest ls --stopped` lists the session, as exited.
+its `state`: `waiting` (for a slot), `running` (an execution is open), `idle`, `stopped` (by
+`vibest stop`, until the next message) or `archived`, and `vibest ls --issue <n>` lists the sessions on one issue.
+`vibest result` prints `{ session, reply }`, the session as `vibest ls` lists it with its task uncut. The agent's observed
+status and the worktree's git state are read apart, with `session.status` (`vibest api session.status --session-id <id>`,
+and the `session.status` event on the event stream): when one session's worktree cannot be read, its `git.unknown` is the
+error (`git cannot read it` when the folder is gone), every session is still listed, and the others keep their git state.
+After `vibest archive`, only `vibest ls --stopped` lists the session, as `archived`.
 
 ## S6. Archiving
 
@@ -61,7 +63,7 @@ machine, across all projects and the entry sessions included; without the key th
 applies without a restart. When the limit is reached, `vibest run` still records the session and its task and returns
 at once, but its harness starts only when a running harness on this machine ends (it exits, is stopped or archived) or
 the limit is raised or removed, first come first served; meanwhile `vibest ls` and `vibest result` show its state as
-`waiting for a slot`. A send to a session whose harness has exited waits the same way. Entry sessions always open,
+`waiting`. A send to a session whose harness has exited waits the same way. Entry sessions always open,
 and their harnesses count toward the limit. Archiving a session that waits takes it out of the line at once: it never starts, not when a slot frees and not
 after vibestd restarts, its task is dropped, and the session that gave the task gets one notice that holds it; `vibest
 stop` refuses it (S66). Sessions still waiting when vibestd restarts start after it is back, in the order they were

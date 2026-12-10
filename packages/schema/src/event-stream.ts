@@ -1,46 +1,26 @@
-import { PublicEvents } from "@vibest/schema/durable-event-manifest"
-import { Event } from "@vibest/schema/event"
-import { MachineName, ProjectId, SessionId } from "@vibest/schema/id"
-import { Issue } from "@vibest/schema/issue"
-import { ListedMachine } from "@vibest/schema/machine"
-import { HarnessInfo } from "@vibest/schema/session"
 import { Schema } from "effect"
 
-import { ProjectRow, WatchSession } from "./schemas.ts"
+import { PublicEvents } from "./durable-event-manifest.ts"
+import { Event } from "./event.ts"
+import { MachineName } from "./id.ts"
+import { Issue } from "./issue.ts"
+import { Machine } from "./machine.ts"
+import { Project } from "./project.ts"
+import { Server } from "./server.ts"
+import { HarnessEvent, Session } from "./session.ts"
 
 export * as EventStream from "./event-stream.ts"
 
-export const ServerConnected = Event.ephemeral({
-  type: "server.connected",
-  schema: { stream: Schema.String.annotate({ description: "This stream's random id" }) },
-})
-
-export const ProjectUpdated = Event.ephemeral({ type: "project.updated", schema: { project: ProjectRow } })
-
-export const ProjectRemoved = Event.ephemeral({ type: "project.removed", schema: { projectId: ProjectId } })
-
-export const SessionUpdated = Event.ephemeral({ type: "session.updated", schema: { session: WatchSession } })
-
-export const SessionRemoved = Event.ephemeral({
-  type: "session.removed",
-  schema: { sessionId: SessionId, projectId: ProjectId },
-})
-
-export const MachineUpdated = Event.ephemeral({ type: "machine.updated", schema: { machine: ListedMachine } })
-
-export const HarnessUpdated = Event.ephemeral({ type: "harness.updated", schema: { harness: HarnessInfo } })
-
-export const IssueUpdated = Event.ephemeral({ type: "issue.updated", schema: { issue: Issue.Info } })
-
 export const ViewEvents = Event.inventory(
-  ServerConnected,
-  ProjectUpdated,
-  ProjectRemoved,
-  SessionUpdated,
-  SessionRemoved,
-  MachineUpdated,
-  HarnessUpdated,
-  IssueUpdated,
+  Server.Event.Connected,
+  Project.Event.Updated,
+  Project.Event.Removed,
+  Session.Event.Updated,
+  Session.Event.Removed,
+  Session.Event.Status,
+  Machine.Event.Updated,
+  HarnessEvent.Updated,
+  Issue.Event.Updated,
 )
 
 export const Definitions = Event.inventory(...ViewEvents, ...PublicEvents)
@@ -89,3 +69,18 @@ export type ViewType = (typeof ViewEvents)[number]["type"]
 export const Types = Schema.Literals(Definitions.map((definition) => definition.type))
 
 export type Change = { readonly [T in ViewType]: { readonly type: T; readonly data: ItemOf<T>["data"] } }[ViewType]
+
+export const stamped = (change: Change, eventId: string, createdAt: number): Item => ({ ...change, eventId, createdAt })
+
+export const onMachine = (item: Item, machine: MachineName, session?: Session.Info): Item => {
+  switch (item.type) {
+    case "project.updated":
+      return { ...item, machine, data: { project: { ...item.data.project, machine } } }
+    case "session.updated":
+      return { ...item, machine, data: { session: session ?? { ...item.data.session, machine } } }
+    case "session.status":
+      return { ...item, machine, data: { status: { ...item.data.status, machine } } }
+    default:
+      return { ...item, machine }
+  }
+}

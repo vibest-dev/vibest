@@ -69,7 +69,7 @@ export const agyWorld = async (w: World, runtime: Runtime, name: string, entry: 
   const listed = async (id: string) =>
     (
       await w.json<{
-        data: Array<{ sessionId: string; status: string; execution: { outcome: string | null } | null }>
+        data: Array<{ sessionId: string; execution: { outcome: string | null } | null }>
       }>(["ls"], { cwd: repo })
     ).data.find((e) => e.sessionId === id)
 

@@ -1,3 +1,4 @@
+import { Hook } from "@vibest/schema/hook"
 import { Accepted, HarnessUnavailable, SessionNotFound } from "@vibest/schema/session"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
@@ -9,11 +10,8 @@ import { AdmissionMiddleware, AgentMiddleware, CallerMiddleware, ProtocolMiddlew
 const endpoints = HttpApiGroup.make("server.hook").add(
   HttpApiEndpoint.post("hook.ready", "/api/hook/:harness/ready", {
     params: Schema.Struct({ harness: Schema.String }),
-    payload: Schema.Struct({
-      pid: Schema.optional(Schema.Int),
-      harnessSessionId: Schema.optional(Schema.String),
-    }),
-    success: Schema.Struct({ processId: Schema.optional(Schema.Number), executionId: Schema.optional(Schema.Number) }),
+    payload: Hook.ReadyInput,
+    success: Hook.Ready,
     error: [Forbidden, SessionNotFound],
   })
     .middleware(AgentMiddleware)

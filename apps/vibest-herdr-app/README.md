@@ -113,10 +113,14 @@ All live state comes from one connection to vibestd's event stream (`GET /api/ev
 top bar holds it (`WatchOwner` in `src/shared/vibest-source.ts`), which publishes it as the herdr shared values
 `vibest.state` (projects, sessions, machines), `vibest.harnesses` (each machine's harnesses), `vibest.issues` (the latest
 issue rows) and `vibest.replies` (the recent turn-end replies); the other mods read those values. Other machines' events
-come on the same stream, relayed by vibestd with `machine` set. Nothing polls. The vibestd home is `home` in `vibest.json` in the herdr-app home, or
+come on the same stream, relayed by vibestd with `machine` set. On each `server.connected` (the stream's own, or another
+machine's relayed one, each time it connects) the owner reads that machine's lists through vibestd (`project.list`,
+`session.list`, `session.status` for each session, `harness.list`, and for this machine `machine.list` and
+`server.ping`); the events that arrive meanwhile for that machine are kept and applied after the lists, in order
+(`ListOrder` in `watch-state.ts`). Nothing polls. The vibestd home is `home` in `vibest.json` in the herdr-app home, or
 `~/.vibest`.
 
-The owner renews the lease every 5 seconds (`LEASE_MS`) and at once when a connection's `server.connected` arrives, so a
+The owner renews the lease every 5 seconds (`LEASE_MS`) and at once when a connection's first lists are applied, so a
 view that started just before it may read without waiting for the next renewal; an owner that went quiet is replaced
 within about 15 seconds. Every request carries the protocol number the mods were built with (`PROTOCOL` in
 `@vibest/schema/version`, a constant-only module), never the one in

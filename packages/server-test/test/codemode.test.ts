@@ -307,7 +307,7 @@ const digest = ${JSON.stringify(skillDigest)}`,
               ]);
               return {
                 sessionCount: listed.data.length,
-                gotId: detail.sessionId,
+                gotId: detail.session.sessionId,
                 hit: hits.data[0] ?? null,
                 skillName: skills.data[0]?.frontmatter?.name ?? null,
                 skillText: skillDoc.contents[0]?.text ?? null,

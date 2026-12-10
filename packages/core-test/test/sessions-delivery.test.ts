@@ -1,4 +1,5 @@
 import { assert, describe } from "@effect/vitest"
+import { AttentionStore } from "@vibest/core/attention/store"
 import { executionStateOf, exitedAt, terminalOf } from "@vibest/core/database/rows"
 import { Integration } from "@vibest/core/harness/integration"
 import { Harnesses } from "@vibest/core/harness/registry"
@@ -591,6 +592,21 @@ describe.concurrent("Session", () => {
         ["ctrl+a", "ctrl+k"],
         ["ctrl+c"],
       ])
+    }),
+  )
+
+  test(
+    "the user typing into a session's terminal answers its open item; typing into the execution that opened leaves the next item alone",
+    Effect.gen(function* () {
+      const attention = yield* AttentionStore.Service
+      const { id, row, sessions } = yield* idleSession(yield* makeRepository)
+      const asker = { type: "session", sessionId: id } as const
+      const asked = yield* attention.open(row.projectId, id, { summary: "approve the plan?" }, asker)
+      yield* sessions.userPrompt(id, "yes, approved")
+      assert.isNotNull((yield* attention.get(row.projectId, asked.attentionId)).resolvedAt)
+      const next = yield* attention.open(row.projectId, id, { summary: "and the tests?" }, asker)
+      yield* sessions.userPrompt(id, "a message from another agent")
+      assert.isNull((yield* attention.get(row.projectId, next.attentionId)).resolvedAt)
     }),
   )
 

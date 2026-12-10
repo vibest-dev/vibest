@@ -2,7 +2,7 @@ import { Harness as PluginHarness } from "@vibest/plugin/effect"
 import { messageOf } from "@vibest/schema/error"
 import { randomId } from "@vibest/schema/id"
 import { Layout, VibestCommand } from "@vibest/schema/layout"
-import { SessionNotFound } from "@vibest/schema/session"
+import { type ExecutionState, SessionNotFound } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Cause, Clock, Context, Effect, Exit, FileSystem, Layer, Path, Ref } from "effect"
 import { ChildProcessSpawner } from "effect/process"
@@ -10,6 +10,7 @@ import { ChildProcessSpawner } from "effect/process"
 import { definitionIn, withProcess, type Launch } from "../agent/launch.ts"
 import { Agents } from "../agent/registry.ts"
 import { AttentionStore } from "../attention/store.ts"
+import { Bus } from "../bus.ts"
 import {
   type SessionRow,
   harnessIdOf,
@@ -68,6 +69,7 @@ export type StartNow = {
 }
 
 export const make = Effect.gen(function* () {
+  const bus = yield* Bus.Service
   const projectStore = yield* ProjectStore.Service
   const sessionStore = yield* SessionStore.Service
   const inboxStore = yield* InboxStore.Service
@@ -106,6 +108,27 @@ export const make = Effect.gen(function* () {
 
   const notice = Effect.fn("Launcher.notice")((session: SessionRow, message: string) =>
     inbox.enqueue({ sessionId: session.id, text: message }),
+  )
+
+  const closeWithNotice = Effect.fn("Launcher.closeWithNotice")(
+    (
+      session: SessionRow,
+      execution: number,
+      status: Exclude<ExecutionState, "none" | "open">,
+      failure: ExecutionFailure,
+      message: string,
+    ) =>
+      bus
+        .transaction(
+          Effect.gen(function* () {
+            const closed = yield* sessionStore.closeExecution(session.id, execution, status, { failure })
+
+            if (closed && !(yield* sessionStore.isRoot(session.id))) yield* notice(session, message)
+
+            return closed
+          }),
+        )
+        .pipe(Effect.orDie),
   )
 
   const worktreeOf = Effect.fn("Launcher.worktreeOf")((session: SessionRow) =>
@@ -534,6 +557,7 @@ export const make = Effect.gen(function* () {
 
   return {
     notice,
+    closeWithNotice,
     inherited,
     worktreeOf,
     systemPromptOf,
@@ -561,6 +585,7 @@ export const node = LayerNode.make({
   service: Service,
   layer,
   deps: [
+    Bus.node,
     Secret.node,
     Agents.node,
     AttentionStore.node,

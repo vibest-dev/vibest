@@ -23,12 +23,17 @@ export const ROUTES = routes({
   "harness.list": ["GET", "/api/harness"],
   "issue.list": ["GET", "/api/issue"],
   "machine.add": ["POST", "/api/machine"],
+  "machine.list": ["GET", "/api/machine"],
   "project.add": ["POST", "/api/project/location"],
   "project.archive": ["POST", "/api/project/:projectId/archive"],
   "project.current": ["GET", "/api/project/current"],
+  "project.list": ["GET", "/api/project"],
+  "server.ping": ["GET", "/api/server/ping"],
   "session.launch": ["POST", "/api/session/launch"],
+  "session.list": ["GET", "/api/session"],
   "session.seen": ["POST", "/api/session/:sessionId/seen"],
   "session.send": ["POST", "/api/session/:sessionId/send"],
+  "session.status": ["GET", "/api/session/:sessionId/status"],
 })
 
 export type OperationId = keyof typeof ROUTES

@@ -66,7 +66,7 @@ export default class Agents extends View {
   inFlight: Set<string>
   again: Set<string>
   activeMember: MachineMember | null
-  seenAttention: number
+  seenChange: number
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.now = Date.now()
@@ -84,7 +84,7 @@ export default class Agents extends View {
     this.inFlight = new Set()
     this.again = new Set()
     this.activeMember = null
-    this.seenAttention = 0
+    this.seenChange = 0
     this.replyInput = InputState.new({ placeholder: "Type reply and press Enter…" })
     this.replyInput.on("focus", (_e, focused) => {
       this.inputFocused = true
@@ -259,11 +259,11 @@ export default class Agents extends View {
         this.replyingId = null
       }
 
-      if (!existing || nextKey !== previousKey || member.project.openAttention !== this.seenAttention) {
+      if (!existing || nextKey !== previousKey || member.project.changedAt !== this.seenChange) {
         this.refreshMember(member)
       }
 
-      this.seenAttention = member.project.openAttention
+      this.seenChange = member.project.changedAt
     }
 
     this.followTabs(member)

@@ -630,7 +630,6 @@ const GO_KINDS = new Map([
 ])
 
 const GO_OUTPUTS = new Map([
-  ["sessions", "OutputSessions"],
   ["terminal", "OutputTerminal"],
   ["queued", "OutputQueued"],
   ["removed", "OutputRemoved"],
