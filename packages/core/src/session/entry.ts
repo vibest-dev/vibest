@@ -140,7 +140,7 @@ const make = Effect.gen(function* () {
     if (!isNew && requested.named && requested.id !== current.agent)
       return Effect.fail(
         new LaunchFailed({
-          message: `this session runs as ${current.agent}; add --new to start a new conversation as ${requested.id}`,
+          message: `this session runs as ${current.agent}; add --fresh to start a new conversation as ${requested.id}`,
         }),
       )
     const id = isNew ? requested.id : current.agent

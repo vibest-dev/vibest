@@ -87,7 +87,7 @@ export const withSession = async (
   let id = ""
 
   try {
-    const run = await w.okViaEntry(["run", harness, ...flags, "--session", session, "--", task], {
+    const run = await w.okViaEntry(["run", harness, ...flags, "--runtime-session", session, "--", task], {
       timeoutMs: 120_000,
       ...options,
     })
@@ -191,7 +191,7 @@ const checks: ReadonlyArray<Check> = [
         await w.entry({ session, processEnv: env })
 
         const run = async (flags: ReadonlyArray<string>) =>
-          await runId(w, [...flags, "--session", session, "--", "Answer once."], {
+          await runId(w, [...flags, "--runtime-session", session, "--", "Answer once."], {
             env,
             timeoutMs: 120_000,
           })
@@ -349,7 +349,7 @@ const checks: ReadonlyArray<Check> = [
 
         const ls = await vibest("skill", "ls")
         expect(ls.code === 0, `skill ls: ${ls.stderr}`)
-        const names = (JSON.parse(ls.stdout) as Array<{ name: string }>).map((skill) => skill.name)
+        const names = (JSON.parse(ls.stdout) as { data: Array<{ name: string }> }).data.map((skill) => skill.name)
         expect(names.join() === "core,delegate,mcp,pipeline", `skills: ${names.join()}`)
 
         const core = await vibest("skill", "get", "core")

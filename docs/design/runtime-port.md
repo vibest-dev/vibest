@@ -86,7 +86,7 @@ last pane closes its workspace, and a main checkout's workspace takes its linked
 `reset` when the runtime lost track; core then reads each of its terminals once. `events` emits `reset` as its first element once its subscription is acquired (build it with `Runtime.eventsFrom` over a PubSub), so core reads state after the subscription exists; when `events` fails, core logs it and subscribes again with a capped exponential backoff that starts over after each `reset`. `state` answers `not_found` when it
 names no agent in that terminal, which core reads as absent. `run(terminal, argv)` runs a command in an existing
 terminal once its program ended and its shell is back, the counterpart of `open`; without it there is no restart in
-place, and `vibest update` leaves that terminal's agent for the user to restart. `present` gets
+place, and `vibest upgrade` leaves that terminal's agent for the user to restart. `present` gets
 the keys `agent`, `harness`, `title`, `definition` and `session` for the terminal and `project` and `live` for the
 project's workspace; any other key is the caller's own, and a runtime shows only the keys it knows.
 
@@ -109,7 +109,7 @@ product keeps one instance per machine (one herdr session `vibest`, one rex serv
   vibest.runtime-herdr-core registers before vibest.runtime-herdr. The CLI and core name no runtime id or variable for detection:
   vibestd reads the callers of the registered definitions (`Runtimes.callers`), so another runtime plugin needs no
   change to be detected. The CLI sends its environment to vibestd, which keeps only the keys some definition's caller
-  declared and asks that definition for the machine target. `--session` is an opaque runtime session name.
+  declared and asks that definition for the machine target. `--runtime-session` is an opaque runtime session name.
   Every declared variable set and non-empty means vibest is inside that runtime. One match: that runtime. Several: the
   first registered wins. Builtins come first (herdr-core before herdr), then the plugins directory, then vibest.json
   in the order written. No process tree, tty match, ancestor walk, or detection RPC, and no fallback to herdr or to
@@ -127,9 +127,9 @@ product keeps one instance per machine (one herdr session `vibest`, one rex serv
   another runtime's variables the shell inherited.
 - A subagent (`vibest run`) takes `--runtime <id>` on `session.run`. Without it, it runs in its parent's runtime. With
   `--split` and no `--runtime`, it runs in that session's runtime instead, so the pane can open beside it. An explicit
-  `--runtime` that names another runtime is refused, and so are `--session` and `--machine`. A runtime that does not split,
+  `--runtime` that names another runtime is refused, and so are `--runtime-session` and `--machine`. A runtime that does not split,
   such as hc, refuses `--split` and says so. `--worktree` does not choose
-  the runtime: `--runtime` and `--session` still place the pane, and `--machine` is refused because the directory stays on
+  the runtime: `--runtime` and `--runtime-session` still place the pane, and `--machine` is refused because the directory stays on
   this machine. The parent lookup includes the entry session, because
   `getSession` leaves the live entry row out. If the runtime that was chosen is not online, the start fails with the
   runtime's reason. No other fallback. A user plugin on `session.start.before` may still return a `runtime`. A runtime
@@ -164,7 +164,7 @@ product keeps one instance per machine (one herdr session `vibest`, one rex serv
   waits for the harness's report to accept it, answering the definition's startup dialogs meanwhile; no report within
   the ready timeout ends it `not_started`. Every harness has one: Claude, Pi and grok take `--` (Claude's
   `--allowedTools` would otherwise swallow the message), agy `--prompt-interactive`. A start never waits for a ready
-  report first, and messages to a running process keep their own delivery (typed or pulled). When `vibest update`
+  report first, and messages to a running process keep their own delivery (typed or pulled). When `vibest upgrade`
   stops a process on an outdated integration, it queues the continue notice as an input; Dispatch resumes the same
   harness session with it as the launch's first message, and the process continues the interrupted work. The entry session's first input (`ENTRY_FIRST_INPUT` in `session/entry.ts`, given to a harness that takes
   the system prompt in a prompt) is in its launch argv the same way: `startEntry` opens its execution with the

@@ -40,9 +40,9 @@ value the runtime's own server (herdr) passes on.
 
 ## Who may do what
 
-A command is safe when no output or interaction can carry a value (`secret list|has|get|read|write`, `auth list`);
+A command is safe when no output or interaction can carry a value (`secret ls|has|get|read|write`, `auth ls`);
 anything that takes a value in, signs in, reveals or removes one is sensitive and belongs to the user (`secret
-set|rm|import`, `secret get --reveal`, `auth login|logout|switch`). Sensitive commands are refused twice: the CLI
+set|rm|import`, `secret get --reveal`, `auth login|remove|activate`). Sensitive commands are refused twice: the CLI
 refuses when `VIBEST_SESSION_ID` is set and names the command for the user to run, and the endpoints are user access,
 so a `Session` caller is refused whatever client it uses. `secret.reveal` is the only endpoint that returns a stored
 value.

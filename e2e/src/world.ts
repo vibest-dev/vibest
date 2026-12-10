@@ -292,11 +292,11 @@ export class World {
     if (!launch || (runtimeAt >= 0 && args[runtimeAt + 1] !== "herdr")) return args
 
     const sessioned =
-      args.includes("--session") || args.includes("--split")
+      args.includes("--runtime-session") || args.includes("--split")
         ? args
         : args[0] === "run"
-          ? ["run", "--session", this.herdrSession, ...args.slice(1)]
-          : ["--session", this.herdrSession, ...args]
+          ? ["run", "--runtime-session", this.herdrSession, ...args.slice(1)]
+          : ["--runtime-session", this.herdrSession, ...args]
 
     if (sessioned.includes("--runtime")) return sessioned
 

@@ -112,15 +112,15 @@ describe("vibest run --file", () => {
         const run = (args: ReadonlyArray<string>) => runVibest(dir, env, ["run", ...args, "--", "task"])
         const missing = yield* run(["--file", path.join(dir, "missing.md")])
         assert.strictEqual(missing.code, 1)
-        assert.match(missing.stderr, /^FileInput: cannot read --file /)
+        assert.match(missing.stderr, /^FileReadFailed: cannot read --file /)
         const folder = yield* run(["--file", dir])
         assert.strictEqual(folder.code, 1)
-        assert.match(folder.stderr, /^FileInput: --file .* is not a regular file/)
+        assert.match(folder.stderr, /^InvalidInput: --file .* is not a regular file/)
         const big = path.join(dir, "big.txt")
         yield* fs.writeFile(big, new Uint8Array(FILE_CAP + 1))
         const over = yield* run(["--file", big])
         assert.strictEqual(over.code, 1)
-        assert.match(over.stderr, /^FileInput: --file .* is larger than 10 MiB/)
+        assert.match(over.stderr, /^InvalidInput: --file .* is larger than 10 MiB/)
       }).pipe(Effect.provide(Platform.services)),
     30_000,
   )

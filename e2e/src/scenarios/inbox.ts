@@ -288,7 +288,7 @@ const heldSubagent = async (w: World) => {
       timeoutMs: 60_000,
     })
 
-    const sub = await runId(w, ["pi", "--session", session, "--env", env, "--", ask("held")], {
+    const sub = await runId(w, ["pi", "--runtime-session", session, "--env", env, "--", ask("held")], {
       cwd: repo,
       timeoutMs: 60_000,
     })
@@ -481,7 +481,7 @@ const checks: ReadonlyArray<Check> = [
         expect(other.status === 403, `another project's take answered ${other.status}`)
         const old = await curl(w, "/api/inbox/take", { ...who, protocol: "3" })
         expect(
-          old.status === 409 && ((old.body as { action?: string }).action ?? "").includes("`vibest update`"),
+          old.status === 409 && ((old.body as { action?: string }).action ?? "").includes("`vibest upgrade`"),
           `an older protocol's take answered ${old.status}: ${JSON.stringify(old.body)}`,
         )
 
@@ -691,7 +691,7 @@ const checks: ReadonlyArray<Check> = [
           timeoutMs: 60_000,
         })
 
-        const sub = await runId(w, ["pi", "--session", session, "--env", env, "--", ask("ids")], {
+        const sub = await runId(w, ["pi", "--runtime-session", session, "--env", env, "--", ask("ids")], {
           cwd: repo,
           timeoutMs: 60_000,
         })
@@ -746,7 +746,7 @@ const checks: ReadonlyArray<Check> = [
           timeoutMs: 60_000,
         })
 
-        const sub = await runId(w, ["pi", "--session", session, "--env", env, "--", ask("confirm")], {
+        const sub = await runId(w, ["pi", "--runtime-session", session, "--env", env, "--", ask("confirm")], {
           cwd: repo,
           timeoutMs: 60_000,
         })

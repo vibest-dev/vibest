@@ -40,7 +40,7 @@ export const piProject = async (w: World, name: string) => {
   )
 
   const runSub = async (task: string, ...flags: Array<string>) =>
-    await runId(w, ["pi", "--session", session, "--env", pi, ...flags, "--", ask(task)], {
+    await runId(w, ["pi", "--runtime-session", session, "--env", pi, ...flags, "--", ask(task)], {
       cwd: repo,
       env,
       timeoutMs: 90_000,

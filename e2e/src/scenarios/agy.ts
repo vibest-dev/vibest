@@ -31,7 +31,7 @@ const serverLog = (w: World) => fs.readFile(path.join(w.vibestHome, "vibestd.log
 type Runtime = "herdr" | "hc"
 
 const skipUnlessSetUp = async (w: World, cwd: string) => {
-  const listed = await w.json<Array<HarnessInfo>>(["harness", "ls"], { cwd })
+  const listed = (await w.json<{ data: Array<HarnessInfo> }>(["harness", "ls"], { cwd })).data
   const problem = whyNot(listed.find((h) => h.id === "agy"))
 
   if (problem?.includes("vibest harness setup agy"))
@@ -141,16 +141,20 @@ const checks: ReadonlyArray<Check> = [
       await useAgyBinary(w, binary)
       await w.ok(["server", "start"])
 
-      const list = await w.json<Array<HarnessInfo>>(["harness", "ls"], {
-        timeoutMs: 120_000,
-      })
+      const list = (
+        await w.json<{ data: Array<HarnessInfo> }>(["harness", "ls"], {
+          timeoutMs: 120_000,
+        })
+      ).data
 
       const found = list.find((h) => h.id === "agy")
       expect(usable(found) && found?.binary === binary, `harness ls: ${JSON.stringify(list)}`)
 
-      const models = await w.json<HarnessModels>(["harness", "models"], {
-        timeoutMs: 120_000,
-      })
+      const models = (
+        await w.json<{ data: HarnessModels }>(["harness", "models"], {
+          timeoutMs: 120_000,
+        })
+      ).data
 
       expect(
         models.some((m) => m.harness === "agy" && m.data?.some((model) => model.id !== "") === true),

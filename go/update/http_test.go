@@ -284,7 +284,7 @@ func TestResolvesBetaAtomPinnedURLNpmDistTagsAndRejectsDevCheckout(t *testing.T)
 func TestNoReleaseMessages(t *testing.T) {
 	stable := &Error{Kind: KindNoRelease, Channel: Stable, URL: "u"}
 	beta := &Error{Kind: KindNoRelease, Channel: Beta, URL: "u", Found: []string{"a", "b"}}
-	if stable.Error() != "no stable vibest release yet (u: it names none); the newest beta: vibest update --beta" {
+	if stable.Error() != "no stable vibest release yet (u: it names none); the newest beta: vibest upgrade --beta" {
 		t.Fatal(stable.Error())
 	}
 	if beta.Error() != "no vibest release at u (it names a, b)" {

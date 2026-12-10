@@ -80,7 +80,7 @@ func TestStrictSemver(t *testing.T) {
 
 func TestUpdateNoticeRespectsOutdatedAndSuppression(t *testing.T) {
 	got, ok := UpdateNoticeMessage("0.1.0", "0.2.0", false)
-	if !ok || got != "vibest 0.2.0 is available (current: 0.1.0); update with: vibest update" {
+	if !ok || got != "vibest 0.2.0 is available (current: 0.1.0); upgrade with: vibest upgrade" {
 		t.Fatalf("notice = %q, %v", got, ok)
 	}
 	if _, ok := UpdateNoticeMessage("0.2.0", "0.2.0", false); ok {
