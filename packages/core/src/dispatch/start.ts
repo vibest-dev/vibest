@@ -1,5 +1,5 @@
 import { randomId } from "@vibest/schema/id"
-import { Layout } from "@vibest/schema/layout"
+import { inside, Layout } from "@vibest/schema/layout"
 import { ExecutionAllocationFailed, NoRuntime } from "@vibest/schema/session"
 import { Effect, FileSystem, Path, Predicate, Ref } from "effect"
 import { SecureRandom } from "effect/crypto"
@@ -158,7 +158,7 @@ export const make = Effect.gen(function* () {
         return yield* refuse(
           `repository name ${JSON.stringify(repository)} cannot be a directory under worktrees (empty, unsafe, or a session id)`,
         )
-      const parentPath = path.join(layout.worktrees, repository)
+      const parentPath = inside(path, layout.worktrees, repository)
 
       if (
         yield* allocationParentBlocked(parentPath).pipe(Effect.mapError((e) => refuse(`${parentPath}: ${e.message}`)))

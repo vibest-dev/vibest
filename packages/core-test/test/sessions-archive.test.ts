@@ -3,9 +3,10 @@ import { exitedAt, terminalOf } from "@vibest/core/database/rows"
 import { Runtimes, shownTail } from "@vibest/core/runtime/registry"
 import { Exits } from "@vibest/core/session/exits"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
+import { Layout } from "@vibest/schema/layout"
 import { makeRepository } from "@vibest/testkit/session"
 import { idleSession, sessionWorktree, runInput, runWorking, sqlNotices, test } from "@vibest/testkit/sessions-helpers"
-import { Effect, FileSystem } from "effect"
+import { Effect, FileSystem, Path } from "effect"
 
 import { settled, until } from "../../core/fakes/observe.ts"
 import { KIND as RUNTIME } from "../../runtime-herdr/src/terminal-runtime.ts"
@@ -48,6 +49,28 @@ describe.concurrent("an exited session", () => {
 })
 
 describe.concurrent("vibest archive", () => {
+  test(
+    "removes its own session folder and nothing beside it",
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
+      const layout = yield* Layout
+      const w = yield* idleSession(yield* makeRepository)
+      const own = layout.sessionFolder(w.row.projectId, w.id)
+      const sessionsFolder = path.dirname(own)
+      const sibling = path.join(sessionsFolder, "ses_ffffffffffffSiblingSiblin")
+      yield* fs.makeDirectory(path.join(own, "files"), { recursive: true })
+      yield* fs.writeFileString(path.join(own, "files", "brief.md"), "brief")
+      yield* fs.makeDirectory(sibling, { recursive: true })
+      yield* fs.writeFileString(path.join(sibling, "keep.md"), "keep")
+      yield* fs.writeFileString(path.join(sessionsFolder, "beside.md"), "keep")
+      yield* w.sessions.archive(w.id)
+      assert.isFalse(yield* fs.exists(own))
+      assert.isTrue(yield* fs.exists(path.join(sibling, "keep.md")))
+      assert.isTrue(yield* fs.exists(path.join(sessionsFolder, "beside.md")))
+    }),
+  )
+
   test(
     "run --worktree: --keep-worktree keeps the directory at that archive only; the last session's archive removes it",
     Effect.gen(function* () {

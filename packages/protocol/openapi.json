@@ -1,6 +1,6 @@
 {
-  "protocol": 40,
-  "generation": 10,
+  "protocol": 41,
+  "generation": 11,
   "capabilities": {
     "http": true,
     "requests": true,
@@ -147,7 +147,7 @@
     "openapi": "3.1.0",
     "info": {
       "title": "vibest HttpApi",
-      "version": "40"
+      "version": "41"
     },
     "paths": {
       "/api/project/location": {
@@ -168,7 +168,7 @@
                     "properties": {
                       "projectId": {
                         "type": "string",
-                        "pattern": "^prj_"
+                        "pattern": "^prj_[0-9a-f]{12}[0-9A-Za-z]{14}$"
                       },
                       "directory": {
                         "type": "string"
@@ -337,7 +337,7 @@
                     "properties": {
                       "projectId": {
                         "type": "string",
-                        "pattern": "^prj_"
+                        "pattern": "^prj_[0-9a-f]{12}[0-9A-Za-z]{14}$"
                       },
                       "directory": {
                         "type": "string"
@@ -459,7 +459,7 @@
                     "properties": {
                       "projectId": {
                         "type": "string",
-                        "pattern": "^prj_"
+                        "pattern": "^prj_[0-9a-f]{12}[0-9A-Za-z]{14}$"
                       },
                       "from": {
                         "type": "string"
@@ -968,12 +968,13 @@
                     "properties": {
                       "projectId": {
                         "type": "string",
-                        "pattern": "^prj_"
+                        "pattern": "^prj_[0-9a-f]{12}[0-9A-Za-z]{14}$"
                       },
                       "archivedSessionIds": {
                         "type": "array",
                         "items": {
-                          "type": "string"
+                          "type": "string",
+                          "pattern": "^(?:(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+\\/)?ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
                         }
                       },
                       "keptWorktrees": {
@@ -2120,7 +2121,8 @@
                     "type": "object",
                     "properties": {
                       "sessionId": {
-                        "type": "string"
+                        "type": "string",
+                        "pattern": "^(?:(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+\\/)?ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
                       },
                       "title": {
                         "type": "string"
@@ -2245,7 +2247,7 @@
                       },
                       "projectId": {
                         "type": "string",
-                        "pattern": "^prj_"
+                        "pattern": "^prj_[0-9a-f]{12}[0-9A-Za-z]{14}$"
                       },
                       "runtime": {
                         "type": "string"
@@ -2263,7 +2265,7 @@
                                 "anyOf": [
                                   {
                                     "type": "string",
-                                    "minLength": 1
+                                    "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
                                   },
                                   {
                                     "type": "null"
@@ -2593,7 +2595,7 @@
                         "anyOf": [
                           {
                             "type": "string",
-                            "minLength": 1
+                            "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
                           },
                           {
                             "type": "null"
@@ -2892,7 +2894,7 @@
                                 "anyOf": [
                                   {
                                     "type": "string",
-                                    "minLength": 1
+                                    "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
                                   },
                                   {
                                     "type": "null"
@@ -3089,13 +3091,14 @@
                     "type": "object",
                     "properties": {
                       "sessionId": {
-                        "type": "string"
+                        "type": "string",
+                        "pattern": "^(?:(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+\\/)?ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
                       },
                       "machine": {
                         "anyOf": [
                           {
                             "type": "string",
-                            "minLength": 1
+                            "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
                           },
                           {
                             "type": "null"
@@ -3615,7 +3618,7 @@
                       "anyOf": [
                         {
                           "type": "string",
-                          "minLength": 1
+                          "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
                         },
                         {
                           "type": "null"
@@ -3675,7 +3678,7 @@
                                 "anyOf": [
                                   {
                                     "type": "string",
-                                    "minLength": 1
+                                    "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
                                   },
                                   {
                                     "type": "null"
@@ -3709,7 +3712,7 @@
                                 "anyOf": [
                                   {
                                     "type": "string",
-                                    "minLength": 1
+                                    "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
                                   },
                                   {
                                     "type": "null"
@@ -3743,7 +3746,7 @@
                                 "anyOf": [
                                   {
                                     "type": "string",
-                                    "minLength": 1
+                                    "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
                                   },
                                   {
                                     "type": "null"
@@ -3811,11 +3814,12 @@
                     "type": "object",
                     "properties": {
                       "sessionId": {
-                        "type": "string"
+                        "type": "string",
+                        "pattern": "^(?:(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+\\/)?ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
                       },
                       "projectId": {
                         "type": "string",
-                        "pattern": "^prj_"
+                        "pattern": "^prj_[0-9a-f]{12}[0-9A-Za-z]{14}$"
                       },
                       "runtime": {
                         "type": "string"
@@ -4161,7 +4165,7 @@
                     "properties": {
                       "projectId": {
                         "type": "string",
-                        "pattern": "^prj_"
+                        "pattern": "^prj_[0-9a-f]{12}[0-9A-Za-z]{14}$"
                       },
                       "directory": {
                         "type": "string"
@@ -4229,7 +4233,8 @@
                             "type": "object",
                             "properties": {
                               "sessionId": {
-                                "type": "string"
+                                "type": "string",
+                                "pattern": "^(?:(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+\\/)?ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
                               },
                               "harness": {
                                 "type": "string"
@@ -4495,7 +4500,8 @@
                     "type": "object",
                     "properties": {
                       "sessionId": {
-                        "type": "string"
+                        "type": "string",
+                        "pattern": "^(?:(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+\\/)?ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
                       },
                       "harnessSessionId": {
                         "anyOf": [
@@ -4509,7 +4515,7 @@
                       },
                       "projectId": {
                         "type": "string",
-                        "pattern": "^prj_"
+                        "pattern": "^prj_[0-9a-f]{12}[0-9A-Za-z]{14}$"
                       },
                       "runtime": {
                         "anyOf": [
@@ -4872,7 +4878,7 @@
                         "anyOf": [
                           {
                             "type": "string",
-                            "minLength": 1
+                            "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
                           },
                           {
                             "type": "null"
@@ -5180,7 +5186,7 @@
                         "anyOf": [
                           {
                             "type": "string",
-                            "minLength": 1
+                            "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
                           },
                           {
                             "type": "null"
@@ -5364,7 +5370,7 @@
                         "anyOf": [
                           {
                             "type": "string",
-                            "minLength": 1
+                            "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
                           },
                           {
                             "type": "null"
@@ -5542,7 +5548,8 @@
                     "type": "object",
                     "properties": {
                       "sessionId": {
-                        "type": "string"
+                        "type": "string",
+                        "pattern": "^(?:(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+\\/)?ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
                       },
                       "harness": {
                         "type": "string"
@@ -5779,7 +5786,7 @@
                       "anyOf": [
                         {
                           "type": "string",
-                          "minLength": 1,
+                          "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$",
                           "description": "The machine the session runs on; a handoff to another machine is refused"
                         },
                         {
@@ -5844,13 +5851,14 @@
                         "type": "object",
                         "properties": {
                           "sessionId": {
-                            "type": "string"
+                            "type": "string",
+                            "pattern": "^(?:(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+\\/)?ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
                           },
                           "machine": {
                             "anyOf": [
                               {
                                 "type": "string",
-                                "minLength": 1
+                                "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
                               },
                               {
                                 "type": "null"
@@ -6139,7 +6147,7 @@
                                   "anyOf": [
                                     {
                                       "type": "string",
-                                      "minLength": 1
+                                      "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
                                     },
                                     {
                                       "type": "null"
@@ -6163,7 +6171,7 @@
                                   "anyOf": [
                                     {
                                       "type": "string",
-                                      "minLength": 1
+                                      "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
                                     },
                                     {
                                       "type": "null"
@@ -6332,7 +6340,7 @@
                                     "anyOf": [
                                       {
                                         "type": "string",
-                                        "minLength": 1
+                                        "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
                                       },
                                       {
                                         "type": "null"
@@ -6375,7 +6383,7 @@
                                     "anyOf": [
                                       {
                                         "type": "string",
-                                        "minLength": 1
+                                        "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
                                       },
                                       {
                                         "type": "null"
@@ -6402,7 +6410,7 @@
                                     "anyOf": [
                                       {
                                         "type": "string",
-                                        "minLength": 1
+                                        "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
                                       },
                                       {
                                         "type": "null"
@@ -6446,7 +6454,7 @@
                                     "anyOf": [
                                       {
                                         "type": "string",
-                                        "minLength": 1
+                                        "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
                                       },
                                       {
                                         "type": "null"
@@ -6522,7 +6530,7 @@
                                   "anyOf": [
                                     {
                                       "type": "string",
-                                      "minLength": 1
+                                      "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
                                     },
                                     {
                                       "type": "null"
@@ -6546,7 +6554,7 @@
                                   "anyOf": [
                                     {
                                       "type": "string",
-                                      "minLength": 1
+                                      "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
                                     },
                                     {
                                       "type": "null"
@@ -6715,7 +6723,7 @@
                                     "anyOf": [
                                       {
                                         "type": "string",
-                                        "minLength": 1
+                                        "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
                                       },
                                       {
                                         "type": "null"
@@ -6758,7 +6766,7 @@
                                     "anyOf": [
                                       {
                                         "type": "string",
-                                        "minLength": 1
+                                        "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
                                       },
                                       {
                                         "type": "null"
@@ -6785,7 +6793,7 @@
                                     "anyOf": [
                                       {
                                         "type": "string",
-                                        "minLength": 1
+                                        "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
                                       },
                                       {
                                         "type": "null"
@@ -6829,7 +6837,7 @@
                                     "anyOf": [
                                       {
                                         "type": "string",
-                                        "minLength": 1
+                                        "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
                                       },
                                       {
                                         "type": "null"
@@ -15731,7 +15739,7 @@
                     "properties": {
                       "name": {
                         "type": "string",
-                        "minLength": 1
+                        "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
                       },
                       "machineId": {
                         "type": "string"
@@ -15923,7 +15931,7 @@
                   "properties": {
                     "name": {
                       "type": "string",
-                      "minLength": 1
+                      "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
                     },
                     "target": {
                       "type": "string"
@@ -15953,7 +15961,7 @@
               "in": "query",
               "schema": {
                 "type": "string",
-                "minLength": 1
+                "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
               },
               "required": false
             }
@@ -16211,7 +16219,7 @@
               "in": "path",
               "schema": {
                 "type": "string",
-                "minLength": 1
+                "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
               },
               "required": true
             }
@@ -16580,7 +16588,7 @@
               "in": "path",
               "schema": {
                 "type": "string",
-                "minLength": 1
+                "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
               },
               "required": true
             }
@@ -16950,13 +16958,14 @@
                     "type": "object",
                     "properties": {
                       "sessionId": {
-                        "type": "string"
+                        "type": "string",
+                        "pattern": "^(?:(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+\\/)?ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
                       },
                       "machine": {
                         "anyOf": [
                           {
                             "type": "string",
-                            "minLength": 1
+                            "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
                           },
                           {
                             "type": "null"
@@ -18353,7 +18362,7 @@
                           "properties": {
                             "eventId": {
                               "type": "string",
-                              "pattern": "^evt_"
+                              "pattern": "^evt_[0-9a-f]{12}[0-9A-Za-z]{14}$"
                             },
                             "type": {
                               "type": "string"
@@ -18614,7 +18623,7 @@
                                     "properties": {
                                       "projectId": {
                                         "type": "string",
-                                        "pattern": "^prj_"
+                                        "pattern": "^prj_[0-9a-f]{12}[0-9A-Za-z]{14}$"
                                       },
                                       "directory": {
                                         "anyOf": [
@@ -18680,7 +18689,7 @@
                                         "anyOf": [
                                           {
                                             "type": "string",
-                                            "minLength": 1
+                                            "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
                                           },
                                           {
                                             "type": "null"
@@ -18704,7 +18713,8 @@
                                     "type": "object",
                                     "properties": {
                                       "sessionId": {
-                                        "type": "string"
+                                        "type": "string",
+                                        "pattern": "^(?:(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+\\/)?ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
                                       },
                                       "title": {
                                         "type": "string"
@@ -18829,7 +18839,7 @@
                                       },
                                       "projectId": {
                                         "type": "string",
-                                        "pattern": "^prj_"
+                                        "pattern": "^prj_[0-9a-f]{12}[0-9A-Za-z]{14}$"
                                       },
                                       "runtime": {
                                         "type": "string"
@@ -18847,7 +18857,7 @@
                                                 "anyOf": [
                                                   {
                                                     "type": "string",
-                                                    "minLength": 1
+                                                    "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
                                                   },
                                                   {
                                                     "type": "null"
@@ -19177,7 +19187,7 @@
                                         "anyOf": [
                                           {
                                             "type": "string",
-                                            "minLength": 1
+                                            "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
                                           },
                                           {
                                             "type": "null"
@@ -19235,7 +19245,7 @@
                                               "anyOf": [
                                                 {
                                                   "type": "string",
-                                                  "minLength": 1
+                                                  "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
                                                 },
                                                 {
                                                   "type": "null"
@@ -19394,7 +19404,7 @@
                                   "properties": {
                                     "projectId": {
                                       "type": "string",
-                                      "pattern": "^prj_"
+                                      "pattern": "^prj_[0-9a-f]{12}[0-9A-Za-z]{14}$"
                                     },
                                     "directory": {
                                       "anyOf": [
@@ -19460,7 +19470,7 @@
                                       "anyOf": [
                                         {
                                           "type": "string",
-                                          "minLength": 1
+                                          "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
                                         },
                                         {
                                           "type": "null"
@@ -19495,13 +19505,13 @@
                                 },
                                 "projectId": {
                                   "type": "string",
-                                  "pattern": "^prj_"
+                                  "pattern": "^prj_[0-9a-f]{12}[0-9A-Za-z]{14}$"
                                 },
                                 "machine": {
                                   "anyOf": [
                                     {
                                       "type": "string",
-                                      "minLength": 1
+                                      "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
                                     },
                                     {
                                       "type": "null"
@@ -19528,7 +19538,8 @@
                                   "type": "object",
                                   "properties": {
                                     "sessionId": {
-                                      "type": "string"
+                                      "type": "string",
+                                      "pattern": "^(?:(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+\\/)?ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
                                     },
                                     "title": {
                                       "type": "string"
@@ -19653,7 +19664,7 @@
                                     },
                                     "projectId": {
                                       "type": "string",
-                                      "pattern": "^prj_"
+                                      "pattern": "^prj_[0-9a-f]{12}[0-9A-Za-z]{14}$"
                                     },
                                     "runtime": {
                                       "type": "string"
@@ -19671,7 +19682,7 @@
                                               "anyOf": [
                                                 {
                                                   "type": "string",
-                                                  "minLength": 1
+                                                  "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
                                                 },
                                                 {
                                                   "type": "null"
@@ -20001,7 +20012,7 @@
                                       "anyOf": [
                                         {
                                           "type": "string",
-                                          "minLength": 1
+                                          "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
                                         },
                                         {
                                           "type": "null"
@@ -20059,7 +20070,7 @@
                                             "anyOf": [
                                               {
                                                 "type": "string",
-                                                "minLength": 1
+                                                "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
                                               },
                                               {
                                                 "type": "null"
@@ -20121,17 +20132,18 @@
                                   ]
                                 },
                                 "sessionId": {
-                                  "type": "string"
+                                  "type": "string",
+                                  "pattern": "^(?:(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+\\/)?ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
                                 },
                                 "projectId": {
                                   "type": "string",
-                                  "pattern": "^prj_"
+                                  "pattern": "^prj_[0-9a-f]{12}[0-9A-Za-z]{14}$"
                                 },
                                 "machine": {
                                   "anyOf": [
                                     {
                                       "type": "string",
-                                      "minLength": 1
+                                      "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
                                     },
                                     {
                                       "type": "null"
@@ -20241,7 +20253,7 @@
                                 },
                                 "machine": {
                                   "type": "string",
-                                  "minLength": 1
+                                  "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
                                 }
                               },
                               "required": [
@@ -20266,7 +20278,7 @@
                                   "anyOf": [
                                     {
                                       "type": "string",
-                                      "minLength": 1
+                                      "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
                                     },
                                     {
                                       "type": "null"
@@ -23206,12 +23218,13 @@
             },
             "projectId": {
               "type": "string",
-              "pattern": "^prj_"
+              "pattern": "^prj_[0-9a-f]{12}[0-9A-Za-z]{14}$"
             },
             "sessionId": {
               "anyOf": [
                 {
-                  "type": "string"
+                  "type": "string",
+                  "pattern": "^(?:(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+\\/)?ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
                 },
                 {
                   "type": "null"
@@ -23295,11 +23308,11 @@
         },
         "IssueId": {
           "type": "string",
-          "pattern": "^iss_"
+          "pattern": "^iss_[0-9a-f]{12}[0-9A-Za-z]{14}$"
         },
         "AttentionId": {
           "type": "string",
-          "pattern": "^att_"
+          "pattern": "^att_[0-9a-f]{12}[0-9A-Za-z]{14}$"
         },
         "InvalidAttentionEncoded": {
           "type": "object",
@@ -23535,7 +23548,7 @@
             },
             "projectId": {
               "type": "string",
-              "pattern": "^prj_"
+              "pattern": "^prj_[0-9a-f]{12}[0-9A-Za-z]{14}$"
             },
             "number": {
               "type": "integer",
@@ -23555,7 +23568,8 @@
                 "type": "object",
                 "properties": {
                   "sessionId": {
-                    "type": "string"
+                    "type": "string",
+                    "pattern": "^(?:(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+\\/)?ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
                   },
                   "title": {
                     "type": "string"
@@ -23680,7 +23694,7 @@
                   },
                   "projectId": {
                     "type": "string",
-                    "pattern": "^prj_"
+                    "pattern": "^prj_[0-9a-f]{12}[0-9A-Za-z]{14}$"
                   },
                   "runtime": {
                     "type": "string"
@@ -23698,7 +23712,7 @@
                             "anyOf": [
                               {
                                 "type": "string",
-                                "minLength": 1
+                                "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
                               },
                               {
                                 "type": "null"
@@ -24028,7 +24042,7 @@
                     "anyOf": [
                       {
                         "type": "string",
-                        "minLength": 1
+                        "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
                       },
                       {
                         "type": "null"
@@ -24164,7 +24178,7 @@
             },
             "projectId": {
               "type": "string",
-              "pattern": "^prj_"
+              "pattern": "^prj_[0-9a-f]{12}[0-9A-Za-z]{14}$"
             },
             "number": {
               "type": "integer",
@@ -24181,7 +24195,8 @@
             "sessions": {
               "type": "array",
               "items": {
-                "type": "string"
+                "type": "string",
+                "pattern": "^(?:(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+\\/)?ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
               }
             },
             "artifacts": {
@@ -26350,7 +26365,8 @@
               "type": "string"
             },
             "sessionId": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^(?:(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+\\/)?ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
             },
             "trigger": {
               "$ref": "#/components/schemas/AutomationTrigger"
@@ -26589,7 +26605,8 @@
           "type": "object",
           "properties": {
             "sessionId": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^(?:(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+\\/)?ses_[0-9A-Za-z]{1,26}$"
             }
           },
           "required": [
@@ -26740,7 +26757,7 @@
         },
         "AutomationId": {
           "type": "string",
-          "pattern": "^aut_"
+          "pattern": "^aut_[0-9a-f]{12}[0-9A-Za-z]{14}$"
         },
         "AutomationUpdateInput": {
           "type": "object",
@@ -26808,7 +26825,8 @@
               "$ref": "#/components/schemas/AutomationAction"
             },
             "sessionId": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^(?:(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+\\/)?ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
             },
             "expiresAt": {
               "type": "string"
@@ -29573,7 +29591,8 @@
                 "type": "object",
                 "properties": {
                   "sessionId": {
-                    "type": "string"
+                    "type": "string",
+                    "pattern": "^(?:(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+\\/)?ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
                   },
                   "title": {
                     "type": "string"
@@ -29698,7 +29717,7 @@
                   },
                   "projectId": {
                     "type": "string",
-                    "pattern": "^prj_"
+                    "pattern": "^prj_[0-9a-f]{12}[0-9A-Za-z]{14}$"
                   },
                   "runtime": {
                     "type": "string"
@@ -29716,7 +29735,7 @@
                             "anyOf": [
                               {
                                 "type": "string",
-                                "minLength": 1
+                                "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
                               },
                               {
                                 "type": "null"
@@ -30046,7 +30065,7 @@
                     "anyOf": [
                       {
                         "type": "string",
-                        "minLength": 1
+                        "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
                       },
                       {
                         "type": "null"
@@ -30228,7 +30247,7 @@
                 "properties": {
                   "projectId": {
                     "type": "string",
-                    "pattern": "^prj_"
+                    "pattern": "^prj_[0-9a-f]{12}[0-9A-Za-z]{14}$"
                   },
                   "directory": {
                     "type": "string"
@@ -30312,7 +30331,8 @@
                 "sessionIds": {
                   "type": "array",
                   "items": {
-                    "type": "string"
+                    "type": "string",
+                    "pattern": "^(?:(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+\\/)?ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
                   }
                 }
               },
@@ -30332,7 +30352,8 @@
                   ]
                 },
                 "sessionId": {
-                  "type": "string"
+                  "type": "string",
+                  "pattern": "^(?:(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+\\/)?ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
                 }
               },
               "required": [
