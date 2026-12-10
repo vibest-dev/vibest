@@ -1,3 +1,4 @@
+import type { Project } from "@vibest/schema/project"
 import { ProjectFolder } from "@vibest/schema/project-folder"
 
 import type { AgentRow, MachineMember, ProjectGroup } from "../../shared/project-groups.ts"
@@ -9,13 +10,7 @@ import {
   type VibestSession,
   type VibestState,
 } from "../../shared/vibest-model.ts"
-import type {
-  ProjectSnapshot,
-  VibestAttention,
-  VibestIssue,
-  VibestIssueStatus,
-  VibestProjectInfo,
-} from "../../shared/vibest-source.ts"
+import type { ProjectSnapshot, VibestAttention, VibestIssue, VibestIssueStatus } from "../../shared/vibest-source.ts"
 import { leaseRenewedSince, type WatchLease } from "../../shared/watch-lease.ts"
 
 export type { InspectorTab } from "../../shared/panel-tabs.ts"
@@ -30,7 +25,7 @@ export interface ProjectBundle {
   readonly issues: readonly VibestIssue[]
   readonly failure: BundleFailure | null
   readonly attention: readonly VibestAttention[]
-  readonly info: VibestProjectInfo | null
+  readonly info: Project.Folder | null
   readonly notes: string | null
   readonly loadedAt: number
 }

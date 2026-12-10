@@ -5228,6 +5228,18 @@ func (v *PluginsNotActiveEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type ProjectAddInput struct {
+	Directory string `json:"directory"`
+}
+
+func (v ProjectAddInput) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *ProjectAddInput) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type ProjectArchiveInput struct {
 	Force *bool `json:"force,omitzero"`
 }
@@ -5391,6 +5403,38 @@ func (v *ProjectCreated) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type ProjectFolder struct {
+	Directory   string `json:"directory"`
+	Preferences string `json:"preferences"`
+	Notes       string `json:"notes"`
+	Memory      string `json:"memory"`
+	Artifacts   string `json:"artifacts"`
+}
+
+func (v ProjectFolder) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *ProjectFolder) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type ProjectInfo struct {
+	ProjectId    string              `json:"projectId"`
+	Directory    string              `json:"directory"`
+	ArchivedAt   *Float              `json:"archivedAt" vibest:"nullable"`
+	Repositories []ProjectRepository `json:"repositories"`
+	Machine      *string             `json:"machine,omitzero"`
+}
+
+func (v ProjectInfo) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *ProjectInfo) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type ProjectMoveInput struct {
 	From string `json:"from"`
 	To   string `json:"to"`
@@ -5452,23 +5496,9 @@ func (v *ProjectNotFoundEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type ProjectPageDataItem struct {
-	ProjectId  string `json:"projectId"`
-	Directory  string `json:"directory"`
-	ArchivedAt *Float `json:"archivedAt" vibest:"nullable"`
-}
-
-func (v ProjectPageDataItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *ProjectPageDataItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type ProjectPage struct {
-	Data   []ProjectPageDataItem `json:"data"`
-	Cursor PageCursor            `json:"cursor"`
+	Data   []ProjectInfo `json:"data"`
+	Cursor PageCursor    `json:"cursor"`
 }
 
 func (v ProjectPage) MarshalJSON() ([]byte, error) {
@@ -5476,6 +5506,19 @@ func (v ProjectPage) MarshalJSON() ([]byte, error) {
 }
 
 func (v *ProjectPage) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type ProjectRepository struct {
+	Path     string  `json:"path"`
+	Identity *string `json:"identity" vibest:"nullable"`
+}
+
+func (v ProjectRepository) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *ProjectRepository) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -7394,21 +7437,7 @@ func (v *ProjectCloneEvent) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type ProjectCurrentResponse struct {
-	Directory   string `json:"directory"`
-	Preferences string `json:"preferences"`
-	Notes       string `json:"notes"`
-	Memory      string `json:"memory"`
-	Artifacts   string `json:"artifacts"`
-}
-
-func (v ProjectCurrentResponse) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *ProjectCurrentResponse) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
+type ProjectCurrentResponse = ProjectFolder
 
 type ProjectSearchQueryKind string
 
@@ -7450,43 +7479,11 @@ func (v *ProjectLocateQuery) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type ProjectLocateResponse struct {
-	ProjectId string `json:"projectId"`
-	Directory string `json:"directory"`
-}
+type ProjectLocateResponse = ProjectInfo
 
-func (v ProjectLocateResponse) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
+type ProjectAddRequest = ProjectAddInput
 
-func (v *ProjectLocateResponse) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type ProjectAddRequest struct {
-	Directory string `json:"directory"`
-}
-
-func (v ProjectAddRequest) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *ProjectAddRequest) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type ProjectAddResponse struct {
-	ProjectId string `json:"projectId"`
-	Directory string `json:"directory"`
-}
-
-func (v ProjectAddResponse) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *ProjectAddResponse) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
+type ProjectAddResponse = ProjectInfo
 
 type ProjectMoveRequest = ProjectMoveInput
 
@@ -9029,51 +9026,6 @@ func (v *SessionStopResponse) UnmarshalJSON(data []byte) error {
 
 type UsageListResponse = UsagePage
 
-type WatchSubscribeEventSnapshotProjectsItemStatus string
-
-const WatchSubscribeEventSnapshotProjectsItemStatusBlocked WatchSubscribeEventSnapshotProjectsItemStatus = "blocked"
-const WatchSubscribeEventSnapshotProjectsItemStatusDone WatchSubscribeEventSnapshotProjectsItemStatus = "done"
-const WatchSubscribeEventSnapshotProjectsItemStatusWorking WatchSubscribeEventSnapshotProjectsItemStatus = "working"
-const WatchSubscribeEventSnapshotProjectsItemStatusIdle WatchSubscribeEventSnapshotProjectsItemStatus = "idle"
-
-func (v WatchSubscribeEventSnapshotProjectsItemStatus) serdeEnum() serdeEnum {
-	return serdeEnum{name: "WatchSubscribeEventSnapshotProjectsItemStatus", variants: []string{"blocked", "done", "working", "idle"}}
-}
-
-func (v *WatchSubscribeEventSnapshotProjectsItemStatus) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type WatchSubscribeEventSnapshotProjectsItemRepositoriesItem struct {
-	Path     string  `json:"path"`
-	Identity *string `json:"identity" vibest:"nullable"`
-}
-
-func (v WatchSubscribeEventSnapshotProjectsItemRepositoriesItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *WatchSubscribeEventSnapshotProjectsItemRepositoriesItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type WatchSubscribeEventSnapshotProjectsItem struct {
-	ProjectId          string                                                    `json:"projectId"`
-	Directory          *string                                                   `json:"directory" vibest:"nullable"`
-	Status             WatchSubscribeEventSnapshotProjectsItemStatus             `json:"status"`
-	Repositories       []WatchSubscribeEventSnapshotProjectsItemRepositoriesItem `json:"repositories"`
-	OpenAttentionCount Float                                                     `json:"openAttentionCount"`
-	Machine            *string                                                   `json:"machine,omitzero"`
-}
-
-func (v WatchSubscribeEventSnapshotProjectsItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *WatchSubscribeEventSnapshotProjectsItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type WatchSubscribeEventSnapshotSessionsItemStatus string
 
 const WatchSubscribeEventSnapshotSessionsItemStatusIdle WatchSubscribeEventSnapshotSessionsItemStatus = "idle"
@@ -9351,51 +9303,6 @@ func (v *WatchSubscribeEventSnapshotMachineKind) UnmarshalJSON(data []byte) erro
 	return serdeUnmarshal(data, v)
 }
 
-type WatchSubscribeEventProjectUpdatedProjectStatus string
-
-const WatchSubscribeEventProjectUpdatedProjectStatusBlocked WatchSubscribeEventProjectUpdatedProjectStatus = "blocked"
-const WatchSubscribeEventProjectUpdatedProjectStatusDone WatchSubscribeEventProjectUpdatedProjectStatus = "done"
-const WatchSubscribeEventProjectUpdatedProjectStatusWorking WatchSubscribeEventProjectUpdatedProjectStatus = "working"
-const WatchSubscribeEventProjectUpdatedProjectStatusIdle WatchSubscribeEventProjectUpdatedProjectStatus = "idle"
-
-func (v WatchSubscribeEventProjectUpdatedProjectStatus) serdeEnum() serdeEnum {
-	return serdeEnum{name: "WatchSubscribeEventProjectUpdatedProjectStatus", variants: []string{"blocked", "done", "working", "idle"}}
-}
-
-func (v *WatchSubscribeEventProjectUpdatedProjectStatus) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type WatchSubscribeEventProjectUpdatedProjectRepositoriesItem struct {
-	Path     string  `json:"path"`
-	Identity *string `json:"identity" vibest:"nullable"`
-}
-
-func (v WatchSubscribeEventProjectUpdatedProjectRepositoriesItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *WatchSubscribeEventProjectUpdatedProjectRepositoriesItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type WatchSubscribeEventProjectUpdatedProject struct {
-	ProjectId          string                                                     `json:"projectId"`
-	Directory          *string                                                    `json:"directory" vibest:"nullable"`
-	Status             WatchSubscribeEventProjectUpdatedProjectStatus             `json:"status"`
-	Repositories       []WatchSubscribeEventProjectUpdatedProjectRepositoriesItem `json:"repositories"`
-	OpenAttentionCount Float                                                      `json:"openAttentionCount"`
-	Machine            *string                                                    `json:"machine,omitzero"`
-}
-
-func (v WatchSubscribeEventProjectUpdatedProject) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *WatchSubscribeEventProjectUpdatedProject) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type WatchSubscribeEventSessionUpdatedSessionStatus string
 
 const WatchSubscribeEventSessionUpdatedSessionStatusIdle WatchSubscribeEventSessionUpdatedSessionStatus = "idle"
@@ -9656,7 +9563,7 @@ func (v *WatchSubscribeEventMachineUpdatedMachine) UnmarshalJSON(data []byte) er
 }
 
 type WatchSubscribeEventSnapshot struct {
-	Projects    []WatchSubscribeEventSnapshotProjectsItem `json:"projects"`
+	Projects    []ProjectInfo                             `json:"projects"`
 	Sessions    []WatchSubscribeEventSnapshotSessionsItem `json:"sessions"`
 	Machines    []WatchSubscribeEventSnapshotMachinesItem `json:"machines"`
 	MachineKind *WatchSubscribeEventSnapshotMachineKind   `json:"machineKind,omitzero"`
@@ -9671,7 +9578,7 @@ func (v *WatchSubscribeEventSnapshot) UnmarshalJSON(data []byte) error {
 }
 
 type WatchSubscribeEventProjectUpdated struct {
-	Project WatchSubscribeEventProjectUpdatedProject `json:"project"`
+	Project ProjectInfo `json:"project"`
 }
 
 func (v WatchSubscribeEventProjectUpdated) MarshalJSON() ([]byte, error) {

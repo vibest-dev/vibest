@@ -5,7 +5,7 @@ import { oxlintFindings } from "../findings.mjs"
 describe("sql-boundary", () => {
   const core = (name) => `packages/core/src/${name}`
 
-  it("sql-boundary: SQL and SqlClient only in database/**, */sql*.ts, */store.ts, */projector.ts, bus.ts, and import/**", () => {
+  it("sql-boundary: SQL and SqlClient only in database/**, */sql*.ts, */store.ts, */projector.ts, and bus.ts", () => {
     const source = `import { SqlClient } from "effect/sql"\nexport const a = SqlClient\nexport const b = "SELECT id FROM session"\nexport const c = "PRAGMA foreign_keys = ON"\nexport const d = sql\`1\`\n`
     expect(oxlintFindings(source, core("session/spawn.ts"))).toEqual([
       "1 vibest(sql-boundary)",

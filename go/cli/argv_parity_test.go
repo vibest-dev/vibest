@@ -124,7 +124,7 @@ func answer(method, target, version string, reply *string) string {
 		return pingBody(version)
 	}
 	if body == "LOCATE" {
-		return `{"projectId":"prj_1","directory":"/repo"}`
+		return `{"projectId":"prj_1","directory":"/repo","archivedAt":null,"repositories":[]}`
 	}
 	if reply != nil {
 		return *reply

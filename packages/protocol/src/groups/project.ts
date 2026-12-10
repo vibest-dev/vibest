@@ -1,4 +1,3 @@
-import { ProjectId } from "@vibest/schema/id"
 import { LocalPath } from "@vibest/schema/local-path"
 import { MachineIncompatible, MachineUnavailable, MachineNotFound } from "@vibest/schema/machine"
 import {
@@ -7,7 +6,6 @@ import {
   CloneStep,
   ProjectArchiveRefused,
   ProjectCreateFailed,
-  ProjectInfoResult,
   ProjectKind,
   Project,
 } from "@vibest/schema/project"
@@ -20,21 +18,18 @@ import { described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
 import { AdmissionMiddleware, CallerMiddleware, ProtocolMiddleware, UserMiddleware } from "../middleware.ts"
 import { InvalidCursor, Page, PageQuery } from "../page.ts"
-import { ProjectAddBody } from "../payloads.ts"
 import { ProjectHeaders } from "../protocol.ts"
 import { BooleanFromQuery } from "../schemas.ts"
 
-const ProjectLocation = Schema.Struct({ projectId: ProjectId, directory: Schema.String })
-
 const endpoints = HttpApiGroup.make("server.project").add(
   HttpApiEndpoint.post("project.add", "/api/project/location", {
-    payload: ProjectAddBody,
-    success: ProjectLocation,
+    payload: Project.AddInput,
+    success: Project.Info,
     error: [Forbidden, NotInRepository, MachineNotFound, MachineUnavailable, MachineIncompatible],
   }).pipe(described("Open project", "user")),
   HttpApiEndpoint.get("project.locate", "/api/project/location", {
     query: { directory: LocalPath },
-    success: ProjectLocation,
+    success: Project.Info,
     error: [Forbidden, NotInRepository, ProjectNotFound],
   })
     .middleware(UserMiddleware)
@@ -62,17 +57,14 @@ const endpoints = HttpApiGroup.make("server.project").add(
   }).pipe(described("Archive project", "user")),
   HttpApiEndpoint.get("project.list", "/api/project", {
     query: Schema.Struct({ archived: Schema.optional(BooleanFromQuery), ...PageQuery }),
-    success: Page(
-      "ProjectPage",
-      Schema.Struct({ projectId: ProjectId, directory: Schema.String, archivedAt: Schema.NullOr(Schema.Number) }),
-    ),
+    success: Page("ProjectPage", Project.Info),
     error: [Forbidden, InvalidCursor],
   })
     .middleware(UserMiddleware)
     .pipe(described("List projects", "user")),
   HttpApiEndpoint.get("project.current", "/api/project/current", {
     headers: ProjectHeaders,
-    success: ProjectInfoResult,
+    success: Project.Folder,
     error: [Forbidden, ProjectNotFound],
   }).pipe(
     described("The project folder: its directory and its preferences, notes, memory and artifacts paths", "agent", {

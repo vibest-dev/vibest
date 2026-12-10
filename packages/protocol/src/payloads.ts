@@ -1,6 +1,5 @@
 import { SessionActor } from "@vibest/schema/event"
 import { MachineName, RequestId, SessionId } from "@vibest/schema/id"
-import { LocalPath } from "@vibest/schema/local-path"
 import { MachineKind, MachineNote, RuntimeThere } from "@vibest/schema/machine"
 import { Routing } from "@vibest/schema/plugin"
 import { Delivery } from "@vibest/schema/session"
@@ -91,8 +90,6 @@ export const SendBody = Schema.Struct({
 export type SendBody = typeof SendBody.Type
 
 export const SeenBody = Schema.Struct({ finishedTurns: Schema.Number })
-
-export const ProjectAddBody = Schema.Struct({ directory: LocalPath })
 
 export const MachineAddBody = Schema.Struct({ name: MachineName, target: Schema.String })
 

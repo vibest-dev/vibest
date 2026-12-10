@@ -900,7 +900,7 @@ describe("bus", () => {
     }).pipe(Effect.provide(memory())),
   )
 
-  it.effect("the log refuses updates and never reuses a position or sequence", () =>
+  it.effect("the log refuses updates and deletes", () =>
     Effect.gen(function* () {
       const { bus, sql } = yield* opened
       const emitConnected = bus.transaction(bus.publish(MachineEvent.Connected, { name: "mb" }))
@@ -908,11 +908,13 @@ describe("bus", () => {
       const second = yield* emitConnected
       const update = yield* sql`UPDATE event SET created = 0 WHERE seq = ${first.durable.seq}`.pipe(Effect.exit)
       assert.isTrue(Exit.isFailure(update))
-      yield* sql`DELETE FROM event WHERE seq = ${second.durable.seq}`
+      const remove = yield* sql`DELETE FROM event WHERE seq = ${second.durable.seq}`.pipe(Effect.exit)
+      assert.isTrue(Exit.isFailure(remove))
       const third = yield* emitConnected
       assert.strictEqual(third.durable.seq, 3)
       assert.deepStrictEqual(yield* rowsOf(sql, "SELECT position, seq FROM event ORDER BY position"), [
         { position: 1, seq: 1 },
+        { position: 2, seq: 2 },
         { position: 3, seq: 3 },
       ])
     }).pipe(Effect.provide(memory())),

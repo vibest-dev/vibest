@@ -2,6 +2,7 @@ import { Project } from "@vibest/core/project"
 import { ProjectArchive } from "@vibest/core/project/archive"
 import { createProject } from "@vibest/core/project/create"
 import { moveProjectHere } from "@vibest/core/project/identity"
+import { projectInfos } from "@vibest/core/project/info"
 import { ProjectStore } from "@vibest/core/project/store"
 import { Git } from "@vibest/core/worktree/git"
 import { VibestApi } from "@vibest/protocol/api"
@@ -29,6 +30,12 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
     const git = yield* Git.Service
     const layout = yield* Layout
     const archives = yield* ProjectArchive.Service
+    const infos = projectInfos(project, projectStore)
+
+    const infoOf = (id: string) =>
+      Effect.flatMap(projectStore.projectRow(id), (row) =>
+        Effect.map(infos(row === undefined ? [] : [row]), ([info]) => info!),
+      )
 
     const byId = (ref: string) =>
       Effect.gen(function* () {
@@ -66,7 +73,7 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
           const opened = yield* openAt(directory)
           yield* projectStore.setArchived(opened.id, false)
 
-          return { projectId: opened.id, directory: opened.directory }
+          return yield* infoOf(opened.id)
         }),
       )
       .handle("project.move", ({ payload: { from, to } }) =>
@@ -91,13 +98,15 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
         }),
       )
       .handle("project.locate", ({ query: { directory } }) =>
-        Effect.map(knownAt(directory), (found) => ({ projectId: found.id, directory: found.directory })),
+        Effect.flatMap(knownAt(directory), (found) => infoOf(found.id)),
       )
       .handle("project.list", ({ query }) =>
         Effect.gen(function* () {
           const page = yield* pageRequest(query)
 
-          return pageReply(yield* projectStore.pageProjects(query.archived === true, page))
+          const listed = yield* projectStore.pageProjects(query.archived === true, page)
+
+          return pageReply({ ...listed, data: yield* infos(listed.data) })
         }),
       )
       .handle("project.create", ({ payload: { directory, repositories } }) =>
@@ -122,7 +131,7 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
           const caller = yield* Caller
 
           if (!Predicate.isTagged(caller, "Remote"))
-            return yield* scope("project.current").pipe(Effect.flatMap(project.info))
+            return yield* scope("project.current").pipe(Effect.flatMap(project.folder))
 
           if (caller.projectId === undefined)
             return yield* new Forbidden({
@@ -133,7 +142,7 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
           if ((yield* projectStore.projectDirectory(caller.projectId)) === undefined)
             return yield* new ProjectNotFound({ projectId: caller.projectId })
 
-          return yield* project.info({ id: caller.projectId })
+          return yield* project.folder({ id: caller.projectId })
         }),
       )
       .handle("project.search", ({ query }) =>
