@@ -3,7 +3,7 @@ import { detailOf, noticeEnvelope, sessionEnvelope } from "@vibest/core/session/
 import type { Actor } from "@vibest/schema/event"
 
 const A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
-const alpha: Actor = { type: "agent", session: A, agent: "general", title: "Alpha" }
+const alpha: Actor = { type: "session", sessionId: A, agent: "general", title: "Alpha" }
 
 const row = (message: string, sender: Actor) => ({ sender, message })
 

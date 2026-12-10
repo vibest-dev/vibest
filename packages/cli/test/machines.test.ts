@@ -659,7 +659,7 @@ describe("another machine's vibestd runs agents here", () => {
               sql<{
                 parent: string | null
                 origin: string | null
-              }>`SELECT parent_session_id AS parent, origin_session AS origin FROM session WHERE id = ${ran.sessionId}`,
+              }>`SELECT parent_session_id AS parent, origin_session_id AS origin FROM session WHERE id = ${ran.sessionId}`,
           ),
         )
 
@@ -667,7 +667,7 @@ describe("another machine's vibestd runs agents here", () => {
 
         const [task] = yield* b.run(sendersTo(ran.sessionId, "task"))
 
-        assert.include(task, { type: "agent", session: A_ENTRY }, "the task is from A's entry session")
+        assert.include(task, { type: "session", sessionId: A_ENTRY }, "the task is from A's entry session")
         assert.property(task, "machine")
         assert.strictEqual((yield* b.start(call, request)).sessionId, ran.sessionId, "the same session")
         assert.lengthOf(
@@ -880,7 +880,7 @@ describe("another machine's vibestd runs agents here", () => {
         ] as ReadonlyArray<Effect.Effect<unknown, unknown>>)
           assert.strictEqual(failureTag(yield* Effect.exit(z(call))), "SessionNotFound")
         yield* b.db.remote.addMachine({ name: "my-workstation", target: "a-host", remoteId: a })
-        const from = { session: A_ENTRY, agent: "coordinator", title: "Plan" }
+        const from = { type: "session" as const, sessionId: A_ENTRY, agent: "coordinator", title: "Plan" }
         yield* x(
           b.raw["server.session"]["session.send"]({
             params: { sessionId: session },
@@ -908,7 +908,7 @@ describe("another machine's vibestd runs agents here", () => {
         assert.include(sent[0]!.content, "<machine>my-workstation</machine>")
         assert.strictEqual(sent[1]!.content, "from the user")
         assert.deepStrictEqual(yield* b.run(sendersTo(session)), [
-          { type: "agent", ...from, machine: "my-workstation" },
+          { ...from, machine: "my-workstation" },
           { type: "user" },
         ])
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),

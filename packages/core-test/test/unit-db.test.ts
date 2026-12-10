@@ -184,9 +184,9 @@ describe("Db", () => {
           const first = (yield* db.session.startExecution(child, 2)).execution
           yield* complete(db, child)
           const second = (yield* db.session.startExecution(child, 2)).execution
-          yield* db.inbox.insertSend(parent, "done", { type: "agent", session: child })
+          yield* db.inbox.insertSend(parent, "done", { type: "session", sessionId: child })
           yield* complete(db, child)
-          yield* db.inbox.insertSend(parent, "between executions", { type: "agent", session: child })
+          yield* db.inbox.insertSend(parent, "between executions", { type: "session", sessionId: child })
 
           assert.deepStrictEqual([yield* db.inbox.sentIn(child, first), yield* db.inbox.sentIn(child, second)], [0, 1])
         }),
@@ -479,7 +479,8 @@ describe("Db", () => {
           recipient: ended,
           kind: "notice" as const,
           sender: "aaaaaaaa",
-          from: { session: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", machine: "mb" },
+          machine: "mb",
+          actor: { type: "session" as const, sessionId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" },
           content: "done on mb",
         })
 

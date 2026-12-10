@@ -2,6 +2,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { equalToReplay } from "@vibest/core/bus"
 import { migrations, open } from "@vibest/core/database/migration"
 import {
+  ACTOR_NAMES_MIGRATION_ID,
   AUTOMATION_SCHEMA,
   CORE_PROJECTION_SCHEMA,
   inspectSchema,
@@ -62,14 +63,32 @@ const seedBeforeChoice = Effect.gen(function* () {
   for (const column of ["harness", "provider", "model", "runtime"])
     yield* sql.unsafe(`ALTER TABLE session DROP COLUMN ${column}`)
   yield* sql`ALTER TABLE remote DROP COLUMN calls_me`
-  yield* sql`ALTER TABLE inbox DROP COLUMN enqueued_at`
   yield* sql`ALTER TABLE session RENAME COLUMN title TO name`
   yield* sql`ALTER TABLE execution RENAME COLUMN allocated_at TO booked_at`
+
+  for (const [table, from, to] of [
+    ["session", "origin_remote_id", "origin_remote"],
+    ["session", "origin_project_id", "origin_project"],
+    ["session", "origin_session_id", "origin_session"],
+    ["outbox", "actor_session_id", "from_session"],
+    ["outbox", "actor_agent", "from_agent"],
+    ["outbox", "actor_title", "from_title"],
+    ["outbox", "actor_machine", "from_machine"],
+  ])
+    yield* sql.unsafe(`ALTER TABLE ${table} RENAME COLUMN ${from} TO ${to}`)
+  yield* sql`DROP TABLE inbox`
+
+  for (const statement of CORE_PROJECTION_SCHEMA.filter((s) => /^CREATE TABLE inbox |ON inbox \(/.test(s)))
+    yield* sql.unsafe(statement.replace("('session', 'plugin'", "('agent', 'plugin'"))
+  yield* sql`ALTER TABLE inbox DROP COLUMN enqueued_at`
   yield* sql`INSERT INTO kv (key, value) VALUES ('ledger', 'before-session-choice')`
 
   for (const migration of migrations.filter(
     (m) =>
-      m.id !== SESSION_CHOICE_MIGRATION_ID && m.id !== ONE_MACHINE_MIGRATION_ID && m.id !== VOCABULARY_MIGRATION_ID,
+      m.id !== SESSION_CHOICE_MIGRATION_ID &&
+      m.id !== ONE_MACHINE_MIGRATION_ID &&
+      m.id !== VOCABULARY_MIGRATION_ID &&
+      m.id !== ACTOR_NAMES_MIGRATION_ID,
   ))
     yield* sql`INSERT INTO migration (id, time_completed) VALUES (${migration.id}, 1)`
 
@@ -229,7 +248,7 @@ describe("20261204000000_session_choice", () => {
         yield* sql`DELETE FROM migration WHERE id = ${INBOX_STEER_MIGRATION_ID}`
 
         if (!fromMain) {
-          yield* open(migrations.filter((m) => m.id !== INBOX_STEER_MIGRATION_ID))
+          yield* open(migrations.filter((m) => m.id !== INBOX_STEER_MIGRATION_ID && m.id !== ACTOR_NAMES_MIGRATION_ID))
           assert.deepStrictEqual(yield* sql`SELECT name FROM pragma_table_info('inbox') WHERE name = 'steer'`, [])
         }
 
@@ -241,14 +260,21 @@ describe("20261204000000_session_choice", () => {
           [{ name: "enqueued_at" }, { name: "steer" }],
         )
         assert.deepStrictEqual(
-          (yield* sql<{ id: string }>`SELECT id FROM migration ORDER BY rowid`).map((row) => row.id).slice(-4),
+          (yield* sql<{ id: string }>`SELECT id FROM migration ORDER BY rowid`).map((row) => row.id).slice(-5),
           fromMain
-            ? [INBOX_STEER_MIGRATION_ID, SESSION_CHOICE_MIGRATION_ID, ONE_MACHINE_MIGRATION_ID, VOCABULARY_MIGRATION_ID]
+            ? [
+                INBOX_STEER_MIGRATION_ID,
+                SESSION_CHOICE_MIGRATION_ID,
+                ONE_MACHINE_MIGRATION_ID,
+                VOCABULARY_MIGRATION_ID,
+                ACTOR_NAMES_MIGRATION_ID,
+              ]
             : [
                 SESSION_CHOICE_MIGRATION_ID,
                 ONE_MACHINE_MIGRATION_ID,
                 VOCABULARY_MIGRATION_ID,
                 INBOX_STEER_MIGRATION_ID,
+                ACTOR_NAMES_MIGRATION_ID,
               ],
         )
 

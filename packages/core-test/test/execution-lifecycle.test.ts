@@ -91,7 +91,7 @@ describe("execution lifecycle", () => {
         "lost",
       )
       assert.strictEqual(
-        (yield* sql<{ n: number }>`SELECT count(*) AS n FROM event WHERE type = 'session.execution.interrupted.1'`)[0]
+        (yield* sql<{ n: number }>`SELECT count(*) AS n FROM event WHERE type = 'session.execution.interrupted.2'`)[0]
           ?.n,
         0,
       )

@@ -32,7 +32,7 @@ const endedFailure = (id: string) =>
     SqlClient.SqlClient,
     (sql) =>
       sql<{ failure: string | null }>`SELECT json_extract(data, '$.failure') AS failure FROM event
-      WHERE aggregate_id = ${id} AND type = 'process.ended.1'`,
+      WHERE aggregate_id = ${id} AND type = 'process.ended.2'`,
   )
 
 test(

@@ -50,7 +50,7 @@ export const make = Effect.gen(function* () {
     input: Attention.ResolveInput,
     actor: Actor,
   ) {
-    const agent = actor.type === "agent" ? actor.session : undefined
+    const agent = actor.type === "session" ? actor.sessionId : undefined
 
     if (agent !== undefined && input.all === true)
       return yield* invalid("--all is only for the user; pass your attention id")

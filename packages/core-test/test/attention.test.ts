@@ -21,7 +21,7 @@ const ASKER = "ses_ffffffffffff0bbbbbbbbbbbbb"
 const BUILDER = "ses_ffffffffffff0ccccccccccccc"
 const LEAVER = "ses_ffffffffffff0ddddddddddddd"
 const ORPHAN = "ses_ffffffffffff0eeeeeeeeeeeee"
-const agent = (id: string) => ({ type: "agent", session: id }) as const
+const agent = (id: string) => ({ type: "session", sessionId: id }) as const
 
 const memory = () =>
   Layer.mergeAll(IssueStore.layer, AttentionStore.layer).pipe(

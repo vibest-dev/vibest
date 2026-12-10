@@ -932,7 +932,7 @@ describe.concurrent("Session", () => {
       yield* settled
       const text = "PREHANDOFF-REFUSED"
       const held = yield* rt.hold("send", id)
-      yield* sessions.send(id, text, { type: "agent", session: entryId }, "refusal")
+      yield* sessions.send(id, text, { type: "session", sessionId: entryId }, "refusal")
       yield* held.reached
       const terminal = (yield* rt.terminalOf(id))!
       const direct = "DIRECT unrelated concurrent input"

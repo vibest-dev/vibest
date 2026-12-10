@@ -18,8 +18,8 @@ export const spills = (batch: ReadonlyArray<InboxRow>) =>
 
 const actorLabel = (sender: Actor) => {
   switch (sender.type) {
-    case "agent":
-      return sender.machine === undefined ? sender.session : `${sender.session} on ${sender.machine}`
+    case "session":
+      return sender.machine === undefined ? sender.sessionId : `${sender.sessionId} on ${sender.machine}`
     case "plugin":
       return `plugin ${sender.plugin}`
     default:

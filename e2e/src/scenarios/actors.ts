@@ -3,7 +3,7 @@ import { expect, row, until, type World } from "../world.ts"
 import { piProject } from "./exits.ts"
 import { project as newRepository } from "./inbox.ts"
 
-type Actor = { type?: string; session?: string; harness?: string; harnessSessionId?: string }
+type Actor = { type?: string; sessionId?: string; harness?: string; harnessSessionId?: string }
 
 const actorOf = (w: World, sessionId: string, type: string) => {
   const found = row<{ data: string }>(
@@ -39,7 +39,7 @@ const S83: Check = {
 
       const actor = actorOf(w, sub, "session.archived")
       expect(
-        actor?.type === "agent" && actor.session === entry,
+        actor?.type === "session" && actor.sessionId === entry,
         `session.archived of ${sub} records actor ${JSON.stringify(actor)}`,
       )
     } finally {
@@ -61,7 +61,7 @@ const S83Cli: Check = {
       env: { CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: "s83-claude-session" },
     })
 
-    const found = row<{ data: string }>(w, "SELECT data FROM event WHERE type = 'project.issue.created.1'")
+    const found = row<{ data: string }>(w, "SELECT data FROM event WHERE type = 'project.issue.created.2'")
     const actor = found === undefined ? undefined : (JSON.parse(found.data) as { actor?: Actor }).actor
 
     expect(

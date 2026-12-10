@@ -164,9 +164,8 @@ export const linkTask = (
 const recorded = (sql: SqlClient.SqlClient, sender: Actor) =>
   Effect.gen(function* () {
     const local = localSessionOf(sender)
-    const found = local === undefined ? undefined : yield* sessionActorOf(sql, local)
 
-    return found === undefined ? sender : { ...found, type: "agent" as const }
+    return local === undefined ? sender : yield* sessionActorOf(sql, local)
   })
 
 export const queuedFrom = (sql: SqlClient.SqlClient, sender: Actor, request: string) =>

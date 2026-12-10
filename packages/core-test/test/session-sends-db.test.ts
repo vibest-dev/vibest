@@ -58,7 +58,8 @@ describe("sends from sessions", () => {
           recipient: entryId,
           kind: "send" as const,
           sender: "remote-b/dddddddd",
-          from: { session: remote, machine: "remote-b" },
+          machine: "remote-b",
+          actor: { type: "session" as const, sessionId: remote },
           content: "orig",
         }
 
@@ -75,10 +76,10 @@ describe("sends from sessions", () => {
     memory(
       Effect.gen(function* () {
         const { db, project, entryId } = yield* setup
-        assert.isDefined(yield* db.inbox.insertSend(entryId, "hello", { type: "agent", session: A }))
+        assert.isDefined(yield* db.inbox.insertSend(entryId, "hello", { type: "session", sessionId: A }))
         assert.deepStrictEqual(
           (yield* entryPending(db.session, db.inbox, project)).map((r) => [r.sender, r.recipient]),
-          [[{ type: "agent", session: A, agent: session(A).agent, title: session(A).name }, entryId]],
+          [[{ type: "session", sessionId: A, agent: session(A).agent, title: session(A).name }, entryId]],
         )
       }),
     ),
@@ -215,7 +216,12 @@ describe("sends from sessions", () => {
           assert.isTrue(yield* db.remote.sendToRemote(X, remote, reportTo, "report"))
           const out = yield* db.remote.outboxOf(remote)
           assert.deepInclude(out[0]!, { kind: "send", content: "report", reportTo })
-          assert.deepStrictEqual(out[0]!.from, { session: X, agent: session(X).agent, title: session(X).name })
+          assert.deepStrictEqual(out[0]!.actor, {
+            type: "session",
+            sessionId: X,
+            agent: session(X).agent,
+            title: session(X).name,
+          })
           assert.isFalse(yield* db.remote.sendToRemote(X, "22222222-2222-4222-8222-222222222222", reportTo, "report"))
           assert.isTrue(
             yield* db.remote.sendToRemote(X, remote, reportTo, "again", "6f1c2a3e-8b7d-4c5a-9e10-2d3f4a5b6c7d"),

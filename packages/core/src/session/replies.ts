@@ -74,8 +74,8 @@ export const envelopeOf = (sender: Actor, message: string) => {
       return noticeEnvelope(message)
     case "plugin":
       return envelope("vibest-message", [["plugin", sender.plugin]], ["message", message])
-    case "agent":
-      return sessionEnvelope(sender.session, message, { machine: sender.machine })
+    case "session":
+      return sessionEnvelope(sender.sessionId, message, { machine: sender.machine })
   }
 }
 

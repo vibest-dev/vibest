@@ -25,6 +25,7 @@ export const AUTOMATION_FOLDER_MIGRATION_ID = "20261209000000_automation_folder"
 export const ONE_MACHINE_MIGRATION_ID = "20261209000001_one_machine"
 export const VOCABULARY_MIGRATION_ID = "20261209000002_vocabulary"
 export const ACTOR_MIGRATION_ID = "20261209000003_actor"
+export const ACTOR_NAMES_MIGRATION_ID = "20261210000000_actor_names"
 
 export const KNOWN_MIGRATIONS: ReadonlySet<string> = new Set([
   AUTOMATION_MIGRATION_ID,
@@ -40,6 +41,7 @@ export const KNOWN_MIGRATIONS: ReadonlySet<string> = new Set([
   ONE_MACHINE_MIGRATION_ID,
   VOCABULARY_MIGRATION_ID,
   ACTOR_MIGRATION_ID,
+  ACTOR_NAMES_MIGRATION_ID,
 ])
 
 export const APPEND_ONLY_TRIGGER = `CREATE TRIGGER event_no_update BEFORE UPDATE ON event
@@ -182,9 +184,9 @@ export const CORE_PROJECTION_SCHEMA = [
     agent                 TEXT NOT NULL,
     title                 TEXT NOT NULL,
     directory             TEXT NOT NULL,
-    origin_remote         TEXT,
-    origin_project        TEXT,
-    origin_session        TEXT,
+    origin_remote_id      TEXT,
+    origin_project_id     TEXT,
+    origin_session_id     TEXT,
     created_at            INTEGER NOT NULL,
     ended_at              INTEGER,
     process_id            INTEGER,
@@ -198,7 +200,7 @@ export const CORE_PROJECTION_SCHEMA = [
   `CREATE INDEX session_project ON session (project_id)`,
   `CREATE INDEX session_parent ON session (parent_session_id)`,
   `CREATE INDEX session_live ON session (directory) WHERE ended_at IS NULL`,
-  `CREATE INDEX session_origin ON session (origin_remote, origin_project) WHERE origin_remote IS NOT NULL`,
+  `CREATE INDEX session_origin ON session (origin_remote_id, origin_project_id) WHERE origin_remote_id IS NOT NULL`,
   SESSION_WAITING_INDEX,
   `CREATE TABLE session_edge (
     from_session_id TEXT NOT NULL,
@@ -248,7 +250,7 @@ export const CORE_PROJECTION_SCHEMA = [
   `CREATE TABLE inbox (
     recipient_session_id   TEXT    NOT NULL,
     id                     INTEGER NOT NULL,
-    sender_type            TEXT    NOT NULL CHECK (sender_type IN ('agent', 'plugin', 'vibest', 'user')),
+    sender_type            TEXT    NOT NULL CHECK (sender_type IN ('session', 'plugin', 'vibest', 'user')),
     sender_session_id      TEXT,
     sender_agent           TEXT,
     sender_title           TEXT,
@@ -293,10 +295,10 @@ export const CORE_PROJECTION_SCHEMA = [
     recipient    TEXT,
     kind         TEXT NOT NULL CHECK (kind IN ('send', 'notice')),
     content      TEXT NOT NULL,
-    from_session TEXT,
-    from_agent   TEXT,
-    from_title   TEXT,
-    from_machine TEXT,
+    actor_session_id TEXT,
+    actor_agent      TEXT,
+    actor_title      TEXT,
+    actor_machine    TEXT,
     execution_id INTEGER,
     created_at   INTEGER NOT NULL,
     acked_at     INTEGER

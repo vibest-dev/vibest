@@ -260,7 +260,6 @@ const make = Effect.gen(function* () {
       const name = (yield* remoteStore.nameForRemote(row.remoteId)) ?? row.name
       const sender = item.sessionId
       const content = `${item.content}${item.cut ? `… (full text: vibest result ${address(name, sender)})` : ""}`
-      const from = { machine: name, ...(item.actor ?? { session: item.sessionId }) }
 
       const outcome = yield* remoteStore.receiveRemoteItem({
         id: item.id,
@@ -268,7 +267,8 @@ const make = Effect.gen(function* () {
         recipient: item.recipient,
         kind: item.kind,
         sender,
-        from,
+        machine: name,
+        ...(item.actor !== undefined && { actor: item.actor }),
         content,
       })
 
@@ -282,7 +282,9 @@ const make = Effect.gen(function* () {
           `${name}: dropped a ${item.kind} from ${sender} for session ${item.recipient}, which has no link to ${name}`,
         )
 
-        if (item.kind === "send")
+        if (item.kind === "send") {
+          const actor = yield* remoteStore.sessionActorOf(item.recipient)
+
           yield* askLink(
             link,
             "session.send",
@@ -291,7 +293,7 @@ const make = Effect.gen(function* () {
                 params: { sessionId: sender },
                 payload: {
                   message: `Your message to ${item.recipient} was not delivered: no link from ${sender} to ${item.recipient}; link them with vibest session link\n\n${item.content}`,
-                  actor: { session: item.recipient },
+                  actor,
                 },
               }),
             { projectId: yield* sessionStore.projectOfSession(item.recipient) },
@@ -300,6 +302,7 @@ const make = Effect.gen(function* () {
               Effect.logWarning(`${name}: could not tell ${sender} that its message was not delivered: ${e.message}`),
             ),
           )
+        }
       }
 
       yield* ack(link, item.id)

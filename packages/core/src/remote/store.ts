@@ -1,4 +1,4 @@
-import { type UntaggedSessionActor } from "@vibest/schema/event"
+import { type SessionActor } from "@vibest/schema/event"
 import { address } from "@vibest/schema/id"
 import { MachineEvent } from "@vibest/schema/machine-event"
 import { LayerNode } from "@vibest/util/layer-node"
@@ -86,7 +86,8 @@ export const make = Effect.gen(function* () {
         readonly recipient: string
         readonly kind: "send" | "notice"
         readonly sender: string
-        readonly from: UntaggedSessionActor
+        readonly machine: string
+        readonly actor?: SessionActor
         readonly content: string
       }): Effect.Effect<"unknown" | "ungranted" | "duplicate" | "queued"> =>
         tx(
@@ -107,13 +108,18 @@ export const make = Effect.gen(function* () {
 
             const heir = route.alive === 1 ? { local: item.recipient } : yield* nearestAlive(sql, item.recipient)
 
-            const sender = item.kind === "send" ? { type: "agent" as const, ...item.from } : { type: "vibest" as const }
+            const actor: SessionActor = {
+              machine: item.machine,
+              ...(item.actor ?? { type: "session", sessionId: item.sender }),
+            }
 
-            const shown = (id: string) => (item.from.machine ? address(item.from.machine, id) : id)
+            const sender = item.kind === "send" ? actor : { type: "vibest" as const }
+
+            const shown = (id: string) => (actor.machine ? address(actor.machine, id) : id)
 
             const content =
               item.kind === "send"
-                ? sessionEnvelope(shown(item.from.session), item.content, { machine: item.from.machine })
+                ? sessionEnvelope(shown(actor.sessionId), item.content, { machine: actor.machine })
                 : noticeEnvelope(`${shown(item.sender)}: ${item.content}`)
 
             const target = heir !== undefined && "local" in heir ? heir.local : undefined
@@ -214,7 +220,7 @@ export const make = Effect.gen(function* () {
               kind: "send",
               content: message,
               request,
-              from: yield* sessionActorOf(sql, sessionId),
+              actor: yield* sessionActorOf(sql, sessionId),
             })
 
             return queued ? ({ sent: match!.session } as const) : ("unknown" as const)
@@ -231,7 +237,7 @@ export const make = Effect.gen(function* () {
               kind: "send",
               content: message,
               request,
-              from: yield* sessionActorOf(sql, sender),
+              actor: yield* sessionActorOf(sql, sender),
             })
           }),
         ).pipe(Effect.orDie),
