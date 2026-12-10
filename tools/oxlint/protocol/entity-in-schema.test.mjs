@@ -1,0 +1,55 @@
+import { describe, expect, it } from "vitest"
+
+import { oxlintFindings } from "../findings.mjs"
+
+const rule = (code) => code === "vibest(entity-in-schema)"
+
+describe("entity-in-schema", () => {
+  it("reports a shape or request body packages/protocol defines and an answer or body not imported from packages/schema", () => {
+    const source = `import { Project } from "@vibest/schema/project"
+import { HttpApiEndpoint, HttpApiSchema } from "effect/http-api"
+import { Schema } from "effect"
+import { Local } from "../local.ts"
+export const Row = Schema.Struct({ rowId: Schema.String })
+export const Either = Schema.Union([Row, Row])
+export class Thing extends Schema.Class("Thing")({ a: Schema.String }) {}
+export const Wider = Row.mapFields((fields) => fields)
+export const SendBody = Schema.Struct({ text: Schema.String })
+export const a = HttpApiEndpoint.get("x.list", "/api/x", {
+  query: Schema.Struct({ limit: Schema.String }),
+  success: Schema.Struct({ rows: Schema.Array(Row) }),
+})
+export const b = HttpApiEndpoint.get("x.get", "/api/x/:xId", { success: Local })
+export const c = HttpApiEndpoint.get("x.one", "/api/x/one", { payload: Project.AddInput, success: Project.Info })
+export const d = HttpApiEndpoint.get("x.page", "/api/x/page", { success: Page("XPage", Project.Info) })
+export const e = HttpApiEndpoint.get("x.bad", "/api/x/bad", { success: Page("XPage", Local) })
+export const f = HttpApiEndpoint.post("x.watch", "/api/x/watch", {
+  payload: SendBody,
+  success: HttpApiSchema.StreamSse({ data: Local, error: Schema.Union([Row]) }),
+})
+export const g = HttpApiEndpoint.post("x.go", "/api/x/go", { success: HttpApiSchema.NoContent })
+`
+
+    expect(oxlintFindings(source, "packages/protocol/src/groups/x.ts", { keep: rule })).toEqual([
+      "12 vibest(entity-in-schema)",
+      "14 vibest(entity-in-schema)",
+      "17 vibest(entity-in-schema)",
+      "19 vibest(entity-in-schema)",
+      "20 vibest(entity-in-schema)",
+      "5 vibest(entity-in-schema)",
+      "6 vibest(entity-in-schema)",
+      "7 vibest(entity-in-schema)",
+      "8 vibest(entity-in-schema)",
+      "9 vibest(entity-in-schema)",
+    ])
+  })
+
+  it("leaves the envelope files and every other package alone", () => {
+    const source = `import { Schema } from "effect"
+export const Cursor = Schema.Struct({ next: Schema.String })
+`
+
+    expect(oxlintFindings(source, "packages/protocol/src/page.ts", { keep: rule })).toEqual([])
+    expect(oxlintFindings(source, "packages/schema/src/x.ts", { keep: rule })).toEqual([])
+  })
+})

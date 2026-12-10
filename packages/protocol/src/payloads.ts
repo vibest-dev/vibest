@@ -1,5 +1,4 @@
 import { MachineName, ProjectId, SessionId } from "@vibest/schema/id"
-import { LocalPath } from "@vibest/schema/local-path"
 import { MachineKind, MachineNote, RuntimeThere } from "@vibest/schema/machine"
 import { Routing } from "@vibest/schema/plugin"
 import { Attachments } from "@vibest/schema/session"
@@ -35,8 +34,6 @@ export const LaunchSuccess = Schema.Struct({
   attach: Schema.NullOr(Schema.Array(Schema.String)),
   routingSummary: Schema.optional(Schema.String),
 })
-
-export const ProjectAddBody = Schema.Struct({ directory: LocalPath })
 
 export const ProjectArchiveBody = Schema.Struct({ force: Schema.optional(Schema.Boolean) })
 

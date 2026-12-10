@@ -16,7 +16,7 @@ const wire = (text: string): WatchFrame => JSON.parse(text)
 
 const step = (state: WatchedState, frame: WatchFrame): WatchedState => applyFrame(state, frame, 0)
 
-const PROJECT = `{"projectId":"p1","directory":"/r","status":"working","repositories":[]}`
+const PROJECT = `{"projectId":"p1","directory":"/r","archivedAt":null,"repositories":[]}`
 
 const SESSION = (machine = "") =>
   `{"sessionId":"s1","title":"entry","agent":"general","harness":"pi","projectId":"p1","to":[],` +
@@ -79,13 +79,19 @@ describe("applyFrame", () => {
 
     const updated = step(
       two,
-      wire(`{"result":[{"type":"project.updated","project":${PROJECT.replace("working", "done")}}]}`),
+      wire(`{"result":[{"type":"project.updated","project":${PROJECT.replace('"/r"', '"/moved"')}}]}`),
     )
 
-    expect(updated.projects.map((p) => [p.id, p.activity])).toEqual([
-      ["p1", "done"],
-      ["p2", "working"],
+    expect(updated.projects.map((p) => [p.id, p.directory])).toEqual([
+      ["p1", "/moved"],
+      ["p2", "/r"],
     ])
+  })
+
+  it("marks a project changed when one of its sessions changes", () => {
+    const later = applyFrame(snap, wire(`{"result":[{"type":"session.updated","session":${SESSION()}}]}`), 9)
+
+    expect(later.projects[0]?.changedAt).toBe(9)
   })
 
   it("drops a removed project and its sessions, not a session that shares its id", () => {

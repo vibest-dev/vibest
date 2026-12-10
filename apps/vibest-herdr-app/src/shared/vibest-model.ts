@@ -1,6 +1,5 @@
-import type { ProjectRepository } from "@vibest/protocol/schemas"
 import type { MachineStatus } from "@vibest/schema/machine"
-import type { ProjectStatus } from "@vibest/schema/project"
+import type { Project } from "@vibest/schema/project"
 import type { AgentStatus, HarnessStatus } from "@vibest/schema/session"
 
 export const LOCAL = "local"
@@ -17,14 +16,13 @@ export const cannotWatch = (note: string): boolean => CANNOT_WATCH.has(note)
 
 export const refusalNote = (tag: string): string => (tag === "ProtocolRejected" ? MODS_OUTDATED : REFUSED)
 
-export type Activity = ProjectStatus
+export type Activity = Exclude<AgentStatus, "unknown">
 
 export interface VibestProject {
   readonly id: string
   readonly machine: string
   readonly directory: string
-  readonly activity: Activity
-  readonly repositories: readonly ProjectRepository[]
+  readonly repositories: readonly Project.Repository[]
   readonly changedAt: number
 }
 
@@ -76,9 +74,12 @@ export interface WatchedState extends VibestState {
   readonly harnesses: readonly HarnessList[]
 }
 
-const RANK = { blocked: 4, working: 3, done: 2, idle: 1 } as const satisfies Record<Activity, number>
+const RANK = { blocked: 4, working: 3, done: 2, idle: 1, unknown: 0 } as const satisfies Record<AgentStatus, number>
 
-export const loudest = (activities: readonly Activity[]): Activity =>
-  activities.reduce((best, activity) => (RANK[activity] > RANK[best] ? activity : best), "idle")
+export const loudest = (statuses: readonly AgentStatus[]): Activity =>
+  statuses.reduce<Activity>(
+    (best, status) => (status !== "unknown" && RANK[status] > RANK[best] ? status : best),
+    "idle",
+  )
 
 export const isBusy = (status: AgentStatus): boolean => status === "working" || status === "blocked"

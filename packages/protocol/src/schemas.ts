@@ -1,7 +1,7 @@
 import { Event } from "@vibest/schema/event"
-import { MachineName, ProjectId } from "@vibest/schema/id"
+import { MachineName } from "@vibest/schema/id"
 import { ListedMachine, MachineKind } from "@vibest/schema/machine"
-import { ProjectStatus } from "@vibest/schema/project"
+import { Project } from "@vibest/schema/project"
 import { HarnessInfo, Session } from "@vibest/schema/session"
 import { SessionRef } from "@vibest/schema/terminal"
 import { Schema, SchemaTransformation } from "effect"
@@ -76,24 +76,6 @@ export const PingResult = Schema.Struct({
 
 export type Ping = typeof PingResult.Type
 
-export const ProjectRepository = Schema.Struct({
-  path: Schema.String,
-  identity: Schema.NullOr(Schema.String),
-})
-
-export type ProjectRepository = typeof ProjectRepository.Type
-
-export const ProjectRow = Schema.Struct({
-  projectId: ProjectId,
-  directory: Schema.NullOr(Schema.String),
-  status: ProjectStatus,
-  repositories: Schema.Array(ProjectRepository),
-  openAttentionCount: Schema.Number,
-  machine: Schema.optional(MachineName),
-})
-
-export type ProjectRow = typeof ProjectRow.Type
-
 export const SessionEdge = Schema.Struct({
   from: SessionRef,
   to: SessionRef,
@@ -104,14 +86,14 @@ export type SessionEdge = typeof SessionEdge.Type
 export const WatchEvent = Schema.Union([
   Schema.Struct({
     type: Schema.tag("snapshot"),
-    projects: Schema.Array(ProjectRow),
+    projects: Schema.Array(Project.Info),
     sessions: Schema.Array(Session.Info),
     statuses: Schema.Array(Session.Status),
     machines: Schema.Array(ListedMachine),
     machineKind: Schema.optional(MachineKind),
   }),
-  Schema.Struct({ type: Schema.tag("project.updated"), project: ProjectRow }),
-  Schema.Struct({ type: Schema.tag("project.removed"), projectId: ProjectId, machine: Schema.optional(MachineName) }),
+  Project.Event.Updated,
+  Project.Event.Removed,
   Schema.Struct({ type: Schema.tag("session.updated"), ...Session.Event.Updated.data.fields }),
   Schema.Struct({
     type: Schema.tag("session.removed"),

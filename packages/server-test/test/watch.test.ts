@@ -84,9 +84,8 @@ describe("Watch", () => {
         {
           projectId: project,
           directory: repo,
-          status: "idle",
+          archivedAt: null,
           repositories: [{ path: repo, identity: null }],
-          openAttentionCount: 0,
         },
       ])
       assert.deepStrictEqual(
@@ -121,9 +120,8 @@ describe("Watch", () => {
       assert.deepStrictEqual(seen.project, {
         projectId: opened.projectId,
         directory: other,
-        status: "idle",
+        archivedAt: null,
         repositories: [{ path: other, identity: null }],
-        openAttentionCount: 0,
       })
 
       yield* c["server.session"]["session.archive"]({ params: { sessionId: id }, payload: {} })
@@ -220,11 +218,11 @@ describe("Watch", () => {
   )
 
   test(
-    "an execution that ends unwatched is done, for the session and its project, until Session.Seen raises the mark to it",
+    "an execution that ends unwatched is done until Session.Seen raises the mark to it",
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
       const sessionStore = yield* SessionStore.Service
-      const { repo, project, entryClient } = yield* withEntry
+      const { repo, entryClient } = yield* withEntry
       const { next, c } = yield* watching(repo)
       yield* next(isSnapshot)
 
@@ -243,20 +241,15 @@ describe("Watch", () => {
       yield* herdr.endExecution(id)
       yield* sessionStore.setStatus(id, "idle")
 
-      const isProject = (activity: string) => (e: WatchEvent) =>
-        e.type === "project.updated" && e.project.projectId === project && e.project.status === activity
-
       yield* next((e): e is WatchEvent => isSession("idle", 0)(e))
       yield* herdr.countFinished(terminal["id"]!)
       yield* next((e): e is WatchEvent => isSession("done", 1)(e))
-      yield* next((e): e is WatchEvent => isProject("done")(e))
 
       yield* c["server.session"]["session.seen"]({ params: { sessionId: id }, payload: { finishedTurns: 2 } })
       yield* c["server.session"]["session.seen"]({ params: { sessionId: id }, payload: { finishedTurns: 0 } })
       assert.deepStrictEqual(yield* herdr.runtime.seen!(terminal), { finishedTurns: 1, seenTurn: 0 })
       yield* c["server.session"]["session.seen"]({ params: { sessionId: id }, payload: { finishedTurns: 1 } })
       yield* next((e): e is WatchEvent => isSession("idle", 1)(e))
-      yield* next((e): e is WatchEvent => isProject("idle")(e))
       assert.deepStrictEqual(yield* herdr.runtime.seen!(terminal), { finishedTurns: 1, seenTurn: 1 })
       assert.strictEqual(
         (yield* Effect.flip(
@@ -347,10 +340,10 @@ describe("Watch", () => {
       const { project } = yield* withEntry
       const feed = yield* WatchFeed.Service
       const before = yield* feed.subscribe
-      const read = projectStore.watchProjects
+      const read = projectStore.activeProjects
       let failing = true
       Object.assign(projectStore, {
-        watchProjects: (id?: string) => (failing ? Effect.die("unreadable") : read(id)),
+        activeProjects: (id?: string) => (failing ? Effect.die("unreadable") : read(id)),
       })
       yield* bus.publish(ProjectChanged, { projectId: project })
       const ended = yield* Effect.flip(Stream.runDrain(before))
@@ -410,7 +403,7 @@ describe("Watch", () => {
 
       const read = sessionStore.sessionIdentity
 
-      const ids = Array.from({ length: WATCH_BACKLOG + 500 }, (_, i) => `ses_${String(i).padStart(26, "0")}`)
+      const ids = Array.from({ length: WATCH_BACKLOG * 2 }, (_, i) => `ses_${String(i).padStart(26, "0")}`)
 
       const idSet = new Set(ids)
       const gate = yield* Deferred.make<void>()
@@ -440,7 +433,7 @@ describe("Watch", () => {
   )
 
   test(
-    "session.changed ticks reuse cached project repositories without re-probing git, while project.changed invalidates the cache",
+    "a session change sends no project row and probes no git, while project.changed re-reads the repositories",
     Effect.gen(function* () {
       const sessionStore = yield* SessionStore.Service
       const bus = yield* Bus.Service
@@ -455,9 +448,8 @@ describe("Watch", () => {
         {
           projectId: project,
           directory: repo,
-          status: "idle",
+          archivedAt: null,
           repositories: [{ path: repo, identity: "github.com/org/cached" }],
-          openAttentionCount: 0,
         },
       ])
 
@@ -474,13 +466,8 @@ describe("Watch", () => {
 
       yield* sessionStore.setStatus(entryId, "working")
       yield* next(
-        (e): e is Extract<WatchEvent, { type: "project.updated" }> =>
-          e.type === "project.updated" && e.project.projectId === project && e.project.status === "working",
-      )
-      yield* sessionStore.setStatus(entryId, "idle")
-      yield* next(
-        (e): e is Extract<WatchEvent, { type: "project.updated" }> =>
-          e.type === "project.updated" && e.project.projectId === project && e.project.status === "idle",
+        (e): e is Extract<WatchEvent, { type: "session.status" }> =>
+          e.type === "session.status" && e.status.sessionId === entryId && e.status.status === "working",
       )
       assert.strictEqual(remoteReads, 0)
 
@@ -621,7 +608,7 @@ describe("Watch", () => {
   )
 
   test(
-    "exited unarchived sessions report null terminal and are excluded from Snapshot project.activity",
+    "exited unarchived sessions report null terminal",
     Effect.gen(function* () {
       const sessionStore = yield* SessionStore.Service
       const { repo, entryId, entryClient } = yield* withEntry
@@ -648,9 +635,6 @@ describe("Watch", () => {
       const exitedChild = snapshot.sessions.find((s) => s.sessionId === childId)
       assert.isDefined(exitedChild)
       assert.isNull(exitedChild?.terminal)
-
-      const project = snapshot.projects.find((p) => p.projectId === exitedChild?.projectId)
-      assert.strictEqual(project?.status, "idle")
     }),
   )
 })

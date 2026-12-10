@@ -1,11 +1,13 @@
 import { withHeaders } from "@vibest/client/client"
 import { Identity } from "@vibest/core/identity"
+import { onMachine } from "@vibest/core/project/info"
 import { SessionStore } from "@vibest/core/session/store"
 import { Host } from "@vibest/plugin/host"
 import { peerHeaders } from "@vibest/protocol/protocol"
-import { type ProjectRow, type WatchEvent } from "@vibest/protocol/schemas"
+import { type WatchEvent } from "@vibest/protocol/schemas"
 import { address } from "@vibest/schema/id"
 import type { ListedMachine } from "@vibest/schema/machine"
+import type { Project } from "@vibest/schema/project"
 import type { Session } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Cause, Context, Duration, Effect, FiberMap, Layer, Match, Stream } from "effect"
@@ -23,7 +25,7 @@ const WATCH_RETRY = Host.reconnectSchedule({ first: Machines.RETRY_FIRST, max: D
 interface Mirror {
   machine: ListedMachine
   link: Line.Link | undefined
-  projects: Map<string, ProjectRow>
+  projects: Map<string, Project.Info>
   sessions: Map<string, Session.Info>
   statuses: Map<string, Session.Status>
 }
@@ -113,11 +115,11 @@ const make = Effect.gen(function* () {
 
             yield* Effect.uninterruptible(
               Effect.gen(function* () {
-                const nextProjects = new Map<string, ProjectRow>()
+                const nextProjects = new Map<string, Project.Info>()
                 const nextSessions = new Map<string, Session.Info>()
                 const nextStatuses = new Map(mappedStatuses.map((status) => [status.sessionId, status]))
 
-                for (const project of projects) nextProjects.set(project.projectId, { ...project, machine: name })
+                for (const project of projects) nextProjects.set(project.projectId, onMachine(project, name))
 
                 for (const session of mappedSessions) nextSessions.set(session.sessionId, session)
 
@@ -155,7 +157,7 @@ const make = Effect.gen(function* () {
             yield* relayHarnesses(name)
           }),
         "project.updated": ({ project }) => {
-          const tagged: ProjectRow = { ...project, machine: name }
+          const tagged = onMachine(project, name)
           mirror.projects.set(tagged.projectId, tagged)
 
           return fanout.publish(Listing.watchEvent({ type: "project.updated", project: tagged }))
@@ -286,7 +288,7 @@ const make = Effect.gen(function* () {
 
   return {
     snapshot: Effect.sync(() => {
-      const projects: Array<ProjectRow> = []
+      const projects: Array<Project.Info> = []
       const sessions: Array<Session.Info> = []
       const statuses: Array<Session.Status> = []
       const listedMachines: Array<ListedMachine> = []
