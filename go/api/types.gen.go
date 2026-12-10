@@ -3542,12 +3542,12 @@ func (v *IssueUpdateInput) UnmarshalJSON(data []byte) error {
 }
 
 type MachineAlreadyAddedEncoded struct {
-	Tag      string         `json:"_tag"`
-	Message  *string        `json:"message,omitzero"`
-	Action   *string        `json:"action,omitzero"`
-	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
-	Machine  string         `json:"machine"`
-	Id       string         `json:"id"`
+	Tag       string         `json:"_tag"`
+	Message   *string        `json:"message,omitzero"`
+	Action    *string        `json:"action,omitzero"`
+	ActionBy  *ErrorActionBy `json:"actionBy,omitzero"`
+	Machine   string         `json:"machine"`
+	MachineId string         `json:"machineId"`
 }
 
 func (v MachineAlreadyAddedEncoded) MarshalJSON() ([]byte, error) {
@@ -3701,7 +3701,7 @@ func (v *MachinePageDataItemNotesItem) UnmarshalJSON(data []byte) error {
 type MachinePageDataItem struct {
 	Name            string                            `json:"name"`
 	Target          string                            `json:"target"`
-	Id              string                            `json:"id"`
+	MachineId       string                            `json:"machineId"`
 	Status          MachinePageDataItemStatus         `json:"status"`
 	StatusChangedAt Float                             `json:"statusChangedAt"`
 	Why             *string                           `json:"why,omitzero"`
@@ -6332,12 +6332,12 @@ func (v *MachineAddResponseNotesItem) UnmarshalJSON(data []byte) error {
 }
 
 type MachineAddResponse struct {
-	Name    string                        `json:"name"`
-	Id      string                        `json:"id"`
-	Vibestd string                        `json:"vibestd"`
-	Version string                        `json:"version"`
-	Kind    *MachineAddResponseKind       `json:"kind,omitzero"`
-	Notes   []MachineAddResponseNotesItem `json:"notes"`
+	Name      string                        `json:"name"`
+	MachineId string                        `json:"machineId"`
+	Vibestd   string                        `json:"vibestd"`
+	Version   string                        `json:"version"`
+	Kind      *MachineAddResponseKind       `json:"kind,omitzero"`
+	Notes     []MachineAddResponseNotesItem `json:"notes"`
 }
 
 func (v MachineAddResponse) MarshalJSON() ([]byte, error) {
@@ -6534,7 +6534,7 @@ func (v *MachineConnectResponseNotesItem) UnmarshalJSON(data []byte) error {
 type MachineConnectResponse struct {
 	Name            string                               `json:"name"`
 	Target          string                               `json:"target"`
-	Id              string                               `json:"id"`
+	MachineId       string                               `json:"machineId"`
 	Status          MachineConnectResponseStatus         `json:"status"`
 	StatusChangedAt Float                                `json:"statusChangedAt"`
 	Why             *string                              `json:"why,omitzero"`
@@ -6925,9 +6925,9 @@ func (v *RemoteAckRequest) UnmarshalJSON(data []byte) error {
 }
 
 type RemoteHelloRequest struct {
-	Id      string `json:"id"`
-	Name    string `json:"name"`
-	CallsMe string `json:"callsMe"`
+	MachineId string `json:"machineId"`
+	Name      string `json:"name"`
+	CallsMe   string `json:"callsMe"`
 }
 
 func (v RemoteHelloRequest) MarshalJSON() ([]byte, error) {
@@ -6986,11 +6986,11 @@ func (v *RemoteHelloResponseRuntimesItem) UnmarshalJSON(data []byte) error {
 }
 
 type RemoteHelloResponse struct {
-	Id       string                            `json:"id"`
-	Name     string                            `json:"name"`
-	Version  string                            `json:"version"`
-	Kind     *RemoteHelloResponseKind          `json:"kind,omitzero"`
-	Runtimes []RemoteHelloResponseRuntimesItem `json:"runtimes,omitzero"`
+	MachineId string                            `json:"machineId"`
+	Name      string                            `json:"name"`
+	Version   string                            `json:"version"`
+	Kind      *RemoteHelloResponseKind          `json:"kind,omitzero"`
+	Runtimes  []RemoteHelloResponseRuntimesItem `json:"runtimes,omitzero"`
 }
 
 func (v RemoteHelloResponse) MarshalJSON() ([]byte, error) {

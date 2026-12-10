@@ -112,7 +112,7 @@ describe("vibest.sock access and endpoint coverage", () => {
         ["agent.outdated", c["server.agent"]["agent.outdated"]({})],
         ["agent.restart", c["server.agent"]["agent.restart"]({ payload: { sessionIds: [id] } })],
         ["hook.guard", c["server.hook"]["hook.guard"]({ params: { harness: "pi" }, payload: "{}" })],
-        ["remote.hello", c["server.remote"]["remote.hello"]({ payload: { id, name: "x", callsMe: "y" } })],
+        ["remote.hello", c["server.remote"]["remote.hello"]({ payload: { machineId: id, name: "x", callsMe: "y" } })],
         ["machine.add", c["server.machine"]["machine.add"]({ payload: { name: "m", target: "h" } })],
         ["machine.load", c["server.machine"]["machine.load"]({ query: {} })],
         ["machine.list", c["server.machine"]["machine.list"]({})],
@@ -303,7 +303,7 @@ describe("vibest.sock access and endpoint coverage", () => {
         assert.match(yield* refusal(call), new RegExp(`^InvalidCaller: ${method} claims project ${elsewhere}`), method)
       const remoteId = randomId()
       const remote = authed(bare, peerHeaders(remoteId))
-      yield* remote["server.remote"]["remote.hello"]({ payload: { id: remoteId, name: "r", callsMe: "a" } })
+      yield* remote["server.remote"]["remote.hello"]({ payload: { machineId: remoteId, name: "r", callsMe: "a" } })
 
       for (const [method, call] of [...protectedCalls(remote), ...openCalls(remote)].filter(
         ([m]) => !REMOTE_CALLS.has(m) && !STABLE_CALLS.has(m),

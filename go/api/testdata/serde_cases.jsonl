@@ -104,9 +104,9 @@
 {"type":"ServerPingResponse","input":"{\"version\":\"v\",\"pid\":\"é\"}","want":"ERR invalid type: string \"é\", expected f64 at line 1 column 25"}
 {"type":"MachineAddResponse","input":"{\"ok\":true}","want":"ERR missing field `name` at line 1 column 11"}
 {"type":"MachineAddResponse","input":"{}","want":"ERR missing field `name` at line 1 column 2"}
-{"type":"MachineAddResponse","input":"{\"name\":\"a\"}","want":"ERR missing field `id` at line 1 column 12"}
-{"type":"MachineAddResponse","input":"{\"name\":\"a\",\"id\":\"i\",\"vibestd\":\"x\",\"version\":\"1\",\"notes\":null}","want":"ERR invalid type: null, expected a sequence at line 1 column 61"}
-{"type":"MachineAddResponse","input":"{\"name\":\"a\",\"id\":\"i\",\"vibestd\":\"x\",\"version\":\"1\",\"notes\":[1]}","want":"ERR invalid type: integer `1`, expected struct MachineAddResponseNotesItem at line 1 column 59"}
+{"type":"MachineAddResponse","input":"{\"name\":\"a\"}","want":"ERR missing field `machineId` at line 1 column 12"}
+{"type":"MachineAddResponse","input":"{\"name\":\"a\",\"machineId\":\"i\",\"vibestd\":\"x\",\"version\":\"1\",\"notes\":null}","want":"ERR invalid type: null, expected a sequence at line 1 column 68"}
+{"type":"MachineAddResponse","input":"{\"name\":\"a\",\"machineId\":\"i\",\"vibestd\":\"x\",\"version\":\"1\",\"notes\":[1]}","want":"ERR invalid type: integer `1`, expected struct MachineAddResponseNotesItem at line 1 column 66"}
 {"type":"MachineAddResponse","input":"[]","want":"ERR invalid length 0, expected struct MachineAddResponse with 6 elements at line 1 column 2"}
 {"type":"ProjectAddResponse","input":"{\"ok\":true}","want":"ERR missing field `projectId` at line 1 column 11"}
 {"type":"ProjectAddResponse","input":"{\"projectId\":\"p\"}","want":"ERR missing field `directory` at line 1 column 17"}

@@ -194,7 +194,7 @@ export const ProjectCreateSuccess = Schema.Struct({
 })
 
 export const RemoteHelloSuccess = Schema.Struct({
-  id: Schema.String,
+  machineId: Schema.String,
   name: Schema.String,
   version: Schema.String,
   kind: Schema.optional(MachineKind),
@@ -218,7 +218,7 @@ export type RemoteRun = typeof RemoteRun.Type
 
 export const MachineAddSuccess = Schema.Struct({
   name: MachineName,
-  id: Schema.String,
+  machineId: Schema.String,
   vibestd: Schema.String,
   version: Schema.String,
   kind: Schema.optional(MachineKind),

@@ -257,7 +257,7 @@ export const opener = Effect.gen(function* () {
 
       const hello = yield* opening(
         withHeaders(
-          client["server.remote"]["remote.hello"]({ payload: { id: self.id, name: self.name, callsMe: name } }),
+          client["server.remote"]["remote.hello"]({ payload: { machineId: self.id, name: self.name, callsMe: name } }),
           peerHeaders(self.id),
         ),
       ).pipe(Effect.mapError(failed))

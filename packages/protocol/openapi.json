@@ -16298,7 +16298,7 @@
                         "type": "string",
                         "minLength": 1
                       },
-                      "id": {
+                      "machineId": {
                         "type": "string"
                       },
                       "vibestd": {
@@ -16364,7 +16364,7 @@
                     },
                     "required": [
                       "name",
-                      "id",
+                      "machineId",
                       "vibestd",
                       "version",
                       "notes"
@@ -16796,7 +16796,7 @@
                       "target": {
                         "type": "string"
                       },
-                      "id": {
+                      "machineId": {
                         "type": "string"
                       },
                       "status": {
@@ -17042,7 +17042,7 @@
                     "required": [
                       "name",
                       "target",
-                      "id",
+                      "machineId",
                       "status",
                       "statusChangedAt",
                       "connectedAt"
@@ -17300,7 +17300,7 @@
                   "schema": {
                     "type": "object",
                     "properties": {
-                      "id": {
+                      "machineId": {
                         "type": "string"
                       },
                       "name": {
@@ -17384,7 +17384,7 @@
                       }
                     },
                     "required": [
-                      "id",
+                      "machineId",
                       "name",
                       "version"
                     ],
@@ -17475,7 +17475,7 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "id": {
+                    "machineId": {
                       "type": "string"
                     },
                     "name": {
@@ -17486,7 +17486,7 @@
                     }
                   },
                   "required": [
-                    "id",
+                    "machineId",
                     "name",
                     "callsMe"
                   ],
@@ -22387,14 +22387,14 @@
             "machine": {
               "type": "string"
             },
-            "id": {
+            "machineId": {
               "type": "string"
             }
           },
           "required": [
             "_tag",
             "machine",
-            "id"
+            "machineId"
           ],
           "additionalProperties": false
         },
@@ -22437,7 +22437,7 @@
                   "target": {
                     "type": "string"
                   },
-                  "id": {
+                  "machineId": {
                     "type": "string"
                   },
                   "status": {
@@ -22683,7 +22683,7 @@
                 "required": [
                   "name",
                   "target",
-                  "id",
+                  "machineId",
                   "status",
                   "statusChangedAt",
                   "connectedAt"

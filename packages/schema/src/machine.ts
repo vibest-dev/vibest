@@ -89,11 +89,11 @@ export class MachineAlreadyAdded extends GuidedError<MachineAlreadyAdded>()(
   "MachineAlreadyAdded",
   {
     machine: Schema.String,
-    id: Schema.String,
+    machineId: Schema.String,
   },
   409,
   (e) => ({
-    message: `this is the vibestd already added as ${e.machine} (${e.id.slice(0, 8)})`,
+    message: `this is the vibestd already added as ${e.machine} (${e.machineId.slice(0, 8)})`,
     action: `Use the name ${e.machine}.`,
   }),
 ) {}
@@ -146,7 +146,7 @@ export type MachineLoad = typeof MachineLoad.Type
 export const MachineInfo = Schema.Struct({
   name: Schema.String,
   target: Schema.String,
-  id: Schema.String,
+  machineId: Schema.String,
   status: MachineStatus,
   statusChangedAt: Schema.Number,
   why: Schema.optional(Schema.String),

@@ -315,7 +315,7 @@ export const repoStack = (net?: Net, options: TestOptions = {}, remote = REMOTE)
       Effect.gen(function* () {
         yield* withHeaders(
           raw["server.remote"]["remote.hello"]({
-            payload: { id: remote, name: `a-${remote.slice(0, 4)}`, callsMe: "mb" },
+            payload: { machineId: remote, name: `a-${remote.slice(0, 4)}`, callsMe: "mb" },
           }),
           peerHeaders(remote),
         )

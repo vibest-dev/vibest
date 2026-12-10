@@ -9,7 +9,7 @@ import { alive, binary, dbAt, expect, fail, needs, row, until, vibestdWatchEvent
 import { configurePlugins } from "../world/plugins.ts"
 import { fakeSsh, sh, sshChildren } from "./fake-ssh.ts"
 
-type Machine = { name: string; id: string; status: string; why?: string }
+type Machine = { name: string; machineId: string; status: string; why?: string }
 
 type Listed = {
   sessionId: string
@@ -422,7 +422,7 @@ const checks: ReadonlyArray<Check> = [
           },
           30_000,
         )
-        expect(m?.status === "connected" && m.id === b.id, `machine ls: ${JSON.stringify(m)}`)
+        expect(m?.status === "connected" && m.machineId === b.id, `machine ls: ${JSON.stringify(m)}`)
         const loaded = (JSON.parse(await s.okA(["machine", "ls"])) as Array<{ load?: MachineLoad }>)[0]
         expect(plausible(loaded?.load), `M10 mb load: ${JSON.stringify(loaded)}`)
         const remote = s.bDb<{ id: string; n: number }>("SELECT id, (SELECT count(*) FROM remote) AS n FROM remote")

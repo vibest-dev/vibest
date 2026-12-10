@@ -16,7 +16,7 @@ describe("project info from the machine that owns the project", () => {
       const remoteId = randomId()
       const named = authed(yield* client, peerHeaders(remoteId, { projectId }))
 
-      yield* named["server.remote"]["remote.hello"]({ payload: { id: remoteId, name: "b", callsMe: "a" } })
+      yield* named["server.remote"]["remote.hello"]({ payload: { machineId: remoteId, name: "b", callsMe: "a" } })
 
       const info = yield* named["server.project"]["project.current"]({ headers: {} })
 

@@ -324,9 +324,9 @@ const make = Effect.gen(function* () {
       if (first !== undefined) yield* Effect.addFinalizer(() => Scope.close(first.scope, Exit.void))
       const opened = first?.opened ?? (yield* open(row.name, row.target))
 
-      if (opened.hello.id !== row.remoteId)
+      if (opened.hello.machineId !== row.remoteId)
         return yield* new MachineDown({
-          message: `a different vibestd answers there (${opened.hello.id.slice(0, 8)})`,
+          message: `a different vibestd answers there (${opened.hello.machineId.slice(0, 8)})`,
           stop: "different",
         })
       yield* remoteStore.machineConnected(row.name)
@@ -448,7 +448,7 @@ const make = Effect.gen(function* () {
       const info: MachineInfo = {
         ...listedMachine(row.name, entry),
         target: row.target,
-        id: row.remoteId,
+        machineId: row.remoteId,
         connectedAt: row.connectedAt,
         ...(connected && entry.vibestd !== undefined && { vibestd: entry.vibestd }),
         ...(connected && entry.version !== undefined && { version: entry.version }),
@@ -651,7 +651,7 @@ const make = Effect.gen(function* () {
         Effect.onError(() => Scope.close(pipe, Exit.void)),
       )
 
-      const id = opened.hello.id
+      const id = opened.hello.machineId
       const added = id === self.id ? undefined : yield* remoteStore.addMachine({ name, target, remoteId: id })
 
       if (added === undefined) {
@@ -660,7 +660,7 @@ const make = Effect.gen(function* () {
         if (id === self.id) return yield* failed(`${name} is this vibestd`)
         const same = yield* remoteStore.machineWithRemote(id)
 
-        if (same !== undefined) return yield* new MachineAlreadyAdded({ machine: same.name, id })
+        if (same !== undefined) return yield* new MachineAlreadyAdded({ machine: same.name, machineId: id })
 
         return yield* failed(alreadyNamed(name))
       }
@@ -671,7 +671,7 @@ const make = Effect.gen(function* () {
 
       return {
         name,
-        id,
+        machineId: id,
         vibestd: opened.hello.name,
         version: opened.version,
         ...(opened.hello.kind !== undefined && { kind: opened.hello.kind }),

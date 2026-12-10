@@ -81,12 +81,14 @@ describe("the remote caller", () => {
       )
 
       const hello = yield* as(
-        client["server.remote"]["remote.hello"]({ payload: { id: remote, name: "mac-mini", callsMe: "mb" } }),
+        client["server.remote"]["remote.hello"]({ payload: { machineId: remote, name: "mac-mini", callsMe: "mb" } }),
       )
 
-      assert.deepStrictEqual({ id: hello.id, name: hello.name }, { id: self.id, name: self.name })
+      assert.deepStrictEqual({ id: hello.machineId, name: hello.name }, { id: self.id, name: self.name })
       assert.deepStrictEqual(yield* remotes, [{ id: remote, name: "mac-mini" }])
-      yield* as(client["server.remote"]["remote.hello"]({ payload: { id: remote, name: "mac-mini-2", callsMe: "mb" } }))
+      yield* as(
+        client["server.remote"]["remote.hello"]({ payload: { machineId: remote, name: "mac-mini-2", callsMe: "mb" } }),
+      )
       assert.deepStrictEqual(yield* remotes, [{ id: remote, name: "mac-mini-2" }])
 
       const answered: Array<string | undefined> = []
@@ -109,7 +111,7 @@ describe("the remote caller", () => {
 
       const other = yield* Effect.exit(
         withHeaders(
-          client["server.remote"]["remote.hello"]({ payload: { id: remote, name: "x", callsMe: "y" } }),
+          client["server.remote"]["remote.hello"]({ payload: { machineId: remote, name: "x", callsMe: "y" } }),
           peerHeaders(randomId()),
         ),
       )
@@ -125,11 +127,11 @@ describe("the remote caller", () => {
       const client = yield* connect(layout.socket)
 
       const hello = yield* withHeaders(
-        client["server.remote"]["remote.hello"]({ payload: { id: self.id, name: "me", callsMe: "loop" } }),
+        client["server.remote"]["remote.hello"]({ payload: { machineId: self.id, name: "me", callsMe: "loop" } }),
         peerHeaders(self.id),
       )
 
-      assert.strictEqual(hello.id, self.id)
+      assert.strictEqual(hello.machineId, self.id)
       assert.deepStrictEqual(yield* remotes, [])
     }).pipe(Effect.scoped, Effect.provide(served())),
   )
@@ -176,7 +178,7 @@ describe("machine add, ls and rm", () => {
           a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }),
         )
 
-        assert.strictEqual(added.id, b.id)
+        assert.strictEqual(added.machineId, b.id)
         assert.strictEqual(added.vibestd, "test-host")
         assert.include(net.argv[0]!.join(" "), "BatchMode=yes")
 
@@ -185,7 +187,7 @@ describe("machine add, ls and rm", () => {
           (rows) => rows[0]?.status === "connected",
         )
 
-        assert.strictEqual(listed!.id, b.id)
+        assert.strictEqual(listed!.machineId, b.id)
         assert.strictEqual(listed!.vibestd, "test-host")
         assert.lengthOf(net.argv, 1, "add dials once and keeps that connection")
         assert.deepStrictEqual(yield* b.run(remotes), [{ id: a.id, name: "test-host" }])
@@ -568,7 +570,7 @@ describe("machine add, ls and rm", () => {
         ))[0]!
 
         assert.strictEqual(different.why, `a different vibestd answers there (${c.id.slice(0, 8)})`)
-        assert.strictEqual(different.id, b.id)
+        assert.strictEqual(different.machineId, b.id)
         const dials = net.argv.length
         yield* TestClock.adjust("10 minutes")
         yield* yieldToIo
@@ -579,10 +581,10 @@ describe("machine add, ls and rm", () => {
           a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }),
         )
 
-        assert.strictEqual(readded.id, c.id)
+        assert.strictEqual(readded.machineId, c.id)
         yield* until(
           a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
-          (r) => r[0]?.status === "connected" && r[0].id === c.id,
+          (r) => r[0]?.status === "connected" && r[0].machineId === c.id,
         )
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )

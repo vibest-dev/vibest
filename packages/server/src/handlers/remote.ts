@@ -81,7 +81,7 @@ export const RemoteHandler = HttpApiBuilder.group(VibestApi, "server.remote", (h
     const runtimes = yield* Runtimes.Service
 
     return handlers
-      .handle("remote.hello", ({ payload: { id, name, callsMe } }) =>
+      .handle("remote.hello", ({ payload: { machineId: id, name, callsMe } }) =>
         Effect.gen(function* () {
           if ((yield* remoteOf("remote.hello")) !== id)
             return yield* new Forbidden({
@@ -91,7 +91,7 @@ export const RemoteHandler = HttpApiBuilder.group(VibestApi, "server.remote", (h
 
           if (id !== self.id) yield* remoteStore.noteRemote({ id, name, callsMe })
 
-          return { id: self.id, name: self.name, version, kind, runtimes: yield* runtimesHere(runtimes) }
+          return { machineId: self.id, name: self.name, version, kind, runtimes: yield* runtimesHere(runtimes) }
         }),
       )
       .handle("remote.run", ({ payload }) =>

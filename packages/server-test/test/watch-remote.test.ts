@@ -143,7 +143,7 @@ const fakeRemoteSocket = (options: {
     const remoteHandlers = HttpApiBuilder.group(FakeRemoteApi, "server.remote", (handlers) =>
       handlers
         .handle("remote.hello", () =>
-          Effect.succeed({ id: remoteId, name: "legacy-box", version: options.version, runtimes: [] }),
+          Effect.succeed({ machineId: remoteId, name: "legacy-box", version: options.version, runtimes: [] }),
         )
         .handle("remote.outbox", () => Effect.succeed(Stream.never))
         .handle("remote.ack", () => Effect.void)

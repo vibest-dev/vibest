@@ -33,7 +33,7 @@ const RemoteEdges = Schema.Array(RemoteEdge)
 
 const endpoints = HttpApiGroup.make("server.remote").add(
   HttpApiEndpoint.post("remote.hello", "/api/remote/hello", {
-    payload: Schema.Struct({ id: Schema.String, name: Schema.String, callsMe: Schema.String }),
+    payload: Schema.Struct({ machineId: Schema.String, name: Schema.String, callsMe: Schema.String }),
     success: RemoteHelloSuccess,
     error: [Forbidden],
   }).pipe(described("Handshake remote vibestd", "remote", { here: "link" })),
