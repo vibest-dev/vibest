@@ -165,8 +165,8 @@ does not answer, and B needs only ssh, sh, tar and curl, not a working vibest no
    development build; A reads `<release>/version` first) is refused before anything is sent: no published SHA-256
    vouches for it, and a checksum A computed itself would only say the bytes arrived as A sent them.
 3. A second ssh call carries a tar of `install.sh`, `SHA256SUMS` and the archive on its stdin to a short sh script that
-   writes it to a temporary directory, checks the byte count, unpacks it and runs that `install.sh` with
-   `VIBEST_DOWNLOAD_URL=file://<dir>`. install.sh checks the archive's SHA-256 on B before unpacking (a missing line
+   writes it to a temporary directory, checks the byte count, unpacks it and runs that `install.sh` with its internal
+   `--from <dir>` (and `--releases` with A's own release source when A's install records one). install.sh checks the archive's SHA-256 on B before unpacking (a missing line
    fails, U15), runs the new `bin/vibest --version`, and only then moves the version into `versions/` and swaps the
    link. herdr-core checks only the byte count and that the binary runs; the SHA-256 on B is stricter because B then
    installs exactly the published bytes even if A's copy or the transfer were damaged.

@@ -86,23 +86,33 @@ export const packThis = async (w: World, root: string) => {
   return tarball
 }
 
+export const downloadPath = (version: string, name: string) => `/releases/download/v${version}/${name}`
+
 export const releaseRoutes = (version: string, file: string, sum: string) =>
   new Map([
-    ["/version", () => new Response(`${version}\n`)],
-    [`/${archive}`, () => new Response(Bun.file(file))],
-    ["/SHA256SUMS", () => new Response(`${sum}  ${archive}\n`)],
+    ["/releases/latest/download/version", () => new Response(`${version}\n`)],
+    [
+      "/releases.atom",
+      () => new Response(`<link href="https://github.com/vibest-dev/vibest/releases/tag/v${version}"/>\n`),
+    ],
+    [downloadPath(version, "version"), () => new Response(`${version}\n`)],
+    [downloadPath(version, archive), () => new Response(Bun.file(file))],
+    [downloadPath(version, "SHA256SUMS"), () => new Response(`${sum}  ${archive}\n`)],
   ])
 
-export const thisInstall = async (w: World, root: string) => {
-  await packThis(w, root)
-  const share = path.join(root, "share")
-  const bin = path.join(root, "bin")
-  const script = path.join(checkout, "packages", "cli", "install.sh")
+export const installSh = path.join(checkout, "packages", "cli", "install.sh")
 
-  const installed = await w.run(root, ["sh", "-c", 'curl -fsSL "$0" | sh', `file://${script}`], {
-    env: { VIBEST_DOWNLOAD_URL: `file://${root}`, VIBEST_INSTALL_DIR: share, VIBEST_BIN_DIR: bin },
-    timeoutMs: 120_000,
-  })
+export const thisInstall = async (w: World, root: string, releases?: string) => {
+  const tarball = await packThis(w, root)
+  const share = path.join(root, "share", "vibest")
+  const bin = path.join(root, "bin")
+  const source = releases === undefined ? [] : ["--releases", releases]
+
+  const installed = await w.run(
+    root,
+    ["sh", "-c", 'curl -fsSL "$0" | sh -s -- "$@"', `file://${installSh}`, "--from", root, "--root", root, ...source],
+    { timeoutMs: 120_000 },
+  )
 
   expect(installed.code === 0, `install.sh of this build exited ${installed.code}: ${out(installed)}`)
   const link = path.join(bin, "vibest")
@@ -111,7 +121,7 @@ export const thisInstall = async (w: World, root: string) => {
   const vibest = (args: ReadonlyArray<string>, env: Record<string, string>, timeoutMs = 120_000) =>
     w.run(w.repository, [link, ...args], { env: { PATH: `${bin}:${w.env().PATH}`, ...env }, timeoutMs })
 
-  return { link, linked, share, bin, vibest }
+  return { link, linked, share, bin, tarball, vibest }
 }
 
 const unchanged = async (
@@ -218,7 +228,7 @@ const managerUpdate = (kind: keyof typeof installers) => async (w: World) => {
 
 const olderInstall = async (w: World, root: string) => {
   const release = await releaseBuild(OLDER_VERSION)
-  const share = path.join(root, "share")
+  const share = path.join(root, "share", "vibest")
   const bin = path.join(root, "bin")
 
   const installed = await w.run(root, ["sh", "-c", 'curl -fsSL "$0" | sh', `file://${release}/github/install.sh`], {
@@ -236,12 +246,12 @@ const olderInstall = async (w: World, root: string) => {
 
 const installThisOver = async (w: World, root: string, older: Awaited<ReturnType<typeof olderInstall>>) => {
   await packThis(w, root)
-  const script = path.join(checkout, "packages", "cli", "install.sh")
 
-  const installed = await w.run(root, ["sh", "-c", 'curl -fsSL "$0" | sh', `file://${script}`], {
-    env: { VIBEST_DOWNLOAD_URL: `file://${root}`, VIBEST_INSTALL_DIR: older.share, VIBEST_BIN_DIR: older.bin },
-    timeoutMs: 120_000,
-  })
+  const installed = await w.run(
+    root,
+    ["sh", "-c", 'curl -fsSL "$0" | sh -s -- "$@"', `file://${installSh}`, "--from", root, "--root", root],
+    { timeoutMs: 120_000 },
+  )
 
   expect(installed.code === 0, `install.sh of this build exited ${installed.code}: ${out(installed)}`)
   expect(
@@ -399,15 +409,17 @@ const checks: ReadonlyArray<Check> = [
       )
 
       try {
-        const env = {
-          PATH: cleanPath,
-          npm_config_registry: server.url,
-          VIBEST_DOWNLOAD_URL: undefined,
-          VIBEST_RELEASES_URL: `${server.url}/releases`,
-        }
+        const install =
+          method === "curl" ? await thisInstall(w, await workDir(w, "u1-install"), `${server.url}/releases`) : undefined
 
         const update = async (args: ReadonlyArray<string>) => {
-          const u = await w.vibest(["upgrade", ...args], { env, timeoutMs: 60_000 })
+          const u =
+            install === undefined
+              ? await w.vibest(["upgrade", ...args], {
+                  env: { PATH: cleanPath, npm_config_registry: server.url },
+                  timeoutMs: 60_000,
+                })
+              : await install.vibest(["upgrade", ...args], {}, 60_000)
 
           return { code: u.code, said: `${u.stdout}${u.stderr}` }
         }
@@ -611,20 +623,16 @@ const checks: ReadonlyArray<Check> = [
       "a download that fails installs nothing: vibest upgrade exits 1 saying nothing was installed, the link and the versions are as they were, and vibestd keeps running",
     run: async (w) => {
       const root = await workDir(w, "u14-install")
-      const install = await thisInstall(w, root)
-
-      const release = serve(
-        new Map([
-          ["/version", () => new Response(`${NEWER_VERSION}\n`)],
-          ["/SHA256SUMS", () => new Response(`${"0".repeat(64)}  ${archive}\n`)],
-        ]),
-      )
+      const routes = releaseRoutes(NEWER_VERSION, path.join(root, "missing"), "0".repeat(64))
+      routes.delete(downloadPath(NEWER_VERSION, archive))
+      const release = serve(routes)
 
       try {
+        const install = await thisInstall(w, root, `${release.url}/releases`)
         const started = await install.vibest(["server", "start"], {})
         expect(started.code === 0, `vibest server start exited ${started.code}: ${out(started)}`)
         const vibestd = await w.serverPid()
-        const updated = await install.vibest(["upgrade", "--yes"], { VIBEST_DOWNLOAD_URL: release.url })
+        const updated = await install.vibest(["upgrade", "--yes"], {})
         const said = out(updated)
         expect(
           updated.code === 1 &&
@@ -632,7 +640,10 @@ const checks: ReadonlyArray<Check> = [
             said.includes(`Nothing was installed: vibest ${buildVersion} stays`),
           `vibest upgrade exited ${updated.code}: ${said}`,
         )
-        expect(release.asked.includes(`/${archive}`), `the archive was never asked for: ${release.asked.join(" ")}`)
+        expect(
+          release.asked.includes(downloadPath(NEWER_VERSION, archive)),
+          `the archive was never asked for: ${release.asked.join(" ")}`,
+        )
         await unchanged(w, install, vibestd, said)
       } finally {
         await release.stop()
@@ -646,7 +657,6 @@ const checks: ReadonlyArray<Check> = [
       "an archive whose SHA-256 is not the one SHA256SUMS lists, or a release whose SHA256SUMS is missing or lists no line for the archive, installs nothing: vibest upgrade exits 1 naming the checksum, the link and the versions are as they were, and vibestd keeps running",
     run: async (w) => {
       const root = await workDir(w, "u15-install")
-      const install = await thisInstall(w, root)
       const newer = path.join(await releaseBuild(NEWER_VERSION, THIS_COMMIT), "github", archive)
 
       const routes = releaseRoutes(NEWER_VERSION, newer, "0".repeat(64))
@@ -654,10 +664,11 @@ const checks: ReadonlyArray<Check> = [
       const release = serve(routes)
 
       try {
+        const install = await thisInstall(w, root, `${release.url}/releases`)
         const started = await install.vibest(["server", "start"], {})
         expect(started.code === 0, `vibest server start exited ${started.code}: ${out(started)}`)
         const vibestd = await w.serverPid()
-        const updated = await install.vibest(["upgrade", "--yes"], { VIBEST_DOWNLOAD_URL: release.url })
+        const updated = await install.vibest(["upgrade", "--yes"], {})
         const said = out(updated)
         expect(
           updated.code === 1 &&
@@ -668,14 +679,16 @@ const checks: ReadonlyArray<Check> = [
         await unchanged(w, install, vibestd, said)
 
         for (const sums of [undefined, `${"1".repeat(64)}  other.tar.gz\n`]) {
-          if (sums === undefined) routes.delete("/SHA256SUMS")
-          else routes.set("/SHA256SUMS", () => new Response(sums))
-          const unlisted = await install.vibest(["upgrade", "--yes"], { VIBEST_DOWNLOAD_URL: release.url })
+          const sumsAt = downloadPath(NEWER_VERSION, "SHA256SUMS")
+
+          if (sums === undefined) routes.delete(sumsAt)
+          else routes.set(sumsAt, () => new Response(sums))
+          const unlisted = await install.vibest(["upgrade", "--yes"], {})
           const saidUnlisted = out(unlisted)
           expect(
             unlisted.code === 1 &&
               saidUnlisted.includes(
-                `${release.url}/SHA256SUMS lists no SHA-256 for ${archive}, so it cannot be checked`,
+                `${release.url}${downloadPath(NEWER_VERSION, "SHA256SUMS")} lists no SHA-256 for ${archive}, so it cannot be checked`,
               ) &&
               saidUnlisted.includes(`Nothing was installed: vibest ${buildVersion} stays`),
             `vibest upgrade with SHA256SUMS ${sums === undefined ? "missing" : "listing another archive"} exited ${unlisted.code}: ${saidUnlisted}`,
@@ -694,7 +707,6 @@ const checks: ReadonlyArray<Check> = [
       "a new vibestd that does not start is rolled back: vibest upgrade exits 1 saying so, the link runs this version again and this version's vibestd answers again",
     run: async (w) => {
       const root = await workDir(w, "u16-install")
-      const install = await thisInstall(w, root)
       const unpacked = path.join(root, "broken-release")
       await fs.mkdir(unpacked)
       const newer = path.join(await releaseBuild(NEWER_VERSION, THIS_COMMIT), "github", archive)
@@ -714,10 +726,11 @@ const checks: ReadonlyArray<Check> = [
       const release = serve(releaseRoutes(NEWER_VERSION, broken, sum))
 
       try {
+        const install = await thisInstall(w, root, `${release.url}/releases`)
         const started = await install.vibest(["server", "start"], {})
         expect(started.code === 0, `vibest server start exited ${started.code}: ${out(started)}`)
         const before = await w.serverPid()
-        const updated = await install.vibest(["upgrade", "--yes"], { VIBEST_DOWNLOAD_URL: release.url })
+        const updated = await install.vibest(["upgrade", "--yes"], {})
         const said = out(updated)
         expect(
           updated.code === 1 &&
@@ -755,11 +768,11 @@ const checks: ReadonlyArray<Check> = [
       "an install whose version or link directory the user cannot write is refused before anything is downloaded: vibest upgrade exits 1 naming the directory and the command that makes it writable, and the link, the versions and vibestd stay as they were",
     run: async (w) => {
       const root = await workDir(w, "u17-install")
-      const install = await thisInstall(w, root)
       const newer = path.join(await releaseBuild(NEWER_VERSION, THIS_COMMIT), "github", archive)
       const sum = await sha256(newer)
 
       const release = serve(releaseRoutes(NEWER_VERSION, newer, sum))
+      const install = await thisInstall(w, root, `${release.url}/releases`)
 
       const versions = path.join(install.share, "versions")
 
@@ -773,7 +786,7 @@ const checks: ReadonlyArray<Check> = [
           [install.bin, `chmod u+w ${install.bin}`],
         ] as const) {
           await fs.chmod(dir, 0o555)
-          const updated = await install.vibest(["upgrade", "--yes"], { VIBEST_DOWNLOAD_URL: release.url })
+          const updated = await install.vibest(["upgrade", "--yes"], {})
           await fs.chmod(dir, 0o755)
           const said = out(updated)
           expect(
@@ -786,7 +799,10 @@ const checks: ReadonlyArray<Check> = [
           await unchanged(w, install, vibestd, said)
         }
 
-        expect(!release.asked.includes(`/${archive}`), `the archive was downloaded: ${release.asked.join(" ")}`)
+        expect(
+          !release.asked.includes(downloadPath(NEWER_VERSION, archive)),
+          `the archive was downloaded: ${release.asked.join(" ")}`,
+        )
       } finally {
         await fs.chmod(versions, 0o755)
         await fs.chmod(install.bin, 0o755)
@@ -826,19 +842,18 @@ const checks: ReadonlyArray<Check> = [
       "two vibest upgrade runs at once: the second waits for the first, which installs the newer release and replaces vibestd, and then says vibest is up to date",
     run: async (w) => {
       const root = await workDir(w, "u19-install")
-      const install = await thisInstall(w, root)
       const newer = path.join(await releaseBuild(NEWER_VERSION, THIS_COMMIT), "github", archive)
       const sum = await sha256(newer)
 
       const release = serve(releaseRoutes(NEWER_VERSION, newer, sum))
 
       try {
+        const install = await thisInstall(w, root, `${release.url}/releases`)
         const started = await install.vibest(["server", "start"], {})
         expect(started.code === 0, `vibest server start exited ${started.code}: ${out(started)}`)
-        const env = { VIBEST_DOWNLOAD_URL: release.url }
-        const first = install.vibest(["upgrade", "--yes"], env, 300_000)
-        await until("the first vibest upgrade to ask for the release", () => release.asked.includes("/version"), 60_000)
-        const second = await install.vibest(["upgrade", "--yes"], env)
+        const first = install.vibest(["upgrade", "--yes"], {}, 300_000)
+        await until("the first vibest upgrade to ask for the release", () => release.asked.length > 0, 60_000)
+        const second = await install.vibest(["upgrade", "--yes"], {})
         const firstDone = await first
         expect(
           second.code === 0 &&
@@ -857,7 +872,7 @@ const checks: ReadonlyArray<Check> = [
           `${install.link} does not link to ${NEWER_VERSION}`,
         )
         expect(
-          release.asked.filter((at) => at === `/${archive}`).length === 1,
+          release.asked.filter((at) => at === downloadPath(NEWER_VERSION, archive)).length === 1,
           `the archive was downloaded more than once: ${release.asked.join(" ")}`,
         )
       } finally {

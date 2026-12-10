@@ -45,8 +45,8 @@ const target = () => {
   if (method === "curl") {
     const version = path.join(
       install,
-      "share/versions",
-      fs.readFileSync(path.join(install, "share/current"), "utf8").trim(),
+      "share/vibest/versions",
+      fs.readFileSync(path.join(install, "share/vibest/current"), "utf8").trim(),
     )
 
     return {
@@ -115,8 +115,6 @@ const releaseStandIn = () =>
 
       if (at.endsWith("/-/package/@vibest/cli/dist-tags"))
         return Response.json({ latest: buildVersion, beta: buildVersion })
-
-      if (at.endsWith("/version")) return new Response(`${buildVersion}\n`)
 
       return new Response("not found", { status: 404 })
     },
@@ -234,7 +232,6 @@ export class World {
         GIT_COMMITTER_NAME: "vibest e2e",
         GIT_COMMITTER_EMAIL: "e2e@vibest.invalid",
         npm_config_registry: `http://127.0.0.1:${this.releases.port}`,
-        VIBEST_DOWNLOAD_URL: `http://127.0.0.1:${this.releases.port}`,
         VIBEST_UPDATE_CHECK: "0",
       },
       extra,
