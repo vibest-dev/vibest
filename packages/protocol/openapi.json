@@ -12025,7 +12025,7 @@
             "fields": {
               "status": "Filter by status: active, paused, or done",
               "sessionId": {
-                "name": "actor",
+                "name": "session",
                 "help": "Only the automations this session created (ses_…)"
               },
               "limit": {

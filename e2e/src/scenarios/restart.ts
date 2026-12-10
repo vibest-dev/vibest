@@ -251,7 +251,7 @@ const checks: ReadonlyArray<Check> = [
         await point(binary)
 
         const update = async (answer: string) => {
-          const pty = ["python3", "-I", path.join(import.meta.dirname, "..", "terminal.py"), wrapper, "update"]
+          const pty = ["python3", "-I", path.join(import.meta.dirname, "..", "terminal.py"), wrapper, "upgrade"]
           const r = await w.run(repo, pty, { env, stdin: `${answer}\n`, timeoutMs: 180_000 })
           const out = r.stdout.replace(/\r/g, "")
           expect(r.code === 0, `vibest upgrade (${answer}) exited ${r.code}: ${out}${r.stderr}`)

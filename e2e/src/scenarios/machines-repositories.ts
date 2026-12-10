@@ -283,7 +283,7 @@ const checks: ReadonlyArray<Check> = [
         const none = serve(new Map())
 
         try {
-          const dev = await onA(["machine", "update", "mb"], none.url)
+          const dev = await onA(["machine", "upgrade", "mb"], none.url)
           expect(
             dev.code !== 0 && dev.stderr.includes(`vibest ${buildVersion} has no published release`),
             `machine upgrade without a release: ${dev.code} ${dev.stderr}${dev.stdout}`,
@@ -293,7 +293,7 @@ const checks: ReadonlyArray<Check> = [
           none.stop()
         }
 
-        const updated = await onA(["machine", "update", "mb"])
+        const updated = await onA(["machine", "upgrade", "mb"])
         expect(
           updated.code === 0 && updated.stdout.includes(`mb now runs vibest ${buildVersion}; connected`),
           `machine upgrade: ${updated.code} ${updated.stderr}${updated.stdout}`,
@@ -311,7 +311,7 @@ const checks: ReadonlyArray<Check> = [
         ] as const) {
           await fs.rm(link, { force: true })
           await fs.symlink(bin, link)
-          const kept = await onA(["machine", "update", "mb"])
+          const kept = await onA(["machine", "upgrade", "mb"])
           expect(
             kept.code !== 0 && kept.stderr.includes(says) && kept.stderr.includes("Nothing was changed there"),
             `machine upgrade to ${bin}: ${kept.code} ${kept.stderr}${kept.stdout}`,
@@ -319,7 +319,7 @@ const checks: ReadonlyArray<Check> = [
           expect((await fs.readlink(link)) === bin, `machine upgrade replaced ${bin} on B`)
         }
 
-        const agent = await w.run(w.repository, [binary, "machine", "update", "mb"], {
+        const agent = await w.run(w.repository, [binary, "machine", "upgrade", "mb"], {
           env: { ...s.aEnv, VIBEST_SESSION_ID: crypto.randomUUID() },
         })
 
@@ -435,8 +435,8 @@ const checks: ReadonlyArray<Check> = [
         )
 
         const here = path.join(w.root, "here-tools")
-        const local = await s.onA(["project", "clone", url, "--dir", here])
-        expect(local.code === 0, `project clone --dir: ${local.stderr}${local.stdout}`)
+        const local = await s.onA(["project", "clone", url, "--directory", here])
+        expect(local.code === 0, `project clone --directory: ${local.stderr}${local.stdout}`)
         expect(
           (JSON.parse(local.stdout) as { directory: string }).directory === (await fs.realpath(here)),
           `local clone: ${local.stdout}`,

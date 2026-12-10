@@ -88,10 +88,10 @@ const checks: ReadonlyArray<Check> = [
         expect(key.trim() === FAKE_KEY, `auth/local reveal: ${key}`)
 
         const listed = await w.ok(["secret", "ls"])
-        const rows = (JSON.parse(listed) as { data: Array<{ name: string; description?: string }> }).data
+        const rows = (JSON.parse(listed) as { data: Array<{ name: string; description?: string | null }> }).data
 
         expect(
-          rows.some((s) => s.name === "stripe-key" && s.description === undefined) &&
+          rows.some((s) => s.name === "stripe-key" && !s.description) &&
             rows.some((s) => s.name === "auth/local" && s.description === "Local judge"),
           `secret ls: ${listed}`,
         )

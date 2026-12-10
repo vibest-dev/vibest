@@ -69,7 +69,7 @@ func TestGeneratedCommandsSendTheRequestTheirFlagsDescribe(t *testing.T) {
 		{[]string{"issue", "update", "I-1", "--add-artifact", "artifacts/plan.md"}, "PATCH", "/api/issue/I-1", `{"addSessions":[],"removeSessions":[],"addArtifacts":["artifacts/plan.md"],"removeArtifacts":[]}`},
 		{[]string{"issue", "ls", "--status", "todo"}, "GET", "/api/issue?status=todo", ""},
 		{[]string{"attention", "resolve", "--all"}, "POST", "/api/attention/resolve", `{"all":true}`},
-		{[]string{"automation", "ls", "--actor", "ses_9"}, "GET", "/api/automation?sessionId=ses_9", ""},
+		{[]string{"automation", "ls", "--session", "ses_9"}, "GET", "/api/automation?sessionId=ses_9", ""},
 		{[]string{"automation", "run-now", "aut_1"}, "POST", "/api/automation/aut_1/run-now", ""},
 	}
 	for _, c := range cases {
@@ -294,7 +294,7 @@ func TestSessionLinkUnlinkPayloadsNullStrippingValidationAndMutatingPolicy(t *te
 func TestAutomationLsPauseResumeAndRemoveMatchContractAndMutatingPolicy(t *testing.T) {
 	h := newHarness(t, false)
 	item := `{"id":"aut_1","name":"job","projectId":"prj_1","directory":"/tmp","trigger":{"type":"every","every":"5m"},"tz":"UTC","action":{"type":"prompt","prompt":"hi"},"status":"paused","runCount":0,"failures":0,"createdAt":1,"updatedAt":1}`
-	out, req := h.mockOne(t, []string{"automation", "ls", "--status", "active", "--actor", "ses_1", "--limit", "5"}, "200 OK", `{"data":[],"cursor":{}}`)
+	out, req := h.mockOne(t, []string{"automation", "ls", "--status", "active", "--session", "ses_1", "--limit", "5"}, "200 OK", `{"data":[],"cursor":{}}`)
 	if out.Code != 0 || req.Method != "GET" || req.Route != "/api/automation?status=active&sessionId=ses_1&limit=5" || out.Stdout != "{\"data\":[],\"cursor\":{}}\n" {
 		t.Errorf("ls: %+v %s", out, req.Route)
 	}

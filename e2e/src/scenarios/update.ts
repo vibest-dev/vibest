@@ -181,7 +181,7 @@ const managerUpdate = (kind: keyof typeof installers) => async (w: World) => {
     expect(started.code === 0, `vibest server start exited ${started.code}: ${out(started)}`)
     const vibestd = await w.serverPid()
 
-    const updated = await vibest(["update", "--yes"], 300_000)
+    const updated = await vibest(["upgrade", "--yes"], 300_000)
     const said = out(updated)
     expect(
       updated.code === 0 &&
@@ -372,7 +372,7 @@ const checks: ReadonlyArray<Check> = [
     run: async (w) => {
       await w.stopServer()
       const cleanPath = await pathWithoutExtraVibests(w)
-      const r = await w.vibest(["update"], { env: { PATH: cleanPath }, timeoutMs: 60_000 })
+      const r = await w.vibest(["upgrade"], { env: { PATH: cleanPath }, timeoutMs: 60_000 })
       const said = `exit ${r.code}: ${r.stdout}${r.stderr}`
 
       if (method === "build")
@@ -417,7 +417,7 @@ const checks: ReadonlyArray<Check> = [
         }
 
         const update = async (args: ReadonlyArray<string>) => {
-          const u = await w.vibest(["update", ...args], { env, timeoutMs: 60_000 })
+          const u = await w.vibest(["upgrade", ...args], { env, timeoutMs: 60_000 })
 
           return { code: u.code, said: `${u.stdout}${u.stderr}` }
         }
@@ -498,7 +498,7 @@ const checks: ReadonlyArray<Check> = [
         const agents = await olderAgents(w, "u12", older.link, env, model.url)
         await installThisOver(w, root, older)
 
-        const updated = await w.vibest(["update", "--yes"], { cwd: agents.repo, timeoutMs: 300_000 })
+        const updated = await w.vibest(["upgrade", "--yes"], { cwd: agents.repo, timeoutMs: 300_000 })
         const said = out(updated)
         expect(updated.code === 0, `vibest upgrade exited ${updated.code}: ${said}`)
         expect(
@@ -541,7 +541,7 @@ const checks: ReadonlyArray<Check> = [
           )
 
         await until("the subagent's execution held by the model", () => model.held() > 0, 60_000)
-        const kept = await w.vibest(["update"], { cwd: agents.repo, timeoutMs: 300_000 })
+        const kept = await w.vibest(["upgrade"], { cwd: agents.repo, timeoutMs: 300_000 })
         const said = out(kept)
         expect(
           kept.code === 0 && said.includes("vibestd replaced; agents kept running") && !said.includes("Restarting "),
@@ -577,7 +577,7 @@ const checks: ReadonlyArray<Check> = [
           `the execution ends were answered: ${JSON.stringify(ends)}`,
         )
 
-        const yes = await w.vibest(["update", "--yes"], { cwd: agents.repo, timeoutMs: 300_000 })
+        const yes = await w.vibest(["upgrade", "--yes"], { cwd: agents.repo, timeoutMs: 300_000 })
         expect(
           yes.code === 0 && out(yes).includes("Restarting ") && out(yes).includes(sub),
           `vibest upgrade --yes: ${yes.code} ${out(yes)}`,
@@ -634,7 +634,7 @@ const checks: ReadonlyArray<Check> = [
         const started = await install.vibest(["server", "start"], {})
         expect(started.code === 0, `vibest server start exited ${started.code}: ${out(started)}`)
         const vibestd = await w.serverPid()
-        const updated = await install.vibest(["update", "--yes"], { VIBEST_DOWNLOAD_URL: release.url })
+        const updated = await install.vibest(["upgrade", "--yes"], { VIBEST_DOWNLOAD_URL: release.url })
         const said = out(updated)
         expect(
           updated.code === 1 &&
@@ -667,7 +667,7 @@ const checks: ReadonlyArray<Check> = [
         const started = await install.vibest(["server", "start"], {})
         expect(started.code === 0, `vibest server start exited ${started.code}: ${out(started)}`)
         const vibestd = await w.serverPid()
-        const updated = await install.vibest(["update", "--yes"], { VIBEST_DOWNLOAD_URL: release.url })
+        const updated = await install.vibest(["upgrade", "--yes"], { VIBEST_DOWNLOAD_URL: release.url })
         const said = out(updated)
         expect(
           updated.code === 1 &&
@@ -680,7 +680,7 @@ const checks: ReadonlyArray<Check> = [
         for (const sums of [undefined, `${"1".repeat(64)}  other.tar.gz\n`]) {
           if (sums === undefined) routes.delete("/SHA256SUMS")
           else routes.set("/SHA256SUMS", () => new Response(sums))
-          const unlisted = await install.vibest(["update", "--yes"], { VIBEST_DOWNLOAD_URL: release.url })
+          const unlisted = await install.vibest(["upgrade", "--yes"], { VIBEST_DOWNLOAD_URL: release.url })
           const saidUnlisted = out(unlisted)
           expect(
             unlisted.code === 1 &&
@@ -727,7 +727,7 @@ const checks: ReadonlyArray<Check> = [
         const started = await install.vibest(["server", "start"], {})
         expect(started.code === 0, `vibest server start exited ${started.code}: ${out(started)}`)
         const before = await w.serverPid()
-        const updated = await install.vibest(["update", "--yes"], { VIBEST_DOWNLOAD_URL: release.url })
+        const updated = await install.vibest(["upgrade", "--yes"], { VIBEST_DOWNLOAD_URL: release.url })
         const said = out(updated)
         expect(
           updated.code === 1 &&
@@ -783,7 +783,7 @@ const checks: ReadonlyArray<Check> = [
           [install.bin, `chmod u+w ${install.bin}`],
         ] as const) {
           await fs.chmod(dir, 0o555)
-          const updated = await install.vibest(["update", "--yes"], { VIBEST_DOWNLOAD_URL: release.url })
+          const updated = await install.vibest(["upgrade", "--yes"], { VIBEST_DOWNLOAD_URL: release.url })
           await fs.chmod(dir, 0o755)
           const said = out(updated)
           expect(
@@ -846,9 +846,9 @@ const checks: ReadonlyArray<Check> = [
         const started = await install.vibest(["server", "start"], {})
         expect(started.code === 0, `vibest server start exited ${started.code}: ${out(started)}`)
         const env = { VIBEST_DOWNLOAD_URL: release.url }
-        const first = install.vibest(["update", "--yes"], env, 300_000)
+        const first = install.vibest(["upgrade", "--yes"], env, 300_000)
         await until("the first vibest upgrade to ask for the release", () => release.asked.includes("/version"), 60_000)
-        const second = await install.vibest(["update", "--yes"], env)
+        const second = await install.vibest(["upgrade", "--yes"], env)
         const firstDone = await first
         expect(
           second.code === 0 &&
@@ -896,7 +896,7 @@ const checks: ReadonlyArray<Check> = [
         const agents = await olderAgents(w, "u20", link, env, model.url)
         await npmInstall(w, prefix, npmTarballs(packs, buildVersion))
 
-        const updated = await agents.vibest(["update", "--yes"], 300_000)
+        const updated = await agents.vibest(["upgrade", "--yes"], 300_000)
         const said = out(updated)
         expect(
           updated.code === 0 &&
