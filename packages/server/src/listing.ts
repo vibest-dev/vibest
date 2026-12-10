@@ -211,10 +211,10 @@ export const sessionListing = (deps: {
       Effect.forEach(
         rows,
         (row) =>
-          Effect.map(resolveRepositories(row.id, row.directory, true), (repositories): ProjectRow => ({
+          Effect.map(resolveRepositories(row.projectId, row.directory, true), (repositories): ProjectRow => ({
             ...row,
             status: projectActivity(
-              sessions.flatMap((s) => (s.projectId === row.id && s.exitedAt === null ? [s.status] : [])),
+              sessions.flatMap((s) => (s.projectId === row.projectId && s.exitedAt === null ? [s.status] : [])),
             ),
             repositories,
           })),
@@ -263,7 +263,7 @@ export const sessionListing = (deps: {
 
       if (row === undefined) return [watchEvent({ type: "project.removed", projectId: id })]
       const activity = projectActivity(yield* projectStatuses(id))
-      const repositories = yield* resolveRepositories(row.id, row.directory, false)
+      const repositories = yield* resolveRepositories(row.projectId, row.directory, false)
 
       return [watchEvent({ type: "project.updated", project: { ...row, status: activity, repositories } })]
     })

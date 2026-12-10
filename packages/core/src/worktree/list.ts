@@ -192,7 +192,7 @@ export const list = Effect.fn("Worktree.list")(function* (project: string | unde
     const worktrees = byPath(grouped.get(row.id) ?? [])
 
     if (worktrees.length === 0 && project === undefined) continue
-    projects.push({ id: row.id, directory: row.directory, worktrees })
+    projects.push({ projectId: row.id, directory: row.directory, worktrees })
   }
 
   return projects

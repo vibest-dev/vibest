@@ -31,7 +31,7 @@ export const WorktreeInfo = Schema.Struct({
 export type WorktreeInfo = typeof WorktreeInfo.Type
 
 export const WorktreeProject = Schema.Struct({
-  id: Schema.String,
+  projectId: Schema.String,
   directory: Schema.String,
   worktrees: Schema.Array(WorktreeInfo),
 })

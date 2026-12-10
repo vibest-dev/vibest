@@ -105,7 +105,7 @@ const make = Effect.gen(function* () {
                 const nextProjects = new Map<string, ProjectRow>()
                 const nextSessions = new Map<string, WatchSession>()
 
-                for (const project of projects) nextProjects.set(project.id, { ...project, machine: name })
+                for (const project of projects) nextProjects.set(project.projectId, { ...project, machine: name })
 
                 for (const session of mappedSessions) nextSessions.set(session.sessionId, session)
 
@@ -140,7 +140,7 @@ const make = Effect.gen(function* () {
           }),
         "project.updated": ({ project }) => {
           const tagged: ProjectRow = { ...project, machine: name }
-          mirror.projects.set(tagged.id, tagged)
+          mirror.projects.set(tagged.projectId, tagged)
 
           return fanout.publish(Listing.watchEvent({ type: "project.updated", project: tagged }))
         },

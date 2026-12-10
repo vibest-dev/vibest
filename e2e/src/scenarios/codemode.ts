@@ -26,12 +26,12 @@ const checks: ReadonlyArray<Check> = [
         const repository = await fs.realpath(w.repository)
 
         const projects = (
-          JSON.parse(await w.ok(["project", "ls"])) as { data: ReadonlyArray<{ id: string; directory: string }> }
+          JSON.parse(await w.ok(["project", "ls"])) as { data: ReadonlyArray<{ projectId: string; directory: string }> }
         ).data
 
         const project = projects.find((p) => p.directory === repository || p.directory === w.repository)
         expect(project !== undefined, `the project of ${w.repository}: ${JSON.stringify(projects)}`)
-        const scratchpad = `/${project!.id}/scratchpad`
+        const scratchpad = `/${project!.projectId}/scratchpad`
 
         for (const args of [
           ["mcp", "call", "echo", "big", "{}"],

@@ -19,7 +19,7 @@ const openProject = (repo: string) =>
 const listed = (cli: Effect.Success<ReturnType<typeof openProject>>["cli"], archived: boolean) =>
   cli["server.project"]
     ["project.list"]({ query: { archived } })
-    .pipe(Effect.map((rows) => rows.data.map((row) => [row.id, row.archivedAt === null])))
+    .pipe(Effect.map((rows) => rows.data.map((row) => [row.projectId, row.archivedAt === null])))
 
 const failureMessage = <A, E extends { readonly message: string }>(exit: Exit.Exit<A, E>) =>
   Exit.isFailure(exit) ? Option.map(Cause.findErrorOption(exit.cause), (e) => e.message) : Option.none()
@@ -44,10 +44,10 @@ describe("project archive", () => {
       })
 
       assert.deepStrictEqual(archived, {
-        id: projectId,
-        archivedSessions: [],
+        projectId,
+        archivedSessionIds: [],
         keptWorktrees: [],
-        pausedAutomations: [],
+        pausedAutomationIds: [],
       })
       assert.deepStrictEqual(yield* listed(cli, false), [])
       assert.deepStrictEqual(yield* listed(cli, true), [[projectId, false]])
@@ -96,11 +96,11 @@ describe("project archive", () => {
       yield* sessionStore.endProcess(childId, "stopped")
 
       const result = yield* cli["server.project"]["project.archive"]({ params: { projectId: projectId }, payload: {} })
-      assert.strictEqual(result.id, projectId)
-      assert.deepStrictEqual([...result.archivedSessions].sort(), [entryId, childId].sort())
+      assert.strictEqual(result.projectId, projectId)
+      assert.deepStrictEqual([...result.archivedSessionIds].sort(), [entryId, childId].sort())
       assert.isTrue(result.keptWorktrees.includes(childWorktree))
       assert.isTrue(yield* fs.exists(childWorktree))
-      assert.deepStrictEqual(result.pausedAutomations, [automation.id])
+      assert.deepStrictEqual(result.pausedAutomationIds, [automation.id])
       assert.strictEqual((yield* (yield* AutomationService.Service).get(automation.id)).status, "paused")
       assert.deepStrictEqual(yield* listed(cli, false), [])
       assert.deepStrictEqual(yield* listed(cli, true), [[projectId, false]])
@@ -155,8 +155,8 @@ describe("project archive", () => {
         payload: { force: true },
       })
 
-      assert.deepStrictEqual([...forced.archivedSessions].sort(), [entryId, exitedChildId].sort())
-      assert.deepStrictEqual(forced.pausedAutomations, [automation.id])
+      assert.deepStrictEqual([...forced.archivedSessionIds].sort(), [entryId, exitedChildId].sort())
+      assert.deepStrictEqual(forced.pausedAutomationIds, [automation.id])
       assert.strictEqual((yield* (yield* AutomationService.Service).get(automation.id)).status, "paused")
       assert.deepStrictEqual(yield* listed(cli, false), [])
     }),

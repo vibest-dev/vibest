@@ -97,7 +97,7 @@ const remoteSession = (sessionId: string, projectId: string, name: string) => ({
 })
 
 const remoteProject = (id: string) => ({
-  id,
+  projectId: id,
   directory: `/remote/${id}`,
   status: "idle" as const,
   repositories: [],
@@ -246,7 +246,7 @@ describe("Watch with remote machines", () => {
               snap !== undefined &&
               isSnapshot(snap) &&
               snap.machines.some((m) => m.name === "box2" && m.status === "connected") &&
-              snap.projects.some((p) => p.id === bProject && p.machine === "box2") &&
+              snap.projects.some((p) => p.projectId === bProject && p.machine === "box2") &&
               snap.sessions.some((s) => s.sessionId === `box2/${bEntry.sessionId}` && s.machine === "box2")
             )
           },
@@ -261,7 +261,7 @@ describe("Watch with remote machines", () => {
         const cliWatch = yield* watchStream(a.raw, cliHeaders())
         const cliSnap = yield* cliWatch.next(isSnapshot)
         assert.isTrue(cliSnap.machines.some((m) => m.name === "box2" && m.status === "connected"))
-        assert.isTrue(cliSnap.projects.some((p) => p.id === bProject && p.machine === "box2"))
+        assert.isTrue(cliSnap.projects.some((p) => p.projectId === bProject && p.machine === "box2"))
         assert.isTrue(
           cliSnap.sessions.some(
             (s) => s.sessionId === `box2/${bEntry.sessionId}` && s.projectId === bProject && s.machine === "box2",
@@ -444,7 +444,13 @@ describe("Watch with remote machines", () => {
                   Listing.watchEvent({
                     type: "snapshot",
                     projects: [
-                      { id: p1, directory: "/remote/p1", status: "idle", repositories: [], openAttentionCount: 0 },
+                      {
+                        projectId: p1,
+                        directory: "/remote/p1",
+                        status: "idle",
+                        repositories: [],
+                        openAttentionCount: 0,
+                      },
                     ],
                     sessions: [remoteSession(s1, p1, "sess-1")],
                     machines: [],
@@ -458,7 +464,7 @@ describe("Watch with remote machines", () => {
                 Listing.watchEvent({
                   type: "snapshot",
                   projects: [
-                    { id: p2, directory: "/remote/p2", status: "idle", repositories: [], openAttentionCount: 0 },
+                    { projectId: p2, directory: "/remote/p2", status: "idle", repositories: [], openAttentionCount: 0 },
                   ],
                   sessions: [remoteSession(s2, p2, "sess-2")],
                   machines: [],
@@ -486,7 +492,7 @@ describe("Watch with remote machines", () => {
               isSnapshot(snap) &&
               snap.sessions.some((s) => s.sessionId === `laggy-box/${s2}` && s.machine === "laggy-box") &&
               !snap.sessions.some((s) => s.sessionId === `laggy-box/${s1}`) &&
-              snap.projects.some((p) => p.id === p2 && p.machine === "laggy-box")
+              snap.projects.some((p) => p.projectId === p2 && p.machine === "laggy-box")
             )
           },
         )

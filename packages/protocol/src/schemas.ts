@@ -177,7 +177,7 @@ export const ProjectRepository = Schema.Struct({
 export type ProjectRepository = typeof ProjectRepository.Type
 
 export const ProjectRow = Schema.Struct({
-  id: ProjectId,
+  projectId: ProjectId,
   directory: Schema.NullOr(Schema.String),
   status: ProjectStatus,
   repositories: Schema.Array(ProjectRepository),

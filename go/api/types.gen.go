@@ -4934,7 +4934,7 @@ func (v *ProjectNotFoundEncoded) UnmarshalJSON(data []byte) error {
 }
 
 type ProjectPageDataItem struct {
-	Id         string `json:"id"`
+	ProjectId  string `json:"projectId"`
 	Directory  string `json:"directory"`
 	ArchivedAt *Float `json:"archivedAt" vibest:"nullable"`
 }
@@ -5786,7 +5786,7 @@ func (v *WorktreePageDataItemWorktreesItem) UnmarshalJSON(data []byte) error {
 }
 
 type WorktreePageDataItem struct {
-	Id        string                              `json:"id"`
+	ProjectId string                              `json:"projectId"`
 	Directory string                              `json:"directory"`
 	Worktrees []WorktreePageDataItemWorktreesItem `json:"worktrees"`
 }
@@ -6898,10 +6898,10 @@ func (v *ProjectArchiveRequest) UnmarshalJSON(data []byte) error {
 }
 
 type ProjectArchiveResponse struct {
-	Id                string   `json:"id"`
-	ArchivedSessions  []string `json:"archivedSessions"`
-	KeptWorktrees     []string `json:"keptWorktrees"`
-	PausedAutomations []string `json:"pausedAutomations"`
+	ProjectId           string   `json:"projectId"`
+	ArchivedSessionIds  []string `json:"archivedSessionIds"`
+	KeptWorktrees       []string `json:"keptWorktrees"`
+	PausedAutomationIds []string `json:"pausedAutomationIds"`
 }
 
 func (v ProjectArchiveResponse) MarshalJSON() ([]byte, error) {
@@ -8812,7 +8812,7 @@ func (v *WatchSubscribeEventSnapshotProjectsItemRepositoriesItem) UnmarshalJSON(
 }
 
 type WatchSubscribeEventSnapshotProjectsItem struct {
-	Id                 string                                                    `json:"id"`
+	ProjectId          string                                                    `json:"projectId"`
 	Directory          *string                                                   `json:"directory" vibest:"nullable"`
 	Status             WatchSubscribeEventSnapshotProjectsItemStatus             `json:"status"`
 	Repositories       []WatchSubscribeEventSnapshotProjectsItemRepositoriesItem `json:"repositories"`
@@ -9134,7 +9134,7 @@ func (v *WatchSubscribeEventProjectUpdatedProjectRepositoriesItem) UnmarshalJSON
 }
 
 type WatchSubscribeEventProjectUpdatedProject struct {
-	Id                 string                                                     `json:"id"`
+	ProjectId          string                                                     `json:"projectId"`
 	Directory          *string                                                    `json:"directory" vibest:"nullable"`
 	Status             WatchSubscribeEventProjectUpdatedProjectStatus             `json:"status"`
 	Repositories       []WatchSubscribeEventProjectUpdatedProjectRepositoriesItem `json:"repositories"`

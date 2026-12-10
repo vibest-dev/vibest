@@ -46,7 +46,7 @@ export const emptyState = (note: string): WatchedState => ({
 })
 
 const project = (p: ProjectRow, now: number): VibestProject => ({
-  id: p.id,
+  id: p.projectId,
   machine: p.machine ?? LOCAL,
   directory: p.directory ?? "",
   activity: p.status,

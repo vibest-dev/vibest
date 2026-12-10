@@ -67,7 +67,7 @@ export const make = Effect.gen(function* () {
     const pausedAutomations = yield* pauseAutomations(projectId)
     yield* projectStore.setArchived(projectId, true)
 
-    return { id: projectId, archivedSessions, keptWorktrees, pausedAutomations }
+    return { projectId, archivedSessionIds: archivedSessions, keptWorktrees, pausedAutomationIds: pausedAutomations }
   })
 
   const gone = (directory: string) =>

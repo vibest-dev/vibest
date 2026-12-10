@@ -101,12 +101,16 @@ export const make = Effect.gen(function* () {
     ),
 
     pageProjects: Effect.fn("ProjectStore.pageProjects")((includeArchived: boolean, page: PageRequest) =>
-      sql<{ id: string; directory: string; archivedAt: number | null }>`SELECT id, directory, archived_at
+      sql<{
+        projectId: string
+        directory: string
+        archivedAt: number | null
+      }>`SELECT id AS project_id, directory, archived_at
         FROM project WHERE directory IS NOT NULL ${includeArchived ? sql`` : sql`AND archived_at IS NULL`}
         ${page.after === undefined ? sql`` : sql`AND id > ${page.after[0]!}`}
         ORDER BY id LIMIT ${page.limit + 1}`.pipe(
         Effect.orDie,
-        Effect.map((rows) => pageOf(rows, page.limit, (row) => [row.id])),
+        Effect.map((rows) => pageOf(rows, page.limit, (row) => [row.projectId])),
       ),
     ),
 
@@ -126,7 +130,11 @@ export const make = Effect.gen(function* () {
     ),
 
     watchProjects: Effect.fn("ProjectStore.watchProjects")((id?: string) =>
-      sql<{ id: string; directory: string | null; openAttentionCount: number }>`SELECT id, directory,
+      sql<{
+        projectId: string
+        directory: string | null
+        openAttentionCount: number
+      }>`SELECT id AS project_id, directory,
           (SELECT count(*) FROM attention a WHERE a.project_id = project.id AND a.resolved_at IS NULL)
             AS open_attention_count
           FROM project WHERE directory IS NOT NULL AND archived_at IS NULL ${id === undefined ? sql`` : sql`AND id = ${id}`}

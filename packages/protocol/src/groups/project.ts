@@ -65,10 +65,10 @@ const endpoints = HttpApiGroup.make("server.project").add(
     params: Schema.Struct({ projectId: Schema.String }),
     payload: Schema.Struct({ force: Schema.optional(Schema.Boolean) }),
     success: Schema.Struct({
-      id: ProjectId,
-      archivedSessions: Schema.Array(SessionId),
+      projectId: ProjectId,
+      archivedSessionIds: Schema.Array(SessionId),
       keptWorktrees: Schema.Array(Schema.String),
-      pausedAutomations: Schema.Array(Schema.String),
+      pausedAutomationIds: Schema.Array(Schema.String),
     }),
     error: [Forbidden, ProjectNotFound, ProjectArchiveRefused],
   }).pipe(described("Archive project", "user")),
@@ -76,7 +76,7 @@ const endpoints = HttpApiGroup.make("server.project").add(
     query: Schema.Struct({ archived: Schema.optional(BooleanFromQuery), ...PageQuery }),
     success: Page(
       "ProjectPage",
-      Schema.Struct({ id: ProjectId, directory: Schema.String, archivedAt: Schema.NullOr(Schema.Number) }),
+      Schema.Struct({ projectId: ProjectId, directory: Schema.String, archivedAt: Schema.NullOr(Schema.Number) }),
     ),
     error: [Forbidden, InvalidCursor],
   })

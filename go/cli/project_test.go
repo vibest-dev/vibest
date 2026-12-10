@@ -121,7 +121,7 @@ func TestProjectCreateAddMoveAndArchiveMatchContract(t *testing.T) {
 	}
 
 	out, req = h.configCall(t, []string{"project", "archive", "prj_12345678", "--force"}, "200 OK",
-		`{"id":"prj_12345678","archivedSessions":[],"keptWorktrees":["/wt/dirty"],"pausedAutomations":[]}`)
+		`{"projectId":"prj_12345678","archivedSessionIds":[],"keptWorktrees":["/wt/dirty"],"pausedAutomationIds":[]}`)
 	if out.Code != 0 || out.Stderr != "kept /wt/dirty: it has changes; remove it yourself once you no longer need them\n" {
 		t.Fatalf("archive %+v", out)
 	}

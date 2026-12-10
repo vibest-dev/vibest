@@ -1552,11 +1552,11 @@
                   "schema": {
                     "type": "object",
                     "properties": {
-                      "id": {
+                      "projectId": {
                         "type": "string",
                         "pattern": "^prj_"
                       },
-                      "archivedSessions": {
+                      "archivedSessionIds": {
                         "type": "array",
                         "items": {
                           "type": "string"
@@ -1568,7 +1568,7 @@
                           "type": "string"
                         }
                       },
-                      "pausedAutomations": {
+                      "pausedAutomationIds": {
                         "type": "array",
                         "items": {
                           "type": "string"
@@ -1576,10 +1576,10 @@
                       }
                     },
                     "required": [
-                      "id",
-                      "archivedSessions",
+                      "projectId",
+                      "archivedSessionIds",
                       "keptWorktrees",
-                      "pausedAutomations"
+                      "pausedAutomationIds"
                     ],
                     "additionalProperties": false
                   }
@@ -19177,7 +19177,7 @@
                                   "items": {
                                     "type": "object",
                                     "properties": {
-                                      "id": {
+                                      "projectId": {
                                         "type": "string",
                                         "pattern": "^prj_"
                                       },
@@ -19254,7 +19254,7 @@
                                       }
                                     },
                                     "required": [
-                                      "id",
+                                      "projectId",
                                       "directory",
                                       "status",
                                       "repositories",
@@ -19957,7 +19957,7 @@
                                 "project": {
                                   "type": "object",
                                   "properties": {
-                                    "id": {
+                                    "projectId": {
                                       "type": "string",
                                       "pattern": "^prj_"
                                     },
@@ -20034,7 +20034,7 @@
                                     }
                                   },
                                   "required": [
-                                    "id",
+                                    "projectId",
                                     "directory",
                                     "status",
                                     "repositories",
@@ -29022,7 +29022,7 @@
               "items": {
                 "type": "object",
                 "properties": {
-                  "id": {
+                  "projectId": {
                     "type": "string"
                   },
                   "directory": {
@@ -29137,7 +29137,7 @@
                   }
                 },
                 "required": [
-                  "id",
+                  "projectId",
                   "directory",
                   "worktrees"
                 ],
@@ -29984,7 +29984,7 @@
               "items": {
                 "type": "object",
                 "properties": {
-                  "id": {
+                  "projectId": {
                     "type": "string",
                     "pattern": "^prj_"
                   },
@@ -30011,7 +30011,7 @@
                   }
                 },
                 "required": [
-                  "id",
+                  "projectId",
                   "directory",
                   "archivedAt"
                 ],

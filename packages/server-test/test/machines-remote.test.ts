@@ -728,7 +728,7 @@ describe("vibest run --machine and remote sessions", () => {
           { ...cliHeaders(), ...onMb },
         )
 
-        assert.strictEqual(archived.id, b.project)
+        assert.strictEqual(archived.projectId, b.project)
 
         const [row] = yield* b.run(
           Effect.flatMap(

@@ -460,7 +460,7 @@ const checks: ReadonlyArray<Check> = [
     run: async (w) => {
       needs("pi", "herdr")
 
-      type Listed = Array<{ id: string; directory: string; archivedAt: number | null }>
+      type Listed = Array<{ projectId: string; directory: string; archivedAt: number | null }>
 
       const repo = await fs.realpath(await newRepository(w, "p12"))
       await w.ok(["server", "start"])
@@ -471,16 +471,18 @@ const checks: ReadonlyArray<Check> = [
       const [project] = (await w.json<{ data: Listed }>(["project", "ls"])).data.filter((p) => p.directory === repo)
       expect(project !== undefined, "project ls does not show the new project")
 
-      const archived = await w.json<{ id: string; archivedSessions: Array<string> }>(["project", "archive"], {
+      const archived = await w.json<{ projectId: string; archivedSessionIds: Array<string> }>(["project", "archive"], {
         cwd: repo,
       })
 
-      expect(archived.id === project!.id, JSON.stringify(archived))
+      expect(archived.projectId === project!.projectId, JSON.stringify(archived))
       expect(
-        !(await w.json<{ data: Listed }>(["project", "ls"])).data.some((p) => p.id === project!.id),
+        !(await w.json<{ data: Listed }>(["project", "ls"])).data.some((p) => p.projectId === project!.projectId),
         "archived project listed",
       )
-      const all = (await w.json<{ data: Listed }>(["project", "ls", "--all"])).data.find((p) => p.id === project!.id)
+      const all = (await w.json<{ data: Listed }>(["project", "ls", "--all"])).data.find(
+        (p) => p.projectId === project!.projectId,
+      )
       expect(all !== undefined && all.archivedAt !== null, `project ls --all: ${JSON.stringify(all)}`)
       expect(
         (await fs.readFile(path.join(info.memory, "kept.md"), "utf8")) === "kept across the archive\n",
@@ -491,11 +493,13 @@ const checks: ReadonlyArray<Check> = [
 
       try {
         await w.entry({ cwd: repo, session })
-        const back = (await w.json<{ data: Listed }>(["project", "ls"])).data.find((p) => p.id === project!.id)
+        const back = (await w.json<{ data: Listed }>(["project", "ls"])).data.find(
+          (p) => p.projectId === project!.projectId,
+        )
         expect(back?.archivedAt === null, `vibest in the directory did not bring it back: ${JSON.stringify(back)}`)
 
         const live = await w.entryOf(repo)
-        const refused = await vibestd(w, repo, "POST", `/api/project/${project!.id}/archive`, {})
+        const refused = await vibestd(w, repo, "POST", `/api/project/${project!.projectId}/archive`, {})
 
         const body = refused.error as {
           readonly _tag?: string
@@ -512,14 +516,14 @@ const checks: ReadonlyArray<Check> = [
           `archive with a live session: ${JSON.stringify(refused)}`,
         )
 
-        const forced = await w.json<{ archivedSessions: Array<string> }>(["project", "archive", repo, "--force"], {
+        const forced = await w.json<{ archivedSessionIds: Array<string> }>(["project", "archive", repo, "--force"], {
           cwd: repo,
           timeoutMs: 60_000,
         })
 
-        expect(forced.archivedSessions.length === 1, JSON.stringify(forced))
+        expect(forced.archivedSessionIds.length === 1, JSON.stringify(forced))
         expect(
-          !(await w.json<{ data: Listed }>(["project", "ls"])).data.some((p) => p.id === project!.id),
+          !(await w.json<{ data: Listed }>(["project", "ls"])).data.some((p) => p.projectId === project!.projectId),
           "forced archive listed",
         )
       } finally {
@@ -539,9 +543,9 @@ const checks: ReadonlyArray<Check> = [
         `project add recorded ${JSON.stringify(added.directory)}, not ${JSON.stringify(repo)}`,
       )
 
-      const listed = (await w.json<{ data: Array<{ id: string; directory: string }> }>(["project", "ls"])).data.find(
-        (p) => p.id === added.projectId,
-      )
+      const listed = (
+        await w.json<{ data: Array<{ projectId: string; directory: string }> }>(["project", "ls"])
+      ).data.find((p) => p.projectId === added.projectId)
 
       expect(listed?.directory === repo, `project ls: ${JSON.stringify(listed)}`)
 
