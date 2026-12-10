@@ -19,13 +19,13 @@ import { described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
 import { AdmissionMiddleware, CallerMiddleware, ProtocolMiddleware, UserMiddleware } from "../middleware.ts"
 import { InvalidCursor, Page, PageQuery } from "../page.ts"
-import { ProjectAddBody, ProjectArchiveBody, ProjectCreateSuccess } from "../payloads.ts"
+import { ProjectArchiveBody, ProjectCreateSuccess } from "../payloads.ts"
 import { ProjectHeaders } from "../protocol.ts"
 import { BooleanFromQuery } from "../schemas.ts"
 
 const endpoints = HttpApiGroup.make("server.project").add(
   HttpApiEndpoint.post("project.add", "/api/project/location", {
-    payload: ProjectAddBody,
+    payload: Project.AddInput,
     success: Project.Info,
     error: [Forbidden, NotInRepository, MachineNotFound, MachineUnavailable, MachineIncompatible],
   }).pipe(described("Open project", "user")),

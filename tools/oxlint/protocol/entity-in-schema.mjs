@@ -5,9 +5,8 @@ const SCOPE = /\/packages\/protocol\/src\//
 const ENVELOPES = /\/packages\/protocol\/src\/(page|errors|middleware|protocol)\.ts$/
 const BUILDERS = new Set(["Struct", "Union", "Class", "TaggedClass", "TaggedStruct", "Opaque"])
 const EVENTS = new Set(["ephemeral", "durable"])
-const REQUEST_KEYS = new Set(["payload", "query", "params", "headers", "error"])
-const REQUEST_NAME = /(Body|Payload|Request)$/
-const SUCCESS_KEYS = new Set(["success", "data"])
+const CODEC_KEYS = new Set(["query", "params", "headers", "error"])
+const SCHEMA_KEYS = new Set(["success", "data", "payload"])
 const EMPTY = new Set(["NoContent", "Void", "Empty"])
 
 const memberCall = (node, object, names) =>
@@ -33,9 +32,7 @@ const exempt = (node) => {
   for (let at = node.parent; at !== undefined && at !== null; at = at.parent) {
     if (builds(at)) return true
 
-    if (at.type === "Property" && REQUEST_KEYS.has(keyName(at))) return true
-
-    if (at.type === "VariableDeclarator" && at.id.type === "Identifier" && REQUEST_NAME.test(at.id.name)) return true
+    if (at.type === "Property" && CODEC_KEYS.has(keyName(at))) return true
   }
 
   return false
@@ -58,8 +55,8 @@ export const entityInSchema = {
     const file = normalized(context)
 
     if (!SCOPE.test(file) || ENVELOPES.test(file)) return {}
-    const defined = `An entity or answer is defined once in packages/schema; packages/protocol holds only endpoints and envelopes (${RULES} section 1).`
-    const answered = `An endpoint answers a schema exported by packages/schema, optionally in Page(...) or HttpApiSchema.StreamSse({ data }) (${RULES} section 1).`
+    const defined = `An entity, answer or request body is defined once in packages/schema; packages/protocol holds only endpoints and envelopes (${RULES} section 1).`
+    const answered = `An endpoint takes and answers schemas exported by packages/schema, an answer optionally in Page(...) or HttpApiSchema.StreamSse({ data }) (${RULES} section 1).`
     let imported = new Set()
 
     const fromSchema = (node) => {
@@ -80,7 +77,7 @@ export const entityInSchema = {
         if (builds(node) && !exempt(node)) report(context, "entity-in-schema", node, defined)
       },
       Property(node) {
-        if (!SUCCESS_KEYS.has(keyName(node)) || !inEndpoint(node) || builds(node.value)) return
+        if (!SCHEMA_KEYS.has(keyName(node)) || !inEndpoint(node) || builds(node.value)) return
 
         if (!fromSchema(node.value)) report(context, "entity-in-schema", node.value, answered)
       },

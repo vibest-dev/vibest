@@ -5,7 +5,7 @@ import { oxlintFindings } from "../findings.mjs"
 const rule = (code) => code === "vibest(entity-in-schema)"
 
 describe("entity-in-schema", () => {
-  it("reports a shape packages/protocol defines and an answer not imported from packages/schema", () => {
+  it("reports a shape or request body packages/protocol defines and an answer or body not imported from packages/schema", () => {
     const source = `import { Project } from "@vibest/schema/project"
 import { HttpApiEndpoint, HttpApiSchema } from "effect/http-api"
 import { Schema } from "effect"
@@ -20,7 +20,7 @@ export const a = HttpApiEndpoint.get("x.list", "/api/x", {
   success: Schema.Struct({ rows: Schema.Array(Row) }),
 })
 export const b = HttpApiEndpoint.get("x.get", "/api/x/:xId", { success: Local })
-export const c = HttpApiEndpoint.get("x.one", "/api/x/one", { success: Project.Info })
+export const c = HttpApiEndpoint.get("x.one", "/api/x/one", { payload: Project.AddInput, success: Project.Info })
 export const d = HttpApiEndpoint.get("x.page", "/api/x/page", { success: Page("XPage", Project.Info) })
 export const e = HttpApiEndpoint.get("x.bad", "/api/x/bad", { success: Page("XPage", Local) })
 export const f = HttpApiEndpoint.post("x.watch", "/api/x/watch", {
@@ -34,11 +34,13 @@ export const g = HttpApiEndpoint.post("x.go", "/api/x/go", { success: HttpApiSch
       "12 vibest(entity-in-schema)",
       "14 vibest(entity-in-schema)",
       "17 vibest(entity-in-schema)",
+      "19 vibest(entity-in-schema)",
       "20 vibest(entity-in-schema)",
       "5 vibest(entity-in-schema)",
       "6 vibest(entity-in-schema)",
       "7 vibest(entity-in-schema)",
       "8 vibest(entity-in-schema)",
+      "9 vibest(entity-in-schema)",
     ])
   })
 

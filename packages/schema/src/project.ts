@@ -49,6 +49,10 @@ export const Folder = Schema.Struct({
 
 export type Folder = typeof Folder.Type
 
+export const AddInput = Schema.Struct({ directory: LocalPath }).annotate({ identifier: "ProjectAddInput" })
+
+export type AddInput = typeof AddInput.Type
+
 export const ProjectSearchInput = Schema.Struct({ query: Schema.String, kind: Schema.optional(ProjectKind) })
 
 export class ProjectCloneFailed extends GuidedError<ProjectCloneFailed>()(

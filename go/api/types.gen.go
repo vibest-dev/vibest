@@ -4986,6 +4986,18 @@ func (v *PluginsNotActiveEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type ProjectAddInput struct {
+	Directory string `json:"directory"`
+}
+
+func (v ProjectAddInput) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *ProjectAddInput) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type ProjectArchiveReasonLiveSessions struct {
 	SessionIds []string `json:"sessionIds"`
 }
@@ -7016,17 +7028,7 @@ func (v *ProjectLocateQuery) UnmarshalJSON(data []byte) error {
 
 type ProjectLocateResponse = ProjectInfo
 
-type ProjectAddRequest struct {
-	Directory string `json:"directory"`
-}
-
-func (v ProjectAddRequest) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *ProjectAddRequest) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
+type ProjectAddRequest = ProjectAddInput
 
 type ProjectAddResponse = ProjectInfo
 
