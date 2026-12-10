@@ -148,7 +148,6 @@ const storedUnderOldName = new Set([
   "AutomationTriggerAt.tz",
   "AutomationTriggerEvery.tz",
   "AutomationTriggerCron.tz",
-  "McpLocalServerConfig.cwd",
 ])
 
 type JsonSchema = {

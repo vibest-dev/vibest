@@ -115,7 +115,7 @@ describe("vibestd /api/mcp endpoints", () => {
             payload: {
               type: "local",
               command: [process.execPath, script],
-              cwd: workDir,
+              directory: workDir,
               protocol: "legacy",
               exposure: "skill",
             },

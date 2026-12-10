@@ -3941,7 +3941,7 @@ func (v *McpExposureMode) UnmarshalJSON(data []byte) error {
 type McpLocalServerConfig struct {
 	Type          string            `json:"type"`
 	Command       []string          `json:"command"`
-	Cwd           *string           `json:"cwd,omitzero"`
+	Directory     *string           `json:"directory,omitzero"`
 	Environment   map[string]string `json:"environment,omitzero"`
 	Disabled      *bool             `json:"disabled,omitzero"`
 	Exposure      *McpExposureMode  `json:"exposure,omitzero"`
@@ -4114,7 +4114,7 @@ func (v *McpServerConfigRemoteOauth) UnmarshalJSON(data []byte) error {
 
 type McpServerConfigLocal struct {
 	Command       []string          `json:"command"`
-	Cwd           *string           `json:"cwd,omitzero"`
+	Directory     *string           `json:"directory,omitzero"`
 	Environment   map[string]string `json:"environment,omitzero"`
 	Disabled      *bool             `json:"disabled,omitzero"`
 	Exposure      *McpExposureMode  `json:"exposure,omitzero"`
@@ -4480,9 +4480,9 @@ func (v *McpStatusPending) UnmarshalJSON(data []byte) error {
 }
 
 type McpTimeoutConfig struct {
-	Startup   *Float `json:"startup,omitzero"`
-	Catalog   *Float `json:"catalog,omitzero"`
-	Execution *Float `json:"execution,omitzero"`
+	StartupMs   *Float `json:"startupMs,omitzero"`
+	CatalogMs   *Float `json:"catalogMs,omitzero"`
+	ExecutionMs *Float `json:"executionMs,omitzero"`
 }
 
 func (v McpTimeoutConfig) MarshalJSON() ([]byte, error) {

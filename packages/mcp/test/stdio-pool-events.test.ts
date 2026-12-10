@@ -143,7 +143,7 @@ describe("McpStdio, McpPool scale-to-zero, and SEP-3415 events", () => {
       const config: McpSchema.LocalServerConfig = {
         type: "local",
         command: [process.execPath, script],
-        cwd: dir,
+        directory: dir,
         protocol: "legacy",
       }
 
@@ -187,7 +187,7 @@ describe("McpStdio, McpPool scale-to-zero, and SEP-3415 events", () => {
       const config: McpSchema.LocalServerConfig = {
         type: "local",
         command: [process.execPath, script],
-        cwd: dir,
+        directory: dir,
         protocol: "2026-07-28",
         pool: true,
         idleTimeoutMs: 120,
@@ -287,7 +287,7 @@ describe("McpStdio, McpPool scale-to-zero, and SEP-3415 events", () => {
       const config: McpSchema.LocalServerConfig = {
         type: "local",
         command: [process.execPath, script],
-        cwd: dir,
+        directory: dir,
         protocol: "2026-07-28",
         pool: true,
         idleTimeoutMs: 0,
@@ -369,7 +369,7 @@ describe("McpStdio, McpPool scale-to-zero, and SEP-3415 events", () => {
       const unpooledConfig: McpSchema.LocalServerConfig = {
         type: "local",
         command: [process.execPath, script],
-        cwd: dir,
+        directory: dir,
         protocol: "2026-07-28",
         pool: false,
       }
@@ -447,7 +447,7 @@ describe("McpStdio, McpPool scale-to-zero, and SEP-3415 events", () => {
             yield* rt.add("idle-srv", {
               type: "local",
               command: [process.execPath, script],
-              cwd: dir,
+              directory: dir,
               protocol: "2026-07-28",
               pool: true,
               idleTimeoutMs: 100,
@@ -550,7 +550,7 @@ rl.on("line", (line) => {
             yield* rt.add("priv-srv", {
               type: "local",
               command: [process.execPath, script],
-              cwd: dir,
+              directory: dir,
               protocol: "2026-07-28",
             })
 
@@ -673,7 +673,7 @@ rl.on("line", (line) => {
             yield* rt.add("ephemeral-ev", {
               type: "local",
               command: [process.execPath, script],
-              cwd: dir,
+              directory: dir,
               pool: false,
               protocol: "legacy",
             })
@@ -685,7 +685,7 @@ rl.on("line", (line) => {
             yield* rt.add("pooled-ev", {
               type: "local",
               command: [process.execPath, script],
-              cwd: dir,
+              directory: dir,
               pool: true,
               idleTimeoutMs: 120,
               protocol: "2026-07-28",

@@ -55,7 +55,7 @@ describe("vibestd /api/automation endpoints", () => {
             payload: {
               type: "local",
               command: [process.execPath, counterScript],
-              cwd: workDir,
+              directory: workDir,
               protocol: "legacy",
             },
           })

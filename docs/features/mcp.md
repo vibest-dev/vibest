@@ -19,8 +19,8 @@ working.
 `vibest mcp search <query>` searches cached tools across configured servers; `vibest mcp read <server> <uri>` reads a
 `skill://` or standard MCP resource URI; `vibest mcp call` accepts both `<server> <tool> [json]` and `<server.tool> [json]`.
 `~/.vibest/mcp.json` is the only MCP configuration; a project `.mcp.json` is not read. No call names a folder and
-MCP takes none from its caller: a local server runs in its configured `cwd`, or in `~/.vibest` without one, whoever
-calls it, and `vibest mcp` works the same in any directory. It counts as working when a local server without `cwd`
+MCP takes none from its caller: a local server runs in its configured `directory`, or in `~/.vibest` without one, whoever
+calls it, and `vibest mcp` works the same in any directory. It counts as working when a local server without `directory`
 reports `~/.vibest` as its working directory to a session, to a person in a project and to a call outside any project.
 
 Values starting with `!` in headers, bearer tokens, OAuth client secrets, or local environment variables are never
@@ -37,11 +37,11 @@ parent process. Closing the connection or vibestd terminates the entire child pr
 
 ## MCP3. Pooled connections and scale-to-zero idle eviction
 
-Sessions sharing identical server identity (command/URL, args, resolved `cwd`, secret fingerprints, credential ID) share
+Sessions sharing identical server identity (command/URL, args, resolved `directory`, secret fingerprints, credential ID) share
 one pooled connection in `McpPool`; servers that negotiate legacy protocol or refuse the shared handshake fall back
 automatically to a private connection. Slots live in an Effect `RcMap`: each holder and each active event stream holds
 a reference, and when the last one is released the slot is evicted after `idleTimeoutMs` (default 180s for global
-servers, 60s for workspace-`cwd` servers; `0` evicts at once) and its child process group is killed. A slot whose
+servers, 60s for workspace-`directory` servers; `0` evicts at once) and its child process group is killed. A slot whose
 holders all leave while it is still connecting finishes connecting and then idles out the same way. A slot that fails,
 falls back to legacy or is closed by its server is invalidated only while it is still the live slot for its key, so a
 late failure never evicts a newer slot.
@@ -68,7 +68,7 @@ are enforced, and `403` `insufficient_scope` challenges surface `needs_auth` wit
 
 Tool metadata is cached by SHA-256 fingerprint of server identity and tool filters, rendering compact TypeScript
 signatures via `renderTsShape`. Listings marked `cacheScope: "private"`, `ttlMs: 0`, or from local servers with unfixed
-workspace-dependent `cwd` stay in memory only and are never written to disk. Stale-while-revalidate updates the cache on
+workspace-dependent `directory` stay in memory only and are never written to disk. Stale-while-revalidate updates the cache on
 connect, on `notifications/tools/list_changed`, and once automatically when `callTool` hits `-32602` or an unknown tool.
 
 ## MCP7. SEP-2640 Skills over MCP and resource reading with scratchpad overflow guard

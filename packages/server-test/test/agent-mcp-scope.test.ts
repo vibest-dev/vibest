@@ -96,12 +96,12 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
 
           yield* cli["server.mcp"]["mcp.add"]({
             params: { server: "alpha" },
-            payload: { type: "local", command: [process.execPath, alphaScript], cwd: repo, protocol: "legacy" },
+            payload: { type: "local", command: [process.execPath, alphaScript], directory: repo, protocol: "legacy" },
           })
 
           yield* cli["server.mcp"]["mcp.add"]({
             params: { server: "beta" },
-            payload: { type: "local", command: [process.execPath, betaScript], cwd: repo, protocol: "legacy" },
+            payload: { type: "local", command: [process.execPath, betaScript], directory: repo, protocol: "legacy" },
           })
 
           yield* cli["server.mcp"]["mcp.add"]({
@@ -109,7 +109,7 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
             payload: {
               type: "local",
               command: [process.execPath, alphaScript],
-              cwd: repo,
+              directory: repo,
               protocol: "legacy",
               disabled: true,
             },

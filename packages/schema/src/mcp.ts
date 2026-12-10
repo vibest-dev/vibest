@@ -23,9 +23,9 @@ export const ExposureMode = Schema.Literals(["skill", "router", "direct"]).annot
 export type ExposureMode = typeof ExposureMode.Type
 
 export const TimeoutConfig = Schema.Struct({
-  startup: Schema.optional(Schema.Number),
-  catalog: Schema.optional(Schema.Number),
-  execution: Schema.optional(Schema.Number),
+  startupMs: Schema.optional(Schema.Number),
+  catalogMs: Schema.optional(Schema.Number),
+  executionMs: Schema.optional(Schema.Number),
 }).annotate({ identifier: "McpTimeoutConfig" })
 
 export type TimeoutConfig = typeof TimeoutConfig.Type
@@ -33,7 +33,7 @@ export type TimeoutConfig = typeof TimeoutConfig.Type
 export const LocalServerConfig = Schema.Struct({
   type: Schema.Literal("local"),
   command: Schema.NonEmptyArray(Schema.String),
-  cwd: Schema.optional(Schema.String),
+  directory: Schema.optional(Schema.String),
   environment: Schema.optional(Schema.Record(Schema.String, Schema.String)),
   disabled: Schema.optional(Schema.Boolean),
   exposure: Schema.optional(ExposureMode),

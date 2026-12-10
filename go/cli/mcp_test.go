@@ -59,7 +59,7 @@ func TestMcpAddPayloadValidatesMutuallyExclusiveInputs(t *testing.T) {
 		t.Errorf("remote %s", got)
 	}
 	local, _ := mcpAddPayload(mcpAddOptions{args: []string{"npx", "srv"}, cwd: new("/tmp"), exposure: new(api.McpExposureModeSkill)})
-	if got, want := sock.JSON(local), `{"type":"local","command":["npx","srv"],"cwd":"/tmp","exposure":"skill"}`; got != want {
+	if got, want := sock.JSON(local), `{"type":"local","command":["npx","srv"],"directory":"/tmp","exposure":"skill"}`; got != want {
 		t.Errorf("local %s", got)
 	}
 }
@@ -147,7 +147,7 @@ func TestMcpOpsCommandsMatchContract(t *testing.T) {
 	out, req := h.configCall(t, []string{"mcp", "add", "fs", "--working-directory", "/work", "--", "npx", "-y", "srv"}, "200 OK",
 		`{"name":"fs","type":"local","exposure":"skill","status":{"type":"pending"},"title":null,"toolCount":0,"command":["npx","-y","srv"]}`)
 	configWant(t, out, 0, `{"name":"fs","type":"local","exposure":"skill","status":{"type":"pending"},"toolCount":0,"command":["npx","-y","srv"]}`+"\n", "")
-	if req.Method != "PUT" || req.Route != "/api/mcp/server/fs" || req.Body != `{"type":"local","command":["npx","-y","srv"],"cwd":"/work"}` {
+	if req.Method != "PUT" || req.Route != "/api/mcp/server/fs" || req.Body != `{"type":"local","command":["npx","-y","srv"],"directory":"/work"}` {
 		t.Fatalf("add request %+v", req)
 	}
 

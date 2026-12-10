@@ -28279,7 +28279,7 @@
         "McpTimeoutConfig": {
           "type": "object",
           "properties": {
-            "startup": {
+            "startupMs": {
               "anyOf": [
                 {
                   "type": "number"
@@ -28297,7 +28297,7 @@
                 }
               ]
             },
-            "catalog": {
+            "catalogMs": {
               "anyOf": [
                 {
                   "type": "number"
@@ -28315,7 +28315,7 @@
                 }
               ]
             },
-            "execution": {
+            "executionMs": {
               "anyOf": [
                 {
                   "type": "number"
@@ -28472,7 +28472,7 @@
                 "type": "string"
               }
             },
-            "cwd": {
+            "directory": {
               "anyOf": [
                 {
                   "type": "string"
