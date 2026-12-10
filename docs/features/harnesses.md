@@ -197,7 +197,7 @@ data. vibest never reads Codex's own config or credential files and never signs 
 `vibest run codex -- <task>` starts `codex --no-daemon --dangerously-bypass-approvals-and-sandbox
 --dangerously-bypass-hook-trust` with the task after the system prompt. vibest's hooks reach Codex for this launch only, in
 the argv (`-c hooks.<Event>=…`), and so does the trust of the session's folder (`-c projects=…`), so Codex asks nothing
-about a new worktree; Codex's own config and its trusted-hook state are not changed. `--no-daemon` keeps the session out of
+about a new worktree; Codex's own config and its trusted-hook state are not changed. `--dangerously-bypass-hook-trust` means that in this launch every enabled hook that is not managed runs without review, vibest's and any other, including hooks a repository carries in its own `.codex` folder in the worktree. `--no-daemon` keeps the session out of
 Codex's shared background app server, so the hooks run in the pane with its `VIBEST_*` environment. The project folder and
 the scratchpad are added with `--add-dir`. Codex loads no vibest skills: a codex agent reads them with `vibest skill get
 <name>`. The session records its Codex session id at `SessionStart`. The execution completes at Codex's `Stop` with its

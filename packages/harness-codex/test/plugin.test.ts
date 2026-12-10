@@ -105,7 +105,10 @@ describe("@vibest/harness-codex", () => {
         recorded.slice(1).map((r) => r.body),
         [turn("t2", "Stop"), `{"executionId":6,${turn("t1", "Stop").slice(1)}`, turn("t1", "Stop")],
       )
-      assert.deepStrictEqual(fs.readdirSync(tmp), [])
+      const [own] = fs.readdirSync(tmp)
+      assert.strictEqual(own, `vibest-${process.getuid!()}`)
+      assert.strictEqual(fs.statSync(path.join(tmp, own!)).mode & 0o777, 0o700)
+      assert.deepStrictEqual(fs.readdirSync(path.join(tmp, own!)), [])
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true })
     }
