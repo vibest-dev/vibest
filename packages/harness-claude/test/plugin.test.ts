@@ -46,7 +46,6 @@ const SESSION = {
   VIBEST_SESSION_ID: "a1a10001-a1a1-4a1a-8a1a-a1a10001a1a1",
   VIBEST_PROJECT_ID: "7",
   VIBEST_HOME: "/vh",
-  VIBEST_RUNTIME: '{"runtime":"herdr"}',
 }
 
 const WORKER = { ...SESSION, VIBEST_SESSION_ID: "w1" }
