@@ -413,7 +413,7 @@ describe("vibest.sock", () => {
         },
       })
 
-      assert.deepStrictEqual(detached.place, { in: "launch", runtime: "herdr" })
+      assert.deepStrictEqual(detached.place, { type: "launch", runtime: "herdr" })
     }),
   )
 })

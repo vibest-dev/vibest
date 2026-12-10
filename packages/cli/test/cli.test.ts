@@ -290,8 +290,8 @@ describe("bare vibest --detach and non-TTY session.claim", () => {
             hasRoot: false,
             place:
               body.detach === true
-                ? { in: "launch", runtime: body.runtime ?? "hc" }
-                : { in: "terminal", runtime: body.runtime ?? "hc", terminal: { address: "t1" } },
+                ? { type: "launch", runtime: body.runtime ?? "hc" }
+                : { type: "terminal", runtime: body.runtime ?? "hc", terminal: { address: "t1" } },
             running: null,
           })
         }

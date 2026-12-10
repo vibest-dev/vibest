@@ -552,9 +552,9 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           const hits = yield* specHits(specs, env, runtime, detach).pipe(Effect.orDie)
           const place = attachPlace({ runtime, hits, loaded: specs.map((spec) => spec.id), detach })
 
-          if (place.in === "refused") return yield* new SessionLaunchFailed({ message: place.message })
+          if (place.type === "refused") return yield* new SessionLaunchFailed({ message: place.message })
 
-          if (place.in === "terminal") {
+          if (place.type === "terminal") {
             const spec = specs.find((item) => item.id === place.runtime)
 
             if (spec?.ready !== undefined && !(yield* spec.ready(env).pipe(Effect.orDie)))
@@ -573,7 +573,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
               ? null
               : yield* sessionLaunch.running(
                   project.id,
-                  place.in === "terminal" ? place.terminal : undefined,
+                  place.type === "terminal" ? place.terminal : undefined,
                   sessionId,
                 )
 

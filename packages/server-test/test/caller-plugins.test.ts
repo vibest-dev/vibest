@@ -62,7 +62,7 @@ describe("the runtime registry", () => {
         assert.deepStrictEqual(
           attachPlace({ runtime: undefined, hits: yield* specHits(yield* runtimes.callers, env) }),
           {
-            in: "terminal",
+            type: "terminal",
             runtime: "hc",
             terminal: { id: "t1" },
           },
@@ -109,7 +109,7 @@ describe("caller runtimes", () => {
       })
 
       assert.deepStrictEqual(attachPlace({ runtime: undefined, hits }), {
-        in: "terminal",
+        type: "terminal",
         runtime: "herdr",
         terminal: { id: "p1//herdr.sock" },
       })
@@ -147,7 +147,7 @@ describe("caller runtimes", () => {
 
       assert.deepStrictEqual(calls, ["hc"])
       assert.deepStrictEqual(attachPlace({ runtime: undefined, hits }), {
-        in: "terminal",
+        type: "terminal",
         runtime: "hc",
         terminal: { id: "hc-term" },
       })
@@ -164,7 +164,7 @@ describe("caller runtimes", () => {
 
       assert.deepStrictEqual(calls, ["herdr"])
       assert.deepStrictEqual(attachPlace({ runtime: "herdr", hits: named }), {
-        in: "terminal",
+        type: "terminal",
         runtime: "herdr",
         terminal: { id: "herdr-term" },
       })
@@ -182,7 +182,7 @@ describe("caller runtimes", () => {
 
       assert.deepStrictEqual(calls, [])
       assert.deepStrictEqual(attachPlace({ runtime: undefined, hits: detached, detach: true }), {
-        in: "launch",
+        type: "launch",
         runtime: "hc",
       })
     }),

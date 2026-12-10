@@ -132,12 +132,12 @@ export const AttachSuccess = Schema.Struct({
   hasRoot: Schema.Boolean,
   place: Schema.Union([
     Schema.Struct({
-      in: Schema.Literals(["terminal"]),
+      type: Schema.Literal("terminal"),
       runtime: Schema.String,
       terminal: TerminalTarget,
     }),
     Schema.Struct({
-      in: Schema.Literals(["launch"]),
+      type: Schema.Literal("launch"),
       runtime: Schema.String,
     }),
   ]),

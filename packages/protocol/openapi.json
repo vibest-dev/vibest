@@ -4760,14 +4760,10 @@
                           {
                             "type": "object",
                             "properties": {
-                              "in": {
-                                "anyOf": [
-                                  {
-                                    "type": "string",
-                                    "enum": [
-                                      "terminal"
-                                    ]
-                                  }
+                              "type": {
+                                "type": "string",
+                                "enum": [
+                                  "terminal"
                                 ]
                               },
                               "runtime": {
@@ -4786,7 +4782,7 @@
                               }
                             },
                             "required": [
-                              "in",
+                              "type",
                               "runtime",
                               "terminal"
                             ],
@@ -4795,14 +4791,10 @@
                           {
                             "type": "object",
                             "properties": {
-                              "in": {
-                                "anyOf": [
-                                  {
-                                    "type": "string",
-                                    "enum": [
-                                      "launch"
-                                    ]
-                                  }
+                              "type": {
+                                "type": "string",
+                                "enum": [
+                                  "launch"
                                 ]
                               },
                               "runtime": {
@@ -4810,7 +4802,7 @@
                               }
                             },
                             "required": [
-                              "in",
+                              "type",
                               "runtime"
                             ],
                             "additionalProperties": false

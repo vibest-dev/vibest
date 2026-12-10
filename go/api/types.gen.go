@@ -7608,15 +7608,15 @@ type SessionAttachResponsePlace struct {
 func (v SessionAttachResponsePlace) MarshalJSON() ([]byte, error) {
 	switch {
 	case v.Terminal != nil:
-		return marshalTagged("in", "terminal", v.Terminal)
+		return marshalTagged("type", "terminal", v.Terminal)
 	case v.Launch != nil:
-		return marshalTagged("in", "launch", v.Launch)
+		return marshalTagged("type", "launch", v.Launch)
 	}
 	return nil, emptyEnum("SessionAttachResponsePlace")
 }
 
 func (v SessionAttachResponsePlace) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SessionAttachResponsePlace", tag: "in", variants: []string{"terminal", "launch"}}
+	return serdeEnum{name: "SessionAttachResponsePlace", tag: "type", variants: []string{"terminal", "launch"}}
 }
 
 func (v *SessionAttachResponsePlace) UnmarshalJSON(data []byte) error {
