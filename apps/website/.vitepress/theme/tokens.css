@@ -3,11 +3,11 @@
   --glass: #ffffff;
   --edge: #d5dbe4;
   --text: #121720;
-  --mute: #566173;
-  --thread: #d2601a;
-  --thread-soft: rgba(210, 96, 26, 0.12);
-  --sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
-  --mono: "Geist Mono Variable", ui-monospace, Menlo, monospace;
+  --mute: #485263;
+  --thread: #9c4209;
+  --thread-soft: rgba(156, 66, 9, 0.1);
+  --sans: "Archivo Variable", ui-sans-serif, system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
 
 .dark {
@@ -33,10 +33,26 @@
   --vp-c-gutter: var(--edge);
   --vp-c-text-1: var(--text);
   --vp-c-text-2: var(--mute);
+  --vp-c-text-3: var(--mute);
   --vp-c-brand-1: var(--thread);
   --vp-c-brand-2: var(--thread);
   --vp-c-brand-3: var(--thread);
   --vp-c-brand-soft: var(--thread-soft);
   --vp-code-block-bg: var(--glass);
   --vp-home-hero-name-color: var(--text);
+}
+
+::selection {
+  background: var(--thread);
+  color: var(--studio);
+}
+
+html {
+  caret-color: var(--thread);
+  scrollbar-color: var(--edge) var(--studio);
+}
+
+:focus-visible {
+  outline: 2px solid var(--thread);
+  outline-offset: 3px;
 }

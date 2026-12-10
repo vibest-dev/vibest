@@ -11,11 +11,11 @@
     "lint": "cd ../.. && oxlint apps/website"
   },
   "dependencies": {
-    "@fontsource-variable/geist": "5.3.1",
-    "@fontsource-variable/geist-mono": "5.3.1"
+    "@fontsource-variable/archivo": "5.3.1"
   },
   "devDependencies": {
     "@vibest/docs": "workspace:*",
-    "vitepress": "1.6.4"
+    "vitepress": "1.6.4",
+    "vue": "3.5.47"
   }
 }
