@@ -1,10 +1,10 @@
 import { Schema } from "effect"
 
 import { GuidedError } from "./error.ts"
-import { Actor, ephemeral, ExecutionOutcome } from "./event.ts"
-import { address, MachineName, ProjectId, SessionId } from "./id.ts"
+import { Actor, ephemeral, ExecutionOutcome, SessionActor } from "./event.ts"
+import { address, MachineName, ProjectId, RequestId, SessionId } from "./id.ts"
 import { Routing } from "./plugin.ts"
-import { SessionRef, Terminal } from "./terminal.ts"
+import { SessionRef, Terminal, TerminalTarget } from "./terminal.ts"
 
 export * as Session from "./session.ts"
 
@@ -537,3 +537,129 @@ export const InvalidAgent = Schema.Struct({
 })
 
 export type InvalidAgent = typeof InvalidAgent.Type
+
+export const Attachments = Schema.optional(
+  Schema.Array(Schema.Struct({ name: Schema.String, content: Schema.Uint8ArrayFromBase64 })),
+)
+
+export const RunInput = Schema.Struct({
+  title: Schema.optional(Schema.String),
+  prompt: Schema.String,
+  harness: Schema.optional(Schema.String),
+  provider: Schema.optional(Schema.String),
+  model: Schema.optional(Schema.String),
+  env: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+  agent: Schema.optional(Schema.String),
+  callerEnv: Schema.Record(Schema.String, Schema.String),
+  runtimeSessionId: Schema.optional(Schema.String),
+  worktreeSessionId: Schema.optional(Schema.String),
+  splitSessionId: Schema.optional(Schema.String),
+  runtime: Schema.optional(Schema.String),
+  requestId: Schema.optional(Schema.String),
+  machine: Schema.optional(MachineName),
+  projectId: Schema.optional(Schema.String),
+  files: Attachments,
+  from: Schema.optional(Schema.Array(SessionRef)),
+  to: Schema.optional(Schema.Array(SessionRef)),
+  with: Schema.optional(Schema.Array(SessionRef)),
+  issueId: Schema.optional(Schema.String),
+}).annotate({ identifier: "SessionRunInput" })
+
+export type RunInput = typeof RunInput.Type
+
+export const LaunchInput = Schema.Struct({
+  sessionId: Schema.optional(Schema.String),
+  fresh: Schema.optional(Schema.Boolean),
+  move: Schema.optional(Schema.Boolean),
+  harness: Schema.optional(Schema.String),
+  provider: Schema.optional(Schema.String),
+  model: Schema.optional(Schema.String),
+  agent: Schema.optional(Schema.String),
+  agentNamed: Schema.optional(Schema.Boolean),
+  focus: Schema.optional(Schema.Boolean),
+  callerEnv: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+  runtimeSessionId: Schema.optional(Schema.String),
+  runtime: Schema.optional(Schema.String),
+}).annotate({ identifier: "SessionLaunchInput" })
+
+export type LaunchInput = typeof LaunchInput.Type
+
+export const AttachInput = Schema.Struct({
+  callerEnv: Schema.Record(Schema.String, Schema.String),
+  runtime: Schema.optional(Schema.String),
+  sessionId: Schema.optional(Schema.String),
+  fresh: Schema.optional(Schema.Boolean),
+  detach: Schema.optional(Schema.Boolean),
+  agent: Schema.optional(Schema.String),
+  agentNamed: Schema.optional(Schema.Boolean),
+}).annotate({ identifier: "SessionAttachInput" })
+
+export const ClaimInput = Schema.Struct({
+  sessionId: Schema.optional(Schema.String),
+  harness: Schema.optional(Schema.String),
+  agent: Schema.optional(Schema.String),
+  agentNamed: Schema.optional(Schema.Boolean),
+  fresh: Schema.Boolean,
+  move: Schema.optional(Schema.Boolean),
+  terminal: TerminalTarget,
+  runtime: Schema.optional(Schema.String),
+  provider: Schema.optional(Schema.String),
+  model: Schema.optional(Schema.String),
+  pid: Schema.optional(Schema.Number),
+}).annotate({ identifier: "SessionClaimInput" })
+
+export const SendInput = Schema.Struct({
+  text: Schema.String,
+  requestId: Schema.optional(RequestId),
+  actor: Schema.optional(SessionActor),
+  delivery: Schema.optional(Delivery),
+}).annotate({ identifier: "SessionSendInput" })
+
+export type SendInput = typeof SendInput.Type
+
+export const HandoffInput = Schema.Struct({
+  harness: Schema.optional(
+    Schema.String.annotate({
+      description:
+        "The harness to run the session on. Leave it out to keep the current one; then --provider and --model change only what you pass",
+    }),
+  ),
+  provider: Schema.optional(
+    Schema.String.annotate({
+      description: "The provider. With --harness, leave it out for that harness's default",
+    }),
+  ),
+  model: Schema.optional(
+    Schema.String.annotate({
+      description:
+        "The model. With --harness or --provider, leave it out for the default. See vibest api harness.models",
+    }),
+  ),
+  machine: Schema.optional(
+    MachineName.annotate({
+      description: "The machine the session runs on; a handoff to another machine is refused",
+    }),
+  ),
+}).annotate({ identifier: "SessionHandoffInput" })
+
+export const ArchiveInput = Schema.Struct({ keepWorktree: Schema.optional(Schema.Boolean) }).annotate({
+  identifier: "SessionArchiveInput",
+})
+
+export const SeenInput = Schema.Struct({ finishedTurns: Schema.Number }).annotate({ identifier: "SessionSeenInput" })
+
+export const EdgeMutual = Schema.Struct({ type: Schema.tag("mutual"), sessions: Schema.Array(SessionRef) })
+
+export const EdgeDirected = Schema.Struct({
+  type: Schema.tag("directed"),
+  from: Schema.Array(SessionRef),
+  to: Schema.Array(SessionRef),
+})
+
+export const EdgeChain = Schema.Struct({ type: Schema.tag("chain"), sessions: Schema.Array(SessionRef) })
+
+export const EdgeSpec = Schema.Union([EdgeMutual, EdgeDirected, EdgeChain]).pipe(Schema.toTaggedUnion("type"))
+
+export type EdgeSpec = typeof EdgeSpec.Type
+
+export const LinkInput = Schema.Struct({ spec: EdgeSpec }).annotate({ identifier: "SessionLinkInput" })

@@ -4,7 +4,6 @@ import { BunHttpServer } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
 import { PluginLoader } from "@vibest/core/plugin"
 import { SessionStore } from "@vibest/core/session/store"
-import { EdgeMutual } from "@vibest/protocol/schemas"
 import {
   AUTHORIZATION_HEADER,
   bearer,
@@ -17,6 +16,7 @@ import {
   SESSION_HEADER,
   USER_AGENT_HEADER,
 } from "@vibest/schema/headers"
+import { EdgeMutual } from "@vibest/schema/session"
 import { PROTOCOL } from "@vibest/schema/version"
 import * as TcpListener from "@vibest/server/tcp-listener"
 import { makeRepository, until } from "@vibest/testkit/fakes"

@@ -13,7 +13,6 @@ import { defaultSessionName } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import { Git } from "@vibest/core/worktree/git"
 import type { RemoteEdge } from "@vibest/protocol/groups/remote"
-import type { RunPayload } from "@vibest/protocol/payloads"
 import { address, randomId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import { type ListedMachine, MachineFailed, PROMPT_MAX, PromptTooLarge } from "@vibest/schema/machine"
@@ -42,7 +41,7 @@ export type Links = {
   readonly with: ReadonlyArray<string>
 }
 
-const refusedOnAnotherMachine = (input: RunPayload) =>
+const refusedOnAnotherMachine = (input: Session.RunInput) =>
   [
     input.env !== undefined ? "--env is not sent to another machine" : undefined,
     input.worktreeSessionId !== undefined
@@ -272,7 +271,7 @@ const make = Effect.gen(function* () {
 
     run: Effect.fn("Remote.run")(function* (
       machine: string,
-      input: RunPayload,
+      input: Session.RunInput,
       from: { readonly project: string; readonly session: string },
     ) {
       const refused = refusedOnAnotherMachine(input)

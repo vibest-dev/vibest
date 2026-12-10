@@ -39,22 +39,9 @@ import { described } from "../endpoint.ts"
 import { Forbidden, InvalidCaller } from "../errors.ts"
 import { AdmissionMiddleware, CallerMiddleware, ProtocolMiddleware, UserMiddleware } from "../middleware.ts"
 import { InvalidCursor, PAGE_FIELDS, PageCursor, PageQuery } from "../page.ts"
-import {
-  AttachPayload,
-  AttachSuccess,
-  ClaimPayload,
-  ClaimSuccess,
-  HandoffPayload,
-  HandoffSuccess,
-  LaunchPayload,
-  LaunchSuccess,
-  SeenBody,
-  SendBody,
-  RunPayload,
-  RunSuccess,
-} from "../payloads.ts"
+import { AttachSuccess, ClaimSuccess, HandoffSuccess, LaunchSuccess, RunSuccess } from "../payloads.ts"
 import { ProjectHeaders } from "../protocol.ts"
-import { BooleanFromQuery, EdgeSpec, IntFromQuery, SessionEdge } from "../schemas.ts"
+import { BooleanFromQuery, IntFromQuery, SessionEdge } from "../schemas.ts"
 
 const LINE_ERRORS = [MachineNotFound, MachineUnavailable, MachineIncompatible] as const
 
@@ -163,7 +150,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
     }),
   ),
   HttpApiEndpoint.post("session.run", "/api/session/run", {
-    payload: RunPayload,
+    payload: Session.RunInput,
     success: RunSuccess,
     error: [
       InvalidCaller,
@@ -197,7 +184,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
     .pipe(described("Run session", "agent")),
   HttpApiEndpoint.post("session.launch", "/api/session/launch", {
     headers: ProjectHeaders,
-    payload: LaunchPayload,
+    payload: Session.LaunchInput,
     success: LaunchSuccess,
     error: [
       InvalidCaller,
@@ -216,7 +203,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
     .pipe(described("Start a project's entry session in a new terminal pane (bare vibest)", "user")),
   HttpApiEndpoint.post("session.attach", "/api/session/attach", {
     headers: ProjectHeaders,
-    payload: AttachPayload,
+    payload: Session.AttachInput,
     success: AttachSuccess,
     error: [
       InvalidCaller,
@@ -233,7 +220,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
     .pipe(described("Find the entry session that bare vibest attaches this terminal to", "cli")),
   HttpApiEndpoint.post("session.claim", "/api/session/claim", {
     headers: ProjectHeaders,
-    payload: ClaimPayload,
+    payload: Session.ClaimInput,
     success: ClaimSuccess,
     error: [
       InvalidCaller,
@@ -256,7 +243,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
     .pipe(described("Start the entry session in the calling terminal (bare vibest)", "cli")),
   HttpApiEndpoint.post("session.send", "/api/session/:sessionId/send", {
     params: Schema.Struct({ sessionId: Schema.String }),
-    payload: SendBody,
+    payload: Session.SendInput,
     success: Schema.Struct({ ...SessionRef.fields, notes: Schema.optional(Schema.Array(MachineNote)) }),
     error: [...PROCESS_ERRORS],
   })
@@ -320,7 +307,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
     ),
   HttpApiEndpoint.post("session.handoff", "/api/session/:sessionId/handoff", {
     params: Schema.Struct({ sessionId: Schema.String.annotate({ description: SESSION_ID_HELP }) }),
-    payload: HandoffPayload,
+    payload: Session.HandoffInput,
     success: HandoffSuccess,
     error: [
       ...PROCESS_ERRORS,
@@ -357,7 +344,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
     ),
   HttpApiEndpoint.post("session.archive", "/api/session/:sessionId/archive", {
     params: Schema.Struct({ sessionId: Schema.String }),
-    payload: Schema.Struct({ keepWorktree: Schema.optional(Schema.Boolean) }),
+    payload: Session.ArchiveInput,
     success: Schema.NullOr(ArchiveOutcome),
     error: [...PROCESS_ERRORS],
   })
@@ -379,7 +366,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
     ),
   HttpApiEndpoint.post("session.link", "/api/session/link", {
     headers: ProjectHeaders,
-    payload: Schema.Struct({ spec: EdgeSpec }),
+    payload: Session.LinkInput,
     success: Schema.Struct({ edges: Schema.Array(SessionEdge) }),
     error: [Forbidden, SessionNotFound, AmbiguousSession, ProjectNotFound, ...LINE_ERRORS],
   })
@@ -387,7 +374,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
     .pipe(described("Link sessions", "agent")),
   HttpApiEndpoint.post("session.unlink", "/api/session/unlink", {
     headers: ProjectHeaders,
-    payload: Schema.Struct({ spec: EdgeSpec }),
+    payload: Session.LinkInput,
     success: Schema.Struct({ edges: Schema.Array(SessionEdge) }),
     error: [Forbidden, SessionNotFound, AmbiguousSession, ProjectNotFound, ...LINE_ERRORS],
   })
@@ -395,7 +382,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
     .pipe(described("Unlink sessions", "agent")),
   HttpApiEndpoint.post("session.seen", "/api/session/:sessionId/seen", {
     params: Schema.Struct({ sessionId: Schema.String }),
-    payload: SeenBody,
+    payload: Session.SeenInput,
     success: HttpApiSchema.NoContent,
     error: [Forbidden, SessionNotFound, RuntimeUnreachable],
   })

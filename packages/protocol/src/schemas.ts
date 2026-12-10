@@ -94,20 +94,6 @@ export const ProjectRow = Schema.Struct({
 
 export type ProjectRow = typeof ProjectRow.Type
 
-export const EdgeMutual = Schema.Struct({ type: Schema.tag("mutual"), sessions: Schema.Array(SessionRef) })
-
-export const EdgeDirected = Schema.Struct({
-  type: Schema.tag("directed"),
-  from: Schema.Array(SessionRef),
-  to: Schema.Array(SessionRef),
-})
-
-export const EdgeChain = Schema.Struct({ type: Schema.tag("chain"), sessions: Schema.Array(SessionRef) })
-
-export const EdgeSpec = Schema.Union([EdgeMutual, EdgeDirected, EdgeChain]).pipe(Schema.toTaggedUnion("type"))
-
-export type EdgeSpec = typeof EdgeSpec.Type
-
 export const SessionEdge = Schema.Struct({
   from: SessionRef,
   to: SessionRef,

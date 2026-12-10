@@ -151,7 +151,7 @@ func resolveRunning(running *api.SessionAttachResponseRunning, ui Ui) (*runningA
 }
 
 func sendAttach(client *api.Client, cmd entryArgs, callerEnv map[string]string, runtime *string) (api.SessionAttachResponse, error) {
-	request := api.SessionAttachRequest{CallerEnv: callerEnv, Runtime: runtime, Fresh: new(cmd.Fresh), Agent: cmd.Agent}
+	request := api.SessionAttachInput{CallerEnv: callerEnv, Runtime: runtime, Fresh: new(cmd.Fresh), Agent: cmd.Agent}
 	if cmd.Detach {
 		request.Detach = new(true)
 	}
@@ -251,7 +251,7 @@ func runDefaultWith(client *api.Client, ping api.PingResult, cmd entryArgs, ui U
 }
 
 func launchEntry(client *api.Client, cmd entryArgs, ui Ui, ctx entryContext, placed api.SessionAttachResponse, runtime string, harness *string, fresh, isMove bool, moveSessionID *string) (entryOutcome, error) {
-	request := api.SessionLaunchRequest{
+	request := api.SessionLaunchInput{
 		SessionId:        moveSessionID,
 		Fresh:            new(fresh),
 		Move:             optionalTrue(isMove),
@@ -286,7 +286,7 @@ func claimEntry(client *api.Client, cmd entryArgs, ui Ui, ctx entryContext, plac
 	if filepath.Clean(ctx.Here) != filepath.Clean(placed.Directory) {
 		chdir = placed.Directory
 	}
-	request := api.SessionClaimRequest{
+	request := api.SessionClaimInput{
 		SessionId:  moveSessionID,
 		Harness:    harness,
 		Agent:      cmd.Agent,

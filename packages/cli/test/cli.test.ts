@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { EdgeChain, EdgeDirected, EdgeMutual } from "@vibest/protocol/schemas"
+import { EdgeChain, EdgeDirected, EdgeMutual } from "@vibest/schema/session"
 import { runVibest as vibest, tempDirectory } from "@vibest/testkit/fakes"
 import { Effect, FileSystem, Path, Schema } from "effect"
 

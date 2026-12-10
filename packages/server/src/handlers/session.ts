@@ -14,7 +14,6 @@ import { VibestApi } from "@vibest/protocol/api"
 import { type EndpointNotFound, Forbidden, type Unknown, type UnsupportedMediaType } from "@vibest/protocol/errors"
 import type { RemoteEdge } from "@vibest/protocol/groups/remote"
 import { Caller, UserCaller } from "@vibest/protocol/middleware"
-import type { EdgeSpec } from "@vibest/protocol/schemas"
 import { parseAddress, SessionPrefix } from "@vibest/schema/id"
 import {
   MachineFailed,
@@ -27,6 +26,7 @@ import { ProjectNotFound } from "@vibest/schema/project"
 import {
   AmbiguousSession,
   type Delivery,
+  type EdgeSpec,
   SessionLaunchFailed,
   NoCallingSession,
   RuntimeUnreachable,
