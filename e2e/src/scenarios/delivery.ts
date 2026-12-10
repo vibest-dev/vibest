@@ -90,7 +90,7 @@ export const entryIdOf = (w: World) =>
 const sendsFrom = (w: World, sender: string, recipient: string) =>
   rows<{ id: number; status: string; execution: number | null; content: string }>(
     w,
-    "SELECT id, status, recipient_execution_id AS execution, content FROM inbox WHERE sender_session_id = ? AND recipient_session_id = ? AND sender_type != 'vibest' AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = inbox.recipient_session_id AND s.message_id = inbox.id)",
+    "SELECT id, status, recipient_execution_id AS execution, text AS content FROM inbox WHERE sender_session_id = ? AND recipient_session_id = ? AND sender_type != 'vibest' AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = inbox.recipient_session_id AND s.message_id = inbox.id)",
     sender,
     recipient,
   )
@@ -126,7 +126,7 @@ const executionErrorChecks: ReadonlyArray<Check> = [
         const notices = () =>
           rows<{ status: string; recipient: string | null; content: string }>(
             w,
-            "SELECT status, recipient_session_id AS recipient, content FROM inbox WHERE about_session_id = ? AND sender_type = 'vibest'",
+            "SELECT status, recipient_session_id AS recipient, text AS content FROM inbox WHERE about_session_id = ? AND sender_type = 'vibest'",
             id,
           )
 
@@ -717,7 +717,7 @@ const checks: ReadonlyArray<Check> = [
 
         const delivered = rows<{ execution: number; content: string }>(
           w,
-          "SELECT recipient_execution_id AS execution, content FROM inbox WHERE recipient_session_id = ? AND status = 'delivered' AND sender_type != 'vibest' AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = inbox.recipient_session_id AND s.message_id = inbox.id) ORDER BY recipient_execution_id",
+          "SELECT recipient_execution_id AS execution, text AS content FROM inbox WHERE recipient_session_id = ? AND status = 'delivered' AND sender_type != 'vibest' AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = inbox.recipient_session_id AND s.message_id = inbox.id) ORDER BY recipient_execution_id",
           sub,
         )
 

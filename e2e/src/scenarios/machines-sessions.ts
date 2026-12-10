@@ -102,7 +102,7 @@ const checks: ReadonlyArray<Check> = [
 
         const written = row<{ n: number }>(
           w,
-          "SELECT count(*) AS n FROM inbox WHERE text LIKE ? OR content LIKE ?",
+          "SELECT count(*) AS n FROM inbox WHERE text LIKE ? OR text LIKE ?",
           "%done-awayrun%",
           "%done-awaysend%",
         )?.n

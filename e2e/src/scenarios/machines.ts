@@ -483,7 +483,7 @@ const checks: ReadonlyArray<Check> = [
 
         expect(
           started?.remote === a.id &&
-            /inbox\.enqueued\.2 session\.created\.3 .*process\.started\.2 .*execution\.allocated\.1 .*execution\.started\.1 .*execution\.succeeded\.1 .*session\.archived\.2/.test(
+            /inbox\.enqueued\.3 session\.created\.3 .*process\.started\.2 .*execution\.allocated\.1 .*execution\.started\.1 .*execution\.succeeded\.1 .*session\.archived\.2/.test(
               started.facts,
             ),
           `B's session started for A: ${JSON.stringify(started)}`,

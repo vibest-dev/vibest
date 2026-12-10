@@ -761,11 +761,7 @@ const checks: ReadonlyArray<Check> = [
         )
 
       const notices = (id: string) =>
-        rows<{ c: string }>(
-          w,
-          "SELECT content AS c FROM inbox WHERE about_session_id = ? AND sender_type = 'vibest'",
-          id,
-        )
+        rows<{ c: string }>(w, "SELECT text AS c FROM inbox WHERE about_session_id = ? AND sender_type = 'vibest'", id)
 
       const reply_ = async (id: string, want: string) =>
         (await w.json<{ reply: { text: string | null } | null }>(["result", id])).reply?.text?.includes(want) === true

@@ -386,7 +386,7 @@ const checks: ReadonlyArray<Check> = [
         const inbox = (id: string) =>
           row<{ recipient: string; content: string }>(
             w,
-            "SELECT recipient_session_id AS recipient, content FROM inbox WHERE text LIKE ?",
+            "SELECT recipient_session_id AS recipient, text AS content FROM inbox WHERE text LIKE ?",
             `%automation update ${id}%`,
           )
 
