@@ -6,6 +6,7 @@ import { GENERATION } from "../../../packages/protocol/src/protocol.ts"
 import type { Check } from "../check.ts"
 import { ask } from "../fake-model.ts"
 import { alive, binary, buildVersion, checkout, expect, until, type World } from "../world.ts"
+import { writeConfig } from "../world/config.ts"
 import { buildPackagedVibest } from "../world/packaged.ts"
 import { fakeSsh, sh } from "./fake-ssh.ts"
 import { recordedVibestd, setup, stopVibestd, type Setup } from "./machines.ts"
@@ -414,7 +415,7 @@ const checks: ReadonlyArray<Check> = [
         )
 
         const clones = path.join(s.b, "clones")
-        await fs.writeFile(path.join(s.bEnv.VIBEST_HOME, "vibest.json"), JSON.stringify({ cloneDirectory: clones }))
+        await writeConfig(s.bEnv.VIBEST_HOME, { cloneDirectory: clones })
         await s.okA(["machine", "add", "mb", "b-host"])
         const cloned = await s.onA(["project", "clone", url, "--machine", "mb"])
         expect(cloned.code === 0, `project clone --machine mb: ${cloned.stderr}${cloned.stdout}`)

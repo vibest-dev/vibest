@@ -8,8 +8,6 @@ import (
 	"strings"
 	"time"
 	"unicode"
-
-	"github.com/vibest-dev/vibest/go/sock"
 )
 
 const (
@@ -197,8 +195,7 @@ func UpdateNoticeMessage(currentVersion, latestVersion string, suppressed bool) 
 }
 
 func UpdateNoticeFromEnv(currentVersion, latestVersion string) (string, bool) {
-	suppressed := os.Getenv("VIBEST_SESSION_ID") != "" || !sock.EnvFlag("VIBEST_UPDATE_CHECK", true)
-	return UpdateNoticeMessage(currentVersion, latestVersion, suppressed)
+	return UpdateNoticeMessage(currentVersion, latestVersion, os.Getenv("VIBEST_SESSION_ID") != "")
 }
 
 func ResolveCurlRelease(client *http.Client, config ReleaseConfig, channel Channel, target *PlatformTarget) (ReleaseInfo, error) {

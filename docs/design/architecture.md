@@ -952,7 +952,7 @@ export default Plugin.define({
 })
 ```
 
-`vibest.json` keys: `plugins`, `concurrency`, `cloneDirectory`, `defaultRuntime` (the CLI's runtime for a `vibest` from a
+`vibest.json` keys: `plugins`, `concurrency`, `cloneDirectory`, `updateCheck` (`false` turns off vibestd's update check), `defaultRuntime` (the CLI's runtime for a `vibest` from a
 plain terminal, runtime-port §4) and `defaultHarness` (read by `vibest.harness-default`). `vibest onboard` and the
 plain-terminal onboarding write the last two, keeping the other keys; a file with comments is never rewritten. Machines are not configuration: `vibest machine add` and `vibest machine rm`
 record them in the event log (`machine.added`, `machine.removed`). There are no agent definitions and no user skills to

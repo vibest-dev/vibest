@@ -1,8 +1,10 @@
 import { channelOf, installMethod, latestOf } from "@vibest/client/release"
 import { NOT_CHECKED } from "@vibest/protocol/schemas"
-import { envFlag } from "@vibest/schema/env-flag"
+import { setting } from "@vibest/schema/config-file"
 import { VibestCommand } from "@vibest/schema/layout"
 import { Clock, Duration, Effect, Exit, FileSystem, Ref, Schedule } from "effect"
+
+import * as Platform from "#platform"
 
 import { VERSION } from "./version.ts"
 
@@ -38,7 +40,7 @@ export const checkEveryHour = <R>(lookup: Effect.Effect<string, unknown, R>) =>
   })
 
 export const updater = Effect.gen(function* () {
-  if (!(yield* envFlag("VIBEST_UPDATE_CHECK", true))) return Effect.succeed(NOT_CHECKED)
+  if ((yield* setting("updateCheck", Platform.parseJsonc)) === false) return Effect.succeed(NOT_CHECKED)
 
   const method = yield* resolveInstallMethod
 

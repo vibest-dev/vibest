@@ -14,6 +14,7 @@ import {
   type Message,
 } from "../fake-model.ts"
 import { alive, expect, row, runId, until, type World } from "../world.ts"
+import { writeConfig } from "../world/config.ts"
 import { piShadow } from "../world/shadow.ts"
 import actors from "./actors.ts"
 import { piProject } from "./exits.ts"
@@ -432,10 +433,7 @@ const checks: ReadonlyArray<Check> = [
           .join(" ")
 
       try {
-        await fs.writeFile(
-          path.join(w.vibestHome, "vibest.json"),
-          JSON.stringify({ concurrency: [{ max: 2 }, { agent: "general", max: 5 }] }),
-        )
+        await writeConfig(w.vibestHome, { concurrency: [{ max: 2 }, { agent: "general", max: 5 }] })
         let doctor = ""
         await until(
           "vibest doctor to report the limit",
@@ -502,7 +500,7 @@ const checks: ReadonlyArray<Check> = [
       const p = await piProject(w, "s9a")
 
       try {
-        await fs.writeFile(path.join(w.vibestHome, "vibest.json"), JSON.stringify({ concurrency: [{ max: 2 }] }))
+        await writeConfig(w.vibestHome, { concurrency: [{ max: 2 }] })
         await until(
           "vibest doctor to report the limit",
           async () =>

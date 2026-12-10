@@ -8,6 +8,7 @@ import type { Check } from "../check.ts"
 import { ask } from "../fake-model.ts"
 import { vibestdAs, vibestdFirstEventAs } from "../world-http.ts"
 import { alive, expect, row, until } from "../world.ts"
+import { writeConfig } from "../world/config.ts"
 import { local, setup, stopVibestd, type Setup } from "./machines.ts"
 
 type Listed = { sessionId: string; state?: string }
@@ -194,7 +195,7 @@ const checks: ReadonlyArray<Check> = [
 
       try {
         s = await setup(w)
-        await fs.writeFile(path.join(s.bEnv.VIBEST_HOME, "vibest.json"), JSON.stringify({ concurrency: [{ max: 1 }] }))
+        await writeConfig(s.bEnv.VIBEST_HOME, { concurrency: [{ max: 1 }] })
         await until(
           "B's vibest doctor to report the limit",
           async () => /at most 1 live harness process/.test(await s!.okB(["doctor"])),

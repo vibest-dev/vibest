@@ -267,7 +267,6 @@ export const runStoryEval = async (story: StorySpec, opts: EvalCliOptions): Prom
       XDG_RUNTIME_DIR: xdgDir,
       XDG_STATE_HOME: stateDir,
       ZDOTDIR: zdotDir,
-      VIBEST_UPDATE_CHECK: "0",
       PATH: `${path.dirname(VIBEST_BIN)}:${process.env.PATH ?? ""}`,
       GIT_AUTHOR_NAME: "Eval Developer",
       GIT_AUTHOR_EMAIL: "dev@acme.example",
@@ -317,6 +316,12 @@ export const runStoryEval = async (story: StorySpec, opts: EvalCliOptions): Prom
     await setupCleanPiDir(piDir, opts.provider, opts.model)
     const setupRes = await story.setup(worldRoot, extRoot, repoDir)
     teardownStory = setupRes.teardown
+
+    await fsPromises.writeFile(
+      path.join(vibestHome, "vibest.json"),
+      `${JSON.stringify({ updateCheck: false })}\n`,
+      "utf8",
+    )
 
     await fsPromises.writeFile(
       path.join(vibestHome, "mcp.json"),
