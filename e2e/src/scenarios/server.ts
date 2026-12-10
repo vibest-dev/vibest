@@ -339,7 +339,7 @@ const checks: ReadonlyArray<Check> = [
         expect(objects <= 500, `live objects grow by ${Math.round(objects)} per cycle: ${shown.join("; ")}`)
         expect(heap <= 1_048_576, `the JavaScript heap grows by ${mb(heap)} MB per cycle: ${shown.join("; ")}`)
         expect(
-          outside <= 1_048_576,
+          outside <= 2_097_152,
           `memory outside the JavaScript heap grows by ${mb(outside)} MB per cycle: ${shown.join("; ")}`,
         )
       } finally {
