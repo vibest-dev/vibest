@@ -69,9 +69,14 @@ export const OutboxQueued = Event.durable({
   type: "remote.outbox.queued",
   durable: { aggregate: "remoteId", version: 2 },
   schema: outboxQueued,
-  previous: Schema.Struct({ ...outboxQueued, actor: optional(StoredUntaggedSessionActor) }).pipe(
-    Schema.encodeKeys({ actor: "from" }),
-  ),
+  previous: [
+    {
+      version: 1,
+      schema: Schema.Struct({ ...outboxQueued, actor: optional(StoredUntaggedSessionActor) }).pipe(
+        Schema.encodeKeys({ actor: "from" }),
+      ),
+    },
+  ],
 })
 
 export type OutboxQueued = Event.Payload<typeof OutboxQueued>

@@ -69,7 +69,7 @@ export const Ended = Event.durable({
   type: "process.ended",
   durable: { aggregate: "sessionId", version: 2 },
   schema: ended,
-  previous: Schema.Struct({ ...ended, actor: optional(StoredActor) }),
+  previous: [{ version: 1, schema: Schema.Struct({ ...ended, actor: optional(StoredActor) }) }],
 })
 
 export type Ended = Event.Payload<typeof Ended>

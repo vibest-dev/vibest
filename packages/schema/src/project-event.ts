@@ -89,7 +89,7 @@ export const IssueCreated = Event.durable({
   type: "project.issue.created",
   ...next,
   schema: issueCreated,
-  previous: Schema.Struct({ ...issueCreated, actor: StoredActor }),
+  previous: [{ version: 1, schema: Schema.Struct({ ...issueCreated, actor: StoredActor }) }],
 })
 
 export type IssueCreated = Event.Payload<typeof IssueCreated>
@@ -108,7 +108,7 @@ export const IssueUpdated = Event.durable({
   type: "project.issue.updated",
   ...next,
   schema: issueUpdated,
-  previous: Schema.Struct({ ...issueUpdated, actor: StoredActor }),
+  previous: [{ version: 1, schema: Schema.Struct({ ...issueUpdated, actor: StoredActor }) }],
 })
 
 export type IssueUpdated = Event.Payload<typeof IssueUpdated>
@@ -126,7 +126,7 @@ export const AttentionOpened = Event.durable({
   type: "project.attention.opened",
   ...next,
   schema: attentionOpened,
-  previous: Schema.Struct({ ...attentionOpened, actor: StoredActor }),
+  previous: [{ version: 1, schema: Schema.Struct({ ...attentionOpened, actor: StoredActor }) }],
 })
 
 export type AttentionOpened = Event.Payload<typeof AttentionOpened>
@@ -143,7 +143,7 @@ export const AttentionUpdated = Event.durable({
   type: "project.attention.updated",
   ...next,
   schema: attentionUpdated,
-  previous: Schema.Struct({ ...attentionUpdated, actor: StoredActor }),
+  previous: [{ version: 1, schema: Schema.Struct({ ...attentionUpdated, actor: StoredActor }) }],
 })
 
 export type AttentionUpdated = Event.Payload<typeof AttentionUpdated>
@@ -159,7 +159,7 @@ export const AttentionResolved = Event.durable({
   type: "project.attention.resolved",
   ...next,
   schema: attentionResolved,
-  previous: Schema.Struct({ ...attentionResolved, actor: StoredActor }),
+  previous: [{ version: 1, schema: Schema.Struct({ ...attentionResolved, actor: StoredActor }) }],
 })
 
 export type AttentionResolved = Event.Payload<typeof AttentionResolved>

@@ -48,12 +48,17 @@ export const Created = Event.durable({
   type: "session.created",
   ...next,
   schema: created,
-  previous: Schema.Struct({
-    ...created,
-    origin: optional(
-      Origin.pipe(Schema.encodeKeys({ remoteId: "remote", projectId: "project", sessionId: "session" })),
-    ),
-  }),
+  previous: [
+    {
+      version: 1,
+      schema: Schema.Struct({
+        ...created,
+        origin: optional(
+          Origin.pipe(Schema.encodeKeys({ remoteId: "remote", projectId: "project", sessionId: "session" })),
+        ),
+      }),
+    },
+  ],
 })
 
 export type Created = Event.Payload<typeof Created>
@@ -89,7 +94,7 @@ export const Archived = Event.durable({
   type: "session.archived",
   ...next,
   schema: archived,
-  previous: Schema.Struct({ ...archived, actor: optional(StoredActor) }),
+  previous: [{ version: 1, schema: Schema.Struct({ ...archived, actor: optional(StoredActor) }) }],
 })
 
 export type Archived = Event.Payload<typeof Archived>
@@ -105,7 +110,7 @@ export const Linked = Event.durable({
   type: "session.linked",
   ...next,
   schema: linked,
-  previous: Schema.Struct({ ...linked, actor: optional(StoredActor) }),
+  previous: [{ version: 1, schema: Schema.Struct({ ...linked, actor: optional(StoredActor) }) }],
 })
 
 export type Linked = Event.Payload<typeof Linked>
@@ -121,7 +126,7 @@ export const Unlinked = Event.durable({
   type: "session.unlinked",
   ...next,
   schema: unlinked,
-  previous: Schema.Struct({ ...unlinked, actor: optional(StoredActor) }),
+  previous: [{ version: 1, schema: Schema.Struct({ ...unlinked, actor: optional(StoredActor) }) }],
 })
 
 export type Unlinked = Event.Payload<typeof Unlinked>
@@ -188,7 +193,7 @@ export const ExecutionInterrupted = Event.durable({
   type: "session.execution.interrupted",
   ...next,
   schema: executionInterrupted,
-  previous: Schema.Struct({ ...executionInterrupted, actor: optional(StoredActor) }),
+  previous: [{ version: 1, schema: Schema.Struct({ ...executionInterrupted, actor: optional(StoredActor) }) }],
 })
 
 export type ExecutionInterrupted = Event.Payload<typeof ExecutionInterrupted>
@@ -235,7 +240,7 @@ export const InboxEnqueued = Event.durable({
   type: "session.inbox.enqueued",
   ...next,
   schema: inboxEnqueued,
-  previous: Schema.Struct({ ...inboxEnqueued, sender: StoredActor }),
+  previous: [{ version: 1, schema: Schema.Struct({ ...inboxEnqueued, sender: StoredActor }) }],
 })
 
 export type InboxEnqueued = Event.Payload<typeof InboxEnqueued>
@@ -303,7 +308,7 @@ export const Handoff = Event.durable({
   type: "session.handoff",
   ...next,
   schema: handoff,
-  previous: Schema.Struct({ ...handoff, actor: StoredActor }),
+  previous: [{ version: 1, schema: Schema.Struct({ ...handoff, actor: StoredActor }) }],
 })
 
 export type Handoff = Event.Payload<typeof Handoff>
