@@ -143,8 +143,6 @@ export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input
     ...env,
     [KEY_ENV]: "",
     VIBEST_SESSION_ID: saved.sessionId,
-    VIBEST_PROJECT_DIR: layout.project(saved.projectId),
-    VIBEST_SCRATCHPAD_DIR: scratchpadDir,
     ...(saved.process !== undefined && { VIBEST_PROCESS_ID: String(saved.process) }),
     ...(saved.execution !== undefined && { VIBEST_EXECUTION_ID: String(saved.execution) }),
   }

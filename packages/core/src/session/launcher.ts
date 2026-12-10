@@ -125,8 +125,6 @@ export const make = Effect.gen(function* () {
 
   const vibestEnv = (session: SessionRow) => ({
     VIBEST_SESSION_ID: session.id,
-    VIBEST_PROJECT_DIR: layout.project(session.projectId),
-    VIBEST_SCRATCHPAD_DIR: layout.scratchpadDir(session.projectId),
     VIBEST_HOME: layout.home,
     [KEY_ENV]: "",
   })
