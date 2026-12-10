@@ -44,9 +44,9 @@ describe.skipIf(!herdrOnPath)("runtime-herdr", () => {
               VIBEST_SESSION_ID: "ab12cd34-5678-4abc-8def-0123456789ab",
             })
 
-            if (runtime.state !== undefined)
+            if (runtime.agentStatus !== undefined)
               yield* waitFor(
-                runtime.state(terminal).pipe(Effect.orElseSucceed(() => "not detected yet")),
+                runtime.agentStatus(terminal).pipe(Effect.orElseSucceed(() => "not detected yet")),
                 (state) => state === "idle",
                 "the started agent idle",
                 coldPiStartupAttempts,

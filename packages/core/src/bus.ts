@@ -11,6 +11,7 @@ import {
 import { Event, InvalidDurableEvent } from "@vibest/schema/event"
 import { Identifier } from "@vibest/schema/identifier"
 import { McpEvent } from "@vibest/schema/mcp-event"
+import { AgentStatus } from "@vibest/schema/session"
 import { TerminalTarget } from "@vibest/schema/terminal"
 import { LayerNode } from "@vibest/util/layer-node"
 import {
@@ -38,8 +39,6 @@ export * as Bus from "./bus.ts"
 
 const deliveredEvents = Metric.frequency("vibest_bus_events", { description: "Delivered Bus events" })
 
-const AgentStateSchema = Schema.Literals(["idle", "working", "blocked", "unknown"])
-
 export const BoundProcessSchema = Schema.Struct({
   sessionId: Schema.String,
   process: Schema.Number,
@@ -52,7 +51,7 @@ export const TerminalState = Event.ephemeral({
   schema: {
     runtime: Schema.String,
     terminal: TerminalTarget,
-    state: AgentStateSchema,
+    state: AgentStatus,
     processes: Schema.Array(BoundProcessSchema),
   },
 })

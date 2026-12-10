@@ -214,23 +214,27 @@ describe.skipIf(rexBin === undefined)("runtime-rex against an isolated Rex serve
           )
 
           const terminal = yield* runtime.open({ directory: cwd, cwd, launch: { argv: [], env: {} }, label: "state" })
-          assert.strictEqual(yield* runtime.state!(terminal), "unknown")
+          assert.strictEqual(yield* runtime.agentStatus!(terminal), "unknown")
           yield* runtime.send(terminal, { text: "printf '\\033]7501;state=blocked\\007'" })
-          yield* until(runtime.state!(terminal), (state) => state === "blocked", "the state did not become blocked")
+          yield* until(
+            runtime.agentStatus!(terminal),
+            (state) => state === "blocked",
+            "the state did not become blocked",
+          )
           yield* until(
             Ref.get(seen),
             (events) =>
               events.some(
                 (e) =>
-                  e.type === "state" &&
+                  e.type === "status" &&
                   e.terminal["session"] === terminal["session"] &&
                   e.terminal["block"] === terminal["block"] &&
-                  e.state === "blocked",
+                  e.status === "blocked",
               ),
             "no blocked state event",
           )
           yield* runtime.send(terminal, { text: "printf '\\033]7501;state=done\\007'" })
-          yield* until(runtime.state!(terminal), (state) => state === "idle", "done did not read as idle")
+          yield* until(runtime.agentStatus!(terminal), (state) => state === "idle", "done did not read as idle")
           yield* runtime.close(terminal)
         }).pipe(Effect.scoped),
       ),

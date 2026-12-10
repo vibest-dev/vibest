@@ -51,8 +51,8 @@ describe.skipIf(!herdrOnPath)("runtime-herdr", () => {
             const text = yield* waitFor(runtime.read(opened, 40), (value) => value.includes("VBT_OPENED"), "pane text")
             assert.include(text, "VBT_OPENED")
 
-            if (runtime.state !== undefined) {
-              const failed = yield* runtime.state(opened).pipe(Effect.flip, Effect.option)
+            if (runtime.agentStatus !== undefined) {
+              const failed = yield* runtime.agentStatus(opened).pipe(Effect.flip, Effect.option)
               assert.isTrue(
                 Option.isSome(failed) && Option.getOrThrow(failed).code === "not_found",
                 "open started no agent, so state finds none of this terminal's",

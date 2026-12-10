@@ -35,7 +35,7 @@ export type Runtime = VibestPlugin.Runtime.RuntimeDefinition
 
 export type RuntimeEvent = VibestPlugin.Runtime.RuntimeEvent<HcTerminal>
 
-export type AgentState = VibestPlugin.Runtime.AgentState
+export type AgentStatus = VibestPlugin.Runtime.AgentStatus
 
 export const hcTerminal = (socket: string, address: string, defaultSocket?: string): HcTerminal =>
   socket === defaultSocket ? { address } : { address, socket }
@@ -43,7 +43,7 @@ export const hcTerminal = (socket: string, address: string, defaultSocket?: stri
 export const formatHcTerminal = (terminal: HcTerminal): string =>
   terminal.socket === undefined ? terminal.address : `${terminal.address}@${terminal.socket}`
 
-export const agentStateOf = (status: api.Status | null | undefined): AgentState =>
+export const agentStateOf = (status: api.Status | null | undefined): AgentStatus =>
   status === null || status === undefined
     ? "unknown"
     : status.state === "working" || status.state === "blocked"
@@ -266,9 +266,9 @@ export const make = (deps: {
         return state === "unknown"
           ? Effect.void
           : PubSub.publish(events, {
-              type: "state",
+              type: "status",
               terminal: hcTerminal(socket, terminal, deps.socket),
-              state,
+              status: state,
             })
       }
 
@@ -494,7 +494,7 @@ export const make = (deps: {
         Effect.map((r) => r.text),
       )
 
-    const state: NonNullable<VibestPlugin.Runtime.RuntimeDefinition<HcTerminal>["state"]> = (terminal) =>
+    const agentStatus: NonNullable<VibestPlugin.Runtime.RuntimeDefinition<HcTerminal>["agentStatus"]> = (terminal) =>
       get(terminal).pipe(
         Effect.flatMap((t) =>
           t.state === "live"
@@ -643,7 +643,7 @@ export const make = (deps: {
       send,
       read,
       process,
-      state,
+      agentStatus,
       close,
       run,
       present,

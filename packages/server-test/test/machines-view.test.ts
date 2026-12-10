@@ -196,7 +196,7 @@ describe("another machine's terminals here", () => {
         assert.lengthOf(A.connects, 1)
         const events = (yield* a.run(FakeRuntime)).events
         const foreign = { id: `${row.terminal!.target["id"]}@/a.sock` }
-        yield* PubSub.publish(events, { type: "state", terminal: foreign, state: "working" })
+        yield* PubSub.publish(events, { type: "status", terminal: foreign, status: "working" })
         yield* PubSub.publish(events, { type: "exited", terminal: foreign })
         yield* yieldToIo
         assert.deepStrictEqual(

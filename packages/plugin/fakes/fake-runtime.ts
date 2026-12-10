@@ -14,7 +14,7 @@ type RuntimeError = R.RuntimeError
 
 type RuntimeEvent = R.RuntimeEvent<FakeTerminal>
 
-type AgentState = R.AgentState
+type AgentStatus = R.AgentStatus
 
 export const KIND = "herdr"
 
@@ -23,7 +23,7 @@ const envPairs = (env: Readonly<Record<string, string>>) => Object.entries(env).
 export interface FakeAgent {
   readonly vibestSession?: string
   readonly session?: string
-  readonly status: AgentState
+  readonly status: AgentStatus
   readonly seq: number
   readonly alive: boolean
   readonly registerPrompt?: boolean
@@ -203,9 +203,9 @@ export class FakeRuntime extends Context.Service<
 
                   if (options.statusEvents) {
                     yield* PubSub.publish(events, {
-                      type: "state",
+                      type: "status",
                       terminal: { id },
-                      state: after.status,
+                      status: after.status,
                     })
                   }
                 }),
@@ -538,7 +538,7 @@ export class FakeRuntime extends Context.Service<
               Effect.flatten,
             ),
           ),
-        state: (terminal) =>
+        agentStatus: (terminal) =>
           call(
             "state",
             { terminal: terminal.id },

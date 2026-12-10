@@ -35,7 +35,7 @@ export type Runtime = VibestPlugin.Runtime.RuntimeDefinition
 
 export type RuntimeEvent = VibestPlugin.Runtime.RuntimeEvent<RexTerminal>
 
-export type AgentState = VibestPlugin.Runtime.AgentState
+export type AgentStatus = VibestPlugin.Runtime.AgentStatus
 
 export const formatRexTerminal = (terminal: RexTerminal): string => `${terminal.session}/${terminal.block}`
 
@@ -57,7 +57,7 @@ const FOLLOW_BACKOFF = Host.reconnectSchedule({ first: Duration.millis(500), max
 
 const keyOf = (terminal: RexTerminal) => `${terminal.session}\0${terminal.block}`
 
-export const agentStateOf = (state: string | undefined): AgentState =>
+export const agentStateOf = (state: string | undefined): AgentStatus =>
   state === undefined ? "unknown" : state === "working" || state === "blocked" ? state : "idle"
 
 const INTERACTIVE_SHELLS = new Set(["sh", "bash", "zsh", "fish", "dash", "ksh", "tcsh", "nu"])
@@ -286,9 +286,9 @@ export const make = (deps: {
         if (Option.isNone(changed) || (changed.value.id ?? "") !== "") return Effect.void
 
         return PubSub.publish(events, {
-          type: "state",
+          type: "status",
           terminal,
-          state: agentStateOf(changed.value.record.state),
+          status: agentStateOf(changed.value.record.state),
         })
       }
 
@@ -649,7 +649,7 @@ export const make = (deps: {
         ),
       )
 
-    const state: NonNullable<VibestPlugin.Runtime.RuntimeDefinition<RexTerminal>["state"]> = (terminal) =>
+    const agentStatus: NonNullable<VibestPlugin.Runtime.RuntimeDefinition<RexTerminal>["agentStatus"]> = (terminal) =>
       withConnection((connection) =>
         blockMethod(connection, terminal, "program_status").pipe(
           decoded(Status),
@@ -816,7 +816,7 @@ export const make = (deps: {
       send,
       read,
       process,
-      state,
+      agentStatus,
       close,
       run,
       focus,

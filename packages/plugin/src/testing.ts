@@ -138,9 +138,9 @@ export const runtimeContract = (
       timeout,
     )
 
-    if (runtime.state !== undefined) {
+    if (runtime.agentStatus !== undefined) {
       const state = yield* runtime
-        .state(terminal)
+        .agentStatus(terminal)
         .pipe(
           Effect.catchTag("RuntimeError", (e) =>
             e.code === "not_found" ? Effect.succeed("absent" as const) : Effect.fail(e),

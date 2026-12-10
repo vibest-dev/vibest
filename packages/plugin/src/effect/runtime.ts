@@ -1,7 +1,10 @@
+import type { AgentStatus } from "@vibest/schema/session"
 import { formatTerminalTarget } from "@vibest/schema/terminal"
 import { Effect, Option, PubSub, Schema, Stream } from "effect"
 
 import type { Transform } from "./registration.ts"
+
+export type { AgentStatus }
 
 export interface Launch {
   readonly harness?: string
@@ -39,8 +42,6 @@ export type RuntimeStatus =
   | { readonly status: "online" }
   | { readonly status: "offline" | "blocked"; readonly reason: string }
 
-export type AgentState = "idle" | "working" | "blocked" | "unknown"
-
 export interface RuntimeCheck {
   readonly ok: boolean
   readonly subject?: string
@@ -61,7 +62,7 @@ export interface Seen {
 export type RuntimeEvent<T = TerminalTarget> =
   | { readonly type: "exited"; readonly terminal: T }
   | { readonly type: "seen"; readonly terminal: T }
-  | { readonly type: "state"; readonly terminal: T; readonly state: AgentState }
+  | { readonly type: "status"; readonly terminal: T; readonly status: AgentStatus }
   | { readonly type: "reset" }
 
 export const eventsFrom = <T = TerminalTarget>(
@@ -117,7 +118,7 @@ export interface RuntimeDefinition<T = TerminalTarget> {
   readonly close: (terminal: T) => Effect.Effect<void, RuntimeError>
   readonly events: Stream.Stream<RuntimeEvent<T>>
 
-  readonly state?: (terminal: T) => Effect.Effect<AgentState, RuntimeError>
+  readonly agentStatus?: (terminal: T) => Effect.Effect<AgentStatus, RuntimeError>
   readonly harnessSessionId?: (terminal: T) => Effect.Effect<string | null, RuntimeError>
   readonly seen?: (terminal: T) => Effect.Effect<Seen, RuntimeError>
   readonly see?: (terminal: T, finished: number) => Effect.Effect<void, RuntimeError>
@@ -207,7 +208,7 @@ export const define = <T>(spec: TypedRuntimeDefinition<T>): RuntimeDefinition =>
         event.type === "reset" ? event : { ...event, terminal: encode(event.terminal) },
       ),
     ),
-    ...(spec.state !== undefined && { state: wrap(spec.state) }),
+    ...(spec.agentStatus !== undefined && { agentStatus: wrap(spec.agentStatus) }),
     ...(spec.harnessSessionId !== undefined && { harnessSessionId: wrap(spec.harnessSessionId) }),
     ...(spec.seen !== undefined && { seen: wrap(spec.seen) }),
     ...(spec.see !== undefined && {

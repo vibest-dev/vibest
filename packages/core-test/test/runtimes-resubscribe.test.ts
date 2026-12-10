@@ -50,7 +50,7 @@ describe("a runtime's events stream", () => {
       yield* TestClock.adjust("1 second")
       assert.strictEqual((yield* Queue.take(seen)).type, "runtime.reset")
       assert.isTrue(yield* Ref.get(acquired))
-      yield* PubSub.publish(pubsub, { type: "state", terminal: { id: "t1" }, state: "idle" })
+      yield* PubSub.publish(pubsub, { type: "status", terminal: { id: "t1" }, status: "idle" })
       assert.strictEqual((yield* Queue.take(seen)).type, "terminal.state")
     }).pipe(Effect.provide(layer)),
   )
