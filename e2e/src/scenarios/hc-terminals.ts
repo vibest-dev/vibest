@@ -181,7 +181,9 @@ const checks: ReadonlyArray<Check> = [
             if (id !== undefined) {
               const listed = await w.run(repo, ["ps", "-axo", "pid=,command="], { unlogged: true })
 
-              for (const line of listed.stdout.split("\n").filter((l) => l.includes(`vibest/${id}/`))) {
+              for (const line of listed.stdout
+                .split("\n")
+                .filter((l) => l.includes(`vibest-${process.getuid!()}/${id}/`))) {
                 const pid = Number(line.trim().split(/\s+/)[0])
 
                 if (stopped.includes(pid)) continue
