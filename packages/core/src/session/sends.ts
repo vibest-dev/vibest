@@ -48,6 +48,31 @@ export const make = Effect.gen(function* () {
     return sent.queued
   })
 
+  const permit = Effect.fn("Sends.permit")(function* (
+    sender: { readonly sessionId: string; readonly projectId: string },
+    input: string,
+  ) {
+    const id = yield* sessionStore.resolveSession(input)
+
+    if (id === sender.sessionId)
+      return yield* new SendRefused({ message: `${id} is you; a session does not send to itself` })
+    const target = yield* sessionStore.sessionIdentity(id)
+
+    if (target?.projectId !== sender.projectId)
+      return yield* new SendRefused({
+        message: `${id} belongs to another project; a message goes only to an agent of your own project`,
+      })
+    const creator = (yield* sessionStore.creatorOf(sender.sessionId)) ?? undefined
+    const mine = creator !== undefined && "local" in creator ? creator.local : undefined
+
+    if (!(yield* inboxStore.maySend(sender.sessionId, id)))
+      return yield* new SendRefused({
+        message: `${id} is not linked from this session; link them with vibest session link${mine === undefined || mine === id ? "" : ` (you may send to ${mine})`}`,
+      })
+
+    return { id, mine }
+  })
+
   const admit = Effect.fn("Sends.admit")(function* (
     sender: { readonly sessionId: string; readonly projectId: string },
     input: string,
@@ -68,23 +93,7 @@ export const make = Effect.gen(function* () {
       return yield* new AmbiguousSession({ prefix: input, matches: toRemote.ambiguous })
 
     if (toRemote !== undefined && "sent" in toRemote) return { sessionId: toRemote.sent }
-    const id = yield* sessionStore.resolveSession(input)
-
-    if (id === sender.sessionId)
-      return yield* new SendRefused({ message: `${id} is you; a session does not send to itself` })
-    const target = yield* sessionStore.sessionIdentity(id)
-
-    if (target?.projectId !== sender.projectId)
-      return yield* new SendRefused({
-        message: `${id} belongs to another project; a message goes only to an agent of your own project`,
-      })
-    const creator = (yield* sessionStore.creatorOf(sender.sessionId)) ?? undefined
-    const mine = creator !== undefined && "local" in creator ? creator.local : undefined
-
-    if (!(yield* inboxStore.maySend(sender.sessionId, id)))
-      return yield* new SendRefused({
-        message: `${id} is not linked from this session; link them with vibest session link${mine === undefined || mine === id ? "" : ` (you may send to ${mine})`}`,
-      })
+    const { id, mine } = yield* permit(sender, input)
     const session = yield* sessionStore.getSession(id)
     const stopped = !session || archived(session)
     const from = { type: "session" as const, sessionId: sender.sessionId }
@@ -147,7 +156,7 @@ export const make = Effect.gen(function* () {
     return { sessionId: heir.local }
   })
 
-  return { send, admit, relay }
+  return { send, permit, admit, relay }
 })
 
 export type Interface = Effect.Success<typeof make>

@@ -20,7 +20,7 @@ session delivery succeeds.
 
 ## AUTO3. Prompt delivery, target routing, and unread coalescing
 
-`prompt` actions and CodeMode `send` handoffs deliver to an existing session (`{ sessionId }` via `Session.send`) or run a new agent session (`{ agent }`, as `vibest run` does, created by the automation's session), defaulting to the creating session when `to` is omitted. Every delivery carries a deterministic `aut:<id>:<run>` (or `aut:<id>:<run>:send` for code handoffs) request id persisted in `last_message_id`. When a scheduled timer `prompt` action targeting a specific session fires while its previous `last_message_id` is still `status = 'pending'` in `inbox`, `vibestd` coalesces the delivery by recording `lastOutcome: "skipped"` and advancing `next_due_at` without queuing a duplicate prompt.
+`prompt` actions and CodeMode `send` handoffs deliver to an existing session (`{ sessionId }` via `Session.send`) or run a new agent session (`{ agent }`, as `vibest run` does, created by the automation's session), defaulting to the creating session when `to` is omitted. A delivery is a send by whoever created the automation, under that sender's rules (AUTO13), and the target sees that sender, not vibest. Every delivery carries a deterministic `aut:<id>:<run>` (or `aut:<id>:<run>:send` for code handoffs) request id persisted in `last_message_id`. When a scheduled timer `prompt` action targeting a specific session fires while its previous `last_message_id` is still `status = 'pending'` in `inbox`, `vibestd` coalesces the delivery by recording `lastOutcome: "skipped"` and advancing `next_due_at` without queuing a duplicate prompt.
 
 ## AUTO4. Operational single-table SQLite persistence and optimistic CAS `settle`
 
@@ -32,7 +32,7 @@ Automations live in a single operational SQLite table (`automation`, created by 
 
 ## AUTO6. Failure backoff and auto-pause protection
 
-Transient failures in scheduled CodeMode runs back off by 1 minute and auto-pause after 3 consecutive failures (`MAX_CODE_FAILURES = 3`). Invalid code errors (parse errors, forbidden tools, invalid return shapes), failed delivery handoffs, and event-stream invalidations pause immediately with a bounded diagnostic in `lastOutput`. Every automatic pause of a code automation sends the repair notice of AUTO10.
+Transient failures in scheduled CodeMode runs back off by 1 minute and auto-pause after 3 consecutive failures (`MAX_CODE_FAILURES = 3`). Invalid code errors (parse errors, forbidden tools, invalid return shapes), failed delivery handoffs, and event-stream invalidations pause immediately with a bounded diagnostic in `lastOutput`. Every automatic pause sends the repair notice of AUTO10.
 
 ## AUTO7. HttpApi surface, server capability, and `vibest automation` CLI
 
@@ -61,12 +61,12 @@ the reason when vibestd restarts and cannot be resumed.
 
 ## AUTO10. Paused code automations are repaired by the agent that created them
 
-vibest never rewrites a script; the agent that created the automation repairs it. Every automatic pause of a code
-automation (the startup check of AUTO9, an invalid result, a failed handoff, repeated failed runs, an invalidated event
-stream) goes through one notice: a message from vibest to the creating session that names the automation (id, name,
+vibest never rewrites a script; the agent that created the automation repairs it. Every automatic pause of an
+automation (the startup check of AUTO9, an invalid result, a failed or refused delivery, repeated failed runs, an
+invalidated event stream) goes through one notice: a message from vibest to the creating session that names the automation (id, name,
 trigger), gives the reason (the check errors or the bounded last output), and lists the commands to repair it without
 asking: `vibest mcp types` for the tools a script can call now, `vibest automation get <id>` for the script and its
-output, `vibest automation update <id> --code-file <file>`, or `vibest automation remove <id>`. Exactly one party is told,
+output, `vibest automation update <id> --code-file <file>`, or `vibest automation remove <id>`; for a prompt automation it lists instead `vibest automation get <id>`, `vibest automation update <id> --to <session>` (or `--to-agent`) followed by `vibest automation resume <id>`, and `vibest automation remove <id>`. Exactly one party is told,
 once, at the moment of the pause, in this order: (1) the creating session, when it is live or resumable (not archived);
 (2) only when the creator cannot be reached, the automation's target: a target session (`--to`) that is not archived
 receives the notice, and a target agent (`--agent`) is started the way a trigger starts it, under the project's entry
@@ -96,12 +96,25 @@ automation with the reason in `lastOutput` and leaves no session. Working means 
 `run-now` with the only slot taken, it is still the one session after vibestd restarts, and a refused run pauses the
 automation.
 
-## AUTO12. Only the creating session or the user changes an automation
+## AUTO12. Only the creating session or the user changes or runs an automation
 
-`pause`, `resume`, `update` and `remove` of an automation are accepted from the user (the CLI or the UI) and from the
+`pause`, `resume`, `update`, `remove` and `run-now` of an automation are accepted from the user (the CLI or the UI) and from the
 session that created it. Another session is refused with `Forbidden`, and the refusal names the creating session to
 ask. When no session can repair it any more (the user created it, or its creating session is archived), the session
 that AUTO10 hands the repair to has to be able to change it, so then any session of the automation's project may;
-a session of another project is still refused. `get`, `ls` and `run-now` stay open to every session. Working means
-another session's `pause`, `resume`, `update` and `remove` are refused with the creating session named, and the user
+a session of another project is still refused. `get` and `ls` stay open to every session. Working means
+another session's `pause`, `resume`, `update`, `remove` and `run-now` are refused with the creating session named, and the user
 and the creating session can still pause and resume it.
+
+## AUTO13. An automation sends as its creator, under its creator's send rules
+
+An automation's delivery is a send by the one who created it, checked by the same code as `vibest send`. When a session
+created it, the message is from that session (`<vibest-agent-message>` with its id, a reply goes to it, an undelivered
+message is reported to it), and a target other than the creator itself must be one that session may send to: a session
+of its own project that a link leads to from it (`vibest session link`). When the user created it, the message is from
+the user, as a `vibest send` from the CLI is. An `--to-agent` target starts a session under the creating session, as
+`vibest run` does, so only a session can create one. The target is checked when the automation is created and when it
+is updated (refused with `AutomationInvalidError` and nothing saved), and again by every delivery, because a target can be
+archived or unlinked in between; a refused delivery pauses the automation and its creator gets the notice of AUTO10.
+Only vibest's own notices about an automation (paused, failed) come from vibest. Working means a session's automation
+with a target in another project is refused at create, and none is recorded.

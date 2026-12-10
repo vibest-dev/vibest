@@ -29,13 +29,20 @@ const repairSteps = (id: string) =>
     `- Or remove it if it is no longer wanted: vibest automation remove ${id}`,
   ].join("\n")
 
+const retargetSteps = (id: string) =>
+  [
+    `- Its prompt, target and last output: vibest automation get ${id}`,
+    `- Give it a target it may send to, then resume it: vibest automation update ${id} --to <session> (or --to-agent <agent>), then vibest automation resume ${id}`,
+    `- Or remove it if it is no longer wanted: vibest automation remove ${id}`,
+  ].join("\n")
+
 export const pausedText = (info: Automation.Info, reason: string): string =>
   [
-    `Automation "${info.name}" (${info.id}, ${describeTrigger(info.trigger, info.tz)}) is paused and stays paused until its script is fixed:`,
+    `Automation "${info.name}" (${info.id}, ${describeTrigger(info.trigger, info.tz)}) is paused and stays paused until ${info.action.type === "code" ? "its script is fixed" : "it is resumed"}:`,
     reason,
     "",
     "To repair it:",
-    repairSteps(info.id),
+    info.action.type === "code" ? repairSteps(info.id) : retargetSteps(info.id),
   ].join("\n")
 
 export interface Deps {

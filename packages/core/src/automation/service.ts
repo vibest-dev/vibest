@@ -1,4 +1,5 @@
 import { Automation } from "@vibest/schema/automation"
+import { messageOf } from "@vibest/schema/error"
 import { Identifier } from "@vibest/schema/identifier"
 import { ProjectNotFound } from "@vibest/schema/project"
 import { KeyedMutex } from "@vibest/util/keyed-mutex"
@@ -257,6 +258,36 @@ export const make = Effect.gen(function* () {
 
   yield* Effect.forkScoped(pauseMisfits.pipe(Effect.andThen(Effect.all([armNext, syncWatches], { discard: true }))))
 
+  const checkTarget = Effect.fn("Automation.checkTarget")(function* (
+    creator: string | undefined,
+    projectId: string,
+    target: Automation.Target | undefined,
+  ) {
+    const refused = (error: { readonly message: string }) => new Automation.InvalidError({ message: messageOf(error) })
+
+    if (target === undefined) return
+
+    if ("agent" in target) {
+      if (creator === undefined)
+        return yield* new Automation.InvalidError({
+          message:
+            "An agent target starts a session under the session that created the automation; create it from a session",
+        })
+
+      return
+    }
+
+    if (creator === undefined) {
+      yield* sessionStore.resolveSession(target.sessionId).pipe(Effect.mapError(refused))
+
+      return
+    }
+
+    if (target.sessionId === creator) return
+
+    yield* sessions.permit({ sessionId: creator, projectId }, target.sessionId).pipe(Effect.mapError(refused))
+  })
+
   const create = Effect.fn("Automation.create")(function* (
     input: CreateRequest,
   ): Effect.fn.Return<Automation.Info, Automation.InvalidError | ProjectNotFound> {
@@ -296,6 +327,8 @@ export const make = Effect.gen(function* () {
     }
 
     const { projectId } = input
+
+    yield* checkTarget(input.sessionId, projectId, input.action.to)
 
     if (input.trigger.type === "event") {
       yield* AutomationEventStream.validateEventTrigger(mcp, input.trigger).pipe(
@@ -445,6 +478,8 @@ export const make = Effect.gen(function* () {
         return yield* refuse("First trigger time is after expires time")
 
       const to = input.to === undefined ? {} : { to: input.to }
+
+      yield* checkTarget(info.sessionId, info.projectId, input.to ?? info.action.to)
 
       const action: Automation.Action =
         info.action.type === "code"

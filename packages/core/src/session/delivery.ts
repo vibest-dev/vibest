@@ -57,7 +57,7 @@ export const make = Effect.gen(function* () {
   const { prompt, interruptAgent } = yield* Executions.Service
   const exits = yield* Exits.Service
   const { notice, start, taskInput } = yield* Launcher.Service
-  const { send, admit } = yield* Sends.Service
+  const { send, permit, admit } = yield* Sends.Service
   const reactor = yield* Reactor.make
   const { locked } = locks
   const { undelivered } = inbox
@@ -338,7 +338,7 @@ export const make = Effect.gen(function* () {
     wakes.wake(event.data.sessionId, { rows: new Set([event.data.messageId]), ended: false }),
   )
 
-  return { deliverQueued, send, admit, interrupt, userPrompt, typeTaken }
+  return { deliverQueued, send, permit, admit, interrupt, userPrompt, typeTaken }
 })
 
 export type Interface = Effect.Success<typeof make>

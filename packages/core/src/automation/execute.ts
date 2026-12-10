@@ -68,7 +68,7 @@ export const createExecutor = ({ store, notifyPaused, codemode, sessions, resolv
     if (wasPaused || paused === undefined || paused.status !== "paused" || paused.lastOutput !== reason) return
     const info = toInfo(paused)
 
-    if (info.action.type === "code") yield* notifyPaused(info, reason, now)
+    yield* notifyPaused(info, reason, now)
   })
 
   const resolveTarget = (info: Automation.Info, target: Automation.Target | undefined): Automation.Target | undefined =>
@@ -94,11 +94,29 @@ export const createExecutor = ({ store, notifyPaused, codemode, sessions, resolv
     const messageId = isCodeAction ? `aut:${info.id}:${run}:send` : `aut:${info.id}:${run}`
 
     if ("sessionId" in resolved) {
-      yield* sessions
-        .send(resolved.sessionId, promptText, { type: "vibest" }, messageId)
-        .pipe(Effect.mapError((error) => new Automation.InvalidError({ message: messageOf(error) })))
+      const creator = info.sessionId
 
-      return { summary: deliverySummary(resolved.sessionId, false), messageId }
+      const refused = (error: { readonly message: string }) =>
+        new Automation.InvalidError({ message: messageOf(error) })
+
+      const sent =
+        creator === undefined || resolved.sessionId === creator
+          ? yield* sessions
+              .send(
+                resolved.sessionId,
+                promptText,
+                creator === undefined ? { type: "user" } : { type: "session", sessionId: creator },
+                messageId,
+              )
+              .pipe(Effect.as(resolved.sessionId), Effect.mapError(refused))
+          : yield* sessions
+              .admit({ sessionId: creator, projectId: info.projectId }, resolved.sessionId, promptText, messageId)
+              .pipe(
+                Effect.map((admitted) => admitted.sessionId),
+                Effect.mapError(refused),
+              )
+
+      return { summary: deliverySummary(sent, false), messageId }
     }
 
     const root = yield* folderOf(info).pipe(

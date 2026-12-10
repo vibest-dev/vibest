@@ -5,6 +5,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { connect } from "@vibest/client/client"
 import { Database } from "@vibest/core/database/database"
 import { sessionHeaders } from "@vibest/protocol/protocol"
+import { EdgeMutual } from "@vibest/protocol/schemas"
 import { Layout } from "@vibest/schema/layout"
 import { authed, makeRepository } from "@vibest/testkit/fakes"
 import { asCli, servedOnTestLayer } from "@vibest/testkit/rpc-helpers"
@@ -184,7 +185,8 @@ describe("vibestd /api/automation endpoints", () => {
 
         const inboxAfterCode = yield* sql<{ content: string }>`
           SELECT content FROM inbox
-          WHERE recipient_session_id = ${claimed.sessionId} AND sender_type = 'vibest'
+          WHERE recipient_session_id = ${claimed.sessionId} AND sender_type = 'session'
+            AND sender_session_id = ${claimed.sessionId}
           ORDER BY id
         `
 
@@ -210,7 +212,8 @@ describe("vibestd /api/automation endpoints", () => {
 
         const inboxAfterPrompt = yield* sql<{ content: string }>`
           SELECT content FROM inbox
-          WHERE recipient_session_id = ${claimed.sessionId} AND sender_type = 'vibest'
+          WHERE recipient_session_id = ${claimed.sessionId} AND sender_type = 'session'
+            AND sender_session_id = ${claimed.sessionId}
           ORDER BY id
         `
 
@@ -280,7 +283,7 @@ describe("vibestd /api/automation endpoints", () => {
   )
 
   it.effect(
-    "AUTO12: only the creating session or the user pauses, resumes, updates or removes an automation",
+    "AUTO12: only the creating session or the user pauses, resumes, updates, removes or runs an automation",
     () =>
       Effect.gen(function* () {
         const layout = yield* Layout
@@ -316,6 +319,7 @@ describe("vibestd /api/automation endpoints", () => {
           automation["automation.resume"](params),
           automation["automation.update"]({ ...params, payload: { prompt: "x" } }),
           automation["automation.remove"](params),
+          automation["automation.runNow"](params),
         ]) {
           const exit = yield* Effect.exit(call)
           assert.isTrue(
@@ -330,6 +334,89 @@ describe("vibestd /api/automation endpoints", () => {
           (yield* as(creator.sessionId)["server.automation"]["automation.resume"](params)).status,
           "active",
         )
+      }).pipe(Effect.provide(servedOnTestLayer())),
+    30_000,
+  )
+
+  it.effect(
+    "AUTO13: a session's automation sends as it under its send rules: a target in another project is refused at create and update, an unlinked target at delivery, and the creator is told",
+    () =>
+      Effect.gen(function* () {
+        const layout = yield* Layout
+        const { sql } = yield* Database.Service
+        const repo = yield* makeRepository
+        const elsewhere = yield* makeRepository
+        const rawClient = yield* connect(layout.socket)
+        const cli = yield* asCli(rawClient, repo)
+        const otherCli = yield* asCli(rawClient, elsewhere)
+
+        const claim = (client: typeof cli, id: string) =>
+          client["server.session"]["session.claim"]({
+            headers: {},
+            payload: { agent: "coordinator", harness: "pi", fresh: false, terminal: { id } },
+          })
+
+        const creator = yield* claim(cli, "test/auto13-creator")
+        const foreign = yield* claim(otherCli, "test/auto13-foreign")
+        const as = (sessionId: string) => authed(rawClient, sessionHeaders({ sessionId, projectId: creator.projectId }))
+
+        const child = yield* as(creator.sessionId)["server.session"]["session.run"]({
+          payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "a linked session" },
+        })
+
+        const automation = as(creator.sessionId)["server.automation"]
+
+        const create = (to: string) =>
+          automation["automation.create"]({
+            headers: {},
+            payload: {
+              name: "to-" + to,
+              trigger: { type: "every", every: "5 minutes" },
+              action: { type: "prompt", prompt: "from the creator", to: { sessionId: to } },
+            },
+          })
+
+        const crossProject = yield* Effect.flip(create(foreign.sessionId))
+        assert.strictEqual(crossProject._tag, "AutomationInvalidError")
+        assert.include(crossProject.message, `${foreign.sessionId} belongs to another project`)
+
+        const created = yield* create(child.sessionId)
+        const params = { params: { automationId: created.id } }
+
+        const retargeted = yield* Effect.flip(
+          automation["automation.update"]({ ...params, payload: { to: { sessionId: foreign.sessionId } } }),
+        )
+
+        assert.strictEqual(retargeted._tag, "AutomationInvalidError")
+
+        const fired = yield* automation["automation.runNow"](params)
+        assert.strictEqual(fired.lastOutcome, "fired")
+
+        const delivered = yield* sql<{ senderType: string; senderSessionId: string | null }>`
+          SELECT sender_type AS "senderType", sender_session_id AS "senderSessionId" FROM inbox
+          WHERE recipient_session_id = ${child.sessionId} AND content LIKE '%from the creator%'
+        `
+
+        assert.deepStrictEqual(delivered, [{ senderType: "session", senderSessionId: creator.sessionId }])
+
+        yield* cli["server.session"]["session.unlink"]({
+          headers: {},
+          payload: {
+            spec: EdgeMutual.make({ sessions: [{ sessionId: creator.sessionId }, { sessionId: child.sessionId }] }),
+          },
+        })
+
+        const paused = yield* automation["automation.runNow"](params)
+        assert.strictEqual(paused.status, "paused")
+        assert.include(paused.lastOutput ?? "", "is not linked from this session")
+
+        const told = yield* sql<{ content: string }>`
+          SELECT content FROM inbox
+          WHERE recipient_session_id = ${creator.sessionId} AND sender_type = 'vibest' AND content LIKE ${`%${created.id}%`}
+        `
+
+        assert.strictEqual(told.length, 1)
+        assert.include(told[0]!.content, `vibest automation resume ${created.id}`)
       }).pipe(Effect.provide(servedOnTestLayer())),
     30_000,
   )

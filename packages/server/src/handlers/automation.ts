@@ -18,7 +18,12 @@ export const AutomationHandler = HttpApiBuilder.group(VibestApi, "server.automat
     const sessionStore = yield* SessionStore.Service
 
     const creatorOnly = (
-      method: "automation.pause" | "automation.resume" | "automation.update" | "automation.remove",
+      method:
+        | "automation.pause"
+        | "automation.resume"
+        | "automation.update"
+        | "automation.remove"
+        | "automation.runNow",
       id: string,
     ) =>
       Effect.gen(function* () {
@@ -103,6 +108,8 @@ export const AutomationHandler = HttpApiBuilder.group(VibestApi, "server.automat
         creatorOnly("automation.remove", params.automationId).pipe(Effect.flatMap(automation.remove)),
       )
       .handle("automation.tick", () => automation.tick)
-      .handle("automation.runNow", ({ params }) => automation.runNow(params.automationId))
+      .handle("automation.runNow", ({ params }) =>
+        creatorOnly("automation.runNow", params.automationId).pipe(Effect.flatMap(automation.runNow)),
+      )
   }),
 )
