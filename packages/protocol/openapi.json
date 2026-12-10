@@ -8773,7 +8773,7 @@
               }
             },
             "404": {
-              "description": "ProjectNotFound | MachineNotFound | EndpointNotFound",
+              "description": "ProjectNotFound | MachineNotFound | SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
@@ -8783,6 +8783,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/MachineNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
                       },
                       {
                         "$ref": "#/components/schemas/EndpointNotFoundEncoded"

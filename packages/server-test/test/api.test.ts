@@ -9,7 +9,7 @@ import { unwrapped } from "@vibest/core/session/replies"
 import { SessionStore } from "@vibest/core/session/store"
 import { MISMATCH_ACTION, sessionHeaders } from "@vibest/protocol/protocol"
 import { PROTOCOL } from "@vibest/schema/version"
-import { authed, FakeRuntime, makeRepository, until, VERSION, writeEnd } from "@vibest/testkit/fakes"
+import { authed, FakeRuntime, makeRepository, projectOf, until, VERSION, writeEnd } from "@vibest/testkit/fakes"
 import { test, client, asCli, asClaimedEntry, asEntry, asSession, failureTag } from "@vibest/testkit/rpc-helpers"
 import { session as draftSession } from "@vibest/testkit/unit-helpers"
 import { Cause, Effect, Exit, Fiber, FileSystem, Path } from "effect"
@@ -17,6 +17,28 @@ import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 
 describe("vibest.sock", () => {
+  test(
+    "worktree.list gives a session caller with no project header only its own project; a user caller still chooses",
+    Effect.gen(function* () {
+      const raw = yield* client
+      const a = yield* makeRepository
+      const b = yield* makeRepository
+      const [projectA, projectB] = [yield* projectOf(a), yield* projectOf(b)]
+      const ids = (page: { readonly data: ReadonlyArray<{ readonly id: string }> }) => page.data.map((p) => p.id).sort()
+      const session = yield* asEntry(raw, a)
+
+      assert.deepStrictEqual(ids(yield* session["server.worktree"]["worktree.list"]({ headers: {} })), [projectA])
+      assert.deepStrictEqual(
+        ids(yield* withHeaders(raw["server.worktree"]["worktree.list"]({ headers: {} }), cliHeaders())),
+        [],
+        "a user caller naming no project gets every project that has worktrees; neither has one here",
+      )
+      assert.deepStrictEqual(ids(yield* (yield* asCli(raw, b))["server.worktree"]["worktree.list"]({ headers: {} })), [
+        projectB,
+      ])
+    }),
+  )
+
   test(
     "a direct request succeeds without Hello; a call naming no session is the user's, a garbled session id is refused",
     Effect.gen(function* () {
