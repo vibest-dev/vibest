@@ -19,7 +19,6 @@ const plain: HarnessPlugin.HarnessDefinition = {
   systemPromptInPrompt: false,
   interrupt: { keys: ["esc"] },
   delivery: "typed",
-  ready: "runtime",
   promptArgs: [],
   launchArgs: () => [],
   models: { args: () => [], answer: () => [] },

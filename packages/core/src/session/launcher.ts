@@ -51,6 +51,7 @@ import {
   withTask,
   writeSystemPrompt,
 } from "./system-prompt.ts"
+import { Typed } from "./typed.ts"
 
 export * as Launcher from "./launcher.ts"
 
@@ -86,7 +87,8 @@ export const make = Effect.gen(function* () {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
   const git = yield* Git.Service
   const vibest = yield* VibestCommand
-  const { openFirst, launched } = yield* Executions.Service
+  const { launched } = yield* Executions.Service
+  const { openFirst } = yield* Typed.Service
   const locks = yield* SessionLocks.Service
   const issueStore = yield* IssueStore.Service
   const secrets = yield* Secret.Service
@@ -593,6 +595,7 @@ export const node = LayerNode.make({
     SessionStore.node,
     InboxStore.node,
     Executions.node,
+    Typed.node,
     Git.node,
     Harness.node,
     Harnesses.node,
