@@ -150,7 +150,7 @@ const checks: ReadonlyArray<Check> = [
       const text = notice()!.content
 
       expect(
-        text.includes(`vibest automation update ${created.id}`) && text.includes("vibest mcp ls --types"),
+        text.includes(`vibest automation update ${created.id}`) && text.includes("vibest mcp types"),
         `paused notice: ${text}`,
       )
 
@@ -239,7 +239,7 @@ const checks: ReadonlyArray<Check> = [
           (
             JSON.parse(
               await w.okViaEntry(
-                ["automation", "create", name, "--at", "in 1 hour", "--prompt", "auto9 task", "--agent", agent],
+                ["automation", "create", name, "--at", "in 1 hour", "--prompt", "auto9 task", "--to-agent", agent],
                 opts,
               ),
             ) as { id: string }
@@ -313,9 +313,9 @@ const checks: ReadonlyArray<Check> = [
             .join(" ")
 
         const commands = [
-          create("to-session", "--session", entry),
-          create("to-agent", "--agent", "general"),
-          create("to-archived", "--session", creator),
+          create("to-session", "--to", entry),
+          create("to-agent", "--to-agent", "general"),
+          create("to-archived", "--to", creator),
         ].join(" && ")
 
         const command = `{ ${commands}; } > ${quote(out)} 2>&1; echo $? > ${quote(`${out}.tmp`)} && mv ${quote(`${out}.tmp`)} ${quote(`${out}.exit`)}`

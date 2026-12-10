@@ -81,9 +81,9 @@ trying such a B, and once B runs a release of the same generation A connects aga
 
 ## M21. Updating B from A
 
-`vibest machine update <B>`, run by the user, brings B to this machine's exact version over B's saved ssh target, also
+`vibest machine upgrade <B>`, run by the user, brings B to this machine's exact version over B's saved ssh target, also
 when B speaks another generation or B's vibestd does not answer: A sends B the published release archive for B's
-platform, B checks its SHA-256 against the release's before anything is replaced, B's vibestd is replaced as by `vibest update` there (its agents keep running), and
+platform, B checks its SHA-256 against the release's before anything is replaced, B's vibestd is replaced as by `vibest upgrade` there (its agents keep running), and
 A reconnects at once, so `vibest machine ls` shows B connected on this version when the command returns. A version with
 no published release (a development build), a B on a newer vibest and a B whose version cannot be read are refused, and
 nothing is changed on B.
@@ -101,7 +101,7 @@ affect it.
 ## M14. Cloning a project
 
 `vibest project clone <url> --machine <B>` clones the repository on B into B's `cloneDirectory` (from B's vibest.json,
-default `~/code`) under the repository name, or into `--dir`, shows git's progress, and prints the new project of B.
+default `~/code`) under the repository name, or into `--directory`, shows git's progress, and prints the new project of B.
 Without `--machine` it clones here. The user or an agent may run it; vibest never clones by itself. A folder that is
 not empty is refused. It clones the default branch: a run on B still needs A's commit there.
 

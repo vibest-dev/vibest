@@ -88,7 +88,7 @@ describe("callerTarget", () => {
     assert.deepStrictEqual(callerTarget([{ id: "rex", env: ["REX_PANE"] }], env, undefined), {})
   })
 
-  it("callerTarget asks only the chosen runtime, so --runtime hc --session never gets herdr's target", () => {
+  it("callerTarget asks only the chosen runtime, so --runtime hc --runtime-session never gets herdr's target", () => {
     const herdr = {
       id: "herdr",
       env: ["HERDR_SOCKET_PATH"],
@@ -103,7 +103,7 @@ describe("callerTarget", () => {
       refused: "--runtime hc does not take --session",
     })
     assert.deepStrictEqual(callerTarget([herdr, hc], {}, undefined, "foo"), {
-      refused: "--session names a runtime's session; pass --runtime (herdr, hc)",
+      refused: "--runtime-session names a runtime's session; pass --runtime (herdr, hc)",
     })
     assert.deepStrictEqual(callerTarget([herdr, hc], env, "herdr", "foo"), { target: "foo" })
   })

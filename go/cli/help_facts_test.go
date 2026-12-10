@@ -65,7 +65,7 @@ func (p *pages) require(path []string, fact, what string) {
 	}
 }
 
-var runFlags = []string{"--title", "--provider", "--model", "--env", "--worktree", "--split", "--runtime", "--machine", "--project", "--agent", "--file", "--from", "--to", "--with", "--issue", "--session"}
+var runFlags = []string{"--title", "--provider", "--model", "--env", "--worktree", "--split", "--runtime", "--machine", "--project", "--agent", "--file", "--from", "--to", "--with", "--issue", "--runtime-session"}
 
 type openAPI map[string]any
 

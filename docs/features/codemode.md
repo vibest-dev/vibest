@@ -49,7 +49,7 @@ caller's headers so parameters, return shapes, and access control stay 100% iden
 Tool results are unwrapped cleanly (returning `structured` content or parsed JSON text when valid JSON) so scripts can
 chain `Promise.all` and filter results directly. `vibestd` advertises `capabilities.codemode: true` on `server.ping`,
 serves `POST /api/codemode/execute` and `GET /api/codemode/declarations`, and the CLI exposes `vibest mcp exec` (with
-`--file`, `--input`, `--server`, `--timeout`) and `vibest mcp ls [server] --types`. A script's MCP servers are those of
+`--file`, `--input`, `--server`, `--timeout-ms`) and `vibest mcp types [server]`. A script's MCP servers are those of
 `~/.vibest/mcp.json`, run as in MCP1; no request names a folder.
 
 ## CM6. Zero-WASM single binary and durable suspend/resume snapshots

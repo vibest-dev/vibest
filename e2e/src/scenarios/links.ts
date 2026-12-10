@@ -44,7 +44,7 @@ const S67: Check = {
       const dir = await piDir(w, `pi-link-${name}`, model.url)
 
       const out = await w.okViaEntry(
-        ["run", ...flags, "pi", "--session", session, "--env", `PI_CODING_AGENT_DIR=${dir}`, "--", "wait"],
+        ["run", ...flags, "pi", "--runtime-session", session, "--env", `PI_CODING_AGENT_DIR=${dir}`, "--", "wait"],
         { cwd: repo, timeoutMs: 90_000 },
       )
 

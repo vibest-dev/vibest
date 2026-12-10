@@ -187,7 +187,7 @@ const managerUpdate = (kind: keyof typeof installers) => async (w: World) => {
       updated.code === 0 &&
         said.includes(`vibest ${NEWER_VERSION} installed (was ${buildVersion})`) &&
         said.includes("vibestd replaced"),
-      `vibest update exited ${updated.code}: ${said}`,
+      `vibest upgrade exited ${updated.code}: ${said}`,
     )
 
     const status = await w.vibest(["status"])
@@ -283,7 +283,17 @@ const olderAgents = async (w: World, tag: string, link: string, env: Record<stri
   })
 
   const ran = await w.viaEntry(
-    ["run", "--runtime", "herdr", "pi", "--session", session, "--env", `PI_CODING_AGENT_DIR=${agentDir}`, ask("zero")],
+    [
+      "run",
+      "--runtime",
+      "herdr",
+      "pi",
+      "--runtime-session",
+      session,
+      "--env",
+      `PI_CODING_AGENT_DIR=${agentDir}`,
+      ask("zero"),
+    ],
     { cwd: repo, env, bin: link, timeoutMs: 120_000 },
   )
 
@@ -476,7 +486,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "U12",
     title:
-      "vibest update run by this build replaces the vibestd of an older release installed with install.sh, once its link runs this build as an update leaves it, and restarts its agents in new panes on the same sessions and conversations",
+      "vibest upgrade run by this build replaces the vibestd of an older release installed with install.sh, once its link runs this build as an update leaves it, and restarts its agents in new panes on the same sessions and conversations",
     run: async (w) => {
       needs("pi", "herdr")
       const model = holdsSlowMessageModel()
@@ -490,7 +500,7 @@ const checks: ReadonlyArray<Check> = [
 
         const updated = await w.vibest(["update", "--yes"], { cwd: agents.repo, timeoutMs: 300_000 })
         const said = out(updated)
-        expect(updated.code === 0, `vibest update exited ${updated.code}: ${said}`)
+        expect(updated.code === 0, `vibest upgrade exited ${updated.code}: ${said}`)
         expect(
           said.includes("vibestd replaced; agents kept running") &&
             said.includes("Restarting ") &&
@@ -510,7 +520,7 @@ const checks: ReadonlyArray<Check> = [
     id: "U21",
     covers: ["D8"],
     title:
-      "after vibest update without --yes and no terminal, a Pi subagent of an older release that ends its held turn on the older integration has its execution completed with its reply (its end is not refused, nothing is lost); vibest update --yes then restarts it",
+      "after vibest upgrade without --yes and no terminal, a Pi subagent of an older release that ends its held turn on the older integration has its execution completed with its reply (its end is not refused, nothing is lost); vibest upgrade --yes then restarts it",
     run: async (w, evidence) => {
       needs("pi", "herdr")
       const model = heldModel()
@@ -535,7 +545,7 @@ const checks: ReadonlyArray<Check> = [
         const said = out(kept)
         expect(
           kept.code === 0 && said.includes("vibestd replaced; agents kept running") && !said.includes("Restarting "),
-          `vibest update without --yes: ${kept.code} ${said}`,
+          `vibest upgrade without --yes: ${kept.code} ${said}`,
         )
         const pid = row<{ pid: number | null }>(w, `SELECT s.pid FROM ${SESSIONS} s WHERE s.id = ?`, sub)?.pid
         expect(pid === agents.before.sub.pid && alive(pid!), `the subagent was restarted: ${pid}`)
@@ -570,7 +580,7 @@ const checks: ReadonlyArray<Check> = [
         const yes = await w.vibest(["update", "--yes"], { cwd: agents.repo, timeoutMs: 300_000 })
         expect(
           yes.code === 0 && out(yes).includes("Restarting ") && out(yes).includes(sub),
-          `vibest update --yes: ${yes.code} ${out(yes)}`,
+          `vibest upgrade --yes: ${yes.code} ${out(yes)}`,
         )
         await agents.restartedOnBuild((args) => w.vibest(args, { cwd: agents.repo }))
         await until(
@@ -578,7 +588,7 @@ const checks: ReadonlyArray<Check> = [
           () =>
             rows<{ status: string }>(
               w,
-              "SELECT status FROM inbox WHERE recipient_session_id = ? AND content LIKE '%vibest update is done%'",
+              "SELECT status FROM inbox WHERE recipient_session_id = ? AND content LIKE '%vibest upgrade is done%'",
               sub,
             ).every((r) => r.status !== "pending"),
           30_000,
@@ -590,7 +600,7 @@ const checks: ReadonlyArray<Check> = [
               executions: executions(),
               continue: rows(
                 w,
-                "SELECT id, status FROM inbox WHERE recipient_session_id = ? AND content LIKE '%vibest update is done%'",
+                "SELECT id, status FROM inbox WHERE recipient_session_id = ? AND content LIKE '%vibest upgrade is done%'",
                 sub,
               ),
             },
@@ -608,7 +618,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "U14",
     title:
-      "a download that fails installs nothing: vibest update exits 1 saying nothing was installed, the link and the versions are as they were, and vibestd keeps running",
+      "a download that fails installs nothing: vibest upgrade exits 1 saying nothing was installed, the link and the versions are as they were, and vibestd keeps running",
     run: async (w) => {
       const root = await workDir(w, "u14-install")
       const install = await thisInstall(w, root)
@@ -630,7 +640,7 @@ const checks: ReadonlyArray<Check> = [
           updated.code === 1 &&
             said.includes(`vibest ${NEWER_VERSION} cannot take over`) &&
             said.includes(`Nothing was installed: vibest ${buildVersion} stays`),
-          `vibest update exited ${updated.code}: ${said}`,
+          `vibest upgrade exited ${updated.code}: ${said}`,
         )
         expect(release.asked.includes(`/${archive}`), `the archive was never asked for: ${release.asked.join(" ")}`)
         await unchanged(w, install, vibestd, said)
@@ -643,7 +653,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "U15",
     title:
-      "an archive whose SHA-256 is not the one SHA256SUMS lists, or a release whose SHA256SUMS is missing or lists no line for the archive, installs nothing: vibest update exits 1 naming the checksum, the link and the versions are as they were, and vibestd keeps running",
+      "an archive whose SHA-256 is not the one SHA256SUMS lists, or a release whose SHA256SUMS is missing or lists no line for the archive, installs nothing: vibest upgrade exits 1 naming the checksum, the link and the versions are as they were, and vibestd keeps running",
     run: async (w) => {
       const root = await workDir(w, "u15-install")
       const install = await thisInstall(w, root)
@@ -663,7 +673,7 @@ const checks: ReadonlyArray<Check> = [
           updated.code === 1 &&
             /checksum|sha-?256/i.test(said) &&
             said.includes(`Nothing was installed: vibest ${buildVersion} stays`),
-          `vibest update exited ${updated.code}: ${said}`,
+          `vibest upgrade exited ${updated.code}: ${said}`,
         )
         await unchanged(w, install, vibestd, said)
 
@@ -678,7 +688,7 @@ const checks: ReadonlyArray<Check> = [
                 `${release.url}/SHA256SUMS lists no SHA-256 for ${archive}, so it cannot be checked`,
               ) &&
               saidUnlisted.includes(`Nothing was installed: vibest ${buildVersion} stays`),
-            `vibest update with SHA256SUMS ${sums === undefined ? "missing" : "listing another archive"} exited ${unlisted.code}: ${saidUnlisted}`,
+            `vibest upgrade with SHA256SUMS ${sums === undefined ? "missing" : "listing another archive"} exited ${unlisted.code}: ${saidUnlisted}`,
           )
           await unchanged(w, install, vibestd, saidUnlisted)
         }
@@ -691,7 +701,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "U16",
     title:
-      "a new vibestd that does not start is rolled back: vibest update exits 1 saying so, the link runs this version again and this version's vibestd answers again",
+      "a new vibestd that does not start is rolled back: vibest upgrade exits 1 saying so, the link runs this version again and this version's vibestd answers again",
     run: async (w) => {
       const root = await workDir(w, "u16-install")
       const install = await thisInstall(w, root)
@@ -727,7 +737,7 @@ const checks: ReadonlyArray<Check> = [
               `Rolled back: ${install.link} links to vibest ${buildVersion} again, and vibestd ${buildVersion}`,
             ) &&
             said.includes("runs again"),
-          `vibest update exited ${updated.code}: ${said}`,
+          `vibest upgrade exited ${updated.code}: ${said}`,
         )
         expect((await fs.readlink(install.link)) === install.linked, `${install.link} was not linked back: ${said}`)
         const version = await install.vibest(["--version"], {})
@@ -752,7 +762,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "U17",
     title:
-      "an install whose version or link directory the user cannot write is refused before anything is downloaded: vibest update exits 1 naming the directory and the command that makes it writable, and the link, the versions and vibestd stay as they were",
+      "an install whose version or link directory the user cannot write is refused before anything is downloaded: vibest upgrade exits 1 naming the directory and the command that makes it writable, and the link, the versions and vibestd stay as they were",
     run: async (w) => {
       const root = await workDir(w, "u17-install")
       const install = await thisInstall(w, root)
@@ -779,9 +789,9 @@ const checks: ReadonlyArray<Check> = [
           expect(
             updated.code === 1 &&
               said.includes(`${dir} is not writable by you`) &&
-              said.includes(`Fix it with: ${fix}, then run vibest update again`) &&
+              said.includes(`Fix it with: ${fix}, then run vibest upgrade again`) &&
               said.includes("Nothing was installed"),
-            `vibest update with ${dir} read-only exited ${updated.code}: ${said}`,
+            `vibest upgrade with ${dir} read-only exited ${updated.code}: ${said}`,
           )
           await unchanged(w, install, vibestd, said)
         }
@@ -799,31 +809,31 @@ const checks: ReadonlyArray<Check> = [
     id: "U18-npm",
     covers: ["D9"],
     title:
-      "vibest installed by npm with node's own prefix updates through that npm: vibest update installs the newer release from the registry once and vibestd runs it from that install",
+      "vibest installed by npm with node's own prefix updates through that npm: vibest upgrade installs the newer release from the registry once and vibestd runs it from that install",
     run: managerUpdate("npm"),
   },
   {
     id: "U18-npm-prefix",
     title:
-      "vibest installed by npm into a prefix set with npm config set prefix, which holds no npm, updates through the npm on PATH into that prefix: vibest update installs the newer release once and vibestd runs it from that install",
+      "vibest installed by npm into a prefix set with npm config set prefix, which holds no npm, updates through the npm on PATH into that prefix: vibest upgrade installs the newer release once and vibestd runs it from that install",
     run: managerUpdate("npm-prefix"),
   },
   {
     id: "U18-pnpm",
     title:
-      "vibest installed by pnpm add -g updates through pnpm: vibest update installs the newer release once and vibestd runs it from that install",
+      "vibest installed by pnpm add -g updates through pnpm: vibest upgrade installs the newer release once and vibestd runs it from that install",
     run: managerUpdate("pnpm"),
   },
   {
     id: "U18-bun",
     title:
-      "vibest installed by bun add -g updates through bun: vibest update installs the newer release once and vibestd runs it from that install",
+      "vibest installed by bun add -g updates through bun: vibest upgrade installs the newer release once and vibestd runs it from that install",
     run: managerUpdate("bun"),
   },
   {
     id: "U19",
     title:
-      "two vibest update runs at once: the second waits for the first, which installs the newer release and replaces vibestd, and then says vibest is up to date",
+      "two vibest upgrade runs at once: the second waits for the first, which installs the newer release and replaces vibestd, and then says vibest is up to date",
     run: async (w) => {
       const root = await workDir(w, "u19-install")
       const install = await thisInstall(w, root)
@@ -837,20 +847,20 @@ const checks: ReadonlyArray<Check> = [
         expect(started.code === 0, `vibest server start exited ${started.code}: ${out(started)}`)
         const env = { VIBEST_DOWNLOAD_URL: release.url }
         const first = install.vibest(["update", "--yes"], env, 300_000)
-        await until("the first vibest update to ask for the release", () => release.asked.includes("/version"), 60_000)
+        await until("the first vibest upgrade to ask for the release", () => release.asked.includes("/version"), 60_000)
         const second = await install.vibest(["update", "--yes"], env)
         const firstDone = await first
         expect(
           second.code === 0 &&
-            out(second).includes("Waiting for another vibest update (pid ") &&
+            out(second).includes("Waiting for another vibest upgrade (pid ") &&
             out(second).includes(`vibest ${NEWER_VERSION} is up to date`),
-          `the second vibest update exited ${second.code}: ${out(second)}`,
+          `the second vibest upgrade exited ${second.code}: ${out(second)}`,
         )
         expect(
           firstDone.code === 0 &&
             out(firstDone).includes(`vibest ${NEWER_VERSION} installed (was ${buildVersion})`) &&
             out(firstDone).includes("vibestd replaced"),
-          `the first vibest update exited ${firstDone.code}: ${out(firstDone)}`,
+          `the first vibest upgrade exited ${firstDone.code}: ${out(firstDone)}`,
         )
         expect(
           (await fs.readlink(install.link)) === path.join(install.share, "versions", NEWER_VERSION, "bin", "vibest"),
@@ -869,7 +879,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "U20",
     title:
-      "an older release installed by npm, running vibestd and Pi agents, is moved onto this build by npm install -g and then vibest update: vibestd answers with this version and the agents restart in new panes on the same sessions and conversations",
+      "an older release installed by npm, running vibestd and Pi agents, is moved onto this build by npm install -g and then vibest upgrade: vibestd answers with this version and the agents restart in new panes on the same sessions and conversations",
     run: async (w) => {
       if (method !== "npm" || packs === undefined)
         throw new Skip("needs the npm install and its tarballs (pnpm verify)")
@@ -894,7 +904,7 @@ const checks: ReadonlyArray<Check> = [
             said.includes("vibestd replaced; agents kept running") &&
             said.includes(agents.before.entry.id) &&
             said.includes(agents.before.sub.id),
-          `vibest update exited ${updated.code}: ${said}`,
+          `vibest upgrade exited ${updated.code}: ${said}`,
         )
         await agents.restartedOnBuild()
       } finally {
