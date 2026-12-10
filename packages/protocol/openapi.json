@@ -14214,19 +14214,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "itemIds": {
-                      "type": "array",
-                      "items": {
-                        "type": "string"
-                      }
-                    }
-                  },
-                  "required": [
-                    "itemIds"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/OutboxAck"
                 }
               }
             },
@@ -21117,6 +21105,21 @@
           },
           "required": [
             "sessionId"
+          ],
+          "additionalProperties": false
+        },
+        "OutboxAck": {
+          "type": "object",
+          "properties": {
+            "itemIds": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "itemIds"
           ],
           "additionalProperties": false
         },

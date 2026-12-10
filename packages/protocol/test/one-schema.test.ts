@@ -9,7 +9,6 @@ import { VibestApi } from "../src/api.ts"
 import { PageCursor } from "../src/page.ts"
 
 const SCHEMA_SOURCE = path.join(import.meta.dirname, "../../schema/src")
-const BASELINE = path.join(import.meta.dirname, "../../../tools/oxlint/protocol/baseline.txt")
 
 const exported = async () => {
   const asts = new Set<SchemaAST.AST>()
@@ -60,13 +59,6 @@ describe("one schema", () => {
   it("every endpoint answers a schema packages/schema exports, unwrapped from a page or a stream", async () => {
     const schemas = await exported()
 
-    const baseline = new Set(
-      fs
-        .readFileSync(BASELINE, "utf8")
-        .split("\n")
-        .filter((line) => line.startsWith("contract ")),
-    )
-
     const offenders: Array<string> = []
 
     HttpApi.reflect(VibestApi, {
@@ -78,15 +70,6 @@ describe("one schema", () => {
       },
     })
 
-    assert.deepStrictEqual(
-      offenders.filter((line) => !baseline.has(line)),
-      [],
-      "these answers are defined outside packages/schema",
-    )
-    assert.deepStrictEqual(
-      [...baseline].filter((line) => !offenders.includes(line)),
-      [],
-      "these baseline lines are fixed: delete them",
-    )
+    assert.deepStrictEqual(offenders, [], "these answers are defined outside packages/schema")
   })
 })

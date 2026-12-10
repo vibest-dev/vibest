@@ -219,3 +219,7 @@ export const OutboxItem = Schema.Struct({
 })
 
 export type OutboxItem = typeof OutboxItem.Type
+
+export const OutboxAck = Schema.Struct({ itemIds: Schema.Array(Schema.String) }).annotate({ identifier: "OutboxAck" })
+
+export type OutboxAck = typeof OutboxAck.Type

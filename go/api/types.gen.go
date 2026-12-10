@@ -5141,6 +5141,18 @@ func (v *NotInRepositoryEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type OutboxAck struct {
+	ItemIds []string `json:"itemIds"`
+}
+
+func (v OutboxAck) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *OutboxAck) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type OutdatedAgentPage struct {
 	Data   []AgentOutdated `json:"data"`
 	Cursor PageCursor      `json:"cursor"`
@@ -10037,17 +10049,7 @@ type ProjectArchiveRequest = ProjectArchiveInput
 
 type ProjectArchiveResponse = ProjectArchived
 
-type RemoteAckRequest struct {
-	ItemIds []string `json:"itemIds"`
-}
-
-func (v RemoteAckRequest) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *RemoteAckRequest) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
+type RemoteAckRequest = OutboxAck
 
 type RemoteHelloRequest = MachineHelloInput
 
