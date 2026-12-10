@@ -641,12 +641,12 @@ const update: ReadonlyArray<Check> = [
     title: "when vibestd refuses to stop, vibest upgrade leaves that vibestd serving and starts no new one",
     run: async (w) => {
       const root = await workDir(w, "u3-install")
-      const install = await thisInstall(w, root)
       const archive = `vibest-${detectPlatformTarget()}.tar.gz`
       const newer = path.join(await releaseBuild(NEWER_VERSION, THIS_COMMIT), "github", archive)
       const release = serve(releaseRoutes(NEWER_VERSION, newer, await sha256(newer)))
 
       try {
+        const install = await thisInstall(w, root, `${release.url}/releases`)
         const bin = path.join(w.root, "bin")
         await fs.mkdir(bin, { recursive: true })
         await fs.mkdir(path.join(w.vibestHome, "plugins"), { recursive: true })
@@ -701,7 +701,7 @@ export default Plugin.define({
           },
           60_000,
         )
-        const updated = await install.vibest(["upgrade", "--yes"], { VIBEST_DOWNLOAD_URL: release.url }, 180_000)
+        const updated = await install.vibest(["upgrade", "--yes"], {}, 180_000)
         const said = out(updated)
         expect(
           updated.code !== 0 && said.includes("refused to stop") && said.includes("session.run"),

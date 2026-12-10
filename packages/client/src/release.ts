@@ -1,6 +1,6 @@
 import { messageOf } from "@vibest/schema/error"
 import { compareVersions } from "@vibest/schema/semver"
-import { Config, Effect, Option, Schema } from "effect"
+import { Config, Effect, FileSystem, Schema } from "effect"
 import { HttpClient, HttpClientResponse } from "effect/http"
 
 export class UpdateError extends Schema.TaggedError<UpdateError>()("UpdateError", { message: Schema.String }) {}
@@ -76,16 +76,6 @@ const npmLatest = (channel: Channel) =>
     return { kind: "npm", version: yield* newestOrFail(channel, url, named) } as const
   })
 
-const pinnedRelease = (releases: string) =>
-  read(`${releases}/version`, text).pipe(
-    Effect.map((v) => v.trim()),
-    Effect.filterOrFail(
-      isSemver,
-      (v) => new UpdateError({ message: `${releases}/version is not a semver version: ${JSON.stringify(v)}` }),
-    ),
-    Effect.map((version) => ({ kind: "curl", version, releases }) as const),
-  )
-
 const githubLatest = (channel: Channel, root: string) =>
   Effect.gen(function* () {
     const url = channel === "stable" ? `${root}/latest/download/version` : `${root}.atom`
@@ -99,17 +89,15 @@ const githubLatest = (channel: Channel, root: string) =>
     return { kind: "curl", version, releases: `${root}/download/v${version}` } as const
   })
 
-const curlLatest = (channel: Channel) =>
+const curlLatest = (channel: Channel, share: string) =>
   Effect.gen(function* () {
-    const pinned = yield* Config.option(Config.String("VIBEST_DOWNLOAD_URL"))
+    const fs = yield* FileSystem.FileSystem
+    const recorded = yield* fs.readFileString(`${share}/releases`).pipe(Effect.orElseSucceed(() => ""))
 
-    if (Option.isSome(pinned) && pinned.value !== "") return yield* pinnedRelease(pinned.value.replace(/\/+$/, ""))
-    const root = yield* Config.String("VIBEST_RELEASES_URL").pipe(Config.withDefault(GITHUB_RELEASES))
-
-    return yield* githubLatest(channel, root.replace(/\/+$/, ""))
+    return yield* githubLatest(channel, (recorded.trim() || GITHUB_RELEASES).replace(/\/+$/, ""))
   })
 
 export const latestOf = (method: InstallMethod, channel: Channel) =>
   Effect.gen(function* () {
-    return method.kind === "npm" ? yield* npmLatest(channel) : yield* curlLatest(channel)
+    return method.kind === "npm" ? yield* npmLatest(channel) : yield* curlLatest(channel, method.share)
   })

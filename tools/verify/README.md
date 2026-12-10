@@ -26,7 +26,9 @@ run fails at the end naming each failed leg:
 1. `pnpm run build` (Turborepo, cached), then at the same time: `pnpm run typecheck` and `pnpm run test` (skipped when
    areas or ids are given), and each way a user installs vibest, into a temp directory, with nothing from this checkout:
    - **curl**: this platform's release archive (`script/build-archive.ts`), installed by `install.sh` run as
-     `curl … | sh`, from `file://` (`VIBEST_DOWNLOAD_URL`, `VIBEST_INSTALL_DIR`, `VIBEST_BIN_DIR`).
+     `curl … | sh` with its internal arguments: `--from` the archive's folder, `--root` the temp directory, and `--releases`
+     a `file://` stand-in that names this checkout's version as the latest, so the install's update check and
+     `vibest upgrade` never reach GitHub.
    - **npm**: `pnpm pack` of `@vibest/cli` and this platform's binary package, then `npm install` of both tarballs.
 2. Both installs at the same time, `e2e --strict` with `VIBEST_E2E_METHOD` (`curl` or `npm`) and
    `VIBEST_E2E_INSTALL`: every check drives the installed `vibest` on `PATH` and the plugins it ships, with real herdr

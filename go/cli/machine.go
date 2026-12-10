@@ -277,7 +277,7 @@ func machineAdd(m *Matches) int {
 			if offer == "" {
 				return 1, err
 			}
-			url, urlErr := releaseURL()
+			url, releases, urlErr := releaseURL()
 			if urlErr != nil {
 				return 1, bridgeError(apiErrorLine(err) + "\n" + offer + "; " + urlErr.Error())
 			}
@@ -289,7 +289,7 @@ func machineAdd(m *Matches) int {
 					return 1, err
 				}
 			}
-			if err := installOn(target, at, url); err != nil {
+			if err := installOn(target, at, url, releases); err != nil {
 				return 1, bridgeError(err.Error())
 			}
 			if err := client.PostJSON(api.EndpointMachineAdd.Path, payload, &added); err != nil {

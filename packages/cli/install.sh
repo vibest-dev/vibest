@@ -7,18 +7,21 @@
 # on vibestd startup), and ~/.local/bin/vibest links to the newest. A running vibestd and its sessions keep the version
 # they started from; the one before the newest and any a running process still uses are kept, older ones are removed.
 # Nothing outside these paths is written.
-#   VIBEST_DOWNLOAD_URL  the archives of one release, installed whatever the channel
-#   VIBEST_RELEASES_URL  where the releases are listed (default: https://github.com/vibest-dev/vibest/releases)
-#   VIBEST_INSTALL_DIR   instead of ~/.local/share/vibest
-#   VIBEST_BIN_DIR       instead of ~/.local/bin (remembered for later installs and `vibest upgrade`)
 set -eu
 
 channel=stable
-for arg in "$@"; do
-  case "$arg" in
+from=""
+root=$HOME/.local
+releases=""
+while [ $# -gt 0 ]; do
+  case "$1" in
     --beta) channel=beta ;;
-    *) echo "vibest: unknown option $arg (install.sh takes only --beta)" >&2; exit 1 ;;
+    --from) from=${2:?}; shift ;;
+    --root) root=${2:?}; shift ;;
+    --releases) releases=${2:?}; shift ;;
+    *) echo "vibest: unknown option $1 (install.sh takes only --beta)" >&2; exit 1 ;;
   esac
+  shift
 done
 
 # The newest of the release versions on stdin (x.y.z and x.y.z-beta.n; a release sorts after its betas).
@@ -55,27 +58,26 @@ fi
 
 target="${os}-${cpu}${abi}"
 
-if [ -n "${VIBEST_DOWNLOAD_URL:-}" ]; then
-  url=$VIBEST_DOWNLOAD_URL
+if [ -n "$from" ]; then
+  url=file://$(cd "$from" && pwd)
 else
-  releases=${VIBEST_RELEASES_URL:-https://github.com/vibest-dev/vibest/releases}
-  releases=${releases%/}
+  source=${releases:-https://github.com/vibest-dev/vibest/releases}
+  source=${source%/}
   if [ "$channel" = stable ]; then
     # GitHub's Latest release is the newest stable: betas are prereleases.
-    release=$(curl -fsSL "$releases/latest/download/version" 2>/dev/null | grep -x '[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*' || true)
+    release=$(curl -fsSL "$source/latest/download/version" 2>/dev/null | grep -x '[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*' || true)
     if [ -z "$release" ]; then
-      echo "vibest: there is no stable release yet ($releases/latest/download/version names none); for the newest beta: curl -fsSL $releases/latest/download/install.sh | sh -s -- --beta" >&2
+      echo "vibest: there is no stable release yet ($source/latest/download/version names none); for the newest beta: curl -fsSL $source/latest/download/install.sh | sh -s -- --beta" >&2
       exit 1
     fi
   else
-    release=$(curl -fsSL "$releases.atom" | grep -o '/releases/tag/v[^"<[:space:]]*' | sed 's#.*/tag/v##' | newest)
-    if [ -z "$release" ]; then echo "vibest: $releases.atom lists no release" >&2; exit 1; fi
+    release=$(curl -fsSL "$source.atom" | grep -o '/releases/tag/v[^"<[:space:]]*' | sed 's#.*/tag/v##' | newest)
+    if [ -z "$release" ]; then echo "vibest: $source.atom lists no release" >&2; exit 1; fi
   fi
-  url=$releases/download/v$release
+  url=$source/download/v$release
 fi
-share=${VIBEST_INSTALL_DIR:-$HOME/.local/share/vibest}
-# The link directory an earlier install used, so `vibest upgrade` (which sets only VIBEST_INSTALL_DIR) keeps it.
-bin=${VIBEST_BIN_DIR:-$(cat "$share/bin" 2>/dev/null || echo "$HOME/.local/bin")}
+share=$root/share/vibest
+bin=$root/bin
 
 
 archive=vibest-$target.tar.gz
@@ -137,7 +139,7 @@ fi
 ln -sfn "$dir/bin/vibest" "$bin/.vibest.new"
 previous=$(cat "$share/current" 2>/dev/null || true)
 linked=$(readlink "$bin/vibest" 2>/dev/null || true)
-printf '%s\n' "$bin" > "$share/bin"
+if [ -n "$releases" ]; then printf '%s\n' "$releases" > "$share/releases"; else rm -f "$share/releases"; fi
 printf '%s\n' "$version" > "$share/current"
 # Replace the link in one step: a vibest started meanwhile runs the old version or the new one, never neither.
 if ! mv -f "$bin/.vibest.new" "$bin/vibest"; then
