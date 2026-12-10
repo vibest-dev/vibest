@@ -101,7 +101,7 @@ export const list = Effect.fn("Worktree.list")(function* (project: string | unde
 
     const found = recorded.filter((row) => row.id === project)
 
-    if (found.length === 0) return yield* new ProjectNotFound({ project })
+    if (found.length === 0) return yield* new ProjectNotFound({ projectId: project })
 
     return found
   })

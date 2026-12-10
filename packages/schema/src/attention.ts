@@ -38,7 +38,7 @@ export type Info = typeof Info.Type
 
 export const OpenInput = Schema.Struct({
   summary: Schema.String.annotate({ description: "What the user needs to decide or do" }),
-  issue: Schema.optionalKey(
+  issueId: Schema.optionalKey(
     Schema.String.annotate({
       description: "The issue it is about: its number (1 or I-1) or id (iss_…)",
     }),

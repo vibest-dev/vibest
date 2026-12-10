@@ -23,7 +23,7 @@ import { RemoteHelloSuccess, RemoteRun, RunSuccess } from "../payloads.ts"
 export const RemoteEdge = Schema.Struct({
   from: Schema.String,
   to: Schema.String,
-  remote: Schema.optional(Schema.String),
+  remoteId: Schema.optional(Schema.String),
   incoming: Schema.optional(Schema.Boolean),
 })
 

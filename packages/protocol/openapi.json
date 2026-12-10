@@ -1,6 +1,6 @@
 {
-  "protocol": 38,
-  "generation": 8,
+  "protocol": 39,
+  "generation": 9,
   "capabilities": {
     "http": true,
     "requests": true,
@@ -147,7 +147,7 @@
     "openapi": "3.1.0",
     "info": {
       "title": "vibest HttpApi",
-      "version": "38"
+      "version": "39"
     },
     "paths": {
       "/api/server/ping": {
@@ -2501,7 +2501,7 @@
               "required": false
             },
             {
-              "name": "issue",
+              "name": "issueId",
               "in": "query",
               "schema": {
                 "type": "string"
@@ -2662,7 +2662,10 @@
                 "short": "a",
                 "help": "Every project's sessions, not only this one"
               },
-              "issue": "Only the sessions on this issue (1, I-1 or an iss_ id prefix), whatever their state",
+              "issueId": {
+                "name": "issue",
+                "help": "Only the sessions on this issue (1, I-1 or an iss_ id prefix), whatever their state"
+              },
               "limit": {
                 "help": "At most this many items (default 50, at most 500)",
                 "integer": true
@@ -4195,7 +4198,7 @@
                         }
                       ]
                     },
-                    "project": {
+                    "projectId": {
                       "anyOf": [
                         {
                           "type": "string"
@@ -4335,7 +4338,7 @@
                         }
                       ]
                     },
-                    "issue": {
+                    "issueId": {
                       "anyOf": [
                         {
                           "type": "string"
@@ -15639,7 +15642,10 @@
             ],
             "fields": {
               "summary": "What the user needs to decide or do",
-              "issue": "The issue it is about: its number (1 or I-1) or id (iss_…)"
+              "issueId": {
+                "name": "issue",
+                "help": "The issue it is about: its number (1 or I-1) or id (iss_…)"
+              }
             }
           }
         },
@@ -17988,7 +17994,7 @@
                     "start": {
                       "type": "object",
                       "properties": {
-                        "project": {
+                        "projectId": {
                           "type": "string",
                           "minLength": 1
                         },
@@ -18502,7 +18508,7 @@
                             "to": {
                               "type": "string"
                             },
-                            "remote": {
+                            "remoteId": {
                               "anyOf": [
                                 {
                                   "type": "string"
@@ -18649,7 +18655,7 @@
                           "to": {
                             "type": "string"
                           },
-                          "remote": {
+                          "remoteId": {
                             "anyOf": [
                               {
                                 "type": "string"
@@ -18716,7 +18722,7 @@
                             "to": {
                               "type": "string"
                             },
-                            "remote": {
+                            "remoteId": {
                               "anyOf": [
                                 {
                                   "type": "string"
@@ -18863,7 +18869,7 @@
                           "to": {
                             "type": "string"
                           },
-                          "remote": {
+                          "remoteId": {
                             "anyOf": [
                               {
                                 "type": "string"
@@ -22976,20 +22982,15 @@
             "actionBy": {
               "$ref": "#/components/schemas/Error.ActionBy"
             },
-            "project": {
+            "projectId": {
               "type": "string"
             },
-            "reason": {
-              "type": "string",
-              "enum": [
-                "unknown",
-                "notAdded"
-              ]
+            "directory": {
+              "type": "string"
             }
           },
           "required": [
-            "_tag",
-            "project"
+            "_tag"
           ],
           "additionalProperties": false
         },
@@ -23224,7 +23225,7 @@
               "type": "string",
               "description": "What the user needs to decide or do"
             },
-            "issue": {
+            "issueId": {
               "type": "string",
               "description": "The issue it is about: its number (1 or I-1) or id (iss_…)"
             }

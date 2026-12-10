@@ -11,7 +11,7 @@ const optional = <S extends Schema.Top>(schema: S) => Schema.optionalKey(schema)
 const Base = { sessionId: Text }
 
 export const SessionStart = Schema.Struct({
-  project: optional(Text),
+  projectId: optional(Text),
   repository: optional(Text),
   identity: optional(Text),
   commit: optional(Text),

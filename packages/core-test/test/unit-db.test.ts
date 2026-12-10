@@ -471,7 +471,7 @@ describe("Db", () => {
         yield* db.session.archive(ended)
 
         const remoteId = "11111111-1111-4111-8111-111111111111"
-        yield* db.session.linkSessions([{ from: ended, to: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", remote: remoteId }])
+        yield* db.session.linkSessions([{ from: ended, to: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", remoteId }])
 
         const item = (id: string) => ({
           id,
