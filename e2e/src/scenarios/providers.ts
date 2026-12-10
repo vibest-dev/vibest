@@ -106,13 +106,8 @@ export const localProvider = (decisionURL: string) => ({
   },
 })
 
-export const start = async (w: World, modelsURL: string) => {
-  const file = path.join(w.vibestHome, "vibest.json")
-  const config = JSON.parse(await fs.readFile(file, "utf8").catch(() => "{}")) as Schema.JsonObject
-  await fs.writeFile(file, JSON.stringify({ ...config, modelsUrl: modelsURL }, null, 2))
-
-  return w.ok(["server", "start"], { env: { TYPESAFE_API_KEY: "" } })
-}
+export const start = (w: World, modelsURL: string) =>
+  w.ok(["server", "start"], { env: { VIBEST_MODELS_URL: modelsURL, TYPESAFE_API_KEY: "" } })
 
 export const saveKey = async (w: World, integrationID: string) => {
   const login = await w.tty(["auth", "login", integrationID], `${FAKE_KEY}\n`)
