@@ -40,8 +40,5 @@ entity-in-schema packages/protocol/src/schemas.ts StoredEvent
 entity-in-schema packages/protocol/src/schemas.ts WatchEvent
 no-entity-build packages/server/src/gates.ts declaredOf
 no-entity-build packages/server/src/handlers/watch.ts addressed
-no-entity-build packages/server/src/machine/machines.ts here
-no-entity-build packages/server/src/machine/machines.ts info
-no-entity-build packages/server/src/machine/machines.ts listing
 no-entity-build packages/server/src/machine/remote-watch.ts here
 no-entity-build packages/server/src/machine/remote-watch.ts listedFor

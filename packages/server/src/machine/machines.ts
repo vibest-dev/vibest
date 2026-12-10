@@ -4,6 +4,7 @@ import { App } from "@vibest/core/app"
 import { PlatformNode } from "@vibest/core/effect/platform"
 import { Identity } from "@vibest/core/identity"
 import { errorMessage, type MachineHook, type PluginNote, Plugins } from "@vibest/core/plugin"
+import { MachineInfo } from "@vibest/core/remote/machine-info"
 import type { MachineRow } from "@vibest/core/remote/sql"
 import { RemoteStore } from "@vibest/core/remote/store"
 import { Runtimes } from "@vibest/core/runtime/registry"
@@ -95,16 +96,6 @@ type Entry = {
   readonly kind?: MachineKind | undefined
   readonly link?: Link | undefined
 }
-
-const info = (entry: Entry): Machine.Info => ({
-  name: entry.row.name,
-  machineId: entry.row.machineId,
-  target: entry.row.target,
-  status: entry.status,
-  ...(entry.why !== undefined && entry.status !== "connected" && { why: entry.why }),
-  ...(entry.kind !== undefined && { kind: entry.kind }),
-  ...(entry.status === "connected" && entry.version !== undefined && { version: entry.version }),
-})
 
 const make = Effect.gen(function* () {
   const remoteStore = yield* RemoteStore.Service
@@ -235,7 +226,7 @@ const make = Effect.gen(function* () {
       yield* PubSub.publish(
         changes,
         MachineChanges.Updated({
-          machine: info(entry),
+          machine: MachineInfo.info(entry),
           link: entry.status === "connected" ? entry.link : undefined,
         }),
       )
@@ -432,7 +423,7 @@ const make = Effect.gen(function* () {
         })
 
   const states = Effect.map(remoteStore.machines, (rows) =>
-    rows.map((row) => info({ ...(entries.get(row.name) ?? { status: "connecting" as const }), row })),
+    rows.map((row) => MachineInfo.info({ ...(entries.get(row.name) ?? { status: "connecting" as const }), row })),
   )
 
   const listing = Effect.flatMap(states, (rows) =>
@@ -448,14 +439,7 @@ const make = Effect.gen(function* () {
               (machine.status === "connected"
                 ? ensure(machine.name, r.runtime, new Map())
                 : Effect.succeed<View>({ terminals: NONE, note: `${machine.name} is ${machine.status}` })
-              ).pipe(
-                Effect.map((view): Machine.Shown => ({
-                  runtime: r.runtime,
-                  visible: view.note === undefined,
-                  ...(view.as !== undefined && { as: view.as }),
-                  ...(view.note !== undefined && { note: view.note }),
-                })),
-              ),
+              ).pipe(Effect.map((view) => MachineInfo.shown(r.runtime, view))),
             { concurrency: "unbounded" },
           )
 
@@ -463,7 +447,7 @@ const make = Effect.gen(function* () {
             kept.notes.map((note) => ({ ...note, at: kept.at })),
           )
 
-          return { ...machine, runtimes, here, notes } satisfies Machine.Info
+          return MachineInfo.listed(machine, runtimes, here, notes)
         }),
       { concurrency: "unbounded" },
     ),
@@ -642,7 +626,12 @@ const make = Effect.gen(function* () {
       const notes = yield* lock.withLock(name)(fire(added, "connect.after"))
 
       return {
-        machine: info({ row: added, status: "connected", version: opened.version, kind: opened.hello.kind }),
+        machine: MachineInfo.info({
+          row: added,
+          status: "connected",
+          version: opened.version,
+          kind: opened.hello.kind,
+        }),
         notes: [...(yield* coreNotes(name)), ...notes],
       }
     }),
@@ -678,7 +667,7 @@ const make = Effect.gen(function* () {
       const subscription = yield* PubSub.subscribe(changes)
 
       const initial = Array.from(entries.values(), (entry) => ({
-        machine: info(entry),
+        machine: MachineInfo.info(entry),
         link: entry.status === "connected" ? entry.link : undefined,
       }))
 
