@@ -27,11 +27,11 @@ export type RecordEntry =
 
 export const actorLabel = (sender: {
   readonly type: string
-  readonly session?: string | null
+  readonly sessionId?: string | null
   readonly plugin?: string | null
 }) =>
   Match.value(sender.type).pipe(
-    Match.when("agent", () => `session ${sender.session ?? ""}`),
+    Match.when("session", () => `session ${sender.sessionId ?? ""}`),
     Match.when("plugin", () => `plugin ${sender.plugin ?? ""}`),
     Match.orElse((type) => `the ${type}`),
   )
@@ -134,7 +134,7 @@ export const sessionReads = (sql: SqlClient.SqlClient) => ({
   ),
 
   startedByRemote: Effect.fn("SessionStore.startedByRemote")((id: string) =>
-    sql`SELECT 1 FROM session WHERE id = ${id} AND origin_remote IS NOT NULL`.pipe(
+    sql`SELECT 1 FROM session WHERE id = ${id} AND origin_remote_id IS NOT NULL`.pipe(
       Effect.map((rows) => rows.length > 0),
       Effect.orDie,
     ),
@@ -178,7 +178,7 @@ export const sessionReads = (sql: SqlClient.SqlClient) => ({
 
       const sent = yield* sql<{ at: number; to: string; content: string }>`SELECT m.enqueued_at AS at,
           m.recipient_session_id AS "to", m.content FROM inbox m
-        WHERE m.sender_type = 'agent' AND m.sender_machine IS NULL AND m.sender_session_id = ${id}
+        WHERE m.sender_type = 'session' AND m.sender_machine IS NULL AND m.sender_session_id = ${id}
           AND coalesce(m.sender_execution_id, 1) > ${after}`
 
       const executions = yield* sql<{
@@ -194,7 +194,7 @@ export const sessionReads = (sql: SqlClient.SqlClient) => ({
         ...received.map((r) => ({
           kind: "received" as const,
           at: r.at,
-          from: actorLabel({ type: r.senderType, session: r.senderSession, plugin: r.senderPlugin }),
+          from: actorLabel({ type: r.senderType, sessionId: r.senderSession, plugin: r.senderPlugin }),
           content: r.content,
         })),
         ...sent.map((r) => ({ kind: "sent" as const, ...r })),
@@ -211,7 +211,7 @@ export const sessionReads = (sql: SqlClient.SqlClient) => ({
   ),
 
   originRemote: Effect.fn("SessionStore.originRemote")((id: string) =>
-    sql<{ remote: string | null }>`SELECT origin_remote AS remote FROM session WHERE id = ${id}`.pipe(
+    sql<{ remote: string | null }>`SELECT origin_remote_id AS remote FROM session WHERE id = ${id}`.pipe(
       Effect.map((rows) => rows[0]?.remote ?? undefined),
       Effect.orDie,
     ),

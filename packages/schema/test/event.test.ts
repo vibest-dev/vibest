@@ -23,15 +23,27 @@ describe("event primitives and manifest", () => {
       })),
     )
 
-    const senders = fields.filter(({ schema }) => schema === Actor || ("schema" in schema && schema.schema === Actor))
+    const actors: ReadonlyArray<unknown> = [Actor, ...Actor.members]
+
+    const senders = fields.filter(
+      ({ schema }) => actors.includes(schema) || ("schema" in schema && actors.includes(schema.schema)),
+    )
 
     assert.isNotEmpty(senders)
+    assert.include(
+      senders.map(({ at }) => at),
+      "remote.outbox.queued.actor",
+    )
     assert.deepStrictEqual(
       senders.filter(({ at, name }) => name !== "actor" && at !== "session.inbox.enqueued.sender").map(({ at }) => at),
       [],
     )
     assert.deepStrictEqual(
-      fields.filter(({ name }) => /^by$|By$/.test(name)).map(({ at }) => at),
+      fields
+        .filter(
+          ({ at, name }) => /^by$|By$/.test(name) || (name === "sender" && at !== "session.inbox.enqueued.sender"),
+        )
+        .map(({ at }) => at),
       [],
     )
   })
@@ -74,13 +86,14 @@ describe("event primitives and manifest", () => {
     assert.deepStrictEqual(decoded.data, { value: "hi" })
 
     assert.strictEqual(SessionEvent.Created.durability, "durable")
-    assert.deepStrictEqual(SessionEvent.Created.durable, { aggregate: "sessionId", version: 1 })
+    assert.strictEqual(SessionEvent.Created.durable.aggregate, "sessionId")
+    assert.strictEqual(SessionEvent.Created.durable.version, 2)
   })
 
-  it("PublicEvents has 25 public events and zero process.*, automation.*, or internal events; DurableEvents has 39 versioned entries", () => {
+  it("PublicEvents has 25 public events and zero process.*, automation.*, or internal events; DurableEvents has 53 versioned entries", () => {
     assert.strictEqual(PublicEvents.length, 25)
     assert.strictEqual(AllDurableDefinitions.length, 39)
-    assert.strictEqual(DurableEvents.size, 39)
+    assert.strictEqual(DurableEvents.size, 53)
 
     const publicTypes = PublicEvents.map((definition) => definition.type)
     assert.isFalse(publicTypes.some((type) => type.startsWith("process.")))
@@ -92,6 +105,7 @@ describe("event primitives and manifest", () => {
     assert.isFalse(publicTypes.includes("remote.outbox.acked" as never))
 
     assert.strictEqual(DurableEvents.get("session.created.1"), SessionEvent.Created)
+    assert.strictEqual(DurableEvents.get("session.created.2"), SessionEvent.Created)
     assert.strictEqual(DurableEvents.get("process.started.1"), ProcessEvent.Started)
   })
 
@@ -123,6 +137,76 @@ describe("event primitives and manifest", () => {
       }).pipe(Effect.exit)
 
       assert.isTrue(Exit.isFailure(bad))
+    }),
+  )
+
+  it.effect("decodeRow reads a version 1 actor, origin and outbox sender in the current shape", () =>
+    Effect.gen(function* () {
+      const row = (type: string, data: string) => ({
+        id: `evt_${Identifier.make().ascending(100)}`,
+        aggregateId: "s1",
+        seq: 1,
+        created: 100,
+        type,
+        data,
+      })
+
+      const enqueued = yield* decodeRow(
+        row(
+          "session.inbox.enqueued.1",
+          JSON.stringify({
+            sessionId: "s1",
+            messageId: 1,
+            sender: { type: "agent", session: "s2", agent: "lead", machine: "mb" },
+            content: "hi",
+          }),
+        ),
+      )
+
+      const created = yield* decodeRow(
+        row(
+          "session.created.1",
+          JSON.stringify({
+            sessionId: "s1",
+            project: "prj_1",
+            agent: "general",
+            name: "alpha",
+            directory: "/w",
+            origin: { remote: "r1", project: "prj_2", session: "s9" },
+            harness: "pi",
+            runtime: "herdr",
+          }),
+        ),
+      )
+
+      const queued = yield* decodeRow(
+        row(
+          "remote.outbox.queued.1",
+          JSON.stringify({
+            remoteId: "r1",
+            id: "o1",
+            session: "s1",
+            content: "x",
+            from: { session: "s1", title: "Alpha" },
+          }),
+        ),
+      )
+
+      const ended = yield* decodeRow(
+        row(
+          "process.ended.1",
+          JSON.stringify({ sessionId: "s1", processId: 1, reason: "exited", actor: { type: "user" } }),
+        ),
+      )
+
+      assert.deepStrictEqual(enqueued.durable.version, 2)
+      assert.deepInclude(enqueued.data, {
+        sender: { type: "session", sessionId: "s2", agent: "lead", machine: "mb" },
+      })
+      assert.deepInclude(created.data, { origin: { remoteId: "r1", projectId: "prj_2", sessionId: "s9" } })
+      assert.deepInclude(queued.data, { actor: { type: "session", sessionId: "s1", title: "Alpha" } })
+      assert.notProperty(queued.data, "from")
+      assert.deepInclude(ended.data, { actor: { type: "user" } })
     }),
   )
 })

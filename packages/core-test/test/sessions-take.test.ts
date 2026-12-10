@@ -41,7 +41,7 @@ const entryAsked = Effect.gen(function* () {
   yield* herdr.seedAgent("test/coord")
   const { sessionId: id } = yield* sessions.run(yield* runInput(repo))
   yield* until(sessionStore.getSession(id), (row) => !!row && (row.process?.placedAt ?? null) !== null)
-  yield* inboxStore.insertSend(entry.sessionId, "a question", { type: "agent", session: id })
+  yield* inboxStore.insertSend(entry.sessionId, "a question", { type: "session", sessionId: id })
 
   return { sessionStore, inboxStore, sessions, inbox: yield* Inbox.Service, entryId: entry.sessionId, sender: id }
 })
@@ -50,7 +50,7 @@ const inboxStatuses = (sender: string) =>
   Effect.flatMap(SqlClient.SqlClient, (sql) =>
     sql<{
       status: string
-    }>`SELECT status FROM inbox WHERE sender_session_id = ${sender} AND sender_type = 'agent'`.pipe(
+    }>`SELECT status FROM inbox WHERE sender_session_id = ${sender} AND sender_type = 'session'`.pipe(
       Effect.orDie,
       Effect.map((rows) => rows.map((row) => row.status)),
     ),
@@ -182,7 +182,7 @@ describe.concurrent("an idle session takes its next batch", () => {
       const first = yield* turn
       yield* sessionStore.closeExecution(entryId, first, "succeeded", {})
       yield* TestClock.adjust("1 minute")
-      yield* inboxStore.insertSend(entryId, "a second question", { type: "agent", session: sender })
+      yield* inboxStore.insertSend(entryId, "a second question", { type: "session", sessionId: sender })
       const second = yield* turn
       assert.strictEqual(yield* sessionStore.openExecution(entryId), second)
       yield* sessionStore.closeExecution(entryId, second, "succeeded", {})
@@ -231,7 +231,7 @@ describe.concurrent("an idle session takes its next batch", () => {
       yield* restartSessions
       yield* TestClock.adjust("1 second")
       yield* sessionStore.closeExecution(entryId, typed, "succeeded", {})
-      yield* inboxStore.insertSend(entryId, "a second question", { type: "agent", session: sender })
+      yield* inboxStore.insertSend(entryId, "a second question", { type: "session", sessionId: sender })
       yield* TestClock.adjust("9 seconds")
       yield* notStarted(sessionStore, entryId)
       assert.deepStrictEqual(yield* inboxStore.claimed(entryId), [])
@@ -304,7 +304,7 @@ describe.concurrent("an idle session takes its next batch", () => {
       const { ids: first } = (yield* inbox.take(entryId, undefined))!
       const execution = (yield* sessionStore.acceptClaim(entryId, first))!
       yield* sessionStore.closeExecution(entryId, execution, "succeeded", {})
-      yield* inboxStore.insertSend(entryId, "a second question", { type: "agent", session: sender })
+      yield* inboxStore.insertSend(entryId, "a second question", { type: "session", sessionId: sender })
       const { ids: second } = (yield* inbox.take(entryId, undefined))!
 
       const typedSecond = Effect.map(herdr.callsTo("send"), (calls) =>
@@ -323,8 +323,8 @@ describe.concurrent("an idle session takes its next batch", () => {
     Effect.gen(function* () {
       const { inboxStore, sessions, inbox, entryId, sender } = yield* entryAsked
       const herdr = yield* FakeRuntime
-      yield* inboxStore.insertSend(entryId, "a second question", { type: "agent", session: sender })
-      yield* inboxStore.insertSend(entryId, "a third question", { type: "agent", session: sender })
+      yield* inboxStore.insertSend(entryId, "a second question", { type: "session", sessionId: sender })
+      yield* inboxStore.insertSend(entryId, "a third question", { type: "session", sessionId: sender })
       const taken = (yield* inbox.take(entryId, undefined))!
       assert.lengthOf(taken.ids, 3)
       yield* sessions.typeTaken(entryId, taken.ids)
@@ -415,7 +415,13 @@ describe.concurrent("an idle session takes its next batch", () => {
           recipient: entry.sessionId,
           kind: "send",
           sender: "aaaaaaaa",
-          from: { session: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", agent: "general", title: "Ask me", machine: "mb" },
+          machine: "mb",
+          actor: {
+            type: "session",
+            sessionId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            agent: "general",
+            title: "Ask me",
+          },
           content: "report from afar",
         }),
         "queued",
@@ -424,8 +430,8 @@ describe.concurrent("an idle session takes its next batch", () => {
       assert.deepStrictEqual(taken?.detail, [
         {
           sender: {
-            type: "agent",
-            session: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            type: "session",
+            sessionId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
             agent: "general",
             title: "Ask me",
             machine: "mb",

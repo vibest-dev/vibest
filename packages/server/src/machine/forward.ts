@@ -192,15 +192,9 @@ const make = (callerOf: CallerOf) =>
 
       const named = (id: string, raw: Uint8Array) =>
         Effect.gen(function* () {
-          const row = yield* sessionStore.getSession(id)
           const sent = JSON.parse(new TextDecoder().decode(raw))
 
-          return new TextEncoder().encode(
-            JSON.stringify({
-              ...sent,
-              actor: { session: id, ...(row !== undefined && { agent: row.agent, title: row.title }) },
-            }),
-          )
+          return new TextEncoder().encode(JSON.stringify({ ...sent, actor: yield* remoteStore.sessionActorOf(id) }))
         })
 
       const handedOff = (machine: string, id: string, raw: Uint8Array) =>

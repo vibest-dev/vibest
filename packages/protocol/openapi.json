@@ -1,6 +1,6 @@
 {
-  "protocol": 37,
-  "generation": 7,
+  "protocol": 38,
+  "generation": 8,
   "capabilities": {
     "http": true,
     "requests": true,
@@ -147,7 +147,7 @@
     "openapi": "3.1.0",
     "info": {
       "title": "vibest HttpApi",
-      "version": "37"
+      "version": "38"
     },
     "paths": {
       "/api/server/ping": {
@@ -5652,7 +5652,13 @@
                         {
                           "type": "object",
                           "properties": {
-                            "session": {
+                            "type": {
+                              "type": "string",
+                              "enum": [
+                                "session"
+                              ]
+                            },
+                            "sessionId": {
                               "type": "string"
                             },
                             "agent": {
@@ -5666,7 +5672,8 @@
                             }
                           },
                           "required": [
-                            "session"
+                            "type",
+                            "sessionId"
                           ],
                           "additionalProperties": false
                         },
@@ -7635,10 +7642,10 @@
                                     "type": {
                                       "type": "string",
                                       "enum": [
-                                        "agent"
+                                        "session"
                                       ]
                                     },
-                                    "session": {
+                                    "sessionId": {
                                       "type": "string"
                                     },
                                     "agent": {
@@ -7653,7 +7660,7 @@
                                   },
                                   "required": [
                                     "type",
-                                    "session"
+                                    "sessionId"
                                   ],
                                   "additionalProperties": false
                                 },
@@ -18141,7 +18148,13 @@
                                 {
                                   "type": "object",
                                   "properties": {
-                                    "session": {
+                                    "type": {
+                                      "type": "string",
+                                      "enum": [
+                                        "session"
+                                      ]
+                                    },
+                                    "sessionId": {
                                       "type": "string"
                                     },
                                     "agent": {
@@ -18155,7 +18168,8 @@
                                     }
                                   },
                                   "required": [
-                                    "session"
+                                    "type",
+                                    "sessionId"
                                   ],
                                   "additionalProperties": false
                                 },

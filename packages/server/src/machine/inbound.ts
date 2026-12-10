@@ -61,7 +61,7 @@ const outboxItem = (row: OutboxRow): OutboxItem => {
     sessionId: row.sessionId,
     recipient: row.reportTo,
     kind: row.kind,
-    ...(row.from !== null && { actor: row.from }),
+    ...(row.actor !== null && { actor: row.actor }),
   }
 
   const { read } = new TextEncoder().encodeInto(row.content, new Uint8Array(OUTBOX_ITEM_MAX))

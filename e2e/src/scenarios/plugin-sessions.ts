@@ -306,7 +306,7 @@ const idleStopChecks: ReadonlyArray<Check> = [
 
         const by = rows<{ data: string }>(
           w,
-          "SELECT data FROM event WHERE aggregate_id = ? AND type = 'process.ended.1' ORDER BY seq DESC LIMIT 1",
+          "SELECT data FROM event WHERE aggregate_id = ? AND type = 'process.ended.2' ORDER BY seq DESC LIMIT 1",
           quiet,
         ).map((r) => (JSON.parse(r.data) as { actor?: unknown }).actor)[0]
 

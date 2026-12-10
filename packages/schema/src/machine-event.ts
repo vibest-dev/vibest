@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 
-import { UntaggedSessionActor, Event, PositiveInt } from "./event.ts"
+import { SessionActor, Event, PositiveInt, StoredUntaggedSessionActor } from "./event.ts"
 
 export * as MachineEvent from "./machine-event.ts"
 
@@ -54,19 +54,24 @@ export const RemoteSeen = Event.durable({
 
 export type RemoteSeen = Event.Payload<typeof RemoteSeen>
 
+const outboxQueued = {
+  remoteId: Text,
+  id: Text,
+  session: Text,
+  recipient: optional(Text),
+  kind: optional(Schema.Literals(["send", "notice"])),
+  content: Schema.String,
+  actor: optional(SessionActor),
+  execution: optional(PositiveInt),
+}
+
 export const OutboxQueued = Event.durable({
   type: "remote.outbox.queued",
-  ...remoteOptions,
-  schema: {
-    remoteId: Text,
-    id: Text,
-    session: Text,
-    recipient: optional(Text),
-    kind: optional(Schema.Literals(["send", "notice"])),
-    content: Schema.String,
-    from: optional(UntaggedSessionActor),
-    execution: optional(PositiveInt),
-  },
+  durable: { aggregate: "remoteId", version: 2 },
+  schema: outboxQueued,
+  previous: Schema.Struct({ ...outboxQueued, actor: optional(StoredUntaggedSessionActor) }).pipe(
+    Schema.encodeKeys({ actor: "from" }),
+  ),
 })
 
 export type OutboxQueued = Event.Payload<typeof OutboxQueued>

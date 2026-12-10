@@ -98,6 +98,7 @@ const seedBeforeOneMachine = Effect.gen(function* () {
   yield* sql`ALTER TABLE session ADD COLUMN start TEXT`
   yield* sql`UPDATE session SET machine = 'mb', start = ${JSON.stringify(START)} WHERE id = ${COPY}`
   yield* sql`DROP TRIGGER event_no_update`
+  yield* sql`UPDATE event SET type = substr(type, 1, length(type) - 2) || '.1' WHERE type LIKE '%.2'`
   yield* sql`UPDATE event SET data = json_set(data, '$.machine', '') WHERE aggregate_id = ${LEAD}
     AND type = 'session.created.1'`
   yield* sql`UPDATE event SET data = json_set(data, '$.machine', 'mb', '$.start', json(${JSON.stringify(START)}))

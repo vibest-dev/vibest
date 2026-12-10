@@ -123,7 +123,7 @@ const story = Effect.gen(function* () {
         {
           sessionId: SUB,
           messageId: task,
-          sender: { type: "agent", session: MAIN },
+          sender: { type: "session", sessionId: MAIN },
           content: "fix it",
           requestId: "r-1",
         },
@@ -214,7 +214,7 @@ const story = Effect.gen(function* () {
           directory: "/src/app",
           harness: "claude",
           runtime: "herdr",
-          origin: { remote: PEER, project: OTHER_PROJECT, session: MAIN },
+          origin: { remoteId: PEER, projectId: OTHER_PROJECT, sessionId: MAIN },
         },
         { at: 500 },
       )
@@ -323,8 +323,8 @@ describe("projectors", () => {
 
       const rows = yield* rowsOf<Readonly<Record<string, string | number | null>>>(
         sql,
-        `SELECT id, title, agent, parent_session_id, origin_remote,
-          origin_project, origin_session, created_at, ended_at, process_id, active_at
+        `SELECT id, title, agent, parent_session_id, origin_remote_id,
+          origin_project_id, origin_session_id, created_at, ended_at, process_id, active_at
         FROM session ORDER BY created_at`,
       )
 
@@ -334,9 +334,9 @@ describe("projectors", () => {
           title: "main",
           agent: "main",
           parentSessionId: null,
-          originRemote: null,
-          originProject: null,
-          originSession: null,
+          originRemoteId: null,
+          originProjectId: null,
+          originSessionId: null,
           createdAt: 210,
           endedAt: null,
           processId: mainProcess,
@@ -347,9 +347,9 @@ describe("projectors", () => {
           title: "fix-tests",
           agent: "subagent",
           parentSessionId: MAIN,
-          originRemote: null,
-          originProject: null,
-          originSession: null,
+          originRemoteId: null,
+          originProjectId: null,
+          originSessionId: null,
           createdAt: 300,
           endedAt: null,
           processId: subProcess,
@@ -360,9 +360,9 @@ describe("projectors", () => {
           title: "remote",
           agent: "subagent",
           parentSessionId: null,
-          originRemote: PEER,
-          originProject: OTHER_PROJECT,
-          originSession: MAIN,
+          originRemoteId: PEER,
+          originProjectId: OTHER_PROJECT,
+          originSessionId: MAIN,
           createdAt: 500,
           endedAt: null,
           processId: null,
@@ -655,7 +655,7 @@ describe("projectors", () => {
 
       const [queued] = yield* sql<{
         seq: number
-      }>`SELECT seq FROM event WHERE type = 'remote.outbox.queued.1' ORDER BY seq DESC`
+      }>`SELECT seq FROM event WHERE type = 'remote.outbox.queued.2' ORDER BY seq DESC`
 
       assert.deepStrictEqual(yield* rowsOf(sql, "SELECT * FROM outbox WHERE acked_at IS NULL"), [
         {
@@ -666,10 +666,10 @@ describe("projectors", () => {
           sessionId: REMOTE,
           kind: "send",
           content: "archived",
-          fromSession: null,
-          fromAgent: null,
-          fromTitle: null,
-          fromMachine: null,
+          actorSessionId: null,
+          actorAgent: null,
+          actorTitle: null,
+          actorMachine: null,
           executionId: null,
           createdAt: 511,
           ackedAt: null,
@@ -817,7 +817,7 @@ describe("bus", () => {
           yield* bus.publish(SessionEvent.InboxEnqueued, {
             sessionId: MAIN,
             messageId: 1,
-            sender: { type: "agent", session: MAIN },
+            sender: { type: "session", sessionId: MAIN },
             content: "hi",
           })
           yield* bus.publish(MachineEvent.RemoteSeen, { remoteId: PEER, name: "a" })
@@ -833,8 +833,8 @@ describe("bus", () => {
         yield* rowsOf(sql, "SELECT position, aggregate_id, seq, type FROM event ORDER BY position"),
         [
           { position: 1, aggregateId: P, seq: 1, type: "project.created.1" },
-          { position: 2, aggregateId: MAIN, seq: 1, type: "session.created.1" },
-          { position: 3, aggregateId: MAIN, seq: 2, type: "session.inbox.enqueued.1" },
+          { position: 2, aggregateId: MAIN, seq: 1, type: "session.created.2" },
+          { position: 3, aggregateId: MAIN, seq: 2, type: "session.inbox.enqueued.2" },
           { position: 4, aggregateId: PEER, seq: 1, type: "remote.seen.1" },
           { position: 5, aggregateId: P, seq: 2, type: "project.moved.1" },
         ],

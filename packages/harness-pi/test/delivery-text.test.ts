@@ -4,10 +4,10 @@ import { deliveryText } from "../src/delivery-text.ts"
 
 const agent = (message: string) => ({
   sender: {
-    type: "agent" as const,
+    type: "session" as const,
     agent: "general",
     title: "Upgrade without stopping agents",
-    session: "ses_6b8b00e4111141118111111111",
+    sessionId: "ses_6b8b00e4111141118111111111",
   },
   message,
 })
@@ -46,7 +46,7 @@ describe("Pi delivery text", () => {
     assert.strictEqual(
       deliveryText([
         {
-          sender: { type: "agent", agent: "general", title: "Ask me", session: "aaaaaaaa", machine: "mb" },
+          sender: { type: "session", agent: "general", title: "Ask me", sessionId: "aaaaaaaa", machine: "mb" },
           message: "report",
         },
       ]).split("\n")[0],
@@ -56,7 +56,7 @@ describe("Pi delivery text", () => {
 
   it("a remote sender without an agent shows the machine only", () => {
     const lines = deliveryText([
-      { sender: { type: "agent", session: "aaaaaaaa", machine: "mb" }, message: "report" },
+      { sender: { type: "session", sessionId: "aaaaaaaa", machine: "mb" }, message: "report" },
     ]).split("\n")
 
     assert.strictEqual(lines[0], "Message from @Mb · (mb/aaaaaaaa)")

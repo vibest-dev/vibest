@@ -11,7 +11,7 @@ const row = (id: number, sender: Actor): InboxRow => ({
   status: "pending",
 })
 
-const agent = (session: string): Actor => ({ type: "agent", session })
+const agent = (session: string): Actor => ({ type: "session", sessionId: session })
 
 describe("nextBatch", () => {
   it("takes every non-user message up to the first user message, whoever sent them", () => {

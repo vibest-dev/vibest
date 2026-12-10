@@ -25,10 +25,10 @@ export const layer = Layer.effectDiscard(
       const { data } = event
       const origin = data.origin
 
-      return sql`INSERT INTO session (id, project_id, parent_session_id, agent, title, directory, origin_remote,
-          origin_project, origin_session, created_at, active_at, message_id, harness, provider, model, runtime)
+      return sql`INSERT INTO session (id, project_id, parent_session_id, agent, title, directory, origin_remote_id,
+          origin_project_id, origin_session_id, created_at, active_at, message_id, harness, provider, model, runtime)
         VALUES (${data.sessionId}, ${data.project}, ${data.parent ?? null}, ${data.agent}, ${data.name},
-          ${data.directory}, ${origin?.remote ?? null}, ${origin?.project ?? null}, ${origin?.session ?? null},
+          ${data.directory}, ${origin?.remoteId ?? null}, ${origin?.projectId ?? null}, ${origin?.sessionId ?? null},
           ${event.created}, ${origin === undefined ? null : event.created}, ${data.messageId ?? null}, ${data.harness},
           ${data.provider ?? null}, ${data.model ?? null}, ${data.runtime})`
     })

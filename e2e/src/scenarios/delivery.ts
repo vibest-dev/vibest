@@ -180,7 +180,7 @@ const sendChecks: ReadonlyArray<Check> = [
         expect(
           countFacts(
             w,
-            "aggregate_id = ? AND type = 'session.inbox.enqueued.1' AND json_extract(data, '$.messageId') = ?",
+            "aggregate_id = ? AND type = 'session.inbox.enqueued.2' AND json_extract(data, '$.messageId') = ?",
             entryId,
             sent[0]!.id,
           ) === 1 &&
@@ -250,7 +250,7 @@ const sendChecks: ReadonlyArray<Check> = [
         expect(
           countFacts(
             w,
-            "aggregate_id = ? AND type = 'session.inbox.enqueued.1' AND json_extract(data, '$.sender.session') = ?",
+            "aggregate_id = ? AND type = 'session.inbox.enqueued.2' AND json_extract(data, '$.sender.sessionId') = ?",
             siblingId,
             id,
           ) === 0,
@@ -313,7 +313,7 @@ const sendChecks: ReadonlyArray<Check> = [
           `missing a Forbidden refusal: ${written}`,
         )
         expect(
-          countFacts(w, "type = 'session.inbox.enqueued.1' AND json_extract(data, '$.sender.session') = ?", id) === 0,
+          countFacts(w, "type = 'session.inbox.enqueued.2' AND json_extract(data, '$.sender.sessionId') = ?", id) === 0,
           `a session.inbox.enqueued names ${id} as sender`,
         )
       } finally {
@@ -519,7 +519,7 @@ const checks: ReadonlyArray<Check> = [
       const tasks = ["first", "second", "third"]
       const userTasks = ["ufirst", "usecond", "uthird"]
 
-      const sendsFrom = (sub: string, sender: "agent" | "user") =>
+      const sendsFrom = (sub: string, sender: "session" | "user") =>
         rows<{ status: string; execution: number | null }>(
           w,
           "SELECT status, recipient_execution_id AS execution FROM inbox WHERE recipient_session_id = ? AND sender_type = ? AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = inbox.recipient_session_id AND s.message_id = inbox.id)",
@@ -527,7 +527,7 @@ const checks: ReadonlyArray<Check> = [
           sender,
         )
 
-      const allSends = (sub: string) => [...sendsFrom(sub, "agent"), ...sendsFrom(sub, "user")]
+      const allSends = (sub: string) => [...sendsFrom(sub, "session"), ...sendsFrom(sub, "user")]
 
       const expectSpilled = async (first: string, batch: ReadonlyArray<string>) => {
         const prompt = model.promptOf(first) ?? ""
@@ -563,7 +563,7 @@ const checks: ReadonlyArray<Check> = [
           60_000,
         )
 
-        for (const sender of ["agent", "user"] as const) {
+        for (const sender of ["session", "user"] as const) {
           const batch = sendsFrom(sub, sender)
           expect(
             batch.every((s) => s.execution !== null && s.execution === batch[0]?.execution),
@@ -572,7 +572,7 @@ const checks: ReadonlyArray<Check> = [
         }
 
         expect(
-          sendsFrom(sub, "agent")[0]?.execution !== sendsFrom(sub, "user")[0]?.execution,
+          sendsFrom(sub, "session")[0]?.execution !== sendsFrom(sub, "user")[0]?.execution,
           "the user's sends share an execution with the entry session's",
         )
 
@@ -618,7 +618,7 @@ const checks: ReadonlyArray<Check> = [
         )
         expect(inboxRows(w, "? IN (sender_session_id, about_session_id)", id) === 0, `rows sent by ${id}`)
         expect(
-          countFacts(w, "type = 'session.inbox.enqueued.1' AND json_extract(data, '$.sender.session') = ?", id) === 0,
+          countFacts(w, "type = 'session.inbox.enqueued.2' AND json_extract(data, '$.sender.sessionId') = ?", id) === 0,
           `a session.inbox.enqueued names ${id} as sender`,
         )
       } finally {
@@ -755,7 +755,7 @@ const checks: ReadonlyArray<Check> = [
         expect(
           countFacts(
             w,
-            "type = 'session.inbox.enqueued.1' AND json_extract(data, '$.sessionId') = ? AND json_extract(data, '$.steer') = 1",
+            "type = 'session.inbox.enqueued.2' AND json_extract(data, '$.sessionId') = ? AND json_extract(data, '$.steer') = 1",
             sub,
           ) === 1,
           "the steer on the idle session was not a plain send",

@@ -1,4 +1,4 @@
-import { UntaggedSessionActor } from "@vibest/schema/event"
+import { SessionActor } from "@vibest/schema/event"
 import { MachineName, ProjectId, RequestId, SessionId } from "@vibest/schema/id"
 import { MachineKind, MachineNote, RuntimeThere } from "@vibest/schema/machine"
 import { Routing } from "@vibest/schema/plugin"
@@ -109,7 +109,7 @@ export const LaunchSuccess = Schema.Struct({
 export const SendBody = Schema.Struct({
   message: Schema.String,
   request: Schema.optional(RequestId),
-  actor: Schema.optional(UntaggedSessionActor),
+  actor: Schema.optional(SessionActor),
   steer: Schema.optional(Schema.Boolean),
 })
 

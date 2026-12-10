@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 
 import { Attention } from "./attention.ts"
-import { Event, PositiveInt, Actor } from "./event.ts"
+import { Event, PositiveInt, Actor, StoredActor } from "./event.ts"
 import { SessionId } from "./id.ts"
 import { Issue } from "./issue.ts"
 
@@ -15,6 +15,7 @@ const Repositories = Schema.Array(Repository)
 
 const Base = { projectId: Text }
 const options = { durable: { aggregate: "projectId", version: 1 } } as const
+const next = { durable: { aggregate: "projectId", version: 2 } } as const
 
 export const Created = Event.durable({
   type: "project.created",
@@ -73,77 +74,92 @@ export const Public = Event.inventory(Created, Moved, RepositoriesChanged, Archi
 const Sessions = Schema.Array(SessionId)
 const Artifacts = Schema.Array(Text)
 
+const issueCreated = {
+  ...Base,
+  issueId: Issue.ID,
+  number: PositiveInt,
+  title: Text,
+  status: Issue.Status,
+  sessions: Sessions,
+  artifacts: Artifacts,
+  actor: Actor,
+}
+
 export const IssueCreated = Event.durable({
   type: "project.issue.created",
-  ...options,
-  schema: {
-    ...Base,
-    issueId: Issue.ID,
-    number: PositiveInt,
-    title: Text,
-    status: Issue.Status,
-    sessions: Sessions,
-    artifacts: Artifacts,
-    actor: Actor,
-  },
+  ...next,
+  schema: issueCreated,
+  previous: Schema.Struct({ ...issueCreated, actor: StoredActor }),
 })
 
 export type IssueCreated = Event.Payload<typeof IssueCreated>
 
+const issueUpdated = {
+  ...Base,
+  issueId: Issue.ID,
+  title: optional(Text),
+  status: optional(Issue.Status),
+  sessions: optional(Sessions),
+  artifacts: optional(Artifacts),
+  actor: Actor,
+}
+
 export const IssueUpdated = Event.durable({
   type: "project.issue.updated",
-  ...options,
-  schema: {
-    ...Base,
-    issueId: Issue.ID,
-    title: optional(Text),
-    status: optional(Issue.Status),
-    sessions: optional(Sessions),
-    artifacts: optional(Artifacts),
-    actor: Actor,
-  },
+  ...next,
+  schema: issueUpdated,
+  previous: Schema.Struct({ ...issueUpdated, actor: StoredActor }),
 })
 
 export type IssueUpdated = Event.Payload<typeof IssueUpdated>
 
+const attentionOpened = {
+  ...Base,
+  attentionId: Attention.ID,
+  sessionId: optional(SessionId),
+  issueId: optional(Issue.ID),
+  summary: Text,
+  actor: Actor,
+}
+
 export const AttentionOpened = Event.durable({
   type: "project.attention.opened",
-  ...options,
-  schema: {
-    ...Base,
-    attentionId: Attention.ID,
-    sessionId: optional(SessionId),
-    issueId: optional(Issue.ID),
-    summary: Text,
-    actor: Actor,
-  },
+  ...next,
+  schema: attentionOpened,
+  previous: Schema.Struct({ ...attentionOpened, actor: StoredActor }),
 })
 
 export type AttentionOpened = Event.Payload<typeof AttentionOpened>
 
+const attentionUpdated = {
+  ...Base,
+  attentionId: Attention.ID,
+  issueId: optional(Issue.ID),
+  summary: Text,
+  actor: Actor,
+}
+
 export const AttentionUpdated = Event.durable({
   type: "project.attention.updated",
-  ...options,
-  schema: {
-    ...Base,
-    attentionId: Attention.ID,
-    issueId: optional(Issue.ID),
-    summary: Text,
-    actor: Actor,
-  },
+  ...next,
+  schema: attentionUpdated,
+  previous: Schema.Struct({ ...attentionUpdated, actor: StoredActor }),
 })
 
 export type AttentionUpdated = Event.Payload<typeof AttentionUpdated>
 
+const attentionResolved = {
+  ...Base,
+  attentionId: Attention.ID,
+  reason: Attention.ResolveReason,
+  actor: Actor,
+}
+
 export const AttentionResolved = Event.durable({
   type: "project.attention.resolved",
-  ...options,
-  schema: {
-    ...Base,
-    attentionId: Attention.ID,
-    reason: Attention.ResolveReason,
-    actor: Actor,
-  },
+  ...next,
+  schema: attentionResolved,
+  previous: Schema.Struct({ ...attentionResolved, actor: StoredActor }),
 })
 
 export type AttentionResolved = Event.Payload<typeof AttentionResolved>

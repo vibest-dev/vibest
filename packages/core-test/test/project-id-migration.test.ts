@@ -78,7 +78,7 @@ const seedOldLog = Effect.gen(function* () {
         {
           sessionId: WORKER,
           messageId: 1,
-          sender: { type: "agent", session: LEAD, agent: "lead" },
+          sender: { type: "session", sessionId: LEAD, agent: "lead" },
           content: `read ~/.vibest/projects/${UUID_PROJECT}/notes.md, not ${SHA_PROJECT}0`,
         },
         { at: 2300 },

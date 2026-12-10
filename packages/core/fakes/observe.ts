@@ -1,3 +1,4 @@
+import { DurableEvents } from "@vibest/schema/durable-event-manifest"
 import { Clock, Duration, Effect, Path, Predicate, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
@@ -95,7 +96,13 @@ const decodeEventData = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Re
 export const eventsOf = (sessionId: string, type?: string) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient
-    const versioned = type === undefined ? undefined : type.includes(".") && /\.\d+$/.test(type) ? type : `${type}.1`
+
+    const versioned =
+      type === undefined
+        ? undefined
+        : /\.\d+$/.test(type)
+          ? [type]
+          : [...DurableEvents].flatMap(([key, definition]) => (definition.type === type ? [key] : []))
 
     const rows = yield* sql<{
       seq: number
@@ -103,7 +110,7 @@ export const eventsOf = (sessionId: string, type?: string) =>
       created: number
       data: string
     }>`SELECT seq, type, created, data
-      FROM event WHERE aggregate_id = ${sessionId} ${versioned === undefined ? sql`` : sql`AND type = ${versioned}`} ORDER BY seq`
+      FROM event WHERE aggregate_id = ${sessionId} ${versioned === undefined ? sql`` : sql`AND ${sql.in("type", versioned)}`} ORDER BY seq`
 
     return rows.map((r) => ({
       id: r.seq,

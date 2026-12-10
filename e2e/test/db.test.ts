@@ -29,7 +29,7 @@ describe("world db helpers", () => {
           id TEXT PRIMARY KEY,
           project_id TEXT NOT NULL,
           parent_session_id TEXT,
-          origin_remote TEXT,
+          origin_remote_id TEXT,
           created_at INTEGER NOT NULL,
           active_at INTEGER,
           ended_at INTEGER

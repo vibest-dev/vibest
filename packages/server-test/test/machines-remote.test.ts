@@ -280,8 +280,8 @@ describe("vibest run --machine and remote sessions", () => {
         const entry = (yield* a.db.session.getSession(entryId))!
         assert.deepStrictEqual(yield* b.run(sendersTo(onB(ran.sessionId))), [
           {
-            type: "agent",
-            session: entryId,
+            type: "session",
+            sessionId: entryId,
             agent: entry.agent,
             title: entry.title,
             machine: (yield* b.db.remote.nameForRemote(a.id))!,
@@ -314,7 +314,7 @@ describe("vibest run --machine and remote sessions", () => {
       assert.include(sent!.content, "which branch?")
       const asker = (yield* b.db.session.getSession(onB(ran.sessionId)))!
       assert.deepStrictEqual(yield* a.run(sendersTo(entryId)), [
-        { type: "agent", session: onB(ran.sessionId), agent: "general", title: asker.title, machine: "mb" },
+        { type: "session", sessionId: onB(ran.sessionId), agent: "general", title: asker.title, machine: "mb" },
       ])
       yield* b.db.remote.sendToLinkedRemote(onB(ran.sessionId), entryId, "x".repeat(OUTBOX_ITEM_MAX + 1))
       const [, long] = yield* until(a.run(inboxOf(entryId)), (rows) => rows.length === 2)
@@ -628,7 +628,7 @@ describe("vibest run --machine and remote sessions", () => {
           }),
         )
         yield* asEntry(a.raw["server.attention"]["attention.open"]({ headers: {}, payload: { summary: "pick one" } }))
-        const here = { type: "agent", session: entryId, agent: entry.agent, title: entry.title }
+        const here = { type: "session", sessionId: entryId, agent: entry.agent, title: entry.title }
 
         assert.deepStrictEqual(yield* a.run(projectActors("issue")), [here, here], "created, then bound by --machine")
         assert.deepStrictEqual(yield* a.run(projectActors("attention")), [here])
@@ -648,7 +648,7 @@ describe("vibest run --machine and remote sessions", () => {
         })
 
         assert.deepStrictEqual(yield* b.run(projectActors("issue")), [
-          { type: "agent", machine: (yield* b.db.remote.nameForRemote(a.id))!, session: entryId },
+          { type: "session", machine: (yield* b.db.remote.nameForRemote(a.id))!, sessionId: entryId },
         ])
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )

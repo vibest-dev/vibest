@@ -30,11 +30,11 @@ export const layer = Layer.effectDiscard(
     yield* bus.project(
       MachineEvent.OutboxQueued,
       (event) =>
-        sql`INSERT INTO outbox (id, seq, remote_id, session_id, recipient, kind, content, from_session, from_agent,
-            from_title, from_machine, execution_id, created_at)
+        sql`INSERT INTO outbox (id, seq, remote_id, session_id, recipient, kind, content, actor_session_id, actor_agent,
+            actor_title, actor_machine, execution_id, created_at)
           VALUES (${event.data.id}, ${event.durable.seq}, ${event.data.remoteId}, ${event.data.session}, ${event.data.recipient ?? null},
-            ${event.data.kind ?? "notice"}, ${event.data.content}, ${event.data.from?.session ?? null},
-            ${event.data.from?.agent ?? null}, ${event.data.from?.title ?? null}, ${event.data.from?.machine ?? null},
+            ${event.data.kind ?? "notice"}, ${event.data.content}, ${event.data.actor?.sessionId ?? null},
+            ${event.data.actor?.agent ?? null}, ${event.data.actor?.title ?? null}, ${event.data.actor?.machine ?? null},
             ${event.data.execution ?? null}, ${event.created})`,
     )
     yield* bus.project(
