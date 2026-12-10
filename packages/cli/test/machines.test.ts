@@ -743,8 +743,14 @@ describe("another machine's vibestd runs agents here", () => {
       assert.isUndefined(result, "a forward writes no local delivery row")
       const item = yield* Queue.take(items)
       assert.deepStrictEqual(
-        { session: item.sessionId, recipient: item.recipient, kind: item.kind, content: item.content, cut: item.cut },
-        { session, recipient: A_ENTRY, kind: "notice", content: "General Agent completed", cut: undefined },
+        {
+          session: item.sessionId,
+          recipient: item.recipient,
+          kind: item.kind,
+          content: item.content,
+          truncated: item.truncated,
+        },
+        { session, recipient: A_ENTRY, kind: "notice", content: "General Agent completed", truncated: undefined },
       )
       assert.lengthOf(yield* b.run(outboxRows), 1)
       yield* call(b.raw["server.remote"]["remote.ack"]({ payload: { ids: [item.id] } }))
@@ -752,7 +758,7 @@ describe("another machine's vibestd runs agents here", () => {
       const big = "é".repeat(OUTBOX_ITEM_MAX)
       yield* finish(b.db, session, big)
       const cut = yield* Queue.take(items)
-      assert.isTrue(cut.cut)
+      assert.isTrue(cut.truncated)
       assert.strictEqual(new TextEncoder().encode(cut.content).length, OUTBOX_ITEM_MAX)
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )

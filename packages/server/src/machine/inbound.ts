@@ -68,7 +68,7 @@ const outboxItem = (row: OutboxRow): OutboxItem => {
 
   return read === row.content.length
     ? { ...base, content: row.content }
-    : { ...base, content: row.content.slice(0, read), cut: true }
+    : { ...base, content: row.content.slice(0, read), truncated: true }
 }
 
 const make = Effect.gen(function* () {

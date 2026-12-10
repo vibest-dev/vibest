@@ -191,7 +191,7 @@ export const OutboxItem = Schema.Struct({
   kind: Schema.Literals(["send", "notice"]),
   content: Schema.String,
   actor: Schema.optional(SessionActor),
-  cut: Schema.optional(Schema.Boolean),
+  truncated: Schema.optional(Schema.Boolean),
 })
 
 export type OutboxItem = typeof OutboxItem.Type

@@ -18111,7 +18111,7 @@
                                 }
                               ]
                             },
-                            "cut": {
+                            "truncated": {
                               "anyOf": [
                                 {
                                   "type": "boolean"
