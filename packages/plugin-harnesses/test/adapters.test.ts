@@ -354,6 +354,51 @@ describe("HarnessAdapter", () => {
     }
   })
 
+  it("the bodies the integrations of the release before still post across an update are read as before", () => {
+    assert.deepStrictEqual(
+      ADAPTERS.pi.executionEnd!({ type: "agent_settled", text: "done", error: "", aborted: false, execution: 7 }),
+      { reply: "done", executionId: 7 },
+    )
+    assert.deepStrictEqual(
+      ADAPTERS.pi.executionEnd!({ type: "agent_settled", text: "", error: "aborted", aborted: true }),
+      {
+        reply: "",
+        interrupted: true,
+      },
+    )
+    assert.deepStrictEqual(ADAPTERS.pi.prompt!({ type: "accepted", ids: [3] }), { messageIds: [3] })
+    assert.deepStrictEqual(ADAPTERS.pi.prompt!({ type: "accepted", execution: 7 }), { executionId: 7 })
+    assert.isUndefined(ADAPTERS.pi.prompt!({ type: "input", text: "line", source: "extension" }))
+    const complete = { hook_event_name: "ExecutionComplete", session_id: "c1", last_assistant_message: "done" }
+    assert.deepStrictEqual(ADAPTERS.claude.executionEnd!({ ...complete, reason: "answer", execution: 7 }), {
+      reply: "done",
+      executionId: 7,
+    })
+    assert.deepStrictEqual(ADAPTERS.claude.executionEnd!({ ...complete, reason: "aborted" }), {
+      reply: "done",
+      interrupted: true,
+    })
+    assert.deepStrictEqual(
+      ADAPTERS.claude.executionEnd!({
+        ...complete,
+        reason: "refusal",
+        refusal: { category: "cyber", explanation: null },
+      }),
+      { reply: "done", failure: "refusal: cyber" },
+    )
+    assert.deepStrictEqual(ADAPTERS.claude.executionEnd!({ ...complete, reason: "error" }), {
+      reply: "done",
+      failure: "error: the execution ended on an API error",
+    })
+    const submit = { hook_event_name: "PromptSubmit" }
+    assert.deepStrictEqual(ADAPTERS.claude.prompt!({ ...submit, origin: "vibest", ids: [1], refused: true }), {
+      messageIds: [1],
+      refused: true,
+    })
+    assert.deepStrictEqual(ADAPTERS.claude.prompt!({ ...submit, origin: "composer", text: "hi" }), { text: "hi" })
+    assert.isUndefined(ADAPTERS.claude.prompt!({ ...submit, origin: "peer", text: "hi" }))
+  })
+
   it("an entry session with no conversation yet starts without a session id or resume flag", () => {
     for (const id of ["claude", "pi"] as const)
       assert.notInclude(ADAPTERS[id].launchArgs({ ...input, harnessSessionId: null }).join(" "), "session")

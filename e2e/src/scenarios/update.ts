@@ -222,7 +222,7 @@ const olderInstall = async (w: World, root: string) => {
   const bin = path.join(root, "bin")
 
   const installed = await w.run(root, ["sh", "-c", 'curl -fsSL "$0" | sh', `file://${release}/github/install.sh`], {
-    env: { VIBEST_DOWNLOAD_URL: `file://${release}/github`, VIBEST_INSTALL_DIR: share, VIBEST_BIN_DIR: bin },
+    env: { VIBEST_DOWNLOAD_URL: `file://${release}/github`, VIBEST_INSTALL: share, VIBEST_BIN: bin },
     timeoutMs: 120_000,
   })
 
