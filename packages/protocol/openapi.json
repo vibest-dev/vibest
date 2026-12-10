@@ -22740,7 +22740,7 @@
                   "account": {
                     "type": "object",
                     "properties": {
-                      "kind": {
+                      "type": {
                         "type": "string",
                         "enum": [
                           "subscription",
@@ -22770,7 +22770,7 @@
                       }
                     },
                     "required": [
-                      "kind"
+                      "type"
                     ],
                     "additionalProperties": false
                   },

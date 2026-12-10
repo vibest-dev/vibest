@@ -184,7 +184,7 @@ describe("subscription polls and the usage list over fake CLIs", () => {
         listed.map((row) => [
           row.harness,
           row.provider,
-          row.account.kind,
+          row.account.type,
           row.account.plan,
           row.error,
           row.limits[0]?.percent,
@@ -301,7 +301,7 @@ describe("subscription polls and the usage list over fake CLIs", () => {
       yield* TestClock.adjust("30 seconds")
       yield* Fiber.join(polling)
       assert.deepStrictEqual(
-        (yield* subs.list).map((row) => [row.harness, row.account.kind]),
+        (yield* subs.list).map((row) => [row.harness, row.account.type]),
         [["pi", "none"]],
       )
     }).pipe(
@@ -310,7 +310,7 @@ describe("subscription polls and the usage list over fake CLIs", () => {
           Layer.provideMerge(
             harnessesLayer([
               { ...claude, subscription: () => Effect.never },
-              { ...pi, subscription: () => Effect.succeed([{ provider: "", account: { kind: "none" } }]) },
+              { ...pi, subscription: () => Effect.succeed([{ provider: "", account: { type: "none" } }]) },
             ]),
           ),
           Layer.provideMerge(harnessLayer(["claude", "pi"])),
@@ -349,7 +349,7 @@ describe("subscription polls and the usage list over fake CLIs", () => {
           yield* TestClock.adjust("1 second")
           assert.strictEqual(fake.spawned.length, 2)
           assert.deepStrictEqual(one, two)
-          assert.strictEqual(one[0]?.account.kind, "none")
+          assert.strictEqual(one[0]?.account.type, "none")
           yield* subs.list
           assert.strictEqual(fake.spawned.length, 2)
         }),
@@ -369,7 +369,7 @@ describe("subscription polls and the usage list over fake CLIs", () => {
         yield* Context.get(context, Harnesses.Service).transform((editor) =>
           editor.add({
             ...pi,
-            subscription: () => Effect.as(Effect.sleep("50 millis"), [{ provider: "", account: { kind: "none" } }]),
+            subscription: () => Effect.as(Effect.sleep("50 millis"), [{ provider: "", account: { type: "none" } }]),
           }),
         )
         assert.deepStrictEqual(yield* subs.list, [])

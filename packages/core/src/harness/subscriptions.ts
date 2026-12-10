@@ -36,7 +36,7 @@ const homeDir = Config.String("HOME").pipe(Config.withDefault(""), Effect.orDie)
 const keep = (prev: Row | undefined, now: number, error: string, harness: HarnessId, provider: string): Row =>
   prev
     ? { ...prev, error }
-    : { harness, provider, machine: MACHINE, account: { kind: "none" }, limits: [], updatedAt: now, error }
+    : { harness, provider, machine: MACHINE, account: { type: "none" }, limits: [], updatedAt: now, error }
 
 const wrote = (
   prev: Row | undefined,
@@ -108,7 +108,7 @@ export const make = Effect.gen(function* () {
       harness,
       provider,
       machine: MACHINE,
-      account: prev?.account ?? { kind: "none" },
+      account: prev?.account ?? { type: "none" },
       limits: input.limits,
       updatedAt: now,
     }))

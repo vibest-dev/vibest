@@ -5611,22 +5611,22 @@ func (v *UnsupportedMediaTypeEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type UsagePageDataItemAccountKind string
+type UsagePageDataItemAccountType string
 
-const UsagePageDataItemAccountKindSubscription UsagePageDataItemAccountKind = "subscription"
-const UsagePageDataItemAccountKindApiKey UsagePageDataItemAccountKind = "api_key"
-const UsagePageDataItemAccountKindNone UsagePageDataItemAccountKind = "none"
+const UsagePageDataItemAccountTypeSubscription UsagePageDataItemAccountType = "subscription"
+const UsagePageDataItemAccountTypeApiKey UsagePageDataItemAccountType = "api_key"
+const UsagePageDataItemAccountTypeNone UsagePageDataItemAccountType = "none"
 
-func (v UsagePageDataItemAccountKind) serdeEnum() serdeEnum {
-	return serdeEnum{name: "UsagePageDataItemAccountKind", variants: []string{"subscription", "api_key", "none"}}
+func (v UsagePageDataItemAccountType) serdeEnum() serdeEnum {
+	return serdeEnum{name: "UsagePageDataItemAccountType", variants: []string{"subscription", "api_key", "none"}}
 }
 
-func (v *UsagePageDataItemAccountKind) UnmarshalJSON(data []byte) error {
+func (v *UsagePageDataItemAccountType) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
 type UsagePageDataItemAccount struct {
-	Kind     UsagePageDataItemAccountKind `json:"kind"`
+	Type     UsagePageDataItemAccountType `json:"type"`
 	Plan     *string                      `json:"plan,omitzero"`
 	Provider *string                      `json:"provider,omitzero"`
 }
