@@ -71,7 +71,7 @@ describe.skipIf(!herdrOnPath)("runtime-herdr", () => {
                 title: "task",
                 definition: "general",
                 session: "abcd1234-abcd-4abc-8abc-abcd1234abcd",
-                directory: "repo",
+                project: "repo",
                 live: "2",
               })
             const herdr = yield* (yield* HerdrPool).client(name)
