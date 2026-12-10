@@ -37,7 +37,7 @@ const endpoints = HttpApiGroup.make("server.agent").add(
   HttpApiEndpoint.post("agent.restart", "/api/agent/restart", {
     payload: Schema.Struct({
       sessionIds: Schema.Array(Schema.String),
-      after: Schema.optional(Schema.Number),
+      afterPid: Schema.optional(Schema.Number),
     }),
     success: HttpApiSchema.NoContent,
     error: [Forbidden],

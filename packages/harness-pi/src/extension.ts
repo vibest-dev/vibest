@@ -369,7 +369,7 @@ const ready = (sessionId: string, processId: Ref.Ref<string | undefined>): Role 
                 ),
               ),
               Effect.tap((answer) =>
-                answer.process === undefined ? Effect.void : Ref.set(processId, String(answer.process)),
+                answer.processId === undefined ? Effect.void : Ref.set(processId, String(answer.processId)),
               ),
               Effect.timeout("2 seconds"),
               Effect.retry({

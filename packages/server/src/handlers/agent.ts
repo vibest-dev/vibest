@@ -63,8 +63,8 @@ export const AgentHandler = HttpApiBuilder.group(VibestApi, "server.agent", (han
       .handle("agent.outdated", () =>
         UserCaller.use(() => sessions.outdated).pipe(Effect.map((data) => pageReply({ data }))),
       )
-      .handle("agent.restart", ({ payload: { sessionIds, after } }) =>
-        UserCaller.use(() => sessions.restart(sessionIds, after)),
+      .handle("agent.restart", ({ payload: { sessionIds, afterPid } }) =>
+        UserCaller.use(() => sessions.restart(sessionIds, afterPid)),
       )
   }),
 )

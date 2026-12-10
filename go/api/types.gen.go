@@ -5835,7 +5835,7 @@ type AgentOutdatedResponse = OutdatedAgentPage
 
 type AgentRestartRequest struct {
 	SessionIds []string `json:"sessionIds"`
-	After      *Float   `json:"after,omitzero"`
+	AfterPid   *Float   `json:"afterPid,omitzero"`
 }
 
 func (v AgentRestartRequest) MarshalJSON() ([]byte, error) {
@@ -6095,7 +6095,7 @@ func (v *HookReadyRequest) UnmarshalJSON(data []byte) error {
 }
 
 type HookReadyResponse struct {
-	Process *Float `json:"process,omitzero"`
+	ProcessId *Float `json:"processId,omitzero"`
 }
 
 func (v HookReadyResponse) MarshalJSON() ([]byte, error) {

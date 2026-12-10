@@ -140,7 +140,7 @@ const integration = (ctx: Context, sessionId: string) =>
             },
           )
 
-          if (answer.process !== undefined) yield* Ref.set(processId, String(answer.process))
+          if (answer.processId !== undefined) yield* Ref.set(processId, String(answer.processId))
         }).pipe(
           Effect.timeout("2 seconds"),
           Effect.retry({

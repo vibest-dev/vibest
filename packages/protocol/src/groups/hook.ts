@@ -13,7 +13,7 @@ const endpoints = HttpApiGroup.make("server.hook").add(
       pid: Schema.optional(Schema.Int),
       harnessSessionId: Schema.optional(Schema.String),
     }),
-    success: Schema.Struct({ process: Schema.optional(Schema.Number) }),
+    success: Schema.Struct({ processId: Schema.optional(Schema.Number) }),
     error: [Forbidden, SessionNotFound],
   })
     .middleware(AgentMiddleware)

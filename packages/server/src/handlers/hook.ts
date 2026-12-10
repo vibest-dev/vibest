@@ -77,7 +77,7 @@ export const HookHandler = HttpApiBuilder.group(VibestApi, "server.hook", (handl
 
           const current = yield* integration.ready(caller.sessionId, pid, integrationOf(read), processOf(read))
 
-          return current === undefined ? {} : { process: current }
+          return current === undefined ? {} : { processId: current }
         }),
       )
       .handleRaw("hook.prompt", ({ params: { harness }, request }) => reported(harness, request, integration.prompt))

@@ -599,7 +599,7 @@ func restartAgents(version string, yes bool, caller restartCaller, afterPid uint
 		}
 	}
 	after := api.Float(afterPid)
-	if err := client.PostNoContent(api.EndpointAgentRestart.Path, api.AgentRestartRequest{SessionIds: restartable, After: &after}); err != nil {
+	if err := client.PostNoContent(api.EndpointAgentRestart.Path, api.AgentRestartRequest{SessionIds: restartable, AfterPid: &after}); err != nil {
 		return err
 	}
 	WriteStdoutLine("Restarting " + strings.Join(restartable, ", ") + " in place once this command exits (outcomes in " + home + "/vibestd.log).")
