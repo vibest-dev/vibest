@@ -150,7 +150,7 @@ export const claude: Harness.HarnessDefinition = {
     ),
     answer: claudeModels,
   },
-  userPrompt: (event) => {
+  prompt: (event) => {
     if (event.hook_event_name !== "PromptSubmit") return undefined
 
     if (event.origin === "vibest") {

@@ -49,7 +49,7 @@ export const opencode: Harness.HarnessDefinition = {
   ],
   launchEnv: (i) => ({ OPENCODE_CONFIG_CONTENT: JSON.stringify(config(i)) }),
   models: { args: () => ["models", "--standalone"], answer: opencodeModels },
-  userPrompt: (event) => {
+  prompt: (event) => {
     if (event.type === "accepted") {
       const ids = Array.isArray(event.ids) ? event.ids.filter(Predicate.isNumber) : []
 

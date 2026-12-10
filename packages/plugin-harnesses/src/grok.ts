@@ -83,7 +83,7 @@ export const grok: Harness.HarnessDefinition = {
   ],
   models: { args: () => ["models"], answer: grokModels },
   harnessSessionIdOf: (event) => text(event.sessionId),
-  userPrompt: (event) =>
+  prompt: (event) =>
     event.hook_event_name === "UserPromptSubmit" && Predicate.isString(event.prompt) && event.prompt.trim()
       ? { text: event.prompt }
       : undefined,

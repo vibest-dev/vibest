@@ -42,7 +42,7 @@ export const PI: HarnessDefinition = {
       ...(Predicate.isNumber(event.execution) && { executionId: event.execution }),
     }
   },
-  userPrompt: (event) => {
+  prompt: (event) => {
     if (event.type === "accepted") {
       const ids = Array.isArray(event.ids) ? event.ids.filter(Predicate.isNumber) : []
 
@@ -91,7 +91,7 @@ export const CLAUDE: HarnessDefinition = {
 
     return { reply, failure: "error: the execution ended on an API error", ...named }
   },
-  userPrompt: (event) => {
+  prompt: (event) => {
     if (event.hook_event_name === "PromptSubmit" && event.origin === "vibest") {
       const ids = Array.isArray(event.ids) ? event.ids.filter(Predicate.isNumber) : []
 
@@ -136,7 +136,7 @@ export const AGY: HarnessDefinition = {
       ...(error !== "" && { failure: error }),
     }
   },
-  userPrompt: (event) => (event.hookEventName === "PreInvocation" ? { activity: true } : undefined),
+  prompt: (event) => (event.hookEventName === "PreInvocation" ? { activity: true } : undefined),
 }
 
 export const GROK: HarnessDefinition = {
@@ -169,7 +169,7 @@ export const GROK: HarnessDefinition = {
       ...(conversation !== undefined && conversation !== "" && { harnessSessionId: conversation }),
     }
   },
-  userPrompt: (event) =>
+  prompt: (event) =>
     event.hook_event_name === "UserPromptSubmit" && Predicate.isString(event.prompt) && event.prompt.trim()
       ? { text: event.prompt }
       : undefined,

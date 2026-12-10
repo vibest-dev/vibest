@@ -83,7 +83,7 @@ export const pi: Harness.HarnessDefinition = {
     ),
     answer: piModels,
   },
-  userPrompt: (event) => {
+  prompt: (event) => {
     if (event.type === "accepted") {
       const ids = Array.isArray(event.ids) ? event.ids.filter(Predicate.isNumber) : []
 

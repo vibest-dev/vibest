@@ -21,7 +21,7 @@ export const guardInputOf = (adapter: HarnessDefinition, raw: string) => {
 export const promptOf = (adapter: HarnessDefinition, raw: string) => {
   const event = jsonObject(raw)
 
-  return event && adapter.userPrompt?.(event)
+  return event && adapter.prompt?.(event)
 }
 
 export const isUsageLimitError = (error: string | undefined) => {

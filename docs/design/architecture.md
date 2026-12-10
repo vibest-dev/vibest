@@ -1210,7 +1210,7 @@ the same preflight `Run` routes by, so the catalog and a run never disagree; `vi
 print it. `Project.StartEntry` routes by availability alone (binary on PATH and plugin folder) and lists
 no models, so entering a project waits on no harness CLI), `Runtimes.Doctor`, `Subscriptions`, `Republish` (put terminal labels back after the runtime started or restarted;
 answers how many), the hooks' `ExecutionEnd` and `Prompt` (verbatim harness JSON read with the adapter's `executionEnd` /
-`userPrompt`; unknown ids, another harness than the session's, and events the adapter ignores change nothing; a
+`prompt`; unknown ids, another harness than the session's, and events the adapter ignores change nothing; a
 prompt from the entry session or from vibest's own delivery is ignored). Of the rest:
 
 - `Run` (`session.run`): `harness` is optional when a routing plugin picks it; `agent` defaults to general and may not be the
@@ -1296,7 +1296,7 @@ per Project. See [session requests](server.md#session-requests).
 | `POST /api/inbox/wait`                  | `{ ready, interrupt?: execution }`      | held until a batch can be taken, vibestd interrupts the session, or 25 s pass (Inbox.wait); takes nothing |
 | `POST /api/inbox/take`                  | `{ execution, ids, line, text }` or 204 | the session's next batch when idle and no execution is open (Inbox.take)                                  |
 | `POST /api/hook/:harness/execution-end` | 204                                     | the adapter's `executionEnd`, kept as the execution's reply; a settlement                                 |
-| `POST /api/hook/:harness/prompt`        | 204                                     | the adapter's `userPrompt`: the execution starts; a settlement                                            |
+| `POST /api/hook/:harness/prompt`        | 204                                     | the adapter's `prompt`: the execution starts; a settlement                                                |
 | `POST /api/hook/:harness/guard`         | `{ deny? }`                             | Guard.check with the session's own agent and project folder                                               |
 
 Errors are structured tagged JSON errors with explicit HTTP status codes: 409 protocol mismatch, 404 no such session or route, 403 another

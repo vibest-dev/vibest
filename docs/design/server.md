@@ -91,7 +91,7 @@ after the Stop is accepted they are refused too. Refused while draining, a run's
 pickup proof (its launch then holds the drain open) and an execution end would lose its result. An execution end is one
 transaction that writes the execution's `session.execution.succeeded` with its reply, without the session lock; a write that fails fails the request, so the caller sees a
 failure, not a silent retry. An execution start is written once, when the hook arrives, without the session's lock (held through a send's whole
-confirm): `userPrompt` accepts the open execution, so the pending send sees its pickup proof while it still waits.
+confirm): `prompt` accepts the open execution, so the pending send sees its pickup proof while it still waits.
 
 ## Session requests
 

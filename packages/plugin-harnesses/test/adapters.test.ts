@@ -293,11 +293,11 @@ describe("HarnessAdapter", () => {
   })
 
   it("grok reads a typed prompt from UserPromptSubmit and its conversation from sessionId", () => {
-    assert.deepStrictEqual(grok.userPrompt!({ hook_event_name: "UserPromptSubmit", prompt: "look here" }), {
+    assert.deepStrictEqual(grok.prompt!({ hook_event_name: "UserPromptSubmit", prompt: "look here" }), {
       text: "look here",
     })
-    assert.isUndefined(grok.userPrompt!({ hook_event_name: "UserPromptSubmit", prompt: "  " }))
-    assert.isUndefined(grok.userPrompt!({ hook_event_name: "Stop", prompt: "look here" }))
+    assert.isUndefined(grok.prompt!({ hook_event_name: "UserPromptSubmit", prompt: "  " }))
+    assert.isUndefined(grok.prompt!({ hook_event_name: "Stop", prompt: "look here" }))
     assert.strictEqual(grok.harnessSessionIdOf!({ sessionId: "s1" }), "s1")
     assert.isUndefined(grok.harnessSessionIdOf!({ sessionId: "" }))
   })
@@ -357,26 +357,26 @@ describe("HarnessAdapter", () => {
   })
 
   it("claude reads a user prompt from the plugin's prompt.submit only when the person submitted it", () => {
-    const userPrompt = ADAPTERS.claude.userPrompt!
+    const prompt = ADAPTERS.claude.prompt!
     const typed = { hook_event_name: "PromptSubmit", text: "look here", origin: "composer" }
-    assert.deepStrictEqual(userPrompt(typed), { text: "look here" })
-    assert.deepStrictEqual(userPrompt({ ...typed, origin: "bridge" }), { text: "look here" })
-    assert.isUndefined(userPrompt({ ...typed, text: "  " }))
+    assert.deepStrictEqual(prompt(typed), { text: "look here" })
+    assert.deepStrictEqual(prompt({ ...typed, origin: "bridge" }), { text: "look here" })
+    assert.isUndefined(prompt({ ...typed, text: "  " }))
 
     for (const origin of ["task-notification", "scheduled-trigger", "peer", "plugin", "sdk", "unclassified"])
-      assert.isUndefined(userPrompt({ ...typed, origin }), origin)
-    assert.isUndefined(userPrompt({ hook_event_name: typed.hook_event_name, text: typed.text }), "no origin")
-    assert.isUndefined(userPrompt({ hook_event_name: "UserPromptSubmit", prompt: "look here", source: "user" }))
+      assert.isUndefined(prompt({ ...typed, origin }), origin)
+    assert.isUndefined(prompt({ hook_event_name: typed.hook_event_name, text: typed.text }), "no origin")
+    assert.isUndefined(prompt({ hook_event_name: "UserPromptSubmit", prompt: "look here", source: "user" }))
   })
 
   it("claude and pi read the report of a taken batch as the execution it started, not as a typed prompt", () => {
     assert.deepStrictEqual(
-      ADAPTERS.claude.userPrompt!({ hook_event_name: "PromptSubmit", origin: "vibest", execution: 7 }),
+      ADAPTERS.claude.prompt!({ hook_event_name: "PromptSubmit", origin: "vibest", execution: 7 }),
       { executionId: 7 },
     )
-    assert.isUndefined(ADAPTERS.claude.userPrompt!({ hook_event_name: "PromptSubmit", origin: "vibest" }))
-    assert.deepStrictEqual(ADAPTERS.pi.userPrompt!({ type: "accepted", execution: 7 }), { executionId: 7 })
-    assert.isUndefined(ADAPTERS.pi.userPrompt!({ type: "accepted" }))
+    assert.isUndefined(ADAPTERS.claude.prompt!({ hook_event_name: "PromptSubmit", origin: "vibest" }))
+    assert.deepStrictEqual(ADAPTERS.pi.prompt!({ type: "accepted", execution: 7 }), { executionId: 7 })
+    assert.isUndefined(ADAPTERS.pi.prompt!({ type: "accepted" }))
   })
 
   it("an entry session with no conversation yet starts without a session id or resume flag", () => {

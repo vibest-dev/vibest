@@ -93,7 +93,7 @@ export interface HarnessDefinition {
         readonly executionId?: number
       }
     | undefined
-  readonly userPrompt?: (
+  readonly prompt?: (
     event: HarnessEvent,
   ) =>
     | { readonly text: string }
