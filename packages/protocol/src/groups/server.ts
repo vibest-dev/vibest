@@ -3,14 +3,23 @@ import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 
 import { described } from "../endpoint.ts"
 import { ServerBusy, ServerStopping, Forbidden, WrongInstance } from "../errors.ts"
-import { DefectMiddleware, ProtocolMiddleware, RemoteCallsMiddleware, StableCallerMiddleware } from "../middleware.ts"
+import {
+  DefectMiddleware,
+  ProtocolMiddleware,
+  RemoteCallsMiddleware,
+  SchemaErrorMiddleware,
+  StableCallerMiddleware,
+  StableSchemaErrorMiddleware,
+} from "../middleware.ts"
 import { Page } from "../page.ts"
 import { PingResult } from "../schemas.ts"
 
 const endpoints = HttpApiGroup.make("server.server").add(
   HttpApiEndpoint.get("server.ping", "/api/server/ping", {
     success: PingResult,
-  }).pipe(described("Ping server", ["open", "remote"], { codemode: "offered", here: "process" })),
+  })
+    .middleware(StableSchemaErrorMiddleware)
+    .pipe(described("Ping server", ["open", "remote"], { codemode: "offered", here: "process" })),
   HttpApiEndpoint.get("server.concurrency", "/api/server/concurrency", {
     success: Schema.Struct({
       max: Schema.NullOr(Schema.Number),
@@ -21,6 +30,7 @@ const endpoints = HttpApiGroup.make("server.server").add(
     .middleware(ProtocolMiddleware)
     .middleware(RemoteCallsMiddleware)
     .middleware(DefectMiddleware)
+    .middleware(SchemaErrorMiddleware)
     .pipe(
       described("How many sessions may run at once, and problems in the concurrency rules", "open", {
         codemode: "offered",
@@ -35,6 +45,7 @@ const endpoints = HttpApiGroup.make("server.server").add(
     .middleware(ProtocolMiddleware)
     .middleware(RemoteCallsMiddleware)
     .middleware(DefectMiddleware)
+    .middleware(SchemaErrorMiddleware)
     .pipe(described("Requests answered since vibestd started", "open")),
   HttpApiEndpoint.post("server.stop", "/api/server/stop", {
     payload: Schema.Struct({ instance: Schema.String }),
@@ -42,6 +53,7 @@ const endpoints = HttpApiGroup.make("server.server").add(
     error: [Forbidden, WrongInstance, ServerBusy, ServerStopping],
   })
     .middleware(StableCallerMiddleware)
+    .middleware(StableSchemaErrorMiddleware)
     .pipe(described("Stop server", "cli", { here: "process" })),
 )
 

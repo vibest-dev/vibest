@@ -2,6 +2,7 @@
 {"status":400,"body":{"_tag":"InvalidCursor","message":"cursor <cursor> is not one this list gave","action":"List again without the cursor and page with the cursor that answer gives.","actionBy":"caller","cursor":"<cursor>"}}
 {"status":400,"body":{"_tag":"InvalidMcpConfig","message":"<message>","action":"Fix the MCP server's settings as the message says, then retry; nothing was saved.","actionBy":"caller"}}
 {"status":400,"body":{"_tag":"InvalidRequest","message":"<message>","action":"Fix <field> as the message says and send the call again; nothing was done.","actionBy":"caller","kind":"<kind>","field":"<field>"}}
+{"status":400,"body":{"_tag":"InvalidRequestError","message":"<message>","action":"Fix the request as the message says and send it again; nothing was done.","actionBy":"caller","kind":"<kind>","field":"<field>"}}
 {"status":401,"body":{"_tag":"McpAuthRequired","message":"<message>","action":"Ask the user to sign in to <server> (`vibest auth login <server>`).","actionBy":"user","server":"<server>","requiredScope":"<requiredScope>"}}
 {"status":403,"body":{"_tag":"Forbidden","message":"<message>","action":"Change the call as the message says; <method> refuses it as sent and nothing was done.","actionBy":"caller","method":"<method>"}}
 {"status":403,"body":{"_tag":"InvalidCaller","message":"<message>","action":"Call <method> through the vibest CLI or a harness integration, which send the caller headers; nothing was done.","actionBy":"caller","method":"<method>"}}

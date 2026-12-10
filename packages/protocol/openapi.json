@@ -15,13 +15,6 @@
     "heapDump": true
   },
   "access": {
-    "server.ping": [
-      "open",
-      "remote"
-    ],
-    "server.concurrency": "open",
-    "server.requests": "open",
-    "server.stop": "cli",
     "project.add": "user",
     "project.locate": "user",
     "project.create": "user",
@@ -128,11 +121,16 @@
     "remote.unlink": "remote",
     "event.subscribe": "user",
     "watch.subscribe": "user",
-    "debug.heapDump": "agent"
+    "debug.heapDump": "agent",
+    "server.ping": [
+      "open",
+      "remote"
+    ],
+    "server.concurrency": "open",
+    "server.requests": "open",
+    "server.stop": "cli"
   },
   "here": {
-    "server.ping": "process",
-    "server.stop": "process",
     "machine.add": "link",
     "machine.connect": "link",
     "machine.remove": "link",
@@ -141,7 +139,9 @@
     "remote.outbox": "link",
     "remote.ack": "link",
     "remote.link": "link",
-    "remote.unlink": "link"
+    "remote.unlink": "link",
+    "server.ping": "process",
+    "server.stop": "process"
   },
   "openapi": {
     "openapi": "3.1.0",
@@ -150,592 +150,6 @@
       "version": "40"
     },
     "paths": {
-      "/api/server/ping": {
-        "get": {
-          "tags": [
-            "server"
-          ],
-          "operationId": "server.ping",
-          "parameters": [],
-          "security": [],
-          "responses": {
-            "200": {
-              "description": "Success",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "type": "object",
-                    "properties": {
-                      "protocol": {
-                        "anyOf": [
-                          {
-                            "type": "number"
-                          },
-                          {
-                            "type": "string",
-                            "enum": [
-                              "Infinity",
-                              "-Infinity",
-                              "NaN"
-                            ]
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "version": {
-                        "type": "string"
-                      },
-                      "machineKind": {
-                        "anyOf": [
-                          {
-                            "type": "string",
-                            "enum": [
-                              "server",
-                              "cloud",
-                              "linux",
-                              "desktop",
-                              "laptop",
-                              "mac-mini",
-                              "mac-studio"
-                            ]
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "runtimes": {
-                        "anyOf": [
-                          {
-                            "type": "array",
-                            "items": {
-                              "type": "object",
-                              "properties": {
-                                "kind": {
-                                  "type": "string"
-                                },
-                                "status": {
-                                  "type": "string"
-                                },
-                                "reason": {
-                                  "anyOf": [
-                                    {
-                                      "type": "string"
-                                    },
-                                    {
-                                      "type": "null"
-                                    }
-                                  ]
-                                }
-                              },
-                              "required": [
-                                "kind",
-                                "status"
-                              ],
-                              "additionalProperties": false
-                            }
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "update": {
-                        "anyOf": [
-                          {
-                            "type": "object",
-                            "properties": {
-                              "checked": {
-                                "anyOf": [
-                                  {
-                                    "type": "number"
-                                  },
-                                  {
-                                    "type": "string",
-                                    "enum": [
-                                      "Infinity",
-                                      "-Infinity",
-                                      "NaN"
-                                    ]
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
-                              },
-                              "latest": {
-                                "anyOf": [
-                                  {
-                                    "type": "string"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
-                              },
-                              "checking": {
-                                "type": "boolean"
-                              }
-                            },
-                            "required": [
-                              "checked",
-                              "latest",
-                              "checking"
-                            ],
-                            "additionalProperties": false
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "pid": {
-                        "anyOf": [
-                          {
-                            "type": "number"
-                          },
-                          {
-                            "type": "string",
-                            "enum": [
-                              "Infinity",
-                              "-Infinity",
-                              "NaN"
-                            ]
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "instance": {
-                        "anyOf": [
-                          {
-                            "type": "string"
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "command": {
-                        "anyOf": [
-                          {
-                            "type": "array",
-                            "items": {
-                              "type": "string"
-                            }
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "startedAt": {
-                        "anyOf": [
-                          {
-                            "type": "number"
-                          },
-                          {
-                            "type": "string",
-                            "enum": [
-                              "Infinity",
-                              "-Infinity",
-                              "NaN"
-                            ]
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "capabilities": {
-                        "anyOf": [
-                          {
-                            "type": "object",
-                            "additionalProperties": {
-                              "type": "boolean"
-                            }
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "generation": {
-                        "anyOf": [
-                          {
-                            "type": "number"
-                          },
-                          {
-                            "type": "string",
-                            "enum": [
-                              "Infinity",
-                              "-Infinity",
-                              "NaN"
-                            ]
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "remote": {
-                        "anyOf": [
-                          {
-                            "type": "array",
-                            "items": {
-                              "type": "string"
-                            }
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      }
-                    },
-                    "required": [
-                      "version"
-                    ],
-                    "additionalProperties": false
-                  }
-                }
-              }
-            },
-            "400": {
-              "description": "InvalidRequest",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestEncoded"
-                  }
-                }
-              }
-            }
-          },
-          "summary": "Ping server"
-        }
-      },
-      "/api/server/concurrency": {
-        "get": {
-          "tags": [
-            "server"
-          ],
-          "operationId": "server.concurrency",
-          "parameters": [],
-          "security": [],
-          "responses": {
-            "200": {
-              "description": "Success",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "type": "object",
-                    "properties": {
-                      "max": {
-                        "anyOf": [
-                          {
-                            "type": "number"
-                          },
-                          {
-                            "type": "string",
-                            "enum": [
-                              "Infinity",
-                              "-Infinity",
-                              "NaN"
-                            ]
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "problems": {
-                        "type": "array",
-                        "items": {
-                          "type": "string"
-                        }
-                      },
-                      "unsupported": {
-                        "type": "array",
-                        "items": {
-                          "type": "string"
-                        }
-                      }
-                    },
-                    "required": [
-                      "max",
-                      "problems",
-                      "unsupported"
-                    ],
-                    "additionalProperties": false
-                  }
-                }
-              }
-            },
-            "400": {
-              "description": "InvalidRequest",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestEncoded"
-                  }
-                }
-              }
-            },
-            "403": {
-              "description": "InvalidCaller",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/InvalidCallerEncoded"
-                  }
-                }
-              }
-            },
-            "404": {
-              "description": "EndpointNotFound",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/EndpointNotFoundEncoded"
-                  }
-                }
-              }
-            },
-            "409": {
-              "description": "ProtocolRejected",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/ProtocolRejectedEncoded"
-                  }
-                }
-              }
-            },
-            "415": {
-              "description": "UnsupportedMediaType",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
-                  }
-                }
-              }
-            },
-            "500": {
-              "description": "Unknown",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/UnknownEncoded"
-                  }
-                }
-              }
-            }
-          },
-          "summary": "How many sessions may run at once, and problems in the concurrency rules"
-        }
-      },
-      "/api/server/requests": {
-        "get": {
-          "tags": [
-            "server"
-          ],
-          "operationId": "server.requests",
-          "parameters": [],
-          "security": [],
-          "responses": {
-            "200": {
-              "description": "RequestCountPage",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/RequestCountPage"
-                  }
-                }
-              }
-            },
-            "400": {
-              "description": "InvalidRequest",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestEncoded"
-                  }
-                }
-              }
-            },
-            "403": {
-              "description": "InvalidCaller",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/InvalidCallerEncoded"
-                  }
-                }
-              }
-            },
-            "404": {
-              "description": "EndpointNotFound",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/EndpointNotFoundEncoded"
-                  }
-                }
-              }
-            },
-            "409": {
-              "description": "ProtocolRejected",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/ProtocolRejectedEncoded"
-                  }
-                }
-              }
-            },
-            "415": {
-              "description": "UnsupportedMediaType",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
-                  }
-                }
-              }
-            },
-            "500": {
-              "description": "Unknown",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/UnknownEncoded"
-                  }
-                }
-              }
-            }
-          },
-          "summary": "Requests answered since vibestd started"
-        }
-      },
-      "/api/server/stop": {
-        "post": {
-          "tags": [
-            "server"
-          ],
-          "operationId": "server.stop",
-          "parameters": [],
-          "security": [],
-          "responses": {
-            "200": {
-              "description": "Success",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "type": "object",
-                    "properties": {
-                      "instance": {
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "instance"
-                    ],
-                    "additionalProperties": false
-                  }
-                }
-              }
-            },
-            "400": {
-              "description": "InvalidRequest",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestEncoded"
-                  }
-                }
-              }
-            },
-            "403": {
-              "description": "Forbidden | InvalidCaller",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/ForbiddenEncoded"
-                      },
-                      {
-                        "$ref": "#/components/schemas/InvalidCallerEncoded"
-                      }
-                    ]
-                  }
-                }
-              }
-            },
-            "404": {
-              "description": "NoSuchSession",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
-                  }
-                }
-              }
-            },
-            "409": {
-              "description": "WrongInstance | ServerBusy",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/WrongInstanceEncoded"
-                      },
-                      {
-                        "$ref": "#/components/schemas/ServerBusyEncoded"
-                      }
-                    ]
-                  }
-                }
-              }
-            },
-            "503": {
-              "description": "ServerStopping",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/ServerStoppingEncoded"
-                  }
-                }
-              }
-            }
-          },
-          "summary": "Stop server",
-          "requestBody": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "instance": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "instance"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            },
-            "required": true
-          }
-        }
-      },
       "/api/project/location": {
         "post": {
           "tags": [
@@ -21192,10 +20606,891 @@
             "required": true
           }
         }
+      },
+      "/api/server/ping": {
+        "get": {
+          "tags": [
+            "server"
+          ],
+          "operationId": "server.ping",
+          "parameters": [],
+          "security": [],
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "protocol": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "Infinity",
+                              "-Infinity",
+                              "NaN"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "version": {
+                        "type": "string"
+                      },
+                      "machineKind": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "server",
+                              "cloud",
+                              "linux",
+                              "desktop",
+                              "laptop",
+                              "mac-mini",
+                              "mac-studio"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "runtimes": {
+                        "anyOf": [
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string"
+                                },
+                                "status": {
+                                  "type": "string"
+                                },
+                                "reason": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "status"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "update": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "checked": {
+                                "anyOf": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "Infinity",
+                                      "-Infinity",
+                                      "NaN"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "latest": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "checking": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "checked",
+                              "latest",
+                              "checking"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "pid": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "Infinity",
+                              "-Infinity",
+                              "NaN"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "instance": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "command": {
+                        "anyOf": [
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "startedAt": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "Infinity",
+                              "-Infinity",
+                              "NaN"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "capabilities": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": "boolean"
+                            }
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "generation": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "Infinity",
+                              "-Infinity",
+                              "NaN"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "remote": {
+                        "anyOf": [
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "version"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "InvalidRequestError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                  }
+                }
+              }
+            }
+          },
+          "summary": "Ping server"
+        }
+      },
+      "/api/server/concurrency": {
+        "get": {
+          "tags": [
+            "server"
+          ],
+          "operationId": "server.concurrency",
+          "parameters": [],
+          "security": [],
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "max": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "Infinity",
+                              "-Infinity",
+                              "NaN"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "problems": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "unsupported": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "required": [
+                      "max",
+                      "problems",
+                      "unsupported"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "InvalidRequest",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "InvalidCaller",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/InvalidCallerEncoded"
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "EndpointNotFound",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                  }
+                }
+              }
+            },
+            "409": {
+              "description": "ProtocolRejected",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
+                  }
+                }
+              }
+            },
+            "500": {
+              "description": "Unknown",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownEncoded"
+                  }
+                }
+              }
+            }
+          },
+          "summary": "How many sessions may run at once, and problems in the concurrency rules"
+        }
+      },
+      "/api/server/requests": {
+        "get": {
+          "tags": [
+            "server"
+          ],
+          "operationId": "server.requests",
+          "parameters": [],
+          "security": [],
+          "responses": {
+            "200": {
+              "description": "RequestCountPage",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/RequestCountPage"
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "InvalidRequest",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "InvalidCaller",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/InvalidCallerEncoded"
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "EndpointNotFound",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                  }
+                }
+              }
+            },
+            "409": {
+              "description": "ProtocolRejected",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
+                  }
+                }
+              }
+            },
+            "500": {
+              "description": "Unknown",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownEncoded"
+                  }
+                }
+              }
+            }
+          },
+          "summary": "Requests answered since vibestd started"
+        }
+      },
+      "/api/server/stop": {
+        "post": {
+          "tags": [
+            "server"
+          ],
+          "operationId": "server.stop",
+          "parameters": [],
+          "security": [],
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "instance": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "instance"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "InvalidRequestError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "Forbidden | InvalidCaller",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/ForbiddenEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/InvalidCallerEncoded"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "NoSuchSession",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                  }
+                }
+              }
+            },
+            "409": {
+              "description": "WrongInstance | ServerBusy",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/WrongInstanceEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/ServerBusyEncoded"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "503": {
+              "description": "ServerStopping",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ServerStoppingEncoded"
+                  }
+                }
+              }
+            }
+          },
+          "summary": "Stop server",
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "instance": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "instance"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": true
+          }
+        }
       }
     },
     "components": {
       "schemas": {
+        "InvalidRequestErrorEncoded": {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
+                "InvalidRequestError"
+              ]
+            },
+            "message": {
+              "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
+            },
+            "kind": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "field": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "_tag",
+            "message"
+          ],
+          "additionalProperties": false
+        },
+        "Error.ActionBy": {
+          "type": "string",
+          "enum": [
+            "caller",
+            "user"
+          ]
+        },
+        "NoSuchSessionEncoded": {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
+                "NoSuchSession"
+              ]
+            },
+            "message": {
+              "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
+            },
+            "id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "_tag",
+            "message",
+            "id"
+          ],
+          "additionalProperties": false
+        },
+        "ServerStoppingEncoded": {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
+                "ServerStopping"
+              ]
+            },
+            "message": {
+              "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
+            },
+            "method": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "_tag",
+            "method"
+          ],
+          "additionalProperties": false
+        },
+        "ServerBusyEncoded": {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
+                "ServerBusy"
+              ]
+            },
+            "message": {
+              "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
+            },
+            "blockers": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "_tag",
+            "blockers"
+          ],
+          "additionalProperties": false
+        },
+        "WrongInstanceEncoded": {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
+                "WrongInstance"
+              ]
+            },
+            "message": {
+              "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
+            },
+            "expected": {
+              "type": "string"
+            },
+            "actual": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "_tag",
+            "expected",
+            "actual"
+          ],
+          "additionalProperties": false
+        },
+        "InvalidCallerEncoded": {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
+                "InvalidCaller"
+              ]
+            },
+            "message": {
+              "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
+            },
+            "method": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "_tag",
+            "message",
+            "method"
+          ],
+          "additionalProperties": false
+        },
+        "ForbiddenEncoded": {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
+                "Forbidden"
+              ]
+            },
+            "message": {
+              "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
+            },
+            "method": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "_tag",
+            "message",
+            "method"
+          ],
+          "additionalProperties": false
+        },
+        "InvalidRequestEncoded": {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
+                "InvalidRequest"
+              ]
+            },
+            "message": {
+              "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
+            },
+            "kind": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "field": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "_tag",
+            "message"
+          ],
+          "additionalProperties": false
+        },
         "UnsupportedMediaTypeEncoded": {
           "type": "object",
           "properties": {
@@ -21221,48 +21516,6 @@
           "required": [
             "_tag",
             "contentType"
-          ],
-          "additionalProperties": false
-        },
-        "Error.ActionBy": {
-          "type": "string",
-          "enum": [
-            "caller",
-            "user"
-          ]
-        },
-        "UnknownEncoded": {
-          "type": "object",
-          "properties": {
-            "_tag": {
-              "type": "string",
-              "enum": [
-                "Unknown"
-              ]
-            },
-            "message": {
-              "type": "string"
-            },
-            "action": {
-              "type": "string"
-            },
-            "actionBy": {
-              "$ref": "#/components/schemas/Error.ActionBy"
-            },
-            "ref": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            }
-          },
-          "required": [
-            "_tag",
-            "message"
           ],
           "additionalProperties": false
         },
@@ -21298,13 +21551,13 @@
           ],
           "additionalProperties": false
         },
-        "SessionNotFoundEncoded": {
+        "UnknownEncoded": {
           "type": "object",
           "properties": {
             "_tag": {
               "type": "string",
               "enum": [
-                "SessionNotFound"
+                "Unknown"
               ]
             },
             "message": {
@@ -21316,105 +21569,20 @@
             "actionBy": {
               "$ref": "#/components/schemas/Error.ActionBy"
             },
-            "sessionId": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "_tag",
-            "message",
-            "sessionId"
-          ],
-          "additionalProperties": false
-        },
-        "ForbiddenEncoded": {
-          "type": "object",
-          "properties": {
-            "_tag": {
-              "type": "string",
-              "enum": [
-                "Forbidden"
+            "ref": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
               ]
-            },
-            "message": {
-              "type": "string"
-            },
-            "action": {
-              "type": "string"
-            },
-            "actionBy": {
-              "$ref": "#/components/schemas/Error.ActionBy"
-            },
-            "method": {
-              "type": "string"
             }
           },
           "required": [
             "_tag",
-            "message",
-            "method"
-          ],
-          "additionalProperties": false
-        },
-        "InvalidCallerEncoded": {
-          "type": "object",
-          "properties": {
-            "_tag": {
-              "type": "string",
-              "enum": [
-                "InvalidCaller"
-              ]
-            },
-            "message": {
-              "type": "string"
-            },
-            "action": {
-              "type": "string"
-            },
-            "actionBy": {
-              "$ref": "#/components/schemas/Error.ActionBy"
-            },
-            "method": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "_tag",
-            "message",
-            "method"
-          ],
-          "additionalProperties": false
-        },
-        "HeapSnapshotUnwritableEncoded": {
-          "type": "object",
-          "properties": {
-            "_tag": {
-              "type": "string",
-              "enum": [
-                "HeapSnapshotUnwritable"
-              ]
-            },
-            "message": {
-              "type": "string"
-            },
-            "action": {
-              "type": "string"
-            },
-            "actionBy": {
-              "$ref": "#/components/schemas/Error.ActionBy"
-            },
-            "path": {
-              "type": "string"
-            },
-            "cause": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "_tag",
-            "message",
-            "path",
-            "cause"
+            "message"
           ],
           "additionalProperties": false
         },
@@ -21479,6 +21647,148 @@
           ],
           "additionalProperties": false
         },
+        "RequestCountPage": {
+          "type": "object",
+          "properties": {
+            "data": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "method": {
+                    "type": "string"
+                  },
+                  "route": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "Infinity",
+                          "-Infinity",
+                          "NaN"
+                        ]
+                      }
+                    ]
+                  },
+                  "count": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "Infinity",
+                          "-Infinity",
+                          "NaN"
+                        ]
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "method",
+                  "route",
+                  "status",
+                  "count"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "cursor": {
+              "$ref": "#/components/schemas/PageCursor"
+            }
+          },
+          "required": [
+            "data",
+            "cursor"
+          ],
+          "additionalProperties": false
+        },
+        "PageCursor": {
+          "type": "object",
+          "properties": {
+            "next": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "SessionNotFoundEncoded": {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
+                "SessionNotFound"
+              ]
+            },
+            "message": {
+              "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
+            },
+            "sessionId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "_tag",
+            "message",
+            "sessionId"
+          ],
+          "additionalProperties": false
+        },
+        "HeapSnapshotUnwritableEncoded": {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
+                "HeapSnapshotUnwritable"
+              ]
+            },
+            "message": {
+              "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
+            },
+            "path": {
+              "type": "string"
+            },
+            "cause": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "_tag",
+            "message",
+            "path",
+            "cause"
+          ],
+          "additionalProperties": false
+        },
         "HeapSnapshotExistsEncoded": {
           "type": "object",
           "properties": {
@@ -21505,51 +21815,6 @@
             "_tag",
             "message",
             "path"
-          ],
-          "additionalProperties": false
-        },
-        "InvalidRequestEncoded": {
-          "type": "object",
-          "properties": {
-            "_tag": {
-              "type": "string",
-              "enum": [
-                "InvalidRequest"
-              ]
-            },
-            "message": {
-              "type": "string"
-            },
-            "action": {
-              "type": "string"
-            },
-            "actionBy": {
-              "$ref": "#/components/schemas/Error.ActionBy"
-            },
-            "kind": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "field": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            }
-          },
-          "required": [
-            "_tag",
-            "message"
           ],
           "additionalProperties": false
         },
@@ -21791,34 +22056,6 @@
               "additionalProperties": false
             }
           ]
-        },
-        "ServerStoppingEncoded": {
-          "type": "object",
-          "properties": {
-            "_tag": {
-              "type": "string",
-              "enum": [
-                "ServerStopping"
-              ]
-            },
-            "message": {
-              "type": "string"
-            },
-            "action": {
-              "type": "string"
-            },
-            "actionBy": {
-              "$ref": "#/components/schemas/Error.ActionBy"
-            },
-            "method": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "_tag",
-            "method"
-          ],
-          "additionalProperties": false
         },
         "AmbiguousSessionEncoded": {
           "type": "object",
@@ -22699,22 +22936,6 @@
             "data",
             "cursor"
           ],
-          "additionalProperties": false
-        },
-        "PageCursor": {
-          "type": "object",
-          "properties": {
-            "next": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            }
-          },
           "additionalProperties": false
         },
         "UsagePage": {
@@ -30150,192 +30371,12 @@
             "message"
           ],
           "additionalProperties": false
-        },
-        "NoSuchSessionEncoded": {
-          "type": "object",
-          "properties": {
-            "_tag": {
-              "type": "string",
-              "enum": [
-                "NoSuchSession"
-              ]
-            },
-            "message": {
-              "type": "string"
-            },
-            "action": {
-              "type": "string"
-            },
-            "actionBy": {
-              "$ref": "#/components/schemas/Error.ActionBy"
-            },
-            "id": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "_tag",
-            "message",
-            "id"
-          ],
-          "additionalProperties": false
-        },
-        "ServerBusyEncoded": {
-          "type": "object",
-          "properties": {
-            "_tag": {
-              "type": "string",
-              "enum": [
-                "ServerBusy"
-              ]
-            },
-            "message": {
-              "type": "string"
-            },
-            "action": {
-              "type": "string"
-            },
-            "actionBy": {
-              "$ref": "#/components/schemas/Error.ActionBy"
-            },
-            "blockers": {
-              "type": "array",
-              "items": {
-                "type": "object",
-                "properties": {
-                  "id": {
-                    "type": "string"
-                  },
-                  "reason": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "id",
-                  "reason"
-                ],
-                "additionalProperties": false
-              }
-            }
-          },
-          "required": [
-            "_tag",
-            "blockers"
-          ],
-          "additionalProperties": false
-        },
-        "WrongInstanceEncoded": {
-          "type": "object",
-          "properties": {
-            "_tag": {
-              "type": "string",
-              "enum": [
-                "WrongInstance"
-              ]
-            },
-            "message": {
-              "type": "string"
-            },
-            "action": {
-              "type": "string"
-            },
-            "actionBy": {
-              "$ref": "#/components/schemas/Error.ActionBy"
-            },
-            "expected": {
-              "type": "string"
-            },
-            "actual": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            }
-          },
-          "required": [
-            "_tag",
-            "expected",
-            "actual"
-          ],
-          "additionalProperties": false
-        },
-        "RequestCountPage": {
-          "type": "object",
-          "properties": {
-            "data": {
-              "type": "array",
-              "items": {
-                "type": "object",
-                "properties": {
-                  "method": {
-                    "type": "string"
-                  },
-                  "route": {
-                    "type": "string"
-                  },
-                  "status": {
-                    "anyOf": [
-                      {
-                        "type": "number"
-                      },
-                      {
-                        "type": "string",
-                        "enum": [
-                          "Infinity",
-                          "-Infinity",
-                          "NaN"
-                        ]
-                      }
-                    ]
-                  },
-                  "count": {
-                    "anyOf": [
-                      {
-                        "type": "number"
-                      },
-                      {
-                        "type": "string",
-                        "enum": [
-                          "Infinity",
-                          "-Infinity",
-                          "NaN"
-                        ]
-                      }
-                    ]
-                  }
-                },
-                "required": [
-                  "method",
-                  "route",
-                  "status",
-                  "count"
-                ],
-                "additionalProperties": false
-              }
-            },
-            "cursor": {
-              "$ref": "#/components/schemas/PageCursor"
-            }
-          },
-          "required": [
-            "data",
-            "cursor"
-          ],
-          "additionalProperties": false
         }
       },
       "securitySchemes": {}
     },
     "security": [],
     "tags": [
-      {
-        "name": "server",
-        "description": "vibestd itself: ping, concurrency limit, recent requests, stop"
-      },
       {
         "name": "project",
         "description": "Projects: open, locate, create, clone, move, archive, list, its folder and search"
@@ -30431,6 +30472,10 @@
       {
         "name": "debug",
         "description": "Diagnostics of vibestd itself, such as a heap snapshot"
+      },
+      {
+        "name": "server",
+        "description": "vibestd itself: ping, concurrency limit, recent requests, stop"
       }
     ]
   }

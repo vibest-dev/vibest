@@ -3227,6 +3227,23 @@ func (v *InvalidRequestEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type InvalidRequestErrorEncoded struct {
+	Tag      string         `json:"_tag"`
+	Message  string         `json:"message"`
+	Action   *string        `json:"action,omitzero"`
+	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
+	Kind     *string        `json:"kind,omitzero"`
+	Field    *string        `json:"field,omitzero"`
+}
+
+func (v InvalidRequestErrorEncoded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *InvalidRequestErrorEncoded) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type IssueCreateInput struct {
 	Title     string       `json:"title"`
 	Status    *IssueStatus `json:"status,omitzero"`

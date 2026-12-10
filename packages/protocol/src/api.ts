@@ -29,7 +29,6 @@ import { WorktreeGroup, type WorktreeEndpoint } from "./groups/worktree.ts"
 import { DefectMiddleware, RemoteCallsMiddleware, SchemaErrorMiddleware } from "./middleware.ts"
 
 export const VibestApi = HttpApi.make("server")
-  .add(ServerGroup)
   .add(ProjectGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .add(SessionGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .add(InboxGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
@@ -61,6 +60,7 @@ export const VibestApi = HttpApi.make("server")
     }),
   )
   .middleware(SchemaErrorMiddleware)
+  .add(ServerGroup)
 
 export type VibestApi = typeof VibestApi
 

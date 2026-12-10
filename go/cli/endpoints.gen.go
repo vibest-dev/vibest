@@ -26,7 +26,6 @@ var Endpoints = []Endpoint{
 }
 
 var Groups = []Group{
-	{Name: "server", About: "vibestd itself: ping, concurrency limit, recent requests, stop"},
 	{Name: "project", About: "Projects: open, locate, create, clone, move, archive, list, its folder and search"},
 	{Name: "session", About: "Agent sessions: start, list, read, message, interrupt, stop, hand off, archive, link"},
 	{Name: "inbox", About: "A session's inbox of messages: take a batch, wait for one, subscribe to wakeups"},
@@ -50,13 +49,10 @@ var Groups = []Group{
 	{Name: "event", About: "The stored event log of sessions, read or followed as a stream"},
 	{Name: "watch", About: "The live stream of session and project changes that UIs watch"},
 	{Name: "debug", About: "Diagnostics of vibestd itself, such as a heap snapshot"},
+	{Name: "server", About: "vibestd itself: ping, concurrency limit, recent requests, stop"},
 }
 
 var Operations = []Operation{
-	{ID: "server.ping", Group: "server", Method: "GET", Path: "/api/server/ping", Summary: "Ping server"},
-	{ID: "server.concurrency", Group: "server", Method: "GET", Path: "/api/server/concurrency", Summary: "How many sessions may run at once, and problems in the concurrency rules", Machine: true},
-	{ID: "server.requests", Group: "server", Method: "GET", Path: "/api/server/requests", Summary: "Requests answered since vibestd started", Machine: true},
-	{ID: "server.stop", Group: "server", Method: "POST", Path: "/api/server/stop", Summary: "Stop server", HasBody: true, Fields: []Field{{Name: "instance", Place: PlaceBody, Type: "string", Kind: KindText, Required: true}}},
 	{ID: "project.add", Group: "project", Method: "POST", Path: "/api/project/location", Summary: "Open project", HasBody: true, Machine: true, Fields: []Field{{Name: "directory", Place: PlaceBody, Type: "string", Kind: KindText, Required: true, LocalPath: true}}},
 	{ID: "project.locate", Group: "project", Method: "GET", Path: "/api/project/location", Summary: "Find the project of a folder", Machine: true, Fields: []Field{{Name: "directory", Place: PlaceQuery, Type: "string", Kind: KindText, Required: true, LocalPath: true}}},
 	{ID: "project.move", Group: "project", Method: "PATCH", Path: "/api/project/location", Summary: "Move project", HasBody: true, Machine: true, Fields: []Field{{Name: "from", Place: PlaceBody, Type: "string", Kind: KindText, Required: true, LocalPath: true}, {Name: "to", Place: PlaceBody, Type: "string", Kind: KindText, Required: true, LocalPath: true}}},
@@ -155,4 +151,8 @@ var Operations = []Operation{
 	{ID: "event.subscribe", Group: "event", Method: "GET", Path: "/api/event", Summary: "Read the stored event log, of one session or all, and optionally follow it", Stream: true, Machine: true, Fields: []Field{{Name: "sessionId", Place: PlaceQuery, Type: "string", Kind: KindText}, {Name: "after", Place: PlaceQuery, Type: "string", Kind: KindText}, {Name: "follow", Place: PlaceQuery, Type: "boolean", Kind: KindBool}}},
 	{ID: "watch.subscribe", Group: "watch", Method: "GET", Path: "/api/watch", Summary: "Follow the live stream of project, session and machine changes", Stream: true, Machine: true},
 	{ID: "debug.heapDump", Group: "debug", Method: "POST", Path: "/api/debug/heap-dump", Summary: "Write a heap snapshot", About: "Write vibestd's JavaScript heap snapshot in V8's format (Chrome DevTools, Memory, Load) to a new owner-only file and return its path once the file is complete. vibestd answers no request while the snapshot is taken (2 to 4 seconds and 1.3 GB of extra memory for a 100 MB heap): agents' tool calls are refused and a turn can be marked lost meanwhile, so take it while agents are idle. The snapshot can hold credentials, prompts and file contents.", HasBody: true, Machine: true, Fields: []Field{{Name: "path", Place: PlaceBody, Type: "string", Kind: KindText, LocalPath: true, About: "Path of the snapshot file on this machine; it must not exist yet. Defaults to $VIBEST_HOME/heap/vibestd-<UTC time>.heapsnapshot."}}},
+	{ID: "server.ping", Group: "server", Method: "GET", Path: "/api/server/ping", Summary: "Ping server"},
+	{ID: "server.concurrency", Group: "server", Method: "GET", Path: "/api/server/concurrency", Summary: "How many sessions may run at once, and problems in the concurrency rules", Machine: true},
+	{ID: "server.requests", Group: "server", Method: "GET", Path: "/api/server/requests", Summary: "Requests answered since vibestd started", Machine: true},
+	{ID: "server.stop", Group: "server", Method: "POST", Path: "/api/server/stop", Summary: "Stop server", HasBody: true, Fields: []Field{{Name: "instance", Place: PlaceBody, Type: "string", Kind: KindText, Required: true}}},
 }

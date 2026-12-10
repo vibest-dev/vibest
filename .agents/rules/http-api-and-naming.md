@@ -50,7 +50,8 @@
      every item (`attention.resolve`).
    - **R8 No abbreviations.** `query` not `q`, `directory` not `dir` or `cwd` (`workingDirectory` for a process's),
      `timeZone` not `tz`; a folder is `directory` in bodies and `_DIR` in the environment.
-   - **R9 Error tags and fields.** No `Error` suffix. Shapes: `<Entity>NotFound`, `Invalid<Entity>`, `No<Entity>`,
+   - **R9 Error tags and fields.** No `Error` suffix, except `InvalidRequestError`, frozen on `server.ping` and
+     `server.stop` (protocol-versioning rule 4). Shapes: `<Entity>NotFound`, `Invalid<Entity>`, `No<Entity>`,
      `<Entity><Action>Failed`, `<Entity><Action>Refused`, `<Entity>Unavailable`. A not-found error carries the missing
      entity under its path-parameter name and the valid choices as `known`. `reason` says why something is refused or
      unavailable; `error` is only a failure.

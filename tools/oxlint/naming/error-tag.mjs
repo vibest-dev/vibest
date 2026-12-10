@@ -6,6 +6,8 @@ const isTaggedError = (callee) =>
   callee?.type === "CallExpression" &&
   ["TaggedError", "TaggedErrorClass", "GuidedError"].includes(callee.callee?.property?.name ?? callee.callee?.name)
 
+const FROZEN = new Set(["InvalidRequestError"])
+
 export const errorTag = {
   create(context) {
     if (!isContract(context)) return {}
@@ -19,7 +21,8 @@ export const errorTag = {
           isTaggedError(node.callee) &&
           tag?.type === "Literal" &&
           Predicate.isString(tag.value) &&
-          tag.value.endsWith("Error")
+          tag.value.endsWith("Error") &&
+          !FROZEN.has(tag.value)
         )
           context.report({ node: tag, message })
       },

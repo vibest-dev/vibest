@@ -9,6 +9,7 @@ export class A extends Schema.TaggedError<A>()("McpAuthError", {}) {}
 export class B extends Schema.TaggedErrorClass<B>()("IssueStoreError", {}) {}
 export class C extends GuidedError<C>()("ProviderRequestError", {}, 502, () => ({ action: "" })) {}
 export class D extends Schema.TaggedError<D>()("McpAuthRequired", {}) {}
+export class E extends GuidedError<E>()("InvalidRequestError", {}, 400, () => ({ action: "" })) {}
 `
 
     expect(oxlintFindings(source, "packages/schema/src/a.ts")).toEqual([

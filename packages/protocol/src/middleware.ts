@@ -79,6 +79,24 @@ export class StableCallerMiddleware extends HttpApiMiddleware.Service<StableCall
   },
 ) {}
 
+export class InvalidRequestError extends GuidedError<InvalidRequestError>()(
+  "InvalidRequestError",
+  {
+    message: Schema.String,
+    kind: Schema.optional(Schema.String),
+    field: Schema.optional(Schema.String),
+  },
+  400,
+  () => ({ action: "Fix the request as the message says and send it again; nothing was done." }),
+) {}
+
+export class StableSchemaErrorMiddleware extends HttpApiMiddleware.Service<StableSchemaErrorMiddleware>()(
+  "vibest/StableSchemaErrorMiddleware",
+  {
+    error: [InvalidRequestError],
+  },
+) {}
+
 export class RemoteCallsMiddleware extends HttpApiMiddleware.Service<RemoteCallsMiddleware>()(
   "vibest/RemoteCallsMiddleware",
   {

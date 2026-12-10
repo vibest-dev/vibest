@@ -18,7 +18,9 @@ import {
   CallerMiddleware,
   ProtocolMiddleware,
   RemoteCallsMiddleware,
+  SchemaErrorMiddleware,
   StableCallerMiddleware,
+  StableSchemaErrorMiddleware,
 } from "@vibest/protocol/middleware"
 import { GENERATION, peerHeaders } from "@vibest/protocol/protocol"
 import type { WatchEvent } from "@vibest/protocol/schemas"
@@ -170,6 +172,8 @@ const fakeRemoteSocket = (options: {
       Layer.succeed(ProtocolMiddleware, (httpEffect) => httpEffect),
       Layer.succeed(RemoteCallsMiddleware, (httpEffect) => httpEffect),
       Layer.succeed(DefectMiddleware, (httpEffect) => httpEffect),
+      Layer.succeed(SchemaErrorMiddleware, (httpEffect) => httpEffect),
+      Layer.succeed(StableSchemaErrorMiddleware, (httpEffect) => httpEffect),
       Layer.succeed(CallerMiddleware, (httpEffect) =>
         Effect.provideService(httpEffect, Caller, { _tag: "Cli" as const }),
       ),
