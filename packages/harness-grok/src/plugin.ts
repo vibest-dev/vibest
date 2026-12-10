@@ -13,10 +13,11 @@ in_vibest() {
 session_of() {
   printf '%s' "$input" | tr '\\n' ' ' | sed -n 's/.*"sessionId" *: *"\\([^"]*\\)".*/\\1/p'
 }
-seen="\${TMPDIR:-/tmp}/vibest-grok-\${VIBEST_SESSION_ID:-}-\${VIBEST_PROCESS_ID:-}"
+seen="\${TMPDIR:-/tmp}/vibest-$(id -u)/grok-\${VIBEST_SESSION_ID:-}-\${VIBEST_PROCESS_ID:-}"
 own_session() {
   session=$(session_of)
   [ -n "$session" ] || return 1
+  mkdir -p -m 700 "\${seen%/*}"
   [ -s "$seen" ] || printf '%s' "$session" >"$seen"
   [ "$(cat "$seen")" = "$session" ]
 }
@@ -37,7 +38,7 @@ case "\${1:-}" in
     input=$(cat)
     if in_vibest; then
       session=$(session_of)
-      [ -z "$session" ] || printf '%s' "$session" >"$seen"
+      [ -z "$session" ] || { mkdir -p -m 700 "\${seen%/*}"; printf '%s' "$session" >"$seen"; }
       post /api/hook/ready '{}' 'application/json' >/dev/null
     fi
     ;;

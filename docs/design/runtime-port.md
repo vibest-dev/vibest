@@ -220,7 +220,7 @@ when that path is missing, relative, unreadable, or the file is not in that shap
 reply rather than the wrong text. `vibest read` still shows the terminal. Hooks carry no marker for agy's own
 subagents, which run their own conversations in the same process: `hook.sh`
 forwards `prompt` and `stop` only for the first conversation the process reports (kept in
-`$TMPDIR/vibest-agy-<session>-<process>`). agy fires no `Stop` when the person presses Esc; on herdr the execution then
+`$TMPDIR/vibest-<uid>/agy-<session>-<process>`). agy fires no `Stop` when the person presses Esc; on herdr the execution then
 becomes `lost` after 10 s of idle, on herdr-core it stays open until the next `Stop` or `vibest interrupt`. vibest writes
 nothing to the terminal for agy and sets no `--settings`: classic herdr detects agy's state from its screen (it finds agy by
 process name: vibest types every command line), and on herdr-core the session's state is the one its hooks

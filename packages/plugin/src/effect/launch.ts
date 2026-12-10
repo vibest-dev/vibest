@@ -26,17 +26,10 @@ export const privateTmp = Effect.fn("privateTmp")(function* (tmpdir: string, fal
   const path = yield* Path.Path
   const unsafe = (message: string) => new SystemPromptDirUnsafe({ message })
 
-  if (tmpdir !== "") {
-    const dir = path.join(tmpdir, "vibest")
-    yield* fs.makeDirectory(dir, { recursive: true, mode: 0o700 }).pipe(Effect.mapError((e) => unsafe(e.message)))
-
-    return dir
-  }
-
   const user = yield* UserPlatform
 
-  if (user.uid === undefined) return yield* unsafe("TMPDIR is not set and this platform has no user id")
-  const dir = path.join(fallbackParent, `vibest-${user.uid}`)
+  if (user.uid === undefined) return yield* unsafe("this platform has no user id")
+  const dir = path.join(tmpdir === "" ? fallbackParent : tmpdir, `vibest-${user.uid}`)
   yield* fs
     .makeDirectory(dir, { mode: 0o700 })
     .pipe(

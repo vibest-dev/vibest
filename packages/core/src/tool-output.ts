@@ -1,4 +1,5 @@
 import type { CodeMode } from "@vibest/schema/codemode"
+import { ProjectId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import type { Mcp } from "@vibest/schema/mcp"
 import { LayerNode } from "@vibest/util/layer-node"
@@ -218,7 +219,9 @@ export const layer = Layer.effect(
       .pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []))
 
     yield* Effect.forkScoped(
-      Effect.forEach([defaultDir, ...projects.map(layout.scratchpadDir)], spill.cleanup, { discard: true }),
+      Effect.forEach([defaultDir, ...projects.filter(Schema.is(ProjectId)).map(layout.scratchpadDir)], spill.cleanup, {
+        discard: true,
+      }),
     )
 
     const directoryFor = (projectId: string | undefined) =>

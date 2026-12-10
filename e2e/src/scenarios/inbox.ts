@@ -672,7 +672,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S20",
     title:
-      "ids: vibest run answers a session id, result takes it and read a unique prefix (read prints the terminal, at most N lines with --lines, and refuses an unknown id), and the system prompt is $TMPDIR/vibest/<id>/system-prompt.md",
+      "ids: vibest run answers a session id, result takes it and read a unique prefix (read prints the terminal, at most N lines with --lines, and refuses an unknown id), and the system prompt is $TMPDIR/vibest-<uid>/<id>/system-prompt.md",
     run: async (w) => {
       needs("pi", "herdr")
       const model = heldModel()
@@ -707,7 +707,7 @@ const checks: ReadonlyArray<Check> = [
         expect(few.trimEnd().split("\n").length <= 3, `--lines 3 printed:\n${few}`)
         const unknown = await w.vibest(["read", "nope0000"], { cwd: repo })
         expect(unknown.code !== 0 && /SessionNotFound/.test(unknown.stderr), `${unknown.code}: ${unknown.stderr}`)
-        const prompt = path.join(w.root, "tmp", "vibest", sub, "system-prompt.md")
+        const prompt = path.join(w.root, "tmp", `vibest-${process.getuid!()}`, sub, "system-prompt.md")
         expect(await Bun.file(prompt).exists(), `no ${prompt}`)
         const bare = await w.vibest(["result", "ses_"], { cwd: repo })
         expect(bare.code !== 0 && bare.stderr.includes("a session id (ses_…)"), `ses_: ${bare.code} ${bare.stderr}`)

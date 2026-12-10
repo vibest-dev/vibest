@@ -1331,7 +1331,7 @@ A leftover `memories/` is folded into `memory/` and removed when vibestd starts,
 
 The system prompt each harness gets is not kept here. It is generated again from the session's row and the
 Project's files on every harness start (new, resume, restart, handoff to another harness) and written to
-`$TMPDIR/vibest/<session id>/system-prompt.md`; without TMPDIR, to `/tmp/vibest-<uid>/<session id>/`, a directory
+`$TMPDIR/vibest-<uid>/<session id>/system-prompt.md` (`/tmp` without TMPDIR), the same private root as the project scratchpads and the agy and grok hook files, a directory
 that must be the user's own with mode 0700 and no symlink, checked with one `lstat` that does not follow a link, so
 nothing can be swapped between two checks. Archive removes the session's directory once its processes have exited
 (they may still read the prompt or report an execution end); the system cleans the rest.

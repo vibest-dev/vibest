@@ -13,7 +13,8 @@ post() {
 own_conversation() {
   conversation=$(printf '%s' "$input" | tr '\\n' ' ' | sed -n 's/.*"conversationId" *: *"\\([^"]*\\)".*/\\1/p')
   [ -n "$conversation" ] || return 1
-  seen="\${TMPDIR:-/tmp}/vibest-agy-$VIBEST_SESSION_ID-$VIBEST_PROCESS_ID"
+  seen="\${TMPDIR:-/tmp}/vibest-$(id -u)/agy-$VIBEST_SESSION_ID-$VIBEST_PROCESS_ID"
+  mkdir -p -m 700 "\${seen%/*}"
   [ -s "$seen" ] || printf '%s' "$conversation" >"$seen"
   [ "$(cat "$seen")" = "$conversation" ]
 }
