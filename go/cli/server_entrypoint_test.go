@@ -119,7 +119,7 @@ func TestHarnessHookFastPathHitsUnixSocketWithoutExecingCLI(t *testing.T) {
 		captured <- request
 	}()
 
-	got := h.cmd("harness", "hook", "/api/hook/test", "vibest-harness: claude").with("VIBEST_SESSION_ID=ses_hook", "VIBEST_PROJECT_ID=prj_hook").input([]byte(`{"event":"ping"}`)).run(t)
+	got := h.cmd("harness", "hook", "/api/hook/test", "vibest-harness: claude").with("VIBEST_SESSION_ID=ses_hook").input([]byte(`{"event":"ping"}`)).run(t)
 	request := <-captured
 	if got.Code != 0 || h.sentinelRan() || got.Stdout != `{"ok":123}` {
 		t.Fatalf("hook: %+v", got)

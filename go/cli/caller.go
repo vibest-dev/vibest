@@ -29,9 +29,8 @@ func callerFromEnv() (CallerContext, bool) {
 		return CallerContext{}, false
 	}
 	sessionID, _ := sock.AgentSessionFromEnv()
-	projectID, _ := sock.NonEmptyEnv("VIBEST_PROJECT_ID")
 	process, _ := sock.NonEmptyEnv("VIBEST_PROCESS_ID")
-	caller := CallerContext{Cwd: cwd, SessionID: sessionID, ProjectID: projectID, Process: process}
+	caller := CallerContext{Cwd: cwd, SessionID: sessionID, Process: process}
 	if sessionID == "" {
 		caller.Detected = harnessdetect.Detect(environment())
 	}
@@ -67,7 +66,6 @@ func (c CallerContext) headers() sock.Headers {
 	return sock.VibestHeaders{
 		SessionID: c.SessionID,
 		Process:   c.Process,
-		ProjectID: c.ProjectID,
 		Directory: c.Cwd,
 		Machine:   c.Machine,
 		UserAgent: userAgent(),
@@ -96,7 +94,7 @@ func (c CallerContext) apiHeaders() api.CallerHeaders {
 		headers.UserAgent = new(userAgent())
 		return headers
 	}
-	headers := api.SessionHeaders(c.SessionID, optional(c.ProjectID))
+	headers := api.SessionHeaders(c.SessionID)
 	headers.Machine = optional(c.Machine)
 	headers.Directory = new(c.Cwd)
 	headers.Process = optional(c.Process)

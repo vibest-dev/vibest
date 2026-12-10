@@ -45,9 +45,9 @@ answers with a pass. The tool arguments sent to the guard are the `tool.call` in
 (`tool`, `tool_use_id`, `consent`, `agentId`).
 
 Every request carries the session headers from `@vibest/protocol` `sessionHeaders`: protocol, `VIBEST_SESSION_ID`,
-`VIBEST_PROJECT_ID`, the current Claude session id, `VIBEST_HARNESS`, the cwd, `VIBEST_RUNTIME` and the
-plugin version. Paths carry no version; the only one is `PROTOCOL` in the `vibest-protocol` header. vibestd refuses a
-request with an unknown session (404), a missing or wrong project id (403) or another protocol (409). A 409 body holds
+the current Claude session id, the harness name `claude`, the cwd and the plugin version; vibestd takes the project from
+the session. Paths carry no version; the only one is `PROTOCOL` in the `vibest-protocol` header. vibestd refuses a
+request with an unknown session (404), a wrong project id (403) or another protocol (409). A 409 body holds
 vibestd's protocol and version, a message and the command to run (`action`); the plugin puts them on the status line
 until a request goes through again, and the guard still refuses each tool call, giving them as the reason.
 

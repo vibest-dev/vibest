@@ -234,7 +234,6 @@ describe("pi-vibest", () => {
         const s = yield* session({
           VIBEST_AGENT: "coordinator",
           VIBEST_SESSION_ID: coord.sessionId,
-          VIBEST_PROJECT_ID: coord.projectId,
           VIBEST_CLI_PATH: "/nonexistent-vibest-fixture",
         })
 
@@ -289,7 +288,6 @@ describe("pi-vibest", () => {
         const s = yield* session({
           VIBEST_AGENT: "general",
           VIBEST_SESSION_ID: id,
-          VIBEST_PROJECT_ID: project,
           VIBEST_CLI_PATH: "vibest",
           VIBEST_EXECUTION_ID: "3",
         })
@@ -326,7 +324,6 @@ describe("pi-vibest", () => {
         const s = yield* session({
           VIBEST_AGENT: "general",
           VIBEST_SESSION_ID: id,
-          VIBEST_PROJECT_ID: project,
           VIBEST_CLI_PATH: "vibest",
         })
 
@@ -376,7 +373,6 @@ describe("pi-vibest", () => {
         const s = yield* session({
           VIBEST_AGENT: "coordinator",
           VIBEST_SESSION_ID: coord.sessionId,
-          VIBEST_PROJECT_ID: coord.projectId,
           VIBEST_CLI_PATH: "vibest",
         })
 
@@ -472,7 +468,6 @@ describe("pi-vibest", () => {
       const s = yield* session({
         VIBEST_AGENT: "coordinator",
         VIBEST_SESSION_ID: coord.sessionId,
-        VIBEST_PROJECT_ID: coord.projectId,
         VIBEST_CLI_PATH: "/opt/vibest/bin/vibest",
       })
 
@@ -576,7 +571,6 @@ describe("pi-vibest", () => {
       const coordinator = yield* session({
         VIBEST_AGENT: "coordinator",
         VIBEST_SESSION_ID: coord.sessionId,
-        VIBEST_PROJECT_ID: coord.projectId,
         VIBEST_CLI_PATH: "vibest",
       })
 
@@ -607,7 +601,6 @@ describe("pi-vibest", () => {
       const s = yield* session({
         VIBEST_AGENT: "general",
         VIBEST_SESSION_ID: id,
-        VIBEST_PROJECT_ID: project,
         VIBEST_PROCESS_ID: String(processId),
         VIBEST_EXECUTION_ID: String(first),
         VIBEST_CLI_PATH: "vibest",
@@ -686,7 +679,6 @@ describe("pi-vibest", () => {
       const s2 = yield* session({
         VIBEST_AGENT: "general",
         VIBEST_SESSION_ID: id2,
-        VIBEST_PROJECT_ID: project,
         VIBEST_PROCESS_ID: String(process2),
         VIBEST_EXECUTION_ID: String(initial),
         VIBEST_CLI_PATH: "vibest",
@@ -740,7 +732,6 @@ describe("pi-vibest", () => {
       const env = {
         VIBEST_AGENT: "coordinator",
         VIBEST_SESSION_ID: launched.sessionId,
-        VIBEST_PROJECT_ID: launched.projectId,
         VIBEST_LAUNCH_PID: String(process.pid),
         VIBEST_CLI_PATH: "vibest",
       }
@@ -854,7 +845,6 @@ describe("pi-vibest", () => {
       const s = yield* session({
         VIBEST_AGENT: "coordinator",
         VIBEST_SESSION_ID: launched.sessionId,
-        VIBEST_PROJECT_ID: launched.projectId,
         VIBEST_LAUNCH_PID: String(process.pid),
         VIBEST_CLI_PATH: "vibest",
         VIBEST_HOME: home,

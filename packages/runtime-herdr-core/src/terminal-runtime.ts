@@ -428,7 +428,7 @@ export const make = (deps: {
       Effect.gen(function* () {
         const targetSocket = input.parent?.socket ?? input.near?.socket ?? deps.socket
         const parentAddress = input.parent?.address
-        const project = input.launch.env["VIBEST_PROJECT_ID"]
+        const project = input.projectId
         const session = input.launch.env["VIBEST_SESSION_ID"]
         const argv = yield* argvOf(input.launch)
         const { VIBEST_EXECUTION_ID: _, ...shellEnv } = input.launch.env

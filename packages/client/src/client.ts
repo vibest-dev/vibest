@@ -122,7 +122,6 @@ const fromEnv = Effect.gen(function* () {
     Config.option(Config.String(name)).pipe(Effect.map((v) => Option.getOrUndefined(v) || undefined))
 
   return {
-    projectId: yield* read("VIBEST_PROJECT_ID"),
     process: yield* read("VIBEST_PROCESS_ID"),
     directory: (yield* Path.Path).resolve("."),
   }

@@ -98,8 +98,8 @@ confirm): `prompt` accepts the open execution, so the pending send sees its pick
 ## Session requests
 
 Middleware checks caller and protocol headers before a handler runs and never calls
-`client.annotate`, so a later request on the same socket starts clean. A session's environment must name its own
-project (`VIBEST_PROJECT_ID`); one naming another or none is refused, over RPC as over HTTP. The integration version
+`client.annotate`, so a later request on the same socket starts clean. A session's project is the one on its row; a
+`vibest-project-id` that names another is refused, over RPC as over HTTP. The integration version
 and protocol a session's request carries are recorded on its row when they changed, whether or not the protocol
 matches and before the protocol check, so an agent left on an old integration is known and `vibest upgrade` restarts
 it (it stops the process and queues a continue input, and Dispatch resumes the same harness session with it); the `vibest` CLI an agent runs sends no plugin version and records nothing. The harness session id (`harness_session_id`) is taken

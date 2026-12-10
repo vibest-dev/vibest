@@ -504,23 +504,19 @@ describe("vibest.sock", () => {
         ),
         "SessionNotFound",
       )
-      assert.strictEqual(
-        failureTag(
-          yield* Effect.exit(
-            withHeaders(
-              bare["server.session"]["session.send"]({
-                params: { sessionId: launch.sessionId },
-                payload: { message: "x" },
-              }),
-              sessionHeaders({ sessionId: id }),
-            ),
-          ),
-        ),
-        "InvalidCaller",
-        "a known session without its project id is refused, as over HTTP",
-      )
-
       const projectId = String((yield* sessionStore.sessionIdentity(id))!.projectId)
+
+      assert.deepStrictEqual(
+        yield* withHeaders(
+          bare["server.session"]["session.send"]({
+            params: { sessionId: launch.sessionId },
+            payload: { message: "x" },
+          }),
+          sessionHeaders({ sessionId: id }),
+        ),
+        { sessionId: launch.sessionId },
+        "a session sends no project id: vibestd takes it from the session row",
+      )
 
       const as = (harness: string, harnessSessionId: string) =>
         authed(raw, sessionHeaders({ sessionId: id, projectId, harness, harnessSessionId }))

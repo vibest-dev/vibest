@@ -43,6 +43,7 @@ export interface FakeRuntimeOptions {
 
 export interface RuntimeCalls {
   readonly open: {
+    readonly projectId?: string
     readonly directory: string
     readonly cwd: string
     readonly argv: ReadonlyArray<string>
@@ -407,6 +408,7 @@ export class FakeRuntime extends Context.Service<
           call(
             "open",
             {
+              ...(input.projectId !== undefined && { projectId: input.projectId }),
               directory: input.directory,
               cwd: input.cwd,
               argv: input.launch.argv,

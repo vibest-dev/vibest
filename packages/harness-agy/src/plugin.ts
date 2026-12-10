@@ -20,7 +20,7 @@ own_conversation() {
 }
 case "\${1:-}" in
   guard)
-    if [ -z "\${VIBEST_SESSION_ID:-}" ] || [ -z "\${VIBEST_PROJECT_ID:-}" ]; then cat >/dev/null; echo '{"decision":"allow"}'; exit 0; fi
+    if [ -z "\${VIBEST_SESSION_ID:-}" ]; then cat >/dev/null; echo '{"decision":"allow"}'; exit 0; fi
     input=$(cat)
     # agy runs a tool whose hook fails or times out: a failed check answers deny itself.
     out=$(post /api/hook/agy/guard "$input")
@@ -34,14 +34,14 @@ case "\${1:-}" in
     ;;
   prompt)
     input=$(cat)
-    if [ -n "\${VIBEST_SESSION_ID:-}" ] && [ -n "\${VIBEST_PROJECT_ID:-}" ] && own_conversation; then
+    if [ -n "\${VIBEST_SESSION_ID:-}" ] && own_conversation; then
       post /api/hook/agy/prompt "$input" >/dev/null
     fi
     echo '{}'
     ;;
   stop)
     input=$(cat)
-    if [ -n "\${VIBEST_SESSION_ID:-}" ] && [ -n "\${VIBEST_PROJECT_ID:-}" ] && own_conversation; then
+    if [ -n "\${VIBEST_SESSION_ID:-}" ] && own_conversation; then
       post /api/hook/agy/execution-end "$input" >/dev/null
     fi
     echo '{"decision":"allow"}'
