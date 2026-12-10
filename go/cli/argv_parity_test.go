@@ -285,7 +285,9 @@ func runParity(t *testing.T, version string, c *parityCase) parityResult {
 	if c.Agent {
 		env = append(env, "VIBEST_SESSION_ID=ses_caller")
 	}
-	bin := installedWith(t, "/usr/bin/false")
+	failing := filepath.Join(testkit.TempDir(t), "vibestd")
+	testkit.WriteExecutable(t, failing, "#!/bin/sh\nexit 1\n")
+	bin := installedWith(t, failing)
 	got := invocation{bin: bin, args: c.Argv, env: env, dir: repo}.run(t)
 	seen := server.stop()
 	n := normalizer{root: root, bin: bin, version: version}
