@@ -326,7 +326,7 @@ const checks: ReadonlyArray<Check> = [
         ["ls", "--issue", "1"],
         ["session", "link", "ses_a", "ses_b"],
         ["session", "unlink", "ses_a", "ses_b"],
-        ["automation", "create", "p14", "--every", "1 hour", "--code", "return null"],
+        ["automation", "create", "p14", "--every", "1 hour", "--code-file", "p14.js"],
       ]
 
       for (const argv of calls) {

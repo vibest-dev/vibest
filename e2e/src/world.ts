@@ -318,6 +318,33 @@ export class World {
     return entrySessionId(cwd, home)
   }
 
+  async codeFile(name: string, code: string, by: { readonly cwd?: string; readonly sessionId?: string } = {}) {
+    const cwd = by.cwd ?? this.repository
+
+    const projectId =
+      by.sessionId === undefined
+        ? row<{ id: string }>(
+            this,
+            "SELECT id FROM project WHERE directory IN (?, ?)",
+            cwd,
+            await fsPromises.realpath(cwd),
+          )?.id
+        : row<{ id: string }>(this, "SELECT project_id AS id FROM session WHERE id = ?", by.sessionId)?.id
+
+    if (projectId === undefined) throw new Error(`no project for the code file ${name} (${by.sessionId ?? cwd})`)
+    const project = path.join(this.vibestHome, "projects", projectId)
+
+    const folder =
+      by.sessionId === undefined
+        ? path.join(project, "codemode")
+        : path.join(project, "sessions", by.sessionId, "codemode")
+
+    await fsPromises.mkdir(folder, { recursive: true })
+    await fsPromises.writeFile(path.join(folder, name), code)
+
+    return name
+  }
+
   async entry(options: Omit<Parameters<World["startEntry"]>[0], "harness" | "env" | "timeoutMs"> = {}) {
     if ((await this.entryOf(options.cwd ?? this.repository)) !== undefined) return
     await this.ok(["server", "start"], {

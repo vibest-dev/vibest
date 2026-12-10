@@ -95,6 +95,22 @@ export const ExecutionResult = Schema.Union([ExecutionSuccess, ExecutionFailure]
 
 export type ExecutionResult = typeof ExecutionResult.Type
 
+export const CodeFile = Schema.NonEmptyString.check(Schema.isPattern(/^(?!\.\.?$)[^/\\\0]+$/)).annotate({
+  identifier: "CodeFile",
+  description:
+    "The name of a file in the codemode folder of the calling session (of the project when the user calls), never a path",
+})
+
+export class CodeFileNotFound extends GuidedError<CodeFileNotFound>()(
+  "CodeFileNotFound",
+  { codeFile: Schema.String, directory: Schema.String },
+  404,
+  (e) => ({
+    message: `No code file ${e.codeFile} in the codemode folder ${e.directory}`,
+    action: `Write the code to ${e.directory}/${e.codeFile}, or give the name of a file in that folder; nothing was done.`,
+  }),
+) {}
+
 export const ExecuteRequest = Schema.Struct({
   code: Schema.String,
   servers: Schema.optional(Schema.Array(Schema.String)),
@@ -104,6 +120,14 @@ export const ExecuteRequest = Schema.Struct({
 }).annotate({ identifier: "CodeModeExecuteRequest" })
 
 export type ExecuteRequest = typeof ExecuteRequest.Type
+
+export const ExecuteBody = Schema.Struct({
+  ...ExecuteRequest.fields,
+  code: Schema.optional(Schema.String).annotate({ description: "The JavaScript source; give it or codeFile" }),
+  codeFile: Schema.optional(CodeFile),
+}).annotate({ identifier: "CodeModeExecuteBody" })
+
+export type ExecuteBody = typeof ExecuteBody.Type
 
 export const DeclarationsResult = Schema.Struct({
   declarations: Schema.String,

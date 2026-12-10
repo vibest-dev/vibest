@@ -7,7 +7,7 @@ import { connect } from "@vibest/client/client"
 import { Agents } from "@vibest/core/agent/registry"
 import { sessionHeaders } from "@vibest/protocol/protocol"
 import { Layout } from "@vibest/schema/layout"
-import { authed, makeRepository } from "@vibest/testkit/fakes"
+import { authed, makeRepository, writeCodeFile } from "@vibest/testkit/fakes"
 import { asCli, failureTag, servedOnTestLayer } from "@vibest/testkit/rpc-helpers"
 import { fakeMcpScript } from "@vibest/util/fakes/fake-mcp"
 import { Effect } from "effect"
@@ -205,6 +205,7 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
             [
               "codemode.execute",
               scopedSession["server.codemode"]["codemode.execute"]({
+                headers: {},
                 payload: { code: "return 1;", servers: ["beta"] },
               }),
             ],
@@ -232,6 +233,7 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
           assert.sameMembers([...scopedDecls.servers], ["vibest", "alpha"])
 
           const cmOk = yield* scopedSession["server.codemode"]["codemode.execute"]({
+            headers: {},
             payload: {
               code: `
                 const ping = await tools.alpha.ping({});
@@ -248,6 +250,7 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
           }
 
           const cmDeniedBeta = yield* scopedSession["server.codemode"]["codemode.execute"]({
+            headers: {},
             payload: {
               code: "return await tools.beta.ping({});",
             },
@@ -259,12 +262,25 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
             assert.include(cmDeniedBeta.error.message, "not included in the allowed servers list")
           }
 
+          yield* writeCodeFile(
+            scopedClaim.projectId,
+            scopedClaim.sessionId,
+            "beta.js",
+            "return await tools.beta.ping({});",
+          )
+          yield* writeCodeFile(
+            scopedClaim.projectId,
+            scopedClaim.sessionId,
+            "alpha.js",
+            "const r = await tools.alpha.ping({}); return { state: r };",
+          )
+
           const autoBeta = yield* scopedSession["server.automation"]["automation.create"]({
             headers: {},
             payload: {
               name: "try-beta-in-bg",
               trigger: { type: "every", every: "5 minutes" },
-              action: { type: "code", code: "return await tools.beta.ping({});" },
+              action: { type: "code", codeFile: "beta.js" },
             },
           })
 
@@ -280,7 +296,7 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
             payload: {
               name: "use-alpha-in-bg",
               trigger: { type: "every", every: "5 minutes" },
-              action: { type: "code", code: "const r = await tools.alpha.ping({}); return { state: r };" },
+              action: { type: "code", codeFile: "alpha.js" },
             },
           })
 
@@ -318,6 +334,7 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
           assert.deepStrictEqual([...noMcpDecls.servers], ["vibest"])
 
           const noMcpCm = yield* noMcpSession["server.codemode"]["codemode.execute"]({
+            headers: {},
             payload: {
               code: `const s = await tools.vibest.mcp_list({}); return s.data.length;`,
             },
@@ -328,6 +345,7 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
           if (noMcpCm.ok) assert.strictEqual(noMcpCm.value, 0)
 
           const noMcpCmDenied = yield* noMcpSession["server.codemode"]["codemode.execute"]({
+            headers: {},
             payload: {
               code: "return await tools.alpha.ping({});",
             },

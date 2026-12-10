@@ -92,8 +92,8 @@ export const createExecutor = ({
 
   const resolveTarget = (info: Automation.Info, target: Automation.Target | undefined): Automation.Target | undefined =>
     target ??
-    info.action.to ??
-    (info.sessionId !== undefined ? ({ sessionId: info.sessionId } satisfies Automation.Target) : undefined)
+    info.target ??
+    (info.actor.type === "session" ? { type: "send", sessionId: info.actor.sessionId } : undefined)
 
   const deliverPrompt = Effect.fn("Automation.deliverPrompt")(function* (
     info: Automation.Info,
@@ -106,22 +106,19 @@ export const createExecutor = ({
 
     if (resolved === undefined) {
       return yield* new Automation.InvalidError({
-        message: "Automation delivery requires a target sessionId, target agent, or creating sessionId",
+        message: "An automation created by the user needs a target: { type: send, sessionId } or { type: run, agent }",
       })
     }
 
     const messageId = isCodeAction ? `aut:${info.automationId}:${run}:send` : `aut:${info.automationId}:${run}`
 
-    yield* checkTarget(info.sessionId, info.projectId, resolved)
+    const creator = Automation.actorSessionId(info.actor)
 
-    if ("sessionId" in resolved) {
+    yield* checkTarget(creator, info.projectId, resolved)
+
+    if (resolved.type === "send") {
       yield* sessions
-        .send(
-          resolved.sessionId,
-          promptText,
-          info.sessionId === undefined ? { type: "user" } : { type: "session", sessionId: info.sessionId },
-          messageId,
-        )
+        .send(resolved.sessionId, promptText, info.actor, messageId)
         .pipe(Effect.mapError((error) => new Automation.InvalidError({ message: messageOf(error) })))
 
       return { summary: deliverySummary(resolved.sessionId, false), messageId }
@@ -137,7 +134,7 @@ export const createExecutor = ({
         name: info.name,
         prompt: promptText,
         agent: resolved.agent,
-        ...(info.sessionId !== undefined && { parentSessionId: info.sessionId }),
+        ...(creator !== undefined && { parentSessionId: creator }),
         request: messageId,
       })
       .pipe(Effect.mapError((error) => new Automation.InvalidError({ message: messageOf(error) })))
@@ -160,12 +157,12 @@ export const createExecutor = ({
         eventPosition: {
           ...currentEventPos,
           cursor: event.cursor,
-          id: event.eventId,
+          eventId: event.eventId,
         },
       }
     }
 
-    const next = followingSlot(info.trigger, info.tz, row.nextDueAt, ended)
+    const next = followingSlot(info.trigger, info.timeZone, row.nextDueAt, ended)
     const completed = done || isFinished(row.expiresAt, next)
 
     return completed ? { status: "done", nextDueAt: null } : { nextDueAt: next ?? null }
@@ -240,13 +237,13 @@ export const createExecutor = ({
         return
       }
 
-      const resolved = resolveTarget(info, info.action.to)
+      const resolved = resolveTarget(info, undefined)
 
       if (
         !options?.event &&
         !options?.manual &&
         resolved !== undefined &&
-        "sessionId" in resolved &&
+        resolved.type === "send" &&
         row.lastMessageId !== null &&
         (yield* store.hasPendingInboxMessage(resolved.sessionId, row.lastMessageId))
       ) {
@@ -262,7 +259,7 @@ export const createExecutor = ({
         return
       }
 
-      const delivered = yield* Effect.result(deliverPrompt(info, promptText, info.action.to, run, false))
+      const delivered = yield* Effect.result(deliverPrompt(info, promptText, undefined, run, false))
 
       if (Result.isFailure(delivered)) {
         yield* pauseWith(row, now, delivered.failure.message, { lastRunAt: now }, "target")
@@ -292,14 +289,16 @@ export const createExecutor = ({
       return
     }
 
-    const scope = row.sessionId !== null ? yield* resolveMcpScope(row.sessionId) : Option.none<AgentMcpScope>()
+    const scope =
+      row.actorSessionId !== null ? yield* resolveMcpScope(row.actorSessionId) : Option.none<AgentMcpScope>()
+
     const allowedExternalServers = Option.isSome(scope) ? [...scope.value.allowed] : undefined
 
     const codeOutcome = yield* AutomationCode.run(codemode, info.action, {
       state: info.state ?? null,
       now,
       runs: row.runCount,
-      ...(row.sessionId !== null && { caller: { sessionId: row.sessionId, projectId: row.projectId } }),
+      ...(row.actorSessionId !== null && { caller: { sessionId: row.actorSessionId, projectId: row.projectId } }),
       ...(allowedExternalServers !== undefined && { allowedExternalServers }),
       ...(options?.event !== undefined && { event: AutomationEventStream.input(options.event) }),
     })
@@ -315,7 +314,7 @@ export const createExecutor = ({
     let lastMessageId: string | undefined
 
     if (send !== undefined) {
-      const delivered = yield* Effect.result(deliverPrompt(info, send.prompt, send.to, run, true))
+      const delivered = yield* Effect.result(deliverPrompt(info, send.prompt, send.target, run, true))
 
       if (Result.isFailure(delivered)) {
         yield* recordCodeFailure(

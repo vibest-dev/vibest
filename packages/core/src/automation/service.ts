@@ -54,7 +54,15 @@ export * as AutomationService from "./service.ts"
 
 export { followingSlot, nextCron, parseTime }
 
-export type CreateRequest = Automation.CreateInput & { readonly projectId: string }
+export type CreateRequest = Omit<Automation.CreateInput, "action"> & {
+  readonly action: Automation.StoredAction
+  readonly projectId: string
+  readonly actor: Automation.Actor
+}
+
+export type UpdateRequest = Omit<Automation.UpdateInput, "codeFile"> & {
+  readonly code?: { readonly codeFile: string; readonly code: string } | undefined
+}
 
 const TICK_CONCURRENCY = 4
 const TIMER_KEY = "automation.next"
@@ -71,7 +79,7 @@ export interface Interface {
   ) => Effect.Effect<Automation.Info, Automation.AutomationNotFound | Automation.InvalidError>
   readonly update: (
     id: string,
-    input: Automation.UpdateInput,
+    input: UpdateRequest,
   ) => Effect.Effect<Automation.Info, Automation.AutomationNotFound | Automation.InvalidError>
   readonly remove: (id: string) => Effect.Effect<void, Automation.AutomationNotFound>
   readonly tick: Effect.Effect<void>
@@ -118,7 +126,7 @@ export const make = Effect.gen(function* () {
   ) {
     if (target === undefined) return
 
-    if ("agent" in target) {
+    if (target.type === "run") {
       if (creator === undefined)
         return yield* new Automation.InvalidError({
           message:
@@ -162,11 +170,12 @@ export const make = Effect.gen(function* () {
   })
 
   const folderOf = Effect.fn("Automation.folderOf")(function* (info: Automation.Info) {
-    const directory = info.sessionId === undefined ? undefined : yield* sessionStore.sessionDirectory(info.sessionId)
+    const creator = Automation.actorSessionId(info.actor)
+    const directory = creator === undefined ? undefined : yield* sessionStore.sessionDirectory(creator)
 
     if (directory === undefined)
       return yield* new Automation.InvalidError({
-        message: `The session that created this automation (${info.sessionId}) records no folder to start a run in`,
+        message: `The session that created this automation (${creator}) records no folder to start a run in`,
       })
 
     return directory
@@ -308,9 +317,8 @@ export const make = Effect.gen(function* () {
     input: CreateRequest,
   ): Effect.fn.Return<Automation.Info, Automation.InvalidError | ProjectNotFound> {
     const now = yield* Clock.currentTimeMillis
-    const tzInput = "tz" in input.trigger ? input.trigger.tz : undefined
-    const zone = yield* resolveZone(tzInput)
-    const tz = DateTime.zoneToString(zone)
+    const zone = yield* resolveZone("timeZone" in input.trigger ? input.trigger.timeZone : undefined)
+    const timeZone = DateTime.zoneToString(zone)
 
     let expiresAt: number | null = null
 
@@ -336,15 +344,18 @@ export const make = Effect.gen(function* () {
       }
     }
 
-    if (input.action.type === "prompt" && input.action.to === undefined && input.sessionId === undefined) {
+    const creator = Automation.actorSessionId(input.actor)
+
+    if (input.action.type === "prompt" && input.target === undefined && creator === undefined) {
       return yield* new Automation.InvalidError({
-        message: "Prompt action requires action.to ({ sessionId } or { agent }) or a creating sessionId",
+        message:
+          "An automation created by the user sends its prompt to a target: { type: send, sessionId } or { type: run, agent }",
       })
     }
 
     const { projectId } = input
 
-    yield* checkTarget(input.sessionId, projectId, input.action.to)
+    yield* checkTarget(creator, projectId, input.target)
 
     if (input.trigger.type === "event") {
       yield* AutomationEventStream.validateEventTrigger(mcp, input.trigger).pipe(
@@ -352,7 +363,7 @@ export const make = Effect.gen(function* () {
       )
     }
 
-    const nextDueAt = yield* computeInitialDue(input.trigger, zone, tz, now)
+    const nextDueAt = yield* computeInitialDue(input.trigger, zone, timeZone, now)
 
     if (nextDueAt !== undefined && expiresAt !== null && nextDueAt > expiresAt) {
       return yield* new Automation.InvalidError({ message: "First trigger time is after expires time" })
@@ -364,14 +375,15 @@ export const make = Effect.gen(function* () {
     const created = yield* store.create({
       id: automationId,
       projectId,
-      sessionId: input.sessionId ?? null,
+      actor: input.actor,
       name: input.name,
       trigger: normalizedTrigger,
-      tz,
+      timeZone,
       action:
         input.action.type === "prompt"
           ? { ...input.action, prompt: secrets.redact(input.action.prompt) }
           : input.action,
+      target: input.target ?? null,
       nextDueAt: nextDueAt ?? null,
       expiresAt,
       eventPosition: normalizedTrigger.type === "event" ? {} : null,
@@ -426,7 +438,7 @@ export const make = Effect.gen(function* () {
     }
 
     const now = yield* Clock.currentTimeMillis
-    const next = computeResumeDue(info.trigger, info.tz, row.nextDueAt, now)
+    const next = computeResumeDue(info.trigger, info.timeZone, row.nextDueAt, now)
 
     const done =
       (info.trigger.type !== "event" && (next === null || isFinished(row.expiresAt, next))) ||
@@ -448,24 +460,24 @@ export const make = Effect.gen(function* () {
   })
 
   const scheduleOf = Effect.fn("Automation.scheduleOf")(function* (trigger: Automation.ScheduleTrigger, now: number) {
-    const zone = yield* resolveZone(trigger.tz)
-    const tz = DateTime.zoneToString(zone)
-    const nextDueAt = yield* computeInitialDue(trigger, zone, tz, now)
+    const zone = yield* resolveZone(trigger.timeZone)
+    const timeZone = DateTime.zoneToString(zone)
+    const nextDueAt = yield* computeInitialDue(trigger, zone, timeZone, now)
 
-    return { trigger: freezeAtTrigger(trigger, nextDueAt), tz, nextDueAt: nextDueAt ?? null }
+    return { trigger: freezeAtTrigger(trigger, nextDueAt), timeZone, nextDueAt: nextDueAt ?? null }
   })
 
   const update = Effect.fn("Automation.update")(function* (
     id: string,
-    input: Automation.UpdateInput,
+    input: UpdateRequest,
   ): Effect.fn.Return<Automation.Info, Automation.AutomationNotFound | Automation.InvalidError> {
     const refuse = (message: string) => new Automation.InvalidError({ message })
 
     if (Object.values(input).every((value) => value === undefined))
-      return yield* refuse("Nothing to change: give a new trigger, script, prompt or target")
+      return yield* refuse("Nothing to change: give a new trigger, code file, code arguments, prompt or target")
 
     if (input.code !== undefined) {
-      const checked = AutomationCode.validateCode(codemode, input.code)
+      const checked = AutomationCode.validateCode(codemode, input.code.code)
 
       if (Result.isFailure(checked)) return yield* refuse(misfitReason(checked.failure))
     }
@@ -478,11 +490,11 @@ export const make = Effect.gen(function* () {
 
       if (info.status === "done") return yield* refuse(`Automation ${id} is already done`)
 
-      if (input.code !== undefined && info.action.type !== "code")
-        return yield* refuse(`Automation ${id} sends a prompt; it has no script to replace`)
+      if ((input.code !== undefined || input.codeArgs !== undefined) && info.action.type !== "code")
+        return yield* refuse(`Automation ${id} sends a prompt; it has no code to replace`)
 
       if (input.prompt !== undefined && info.action.type !== "prompt")
-        return yield* refuse(`Automation ${id} runs a script; it has no prompt to replace`)
+        return yield* refuse(`Automation ${id} runs code; it has no prompt to replace`)
 
       if (input.trigger !== undefined && info.trigger.type === "event")
         return yield* refuse(`Automation ${id} runs on an MCP event; its trigger cannot become a schedule`)
@@ -493,14 +505,18 @@ export const make = Effect.gen(function* () {
       if (schedule?.nextDueAt != null && row.expiresAt !== null && schedule.nextDueAt > row.expiresAt)
         return yield* refuse("First trigger time is after expires time")
 
-      const to = input.to === undefined ? {} : { to: input.to }
+      const target = input.target ?? info.target
 
-      yield* checkTarget(info.sessionId, info.projectId, input.to ?? info.action.to)
+      yield* checkTarget(Automation.actorSessionId(info.actor), info.projectId, target)
 
-      const action: Automation.Action =
+      const action: Automation.StoredAction =
         info.action.type === "code"
-          ? { ...info.action, ...to, ...(input.code !== undefined && { code: input.code }) }
-          : { ...info.action, ...to, ...(input.prompt !== undefined && { prompt: secrets.redact(input.prompt) }) }
+          ? {
+              ...info.action,
+              ...input.code,
+              ...(input.codeArgs !== undefined && { codeArgs: input.codeArgs }),
+            }
+          : { ...info.action, ...(input.prompt !== undefined && { prompt: secrets.redact(input.prompt) }) }
 
       const repaired = input.code !== undefined
 
@@ -508,8 +524,9 @@ export const make = Effect.gen(function* () {
         info.automationId,
         {
           trigger: schedule?.trigger ?? info.trigger,
-          tz: schedule?.tz ?? info.tz,
+          timeZone: schedule?.timeZone ?? info.timeZone,
           action,
+          target: target ?? null,
           nextDueAt: schedule === undefined ? row.nextDueAt : schedule.nextDueAt,
           failures: repaired ? 0 : row.failures,
           retryAt: repaired ? null : row.retryAt,

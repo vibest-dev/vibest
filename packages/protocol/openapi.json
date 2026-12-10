@@ -1,6 +1,6 @@
 {
-  "protocol": 42,
-  "generation": 12,
+  "protocol": 43,
+  "generation": 13,
   "capabilities": {
     "http": true,
     "requests": true,
@@ -147,7 +147,7 @@
     "openapi": "3.1.0",
     "info": {
       "title": "vibest HttpApi",
-      "version": "42"
+      "version": "43"
     },
     "paths": {
       "/api/project/location": {
@@ -10921,7 +10921,16 @@
             "codemode"
           ],
           "operationId": "codemode.execute",
-          "parameters": [],
+          "parameters": [
+            {
+              "name": "vibest-project-id",
+              "in": "header",
+              "schema": {
+                "type": "string"
+              },
+              "required": false
+            }
+          ],
           "security": [],
           "responses": {
             "200": {
@@ -10962,11 +10971,17 @@
               }
             },
             "404": {
-              "description": "SessionNotFound | EndpointNotFound",
+              "description": "ProjectNotFound | CodeFileNotFound | SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/ProjectNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/CodeFileNotFoundEncoded"
+                      },
                       {
                         "$ref": "#/components/schemas/SessionNotFoundEncoded"
                       },
@@ -11014,7 +11029,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CodeModeExecuteRequest"
+                  "$ref": "#/components/schemas/CodeModeExecuteBody"
                 }
               }
             },
@@ -11191,13 +11206,16 @@
               }
             },
             "404": {
-              "description": "ProjectNotFound | SessionNotFound | EndpointNotFound",
+              "description": "ProjectNotFound | CodeFileNotFound | SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
                         "$ref": "#/components/schemas/ProjectNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/CodeFileNotFoundEncoded"
                       },
                       {
                         "$ref": "#/components/schemas/SessionNotFoundEncoded"
@@ -11276,7 +11294,7 @@
               "required": false
             },
             {
-              "name": "sessionId",
+              "name": "actorSessionId",
               "in": "query",
               "schema": {
                 "type": "string",
@@ -11411,7 +11429,7 @@
             "about": "This project's automations, or every project's outside a project, oldest first, a page at a time: {data, cursor}; pass cursor.next as --cursor for the next page",
             "fields": {
               "status": "Filter by status: active, paused, or done",
-              "sessionId": {
+              "actorSessionId": {
                 "name": "session",
                 "help": "Only the automations this session created (ses_…)"
               },
@@ -11613,13 +11631,16 @@
               }
             },
             "404": {
-              "description": "AutomationNotFound | SessionNotFound | EndpointNotFound",
+              "description": "AutomationNotFound | CodeFileNotFound | SessionNotFound | EndpointNotFound",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
                         "$ref": "#/components/schemas/AutomationNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/CodeFileNotFoundEncoded"
                       },
                       {
                         "$ref": "#/components/schemas/SessionNotFoundEncoded"
@@ -11663,7 +11684,7 @@
               }
             }
           },
-          "summary": "Change an automation in place: its schedule trigger, script or prompt, and target; only the given fields change. A new script is checked, and once it passes a paused automation resumes",
+          "summary": "Change an automation in place: its schedule trigger, code file and code arguments or prompt, and target; only the given fields change. New code is checked, and once it passes a paused automation resumes",
           "requestBody": {
             "content": {
               "application/json": {
@@ -26372,18 +26393,20 @@
             "projectId": {
               "type": "string"
             },
-            "sessionId": {
-              "type": "string",
-              "pattern": "^(?:(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+\\/)?ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+            "actor": {
+              "$ref": "#/components/schemas/AutomationActor"
             },
             "trigger": {
               "$ref": "#/components/schemas/AutomationTrigger"
             },
-            "tz": {
+            "timeZone": {
               "type": "string"
             },
             "action": {
-              "$ref": "#/components/schemas/AutomationAction"
+              "$ref": "#/components/schemas/AutomationStoredAction"
+            },
+            "target": {
+              "$ref": "#/components/schemas/AutomationTarget"
             },
             "expiresAt": {
               "anyOf": [
@@ -26503,8 +26526,9 @@
             "automationId",
             "name",
             "projectId",
+            "actor",
             "trigger",
-            "tz",
+            "timeZone",
             "action",
             "status",
             "runCount",
@@ -26527,7 +26551,7 @@
                 }
               ]
             },
-            "id": {
+            "eventId": {
               "type": "string"
             }
           },
@@ -26552,17 +26576,69 @@
             "done"
           ]
         },
-        "AutomationAction": {
+        "AutomationTarget": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/AutomationTargetSend"
+            },
+            {
+              "$ref": "#/components/schemas/AutomationTargetRun"
+            }
+          ]
+        },
+        "AutomationTargetRun": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "run"
+              ]
+            },
+            "agent": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "type",
+            "agent"
+          ],
+          "additionalProperties": false,
+          "description": "Each run starts a new session of this agent, as a child of the session that created the automation, as vibest run --agent does"
+        },
+        "AutomationTargetSend": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "send"
+              ]
+            },
+            "sessionId": {
+              "type": "string",
+              "pattern": "^(?:(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+\\/)?ses_[0-9A-Za-z]{1,26}$"
+            }
+          },
+          "required": [
+            "type",
+            "sessionId"
+          ],
+          "additionalProperties": false,
+          "description": "Each run sends to this session of the automation's project, as vibest send does"
+        },
+        "AutomationStoredAction": {
           "anyOf": [
             {
               "$ref": "#/components/schemas/AutomationActionPrompt"
             },
             {
-              "$ref": "#/components/schemas/AutomationActionCode"
+              "$ref": "#/components/schemas/AutomationStoredActionCode"
             }
           ]
         },
-        "AutomationActionCode": {
+        "AutomationStoredActionCode": {
           "type": "object",
           "properties": {
             "type": {
@@ -26571,14 +26647,15 @@
                 "code"
               ]
             },
+            "codeFile": {
+              "$ref": "#/components/schemas/CodeFile"
+            },
             "code": {
               "type": "string",
-              "minLength": 1
+              "minLength": 1,
+              "description": "The source text read from codeFile when it was saved"
             },
-            "args": {},
-            "to": {
-              "$ref": "#/components/schemas/AutomationTarget"
-            }
+            "codeArgs": {}
           },
           "required": [
             "type",
@@ -26586,41 +26663,10 @@
           ],
           "additionalProperties": false
         },
-        "AutomationTarget": {
-          "anyOf": [
-            {
-              "$ref": "#/components/schemas/AutomationTargetSession"
-            },
-            {
-              "$ref": "#/components/schemas/AutomationTargetAgent"
-            }
-          ]
-        },
-        "AutomationTargetAgent": {
-          "type": "object",
-          "properties": {
-            "agent": {
-              "type": "string",
-              "minLength": 1
-            }
-          },
-          "required": [
-            "agent"
-          ],
-          "additionalProperties": false
-        },
-        "AutomationTargetSession": {
-          "type": "object",
-          "properties": {
-            "sessionId": {
-              "type": "string",
-              "pattern": "^(?:(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+\\/)?ses_[0-9A-Za-z]{1,26}$"
-            }
-          },
-          "required": [
-            "sessionId"
-          ],
-          "additionalProperties": false
+        "CodeFile": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The name of a file in the codemode folder of the calling session (of the project when the user calls), never a path"
         },
         "AutomationActionPrompt": {
           "type": "object",
@@ -26634,9 +26680,6 @@
             "prompt": {
               "type": "string",
               "minLength": 1
-            },
-            "to": {
-              "$ref": "#/components/schemas/AutomationTarget"
             }
           },
           "required": [
@@ -26701,7 +26744,7 @@
             "cron": {
               "type": "string"
             },
-            "tz": {
+            "timeZone": {
               "type": "string",
               "description": "IANA time zone. Defaults to the server local time zone."
             }
@@ -26724,7 +26767,7 @@
             "every": {
               "$ref": "#/components/schemas/AutomationDuration"
             },
-            "tz": {
+            "timeZone": {
               "type": "string",
               "description": "IANA time zone. Defaults to the server local time zone."
             }
@@ -26750,9 +26793,9 @@
             },
             "at": {
               "type": "string",
-              "description": "An instant with an offset, a wall-clock time in tz such as \"2026-10-27T09:00\", or \"in 10 minutes\"."
+              "description": "An instant with an offset, a wall-clock time in timeZone such as \"2026-10-27T09:00\", or \"in 10 minutes\"."
             },
-            "tz": {
+            "timeZone": {
               "type": "string",
               "description": "IANA time zone. Defaults to the server local time zone."
             }
@@ -26763,9 +26806,105 @@
           ],
           "additionalProperties": false
         },
+        "AutomationActor": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "session"
+                  ]
+                },
+                "sessionId": {
+                  "type": "string"
+                },
+                "agent": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "machine": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "sessionId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "user"
+                  ]
+                },
+                "harness": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "harnessSessionId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "app": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "appSessionId": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "type"
+              ],
+              "additionalProperties": false
+            }
+          ],
+          "description": "Who created the automation"
+        },
         "AutomationId": {
           "type": "string",
           "pattern": "^aut_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+        },
+        "CodeFileNotFoundEncoded": {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
+                "CodeFileNotFound"
+              ]
+            },
+            "message": {
+              "type": "string"
+            },
+            "action": {
+              "type": "string"
+            },
+            "actionBy": {
+              "$ref": "#/components/schemas/Error.ActionBy"
+            },
+            "codeFile": {
+              "type": "string"
+            },
+            "directory": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "_tag",
+            "codeFile",
+            "directory"
+          ],
+          "additionalProperties": false
         },
         "AutomationUpdateInput": {
           "type": "object",
@@ -26773,15 +26912,15 @@
             "trigger": {
               "$ref": "#/components/schemas/AutomationScheduleTrigger"
             },
-            "code": {
-              "type": "string",
-              "minLength": 1
+            "codeFile": {
+              "$ref": "#/components/schemas/CodeFile"
             },
+            "codeArgs": {},
             "prompt": {
               "type": "string",
               "minLength": 1
             },
-            "to": {
+            "target": {
               "$ref": "#/components/schemas/AutomationTarget"
             }
           },
@@ -26832,9 +26971,8 @@
             "action": {
               "$ref": "#/components/schemas/AutomationAction"
             },
-            "sessionId": {
-              "type": "string",
-              "pattern": "^(?:(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+\\/)?ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+            "target": {
+              "$ref": "#/components/schemas/AutomationTarget"
             },
             "expiresAt": {
               "type": "string"
@@ -26844,6 +26982,36 @@
             "name",
             "trigger",
             "action"
+          ],
+          "additionalProperties": false
+        },
+        "AutomationAction": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/AutomationActionPrompt"
+            },
+            {
+              "$ref": "#/components/schemas/AutomationActionCode"
+            }
+          ]
+        },
+        "AutomationActionCode": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "code"
+              ]
+            },
+            "codeFile": {
+              "$ref": "#/components/schemas/CodeFile"
+            },
+            "codeArgs": {}
+          },
+          "required": [
+            "type",
+            "codeFile"
           ],
           "additionalProperties": false
         },
@@ -27129,11 +27297,19 @@
           ],
           "additionalProperties": false
         },
-        "CodeModeExecuteRequest": {
+        "CodeModeExecuteBody": {
           "type": "object",
           "properties": {
             "code": {
-              "type": "string"
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The JavaScript source; give it or codeFile"
             },
             "servers": {
               "anyOf": [
@@ -27177,11 +27353,18 @@
                   "type": "null"
                 }
               ]
+            },
+            "codeFile": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/CodeFile"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
-          "required": [
-            "code"
-          ],
           "additionalProperties": false
         },
         "CodeModeExecutionLimits": {
@@ -30473,7 +30656,7 @@
       },
       {
         "name": "automation",
-        "description": "Scheduled or MCP event automations that run a script or prompt a session"
+        "description": "Scheduled or MCP event automations that run code or send a prompt"
       },
       {
         "name": "integration",

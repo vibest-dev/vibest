@@ -77,7 +77,7 @@ describe("project archive", () => {
         payload: {
           name: "a",
           trigger: { type: "every", every: "5 minutes" },
-          action: { type: "code", code: "return 1;" },
+          action: { type: "prompt", prompt: "check in" },
         },
       })
 
@@ -123,7 +123,7 @@ describe("project archive", () => {
         payload: {
           name: "a",
           trigger: { type: "every", every: "5 minutes" },
-          action: { type: "code", code: "return 1;" },
+          action: { type: "prompt", prompt: "check in" },
         },
       })
 

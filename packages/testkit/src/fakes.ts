@@ -351,3 +351,15 @@ export const hostReplacements = [
 ]
 
 export const testLayer = (options: TestOptions = {}) => sessionFrom({ version: VERSION, ...options })
+
+export const writeCodeFile = Effect.fn("writeCodeFile")(function* (
+  projectId: string,
+  sessionId: string | undefined,
+  codeFile: string,
+  code: string,
+) {
+  const folder = (yield* Layout).codemodeFolder(projectId, sessionId)
+  const fs = yield* FileSystem.FileSystem
+  yield* fs.makeDirectory(folder, { recursive: true })
+  yield* fs.writeFileString(`${folder}/${codeFile}`, code)
+})

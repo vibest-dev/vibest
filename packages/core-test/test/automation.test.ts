@@ -28,6 +28,7 @@ import {
   VOCABULARY_MIGRATION_ID,
   ACTOR_MIGRATION_ID,
   ACTOR_NAMES_MIGRATION_ID,
+  AUTOMATION_TARGET_MIGRATION_ID,
 } from "@vibest/core/database/schema.sql"
 import { Projectors } from "@vibest/core/reactor"
 import { Automation as AutomationSchema } from "@vibest/schema/automation"
@@ -110,7 +111,7 @@ describe("Automation core", () => {
           const created = yield* automation.create({
             name: "watcher",
             projectId: PROJECT_ID,
-            sessionId: SESSION_ID,
+            actor: { type: "session", sessionId: SESSION_ID },
             trigger: { type: "every", every: "1 minute" },
             action: { type: "code", code: "return null" },
           })
@@ -174,7 +175,7 @@ describe("Automation core", () => {
           const created = yield* automation.create({
             name: "downtime-test",
             projectId: PROJECT_ID,
-            sessionId: SESSION_ID,
+            actor: { type: "session", sessionId: SESSION_ID },
             trigger: { type: "every", every: "5 minutes" },
             action: { type: "code", code: "return null" },
           })
@@ -209,7 +210,7 @@ describe("Automation core", () => {
         const created = yield* automation.create({
           name: "flaky-gate",
           projectId: PROJECT_ID,
-          sessionId: SESSION_ID,
+          actor: { type: "session", sessionId: SESSION_ID },
           trigger: { type: "every", every: "5 minutes" },
           action: { type: "code", code: "return null" },
         })
@@ -246,7 +247,7 @@ describe("Automation core", () => {
           .create({
             name: "past-at",
             projectId: PROJECT_ID,
-            sessionId: SESSION_ID,
+            actor: { type: "session", sessionId: SESSION_ID },
             trigger: { type: "at", at: "2026-11-25T11:59:00Z" },
             action: { type: "code", code: "return null" },
           })
@@ -257,8 +258,8 @@ describe("Automation core", () => {
         const created = yield* automation.create({
           name: "frozen-at",
           projectId: PROJECT_ID,
-          sessionId: SESSION_ID,
-          trigger: { type: "at", at: "in 10 minutes", tz: "UTC" },
+          actor: { type: "session", sessionId: SESSION_ID },
+          trigger: { type: "at", at: "in 10 minutes", timeZone: "UTC" },
           action: { type: "code", code: "return null" },
         })
 
@@ -306,7 +307,7 @@ describe("Automation core", () => {
           const created = yield* automation.create({
             name: "cas-pause-race",
             projectId: PROJECT_ID,
-            sessionId: SESSION_ID,
+            actor: { type: "session", sessionId: SESSION_ID },
             trigger: { type: "every", every: "5 minutes" },
             action: { type: "code", code: "return null" },
           })
@@ -382,7 +383,7 @@ describe("Automation core", () => {
         const created = yield* automation.create({
           name: "edit-during-run",
           projectId: PROJECT_ID,
-          sessionId: SESSION_ID,
+          actor: { type: "session", sessionId: SESSION_ID },
           trigger: { type: "every", every: "1 hour" },
           action: { type: "code", code: "return null" },
         })
@@ -394,7 +395,9 @@ describe("Automation core", () => {
           automation.update(created.automationId, { trigger: { type: "every", every: "3 hours" } }),
         )
 
-        const moved = yield* Effect.forkChild(automation.update(created.automationId, { to: { agent: "general" } }))
+        const moved = yield* Effect.forkChild(
+          automation.update(created.automationId, { target: { type: "run", agent: "general" } }),
+        )
 
         yield* Effect.repeat(Effect.yieldNow, { times: 20 })
         yield* Deferred.succeed(release, undefined)
@@ -405,7 +408,7 @@ describe("Automation core", () => {
         const after = yield* automation.get(created.automationId)
 
         assert.deepStrictEqual(after.trigger, { type: "every", every: "3 hours" })
-        assert.deepStrictEqual(after.action.to, { agent: "general" })
+        assert.deepStrictEqual(after.target, { type: "run", agent: "general" })
         assert.strictEqual(after.runCount, 1)
         assert.deepStrictEqual(after.state, { ran: true })
       }).pipe(Effect.provide(harness.layer))
@@ -423,7 +426,7 @@ describe("Automation core", () => {
         const created = yield* automation.create({
           name: "unread-coalesce",
           projectId: PROJECT_ID,
-          sessionId: SESSION_ID,
+          actor: { type: "session", sessionId: SESSION_ID },
           trigger: { type: "every", every: "1 minute" },
           action: { type: "prompt", prompt: "Check build status" },
         })
@@ -493,6 +496,7 @@ describe("Automation core", () => {
           .create({
             name: "empty-code",
             projectId: PROJECT_ID,
+            actor: { type: "user" },
             trigger: { type: "every", every: "5 minutes" },
             action: { type: "code", code: "   " },
           })
@@ -503,6 +507,7 @@ describe("Automation core", () => {
         const badAuto = yield* automation.create({
           name: "bad",
           projectId: PROJECT_ID,
+          actor: { type: "user" },
           trigger: { type: "every", every: "5 minutes" },
           action: { type: "code", code: "await tools.automation.create({})" },
         })
@@ -573,7 +578,7 @@ describe("Automation core", () => {
             .create({
               name: "unsupported-format",
               projectId: PROJECT_ID,
-              sessionId: SESSION_ID,
+              actor: { type: "session", sessionId: SESSION_ID },
               trigger: { type: "event", server: "ci", event: "email.sent" },
               action: { type: "code", code: "return null" },
             })
@@ -584,7 +589,7 @@ describe("Automation core", () => {
           const created = yield* automation.create({
             name: "deploy-watch",
             projectId: PROJECT_ID,
-            sessionId: SESSION_ID,
+            actor: { type: "session", sessionId: SESSION_ID },
             trigger: { type: "event", server: "ci", event: "deploy.failed" },
             action: { type: "code", code: "return null" },
           })
@@ -630,7 +635,7 @@ describe("Automation core", () => {
 
           const afterEvent = yield* automation.get(created.automationId)
           assert.strictEqual(afterEvent.runCount, 1)
-          assert.deepStrictEqual(afterEvent.eventPosition, { cursor: "cur_2", id: "ev_1" })
+          assert.deepStrictEqual(afterEvent.eventPosition, { cursor: "cur_2", eventId: "ev_1" })
           assert.strictEqual(harness.sent.length, 1)
           assert.strictEqual(harness.sent[0]?.message, "Deploy failed: billing")
 
@@ -715,6 +720,7 @@ describe("Automation core", () => {
               VOCABULARY_MIGRATION_ID,
               ACTOR_MIGRATION_ID,
               ACTOR_NAMES_MIGRATION_ID,
+              AUTOMATION_TARGET_MIGRATION_ID,
             ],
           )
           assert.deepStrictEqual(
@@ -724,10 +730,10 @@ describe("Automation core", () => {
 
           const automationId = AutomationSchema.ID.make(`aut_${Identifier.make().ascending(1_700_000_000_000)}`)
           yield* sql`INSERT INTO automation (
-            id, project_id, session_id, name, trigger, tz, action,
+            id, project_id, actor_type, actor_session_id, name, trigger, time_zone, action,
             status, next_due_at, expires_at, run_count, failures, time_created, time_updated
           ) VALUES (
-            ${automationId}, ${PROJECT_ID}, ${SESSION_ID}, 'survives-rebuild',
+            ${automationId}, ${PROJECT_ID}, 'session', ${SESSION_ID}, 'survives-rebuild',
             '{"type":"every","every":"5 minutes"}', 'UTC', '{"type":"code","code":"return null"}',
             'active', 1700000300000, NULL, 0, 0, 1700000000000, 1700000000000
           )`
@@ -769,7 +775,7 @@ describe("Automation core", () => {
           const slowA = yield* automation.create({
             name: "slow-a",
             projectId: PROJECT_ID,
-            sessionId: SESSION_ID,
+            actor: { type: "session", sessionId: SESSION_ID },
             trigger: { type: "every", every: "1 minute" },
             action: { type: "prompt", prompt: "Slow ping" },
           })
@@ -781,7 +787,7 @@ describe("Automation core", () => {
           yield* automation.create({
             name: "unrelated-b",
             projectId: PROJECT_ID,
-            sessionId: SESSION_ID,
+            actor: { type: "session", sessionId: SESSION_ID },
             trigger: { type: "every", every: "10 minutes" },
             action: { type: "prompt", prompt: "Other ping" },
           })
@@ -823,6 +829,7 @@ describe("Automation core", () => {
           const created = yield* automation.create({
             name: "gate",
             projectId: PROJECT_ID,
+            actor: { type: "user" },
             trigger: { type: "every", every: "5 minutes" },
             action: { type: "code", code: "return { done: true }" },
           })
@@ -847,7 +854,7 @@ describe("Automation core", () => {
         const created = yield* automation.create({
           name: "one-shot-done",
           projectId: PROJECT_ID,
-          sessionId: SESSION_ID,
+          actor: { type: "session", sessionId: SESSION_ID },
           trigger: { type: "at", at: "in 1 minute" },
           action: { type: "prompt", prompt: "Fire once" },
         })
@@ -887,7 +894,7 @@ describe("Automation core", () => {
         const created = yield* automation.create({
           name: "paused-code-failure",
           projectId: PROJECT_ID,
-          sessionId: SESSION_ID,
+          actor: { type: "session", sessionId: SESSION_ID },
           trigger: { type: "every", every: "5 minutes" },
           action: { type: "code", code: 'throw new Error("boom")' },
         })
