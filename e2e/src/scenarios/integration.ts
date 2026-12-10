@@ -78,7 +78,7 @@ export const withSession = async (
   options: { cwd?: string } = {},
 ) => {
   const session = `${w.herdrSession}-${harness}`
-  const socket = path.join(w.home, ".config", "herdr", "sessions", session, "herdr.sock")
+  const socket = w.herdrSocket(session)
   await w.stopServer()
   await w.ok(["server", "start"], { env: { CLAUDE_CONFIG_DIR: undefined } })
   await w.entry({ ...options, session, processEnv: { CLAUDE_CONFIG_DIR: undefined } })

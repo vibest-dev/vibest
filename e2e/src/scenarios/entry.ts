@@ -25,7 +25,7 @@ import { dropHerdrSession, project } from "./inbox.ts"
 
 type EntryRow = { id: string; directory: string; conversation: string | null; runtime: string | null }
 
-const socketOf = (w: World, session: string) => path.join(w.home, ".config", "herdr", "sessions", session, "herdr.sock")
+const socketOf = (w: World, session: string) => w.herdrSocket(session)
 
 const screen = async (socket: string, pane: string) =>
   (

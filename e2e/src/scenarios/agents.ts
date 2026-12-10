@@ -376,7 +376,7 @@ const checks: ReadonlyArray<Check> = [
           `--agent general without --fresh: ${other.code} ${other.stderr}${other.stdout}`,
         )
         expect(processes().length === 1, "the refused start started a process")
-        const socket = path.join(w.home, ".config", "herdr", "sessions", w.herdrSession, "herdr.sock")
+        const socket = w.herdrSocket(w.herdrSession)
         await herdr(socket, "pane.close", { pane_id: lead!.terminal!.target.pane! })
         await until("the entry session's exit recorded", () => processes().some((p) => p.endedAt !== null), 30_000)
         const again = await w.vibest(["--detach"], { env, timeoutMs: 60_000 })

@@ -59,7 +59,6 @@ export const isolatedCore = async (
 ) => {
   const dirs = {
     state: path.join(w.root, `${tag}-state`),
-    config: path.join(w.root, `${tag}-config`),
     runtime: path.join(w.root, `${tag}-runtime`),
   }
 
@@ -69,7 +68,6 @@ export const isolatedCore = async (
     HC_SESSION: tag,
     XDG_RUNTIME_DIR: dirs.runtime,
     XDG_STATE_HOME: dirs.state,
-    XDG_CONFIG_HOME: dirs.config,
     PI_CODING_AGENT_DIR: piAgentDir,
     CLAUDE_CONFIG_DIR: undefined,
     ...terminalEnv,

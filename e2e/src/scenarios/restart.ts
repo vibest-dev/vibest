@@ -641,7 +641,7 @@ const checks: ReadonlyArray<Check> = [
     run: async (w) => {
       needs("herdr", "claude")
       const session = `${w.herdrSession}-cupdate`
-      const socket = path.join(w.home, ".config", "herdr", "sessions", session, "herdr.sock")
+      const socket = w.herdrSocket(session)
       const UPDATE = "Run vibest upgrade --yes now."
       let updates = 0
 
