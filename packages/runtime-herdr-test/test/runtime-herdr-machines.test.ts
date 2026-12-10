@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import type { HerdrClient } from "@vibest/herdr-sdk"
-import type { MachineEvent, MachineNote } from "@vibest/plugin/effect"
+import type { Machine, MachineNote } from "@vibest/plugin/effect"
 import { type Cli, link, locate, type Profile } from "@vibest/runtime-herdr/machines"
 import * as Mirror from "@vibest/runtime-herdr/mirror"
 import { HerdrPool } from "@vibest/runtime-herdr/pool"
@@ -67,10 +67,10 @@ const profile = (extra: Partial<Profile> = {}): Profile => ({
   ...extra,
 })
 
-type Noted = MachineEvent & { readonly notes: Array<MachineNote> }
+type Noted = Machine.Info & { readonly noted: Array<MachineNote> }
 
 const noting = (hook: typeof Mirror.connect) => (cli: Cli, event: Noted) =>
-  hook(cli, event).pipe(Effect.map((notes) => void event.notes.push(...notes)))
+  hook(cli, event).pipe(Effect.map((notes) => void event.noted.push(...notes)))
 
 const connect = noting(Mirror.connect)
 const remove = noting(Mirror.remove)
@@ -80,7 +80,8 @@ const event = (link?: Record<string, string>, extra: Partial<Noted> = {}): Noted
   target: "b-host",
   machineId: "v",
   runtimes: [{ runtime: "herdr", status: "online", ...(link !== undefined && { link }) }],
-  notes: [],
+  status: "connected",
+  noted: [],
   ...extra,
 })
 
@@ -149,7 +150,7 @@ describe("runtime-herdr machines: connect", () => {
       const e = event({ session: "vibest" })
       yield* connect(herdr.cli, e)
       assert.strictEqual(adds(herdr.calls).length, 0)
-      assert.deepStrictEqual(e.notes, [])
+      assert.deepStrictEqual(e.noted, [])
     }),
   )
 
@@ -159,7 +160,7 @@ describe("runtime-herdr machines: connect", () => {
       const e = event({ session: "vibest" })
       yield* connect(herdr.cli, e)
       assert.strictEqual(adds(herdr.calls).length, 0)
-      assert.deepStrictEqual(e.notes, [{ message: "herdr here has mine disabled", fix: "herdr machine enable p0" }])
+      assert.deepStrictEqual(e.noted, [{ message: "herdr here has mine disabled", fix: "herdr machine enable p0" }])
     }),
   )
 
@@ -169,8 +170,8 @@ describe("runtime-herdr machines: connect", () => {
       const e = event({ session: "vibest" })
       yield* connect(herdr.cli, e)
       assert.strictEqual(adds(herdr.calls).length, 0)
-      assert.include(e.notes[0]!.message, "a machine racknerd/vibest that is another one")
-      assert.strictEqual(e.notes[0]!.fix, "herdr machine rename p9 --label <another label>, then vibest machine ls")
+      assert.include(e.noted[0]!.message, "a machine racknerd/vibest that is another one")
+      assert.strictEqual(e.noted[0]!.fix, "herdr machine rename p9 --label <another label>, then vibest machine ls")
     }),
   )
 
@@ -182,8 +183,8 @@ describe("runtime-herdr machines: connect", () => {
 
       const e = event({ session: "vibest" })
       yield* connect(herdr.cli, e)
-      assert.include(e.notes[0]!.message, "error: remote server is not ready for saved machines")
-      assert.isUndefined(e.notes[0]!.fix)
+      assert.include(e.noted[0]!.message, "error: remote server is not ready for saved machines")
+      assert.isUndefined(e.noted[0]!.fix)
     }),
   )
 
@@ -193,7 +194,7 @@ describe("runtime-herdr machines: connect", () => {
       const fiber = yield* Effect.forkChild(connect(fake({ addHangs: true }).cli, e))
       yield* TestClock.adjust("26 seconds")
       yield* Fiber.join(fiber)
-      assert.deepStrictEqual(e.notes, [
+      assert.deepStrictEqual(e.noted, [
         { message: "herdr here took over 25s to add racknerd; herdr machine list shows whether it did" },
       ])
     }),
@@ -204,16 +205,16 @@ describe("runtime-herdr machines: connect", () => {
       const herdr = fake()
       const offline = event(undefined, { runtimes: [{ runtime: "herdr", status: "offline", reason: "no server" }] })
       yield* connect(herdr.cli, offline)
-      assert.deepStrictEqual(offline.notes, [{ message: "racknerd's herdr is offline: no server" }])
+      assert.deepStrictEqual(offline.noted, [{ message: "racknerd's herdr is offline: no server" }])
       const nameless = event(undefined)
       yield* connect(herdr.cli, nameless)
-      assert.include(nameless.notes[0]!.message, "racknerd's herdr is online but its vibestd named no herdr session")
+      assert.include(nameless.noted[0]!.message, "racknerd's herdr is online but its vibestd named no herdr session")
       const theirs = event({ session: "vibest", version: "0.9.4" })
       yield* connect(herdr.cli, theirs)
-      assert.include(theirs.notes[0]!.message, "racknerd's herdr 0.9.4 cannot be viewed from here")
+      assert.include(theirs.noted[0]!.message, "racknerd's herdr 0.9.4 cannot be viewed from here")
       const none = event(undefined, { runtimes: [{ runtime: "hc", status: "online" }] })
       yield* connect(herdr.cli, none)
-      assert.deepStrictEqual(none.notes, [])
+      assert.deepStrictEqual(none.noted, [])
       assert.strictEqual(adds(herdr.calls).length, 0)
     }),
   )
@@ -247,10 +248,10 @@ describe("runtime-herdr machines: remove", () => {
       const e = event({ session: "vibest" })
       yield* remove(twice.cli, e)
       assert.strictEqual(twice.catalog.length, 2)
-      assert.include(e.notes[0]!.message, "2 machines for b-host")
+      assert.include(e.noted[0]!.message, "2 machines for b-host")
       const gone = event({ session: "vibest" })
       yield* remove(fake().cli, gone)
-      assert.deepStrictEqual(gone.notes, [])
+      assert.deepStrictEqual(gone.noted, [])
       const hcOnly = fake({}, [profile()])
       yield* remove(hcOnly.cli, event(undefined, { runtimes: [{ runtime: "hc", status: "online" }] }))
       assert.strictEqual(hcOnly.catalog.length, 1)
@@ -261,7 +262,7 @@ describe("runtime-herdr machines: remove", () => {
     Effect.gen(function* () {
       const e = event({ session: "vibest" })
       yield* remove(fake({ removeFails: true }, [profile()]).cli, e)
-      assert.deepStrictEqual(e.notes, [
+      assert.deepStrictEqual(e.noted, [
         { message: "herdr here could not remove mine: cannot", fix: "herdr machine remove p0" },
       ])
     }),

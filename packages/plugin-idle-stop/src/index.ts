@@ -1,4 +1,4 @@
-import { Plugin, type PluginOptions, type PluginSession } from "@vibest/plugin/effect"
+import { Plugin, type PluginOptions, type Session } from "@vibest/plugin/effect"
 import { Clock, Duration, Effect, Predicate, Schedule } from "effect"
 
 const ID = "vibest.idle-stop"
@@ -8,8 +8,8 @@ const LONGEST_CHECK_GAP_MINUTES = 5
 const idleMinutesOf = (options: PluginOptions) =>
   Predicate.isNumber(options.idleMinutes) && options.idleMinutes > 0 ? options.idleMinutes : DEFAULT_IDLE_MINUTES
 
-const idleFor = (session: PluginSession, now: number, idle: Duration.Duration) =>
-  session.parentSessionId !== null && !session.waiting && now - session.lastActiveAt >= Duration.toMillis(idle)
+const idleFor = (session: Session.Info, now: number, idle: Duration.Duration) =>
+  session.parentSessionId !== null && session.state === "idle" && now - session.activeAt >= Duration.toMillis(idle)
 
 export default Plugin.define({
   id: ID,
@@ -17,15 +17,15 @@ export default Plugin.define({
     const minutes = idleMinutesOf(ctx.options)
     const idle = Duration.minutes(minutes)
 
-    const tell = (session: PluginSession) =>
+    const tell = (session: Session.Info) =>
       ctx.session.send({
         to: session.parentSessionId!,
         text: `${session.title} (${session.sessionId}) was idle for ${minutes} minutes and was stopped. Send it a message with vibest send to resume it; archive it with vibest archive when you no longer need it.`,
-        request: `${ID}:${session.sessionId}:${session.lastActiveAt}`,
+        request: `${ID}:${session.sessionId}:${session.activeAt}`,
       })
 
-    const stop = (session: PluginSession) =>
-      ctx.session.stop(session.sessionId, { idleSinceAt: session.lastActiveAt }).pipe(
+    const stop = (session: Session.Info) =>
+      ctx.session.stop(session.sessionId, { idleSinceAt: session.activeAt }).pipe(
         Effect.flatMap((stopped) => (stopped ? tell(session) : Effect.void)),
         Effect.catch((e) => Effect.logWarning(`${ID}: ${e.message}`)),
       )

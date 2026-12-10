@@ -62,10 +62,19 @@ const started = (
           machine: "local",
           runtime: undefined,
           parentRuntime: undefined,
-          machines: [],
           harnesses: [
-            { harness: "pi", available: true },
-            { harness: "claude", available: true },
+            {
+              harnessId: "pi",
+              binary: "pi",
+              status: { type: "available" as const },
+              listing: { type: "pending" as const },
+            },
+            {
+              harnessId: "claude",
+              binary: "claude",
+              status: { type: "available" as const },
+              listing: { type: "pending" as const },
+            },
           ],
         })
 

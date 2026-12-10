@@ -2,7 +2,7 @@ import { App } from "@vibest/core/app"
 import { Bus } from "@vibest/core/bus"
 import { Admission } from "@vibest/core/dispatch/admission"
 import { Drain } from "@vibest/core/runtime/drain"
-import { machinesListing, Runtimes } from "@vibest/core/runtime/registry"
+import { Runtimes } from "@vibest/core/runtime/registry"
 import { REMOTE_CALLS } from "@vibest/protocol/access"
 import { VibestApi } from "@vibest/protocol/api"
 import { Forbidden, WrongInstance } from "@vibest/protocol/errors"
@@ -45,15 +45,13 @@ export const ServerHandler = HttpApiBuilder.group(VibestApi, "server.server", (h
 
     return handlers
       .handle("server.ping", () =>
-        machinesListing(runtimes, []).pipe(
-          Effect.map((machines) =>
-            machines.flatMap((machine) =>
-              machine.runtimes.map((r) => ({
-                kind: r.runtime,
-                status: r.status,
-                ...(r.reason !== undefined && { reason: r.reason }),
-              })),
-            ),
+        runtimes.statuses.pipe(
+          Effect.map((rows) =>
+            rows.map(({ runtime, status }) => ({
+              kind: runtime.id,
+              status: status.status,
+              ...("reason" in status && { reason: status.reason }),
+            })),
           ),
           Effect.zip(updateStatus),
           Effect.map(([rows, update]) => ({
