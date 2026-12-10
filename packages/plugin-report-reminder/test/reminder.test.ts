@@ -59,7 +59,7 @@ describe("vibest.report-reminder", () => {
                 projectId: "p1",
                 agent: "general",
                 title: "sub",
-                parentId: E,
+                parentSessionId: E,
                 to: [{ sessionId: E }],
                 status: "idle",
                 lastActiveAt: 0,

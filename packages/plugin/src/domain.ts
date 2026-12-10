@@ -25,7 +25,7 @@ export interface PluginSession {
   readonly projectId: string
   readonly agent: string
   readonly title: string
-  readonly parentId: string | null
+  readonly parentSessionId: string | null
   readonly to: ReadonlyArray<SessionRef>
   readonly status: AgentStatus
   readonly lastActiveAt: number
