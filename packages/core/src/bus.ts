@@ -494,6 +494,18 @@ const make = Effect.gen(function* () {
     )
   }
 
+  const logPage = (aggregate: string, after: number, limit: number) =>
+    sql<Logged>`SELECT position, id, aggregate_id, seq, created, type, data
+      FROM event WHERE aggregate_id = ${aggregate} AND seq > ${after} ORDER BY seq LIMIT ${limit + 1}`.pipe(
+      Effect.flatMap((rows) =>
+        Effect.map(Effect.forEach(rows.slice(0, limit), decodeRow), (events) => ({
+          events,
+          more: rows.length > limit,
+        })),
+      ),
+      Effect.orDie,
+    )
+
   const replayFrom = (after: number): Effect.Effect<void, SqlError.SqlError | InvalidDurableEvent> =>
     readLog(sql, after).pipe(
       Effect.flatMap((rows) =>
@@ -514,7 +526,7 @@ const make = Effect.gen(function* () {
     }),
   )
 
-  return { subscribe, publish, transaction, afterCommit, log, project, rebuild }
+  return { subscribe, publish, transaction, afterCommit, log, logPage, project, rebuild }
 })
 
 export type Interface = Effect.Success<typeof make>

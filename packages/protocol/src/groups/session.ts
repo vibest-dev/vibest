@@ -37,7 +37,7 @@ import { SESSION_ID_HELP, TEXT_HELP } from "../cli.ts"
 import { described } from "../endpoint.ts"
 import { Forbidden, InvalidCaller } from "../errors.ts"
 import { AdmissionMiddleware, CallerMiddleware, ProtocolMiddleware, UserMiddleware } from "../middleware.ts"
-import { InvalidCursor, PAGE_FIELDS, PageCursor, PageQuery } from "../page.ts"
+import { InvalidCursor, Page, PAGE_FIELDS, PageCursor, PageQuery } from "../page.ts"
 import {
   AttachPayload,
   AttachSuccess,
@@ -53,7 +53,16 @@ import {
   RunSuccess,
 } from "../payloads.ts"
 import { ProjectHeaders } from "../protocol.ts"
-import { BooleanFromQuery, EdgeSpec, IntFromQuery, SessionEdge, SessionInfo, SessionStatusInfo } from "../schemas.ts"
+import {
+  BooleanFromQuery,
+  EdgeSpec,
+  IntFromQuery,
+  NonNegativeIntFromQuery,
+  SessionEdge,
+  SessionInfo,
+  SessionStatusInfo,
+  StoredEvent,
+} from "../schemas.ts"
 
 const LINE_ERRORS = [MachineNotFound, MachineUnavailable, MachineIncompatible] as const
 
@@ -396,6 +405,24 @@ const endpoints = HttpApiGroup.make("server.session").add(
     .middleware(UserMiddleware)
     .middleware(AdmissionMiddleware)
     .pipe(described("Mark session seen", "user")),
+  HttpApiEndpoint.get("experimental.session.log", "/api/experimental/session/:sessionId/log", {
+    params: Schema.Struct({ sessionId: Schema.String }),
+    query: Schema.Struct({
+      after: Schema.optional(NonNegativeIntFromQuery).annotateKey({
+        description: "Only events after this sequence number: 0 or left out reads from the start, cursor.next reads on",
+      }),
+      limit: PageQuery.limit,
+    }),
+    success: Page("SessionLog", StoredEvent),
+    error: [Forbidden, SessionNotFound, ...LINE_ERRORS],
+  })
+    .middleware(UserMiddleware)
+    .pipe(
+      described("Read the session log", "user", {
+        description:
+          "Read one session's stored facts in order, internal ones included, a page at a time: cursor.next is the after of the next page. A read, not a subscription: live facts are on event.subscribe.",
+      }),
+    ),
 )
 
 export type SessionEndpoint = HttpApiGroup.Endpoints<typeof endpoints>

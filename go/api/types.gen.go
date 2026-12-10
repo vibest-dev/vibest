@@ -45,6 +45,7 @@ var EndpointCredentialActivate = Endpoint{ID: "credential.activate", Method: "PO
 var EndpointDebugHeapDump = Endpoint{ID: "debug.heapDump", Method: "POST", Path: "/api/debug/heap-dump", SSE: false}
 var EndpointEventSubscribe = Endpoint{ID: "event.subscribe", Method: "GET", Path: "/api/event", SSE: true}
 var EndpointExperimentalGenerateDecisions = Endpoint{ID: "experimental.generate.decisions", Method: "POST", Path: "/api/experimental/generate/decisions", SSE: false}
+var EndpointExperimentalSessionLog = Endpoint{ID: "experimental.session.log", Method: "GET", Path: "/api/experimental/session/{sessionId}/log", SSE: false}
 var EndpointHarnessList = Endpoint{ID: "harness.list", Method: "GET", Path: "/api/harness", SSE: false}
 var EndpointHarnessGet = Endpoint{ID: "harness.get", Method: "GET", Path: "/api/harness/{harness}", SSE: false}
 var EndpointHarnessModels = Endpoint{ID: "harness.models", Method: "GET", Path: "/api/harness/{harness}/model", SSE: false}
@@ -155,6 +156,7 @@ var AllEndpoints = []Endpoint{
 	EndpointDebugHeapDump,
 	EndpointEventSubscribe,
 	EndpointExperimentalGenerateDecisions,
+	EndpointExperimentalSessionLog,
 	EndpointHarnessList,
 	EndpointHarnessGet,
 	EndpointHarnessModels,
@@ -5467,6 +5469,49 @@ func (v *SessionLaunchFailedEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type SessionLogDataItemDurable struct {
+	AggregateId string `json:"aggregateId"`
+	Seq         int64  `json:"seq"`
+	Version     int64  `json:"version"`
+}
+
+func (v SessionLogDataItemDurable) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionLogDataItemDurable) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionLogDataItem struct {
+	EventId   string                    `json:"eventId"`
+	Type      string                    `json:"type"`
+	CreatedAt int64                     `json:"createdAt"`
+	Durable   SessionLogDataItemDurable `json:"durable"`
+	Data      json.RawMessage           `json:"data"`
+}
+
+func (v SessionLogDataItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionLogDataItem) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionLog struct {
+	Data   []SessionLogDataItem `json:"data"`
+	Cursor PageCursor           `json:"cursor"`
+}
+
+func (v SessionLog) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionLog) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type SessionNotFoundEncoded struct {
 	Tag       string         `json:"_tag"`
 	Message   string         `json:"message"`
@@ -6212,6 +6257,21 @@ func (v *EventSubscribeEvent) UnmarshalJSON(data []byte) error {
 type ExperimentalGenerateDecisionsRequest = GenerateDecisionRequest
 
 type ExperimentalGenerateDecisionsResponse = GenerateDecisionResult
+
+type ExperimentalSessionLogQuery struct {
+	After *string `json:"after,omitzero"`
+	Limit *string `json:"limit,omitzero"`
+}
+
+func (v ExperimentalSessionLogQuery) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *ExperimentalSessionLogQuery) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type ExperimentalSessionLogResponse = SessionLog
 
 type HarnessListResponse = HarnessPage
 

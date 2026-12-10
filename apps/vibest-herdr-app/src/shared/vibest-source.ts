@@ -281,10 +281,29 @@ export class TurnReplies {
     })
   }
 
+  async readLog(run: ReplyRun, cx: AsyncContext): Promise<void> {
+    for (;;) {
+      const after = this.followed.seq
+
+      const page = await call("experimental.session.log", {
+        params: { sessionId: run.sessionId },
+        query: { limit: "500", after: after > 0 ? String(after) : undefined },
+      })
+
+      if (page === null || !this.followed.isLive(run)) return
+
+      if (this.followed.take(run, page.data)) cx.notify()
+
+      if (page.cursor.next === undefined) return
+    }
+  }
+
   async read(run: ReplyRun, cx: AsyncContext): Promise<boolean> {
     const d = await server()
 
     if (!d) return false
+
+    await this.readLog(run, cx)
 
     const socket = await net.connect("127.0.0.1", d.port)
     const sse = new SseResponse()

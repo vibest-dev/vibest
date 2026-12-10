@@ -19,6 +19,7 @@ export const ROUTES = routes({
   "attention.reply": ["POST", "/api/attention/:attentionId/reply"],
   "attention.resolve": ["POST", "/api/attention/resolve"],
   "event.subscribe": ["GET", "/api/event"],
+  "experimental.session.log": ["GET", "/api/experimental/session/:sessionId/log"],
   "harness.list": ["GET", "/api/harness"],
   "issue.list": ["GET", "/api/issue"],
   "machine.add": ["POST", "/api/machine"],

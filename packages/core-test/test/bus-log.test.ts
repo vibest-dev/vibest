@@ -78,6 +78,25 @@ describe("log", () => {
     }).pipe(Effect.provide(memory())),
   )
 
+  it.effect("a session's log page starts after a seq and says whether more follow", () =>
+    Effect.gen(function* () {
+      const { bus } = yield* opened
+      yield* bus.transaction(
+        Effect.gen(function* () {
+          yield* bus.publish(ProjectEvent.Created, project)
+          yield* bus.publish(SessionEvent.Created, session(MAIN))
+
+          for (const title of ["a", "b", "c", "d"]) yield* bus.publish(SessionEvent.Renamed, { sessionId: MAIN, title })
+        }),
+      )
+
+      const first = yield* bus.logPage(MAIN, 0, 2)
+      const rest = yield* bus.logPage(MAIN, 2, 10)
+      assert.deepStrictEqual([first.events.map((e) => e.durable.seq), first.more], [[1, 2], true])
+      assert.deepStrictEqual([rest.events.map((e) => e.durable.seq), rest.more], [[3, 4, 5], false])
+    }).pipe(Effect.provide(memory())),
+  )
+
   it.effect("a follow started before two commits yields each event once and in order", () =>
     Effect.gen(function* () {
       const { bus } = yield* opened

@@ -42,6 +42,7 @@
     "session.link": "agent",
     "session.unlink": "agent",
     "session.seen": "user",
+    "experimental.session.log": "user",
     "inbox.take": "session",
     "inbox.wait": "session",
     "inbox.subscribe": "session",
@@ -7025,6 +7026,159 @@
             },
             "required": true
           }
+        }
+      },
+      "/api/experimental/session/{sessionId}/log": {
+        "get": {
+          "tags": [
+            "session"
+          ],
+          "operationId": "experimental.session.log",
+          "parameters": [
+            {
+              "name": "sessionId",
+              "in": "path",
+              "schema": {
+                "type": "string"
+              },
+              "required": true
+            },
+            {
+              "name": "after",
+              "in": "query",
+              "schema": {
+                "type": "string",
+                "allOf": [
+                  {
+                    "description": "Only events after this sequence number: 0 or left out reads from the start, cursor.next reads on"
+                  }
+                ]
+              },
+              "required": false
+            },
+            {
+              "name": "limit",
+              "in": "query",
+              "schema": {
+                "type": "string",
+                "allOf": [
+                  {
+                    "description": "At most this many items (default 50, at most 500)"
+                  }
+                ]
+              },
+              "required": false
+            }
+          ],
+          "security": [],
+          "responses": {
+            "200": {
+              "description": "SessionLog",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/SessionLog"
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "InvalidRequest",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "Forbidden | InvalidCaller",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/ForbiddenEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/InvalidCallerEncoded"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "SessionNotFound | MachineNotFound | EndpointNotFound",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/MachineNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "409": {
+              "description": "MachineIncompatible | ProtocolRejected",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/MachineIncompatibleEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "415": {
+              "description": "UnsupportedMediaType",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
+                  }
+                }
+              }
+            },
+            "500": {
+              "description": "Unknown",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownEncoded"
+                  }
+                }
+              }
+            },
+            "503": {
+              "description": "MachineUnavailable",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/MachineUnavailableEncoded"
+                  }
+                }
+              }
+            }
+          },
+          "description": "Read one session's stored facts in order, internal ones included, a page at a time: cursor.next is the after of the next page. A read, not a subscription: live facts are on event.subscribe.",
+          "summary": "Read the session log"
         }
       },
       "/api/inbox/take": {
@@ -29661,6 +29815,73 @@
               "additionalProperties": false
             }
           ]
+        },
+        "SessionLog": {
+          "type": "object",
+          "properties": {
+            "data": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "eventId": {
+                    "type": "string",
+                    "pattern": "^evt_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+                  },
+                  "type": {
+                    "type": "string"
+                  },
+                  "createdAt": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "durable": {
+                    "type": "object",
+                    "properties": {
+                      "aggregateId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "seq": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 9007199254740991
+                      },
+                      "version": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "aggregateId",
+                      "seq",
+                      "version"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "data": {}
+                },
+                "required": [
+                  "eventId",
+                  "type",
+                  "createdAt",
+                  "durable",
+                  "data"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "cursor": {
+              "$ref": "#/components/schemas/PageCursor"
+            }
+          },
+          "required": [
+            "data",
+            "cursor"
+          ],
+          "additionalProperties": false
         },
         "SessionBusyEncoded": {
           "type": "object",
