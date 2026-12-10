@@ -273,7 +273,7 @@ machine, and vibest never installs, prepares or reaches another machine through 
   `HEAD`, and a runtime kind: `--runtime`, else the runtime of the caller's terminal, else that of A's entry session.
   The caller's environment is not sent; it names a terminal on A.
 - B creates the session and starts it as a local start in its own runtime of that kind (`NoRuntime` when it
-  has none), as the agent A chose with its `session.agent` hooks, with its own `session.start.before` hooks. B finds its checkout of the project by repository identity,
+  has none), as the agent A chose with its `session.agent.choose` hooks, with its own `session.start.before` hooks. B finds its checkout of the project by repository identity,
   needs the `HEAD` commit there ("push first"), and makes the worktree as for a local agent; work comes back by the
   agent pushing its branch. herdr opens an agent another machine started in its default session `default` (`open`'s
   `remote`). A refusal from B is the run's own error.

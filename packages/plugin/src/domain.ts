@@ -150,13 +150,13 @@ export interface SessionToolExecuteBefore {
 }
 
 export interface SessionHooks {
-  readonly agent: SessionAgent
+  readonly "agent.choose": SessionAgent
   readonly "start.before": SessionStartBefore
   readonly "tool.execute.before": SessionToolExecuteBefore
 }
 
 export interface SessionFailures extends Record<keyof SessionHooks, unknown> {
-  readonly agent: SessionRefused
+  readonly "agent.choose": SessionRefused
   readonly "start.before": SessionRefused
   readonly "tool.execute.before": ToolRefused
 }
@@ -184,8 +184,8 @@ export interface AgentEditor {
 }
 
 export interface MachineHooks {
-  readonly connect: MachineEvent
-  readonly remove: MachineEvent
+  readonly "connect.after": MachineEvent
+  readonly "remove.after": MachineEvent
 }
 
 export interface MachineHookOptions {

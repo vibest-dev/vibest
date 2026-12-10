@@ -59,7 +59,7 @@ running, so an old revision's finalizers can overlap the new setup.
 
 ## Machine hooks
 
-`ctx.machine.hook("connect" | "remove", callback, { runtime? })` subscribes to `machine.connect` and `machine.remove`
+`ctx.machine.hook("connect.after" | "remove.after", callback, { runtime? })` subscribes to `machine.connect.after` and `machine.remove.after`
 and returns a `Registration`; `{ runtime: id }` scopes the hook to one runtime (`Plugins.machine(hook, event,
 runtime?)`: with a runtime, the hooks scoped to it plus the unscoped ones run; without one, all of them). Unlike
 `agent.*`, every subscriber runs, one after another, even after one crashed or timed out; each is bounded by 30 s (hc's

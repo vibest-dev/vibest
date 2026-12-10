@@ -135,7 +135,7 @@ describe("plugins: start hook", () => {
   )
 
   test(
-    "an agent the caller named is final: session.agent is not asked, and it chooses only when none is named",
+    "an agent the caller named is final: session.agent.choose is not asked, and it chooses only when none is named",
     Effect.gen(function* () {
       const repo = yield* makeRepository
       const sessionStore = yield* SessionStore.Service
@@ -153,7 +153,7 @@ describe("plugins: start hook", () => {
       plugins: [
         Plugin.define({
           id: "override",
-          effect: (ctx) => ctx.session.hook("agent", (e) => Effect.sync(() => void (e.agent = "coordinator"))),
+          effect: (ctx) => ctx.session.hook("agent.choose", (e) => Effect.sync(() => void (e.agent = "coordinator"))),
         }),
       ],
     },
@@ -313,7 +313,7 @@ describe("plugins: start hook", () => {
           ["current", "active"],
         ],
       )
-      const supported = "session.agent, session.start.before, session.tool.execute.before"
+      const supported = "session.agent.choose, session.start.before, session.tool.execute.before"
       assert.include(listed[0]!.error, `unsupported hook "session.session.launch"; supported: ${supported}`)
       assert.include(listed[1]!.error, `unsupported hook "session.worker.launch"`)
       assert.include(listed[2]!.error, `unsupported hook "session.session.start"`)

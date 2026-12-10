@@ -280,7 +280,7 @@ export const machineHooks = (
       agent: { transform: () => Effect.succeed(registration) },
       machine: {
         hook: (name, callback, hookOptions) =>
-          name === "connect" || name === "remove"
+          name === "connect.after" || name === "remove.after"
             ? Effect.sync(() => {
                 hooks.push({ name, runtime: hookOptions?.runtime, callback })
 

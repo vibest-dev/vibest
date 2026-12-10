@@ -233,12 +233,12 @@ export const mirror = (
   Effect.gen(function* () {
     const held = new Map<string, Event>()
     yield* machine.hook(
-      "connect",
+      "connect.after",
       (event) => Effect.sync(() => held.set(event.name, event)).pipe(Effect.andThen(connect(hc, event))),
       { runtime: KIND },
     )
     yield* machine.hook(
-      "remove",
+      "remove.after",
       (event) => Effect.sync(() => held.delete(event.name)).pipe(Effect.andThen(remove(hc, event))),
       { runtime: KIND },
     )

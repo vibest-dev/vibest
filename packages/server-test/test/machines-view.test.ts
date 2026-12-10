@@ -65,7 +65,7 @@ const viewPlugin = (s: Side) =>
           }),
         )
         yield* ctx.machine.hook(
-          "connect",
+          "connect.after",
           (event) =>
             Effect.suspend(() => {
               s.connects.push(event)
@@ -83,7 +83,7 @@ const viewPlugin = (s: Side) =>
           { runtime: "view" },
         )
         yield* ctx.machine.hook(
-          "remove",
+          "remove.after",
           (event) =>
             Effect.sync(() => {
               s.removes.push(event)
@@ -96,14 +96,14 @@ const viewPlugin = (s: Side) =>
 
 const crasher = Plugin.define({
   id: "crasher",
-  effect: (ctx) => ctx.machine.hook("remove", () => Effect.die(new Error("boom"))),
+  effect: (ctx) => ctx.machine.hook("remove.after", () => Effect.die(new Error("boom"))),
 })
 
 const counting = (seen: Array<string>) =>
   Plugin.define({
     id: "counting",
     effect: (ctx) =>
-      ctx.machine.hook("connect", (event) => Effect.sync(() => void seen.push(event.name)), { runtime: "other" }),
+      ctx.machine.hook("connect.after", (event) => Effect.sync(() => void seen.push(event.name)), { runtime: "other" }),
   })
 
 const pair = (extra: ReadonlyArray<Plugin.Plugin> = [], options: { readonly late?: boolean } = {}) =>
@@ -145,7 +145,7 @@ const pair = (extra: ReadonlyArray<Plugin.Plugin> = [], options: { readonly late
 const runs = <A, E, R>(effect: Effect.Effect<A, E, R>) => effect.pipe(Effect.scoped, Effect.provide(Platform.services))
 
 describe("another machine's terminals here", () => {
-  it.effect("Machine.Add fires machine.connect once with B's runtimes and links; notes come back", () =>
+  it.effect("Machine.Add fires machine.connect.after once with B's runtimes and links; notes come back", () =>
     runs(
       Effect.gen(function* () {
         const { A, b, a, added } = yield* pair()

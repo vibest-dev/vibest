@@ -256,11 +256,11 @@ describe("hc mirrors vibest's machines", () => {
 
       const { notes: _, ...b } = event(linked)
       const { notes: __, ...c } = event({ core: "core-c", session: "main" }, { name: "mc", target: "c-host" })
-      yield* hooks.fire("connect", b)
-      yield* hooks.fire("connect", c)
+      yield* hooks.fire("connect.after", b)
+      yield* hooks.fire("connect.after", c)
       assert.strictEqual(f.added(), 2)
       f.rows.length = 0
-      yield* hooks.fire("remove", c)
+      yield* hooks.fire("remove.after", c)
       yield* Queue.offer(resets, undefined)
       yield* Effect.yieldNow
       yield* Effect.sleep("10 millis").pipe(Effect.repeat({ until: () => f.added() >= 3, times: 100 }))

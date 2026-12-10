@@ -80,7 +80,7 @@ const started = (
     Effect.scoped,
   )
 
-describe("session.agent", () => {
+describe("session.agent.choose", () => {
   it.effect("an entry with no agent named is coordinator, and a spawned session is general", () =>
     Effect.gen(function* () {
       const entry = yield* started(facts())

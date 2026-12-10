@@ -18,7 +18,7 @@ type FailureHandlers = {
 }
 
 const handleFailure: FailureHandlers = {
-  agent: (cause) => (isSessionRefused(cause) ? Effect.fail(cause) : Effect.die(cause)),
+  "agent.choose": (cause) => (isSessionRefused(cause) ? Effect.fail(cause) : Effect.die(cause)),
   "start.before": (cause) => (isSessionRefused(cause) ? Effect.fail(cause) : Effect.die(cause)),
   "tool.execute.before": (cause) => (isToolRefused(cause) ? Effect.fail(cause) : Effect.die(cause)),
 }

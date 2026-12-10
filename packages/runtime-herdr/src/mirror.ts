@@ -157,6 +157,6 @@ export const remove = (cli: Cli, event: Event) => {
 
 export const mirror = (machine: VibestPlugin.MachineDomain, cli: Cli): Effect.Effect<void, never, Scope.Scope> =>
   Effect.gen(function* () {
-    yield* machine.hook("connect", (event) => connect(cli, event), { runtime: KIND })
-    yield* machine.hook("remove", (event) => remove(cli, event), { runtime: KIND })
+    yield* machine.hook("connect.after", (event) => connect(cli, event), { runtime: KIND })
+    yield* machine.hook("remove.after", (event) => remove(cli, event), { runtime: KIND })
   })

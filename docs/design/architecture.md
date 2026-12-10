@@ -810,15 +810,15 @@ and facts committed between that and the next revision's subscription are not de
 its own copy of a fact. A plugin runs its consumer in its own scope (`Effect.forkScoped`); the 5 s setup bound covers
 starting it, not its life.
 
-**Agent hooks** (OpenCode V2 semantics, one hook domain: `context.session.hook("agent" | "start.before" | "tool.execute.before", ...)`):
+**Agent hooks** (OpenCode V2 semantics, one hook domain: `context.session.hook("agent.choose" | "start.before" | "tool.execute.before", ...)`):
 
 | Hook                          | Changes / Refusal                                                                                    | Runs                                                      |
 | ----------------------------- | ---------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
-| `session.agent`               | `agent`; refuses with `SessionRefused`                                                               | once per new session with no agent named, where it starts |
+| `session.agent.choose`        | `agent`; refuses with `SessionRefused`                                                               | once per new session with no agent named, where it starts |
 | `session.start.before`        | any of `prompt`, `harness`, `provider`, `model`, `machine`, `runtime`; refuses with `SessionRefused` | before every Agent starts, the entry session included     |
 | `session.tool.execute.before` | read-only event `{ session, tool, input, cwd }`; refuses with `ToolRefused`                          | before a harness runs a tool call (`Integration.guard`)   |
 
-`session.agent` carries only what every machine knows when it starts a session: `project`, `parentSessionId`, `prompt`,
+`session.agent.choose` carries only what every machine knows when it starts a session: `directory`, `parentSessionId`, `prompt`,
 `files` and `issues`; it is not asked when the caller named an agent, which is final. When no callback leaves an `agent`, the start fails with "no plugin chose an agent; name one with
 --agent". The chosen agent's definition then sets the harness, provider and model the caller did not name, and
 `session.start.before` reads `agent` without changing it. Every `session.start.before` event carries the Project, the caller and the current Subscriptions. `session.start.before` also carries `files`, the absolute paths of the copies of the files attached with `vibest run --file`; it is read only. A callback returns

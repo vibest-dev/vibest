@@ -185,7 +185,7 @@ terminal add asks first, without one it fails naming `--install`.
 `remote.run` (`/api/remote/run`, remote caller, with `vibest-project-id` naming A's project) is the one call that
 creates a session for another machine. B makes the session under its own id and answers it; A shows it as
 `<B>/<id>` and keeps no row of it: the session belongs wholly to B, as a terminal belongs to the herdr-core that runs it.
-The call carries the session's agent (`--agent`, else the one A's `session.agent` hooks chose), name, prompt and
+The call carries the session's agent (`--agent`, else the one A's `session.agent.choose` hooks chose), name, prompt and
 files, the runtime kind, the request id, and `start`, where the session runs: either one repository
 (`repository`, `identity`, `commit`: a single-repository project) or `repositories`, one entry per repository of a
 multi-repository project (`folder`, its folder name inside A's project, `repository`, `identity`, `commit`). A
@@ -208,7 +208,7 @@ Then B checks every commit before creating anything (`Git.hasCommit`: `git cat-f
 a list, or a single repository inside a project folder, gets the multi-repository layout, one detached worktree per repository at A's commit under A's folder name, so paths in the task stay valid.
 Folder names that are not safe directory names, or repeat, are refused. B never clones, fetches or pulls. B learns a checkout with
 `vibest project add [dir]` (user only). The session is an ordinary B session with no parent and no report-to: it runs as
-the agent A's `session.agent` hooks chose (or `--agent` named), B's own `session.start.before` hooks choose its harness, B's admission limit queues it, and B starts it, and resumes it after its
+the agent A's `session.agent.choose` hooks chose (or `--agent` named), B's own `session.start.before` hooks choose its harness, B's admission limit queues it, and B starts it, and resumes it after its
 own restart, as it does a local session. Who started it is the `origin` of its `session.created` fact (remote,
 project, reportTo), kept in the session's `origin_*` columns (`reportTo` as `origin_session`): the session on A that
 ran `vibest run --machine`, carried as the forwarded `vibest-session-id`, or none when the caller is the user. A v1 `peer.start` event that did not decode was imported as a local session (the import counts it): its
@@ -354,8 +354,8 @@ gets B when vibest adds or reaches B, gets it back whenever vibest needs it and 
   `link`, an opaque record from the runtime's optional `link()` member (hc: `{core: <B's hc core id>, session: <B's hc
   session, or "" when B's vibestd reached its core through HC_SOCKET>}`). A keeps the last list per machine in memory
   with its time.
-- **The hooks.** `machine.connect` ("make sure your runtime has this machine") and `machine.remove` ("make sure it
-  does not") carry `{name, target, vibestd, runtimes}` and return notes. `connect` fires inside `Machine.Add` after the row is
+- **The hooks.** `machine.connect.after` ("make sure your runtime has this machine") and `machine.remove.after` ("make sure it
+  does not") carry `{name, target, machineId, runtimes}` and return notes. `connect` fires inside `Machine.Add` after the row is
   stored (its notes go into the answer), at every reconnect and every connect after vibestd starts, after each plugin
   commit of the runtime registry for every connected machine (only to the hooks scoped to a runtime that commit added or
   replaced, plus unscoped ones), and at the moment of use (below, only to the hooks scoped to that runtime, plus
