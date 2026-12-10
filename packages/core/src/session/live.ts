@@ -107,17 +107,6 @@ export const make = Effect.gen(function* () {
     Effect.sync(() => statuses.get(id) ?? "unknown"),
   )
 
-  const interrupter = (id: string, execution: number) =>
-    SynchronizedRef.get(tracked).pipe(
-      Effect.flatMap((map) =>
-        Option.match(HashMap.get(map, id), {
-          onNone: () => Effect.succeed(undefined),
-          onSome: (r) =>
-            Effect.map(Ref.get(r.interruptedBy), (found) => (found?.execution === execution ? found.actor : undefined)),
-        }),
-      ),
-    )
-
   const interruption = (id: string) =>
     SynchronizedRef.get(tracked).pipe(
       Effect.flatMap((map) =>
@@ -163,7 +152,6 @@ export const make = Effect.gen(function* () {
 
   return {
     track,
-    interrupter,
     interruption,
     isPrompting,
     stop,

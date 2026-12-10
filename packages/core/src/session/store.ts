@@ -9,14 +9,12 @@ import type { TerminalTarget } from "@vibest/schema/terminal"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Clock, Context, Effect, Layer, Predicate } from "effect"
 
-import { resolveOpenAttention } from "../attention/sql.ts"
 import { Bus } from "../bus.ts"
 import { Database } from "../database/database.ts"
 import { pageAfter } from "../database/page.ts"
 import {
   failureOf,
   limitFailure,
-  limitText,
   type ExecutionEnd,
   type ExecutionFailure,
   type Integration,
@@ -44,15 +42,7 @@ import { type ObservedEnd } from "./replies.ts"
 import { carrierSql } from "./sql-carrier.ts"
 import { sessionEdges, type RunLinks } from "./sql-edges.ts"
 import { sessionReads } from "./sql-reads.ts"
-import {
-  isLiveSession,
-  allocateExecution,
-  currentProcessId,
-  fromOldProcess,
-  openExecution,
-  sessionSql,
-  startedAt,
-} from "./sql.ts"
+import { isLiveSession, allocateExecution, currentProcessId, openExecution, sessionSql, startedAt } from "./sql.ts"
 
 export * as SessionStore from "./store.ts"
 
@@ -93,7 +83,6 @@ export const make = Effect.gen(function* () {
     currentProcess,
     latestRoot,
     workingExecutions,
-    noteInput,
     accept,
     isRoot,
     endProcess,
@@ -783,25 +772,18 @@ export const make = Effect.gen(function* () {
         id: string,
         execution: number,
         status: Exclude<ExecutionState, "none" | "open">,
-        options: { readonly failure?: ExecutionFailure | undefined; readonly notice?: string } = {},
+        options: { readonly failure?: ExecutionFailure | undefined } = {},
       ) =>
         tx(
           Effect.gen(function* () {
-            if ((yield* openExecution(sql, id)) !== execution) return false
-
             const closed = yield* finishExecution(id, execution, {
               outcome: status,
               ...(options.failure !== undefined && { failure: options.failure }),
             })
 
-            if (!closed) return false
+            if (closed && status === "succeeded") yield* confirm(sql, bus, id, execution)
 
-            if (status === "succeeded") yield* confirm(sql, bus, id, execution)
-
-            if (options.notice !== undefined && !(yield* isRoot(id)))
-              yield* insertInboxRow(sql, publish, { sessionId: id, text: options.notice })
-
-            return true
+            return closed
           }),
         ).pipe(Effect.orDie),
     ),
@@ -845,20 +827,16 @@ export const make = Effect.gen(function* () {
     ),
 
     startObserved: Effect.fn("SessionStore.startObserved")(
-      (id: string, typed: string | undefined, at: number, process?: number, _anonymous = false) =>
+      (id: string, typed: string | undefined, at: number, process?: number) =>
         tx(
           Effect.gen(function* () {
-            if (!(yield* isLiveSession(sql, id)) || (yield* fromOldProcess(sql, id, process))) return
+            if (!(yield* isLiveSession(sql, id))) return undefined
+            const { verdict } = yield* applyTransition(id, { type: "typed", text: typed, at, reporter: process })
 
-            if (typed === undefined || typed === "") return
-            const open = yield* openExecution(sql, id)
+            if (verdict.kind !== "typed") return undefined
+            yield* setStatus(id, "working")
 
-            if (open !== undefined) yield* noteInput(id, open, typed)
-            else yield* resolveOpenAttention(sql, publish, sql`session_id = ${id}`, "replied", { type: "user" })
-
-            const execution = open ?? (yield* allocateExecution(sql, publish, id, at, typed))
-
-            return yield* Effect.as(setStatus(id, "working"), execution)
+            return { execution: verdict.execution, allocated: verdict.allocated }
           }),
         ).pipe(Effect.orDie),
     ),
@@ -891,7 +869,7 @@ export const make = Effect.gen(function* () {
           if (verdict.kind === "duplicate") {
             if (!verdict.active) yield* updateConversation
 
-            return end.status
+            return { status: end.status, closed: false }
           }
 
           yield* updateConversation
@@ -910,25 +888,11 @@ export const make = Effect.gen(function* () {
               ? confirm(sql, bus, id, verdict.execution)
               : confirmTask(sql, bus, id, verdict.execution)
 
-          if (!wrote || !verdict.current) return end.status
+          if (!wrote || !verdict.current) return { status: end.status, closed: false }
 
           yield* setStatus(id, "idle")
 
-          if (end.status === "failed" && !(yield* isRoot(id)))
-            yield* insertInboxRow(
-              sql,
-              publish,
-              {
-                sessionId: id,
-                text:
-                  failure?.kind === "limit"
-                    ? `${yield* session.labelOf(id)} (${end.harness}) hit a usage limit: ${limitText(failure, end)}`
-                    : `${yield* session.labelOf(id)} ended its execution with an error: ${end.failure}`,
-              },
-              end.at,
-            )
-
-          return end.status
+          return { status: end.status, closed: true }
         }),
       ).pipe(Effect.orDie),
     ),

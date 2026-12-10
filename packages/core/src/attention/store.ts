@@ -87,9 +87,16 @@ export const make = Effect.gen(function* () {
     ).pipe(Effect.catchTag("SqlError", (e) => Effect.die(e)))
   })
 
+  const replied = Effect.fn("AttentionStore.replied")((sessionId: string) =>
+    tx(resolveOpenAttention(sql, publish, sql`session_id = ${sessionId}`, "replied", { type: "user" })).pipe(
+      Effect.orDie,
+    ),
+  )
+
   return {
     open,
     resolve,
+    replied,
     list: Effect.fn("AttentionStore.list")((projectId: string | undefined, all: boolean, page?: PageRequest) =>
       items.list(projectId, all, page),
     ),

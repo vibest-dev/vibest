@@ -59,7 +59,7 @@ export const make = Effect.gen(function* () {
   const { deliverQueued } = yield* Delivery.Service
   const exits = yield* Exits.Service
   const { finishArchive } = yield* Archive.Service
-  const { notice, republish, inherited } = yield* Launcher.Service
+  const { notice, closeWithNotice, republish, inherited } = yield* Launcher.Service
   const scope = yield* Effect.scope
   const reactor = yield* Reactor.make
   const { locked } = locks
@@ -160,7 +160,7 @@ export const make = Effect.gen(function* () {
       if (execution === undefined) return
       const message = yield* notStarted(session)
 
-      if (yield* sessionStore.closeExecution(id, execution, "not_started", { failure: { message }, notice: message }))
+      if (yield* closeWithNotice(session, execution, "not_started", { message }, message))
         yield* deliverQueued(h, { ...session, openExecution: null }, terminal)
 
       return
@@ -196,10 +196,13 @@ export const make = Effect.gen(function* () {
     if (grace > 0) return yield* reactor.arm(`grace:${id}`, Duration.millis(grace), checkSession(id))
 
     const failure = `its terminal runtime reported it idle and no execution-end hook came within ${Duration.format(HOOK_GRACE)}`
-    yield* sessionStore.closeExecution(id, execution, "lost", {
-      failure: { message: failure },
-      notice: `${sessionLabel(session)} ended its execution with an error: ${failure}`,
-    })
+    yield* closeWithNotice(
+      session,
+      execution,
+      "lost",
+      { message: failure },
+      `${sessionLabel(session)} ended its execution with an error: ${failure}`,
+    )
   })
 
   const checkSession = (id: string, bound?: number): Effect.Effect<unknown, unknown> => locked(id)(check(id, bound))

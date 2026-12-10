@@ -1,10 +1,13 @@
+import { sessionLabel } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Clock, Context, Effect, Layer, Option, Path } from "effect"
 
 import * as Guard from "../agent/guard.ts"
-import { terminalOf } from "../database/rows.ts"
+import { Bus } from "../bus.ts"
+import { limitFailure, limitText, terminalOf } from "../database/rows.ts"
 import { PlatformNode } from "../effect/platform.ts"
+import { InboxStore } from "../inbox/store.ts"
 import { Plugins } from "../plugin.ts"
 import type { HarnessDefinition } from "../plugin/domains.ts"
 import { alive, Runtimes } from "../runtime/registry.ts"
@@ -23,7 +26,9 @@ export type HookCaller = {
 }
 
 const make = Effect.gen(function* () {
+  const bus = yield* Bus.Service
   const sessionStore = yield* SessionStore.Service
+  const inboxStore = yield* InboxStore.Service
   const sessions = yield* Session.Service
   const harnesses = yield* Harnesses.Service
   const plugins = yield* Plugins.Service
@@ -64,6 +69,30 @@ const make = Effect.gen(function* () {
       return { ...end, ...limitSeen(yield* subscriptions.list, end.harness, provider, now) }
     })
 
+  const failedNotice = (id: string, end: ObservedEnd) =>
+    Effect.gen(function* () {
+      const label = sessionLabel((yield* sessionStore.getSession(id)) ?? { id, title: "" })
+
+      return end.limited
+        ? `${label} (${end.harness}) hit a usage limit: ${limitText(limitFailure(end.failure ?? "", end.resetAt), end)}`
+        : `${label} ended its execution with an error: ${end.failure}`
+    })
+
+  const observedEnd = Effect.fn("Integration.observedEnd")((who: HookCaller, end: ObservedEnd) =>
+    bus
+      .transaction(
+        Effect.gen(function* () {
+          const written = yield* sessionStore.endObserved(who.id, end, who.process)
+
+          if (written?.closed && end.status === "failed" && !(yield* sessionStore.isRoot(who.id)))
+            yield* inboxStore.insertInbox({ sessionId: who.id, text: yield* failedNotice(who.id, end) }, end.at)
+
+          return written
+        }),
+      )
+      .pipe(Effect.orDie),
+  )
+
   const executionEnd = Effect.fn("Integration.executionEnd")(function* (who: HookCaller, raw: string) {
     const definition = harnesses.find(who.harness)
 
@@ -78,8 +107,9 @@ const make = Effect.gen(function* () {
       return yield* sessions.check(who.id, who.process)
     }
 
-    const written = yield* sessionStore.endObserved(who.id, end.limited ? yield* withReset(who, end) : end, who.process)
-    yield* Effect.log(`execution end ${who.id} (${end.harness}, ${written ?? `${end.status} ignored`})`)
+    const written = yield* observedEnd(who, end.limited ? yield* withReset(who, end) : end)
+
+    yield* Effect.log(`execution end ${who.id} (${end.harness}, ${written?.status ?? `${end.status} ignored`})`)
   })
 
   const prompt = Effect.fn("Integration.prompt")(function* (who: HookCaller, raw: string) {
@@ -165,7 +195,7 @@ const make = Effect.gen(function* () {
       sessionStore.noteConversation(id, conversation, process),
   )
 
-  return { executionEnd, prompt, ready, conversation, guard }
+  return { executionEnd, observedEnd, prompt, ready, conversation, guard }
 })
 
 export type Interface = Effect.Success<typeof make>
@@ -178,6 +208,8 @@ export const node = LayerNode.make({
   service: Service,
   layer,
   deps: [
+    Bus.node,
+    InboxStore.node,
     SessionStore.node,
     Harnesses.node,
     Plugins.node,

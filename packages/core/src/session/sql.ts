@@ -1,11 +1,9 @@
 import {
-  type ExecutionFailure,
   type ExecutionObservation,
   type ExecutionOutcome,
   type ProcessEndReason,
   type Actor,
 } from "@vibest/schema/event"
-import { sessionLabel } from "@vibest/schema/id"
 import { Identifier } from "@vibest/schema/identifier"
 import type { PageRequest } from "@vibest/schema/page"
 import { Routing } from "@vibest/schema/plugin"
@@ -412,9 +410,6 @@ export const sessionSql = (
 
   const timed = (at: number | undefined) => (at === undefined ? undefined : { at })
 
-  const finishable = (outcome: string | null | undefined) =>
-    outcome === undefined || outcome === null || outcome === "lost" || outcome === "not_started"
-
   const releaseExecution = (sessionId: string, execution: number, observation: ExecutionObservation, at?: number) =>
     Effect.gen(function* () {
       const row = yield* executionOutcome(sessionId, execution)
@@ -610,11 +605,6 @@ export const sessionSql = (
       return true
     })
 
-  const labelOf = (id: string) =>
-    sql<{ title: string }>`SELECT title FROM session WHERE id = ${id}`.pipe(
-      Effect.map(([row]) => sessionLabel({ id, title: row?.title ?? "" })),
-    )
-
   const archive = (id: string, actor?: Actor) =>
     Effect.gen(function* () {
       const [row] = yield* sql<{ endedAt: number | null }>`SELECT ended_at FROM session WHERE id = ${id}`
@@ -647,58 +637,11 @@ export const sessionSql = (
 
   const finishExecution = (id: string, execution: number, end: ExecutionEnd, at?: number) =>
     Effect.gen(function* () {
-      const row = yield* executionOutcome(id, execution)
+      const interruption = yield* sessionLive.interruption(id)
+      const { facts } = yield* applyTransition(id, { type: "closed", execution, end, at, interruption })
 
-      if (row === undefined || !finishable(row.outcome)) return false
-      const options = timed(at)
-      const reply = end.reply
-
-      if (end.outcome === "succeeded")
-        yield* publish(
-          SessionEvent.ExecutionSucceeded,
-          { sessionId: id, executionId: execution, ...(reply !== undefined && { reply }) },
-          options,
-        )
-      else if (end.outcome === "failed") {
-        const failure: ExecutionFailure = end.failure ?? { message: "failed" }
-        yield* publish(
-          SessionEvent.ExecutionFailed,
-          { sessionId: id, executionId: execution, failure, ...(reply !== undefined && { reply }) },
-          options,
-        )
-      } else if (end.outcome === "interrupted") {
-        const actor = yield* sessionLive.interrupter(id, execution)
-        yield* publish(
-          SessionEvent.ExecutionInterrupted,
-          {
-            sessionId: id,
-            executionId: execution,
-            ...(end.failure !== undefined && { reason: end.failure.message }),
-            ...(reply !== undefined && { reply }),
-            ...(actor !== undefined && { actor }),
-          },
-          options,
-        )
-      } else {
-        const observation: ExecutionObservation = end.outcome === "not_started" ? "not_started" : "lost"
-        yield* publish(
-          SessionEvent.ExecutionUnresolved,
-          {
-            sessionId: id,
-            executionId: execution,
-            observation,
-            ...(end.failure !== undefined && { failure: end.failure }),
-            ...(reply !== undefined && { reply }),
-          },
-          options,
-        )
-      }
-
-      return true
+      return facts.length > 0
     })
-
-  const noteInput = (sessionId: string, execution: number, typed: string) =>
-    publish(SessionEvent.ExecutionInputTyped, { sessionId, executionId: execution, typed })
 
   const executionRows = (sessionId: string) =>
     sql<{
@@ -841,7 +784,6 @@ export const sessionSql = (
     currentProcess,
     latestRoot,
     workingExecutions,
-    noteInput,
     releaseExecution,
     finishExecution,
     applyTransition,
@@ -856,7 +798,6 @@ export const sessionSql = (
     liveCandidate,
     ensureProcess,
     rename,
-    labelOf,
     archive,
     noteConversation,
     setStatus,
