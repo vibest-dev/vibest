@@ -6,7 +6,7 @@ import type { Schema } from "effect"
 import type { Check } from "../check.ts"
 import { vibestd } from "../world-http.ts"
 import { expect, type World } from "../world.ts"
-import { writeConfig as writeHomeConfig } from "../world/config.ts"
+import { mergeConfig, writeConfig as writeHomeConfig } from "../world/config.ts"
 
 export const FAKE_KEY = "vbe-fake-decision-key"
 const CATALOG_PATH = "/experimental/v2.0/api.json"
@@ -106,8 +106,11 @@ export const localProvider = (decisionURL: string) => ({
   },
 })
 
-export const start = (w: World, modelsURL: string) =>
-  w.ok(["server", "start"], { env: { VIBEST_MODELS_URL: modelsURL, TYPESAFE_API_KEY: "" } })
+export const start = async (w: World, modelsURL: string) => {
+  await mergeConfig(w.vibestHome, { modelsUrl: modelsURL })
+
+  return w.ok(["server", "start"], { env: { TYPESAFE_API_KEY: "" } })
+}
 
 export const saveKey = async (w: World, integrationID: string) => {
   const login = await w.tty(["auth", "login", integrationID], `${FAKE_KEY}\n`)

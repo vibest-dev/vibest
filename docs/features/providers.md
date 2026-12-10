@@ -8,7 +8,7 @@ what it is and when it counts as working.
 ## PRV1. Integrations from models.dev on demand and from vibest.json
 
 `vibest auth ls` and `GET /api/integration` list every provider: the models.dev
-catalog (`VIBEST_MODELS_URL`, default `https://models.opencode.ai`) overlaid by `providers` in `vibest.json`. vibestd
+catalog (`modelsUrl` in `vibest.json`, default `https://models.opencode.ai`) overlaid by `providers` in `vibest.json`. vibestd
 downloads the catalog only when a call needs it, keeps it in `~/.vibest/cache/models-dev.json` for five minutes
 (revalidating with its ETag after that), and runs no refresh loop. Working means two lists within five minutes fetch the
 catalog once, and a catalog provider shows a key method and its environment variables.

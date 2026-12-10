@@ -16,6 +16,7 @@ export const ConfigFile = Schema.Struct({
   defaultHarness: Schema.optional(Schema.String),
   cloneDirectory: Schema.optional(Schema.String),
   providers: Schema.optional(Schema.Record(Schema.String, ConfigProvider.Info)),
+  modelsUrl: Schema.optional(Schema.String),
   updateCheck: Schema.optional(Schema.Boolean),
   logLevel: Schema.optional(Schema.Literals(["debug", "info", "warn", "error"])),
   machineKind: Schema.optional(MachineKind),
