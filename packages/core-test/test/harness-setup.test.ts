@@ -28,7 +28,7 @@ const marked: HarnessPlugin.HarnessDefinition = {
     file: ({ home }) => path.join(home, "harness", "config.txt"),
     edit: (current, { pluginDir }) =>
       current === "broken"
-        ? { problem: "broken" }
+        ? { reason: "broken" }
         : current?.includes(pluginDir)
           ? undefined
           : { after: `${current ?? ""}${pluginDir}\n` },

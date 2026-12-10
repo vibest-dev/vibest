@@ -245,7 +245,7 @@ export const make = Effect.gen(function* () {
 
     if (change === undefined) return undefined
 
-    if ("problem" in change) return yield* unavailable(change.problem)
+    if ("reason" in change) return yield* unavailable(change.reason)
 
     return { harness: id, description: definition.description, file, before: before ?? null, after: change.after }
   })
@@ -590,7 +590,7 @@ export const startableOptions = Effect.map(harnessList, (rows) =>
   rows.map((r): HarnessOption =>
     r.status.type === "available"
       ? { harness: r.id, available: true }
-      : { harness: r.id, available: false, problem: r.status.message },
+      : { harness: r.id, available: false, reason: r.status.message },
   ),
 )
 

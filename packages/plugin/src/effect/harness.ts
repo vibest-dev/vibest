@@ -50,7 +50,7 @@ export interface SetupContext {
   readonly pluginDir: string
 }
 
-export type SetupEdit = { readonly after: string } | { readonly problem: string } | undefined
+export type SetupEdit = { readonly after: string } | { readonly reason: string } | undefined
 
 export interface Setup {
   readonly description: string

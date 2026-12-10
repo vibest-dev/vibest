@@ -137,7 +137,7 @@ describe("HarnessAdapter", () => {
 
     it("refuses a file that is not a JSON object, or whose entries is not a list", () => {
       for (const current of ["{ not json", "[]", "", JSON.stringify({ entries: {} })])
-        assert.property(setup.edit(current, context), "problem", current)
+        assert.property(setup.edit(current, context), "reason", current)
     })
   })
 

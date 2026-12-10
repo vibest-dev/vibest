@@ -85,7 +85,7 @@ export interface MachineInfo {
 export interface HarnessOption {
   readonly harness: string
   readonly available: boolean
-  readonly problem?: string | undefined
+  readonly reason?: string | undefined
 }
 
 interface SessionContext {

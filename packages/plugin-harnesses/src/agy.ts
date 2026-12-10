@@ -132,11 +132,11 @@ export const agySetup: Harness.Setup = {
     const legacy = `${path}/.agents/plugins`
     const config = current === undefined ? {} : record(parseJson(current))
 
-    if (config === undefined) return { problem: "it is not a JSON object; fix it, then run vibest harness setup agy" }
+    if (config === undefined) return { reason: "it is not a JSON object; fix it, then run vibest harness setup agy" }
     const entries = config.entries ?? []
 
     if (!Array.isArray(entries))
-      return { problem: "its entries is not a list; fix it, then run vibest harness setup agy" }
+      return { reason: "its entries is not a list; fix it, then run vibest harness setup agy" }
 
     const paths = entries.map((entry) => record(entry)?.path)
 
