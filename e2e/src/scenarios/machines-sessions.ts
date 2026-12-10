@@ -385,7 +385,7 @@ const checks: ReadonlyArray<Check> = [
         await until("the reply reaches the session on mb", () => delivered() === 1, 60_000)
 
         const seen = await vibestdAs(w, user, "POST", `/api/session/${encodeURIComponent(id)}/seen`, {
-          finishedAt: Date.now(),
+          finishedTurns: Date.now(),
         })
 
         expect(seen.status === 204, `session.seen: ${shown(seen)}`)

@@ -16,7 +16,7 @@ import { described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
 import { CallerMiddleware, ProtocolMiddleware, UserMiddleware } from "../middleware.ts"
 import { Page } from "../page.ts"
-import { MachineAddSuccess } from "../payloads.ts"
+import { MachineAddBody, MachineAddSuccess } from "../payloads.ts"
 
 const endpoints = HttpApiGroup.make("server.machine").add(
   HttpApiEndpoint.get("machine.list", "/api/machine", {
@@ -26,7 +26,7 @@ const endpoints = HttpApiGroup.make("server.machine").add(
     .middleware(UserMiddleware)
     .pipe(described("List machines", "user", { codemode: "offered" })),
   HttpApiEndpoint.post("machine.add", "/api/machine", {
-    payload: Schema.Struct({ name: MachineName, target: Schema.String }),
+    payload: MachineAddBody,
     success: MachineAddSuccess,
     error: [Forbidden, MachineFailed, MachineUnavailable, MachineIncompatible, MachineAlreadyAdded],
   })

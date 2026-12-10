@@ -727,8 +727,8 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           Effect.flatMap((projectId) => applyCrossMachineEdges("session.unlink", projectId, spec, "unlink")),
         ),
       )
-      .handle("session.seen", ({ params: { sessionId: id }, payload: { finishedAt } }) =>
-        UserCaller.use(() => sessions.seen(id, finishedAt)),
+      .handle("session.seen", ({ params: { sessionId: id }, payload: { finishedTurns } }) =>
+        UserCaller.use(() => sessions.seen(id, finishedTurns)),
       )
   }),
 )

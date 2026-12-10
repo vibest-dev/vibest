@@ -37,7 +37,7 @@ func projectCommand() *Command {
 			},
 			{
 				Name:  "add",
-				About: "Record a checkout as a project without opening an entry session, so another machine can run agents in it (the project.open operation). Only the user runs this",
+				About: "Record a checkout as a project without opening an entry session, so another machine can run agents in it (the project.add operation). Only the user runs this",
 				Args: []*Arg{
 					{ID: "directory", ValueName: "directory", Defaults: []string{"."}},
 				},

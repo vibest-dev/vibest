@@ -362,21 +362,20 @@ describe("one spelling per concept", () => {
 })
 
 const OPENCODE = /^(Credential|Connection|Generate|Integration|Model|Form|Money)\./
-const STABLE_OPERATIONS = new Set(["server.ping", "server.stop"])
+
+const FROZEN_FIELDS = new Set([
+  "GET /api/server/ping (server.ping).remote",
+  "GET /api/server/ping (server.ping).update.checked",
+  "NoSuchSessionEncoded.id",
+  "ServerBusyEncoded.blockers.id",
+])
+
+const FROZEN_SCHEMAS = new Set(["InvalidRequestErrorEncoded"])
+
 const SSE_ENVELOPE = new Set(["id", "event", "data", "retry"])
 const GUIDE = new Set(["_tag", "message", "action", "actionBy"])
 
-const INSTANTS = new Set([
-  "created",
-  "updated",
-  "started",
-  "ended",
-  "finished",
-  "checked",
-  "expires",
-  "since",
-  "lastActive",
-])
+const INSTANTS = new Set(["created", "updated", "started", "ended", "checked", "expires", "since", "lastActive"])
 
 const SNAKE = /^[a-z][a-z0-9]*(_[a-z0-9]+)*$/
 const DATE = /^\d{4}-\d{2}-\d{2}$/
@@ -431,10 +430,6 @@ describe("naming rules R1 to R12", () => {
     }),
   )
 
-  const stableNames = new Set<string>()
-
-  for (const { id, operation } of operations) if (STABLE_OPERATIONS.has(id)) refsOf(operation, stableNames)
-
   const errorNames = new Set<string>()
 
   for (const { operation } of operations)
@@ -445,22 +440,20 @@ describe("naming rules R1 to R12", () => {
 
   const sites: Array<Site> = [
     ...Object.entries(schemas).flatMap(([name, body]) =>
-      OPENCODE.test(name) || stableNames.has(name) ? [] : [{ name, error: errorNames.has(name), body }],
+      OPENCODE.test(name) ? [] : [{ name, error: errorNames.has(name), body }],
     ),
     ...operations.flatMap(({ route, method, id, operation }) =>
-      STABLE_OPERATIONS.has(id)
-        ? []
-        : [
-            { body: operation.requestBody, error: false },
-            ...Object.entries(operation.responses ?? {}).map(([status, body]) => ({
-              body,
-              error: Number(status) >= 400,
-            })),
-          ].flatMap(({ body, error }) =>
-            Object.values(body?.content ?? {}).flatMap(({ schema }) =>
-              schema === undefined ? [] : [{ name: `${method.toUpperCase()} ${route} (${id})`, error, body: schema }],
-            ),
-          ),
+      [
+        { body: operation.requestBody, error: false },
+        ...Object.entries(operation.responses ?? {}).map(([status, body]) => ({
+          body,
+          error: Number(status) >= 400,
+        })),
+      ].flatMap(({ body, error }) =>
+        Object.values(body?.content ?? {}).flatMap(({ schema }) =>
+          schema === undefined ? [] : [{ name: `${method.toUpperCase()} ${route} (${id})`, error, body: schema }],
+        ),
+      ),
     ),
   ]
 
@@ -506,12 +499,10 @@ describe("naming rules R1 to R12", () => {
   for (const site of sites) visit(site.body, site, site.name, "", new Set())
 
   const parameters = operations.flatMap(({ route, method, id, operation }) =>
-    STABLE_OPERATIONS.has(id)
-      ? []
-      : (operation.parameters ?? []).map(({ name }) => ({
-          where: `${method.toUpperCase()} ${route} (${id}) ?${name}`,
-          name,
-        })),
+    (operation.parameters ?? []).map(({ name }) => ({
+      where: `${method.toUpperCase()} ${route} (${id}) ?${name}`,
+      name,
+    })),
   )
 
   const types = (schema: JsonSchema | undefined): ReadonlyArray<string> => {
@@ -529,7 +520,11 @@ describe("naming rules R1 to R12", () => {
   const where = ({ where }: { readonly where: string }) => where
 
   const refuse = (found: ReadonlyArray<string>, rule: string) =>
-    assert.deepStrictEqual(found, [], `${rule} (${RULES} section 4)`)
+    assert.deepStrictEqual(
+      found.filter((at) => !FROZEN_FIELDS.has(at)),
+      [],
+      `${rule} (${RULES} section 4)`,
+    )
 
   it("R1: a machine is machine (its name) and machineId (its id); remote is never a field", () => {
     const remote = ({ field = "", name = field }: { readonly field?: string; readonly name?: string }) =>
@@ -644,7 +639,7 @@ describe("naming rules R1 to R12", () => {
     const tags = [...errorNames].flatMap((name) => {
       const tag = schemas[name]?.properties?._tag?.enum?.[0]
 
-      return tag === undefined || stableNames.has(name) ? [] : [{ name, tag }]
+      return tag === undefined || FROZEN_SCHEMAS.has(name) ? [] : [{ name, tag }]
     })
 
     refuse(

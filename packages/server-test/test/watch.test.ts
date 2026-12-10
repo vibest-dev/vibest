@@ -207,13 +207,13 @@ describe("Watch", () => {
       yield* reading.reached
 
       const counted = (e: WatchEvent): e is Extract<WatchEvent, { type: "session.updated" }> =>
-        e.type === "session.updated" && e.session.sessionId === id && e.session.finishedAt === 1
+        e.type === "session.updated" && e.session.sessionId === id && e.session.finishedTurns === 1
 
       yield* herdr.countFinished(terminal["id"]!)
       yield* observer.next(counted)
       yield* reading.release()
       const snapshot = yield* next(isSnapshot)
-      assert.notStrictEqual(snapshot.sessions.find((s) => s.sessionId === id)?.finishedAt, 1)
+      assert.notStrictEqual(snapshot.sessions.find((s) => s.sessionId === id)?.finishedTurns, 1)
       yield* next(counted)
     }),
   )
@@ -235,7 +235,7 @@ describe("Watch", () => {
         e.type === "session.updated" &&
         e.session.sessionId === id &&
         e.session.status === status &&
-        e.session.finishedAt === finished
+        e.session.finishedTurns === finished
 
       yield* next((e): e is WatchEvent => isSession("working", 0)(e))
       const terminal = (yield* herdr.terminalOf(id))!
@@ -250,16 +250,16 @@ describe("Watch", () => {
       yield* next((e): e is WatchEvent => isSession("done", 1)(e))
       yield* next((e): e is WatchEvent => isProject("done")(e))
 
-      yield* c["server.session"]["session.seen"]({ params: { sessionId: id }, payload: { finishedAt: 2 } })
-      yield* c["server.session"]["session.seen"]({ params: { sessionId: id }, payload: { finishedAt: 0 } })
+      yield* c["server.session"]["session.seen"]({ params: { sessionId: id }, payload: { finishedTurns: 2 } })
+      yield* c["server.session"]["session.seen"]({ params: { sessionId: id }, payload: { finishedTurns: 0 } })
       assert.deepStrictEqual(yield* herdr.runtime.seen!(terminal), { finishedTurns: 1, seenTurn: 0 })
-      yield* c["server.session"]["session.seen"]({ params: { sessionId: id }, payload: { finishedAt: 1 } })
+      yield* c["server.session"]["session.seen"]({ params: { sessionId: id }, payload: { finishedTurns: 1 } })
       yield* next((e): e is WatchEvent => isSession("idle", 1)(e))
       yield* next((e): e is WatchEvent => isProject("idle")(e))
       assert.deepStrictEqual(yield* herdr.runtime.seen!(terminal), { finishedTurns: 1, seenTurn: 1 })
       assert.strictEqual(
         (yield* Effect.flip(
-          entryClient["server.session"]["session.seen"]({ params: { sessionId: id }, payload: { finishedAt: 1 } }),
+          entryClient["server.session"]["session.seen"]({ params: { sessionId: id }, payload: { finishedTurns: 1 } }),
         ))._tag,
         "Forbidden",
         "only the user marks what they saw",
@@ -288,13 +288,13 @@ describe("Watch", () => {
       const held = yield* herdr.hold("see", terminal["id"]!)
 
       const five = yield* c["server.session"]
-        ["session.seen"]({ params: { sessionId: id }, payload: { finishedAt: 5 } })
+        ["session.seen"]({ params: { sessionId: id }, payload: { finishedTurns: 5 } })
         .pipe(Effect.forkScoped)
 
       yield* held.reached
 
       const six = yield* c["server.session"]
-        ["session.seen"]({ params: { sessionId: id }, payload: { finishedAt: 6 } })
+        ["session.seen"]({ params: { sessionId: id }, payload: { finishedTurns: 6 } })
         .pipe(Effect.forkScoped)
 
       yield* Effect.promise(() => new Promise((resolve) => setTimeout(resolve, 200)))

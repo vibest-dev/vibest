@@ -19,7 +19,7 @@ import { described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
 import { AdmissionMiddleware, CallerMiddleware, ProtocolMiddleware, UserMiddleware } from "../middleware.ts"
 import { InvalidCursor, Page, PageQuery } from "../page.ts"
-import { ProjectCreateSuccess } from "../payloads.ts"
+import { ProjectAddBody, ProjectArchiveBody, ProjectCreateSuccess } from "../payloads.ts"
 import { ProjectHeaders } from "../protocol.ts"
 import { BooleanFromQuery } from "../schemas.ts"
 
@@ -27,9 +27,7 @@ const ProjectLocation = Schema.Struct({ projectId: ProjectId, directory: Schema.
 
 const endpoints = HttpApiGroup.make("server.project").add(
   HttpApiEndpoint.post("project.add", "/api/project/location", {
-    payload: Schema.Struct({
-      directory: LocalPath,
-    }),
+    payload: ProjectAddBody,
     success: ProjectLocation,
     error: [Forbidden, NotInRepository, MachineNotFound, MachineUnavailable, MachineIncompatible],
   }).pipe(described("Open project", "user")),
@@ -63,7 +61,7 @@ const endpoints = HttpApiGroup.make("server.project").add(
     .pipe(described("Move project", "user")),
   HttpApiEndpoint.post("project.archive", "/api/project/:projectId/archive", {
     params: Schema.Struct({ projectId: Schema.String }),
-    payload: Schema.Struct({ force: Schema.optional(Schema.Boolean) }),
+    payload: ProjectArchiveBody,
     success: Schema.Struct({
       projectId: ProjectId,
       archivedSessionIds: Schema.Array(SessionId),

@@ -47,6 +47,7 @@ import {
   HandoffSuccess,
   LaunchPayload,
   LaunchSuccess,
+  SeenBody,
   SendBody,
   RunPayload,
   RunSuccess,
@@ -385,7 +386,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
     .pipe(described("Unlink sessions", "agent")),
   HttpApiEndpoint.post("session.seen", "/api/session/:sessionId/seen", {
     params: Schema.Struct({ sessionId: Schema.String }),
-    payload: Schema.Struct({ finishedAt: Schema.Number }),
+    payload: SeenBody,
     success: HttpApiSchema.NoContent,
     error: [Forbidden, SessionNotFound, RuntimeUnreachable],
   })

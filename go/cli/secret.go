@@ -17,7 +17,7 @@ func secretCommand() *Command {
 	return &Command{
 		Name:      "secret",
 		About:     "Secrets stored by the user and used by name",
-		LongAbout: "Manage secrets agents use by name. read and write call secret.read and secret.write, which read and write a file through placeholders",
+		LongAbout: "Manage secrets agents use by name. read and write call secret.readFile and secret.writeFile, which read and write a file through placeholders",
 		Subcommands: []*Command{
 			{
 				Name:  "ls",

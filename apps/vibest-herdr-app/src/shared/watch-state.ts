@@ -82,7 +82,7 @@ const session = (s: WatchSession): VibestSession => ({
   branch: branchOf(s.git),
   terminal: herdrAddress(s.terminal, s.machine),
   lastActive: s.lastActiveAt,
-  finished: s.finishedAt ?? null,
+  finished: s.finishedTurns ?? null,
   to: (s.to ?? []).map((ref) => ref.sessionId),
 })
 

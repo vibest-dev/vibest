@@ -88,7 +88,7 @@ describe("vibest.sock access and endpoint coverage", () => {
         ["event.subscribe", c["server.event"]["event.subscribe"]({ query: {} }).pipe(Effect.flatMap(Stream.runDrain))],
         [
           "session.seen",
-          c["server.session"]["session.seen"]({ params: { sessionId: "x" }, payload: { finishedAt: 0 } }),
+          c["server.session"]["session.seen"]({ params: { sessionId: "x" }, payload: { finishedTurns: 0 } }),
         ],
         [
           "session.claim",

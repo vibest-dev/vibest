@@ -520,7 +520,7 @@ describe("the TCP listener", () => {
 
         assert.strictEqual(unlinked.edges.length, 2)
 
-        yield* call("POST", `/api/session/${launched.sessionId}/seen`, { finishedAt: 1 })
+        yield* call("POST", `/api/session/${launched.sessionId}/seen`, { finishedTurns: 1 })
         yield* call("POST", `/api/session/${second.sessionId}/stop`)
         yield* call("POST", `/api/session/${second.sessionId}/archive`, {})
 

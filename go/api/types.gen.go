@@ -8714,7 +8714,7 @@ func (v *SessionReadResponse) UnmarshalJSON(data []byte) error {
 }
 
 type SessionSeenRequest struct {
-	FinishedAt Float `json:"finishedAt"`
+	FinishedTurns Float `json:"finishedTurns"`
 }
 
 func (v SessionSeenRequest) MarshalJSON() ([]byte, error) {
@@ -9042,7 +9042,7 @@ type WatchSubscribeEventSnapshotSessionsItem struct {
 	Machine         *string                                            `json:"machine,omitzero"`
 	View            *string                                            `json:"view,omitzero"`
 	ParentSessionId *string                                            `json:"parentSessionId" vibest:"nullable"`
-	FinishedAt      *Float                                             `json:"finishedAt" vibest:"nullable"`
+	FinishedTurns   *Float                                             `json:"finishedTurns" vibest:"nullable"`
 	To              []WatchSubscribeEventSnapshotSessionsItemToItem    `json:"to"`
 }
 
@@ -9364,7 +9364,7 @@ type WatchSubscribeEventSessionUpdatedSession struct {
 	Machine         *string                                             `json:"machine,omitzero"`
 	View            *string                                             `json:"view,omitzero"`
 	ParentSessionId *string                                             `json:"parentSessionId" vibest:"nullable"`
-	FinishedAt      *Float                                              `json:"finishedAt" vibest:"nullable"`
+	FinishedTurns   *Float                                              `json:"finishedTurns" vibest:"nullable"`
 	To              []WatchSubscribeEventSessionUpdatedSessionToItem    `json:"to"`
 }
 

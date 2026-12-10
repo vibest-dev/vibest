@@ -6984,7 +6984,7 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "finishedAt": {
+                    "finishedTurns": {
                       "anyOf": [
                         {
                           "type": "number"
@@ -7001,7 +7001,7 @@
                     }
                   },
                   "required": [
-                    "finishedAt"
+                    "finishedTurns"
                   ],
                   "additionalProperties": false
                 }
@@ -19183,7 +19183,7 @@
                                           }
                                         ]
                                       },
-                                      "finishedAt": {
+                                      "finishedTurns": {
                                         "anyOf": [
                                           {
                                             "type": "number"
@@ -19254,7 +19254,7 @@
                                       "task",
                                       "execution",
                                       "parentSessionId",
-                                      "finishedAt",
+                                      "finishedTurns",
                                       "to"
                                     ],
                                     "additionalProperties": false
@@ -20007,7 +20007,7 @@
                                         }
                                       ]
                                     },
-                                    "finishedAt": {
+                                    "finishedTurns": {
                                       "anyOf": [
                                         {
                                           "type": "number"
@@ -20078,7 +20078,7 @@
                                     "task",
                                     "execution",
                                     "parentSessionId",
-                                    "finishedAt",
+                                    "finishedTurns",
                                     "to"
                                   ],
                                   "additionalProperties": false
@@ -24708,7 +24708,7 @@
                 "$ref": "#/components/schemas/Generate.DecisionQuestion"
               },
               "minItems": 1,
-              "description": "Question names must be unique; duplicates fail with InvalidRequestError"
+              "description": "Question names must be unique; duplicates fail with InvalidRequest"
             }
           },
           "required": [
