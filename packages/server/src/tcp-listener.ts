@@ -11,7 +11,6 @@ import {
 } from "@vibest/protocol/middleware"
 import { protocolMismatch } from "@vibest/protocol/protocol"
 import { ConfigFile } from "@vibest/schema/config-file"
-import { envFlag } from "@vibest/schema/env-flag"
 import { AUTHORIZATION_HEADER, bearerToken, HEADERS, PROTOCOL_HEADER } from "@vibest/schema/headers"
 import { Layout } from "@vibest/schema/layout"
 import { PROTOCOL } from "@vibest/schema/version"
@@ -72,8 +71,6 @@ const tokenMatches = (expected: Uint8Array, candidate: string | undefined): bool
 }
 
 const enabled = Effect.gen(function* () {
-  if (!(yield* envFlag("VIBEST_TCP_LISTENER", true))) return false
-
   const layout = yield* Layout
   const fs = yield* FileSystem.FileSystem
   const loader = yield* PluginLoader

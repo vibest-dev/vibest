@@ -28,7 +28,6 @@ const launchInput: Parameters<Harness.HarnessDefinition["launchArgs"]>[0] = {
   pluginDir: "/opt/vibest/harnesses/x",
   vibestArgv: ["/usr/bin/bun", "/src/main.ts"],
   env: {
-    VIBEST_AGENT: "general",
     VIBEST_SESSION_ID: "abcd1234-abcd-4abc-8abc-abcd1234abcd",
   },
 }

@@ -64,6 +64,15 @@ export const layer = Layer.effect(
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
     const gitSemaphore = yield* Semaphore.make(GIT_CONCURRENCY)
+    const worktreeLocks = new Map<string, Semaphore.Semaphore>()
+
+    const oneWorktreeChangeAtATime = (root: string) => {
+      const key = path.resolve(root)
+      const lock = worktreeLocks.get(key) ?? Semaphore.makeUnsafe(1)
+      worktreeLocks.set(key, lock)
+
+      return lock.withPermit
+    }
 
     const gitRaw = (cwd: string, args: ReadonlyArray<string>, input?: string, ok: ReadonlyArray<number> = [0]) =>
       gitSemaphore.withPermits(1)(
@@ -219,6 +228,7 @@ export const layer = Layer.effect(
       addWorktree: Effect.fn("Git.addWorktree")((root, worktree, commit) =>
         git(root, "worktree", "add", "--detach", worktree, ...(commit === undefined ? [] : [commit])).pipe(
           Effect.asVoid,
+          oneWorktreeChangeAtATime(root),
         ),
       ),
       head: Effect.fn("Git.head")((dir) => git(dir, "rev-parse", "HEAD")),
@@ -231,7 +241,7 @@ export const layer = Layer.effect(
           : Effect.succeed(false),
       ),
       removeWorktree: Effect.fn("Git.removeWorktree")((root, worktree) =>
-        git(root, "worktree", "remove", worktree).pipe(Effect.asVoid),
+        git(root, "worktree", "remove", worktree).pipe(Effect.asVoid, oneWorktreeChangeAtATime(root)),
       ),
       linkedWorktrees: Effect.fn("Git.linkedWorktrees")((root) =>
         git(root, "worktree", "list", "--porcelain").pipe(

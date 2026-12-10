@@ -1,18 +1,14 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Observability } from "@vibest/server/observability"
-import { ConfigProvider, Effect, Layer, Logger, Metric } from "effect"
+import { Duration, Effect, Logger, Metric } from "effect"
 
 const settle = Effect.yieldNow.pipe(Effect.repeat({ times: 10 }))
 
 const observed =
-  (slow: string, logs: Array<unknown>) =>
+  (slow: Duration.Duration, logs: Array<unknown>) =>
   <A, E>(effect: Effect.Effect<A, E>) =>
     effect.pipe(
-      Effect.provide(
-        Observability.layer.pipe(
-          Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ VIBEST_SLOW_SPAN: slow }))),
-        ),
-      ),
+      Effect.provide(Observability.layerWith(slow)),
       Effect.provide(Logger.layer([Logger.make((entry) => void logs.push(entry.message))])),
       Effect.provideService(Metric.MetricRegistry, new Map()),
     )
@@ -40,7 +36,7 @@ describe("Observability", () => {
           Object.keys(metrics),
           "vibest_span_duration{time_unit=milliseconds,span=Test.work,outcome=failure}",
         )
-      }).pipe(observed("0 millis", logs))
+      }).pipe(observed(Duration.zero, logs))
 
       const warnings = logs.filter((message) => Array.isArray(message) && message[0] === "slow span")
       assert.strictEqual(warnings.length, 2)
@@ -56,7 +52,7 @@ describe("Observability", () => {
       yield* Effect.void.pipe(
         Effect.withSpan("Test.burst"),
         Effect.repeat({ times: spans - 1 }),
-        observed("1 hour", logs),
+        observed(Duration.hours(1), logs),
       )
 
       const summaries = logs.flatMap((message) =>

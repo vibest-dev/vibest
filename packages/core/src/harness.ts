@@ -123,17 +123,10 @@ export const make = Effect.gen(function* () {
           (dir) => fs.exists(dir).pipe(Effect.orElseSucceed(() => false)),
         ).pipe(Effect.map((found) => Option.getOrElse(found, () => path.join(pkg, "harnesses"))))
 
-  const configuredHarnesses = Option.getOrUndefined(yield* Config.option(Config.String("VIBEST_HARNESSES_DIR")))
-
-  const envHarnesses =
-    configuredHarnesses && (yield* fs.exists(configuredHarnesses).pipe(Effect.orElseSucceed(() => false)))
-      ? configuredHarnesses
-      : undefined
-
   const layout = Option.getOrUndefined(yield* Effect.serviceOption(Layout))
   const materialize = yield* EmbeddedAssets
-  const embedded = envHarnesses || layout === undefined ? undefined : materialize(layout.home)?.harnesses
-  const plugins = envHarnesses || embedded || beside
+  const embedded = layout === undefined ? undefined : materialize(layout.home)?.harnesses
+  const plugins = embedded || beside
   const searchPath = (yield* Config.String("PATH").pipe(Config.withDefault(""))).split(":").filter(Boolean)
   const userHome = yield* Config.String("HOME").pipe(Config.withDefault(""))
   const stablePlugins = layout === undefined || !plugins ? undefined : layout.harnesses
@@ -210,7 +203,7 @@ export const make = Effect.gen(function* () {
 
     if (!plugins)
       return yield* unavailable(
-        "VIBEST_HARNESSES_DIR is not set, and vibest runs from source; set it to a built harnesses/ directory",
+        "vibest runs from source and has no built harnesses/ directory; run the built vibest (pnpm build)",
       )
     const dir = path.join(plugins, integration)
 

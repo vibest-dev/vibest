@@ -37,7 +37,7 @@ import {
 } from "@vibest/schema/headers"
 import { ID } from "@vibest/schema/id"
 import { PROTOCOL } from "@vibest/schema/version"
-import { Data, Effect, Layer, Option, Predicate } from "effect"
+import { Data, Effect, Layer, Option, Predicate, Schema } from "effect"
 import * as Headers from "effect/http/Headers"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
 
@@ -129,7 +129,17 @@ export const admit = <A, E, R, A2, E2>(
 
 export const DefectLive = Layer.succeed(
   DefectMiddleware,
-  DefectMiddleware.of((effect) => effect),
+  DefectMiddleware.of((effect, { endpoint }) =>
+    effect.pipe(
+      Effect.tapError((cause) =>
+        Predicate.isObject(cause) &&
+        Schema.isSchema(cause.constructor) &&
+        Number(cause.constructor.ast.annotations?.httpApiStatus ?? 500) < 500
+          ? Effect.void
+          : Effect.logError("request failed", { endpoint: endpoint.identifier, cause }),
+      ),
+    ),
+  ),
 )
 
 export const AdmissionLive = Layer.effect(

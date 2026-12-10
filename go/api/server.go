@@ -37,22 +37,12 @@ func CanonicalCurrentExe() (string, error) {
 	return raw, nil
 }
 
-func VibestdExecOverride() (string, bool) {
-	return sock.NonEmptyEnv("VIBEST_SERVER_PATH")
-}
-
 func isFile(path string) bool {
 	info, err := os.Stat(path)
 	return err == nil && info.Mode().IsRegular()
 }
 
-func ResolveVibestdExecFrom(selfExe, overrideExec string) (string, error) {
-	if overrideExec != "" {
-		if isFile(overrideExec) {
-			return overrideExec, nil
-		}
-		return "", errors.New("could not find vibestd (searched: " + overrideExec + ")")
-	}
+func ResolveVibestdExecFrom(selfExe string) (string, error) {
 	exeDir := filepath.Dir(selfExe)
 	packaged := filepath.Join(filepath.Dir(exeDir), "libexec", "vibestd")
 	if isFile(packaged) {
@@ -87,8 +77,7 @@ func ServerOptionsFromEnv() (ServerOptions, error) {
 
 func ServerOptionsForExecutable(selfExe string) (ServerOptions, error) {
 	home := sock.VibestHome()
-	overrideExec, _ := VibestdExecOverride()
-	program, err := ResolveVibestdExecFrom(selfExe, overrideExec)
+	program, err := ResolveVibestdExecFrom(selfExe)
 	if err != nil {
 		return ServerOptions{}, unavailable(sock.SocketPathIn(home), err.Error())
 	}
