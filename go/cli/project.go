@@ -14,7 +14,7 @@ func projectCommand() *Command {
 	return &Command{
 		Name:      "project",
 		About:     "Projects: create, clone, add, move, archive, ls",
-		LongAbout: "This repository's project folder (VIBEST_PROJECT_DIR for agents): preferences.md, notes.md, memory/ and artifacts/. Read and write them with your file tools",
+		LongAbout: "This repository's project folder (agents find its path in their session facts): preferences.md, notes.md, memory/ and artifacts/. Read and write them with your file tools",
 		Subcommands: []*Command{
 			{
 				Name:  "create",

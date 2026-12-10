@@ -287,7 +287,7 @@ manifest round-trips.
    After opening, `Database.layer` reconciles the project folders: a `projects/<old id>` folder (UUID or 40-hex, not a
    symlink) whose last 14 characters without dashes are the suffix of exactly one `prj_` project is renamed to `projects/<prj_ id>` when that does
    not exist yet, and a relative symlink `<old id> -> <prj_ id>` is left in its place so an agent still running with the
-   old `VIBEST_PROJECT_DIR` uses the same folder. It runs on every open, so a crash between the commit and the rename is
+   old folder path uses the same folder. It runs on every open, so a crash between the commit and the rename is
    repaired next time; a failure is logged.
 4. An incremental migration is a module `packages/core/src/database/migration/<timestamp>_<name>.ts` with an `id` and an
    `up(tx)`, added to `migrations`. It modifies SQLite tables incrementally (`ALTER TABLE`, `CREATE TABLE`, `CREATE INDEX`,
