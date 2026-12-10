@@ -29,9 +29,12 @@ export const actorLabel = (sender: {
   readonly type: string
   readonly sessionId?: string | null
   readonly plugin?: string | null
+  readonly machine?: string | null
 }) =>
   Match.value(sender.type).pipe(
-    Match.when("session", () => `session ${sender.sessionId ?? ""}`),
+    Match.when("session", () =>
+      sender.machine == null ? `session ${sender.sessionId ?? ""}` : `session ${sender.sessionId} on ${sender.machine}`,
+    ),
     Match.when("plugin", () => `plugin ${sender.plugin ?? ""}`),
     Match.orElse((type) => `the ${type}`),
   )

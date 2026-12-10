@@ -480,8 +480,8 @@ describe.concurrent("an idle session takes its next batch", () => {
 
       assert.lengthOf(taken.ids, 3)
       assert.match(taken.content, /^<vibest-message>\n<message>\n3 queued messages/)
-      assert.include(taken.content, `- #1 [${sender}] a question`)
-      assert.include(taken.content, "- #2 [vibest] a vibest notice")
+      assert.include(taken.content, `- #1 [session ${sender}] a question`)
+      assert.include(taken.content, "- #2 [the vibest] a vibest notice")
       assert.include(taken.content, "- #3 [plugin watcher] plugin report")
       assert.notInclude(taken.content, "x".repeat(200))
       assert.include(yield* fs.readFileString(file!), long)
