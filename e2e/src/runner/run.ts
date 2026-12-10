@@ -65,7 +65,7 @@ export const runChecks = async (o: {
 
       const started = Bun.spawnSync([binary, "server", "start"], {
         cwd: probeHome,
-        env: { ...env, VIBEST_HOME: probeHome, VIBEST_UPDATE_CHECK: "0" },
+        env: { ...env, VIBEST_HOME: probeHome },
         stdin: "ignore",
         stdout: "pipe",
         stderr: "pipe",
