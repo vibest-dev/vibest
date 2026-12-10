@@ -35,7 +35,6 @@ func failed(retry bool, reason, detail string) attempt {
 type hookEnv struct {
 	vibestHome string
 	sessionID  string
-	projectID  string
 	process    string
 }
 
@@ -44,7 +43,6 @@ func envFromProcess() hookEnv {
 	return hookEnv{
 		vibestHome: sock.VibestHome(),
 		sessionID:  os.Getenv("VIBEST_SESSION_ID"),
-		projectID:  os.Getenv("VIBEST_PROJECT_ID"),
 		process:    process,
 	}
 }
@@ -53,7 +51,6 @@ func buildHeaders(env hookEnv, headerLines []string) sock.Headers {
 	headers := append(sock.Headers{{Name: "content-type", Value: "text/plain"}}, sock.VibestHeaders{
 		SessionID: env.sessionID,
 		Process:   env.process,
-		ProjectID: env.projectID,
 	}.ToHeaders()...)
 	for _, line := range headerLines {
 		name, value, found := strings.Cut(line, ":")

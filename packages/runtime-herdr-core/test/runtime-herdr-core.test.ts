@@ -113,8 +113,9 @@ describe.skipIf(!hcOnPath)("runtime-herdr-core against an isolated herdr-core", 
               ...input,
               label: "修复登录",
               launch: {
+                harness: "pi",
                 argv: [],
-                env: { VIBEST_SESSION_ID: "ses_0000000000000000000000a09e", VIBEST_HARNESS: "pi" },
+                env: { VIBEST_SESSION_ID: "ses_0000000000000000000000a09e" },
               },
             })),
           ])
@@ -230,7 +231,7 @@ describe.skipIf(!hcOnPath)("runtime-herdr-core against an isolated herdr-core", 
           const terminal = yield* runtime.open({
             directory: cwd,
             cwd,
-            launch: { argv: ["sh", "-c", 'echo "ran-$VIBEST_HARNESS"; sleep 2'], env: { VIBEST_HARNESS: "vbt" } },
+            launch: { argv: ["sh", "-c", 'echo "ran-$VIBEST_RAN"; sleep 2'], env: { VIBEST_RAN: "vbt" } },
             label: "argv",
           })
 

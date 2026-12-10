@@ -47,7 +47,6 @@ describe("@vibest/harness-grok", () => {
 
   const agent = {
     VIBEST_SESSION_ID: "abcd1234-abcd-4abc-8abc-abcd1234abcd",
-    VIBEST_PROJECT_ID: "11111111-1111-4111-8111-111111111111",
     VIBEST_PROCESS_ID: "7",
   }
 
@@ -94,7 +93,7 @@ describe("@vibest/harness-grok", () => {
     assert.strictEqual(recorded[0]!.headers["vibest-protocol"], String(PROTOCOL))
     assert.strictEqual(recorded[0]!.headers["user-agent"], `vibest-grok/${pkg.version}`)
     assert.strictEqual(recorded[0]!.headers["vibest-session-id"], `${agent.VIBEST_SESSION_ID};process=7`)
-    assert.strictEqual(recorded[0]!.headers["vibest-project-id"], agent.VIBEST_PROJECT_ID)
+    assert.isUndefined(recorded[0]!.headers["vibest-project-id"])
     assert.strictEqual(recorded[0]!.headers["vibest-harness"], "grok")
   })
 

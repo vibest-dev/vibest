@@ -87,6 +87,7 @@ export interface RuntimeCaller<T = TerminalTarget> {
 }
 
 export interface OpenInput<T = TerminalTarget> {
+  readonly projectId?: string
   readonly directory: string
   readonly cwd: string
   readonly launch: Launch
@@ -185,6 +186,7 @@ export const define = <T>(spec: TypedRuntimeDefinition<T>): RuntimeDefinition =>
         const near = input.near === undefined ? undefined : yield* decode(input.near)
 
         const opened = yield* spec.open({
+          ...(input.projectId !== undefined && { projectId: input.projectId }),
           directory: input.directory,
           cwd: input.cwd,
           launch: input.launch,

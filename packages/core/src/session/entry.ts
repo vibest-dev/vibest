@@ -361,11 +361,12 @@ const make = Effect.gen(function* () {
                   : undefined
 
               const pane = yield* Launch.openInParentWorkspace(rt, at.target, {
+                projectId: id,
                 root,
                 cwd: openCwd,
                 label: title,
                 home: layout.home,
-                env: { VIBEST_PROJECT_ID: id, VIBEST_SESSION_ID: sessionId, [KEY_ENV]: "" },
+                env: { VIBEST_SESSION_ID: sessionId, [KEY_ENV]: "" },
                 focus: input.focus,
                 near,
               }).pipe(
