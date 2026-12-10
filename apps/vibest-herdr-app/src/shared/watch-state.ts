@@ -49,7 +49,7 @@ const project = (p: ProjectRow, now: number): VibestProject => ({
   id: p.id,
   machine: p.machine ?? LOCAL,
   directory: p.directory ?? "",
-  activity: p.activity,
+  activity: p.status,
   repositories: p.repositories,
   changedAt: now,
 })

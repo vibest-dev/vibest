@@ -5713,27 +5713,27 @@ func (v *WatchLaggedEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type WorktreePageDataItemWorktreesItemRepositoriesItemState string
+type WorktreePageDataItemWorktreesItemRepositoriesItemStatus string
 
-const WorktreePageDataItemWorktreesItemRepositoriesItemStateClean WorktreePageDataItemWorktreesItemRepositoriesItemState = "clean"
-const WorktreePageDataItemWorktreesItemRepositoriesItemStateDirty WorktreePageDataItemWorktreesItemRepositoriesItemState = "dirty"
-const WorktreePageDataItemWorktreesItemRepositoriesItemStateUnsaved WorktreePageDataItemWorktreesItemRepositoriesItemState = "unsaved"
-const WorktreePageDataItemWorktreesItemRepositoriesItemStateUnknown WorktreePageDataItemWorktreesItemRepositoriesItemState = "unknown"
+const WorktreePageDataItemWorktreesItemRepositoriesItemStatusClean WorktreePageDataItemWorktreesItemRepositoriesItemStatus = "clean"
+const WorktreePageDataItemWorktreesItemRepositoriesItemStatusDirty WorktreePageDataItemWorktreesItemRepositoriesItemStatus = "dirty"
+const WorktreePageDataItemWorktreesItemRepositoriesItemStatusUnsaved WorktreePageDataItemWorktreesItemRepositoriesItemStatus = "unsaved"
+const WorktreePageDataItemWorktreesItemRepositoriesItemStatusUnknown WorktreePageDataItemWorktreesItemRepositoriesItemStatus = "unknown"
 
-func (v WorktreePageDataItemWorktreesItemRepositoriesItemState) serdeEnum() serdeEnum {
-	return serdeEnum{name: "WorktreePageDataItemWorktreesItemRepositoriesItemState", variants: []string{"clean", "dirty", "unsaved", "unknown"}}
+func (v WorktreePageDataItemWorktreesItemRepositoriesItemStatus) serdeEnum() serdeEnum {
+	return serdeEnum{name: "WorktreePageDataItemWorktreesItemRepositoriesItemStatus", variants: []string{"clean", "dirty", "unsaved", "unknown"}}
 }
 
-func (v *WorktreePageDataItemWorktreesItemRepositoriesItemState) UnmarshalJSON(data []byte) error {
+func (v *WorktreePageDataItemWorktreesItemRepositoriesItemStatus) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
 type WorktreePageDataItemWorktreesItemRepositoriesItem struct {
-	Folder  string                                                 `json:"folder"`
-	Branch  *string                                                `json:"branch,omitzero"`
-	Commit  *string                                                `json:"commit,omitzero"`
-	State   WorktreePageDataItemWorktreesItemRepositoriesItemState `json:"state"`
-	Changed *Float                                                 `json:"changed,omitzero"`
+	Folder  string                                                  `json:"folder"`
+	Branch  *string                                                 `json:"branch,omitzero"`
+	Commit  *string                                                 `json:"commit,omitzero"`
+	Status  WorktreePageDataItemWorktreesItemRepositoriesItemStatus `json:"status"`
+	Changed *Float                                                  `json:"changed,omitzero"`
 }
 
 func (v WorktreePageDataItemWorktreesItemRepositoriesItem) MarshalJSON() ([]byte, error) {
@@ -5744,23 +5744,23 @@ func (v *WorktreePageDataItemWorktreesItemRepositoriesItem) UnmarshalJSON(data [
 	return serdeUnmarshal(data, v)
 }
 
-type WorktreePageDataItemWorktreesItemSessionsItemState string
+type WorktreePageDataItemWorktreesItemSessionsItemStatus string
 
-const WorktreePageDataItemWorktreesItemSessionsItemStateLive WorktreePageDataItemWorktreesItemSessionsItemState = "live"
-const WorktreePageDataItemWorktreesItemSessionsItemStateArchived WorktreePageDataItemWorktreesItemSessionsItemState = "archived"
+const WorktreePageDataItemWorktreesItemSessionsItemStatusLive WorktreePageDataItemWorktreesItemSessionsItemStatus = "live"
+const WorktreePageDataItemWorktreesItemSessionsItemStatusArchived WorktreePageDataItemWorktreesItemSessionsItemStatus = "archived"
 
-func (v WorktreePageDataItemWorktreesItemSessionsItemState) serdeEnum() serdeEnum {
-	return serdeEnum{name: "WorktreePageDataItemWorktreesItemSessionsItemState", variants: []string{"live", "archived"}}
+func (v WorktreePageDataItemWorktreesItemSessionsItemStatus) serdeEnum() serdeEnum {
+	return serdeEnum{name: "WorktreePageDataItemWorktreesItemSessionsItemStatus", variants: []string{"live", "archived"}}
 }
 
-func (v *WorktreePageDataItemWorktreesItemSessionsItemState) UnmarshalJSON(data []byte) error {
+func (v *WorktreePageDataItemWorktreesItemSessionsItemStatus) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
 type WorktreePageDataItemWorktreesItemSessionsItem struct {
-	SessionId string                                             `json:"sessionId"`
-	Title     string                                             `json:"title"`
-	State     WorktreePageDataItemWorktreesItemSessionsItemState `json:"state"`
+	SessionId string                                              `json:"sessionId"`
+	Title     string                                              `json:"title"`
+	Status    WorktreePageDataItemWorktreesItemSessionsItemStatus `json:"status"`
 }
 
 func (v WorktreePageDataItemWorktreesItemSessionsItem) MarshalJSON() ([]byte, error) {
@@ -8783,18 +8783,18 @@ func (v *SessionStopResponse) UnmarshalJSON(data []byte) error {
 
 type UsageListResponse = UsagePage
 
-type WatchSubscribeEventSnapshotProjectsItemActivity string
+type WatchSubscribeEventSnapshotProjectsItemStatus string
 
-const WatchSubscribeEventSnapshotProjectsItemActivityBlocked WatchSubscribeEventSnapshotProjectsItemActivity = "blocked"
-const WatchSubscribeEventSnapshotProjectsItemActivityDone WatchSubscribeEventSnapshotProjectsItemActivity = "done"
-const WatchSubscribeEventSnapshotProjectsItemActivityWorking WatchSubscribeEventSnapshotProjectsItemActivity = "working"
-const WatchSubscribeEventSnapshotProjectsItemActivityIdle WatchSubscribeEventSnapshotProjectsItemActivity = "idle"
+const WatchSubscribeEventSnapshotProjectsItemStatusBlocked WatchSubscribeEventSnapshotProjectsItemStatus = "blocked"
+const WatchSubscribeEventSnapshotProjectsItemStatusDone WatchSubscribeEventSnapshotProjectsItemStatus = "done"
+const WatchSubscribeEventSnapshotProjectsItemStatusWorking WatchSubscribeEventSnapshotProjectsItemStatus = "working"
+const WatchSubscribeEventSnapshotProjectsItemStatusIdle WatchSubscribeEventSnapshotProjectsItemStatus = "idle"
 
-func (v WatchSubscribeEventSnapshotProjectsItemActivity) serdeEnum() serdeEnum {
-	return serdeEnum{name: "WatchSubscribeEventSnapshotProjectsItemActivity", variants: []string{"blocked", "done", "working", "idle"}}
+func (v WatchSubscribeEventSnapshotProjectsItemStatus) serdeEnum() serdeEnum {
+	return serdeEnum{name: "WatchSubscribeEventSnapshotProjectsItemStatus", variants: []string{"blocked", "done", "working", "idle"}}
 }
 
-func (v *WatchSubscribeEventSnapshotProjectsItemActivity) UnmarshalJSON(data []byte) error {
+func (v *WatchSubscribeEventSnapshotProjectsItemStatus) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -8814,7 +8814,7 @@ func (v *WatchSubscribeEventSnapshotProjectsItemRepositoriesItem) UnmarshalJSON(
 type WatchSubscribeEventSnapshotProjectsItem struct {
 	Id                 string                                                    `json:"id"`
 	Directory          *string                                                   `json:"directory" vibest:"nullable"`
-	Activity           WatchSubscribeEventSnapshotProjectsItemActivity           `json:"activity"`
+	Status             WatchSubscribeEventSnapshotProjectsItemStatus             `json:"status"`
 	Repositories       []WatchSubscribeEventSnapshotProjectsItemRepositoriesItem `json:"repositories"`
 	OpenAttentionCount Float                                                     `json:"openAttentionCount"`
 	Machine            *string                                                   `json:"machine,omitzero"`
@@ -9105,18 +9105,18 @@ func (v *WatchSubscribeEventSnapshotMachineKind) UnmarshalJSON(data []byte) erro
 	return serdeUnmarshal(data, v)
 }
 
-type WatchSubscribeEventProjectUpdatedProjectActivity string
+type WatchSubscribeEventProjectUpdatedProjectStatus string
 
-const WatchSubscribeEventProjectUpdatedProjectActivityBlocked WatchSubscribeEventProjectUpdatedProjectActivity = "blocked"
-const WatchSubscribeEventProjectUpdatedProjectActivityDone WatchSubscribeEventProjectUpdatedProjectActivity = "done"
-const WatchSubscribeEventProjectUpdatedProjectActivityWorking WatchSubscribeEventProjectUpdatedProjectActivity = "working"
-const WatchSubscribeEventProjectUpdatedProjectActivityIdle WatchSubscribeEventProjectUpdatedProjectActivity = "idle"
+const WatchSubscribeEventProjectUpdatedProjectStatusBlocked WatchSubscribeEventProjectUpdatedProjectStatus = "blocked"
+const WatchSubscribeEventProjectUpdatedProjectStatusDone WatchSubscribeEventProjectUpdatedProjectStatus = "done"
+const WatchSubscribeEventProjectUpdatedProjectStatusWorking WatchSubscribeEventProjectUpdatedProjectStatus = "working"
+const WatchSubscribeEventProjectUpdatedProjectStatusIdle WatchSubscribeEventProjectUpdatedProjectStatus = "idle"
 
-func (v WatchSubscribeEventProjectUpdatedProjectActivity) serdeEnum() serdeEnum {
-	return serdeEnum{name: "WatchSubscribeEventProjectUpdatedProjectActivity", variants: []string{"blocked", "done", "working", "idle"}}
+func (v WatchSubscribeEventProjectUpdatedProjectStatus) serdeEnum() serdeEnum {
+	return serdeEnum{name: "WatchSubscribeEventProjectUpdatedProjectStatus", variants: []string{"blocked", "done", "working", "idle"}}
 }
 
-func (v *WatchSubscribeEventProjectUpdatedProjectActivity) UnmarshalJSON(data []byte) error {
+func (v *WatchSubscribeEventProjectUpdatedProjectStatus) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -9136,7 +9136,7 @@ func (v *WatchSubscribeEventProjectUpdatedProjectRepositoriesItem) UnmarshalJSON
 type WatchSubscribeEventProjectUpdatedProject struct {
 	Id                 string                                                     `json:"id"`
 	Directory          *string                                                    `json:"directory" vibest:"nullable"`
-	Activity           WatchSubscribeEventProjectUpdatedProjectActivity           `json:"activity"`
+	Status             WatchSubscribeEventProjectUpdatedProjectStatus             `json:"status"`
 	Repositories       []WatchSubscribeEventProjectUpdatedProjectRepositoriesItem `json:"repositories"`
 	OpenAttentionCount Float                                                      `json:"openAttentionCount"`
 	Machine            *string                                                    `json:"machine,omitzero"`

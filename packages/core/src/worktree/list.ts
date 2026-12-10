@@ -21,7 +21,7 @@ const repositoryAt = Effect.fn("Worktree.repository")(function* (folder: string)
   const git = yield* Git.Service
   const known = yield* git.state(folder).pipe(Effect.orElseSucceed(() => undefined))
 
-  if (known === undefined) return { folder, state: "unknown" as const } satisfies WorktreeRepository
+  if (known === undefined) return { folder, status: "unknown" as const } satisfies WorktreeRepository
 
   const changed = yield* git.uncommitted(folder).pipe(
     Effect.map((lines) => lines.length),
@@ -33,7 +33,7 @@ const repositoryAt = Effect.fn("Worktree.repository")(function* (folder: string)
 
   const head = known.branch !== "" ? { branch: known.branch } : commit !== "" ? { commit } : undefined
 
-  const state =
+  const status =
     changed === undefined
       ? "unknown"
       : changed > 0
@@ -47,7 +47,7 @@ const repositoryAt = Effect.fn("Worktree.repository")(function* (folder: string)
   return {
     folder,
     ...(head !== undefined && head),
-    state,
+    status,
     ...(changed !== undefined && changed > 0 && { changed }),
   } satisfies WorktreeRepository
 })
@@ -120,7 +120,7 @@ export const list = Effect.fn("Worktree.list")(function* (project: string | unde
     const session = {
       sessionId: row.id,
       title: row.title,
-      state: row.endedAt === null ? ("live" as const) : ("archived" as const),
+      status: row.endedAt === null ? ("live" as const) : ("archived" as const),
       projectId: row.projectId,
     }
 
@@ -170,7 +170,7 @@ export const list = Effect.fn("Worktree.list")(function* (project: string | unde
 
       for (const session of sessionsAt.get(at) ?? []) {
         if (session.projectId !== projectId) continue
-        sessions.push({ sessionId: session.sessionId, title: session.title, state: session.state })
+        sessions.push({ sessionId: session.sessionId, title: session.title, status: session.status })
       }
 
       const worktree = {

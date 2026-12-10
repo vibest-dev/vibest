@@ -41,7 +41,7 @@ type Sample = { at: number; end: number; status: string; outcome: string | null 
 
 type Watched = {
   type: string
-  projects: Array<{ id: string; activity: string }>
+  projects: Array<{ id: string; status: string }>
   sessions: Array<{ sessionId: string; projectId: string; status: string; finishedAt: number | null }>
 }
 
@@ -544,7 +544,7 @@ const checks: ReadonlyArray<Check> = [
         })
         const { finishedAt: finished, projectId } = subOf(last!)!
         expect(
-          last!.projects.find((p) => p.id === projectId)?.activity === "done",
+          last!.projects.find((p) => p.id === projectId)?.status === "done",
           `the project is not done: ${JSON.stringify(last!.projects)}`,
         )
         const marked = await vibestd(w, repo, "POST", `/api/session/${sub}/seen`, { finishedAt: finished })

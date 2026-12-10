@@ -213,7 +213,7 @@ export const sessionListing = (deps: {
         (row) =>
           Effect.map(resolveRepositories(row.id, row.directory, true), (repositories): ProjectRow => ({
             ...row,
-            activity: projectActivity(
+            status: projectActivity(
               sessions.flatMap((s) => (s.projectId === row.id && s.exitedAt === null ? [s.status] : [])),
             ),
             repositories,
@@ -265,7 +265,7 @@ export const sessionListing = (deps: {
       const activity = projectActivity(yield* projectStatuses(id))
       const repositories = yield* resolveRepositories(row.id, row.directory, false)
 
-      return [watchEvent({ type: "project.updated", project: { ...row, activity, repositories } })]
+      return [watchEvent({ type: "project.updated", project: { ...row, status: activity, repositories } })]
     })
 
   const watchHarness = (id: string) =>

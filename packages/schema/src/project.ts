@@ -21,9 +21,9 @@ export const ProjectInfoResult = Schema.Struct({
 
 export const ProjectSearchInput = Schema.Struct({ query: Schema.String, kind: Schema.optional(ProjectKind) })
 
-export const ProjectActivity = Schema.Literals(["blocked", "done", "working", "idle"])
+export const ProjectStatus = Schema.Literals(["blocked", "done", "working", "idle"])
 
-export type ProjectActivity = typeof ProjectActivity.Type
+export type ProjectStatus = typeof ProjectStatus.Type
 
 export class ProjectCloneFailed extends GuidedError<ProjectCloneFailed>()(
   "ProjectCloneFailed",

@@ -99,7 +99,7 @@ const remoteSession = (sessionId: string, projectId: string, name: string) => ({
 const remoteProject = (id: string) => ({
   id,
   directory: `/remote/${id}`,
-  activity: "idle" as const,
+  status: "idle" as const,
   repositories: [],
   openAttentionCount: 0,
 })
@@ -444,7 +444,7 @@ describe("Watch with remote machines", () => {
                   Listing.watchEvent({
                     type: "snapshot",
                     projects: [
-                      { id: p1, directory: "/remote/p1", activity: "idle", repositories: [], openAttentionCount: 0 },
+                      { id: p1, directory: "/remote/p1", status: "idle", repositories: [], openAttentionCount: 0 },
                     ],
                     sessions: [remoteSession(s1, p1, "sess-1")],
                     machines: [],
@@ -458,7 +458,7 @@ describe("Watch with remote machines", () => {
                 Listing.watchEvent({
                   type: "snapshot",
                   projects: [
-                    { id: p2, directory: "/remote/p2", activity: "idle", repositories: [], openAttentionCount: 0 },
+                    { id: p2, directory: "/remote/p2", status: "idle", repositories: [], openAttentionCount: 0 },
                   ],
                   sessions: [remoteSession(s2, p2, "sess-2")],
                   machines: [],

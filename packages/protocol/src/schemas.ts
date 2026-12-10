@@ -2,7 +2,7 @@ import { Event, ExecutionOutcome, ProcessEndReason } from "@vibest/schema/event"
 import { MachineName, ProjectId, SessionId } from "@vibest/schema/id"
 import { ListedMachine, MachineKind } from "@vibest/schema/machine"
 import { Change, Routing } from "@vibest/schema/plugin"
-import { ProjectActivity } from "@vibest/schema/project"
+import { ProjectStatus } from "@vibest/schema/project"
 import { AgentStatus, HarnessInfo } from "@vibest/schema/session"
 import { SessionRef, Terminal } from "@vibest/schema/terminal"
 import { Schema, SchemaTransformation } from "effect"
@@ -179,7 +179,7 @@ export type ProjectRepository = typeof ProjectRepository.Type
 export const ProjectRow = Schema.Struct({
   id: ProjectId,
   directory: Schema.NullOr(Schema.String),
-  activity: ProjectActivity,
+  status: ProjectStatus,
   repositories: Schema.Array(ProjectRepository),
   openAttentionCount: Schema.Number,
   machine: Schema.optional(MachineName),

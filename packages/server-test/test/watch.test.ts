@@ -83,7 +83,7 @@ describe("Watch", () => {
         {
           id: project,
           directory: repo,
-          activity: "idle",
+          status: "idle",
           repositories: [{ path: repo, identity: null }],
           openAttentionCount: 0,
         },
@@ -120,7 +120,7 @@ describe("Watch", () => {
       assert.deepStrictEqual(seen.project, {
         id: opened.projectId,
         directory: other,
-        activity: "idle",
+        status: "idle",
         repositories: [{ path: other, identity: null }],
         openAttentionCount: 0,
       })
@@ -243,7 +243,7 @@ describe("Watch", () => {
       yield* sessionStore.setStatus(id, "idle")
 
       const isProject = (activity: string) => (e: WatchEvent) =>
-        e.type === "project.updated" && e.project.id === project && e.project.activity === activity
+        e.type === "project.updated" && e.project.id === project && e.project.status === activity
 
       yield* next((e): e is WatchEvent => isSession("idle", 0)(e))
       yield* herdr.countFinished(terminal["id"]!)
@@ -447,7 +447,7 @@ describe("Watch", () => {
         {
           id: project,
           directory: repo,
-          activity: "idle",
+          status: "idle",
           repositories: [{ path: repo, identity: "github.com/org/cached" }],
           openAttentionCount: 0,
         },
@@ -467,12 +467,12 @@ describe("Watch", () => {
       yield* sessionStore.setStatus(entryId, "working")
       yield* next(
         (e): e is Extract<WatchEvent, { type: "project.updated" }> =>
-          e.type === "project.updated" && e.project.id === project && e.project.activity === "working",
+          e.type === "project.updated" && e.project.id === project && e.project.status === "working",
       )
       yield* sessionStore.setStatus(entryId, "idle")
       yield* next(
         (e): e is Extract<WatchEvent, { type: "project.updated" }> =>
-          e.type === "project.updated" && e.project.id === project && e.project.activity === "idle",
+          e.type === "project.updated" && e.project.id === project && e.project.status === "idle",
       )
       assert.strictEqual(remoteReads, 0)
 
@@ -643,7 +643,7 @@ describe("Watch", () => {
       assert.isNull(exitedChild?.terminal)
 
       const project = snapshot.projects.find((p) => p.id === exitedChild?.projectId)
-      assert.strictEqual(project?.activity, "idle")
+      assert.strictEqual(project?.status, "idle")
     }),
   )
 })

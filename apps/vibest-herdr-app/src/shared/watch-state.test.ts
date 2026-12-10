@@ -16,7 +16,7 @@ const wire = (text: string): WatchFrame => JSON.parse(text)
 
 const step = (state: WatchedState, frame: WatchFrame): WatchedState => applyFrame(state, frame, 0)
 
-const PROJECT = `{"id":"p1","directory":"/r","activity":"working","repositories":[]}`
+const PROJECT = `{"id":"p1","directory":"/r","status":"working","repositories":[]}`
 
 const SESSION = (status: string) =>
   `{"sessionId":"s1","title":"entry","agent":"general","harness":"pi","status":"${status}","projectId":"p1",` +

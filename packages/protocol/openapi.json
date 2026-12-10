@@ -19191,7 +19191,7 @@
                                           }
                                         ]
                                       },
-                                      "activity": {
+                                      "status": {
                                         "type": "string",
                                         "enum": [
                                           "blocked",
@@ -19256,7 +19256,7 @@
                                     "required": [
                                       "id",
                                       "directory",
-                                      "activity",
+                                      "status",
                                       "repositories",
                                       "openAttentionCount"
                                     ],
@@ -19971,7 +19971,7 @@
                                         }
                                       ]
                                     },
-                                    "activity": {
+                                    "status": {
                                       "type": "string",
                                       "enum": [
                                         "blocked",
@@ -20036,7 +20036,7 @@
                                   "required": [
                                     "id",
                                     "directory",
-                                    "activity",
+                                    "status",
                                     "repositories",
                                     "openAttentionCount"
                                   ],
@@ -29064,7 +29064,7 @@
                                   }
                                 ]
                               },
-                              "state": {
+                              "status": {
                                 "type": "string",
                                 "enum": [
                                   "clean",
@@ -29094,7 +29094,7 @@
                             },
                             "required": [
                               "folder",
-                              "state"
+                              "status"
                             ],
                             "additionalProperties": false
                           }
@@ -29110,7 +29110,7 @@
                               "title": {
                                 "type": "string"
                               },
-                              "state": {
+                              "status": {
                                 "type": "string",
                                 "enum": [
                                   "live",
@@ -29121,7 +29121,7 @@
                             "required": [
                               "sessionId",
                               "title",
-                              "state"
+                              "status"
                             ],
                             "additionalProperties": false
                           }
