@@ -217,15 +217,16 @@ func encodeURIComponent(text string) string {
 
 type normalizer struct {
 	root    string
+	bin     string
 	version string
 }
 
 func (n normalizer) apply(text string) string {
 	out := strings.ReplaceAll(text, n.version, "$VERSION")
-	if real, err := filepath.EvalSymlinks(vibestBin); err == nil {
+	if real, err := filepath.EvalSymlinks(n.bin); err == nil {
 		out = strings.ReplaceAll(out, real, "$BIN")
 	}
-	out = strings.ReplaceAll(out, vibestBin, "$BIN")
+	out = strings.ReplaceAll(out, n.bin, "$BIN")
 	real, _ := filepath.EvalSymlinks(n.root)
 	for _, dir := range []string{real, n.root} {
 		out = strings.ReplaceAll(out, encodeURIComponent(dir), "$EROOT")
@@ -280,13 +281,14 @@ func runParity(t *testing.T, version string, c *parityCase) parityResult {
 		}
 	}
 	server := serveParity(t, filepath.Join(home, "vibest.sock"), version, c)
-	env := []string{"PATH=/usr/bin:/bin", "HOME=" + root, "VIBEST_HOME=" + home, "VIBEST_SERVER_PATH=/usr/bin/false", "TERM=dumb", "NO_COLOR=1"}
+	env := []string{"PATH=/usr/bin:/bin", "HOME=" + root, "VIBEST_HOME=" + home, "TERM=dumb", "NO_COLOR=1"}
 	if c.Agent {
 		env = append(env, "VIBEST_SESSION_ID=ses_caller")
 	}
-	got := invocation{bin: vibestBin, args: c.Argv, env: env, dir: repo}.run(t)
+	bin := installedWith(t, "/usr/bin/false")
+	got := invocation{bin: bin, args: c.Argv, env: env, dir: repo}.run(t)
 	seen := server.stop()
-	n := normalizer{root: root, version: version}
+	n := normalizer{root: root, bin: bin, version: version}
 	result := parityResult{code: got.Code, stdout: n.apply(got.Stdout), stderr: n.apply(got.Stderr), requests: []any{}}
 	for _, request := range seen {
 		result.requests = append(result.requests, []any{n.apply(request[0]), n.apply(request[1]), normalizeBody(n.apply(request[2]))})
