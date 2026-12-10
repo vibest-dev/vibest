@@ -11,11 +11,6 @@
      (MCP servers live under `/api/mcp/server/{server}`, so no server name collides with `/api/mcp/tool`).
    - An endpoint never changes the meaning of an existing field (input or output); a changed meaning gets a new endpoint name or a new field, so saved CodeMode scripts and other callers fail loudly instead of reading the old name wrongly.
    - Streaming: `HttpApiSchema.StreamSse({ data: Schema })` over `text/event-stream` with 15 s `: heartbeat\n\n` keepalive on long-lived fanout streams; volatile stream semantics where slow consumers fail rather than growing unbounded memory.
-   - Guards, with no overlap: the oxlint `naming` group (`tools/oxlint/naming/`, on `packages/protocol/src` and
-     `packages/schema/src`) refuses what the source shows as it is written: an `ID` suffix, a missing-entity error tag other
-     than `<Entity>NotFound`, a verb segment in a path. `packages/protocol/test/openapi-patterns.test.ts` checks what only
-     the whole contract shows: endpoint names, path parameters named after their entity, envelopes, a 404 tagged
-     `<Entity>NotFound`, no retired spelling of section 4, and the group list of section 2.
 4. **One Vocabulary**: one spelling per concept on the wire, in CLI JSON, in the plugin API and in database columns.
 
    | Concept                   | Spelling                                                                                                                                                                                                                                           | Notes                                                                                                                             |
