@@ -107,7 +107,6 @@ export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input
   yield* unsafeOnly(systemPromptRoot)
 
   const env = {
-    VIBEST_HARNESS: input.harness,
     VIBEST_HOME: layout.home,
     ...(yield* cliEnv(vibest, input.harness)),
   }

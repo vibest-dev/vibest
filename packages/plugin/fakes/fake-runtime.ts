@@ -119,7 +119,11 @@ export class FakeRuntime extends Context.Service<
     readonly onStarted: Ref.Ref<
       (
         session: string,
-        launch?: { readonly env: Readonly<Record<string, string>>; readonly working: boolean },
+        launch?: {
+          readonly harness: string | undefined
+          readonly env: Readonly<Record<string, string>>
+          readonly working: boolean
+        },
       ) => Effect.Effect<void>
     >
     readonly onKilled: Ref.Ref<(sessions: ReadonlyArray<string>) => Effect.Effect<void>>
@@ -153,7 +157,11 @@ export class FakeRuntime extends Context.Service<
       const onStarted = yield* Ref.make<
         (
           session: string,
-          launch?: { readonly env: Readonly<Record<string, string>>; readonly working: boolean },
+          launch?: {
+            readonly harness: string | undefined
+            readonly env: Readonly<Record<string, string>>
+            readonly working: boolean
+          },
         ) => Effect.Effect<void>
       >(() => Effect.void)
 
@@ -378,7 +386,8 @@ export class FakeRuntime extends Context.Service<
             }))
             const session = record.value.vibestSession
 
-            if (session !== undefined) yield* (yield* Ref.get(onStarted))(session, { env: launch.env, working })
+            if (session !== undefined)
+              yield* (yield* Ref.get(onStarted))(session, { harness: launch.harness, env: launch.env, working })
           }),
         )
 
@@ -466,7 +475,12 @@ export class FakeRuntime extends Context.Service<
                 return next
               })
 
-              if (session !== undefined) yield* (yield* Ref.get(onStarted))(session, { env: input.launch.env, working })
+              if (session !== undefined)
+                yield* (yield* Ref.get(onStarted))(session, {
+                  harness: input.launch.harness,
+                  env: input.launch.env,
+                  working,
+                })
 
               return { id: paneId }
             }),

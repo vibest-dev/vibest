@@ -13,7 +13,7 @@ func headerOf(headers sock.Headers, name string) string {
 }
 
 func TestCLICallerEmitsProtocolCallerAndProjectOnly(t *testing.T) {
-	ctx := CallerContext{Cwd: "/tmp/my repo", ProjectID: "prj_1", Harness: "claude", Process: "42"}
+	ctx := CallerContext{Cwd: "/tmp/my repo", ProjectID: "prj_1", Process: "42"}
 	headers := ctx.headers()
 	want := map[string]string{sock.HeaderProtocol: sock.Protocol, sock.HeaderProjectId: "prj_1", sock.HeaderUserAgent: "vibest/" + Version}
 	for _, name := range []string{sock.HeaderProtocol, "vibest-caller", "vibest-repository", sock.HeaderSessionId, sock.HeaderProjectId, sock.HeaderDirectory, sock.HeaderHarness, sock.HeaderUserAgent} {
@@ -57,13 +57,13 @@ func mustHeaderList(t *testing.T, c CallerContext) sock.Headers {
 }
 
 func TestSessionCallerEmitsFullSessionIdentityHeaders(t *testing.T) {
-	ctx := CallerContext{Cwd: "/tmp/my repo/中文", SessionID: "ses_abc", ProjectID: "prj_123", Harness: "pi", Process: "99"}
+	ctx := CallerContext{Cwd: "/tmp/my repo/中文", SessionID: "ses_abc", ProjectID: "prj_123", Process: "99"}
 	headers := ctx.headers()
 	for name, want := range map[string]string{
 		"vibest-caller":      "",
 		sock.HeaderSessionId: "ses_abc;process=99",
 		sock.HeaderProjectId: "prj_123",
-		sock.HeaderHarness:   "pi",
+		sock.HeaderHarness:   "",
 		sock.HeaderDirectory: "/tmp/my repo/中文",
 		"vibest-repository":  "",
 	} {

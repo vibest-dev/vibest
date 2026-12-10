@@ -180,12 +180,12 @@ func pingProtocolText() string {
 func TestLsFromAgentSessionSendsFullSessionHeaders(t *testing.T) {
 	h := newHarness(t, false)
 	server := spawnOneShotServer(t, h.sock, "200 OK", `{"data":[],"cursor":{},"machines":[]}`)
-	out := h.run(t, []string{"ls"}, "VIBEST_SESSION_ID=ses_caller", "VIBEST_PROJECT_ID=prj_caller", "VIBEST_HARNESS=claude", "VIBEST_PROCESS_ID=7")
+	out := h.run(t, []string{"ls"}, "VIBEST_SESSION_ID=ses_caller", "VIBEST_PROJECT_ID=prj_caller", "VIBEST_PROCESS_ID=7")
 	req := server.one(t)
 	if out.Code != 0 || h.sentinelRan() || out.Stdout != "{\"data\":[],\"cursor\":{},\"machines\":[]}\n" {
 		t.Errorf("%+v", out)
 	}
-	for name, want := range map[string]string{"vibest-session-id": "ses_caller;process=7", "vibest-project-id": "prj_caller", "vibest-harness": "claude"} {
+	for name, want := range map[string]string{"vibest-session-id": "ses_caller;process=7", "vibest-project-id": "prj_caller", "vibest-harness": ""} {
 		if req.Headers[name] != want {
 			t.Errorf("%s: %q", name, req.Headers[name])
 		}

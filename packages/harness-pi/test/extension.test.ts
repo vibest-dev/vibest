@@ -753,7 +753,7 @@ describe("pi-vibest", () => {
       yield* s.emit("session_start", { type: "session_start", reason: "new" }, executionEnd("rpc", "s-rpc"))
       yield* s.emit("session_start", { type: "session_start", reason: "new" }, executionEnd("print", "s-print"))
       yield* TestClock.withLive(Effect.sleep("300 millis"))
-      assert.isNull(yield* saved)
+      assert.strictEqual(yield* saved, "s-startup")
       const s1 = `s1:${launched.sessionId}`
       yield* s.emit("agent_end", { messages: [] }, executionEnd("tui", s1))
       yield* until(saved, (id) => id === s1)

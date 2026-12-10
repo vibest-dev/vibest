@@ -25,7 +25,6 @@ type Reply = { readonly status: number; readonly body: Json | undefined }
 type Env =
   | "VIBEST_SESSION_ID"
   | "VIBEST_PROJECT_ID"
-  | "VIBEST_HARNESS"
   | "VIBEST_RUNTIME"
   | "VIBEST_HOME"
   | "VIBEST_PROCESS_ID"
@@ -40,8 +39,6 @@ function nativeHost($: EngineInterface) {
           return $.env.get("VIBEST_SESSION_ID")
         case "VIBEST_PROJECT_ID":
           return $.env.get("VIBEST_PROJECT_ID")
-        case "VIBEST_HARNESS":
-          return $.env.get("VIBEST_HARNESS")
         case "VIBEST_RUNTIME":
           return $.env.get("VIBEST_RUNTIME")
         case "VIBEST_HOME":
@@ -174,7 +171,7 @@ export function register(on: On) {
       sessionId: who.sessionId,
       projectId: await host.env("VIBEST_PROJECT_ID"),
       harnessSessionId: await host.conversation().catch(() => undefined),
-      harness: (await host.env("VIBEST_HARNESS")) || "claude",
+      harness: "claude",
       directory: await host.cwd().catch(() => undefined),
       pluginVersion: VIBEST_VERSION,
       process: processId ?? (await host.env("VIBEST_PROCESS_ID")),

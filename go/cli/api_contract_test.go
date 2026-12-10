@@ -166,7 +166,7 @@ func TestEveryOperationInTheContractIsReachableThroughVibestApiWithEachField(t *
 }
 
 func TestLsAndApiSessionListSendTheSameCallerHeaders(t *testing.T) {
-	env := []string{"VIBEST_SESSION_ID=ses_caller", "VIBEST_PROJECT_ID=prj_caller", "VIBEST_HARNESS=claude", "VIBEST_RUNTIME=herdr", "VIBEST_PROCESS_ID=7"}
+	env := []string{"VIBEST_SESSION_ID=ses_caller", "VIBEST_PROJECT_ID=prj_caller", "VIBEST_RUNTIME=herdr", "VIBEST_PROCESS_ID=7"}
 	h := newHarness(t, false)
 	sent := map[string]map[string]string{}
 	for _, c := range []struct {
