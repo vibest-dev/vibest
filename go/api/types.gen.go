@@ -3760,26 +3760,6 @@ func (v *IssueCreateInput) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type IssueDetail struct {
-	IssueId   IssueId       `json:"issueId"`
-	ProjectId string        `json:"projectId"`
-	Number    int64         `json:"number"`
-	Title     string        `json:"title"`
-	Status    IssueStatus   `json:"status"`
-	Sessions  []SessionInfo `json:"sessions"`
-	Artifacts []string      `json:"artifacts"`
-	CreatedAt Float         `json:"createdAt"`
-	UpdatedAt Float         `json:"updatedAt"`
-}
-
-func (v IssueDetail) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *IssueDetail) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type IssueId = string
 
 type IssueInfo struct {
@@ -3828,6 +3808,19 @@ func (v IssuePage) MarshalJSON() ([]byte, error) {
 }
 
 func (v *IssuePage) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type IssueResult struct {
+	Issue    IssueInfo     `json:"issue"`
+	Sessions []SessionInfo `json:"sessions"`
+}
+
+func (v IssueResult) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *IssueResult) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -6053,6 +6046,35 @@ func (v *ServiceUnavailableEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type SessionAckNotesItem struct {
+	Plugin  *string `json:"plugin,omitzero"`
+	Message string  `json:"message"`
+	Fix     *string `json:"fix,omitzero"`
+}
+
+func (v SessionAckNotesItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionAckNotesItem) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionAck struct {
+	SessionId string                `json:"sessionId"`
+	Machine   *string               `json:"machine,omitzero"`
+	Message   *string               `json:"message,omitzero"`
+	Notes     []SessionAckNotesItem `json:"notes,omitzero"`
+}
+
+func (v SessionAck) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionAck) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type SessionArchiveInput struct {
 	KeepWorktree *bool `json:"keepWorktree,omitzero"`
 }
@@ -6078,6 +6100,45 @@ func (v SessionBusyEncoded) MarshalJSON() ([]byte, error) {
 }
 
 func (v *SessionBusyEncoded) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionEdge struct {
+	From SessionEdgeEnd `json:"from"`
+	To   SessionEdgeEnd `json:"to"`
+}
+
+func (v SessionEdge) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionEdge) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionEdgeEnd struct {
+	SessionId string  `json:"sessionId"`
+	Machine   *string `json:"machine,omitzero"`
+	MachineId *string `json:"machineId,omitzero"`
+}
+
+func (v SessionEdgeEnd) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionEdgeEnd) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionEdges struct {
+	Edges []SessionEdge `json:"edges"`
+}
+
+func (v SessionEdges) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionEdges) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -6450,6 +6511,71 @@ func (v *SessionRefusedEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type SessionRemoteRunInputStartRepositoriesItem struct {
+	Folder     string  `json:"folder"`
+	Repository string  `json:"repository"`
+	Identity   *string `json:"identity,omitzero"`
+	Commit     string  `json:"commit"`
+}
+
+func (v SessionRemoteRunInputStartRepositoriesItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionRemoteRunInputStartRepositoriesItem) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionRemoteRunInputStart struct {
+	ProjectId    *string                                      `json:"projectId,omitzero"`
+	Repository   *string                                      `json:"repository,omitzero"`
+	Identity     *string                                      `json:"identity,omitzero"`
+	Commit       *string                                      `json:"commit,omitzero"`
+	Repositories []SessionRemoteRunInputStartRepositoriesItem `json:"repositories,omitzero"`
+}
+
+func (v SessionRemoteRunInputStart) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionRemoteRunInputStart) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionRemoteRunInputFilesItem struct {
+	Name    string `json:"name"`
+	Content string `json:"content"`
+}
+
+func (v SessionRemoteRunInputFilesItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionRemoteRunInputFilesItem) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionRemoteRunInput struct {
+	Agent     *string                          `json:"agent,omitzero"`
+	Title     string                           `json:"title"`
+	Harness   *string                          `json:"harness,omitzero"`
+	Provider  *string                          `json:"provider,omitzero"`
+	Model     *string                          `json:"model,omitzero"`
+	Runtime   *string                          `json:"runtime,omitzero"`
+	Start     SessionRemoteRunInputStart       `json:"start"`
+	Prompt    string                           `json:"prompt"`
+	Files     []SessionRemoteRunInputFilesItem `json:"files,omitzero"`
+	RequestId string                           `json:"requestId"`
+}
+
+func (v SessionRemoteRunInput) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionRemoteRunInput) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type SessionReplyOutcome string
 
 const SessionReplyOutcomeSucceeded SessionReplyOutcome = "succeeded"
@@ -6575,6 +6701,34 @@ func (v SessionRunInput) MarshalJSON() ([]byte, error) {
 }
 
 func (v *SessionRunInput) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionScreenTerminal struct {
+	Runtime string            `json:"runtime"`
+	Machine *string           `json:"machine,omitzero"`
+	Target  map[string]string `json:"target"`
+}
+
+func (v SessionScreenTerminal) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionScreenTerminal) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionScreen struct {
+	Text     string                 `json:"text"`
+	Terminal *SessionScreenTerminal `json:"terminal,omitzero"`
+	View     *string                `json:"view,omitzero"`
+}
+
+func (v SessionScreen) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionScreen) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -7286,7 +7440,7 @@ type IssueCreateRequest = IssueCreateInput
 
 type IssueCreateResponse = IssueInfo
 
-type IssueGetResponse = IssueDetail
+type IssueGetResponse = IssueResult
 
 type IssueUpdateRequest = IssueUpdateInput
 
@@ -7574,59 +7728,9 @@ type RemoteHelloRequest = MachineHelloInput
 
 type RemoteHelloResponse = MachineReport
 
-type RemoteLinkRequestEdgesItem struct {
-	From      string  `json:"from"`
-	To        string  `json:"to"`
-	MachineId *string `json:"machineId,omitzero"`
-	Incoming  *bool   `json:"incoming,omitzero"`
-}
+type RemoteLinkRequest = SessionEdges
 
-func (v RemoteLinkRequestEdgesItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *RemoteLinkRequestEdgesItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type RemoteLinkRequest struct {
-	Edges []RemoteLinkRequestEdgesItem `json:"edges"`
-}
-
-func (v RemoteLinkRequest) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *RemoteLinkRequest) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type RemoteLinkResponseEdgesItem struct {
-	From      string  `json:"from"`
-	To        string  `json:"to"`
-	MachineId *string `json:"machineId,omitzero"`
-	Incoming  *bool   `json:"incoming,omitzero"`
-}
-
-func (v RemoteLinkResponseEdgesItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *RemoteLinkResponseEdgesItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type RemoteLinkResponse struct {
-	Edges []RemoteLinkResponseEdgesItem `json:"edges"`
-}
-
-func (v RemoteLinkResponse) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *RemoteLinkResponse) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
+type RemoteLinkResponse = SessionEdges
 
 type RemoteOutboxEventType string
 
@@ -7675,217 +7779,13 @@ func (v *RemoteOutboxEvent) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type RemoteRunRequestStartRepositoriesItem struct {
-	Folder     string  `json:"folder"`
-	Repository string  `json:"repository"`
-	Identity   *string `json:"identity,omitzero"`
-	Commit     string  `json:"commit"`
-}
+type RemoteRunRequest = SessionRemoteRunInput
 
-func (v RemoteRunRequestStartRepositoriesItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
+type RemoteRunResponse = SessionAck
 
-func (v *RemoteRunRequestStartRepositoriesItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
+type RemoteUnlinkRequest = SessionEdges
 
-type RemoteRunRequestStart struct {
-	ProjectId    *string                                 `json:"projectId,omitzero"`
-	Repository   *string                                 `json:"repository,omitzero"`
-	Identity     *string                                 `json:"identity,omitzero"`
-	Commit       *string                                 `json:"commit,omitzero"`
-	Repositories []RemoteRunRequestStartRepositoriesItem `json:"repositories,omitzero"`
-}
-
-func (v RemoteRunRequestStart) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *RemoteRunRequestStart) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type RemoteRunRequestFilesItem struct {
-	Name    string `json:"name"`
-	Content string `json:"content"`
-}
-
-func (v RemoteRunRequestFilesItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *RemoteRunRequestFilesItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type RemoteRunRequest struct {
-	Agent     *string                     `json:"agent,omitzero"`
-	Title     string                      `json:"title"`
-	Harness   *string                     `json:"harness,omitzero"`
-	Provider  *string                     `json:"provider,omitzero"`
-	Model     *string                     `json:"model,omitzero"`
-	Runtime   *string                     `json:"runtime,omitzero"`
-	Start     RemoteRunRequestStart       `json:"start"`
-	Prompt    string                      `json:"prompt"`
-	Files     []RemoteRunRequestFilesItem `json:"files,omitzero"`
-	RequestId string                      `json:"requestId"`
-}
-
-func (v RemoteRunRequest) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *RemoteRunRequest) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type RemoteRunResponseRoutingTraceItemOutcome string
-
-const RemoteRunResponseRoutingTraceItemOutcomeOk RemoteRunResponseRoutingTraceItemOutcome = "ok"
-const RemoteRunResponseRoutingTraceItemOutcomeRefused RemoteRunResponseRoutingTraceItemOutcome = "refused"
-const RemoteRunResponseRoutingTraceItemOutcomeCrashed RemoteRunResponseRoutingTraceItemOutcome = "crashed"
-const RemoteRunResponseRoutingTraceItemOutcomeTimeout RemoteRunResponseRoutingTraceItemOutcome = "timeout"
-
-func (v RemoteRunResponseRoutingTraceItemOutcome) serdeEnum() serdeEnum {
-	return serdeEnum{name: "RemoteRunResponseRoutingTraceItemOutcome", variants: []string{"ok", "refused", "crashed", "timeout"}}
-}
-
-func (v *RemoteRunResponseRoutingTraceItemOutcome) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type RemoteRunResponseRoutingTraceItemChangesItem struct {
-	Field     string          `json:"field"`
-	From      json.RawMessage `json:"from,omitzero"`
-	To        json.RawMessage `json:"to,omitzero"`
-	Overwrote *string         `json:"overwrote,omitzero"`
-}
-
-func (v RemoteRunResponseRoutingTraceItemChangesItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *RemoteRunResponseRoutingTraceItemChangesItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type RemoteRunResponseRoutingTraceItem struct {
-	Plugin     string                                         `json:"plugin"`
-	Hook       string                                         `json:"hook"`
-	Outcome    RemoteRunResponseRoutingTraceItemOutcome       `json:"outcome"`
-	DurationMs Float                                          `json:"durationMs"`
-	Changes    []RemoteRunResponseRoutingTraceItemChangesItem `json:"changes"`
-	Reason     *string                                        `json:"reason,omitzero"`
-	Error      *string                                        `json:"error,omitzero"`
-}
-
-func (v RemoteRunResponseRoutingTraceItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *RemoteRunResponseRoutingTraceItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type RemoteRunResponseRouting struct {
-	Decisions map[string]string                   `json:"decisions"`
-	Trace     []RemoteRunResponseRoutingTraceItem `json:"trace"`
-}
-
-func (v RemoteRunResponseRouting) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *RemoteRunResponseRouting) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type RemoteRunResponseNotesItem struct {
-	Plugin  *string `json:"plugin,omitzero"`
-	Message string  `json:"message"`
-	Fix     *string `json:"fix,omitzero"`
-}
-
-func (v RemoteRunResponseNotesItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *RemoteRunResponseNotesItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type RemoteRunResponse struct {
-	SessionId string                       `json:"sessionId"`
-	Machine   *string                      `json:"machine,omitzero"`
-	Harness   string                       `json:"harness"`
-	Provider  *string                      `json:"provider,omitzero"`
-	Model     *string                      `json:"model,omitzero"`
-	Routing   RemoteRunResponseRouting     `json:"routing"`
-	Notes     []RemoteRunResponseNotesItem `json:"notes,omitzero"`
-}
-
-func (v RemoteRunResponse) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *RemoteRunResponse) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type RemoteUnlinkRequestEdgesItem struct {
-	From      string  `json:"from"`
-	To        string  `json:"to"`
-	MachineId *string `json:"machineId,omitzero"`
-	Incoming  *bool   `json:"incoming,omitzero"`
-}
-
-func (v RemoteUnlinkRequestEdgesItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *RemoteUnlinkRequestEdgesItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type RemoteUnlinkRequest struct {
-	Edges []RemoteUnlinkRequestEdgesItem `json:"edges"`
-}
-
-func (v RemoteUnlinkRequest) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *RemoteUnlinkRequest) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type RemoteUnlinkResponseEdgesItem struct {
-	From      string  `json:"from"`
-	To        string  `json:"to"`
-	MachineId *string `json:"machineId,omitzero"`
-	Incoming  *bool   `json:"incoming,omitzero"`
-}
-
-func (v RemoteUnlinkResponseEdgesItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *RemoteUnlinkResponseEdgesItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type RemoteUnlinkResponse struct {
-	Edges []RemoteUnlinkResponseEdgesItem `json:"edges"`
-}
-
-func (v RemoteUnlinkResponse) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *RemoteUnlinkResponse) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
+type RemoteUnlinkResponse = SessionEdges
 
 type RuntimeDoctorRequest = RuntimeCheckInput
 
@@ -7973,332 +7873,114 @@ type SessionLaunchResponse = EntryLaunched
 
 type SessionLinkRequest = SessionLinkInput
 
-type SessionLinkResponseEdgesItemFrom struct {
-	SessionId string  `json:"sessionId"`
-	Machine   *string `json:"machine,omitzero"`
-}
-
-func (v SessionLinkResponseEdgesItemFrom) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *SessionLinkResponseEdgesItemFrom) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type SessionLinkResponseEdgesItemTo struct {
-	SessionId string  `json:"sessionId"`
-	Machine   *string `json:"machine,omitzero"`
-}
-
-func (v SessionLinkResponseEdgesItemTo) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *SessionLinkResponseEdgesItemTo) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type SessionLinkResponseEdgesItem struct {
-	From SessionLinkResponseEdgesItemFrom `json:"from"`
-	To   SessionLinkResponseEdgesItemTo   `json:"to"`
-}
-
-func (v SessionLinkResponseEdgesItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *SessionLinkResponseEdgesItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type SessionLinkResponse struct {
-	Edges []SessionLinkResponseEdgesItem `json:"edges"`
-}
-
-func (v SessionLinkResponse) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *SessionLinkResponse) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
+type SessionLinkResponse = SessionEdges
 
 type SessionRunRequest = SessionRunInput
 
-type SessionRunResponseRoutingTraceItemOutcome string
-
-const SessionRunResponseRoutingTraceItemOutcomeOk SessionRunResponseRoutingTraceItemOutcome = "ok"
-const SessionRunResponseRoutingTraceItemOutcomeRefused SessionRunResponseRoutingTraceItemOutcome = "refused"
-const SessionRunResponseRoutingTraceItemOutcomeCrashed SessionRunResponseRoutingTraceItemOutcome = "crashed"
-const SessionRunResponseRoutingTraceItemOutcomeTimeout SessionRunResponseRoutingTraceItemOutcome = "timeout"
-
-func (v SessionRunResponseRoutingTraceItemOutcome) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SessionRunResponseRoutingTraceItemOutcome", variants: []string{"ok", "refused", "crashed", "timeout"}}
-}
-
-func (v *SessionRunResponseRoutingTraceItemOutcome) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type SessionRunResponseRoutingTraceItemChangesItem struct {
-	Field     string          `json:"field"`
-	From      json.RawMessage `json:"from,omitzero"`
-	To        json.RawMessage `json:"to,omitzero"`
-	Overwrote *string         `json:"overwrote,omitzero"`
-}
-
-func (v SessionRunResponseRoutingTraceItemChangesItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *SessionRunResponseRoutingTraceItemChangesItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type SessionRunResponseRoutingTraceItem struct {
-	Plugin     string                                          `json:"plugin"`
-	Hook       string                                          `json:"hook"`
-	Outcome    SessionRunResponseRoutingTraceItemOutcome       `json:"outcome"`
-	DurationMs Float                                           `json:"durationMs"`
-	Changes    []SessionRunResponseRoutingTraceItemChangesItem `json:"changes"`
-	Reason     *string                                         `json:"reason,omitzero"`
-	Error      *string                                         `json:"error,omitzero"`
-}
-
-func (v SessionRunResponseRoutingTraceItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *SessionRunResponseRoutingTraceItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type SessionRunResponseRouting struct {
-	Decisions map[string]string                    `json:"decisions"`
-	Trace     []SessionRunResponseRoutingTraceItem `json:"trace"`
-}
-
-func (v SessionRunResponseRouting) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *SessionRunResponseRouting) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type SessionRunResponseNotesItem struct {
-	Plugin  *string `json:"plugin,omitzero"`
-	Message string  `json:"message"`
-	Fix     *string `json:"fix,omitzero"`
-}
-
-func (v SessionRunResponseNotesItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *SessionRunResponseNotesItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type SessionRunResponse struct {
-	SessionId string                        `json:"sessionId"`
-	Machine   *string                       `json:"machine,omitzero"`
-	Harness   string                        `json:"harness"`
-	Provider  *string                       `json:"provider,omitzero"`
-	Model     *string                       `json:"model,omitzero"`
-	Routing   SessionRunResponseRouting     `json:"routing"`
-	Notes     []SessionRunResponseNotesItem `json:"notes,omitzero"`
-}
-
-func (v SessionRunResponse) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *SessionRunResponse) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
+type SessionRunResponse = SessionAck
 
 type SessionUnlinkRequest = SessionLinkInput
 
-type SessionUnlinkResponseEdgesItemFrom struct {
-	SessionId string  `json:"sessionId"`
-	Machine   *string `json:"machine,omitzero"`
-}
-
-func (v SessionUnlinkResponseEdgesItemFrom) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *SessionUnlinkResponseEdgesItemFrom) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type SessionUnlinkResponseEdgesItemTo struct {
-	SessionId string  `json:"sessionId"`
-	Machine   *string `json:"machine,omitzero"`
-}
-
-func (v SessionUnlinkResponseEdgesItemTo) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *SessionUnlinkResponseEdgesItemTo) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type SessionUnlinkResponseEdgesItem struct {
-	From SessionUnlinkResponseEdgesItemFrom `json:"from"`
-	To   SessionUnlinkResponseEdgesItemTo   `json:"to"`
-}
-
-func (v SessionUnlinkResponseEdgesItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *SessionUnlinkResponseEdgesItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type SessionUnlinkResponse struct {
-	Edges []SessionUnlinkResponseEdgesItem `json:"edges"`
-}
-
-func (v SessionUnlinkResponse) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *SessionUnlinkResponse) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
+type SessionUnlinkResponse = SessionEdges
 
 type SessionGetResponse = SessionResult
 
 type SessionArchiveRequest = SessionArchiveInput
 
-type SessionArchiveResponseValueProcesses string
+type SessionArchiveResponseProcesses string
 
-const SessionArchiveResponseValueProcessesExited SessionArchiveResponseValueProcesses = "exited"
-const SessionArchiveResponseValueProcessesAlive SessionArchiveResponseValueProcesses = "alive"
-const SessionArchiveResponseValueProcessesUnknown SessionArchiveResponseValueProcesses = "unknown"
+const SessionArchiveResponseProcessesExited SessionArchiveResponseProcesses = "exited"
+const SessionArchiveResponseProcessesAlive SessionArchiveResponseProcesses = "alive"
+const SessionArchiveResponseProcessesUnknown SessionArchiveResponseProcesses = "unknown"
 
-func (v SessionArchiveResponseValueProcesses) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SessionArchiveResponseValueProcesses", variants: []string{"exited", "alive", "unknown"}}
+func (v SessionArchiveResponseProcesses) serdeEnum() serdeEnum {
+	return serdeEnum{name: "SessionArchiveResponseProcesses", variants: []string{"exited", "alive", "unknown"}}
 }
 
-func (v *SessionArchiveResponseValueProcesses) UnmarshalJSON(data []byte) error {
+func (v *SessionArchiveResponseProcesses) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type SessionArchiveResponseValuePane string
+type SessionArchiveResponsePane string
 
-const SessionArchiveResponseValuePaneClosed SessionArchiveResponseValuePane = "closed"
-const SessionArchiveResponseValuePaneKept SessionArchiveResponseValuePane = "kept"
-const SessionArchiveResponseValuePaneNone SessionArchiveResponseValuePane = "none"
+const SessionArchiveResponsePaneClosed SessionArchiveResponsePane = "closed"
+const SessionArchiveResponsePaneKept SessionArchiveResponsePane = "kept"
+const SessionArchiveResponsePaneNone SessionArchiveResponsePane = "none"
 
-func (v SessionArchiveResponseValuePane) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SessionArchiveResponseValuePane", variants: []string{"closed", "kept", "none"}}
+func (v SessionArchiveResponsePane) serdeEnum() serdeEnum {
+	return serdeEnum{name: "SessionArchiveResponsePane", variants: []string{"closed", "kept", "none"}}
 }
 
-func (v *SessionArchiveResponseValuePane) UnmarshalJSON(data []byte) error {
+func (v *SessionArchiveResponsePane) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type SessionArchiveResponseValueWorkspace string
+type SessionArchiveResponseWorkspace string
 
-const SessionArchiveResponseValueWorkspaceClosed SessionArchiveResponseValueWorkspace = "closed"
-const SessionArchiveResponseValueWorkspaceKept SessionArchiveResponseValueWorkspace = "kept"
-const SessionArchiveResponseValueWorkspaceNone SessionArchiveResponseValueWorkspace = "none"
+const SessionArchiveResponseWorkspaceClosed SessionArchiveResponseWorkspace = "closed"
+const SessionArchiveResponseWorkspaceKept SessionArchiveResponseWorkspace = "kept"
+const SessionArchiveResponseWorkspaceNone SessionArchiveResponseWorkspace = "none"
 
-func (v SessionArchiveResponseValueWorkspace) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SessionArchiveResponseValueWorkspace", variants: []string{"closed", "kept", "none"}}
+func (v SessionArchiveResponseWorkspace) serdeEnum() serdeEnum {
+	return serdeEnum{name: "SessionArchiveResponseWorkspace", variants: []string{"closed", "kept", "none"}}
 }
 
-func (v *SessionArchiveResponseValueWorkspace) UnmarshalJSON(data []byte) error {
+func (v *SessionArchiveResponseWorkspace) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type SessionArchiveResponseValueWorktree string
+type SessionArchiveResponseWorktree string
 
-const SessionArchiveResponseValueWorktreeRemoved SessionArchiveResponseValueWorktree = "removed"
-const SessionArchiveResponseValueWorktreeKept SessionArchiveResponseValueWorktree = "kept"
-const SessionArchiveResponseValueWorktreeGone SessionArchiveResponseValueWorktree = "gone"
+const SessionArchiveResponseWorktreeRemoved SessionArchiveResponseWorktree = "removed"
+const SessionArchiveResponseWorktreeKept SessionArchiveResponseWorktree = "kept"
+const SessionArchiveResponseWorktreeGone SessionArchiveResponseWorktree = "gone"
 
-func (v SessionArchiveResponseValueWorktree) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SessionArchiveResponseValueWorktree", variants: []string{"removed", "kept", "gone"}}
+func (v SessionArchiveResponseWorktree) serdeEnum() serdeEnum {
+	return serdeEnum{name: "SessionArchiveResponseWorktree", variants: []string{"removed", "kept", "gone"}}
 }
 
-func (v *SessionArchiveResponseValueWorktree) UnmarshalJSON(data []byte) error {
+func (v *SessionArchiveResponseWorktree) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type SessionArchiveResponseValueBranchesItem struct {
+type SessionArchiveResponseBranchesItem struct {
 	Repository string `json:"repository"`
 	Branch     string `json:"branch"`
 }
 
-func (v SessionArchiveResponseValueBranchesItem) MarshalJSON() ([]byte, error) {
+func (v SessionArchiveResponseBranchesItem) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionArchiveResponseValueBranchesItem) UnmarshalJSON(data []byte) error {
+func (v *SessionArchiveResponseBranchesItem) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type SessionArchiveResponseValue struct {
-	SessionId string                                    `json:"sessionId"`
-	Machine   *string                                   `json:"machine,omitzero"`
-	Processes SessionArchiveResponseValueProcesses      `json:"processes"`
-	Pane      SessionArchiveResponseValuePane           `json:"pane"`
-	Workspace SessionArchiveResponseValueWorkspace      `json:"workspace"`
-	Worktree  SessionArchiveResponseValueWorktree       `json:"worktree"`
-	Path      string                                    `json:"path"`
-	Branches  []SessionArchiveResponseValueBranchesItem `json:"branches"`
-	Reasons   []string                                  `json:"reasons"`
+type SessionArchiveResponse struct {
+	SessionId string                               `json:"sessionId"`
+	Machine   *string                              `json:"machine,omitzero"`
+	Processes SessionArchiveResponseProcesses      `json:"processes"`
+	Pane      SessionArchiveResponsePane           `json:"pane"`
+	Workspace SessionArchiveResponseWorkspace      `json:"workspace"`
+	Worktree  SessionArchiveResponseWorktree       `json:"worktree"`
+	Path      string                               `json:"path"`
+	Branches  []SessionArchiveResponseBranchesItem `json:"branches"`
+	Reasons   []string                             `json:"reasons"`
 }
 
-func (v SessionArchiveResponseValue) MarshalJSON() ([]byte, error) {
+func (v SessionArchiveResponse) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionArchiveResponseValue) UnmarshalJSON(data []byte) error {
+func (v *SessionArchiveResponse) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
-
-type SessionArchiveResponse = *SessionArchiveResponseValue
 
 type SessionHandoffRequest = SessionHandoffInput
 
-type SessionHandoffResponse struct {
-	SessionId string  `json:"sessionId"`
-	Harness   string  `json:"harness"`
-	Provider  *string `json:"provider,omitzero"`
-	Model     *string `json:"model,omitzero"`
-	Runtime   string  `json:"runtime"`
-	Message   string  `json:"message"`
-}
+type SessionHandoffResponse = SessionAck
 
-func (v SessionHandoffResponse) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *SessionHandoffResponse) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type SessionInterruptResponse struct {
-	SessionId string  `json:"sessionId"`
-	Machine   *string `json:"machine,omitzero"`
-	Message   string  `json:"message"`
-}
-
-func (v SessionInterruptResponse) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *SessionInterruptResponse) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
+type SessionInterruptResponse = SessionAck
 
 type SessionReadQuery struct {
 	Lines *string `json:"lines,omitzero"`
@@ -8312,81 +7994,17 @@ func (v *SessionReadQuery) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type SessionReadResponseTerminal struct {
-	Runtime string            `json:"runtime"`
-	Machine *string           `json:"machine,omitzero"`
-	Target  map[string]string `json:"target"`
-}
-
-func (v SessionReadResponseTerminal) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *SessionReadResponseTerminal) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type SessionReadResponse struct {
-	Text     string                       `json:"text"`
-	Terminal *SessionReadResponseTerminal `json:"terminal,omitzero"`
-	View     *string                      `json:"view,omitzero"`
-}
-
-func (v SessionReadResponse) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *SessionReadResponse) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
+type SessionReadResponse = SessionScreen
 
 type SessionSeenRequest = SessionSeenInput
 
 type SessionSendRequest = SessionSendInput
 
-type SessionSendResponseNotesItem struct {
-	Plugin  *string `json:"plugin,omitzero"`
-	Message string  `json:"message"`
-	Fix     *string `json:"fix,omitzero"`
-}
-
-func (v SessionSendResponseNotesItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *SessionSendResponseNotesItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type SessionSendResponse struct {
-	SessionId string                         `json:"sessionId"`
-	Machine   *string                        `json:"machine,omitzero"`
-	Notes     []SessionSendResponseNotesItem `json:"notes,omitzero"`
-}
-
-func (v SessionSendResponse) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *SessionSendResponse) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
+type SessionSendResponse = SessionAck
 
 type SessionStatusResponse = SessionStatus
 
-type SessionStopResponse struct {
-	SessionId string  `json:"sessionId"`
-	Machine   *string `json:"machine,omitzero"`
-	Message   string  `json:"message"`
-}
-
-func (v SessionStopResponse) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *SessionStopResponse) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
+type SessionStopResponse = SessionAck
 
 type UsageListResponse = UsagePage
 

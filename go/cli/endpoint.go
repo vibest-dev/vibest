@@ -311,24 +311,8 @@ func send(client *api.Client, endpoint *Endpoint, request endpointRequest, reque
 	return callAnswer{value, present}, err
 }
 
-func queued(path string, value any) (any, error) {
-	var sent api.SessionSendResponse
-	if err := json.Unmarshal([]byte(sock.JSON(value)), &sent); err != nil {
-		return nil, errors.New("failed to decode JSON response for " + path + ": " + err.Error())
-	}
-	out := sock.NewObject().Set("sessionId", sent.SessionId)
-	if sent.Machine != nil {
-		out.Set("machine", *sent.Machine)
-	}
-	out.Set("queued", true)
-	if len(sent.Notes) > 0 {
-		out.Set("notes", sent.Notes)
-	}
-	return out, nil
-}
-
 func emptyAnswer(endpoint *Endpoint, request endpointRequest) string {
-	if endpoint.Preflight || endpoint.Output == OutputQueued {
+	if endpoint.Preflight {
 		return "failed to decode JSON response for " + request.path + ": EOF while parsing a value at line 1 column 0"
 	}
 	return malformedResponse
@@ -360,13 +344,6 @@ func printEndpoint(endpoint *Endpoint, request endpointRequest, m *Matches, got 
 		_, ok = value.(*sock.Object)
 	case OutputPage:
 		value, ok = expectPage(value)
-	case OutputQueued:
-		shaped, err := queued(request.path, value)
-		if err != nil {
-			WriteStderrLine(err.Error())
-			return 1
-		}
-		value = shaped
 	case OutputTerminal:
 		return printTerminal(value)
 	}

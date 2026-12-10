@@ -8,8 +8,6 @@ import { RemoteStore } from "@vibest/core/remote/store"
 import { Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import { Git } from "@vibest/core/worktree/git"
-import type { RemoteEdge } from "@vibest/protocol/groups/remote"
-import type { RemoteRun } from "@vibest/protocol/payloads"
 import {
   NoCommit,
   NoProject,
@@ -19,8 +17,8 @@ import {
   PromptTooLarge,
 } from "@vibest/schema/machine"
 import { MachineEvent } from "@vibest/schema/machine-event"
-import { NoRuntime, SessionNotFound } from "@vibest/schema/session"
-import type { SessionStart } from "@vibest/schema/session-event"
+import { NoRuntime, type Session as SessionSchema, SessionNotFound } from "@vibest/schema/session"
+import type { RemoteRunInput, SessionStart } from "@vibest/schema/session-event"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, Layer, Option, Queue, Stream } from "effect"
 
@@ -91,27 +89,31 @@ const make = Effect.gen(function* () {
       return id
     })
 
-  const resolveEdges = (edges: ReadonlyArray<RemoteEdge>) =>
-    Effect.forEach(edges, (edge) =>
-      Effect.gen(function* () {
-        const from = edge.incoming === true ? edge.from : yield* resolveLiveLocal(edge.from)
-        const to = edge.machineId === undefined ? yield* resolveLiveLocal(edge.to) : edge.to
+  const resolveEnd = (end: SessionSchema.EdgeEnd) =>
+    end.machineId === undefined
+      ? Effect.map(resolveLiveLocal(end.sessionId), (sessionId) => ({ sessionId }))
+      : Effect.succeed(end)
 
-        return { from, to, ...(edge.machineId !== undefined && { machineId: edge.machineId }) }
-      }),
-    )
+  const resolveEdges = (edges: ReadonlyArray<SessionSchema.Edge>) =>
+    Effect.forEach(edges, (edge) => Effect.all({ from: resolveEnd(edge.from), to: resolveEnd(edge.to) }))
 
-  const applyEdges = (apply: typeof sessionStore.linkSessions) => (edges: ReadonlyArray<RemoteEdge>) =>
+  const stored = (edge: SessionSchema.Edge) => ({
+    from: edge.from.sessionId,
+    to: edge.to.sessionId,
+    ...(edge.to.machineId !== undefined && { machineId: edge.to.machineId }),
+  })
+
+  const applyEdges = (apply: typeof sessionStore.linkSessions) => (edges: ReadonlyArray<SessionSchema.Edge>) =>
     resolveEdges(edges).pipe(
-      Effect.flatMap(apply),
-      Effect.map((applied) => ({ edges: applied })),
+      Effect.tap((resolved) => apply(resolved.map(stored))),
+      Effect.map((resolved) => ({ edges: resolved })),
     )
 
   const place = Effect.fn("Inbound.place")(function* (
     remote: string,
     project: string,
     reportTo: string | undefined,
-    input: RemoteRun,
+    input: RemoteRunInput,
   ) {
     const bytes = new TextEncoder().encode(input.prompt).length
 

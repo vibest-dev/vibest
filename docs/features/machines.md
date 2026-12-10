@@ -137,7 +137,8 @@ A session on B belongs wholly to B: A keeps no row of it. A names it by its addr
 name, and every call naming that address (`send`, `send --steer`, `result`, `read`, `interrupt`, `stop`, `archive`,
 reading it) is forwarded to B as it is made and answered by B. A keeps only what is its own: a link from its session to
 the session on B and, with `run --issue`, the address on A's issue, so A's `vibest issue get` and `vibest ls --issue`
-list it with its machine. `--machine <B>` on any command that takes it (`harness ls`, `project clone`) is sent as the
+list it with its machine. The session on B gets no issue fact: the issue is A's record, and A keeps it current.
+`--machine <B>` on any command that takes it (`harness ls`, `project clone`) is sent as the
 `vibest-machine` header and the whole request is answered by B.
 
 A run or a call to a B that is not connected fails at once (after waiting up to 30 s for a B being dialed), saying so,
