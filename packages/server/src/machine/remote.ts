@@ -15,7 +15,7 @@ import { Git } from "@vibest/core/worktree/git"
 import type { RemoteEdge } from "@vibest/protocol/groups/remote"
 import { address, randomId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
-import { type ListedMachine, MachineFailed, PROMPT_MAX, PromptTooLarge } from "@vibest/schema/machine"
+import { type Machine, MachineFailed, PROMPT_MAX, PromptTooLarge } from "@vibest/schema/machine"
 import { MAX_LIMIT } from "@vibest/schema/page"
 import { ProjectCloneFailed } from "@vibest/schema/project"
 import type { Session } from "@vibest/schema/session"
@@ -54,7 +54,7 @@ const refusedOnAnotherMachine = (input: Session.RunInput) =>
 const LIST_BOUND = Duration.seconds(3)
 
 type Away = {
-  readonly machine: ListedMachine
+  readonly machine: Machine.Info
   readonly sessions: ReadonlyArray<Session.Info>
   readonly end?: Session.Info | undefined
 }

@@ -215,7 +215,7 @@ describe("machine kind across server.ping, watch snapshot, machine.list, and pee
         a.raw["server.machine"]["machine.add"]({ payload: { name: "racknerd", target: "b-host" } }),
       )
 
-      assert.strictEqual(added.kind, "cloud")
+      assert.strictEqual(added.machine.kind, "cloud")
 
       yield* a.db.remote.addMachine({ name: "offline-box", target: "offline-host", machineId: randomId() })
 

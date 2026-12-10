@@ -93,7 +93,7 @@ machines`), then
 supervised one (add dials once); a failure records nothing. It is refused when B answers this vibestd's
 own id ("<name> is this vibestd") or an id another row already has (`MachineAlreadyAdded`: "this is the vibestd already
 added as <name> (<id8>); use that name"), decided from the result of the `INSERT … ON CONFLICT DO NOTHING`.
-`vibest machine ls` shows each row with its connection state and its load, and `vibest status` shows this machine's load (`Machine.Load` with no machine). Another machine is asked over the remote link (capability `load`) and measures itself; one that is not connected, runs an older vibestd or does not answer in 3 s fails with `MachineUnavailable` or `MachineIncompatible`, which `machine ls` shows as `loadError` instead of `load`. A reading is cached for 5 seconds and not stored. `vibest
+`vibest machine ls` prints `machine.list` as returned (`Machine.Info` per row), `vibest status` shows this machine's load and `machine.load` with a machine reads another's (`Machine.Load`). Another machine is asked over the remote link (capability `load`) and measures itself; one that is not connected, runs an older vibestd or does not answer in 3 s fails with `MachineUnavailable` or `MachineIncompatible`. A reading is cached for 5 seconds and not stored. `vibest
 machine rm` stops the connection and deletes the row (`MachineNotFound` when there is none), with no checks: agents and undelivered messages stay on B.
 
 The ssh command is `ssh -S <vibest home>/ssh-<12 hex> -o ControlMaster=no -o BatchMode=yes -o ServerAliveInterval=15
@@ -379,9 +379,9 @@ gets B when vibest adds or reaches B, gets it back whenever vibest needs it and 
   runtime takes>}` (hc: `mb/t7@<A's socket>`); not found, `{machine: <name>, id: ""}` and `view` says why (the
   runtime's note, a failed repair, or `<name>'s <kind> agents cannot be shown here; vibest read <id> reads them` when A has no runtime of that kind with `locate`). `vibest read` prints `terminal here: <address>` or `not
   shown here: <view>` on stderr. `Machine.Add` also answers that core note for each kind of B's that A cannot show.
-- **`machine ls`** gives per machine the runtimes of its last Hello (`runtimes`, `runtimesAt`), each with `here:
-  {visible, as?, note?}` from `ensure`, the last hook notes per plugin with their time (`notes`), and `load`
-  (`Machine.Load`) or `loadError` when it could not be read.
+- **`machine ls`** gives per machine the runtimes of its last Hello (`runtimes`, each a `Runtime.Status`), whether
+  this machine shows each runtime's terminals (`here: [{runtime, visible, as?, note?}]`, from `ensure`) and the last
+  hook notes per plugin with their time (`notes`).
 - **Stepping in.** Keys typed into the terminal on A go through the runtime's own link (A's hc core, B's hc core) to
   the harness on B. B records the typed execution as any local one, and what the session sends to A's session reaches it once as an `<vibest-agent-message>` carrying `<session-id><id8></session-id>` and `<machine><name></machine>` through B's outbox.
 

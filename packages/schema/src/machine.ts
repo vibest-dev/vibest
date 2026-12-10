@@ -1,7 +1,11 @@
-import { Schema, Struct } from "effect"
+import { Schema } from "effect"
 
 import { GuidedError } from "./error.ts"
 import { SessionActor } from "./event.ts"
+import { MachineName } from "./id.ts"
+import { Runtime } from "./runtime.ts"
+
+export * as Machine from "./machine.ts"
 
 export class MachineFailed extends GuidedError<MachineFailed>()(
   "MachineFailed",
@@ -112,28 +116,6 @@ export const MachineNote = Schema.Struct({
 
 export type MachineNote = typeof MachineNote.Type
 
-export const RuntimeThere = Schema.Struct({
-  runtime: Schema.String,
-  status: Schema.Literals(["online", "offline", "blocked"]),
-  reason: Schema.optional(Schema.String),
-  link: Schema.optional(Schema.Record(Schema.String, Schema.String)),
-})
-
-export type RuntimeThere = typeof RuntimeThere.Type
-
-export const RuntimeView = Schema.Struct({
-  runtime: Schema.String,
-  status: RuntimeThere.fields.status,
-  reason: Schema.optional(Schema.String),
-  here: Schema.Struct({
-    visible: Schema.Boolean,
-    as: Schema.optional(Schema.String),
-    note: Schema.optional(Schema.String),
-  }),
-})
-
-export type RuntimeView = typeof RuntimeView.Type
-
 export const MachineLoad = Schema.Struct({
   sampledAt: Schema.Number,
   cpu: Schema.Struct({ count: Schema.Number, utilization: Schema.NullOr(Schema.Number) }),
@@ -143,27 +125,61 @@ export const MachineLoad = Schema.Struct({
 
 export type MachineLoad = typeof MachineLoad.Type
 
-export const MachineInfo = Schema.Struct({
+export const Shown = Schema.Struct({
+  runtime: Schema.String,
+  visible: Schema.Boolean,
+  as: Schema.optional(Schema.String),
+  note: Schema.optional(Schema.String),
+}).annotate({ identifier: "MachineShown" })
+
+export type Shown = typeof Shown.Type
+
+export const Info = Schema.Struct({
   name: Schema.String,
-  target: Schema.String,
   machineId: Schema.String,
+  target: Schema.String,
   status: MachineStatus,
-  statusChangedAt: Schema.Number,
   why: Schema.optional(Schema.String),
-  connectedAt: Schema.Number,
-  vibestd: Schema.optional(Schema.String),
-  version: Schema.optional(Schema.String),
   kind: Schema.optional(MachineKind),
-  runtimes: Schema.optional(Schema.Array(RuntimeView)),
-  runtimesAt: Schema.optional(Schema.Number),
+  version: Schema.optional(Schema.String),
+  runtimes: Schema.optional(Schema.Array(Runtime.Status)),
+  here: Schema.optional(Schema.Array(Shown)),
   notes: Schema.optional(Schema.Array(Schema.Struct({ ...MachineNote.fields, at: Schema.Number }))),
+}).annotate({ identifier: "MachineInfo" })
+
+export type Info = typeof Info.Type
+
+export const Report = Schema.Struct({
+  machineId: Schema.String,
+  name: Schema.String,
+  version: Schema.String,
+  kind: Schema.optional(MachineKind),
+  runtimes: Schema.optional(Schema.Array(Runtime.Status)),
+}).annotate({ identifier: "MachineReport" })
+
+export type Report = typeof Report.Type
+
+export const Added = Schema.Struct({ machine: Info, notes: Schema.Array(MachineNote) }).annotate({
+  identifier: "MachineAdded",
 })
 
-export type MachineInfo = typeof MachineInfo.Type
+export type Added = typeof Added.Type
 
-export const ListedMachine = MachineInfo.mapFields(Struct.pick(["name", "status", "statusChangedAt", "why", "kind"]))
+export const Removed = Schema.Struct({ machine: MachineName, notes: Schema.Array(MachineNote) }).annotate({
+  identifier: "MachineRemoved",
+})
 
-export type ListedMachine = typeof ListedMachine.Type
+export type Removed = typeof Removed.Type
+
+export const AddInput = Schema.Struct({ name: MachineName, target: Schema.String }).annotate({
+  identifier: "MachineAddInput",
+})
+
+export const HelloInput = Schema.Struct({
+  machineId: Schema.String,
+  name: Schema.String,
+  callsMe: Schema.String,
+}).annotate({ identifier: "MachineHelloInput" })
 
 export class NoProject extends GuidedError<NoProject>()("NoProject", { message: Schema.String }, 422, () => ({
   action:

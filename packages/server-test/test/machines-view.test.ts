@@ -164,20 +164,18 @@ describe("another machine's terminals here", () => {
           { plugin: "view-a", message: "added mb" },
         ])
         const [row] = yield* a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data)))
+        assert.deepStrictEqual(row!.here, [
+          {
+            runtime: "herdr",
+            visible: false,
+            note: "mb's herdr agents cannot be shown here; vibest read <id> reads them",
+          },
+          { runtime: "view", visible: true, as: "mb" },
+        ])
         assert.deepStrictEqual(
-          row!.runtimes?.map((r) => [r.runtime, r.here]),
-          [
-            [
-              "herdr",
-              {
-                visible: false,
-                note: "mb's herdr agents cannot be shown here; vibest read <id> reads them",
-              },
-            ],
-            ["view", { visible: true, as: "mb" }],
-          ],
+          row!.runtimes?.map((r) => r.runtime),
+          ["herdr", "view"],
         )
-        assert.isNumber(row!.runtimesAt)
         assert.deepStrictEqual(
           row!.notes?.map((n) => [n.plugin, n.message]),
           [["view-a", "added mb"]],

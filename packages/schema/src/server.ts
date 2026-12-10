@@ -1,7 +1,6 @@
 import { Schema } from "effect"
 
 import { MachineKind } from "./machine.ts"
-import { Status as RuntimeStatus } from "./runtime.ts"
 
 export * as Server from "./server.ts"
 
@@ -24,11 +23,19 @@ export type Update = typeof Update.Type
 
 export const NOT_CHECKED: Update = { checked: null, latest: null, checking: false }
 
+export const RuntimeRow = Schema.Struct({
+  kind: Schema.String,
+  status: Schema.String,
+  reason: Schema.optional(Schema.String),
+}).annotate({ identifier: "ServerRuntime" })
+
+export type RuntimeRow = typeof RuntimeRow.Type
+
 export const Info = Schema.Struct({
   protocol: Schema.optional(Schema.Number),
   version: Schema.String,
   machineKind: Schema.optional(MachineKind),
-  runtimes: Schema.optional(Schema.Array(RuntimeStatus)),
+  runtimes: Schema.optional(Schema.Array(RuntimeRow)),
   update: Schema.optional(Update),
   ...Identity.fields,
   capabilities: Schema.optional(Schema.Record(Schema.String, Schema.Boolean)),

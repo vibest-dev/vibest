@@ -6,7 +6,7 @@ import { Host } from "@vibest/plugin/host"
 import { peerHeaders } from "@vibest/protocol/protocol"
 import { type WatchEvent } from "@vibest/protocol/schemas"
 import { address } from "@vibest/schema/id"
-import type { ListedMachine } from "@vibest/schema/machine"
+import type { Machine } from "@vibest/schema/machine"
 import type { Project } from "@vibest/schema/project"
 import type { Session } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
@@ -23,14 +23,14 @@ export * as RemoteWatch from "./remote-watch.ts"
 const WATCH_RETRY = Host.reconnectSchedule({ first: Machines.RETRY_FIRST, max: Duration.seconds(30) })
 
 interface Mirror {
-  machine: ListedMachine
+  machine: Machine.Info
   link: Line.Link | undefined
   projects: Map<string, Project.Info>
   sessions: Map<string, Session.Info>
   statuses: Map<string, Session.Status>
 }
 
-const listedFor = (machine: ListedMachine, link: Line.Link | undefined): ListedMachine =>
+const listedFor = (machine: Machine.Info, link: Line.Link | undefined): Machine.Info =>
   machine.status === "connected" && link !== undefined && !link.offered.has("watch.subscribe")
     ? {
         ...machine,
@@ -217,12 +217,10 @@ const make = Effect.gen(function* () {
         Effect.asVoid,
       )
 
-  const syncMachine = (rawMachine: ListedMachine, link: Line.Link | undefined) =>
+  const syncMachine = (rawMachine: Machine.Info, link: Line.Link | undefined) =>
     Effect.gen(function* () {
       const shown = listedFor(rawMachine, link)
       const existing = mirrors.get(shown.name)
-
-      if (existing !== undefined && shown.statusChangedAt < existing.machine.statusChangedAt) return
 
       const mirror: Mirror = existing ?? {
         machine: shown,
@@ -291,7 +289,7 @@ const make = Effect.gen(function* () {
       const projects: Array<Project.Info> = []
       const sessions: Array<Session.Info> = []
       const statuses: Array<Session.Status> = []
-      const listedMachines: Array<ListedMachine> = []
+      const listedMachines: Array<Machine.Info> = []
 
       for (const mirror of mirrors.values()) {
         listedMachines.push(mirror.machine)

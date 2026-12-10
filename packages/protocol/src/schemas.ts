@@ -1,6 +1,6 @@
 import { Event } from "@vibest/schema/event"
 import { MachineName } from "@vibest/schema/id"
-import { ListedMachine, MachineKind } from "@vibest/schema/machine"
+import { Machine, MachineKind } from "@vibest/schema/machine"
 import { Project } from "@vibest/schema/project"
 import { HarnessInfo, Session } from "@vibest/schema/session"
 import { SessionRef } from "@vibest/schema/terminal"
@@ -33,7 +33,7 @@ export const WatchEvent = Schema.Union([
     projects: Schema.Array(Project.Info),
     sessions: Schema.Array(Session.Info),
     statuses: Schema.Array(Session.Status),
-    machines: Schema.Array(ListedMachine),
+    machines: Schema.Array(Machine.Info),
     machineKind: Schema.optional(MachineKind),
   }),
   Project.Event.Updated,
@@ -45,7 +45,7 @@ export const WatchEvent = Schema.Union([
     machine: Schema.optional(MachineName),
   }),
   Schema.Struct({ type: Schema.tag("session.status"), ...Session.Event.Status.data.fields }),
-  Schema.Struct({ type: Schema.tag("machine.updated"), machine: ListedMachine }),
+  Schema.Struct({ type: Schema.tag("machine.updated"), machine: Machine.Info }),
   Schema.Struct({ type: Schema.tag("machine.removed"), machine: MachineName }),
   Schema.Struct({ type: Schema.tag("harness.updated"), harness: HarnessInfo, machine: Schema.optional(MachineName) }),
 ]).pipe(Schema.toTaggedUnion("type"))
