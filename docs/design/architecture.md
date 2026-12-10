@@ -1336,8 +1336,8 @@ that must be the user's own with mode 0700 and no symlink, checked with one `lst
 nothing can be swapped between two checks. Archive removes the session's directory once its processes have exited
 (they may still read the prompt or report an execution end); the system cleans the rest.
 
-The session facts carry a snapshot of the project board: the open issues the session is linked to (`Issue: I-<n>`,
-with `VIBEST_ISSUE_ID` set to the first one's id), the active issues (todo, in_progress, blocked, in_review; at most
+The session facts carry a snapshot of the project board: the open issues the session is linked to (`Issue: I-<n>`),
+the active issues (todo, in_progress, blocked, in_review; at most
 15 lines) and the count of open attention items. Beside `system-prompt.md`, `system-prompt.revision` holds a hash
 of the prompt without that board, preferences and memory, which change on their own. Claude and Pi read the
 rewritten file on every resume. A harness that takes its system prompt in its first message (agy, grok) does not:
