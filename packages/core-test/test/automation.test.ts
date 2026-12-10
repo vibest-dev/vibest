@@ -655,6 +655,8 @@ describe("Automation core", () => {
             yield* sql.unsafe(statement)
           }
 
+          yield* sql`DROP TRIGGER event_no_delete`
+
           yield* sql`DROP INDEX session_waiting`
           yield* beforeStoredNames
 
