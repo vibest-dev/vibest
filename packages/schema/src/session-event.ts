@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 
-import { Event, ExecutionFailure, ExecutionObservation, PositiveInt, Actor } from "./event.ts"
+import { Event, ExecutionFailure, ExecutionObservation, PositiveInt, Actor, StoredActor } from "./event.ts"
 import { Routing } from "./plugin.ts"
 
 export * as SessionEvent from "./session-event.ts"
@@ -24,24 +24,36 @@ export type SessionStart = typeof SessionStart.Type
 
 const options = { durable: { aggregate: "sessionId", version: 1 } } as const
 
+const next = { durable: { aggregate: "sessionId", version: 2 } } as const
+
+const Origin = Schema.Struct({ remoteId: Text, projectId: Text, sessionId: optional(Text) })
+
+const created = {
+  ...Base,
+  project: Text,
+  agent: Text,
+  name: Text,
+  directory: Schema.String,
+  parent: optional(Text),
+  origin: optional(Origin),
+  messageId: optional(PositiveInt),
+  harness: Schema.String,
+  provider: optional(Text),
+  model: optional(Text),
+  runtime: Schema.String,
+  routing: optional(Routing),
+}
+
 export const Created = Event.durable({
   type: "session.created",
-  ...options,
-  schema: {
-    ...Base,
-    project: Text,
-    agent: Text,
-    name: Text,
-    directory: Schema.String,
-    parent: optional(Text),
-    origin: optional(Schema.Struct({ remote: Text, project: Text, session: optional(Text) })),
-    messageId: optional(PositiveInt),
-    harness: Schema.String,
-    provider: optional(Text),
-    model: optional(Text),
-    runtime: Schema.String,
-    routing: optional(Routing),
-  },
+  ...next,
+  schema: created,
+  previous: Schema.Struct({
+    ...created,
+    origin: optional(
+      Origin.pipe(Schema.encodeKeys({ remoteId: "remote", projectId: "project", sessionId: "session" })),
+    ),
+  }),
 })
 
 export type Created = Event.Payload<typeof Created>
@@ -68,39 +80,48 @@ export const DirectoryChanged = Event.durable({
 
 export type DirectoryChanged = Event.Payload<typeof DirectoryChanged>
 
+const archived = {
+  ...Base,
+  actor: optional(Actor),
+}
+
 export const Archived = Event.durable({
   type: "session.archived",
-  ...options,
-  schema: {
-    ...Base,
-    actor: optional(Actor),
-  },
+  ...next,
+  schema: archived,
+  previous: Schema.Struct({ ...archived, actor: optional(StoredActor) }),
 })
 
 export type Archived = Event.Payload<typeof Archived>
 
+const linked = {
+  ...Base,
+  to: Text,
+  remote: optional(Text),
+  actor: optional(Actor),
+}
+
 export const Linked = Event.durable({
   type: "session.linked",
-  ...options,
-  schema: {
-    ...Base,
-    to: Text,
-    remote: optional(Text),
-    actor: optional(Actor),
-  },
+  ...next,
+  schema: linked,
+  previous: Schema.Struct({ ...linked, actor: optional(StoredActor) }),
 })
 
 export type Linked = Event.Payload<typeof Linked>
 
+const unlinked = {
+  ...Base,
+  to: Text,
+  remote: optional(Text),
+  actor: optional(Actor),
+}
+
 export const Unlinked = Event.durable({
   type: "session.unlinked",
-  ...options,
-  schema: {
-    ...Base,
-    to: Text,
-    remote: optional(Text),
-    actor: optional(Actor),
-  },
+  ...next,
+  schema: unlinked,
+  previous: Schema.Struct({ ...unlinked, actor: optional(StoredActor) }),
 })
 
 export type Unlinked = Event.Payload<typeof Unlinked>
@@ -155,16 +176,19 @@ export const ExecutionFailed = Event.durable({
 
 export type ExecutionFailed = Event.Payload<typeof ExecutionFailed>
 
+const executionInterrupted = {
+  ...Base,
+  executionId: PositiveInt,
+  reason: optional(Text),
+  reply: optional(Schema.String),
+  actor: optional(Actor),
+}
+
 export const ExecutionInterrupted = Event.durable({
   type: "session.execution.interrupted",
-  ...options,
-  schema: {
-    ...Base,
-    executionId: PositiveInt,
-    reason: optional(Text),
-    reply: optional(Schema.String),
-    actor: optional(Actor),
-  },
+  ...next,
+  schema: executionInterrupted,
+  previous: Schema.Struct({ ...executionInterrupted, actor: optional(StoredActor) }),
 })
 
 export type ExecutionInterrupted = Event.Payload<typeof ExecutionInterrupted>
@@ -195,20 +219,23 @@ export const ExecutionInput = Event.durable({
 
 export type ExecutionInput = Event.Payload<typeof ExecutionInput>
 
+const inboxEnqueued = {
+  ...Base,
+  messageId: PositiveInt,
+  sender: Actor,
+  content: Schema.String,
+  senderExecutionId: optional(PositiveInt),
+  requestId: optional(Text),
+  transferId: optional(Text),
+  aboutSessionId: optional(Text),
+  steer: optional(Schema.Literal(true)),
+}
+
 export const InboxEnqueued = Event.durable({
   type: "session.inbox.enqueued",
-  ...options,
-  schema: {
-    ...Base,
-    messageId: PositiveInt,
-    sender: Actor,
-    content: Schema.String,
-    senderExecutionId: optional(PositiveInt),
-    requestId: optional(Text),
-    transferId: optional(Text),
-    aboutSessionId: optional(Text),
-    steer: optional(Schema.Literal(true)),
-  },
+  ...next,
+  schema: inboxEnqueued,
+  previous: Schema.Struct({ ...inboxEnqueued, sender: StoredActor }),
 })
 
 export type InboxEnqueued = Event.Payload<typeof InboxEnqueued>
@@ -261,19 +288,22 @@ export const InboxDropped = Event.durable({
 
 export type InboxDropped = Event.Payload<typeof InboxDropped>
 
+const handoff = {
+  ...Base,
+  harness: Text,
+  provider: optional(Text),
+  model: optional(Text),
+  runtime: Schema.String,
+  routing: optional(Routing),
+  process: optional(PositiveInt),
+  actor: Actor,
+}
+
 export const Handoff = Event.durable({
   type: "session.handoff",
-  ...options,
-  schema: {
-    ...Base,
-    harness: Text,
-    provider: optional(Text),
-    model: optional(Text),
-    runtime: Schema.String,
-    routing: optional(Routing),
-    process: optional(PositiveInt),
-    actor: Actor,
-  },
+  ...next,
+  schema: handoff,
+  previous: Schema.Struct({ ...handoff, actor: StoredActor }),
 })
 
 export type Handoff = Event.Payload<typeof Handoff>
