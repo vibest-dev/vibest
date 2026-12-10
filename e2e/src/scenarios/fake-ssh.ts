@@ -25,7 +25,7 @@ export const fakeSsh = (root: string, exports: string, empty: string) =>
     "#!/bin/sh",
     `[ "$1" = -G ] && { [ "$3" = gh-shop ] && echo "hostname Example.com" || echo "hostname $3"; exit 0; }`,
     `printf '%s\\n' "$*" >> ${sh(path.join(root, "ssh.log"))}`,
-    `echo "$$ $(ps -p $$ -o lstart=)" >> ${sh(path.join(root, "ssh.pids"))}`,
+    `echo "$$ $(LC_ALL=C TZ=UTC ps -p $$ -o lstart=)" >> ${sh(path.join(root, "ssh.pids"))}`,
     `[ -e ${sh(path.join(root, "down"))} ] && { echo "ssh: connect to host b-host port 22: Connection refused" >&2; exit 255; }`,
     "host=",
     "while [ $# -gt 0 ]; do",
