@@ -29,9 +29,9 @@ describe("log", () => {
 
   const session = (sessionId: string) => ({
     sessionId,
-    project: P,
+    projectId: P,
     agent: "main",
-    name: "n",
+    title: "n",
     directory: "",
     harness: "claude",
     runtime: "herdr",
@@ -51,7 +51,7 @@ describe("log", () => {
           for (let i = 0; i < 1100; i++)
             yield* bus.publish(SessionEvent.Renamed, {
               sessionId: i < 1050 ? MAIN : SUB,
-              name: `n${i}`,
+              title: `n${i}`,
             })
         }),
       )
@@ -92,7 +92,7 @@ describe("log", () => {
           yield* bus.publish(SessionEvent.Created, session(MAIN))
         }),
       )
-      yield* bus.transaction(bus.publish(SessionEvent.Renamed, { sessionId: MAIN, name: "x" }))
+      yield* bus.transaction(bus.publish(SessionEvent.Renamed, { sessionId: MAIN, title: "x" }))
       const rows = Array.from(yield* Fiber.join(fiber))
       assert.deepStrictEqual(
         rows.map((r) => [r.durable.seq, r.type]),
@@ -114,7 +114,8 @@ describe("log", () => {
         }),
       )
 
-      const rename = (name: string) => bus.transaction(bus.publish(SessionEvent.Renamed, { sessionId: MAIN, name }))
+      const rename = (name: string) =>
+        bus.transaction(bus.publish(SessionEvent.Renamed, { sessionId: MAIN, title: name }))
 
       const read = (input: { readonly aggregate?: string }) =>
         Stream.runCollect(bus.log({ ...input, follow: false }).pipe(Stream.tap(() => rename("late")))).pipe(

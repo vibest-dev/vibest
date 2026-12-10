@@ -298,9 +298,9 @@ export const describeRun = (s: {
   harness: string
   provider?: string | undefined
   model?: string | undefined
-  decidedBy: Readonly<Record<string, string>>
+  decisions: Readonly<Record<string, string>>
 }) => {
-  const plugins = [...new Set(Object.values(s.decidedBy))]
+  const plugins = [...new Set(Object.values(s.decisions))]
   const by = plugins.length === 0 ? "" : ` (chosen by plugin ${plugins.join(", ")})`
 
   return [s.harness, s.provider, s.model].filter(Boolean).join(" / ") + by

@@ -217,7 +217,7 @@ describe("machine kind across server.ping, watch snapshot, machine.list, and pee
 
       assert.strictEqual(added.kind, "cloud")
 
-      yield* a.db.remote.addMachine({ name: "offline-box", target: "offline-host", remoteId: randomId() })
+      yield* a.db.remote.addMachine({ name: "offline-box", target: "offline-host", machineId: randomId() })
 
       const listed = yield* until(
         a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),

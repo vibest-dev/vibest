@@ -10,45 +10,49 @@ export * as ProjectEvent from "./project-event.ts"
 const Text = Schema.NonEmptyString
 const optional = <S extends Schema.Top>(schema: S) => Schema.optionalKey(schema)
 
-const Repository = Schema.Struct({ path: Text, remote: optional(Text) })
+const Repository = Schema.Struct({ path: Text, identity: optional(Text) })
 const Repositories = Schema.Array(Repository)
+const StoredRepositories = Schema.Array(Repository.pipe(Schema.encodeKeys({ identity: "remote" })))
 
 const Base = { projectId: Text }
 const options = { durable: { aggregate: "projectId", version: 1 } } as const
 const next = { durable: { aggregate: "projectId", version: 2 } } as const
 
+const created = { ...Base, directory: optional(Text), repositories: Repositories }
+
 export const Created = Event.durable({
   type: "project.created",
-  ...options,
-  schema: {
-    ...Base,
-    directory: optional(Text),
-    repositories: Repositories,
-  },
+  ...next,
+  schema: created,
+  previous: [{ version: 1, schema: Schema.Struct({ ...created, repositories: StoredRepositories }) }],
 })
 
 export type Created = Event.Payload<typeof Created>
 
+const moved = { ...Base, from: Text, to: Text, repositories: Repositories }
+
 export const Moved = Event.durable({
   type: "project.moved",
-  ...options,
-  schema: {
-    ...Base,
-    from: Text,
-    to: Text,
-    repositories: Repositories,
-  },
+  ...next,
+  schema: moved,
+  previous: [{ version: 1, schema: Schema.Struct({ ...moved, repositories: StoredRepositories }) }],
 })
 
 export type Moved = Event.Payload<typeof Moved>
 
+const repositoriesChanged = { ...Base, repositories: Repositories }
+
 export const RepositoriesChanged = Event.durable({
-  type: "project.repositories_changed",
-  ...options,
-  schema: {
-    ...Base,
-    repositories: Repositories,
-  },
+  type: "project.repositories.changed",
+  ...next,
+  schema: repositoriesChanged,
+  previous: [
+    {
+      version: 1,
+      type: "project.repositories_changed",
+      schema: Schema.Struct({ ...repositoriesChanged, repositories: StoredRepositories }),
+    },
+  ],
 })
 
 export type RepositoriesChanged = Event.Payload<typeof RepositoriesChanged>

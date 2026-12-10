@@ -137,7 +137,7 @@ export const sessionReads = (sql: SqlClient.SqlClient) => ({
   ),
 
   startedByRemote: Effect.fn("SessionStore.startedByRemote")((id: string) =>
-    sql`SELECT 1 FROM session WHERE id = ${id} AND origin_remote_id IS NOT NULL`.pipe(
+    sql`SELECT 1 FROM session WHERE id = ${id} AND origin_machine_id IS NOT NULL`.pipe(
       Effect.map((rows) => rows.length > 0),
       Effect.orDie,
     ),
@@ -209,12 +209,12 @@ export const sessionReads = (sql: SqlClient.SqlClient) => ({
   ),
 
   linksFrom: Effect.fn("SessionStore.linksFrom")((id: string) =>
-    sql<{ session: string; remote: string }>`SELECT to_session_id AS session, to_remote_id AS remote
+    sql<{ session: string; remote: string }>`SELECT to_session_id AS session, to_machine_id AS remote
         FROM session_edge WHERE from_session_id = ${id}`.pipe(Effect.orDie),
   ),
 
   originRemote: Effect.fn("SessionStore.originRemote")((id: string) =>
-    sql<{ remote: string | null }>`SELECT origin_remote_id AS remote FROM session WHERE id = ${id}`.pipe(
+    sql<{ remote: string | null }>`SELECT origin_machine_id AS remote FROM session WHERE id = ${id}`.pipe(
       Effect.map((rows) => rows[0]?.remote ?? undefined),
       Effect.orDie,
     ),

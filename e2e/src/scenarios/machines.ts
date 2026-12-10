@@ -475,7 +475,7 @@ const checks: ReadonlyArray<Check> = [
         await s.okA(["archive", id8])
 
         const started = s.bDb<{ remote: string | null; facts: string }>(
-          `SELECT origin_remote_id AS remote, (SELECT group_concat(type, ' ') FROM
+          `SELECT origin_machine_id AS remote, (SELECT group_concat(type, ' ') FROM
             (SELECT type FROM event WHERE aggregate_id = session.id ORDER BY seq)) AS facts
           FROM session WHERE id = ?`,
           local(id8),

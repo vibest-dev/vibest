@@ -29,7 +29,7 @@ export const make = Effect.gen(function* () {
   const { sql } = yield* Database.Service
   const bus = yield* Bus.Service
   const { publish, transaction: tx } = bus
-  const machineColumns = sql`name, target, remote_id, connected_at, created_at`
+  const machineColumns = sql`name, target, machine_id, connected_at, created_at`
 
   const machineNamed = (name: string) =>
     sql<MachineRow>`SELECT ${machineColumns} FROM machine WHERE name = ${name}`.pipe(Effect.map((rows) => rows[0]))
@@ -40,20 +40,20 @@ export const make = Effect.gen(function* () {
     machineNamed: Effect.fn("RemoteStore.machineNamed")(machineNamed, Effect.orDie),
 
     machineWithRemote: Effect.fn("RemoteStore.machineWithRemote")((id: string) =>
-      sql<MachineRow>`SELECT ${machineColumns} FROM machine WHERE remote_id = ${id}`.pipe(
+      sql<MachineRow>`SELECT ${machineColumns} FROM machine WHERE machine_id = ${id}`.pipe(
         Effect.map((rows) => rows[0]),
         Effect.orDie,
       ),
     ),
 
     addMachine: Effect.fn("RemoteStore.addMachine")(
-      (row: { readonly name: string; readonly target: string; readonly remoteId: string }) =>
+      (row: { readonly name: string; readonly target: string; readonly machineId: string }) =>
         tx(
           Effect.gen(function* () {
-            const taken = yield* sql`SELECT 1 FROM machine WHERE name = ${row.name} OR remote_id = ${row.remoteId}`
+            const taken = yield* sql`SELECT 1 FROM machine WHERE name = ${row.name} OR machine_id = ${row.machineId}`
 
             if (taken.length > 0) return undefined
-            yield* publish(MachineEvent.Added, { name: row.name, target: row.target, remote: row.remoteId })
+            yield* publish(MachineEvent.Added, { machineId: row.machineId, name: row.name, target: row.target })
 
             return yield* machineNamed(row.name)
           }),
@@ -63,8 +63,10 @@ export const make = Effect.gen(function* () {
     removeMachine: Effect.fn("RemoteStore.removeMachine")((name: string) =>
       tx(
         Effect.gen(function* () {
-          if ((yield* machineNamed(name)) === undefined) return false
-          yield* publish(MachineEvent.Removed, { name })
+          const machine = yield* machineNamed(name)
+
+          if (machine === undefined) return false
+          yield* publish(MachineEvent.Removed, { machineId: machine.machineId, name })
 
           return true
         }),
@@ -74,7 +76,9 @@ export const make = Effect.gen(function* () {
     machineConnected: Effect.fn("RemoteStore.machineConnected")((name: string) =>
       tx(
         Effect.gen(function* () {
-          if ((yield* machineNamed(name)) !== undefined) yield* publish(MachineEvent.Connected, { name })
+          const machine = yield* machineNamed(name)
+
+          if (machine !== undefined) yield* publish(MachineEvent.Connected, { machineId: machine.machineId, name })
         }),
       ).pipe(Effect.orDie),
     ),
@@ -98,8 +102,8 @@ export const make = Effect.gen(function* () {
             if (route === undefined) return "unknown" as const
 
             const granted = yield* sql`SELECT 1 FROM session_edge
-              WHERE (from_session_id = ${item.recipient} AND to_remote_id = ${item.remoteId})
-                OR (from_session_id = ${item.sender} AND to_remote_id = '' AND to_session_id = ${item.recipient})
+              WHERE (from_session_id = ${item.recipient} AND to_machine_id = ${item.remoteId})
+                OR (from_session_id = ${item.sender} AND to_machine_id = '' AND to_session_id = ${item.recipient})
               LIMIT 1`
 
             if (granted.length === 0) return "ungranted" as const
@@ -163,12 +167,13 @@ export const make = Effect.gen(function* () {
         ? Effect.void
         : tx(
             Effect.gen(function* () {
-              const found = yield* sql<{ id: string }>`SELECT id FROM outbox WHERE remote_id = ${remoteId}
+              const found = yield* sql<{ id: string }>`SELECT id FROM outbox WHERE machine_id = ${remoteId}
                 AND acked_at IS NULL AND ${sql.in("id", ids)} ORDER BY seq`
 
               const [first, ...rest] = found.map((row) => row.id)
 
-              if (first !== undefined) yield* publish(MachineEvent.OutboxAcked, { remoteId, ids: [first, ...rest] })
+              if (first !== undefined)
+                yield* publish(MachineEvent.OutboxAcked, { machineId: remoteId, ids: [first, ...rest] })
             }),
           )
       ).pipe(Effect.orDie),
@@ -183,7 +188,7 @@ export const make = Effect.gen(function* () {
 
             if (rows[0]?.name === row.name && rows[0].callsMe === row.callsMe) return
             yield* publish(MachineEvent.RemoteSeen, {
-              remoteId: row.id,
+              machineId: row.id,
               name: row.name,
               ...(row.callsMe !== "" && { callsMe: row.callsMe }),
             })

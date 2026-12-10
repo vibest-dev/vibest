@@ -14,7 +14,7 @@ export const unarchive = (sql: SqlClient.SqlClient, publish: Bus.Interface["publ
   })
 
 export const repositoriesOf = (repositories: ReadonlyArray<RepositoryRow>) =>
-  repositories.map((r) => ({ path: r.path, ...(r.remote && { remote: r.remote }) }))
+  repositories.map((r) => ({ path: r.path, ...(r.remote && { identity: r.remote }) }))
 
 export const projectSql = (sql: SqlClient.SqlClient) => {
   const changedRepositories = (id: string, repositories: ReadonlyArray<RepositoryRow>) =>
@@ -22,10 +22,10 @@ export const projectSql = (sql: SqlClient.SqlClient) => {
       const changed: Array<RepositoryRow> = []
 
       for (const r of repositories) {
-        const [row] = yield* sql<{ projectId: string; remoteUrl: string | null }>`SELECT project_id, remote_url
+        const [row] = yield* sql<{ projectId: string; identity: string | null }>`SELECT project_id, identity
           FROM project_repository WHERE path = ${r.path}`
 
-        if (row === undefined || (row.projectId === id && row.remoteUrl !== (r.remote || null))) changed.push(r)
+        if (row === undefined || (row.projectId === id && row.identity !== (r.remote || null))) changed.push(r)
       }
 
       return repositoriesOf(changed)

@@ -107,7 +107,7 @@ export const RemoteHandler = HttpApiBuilder.group(VibestApi, "server.remote", (h
             harness: ran.harness,
             ...(ran.provider !== undefined && { provider: ran.provider }),
             ...(ran.model !== undefined && { model: ran.model }),
-            routing: { decidedBy: ran.decidedBy, trace: ran.trace },
+            routing: { decisions: ran.decisions, trace: ran.trace },
           }
         }),
       )

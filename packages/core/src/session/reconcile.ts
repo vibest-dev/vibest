@@ -294,8 +294,8 @@ export const make = Effect.gen(function* () {
     for (const id of yield* inboxStore.claimants) yield* armClaim(id)
   })
 
-  yield* reactor.on([SessionEvent.InboxDelivering], (event) =>
-    event.data.execution === undefined ? armClaim(event.data.sessionId) : Effect.void,
+  yield* reactor.on([SessionEvent.InboxDeliveryStarted], (event) =>
+    event.data.executionId === undefined ? armClaim(event.data.sessionId) : Effect.void,
   )
   yield* reactor.on(
     [

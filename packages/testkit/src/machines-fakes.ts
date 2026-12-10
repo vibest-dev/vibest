@@ -275,7 +275,7 @@ export const fakeRuns =
           provider: undefined,
           model: undefined,
           runtime: input.runtime ?? peerSession.runtime,
-          decidedBy: {},
+          decisions: {},
           trace: [],
         }
       }),
@@ -417,9 +417,9 @@ export const outboxRows = Effect.flatMap(
   SqlClient.SqlClient,
   (sql) =>
     sql<{
-      remoteId: string
+      machineId: string
       sessionId: string
-    }>`SELECT o.remote_id, o.session_id FROM outbox o LEFT JOIN session s ON s.id = o.session_id
+    }>`SELECT o.machine_id, o.session_id FROM outbox o LEFT JOIN session s ON s.id = o.session_id
         WHERE o.acked_at IS NULL AND s.ended_at IS NULL ORDER BY o.created_at`,
 )
 

@@ -9,7 +9,7 @@ import type { SessionLive } from "./live.ts"
 import { noticeEnvelope } from "./replies.ts"
 import { openExecution, type sessionSql } from "./sql.ts"
 
-export type CarrierChoice = Omit<SessionEvent.Handoff["data"], "sessionId">
+export type CarrierChoice = Omit<SessionEvent.HandedOff["data"], "sessionId">
 
 export const carrierSql = (
   sql: SqlClient.SqlClient,
@@ -26,10 +26,10 @@ export const carrierSql = (
 
       if (row === undefined || row.endedAt !== null) return undefined
 
-      if (handoff.process !== undefined && !(yield* session.liveCandidate(id, handoff.process))) return undefined
+      if (handoff.processId !== undefined && !(yield* session.liveCandidate(id, handoff.processId))) return undefined
       const at = yield* Clock.currentTimeMillis
-      yield* publish(SessionEvent.Handoff, { sessionId: id, ...handoff }, { at })
-      const execution = handoff.process === undefined ? undefined : yield* openExecution(sql, id)
+      yield* publish(SessionEvent.HandedOff, { sessionId: id, ...handoff }, { at })
+      const execution = handoff.processId === undefined ? undefined : yield* openExecution(sql, id)
 
       if (execution !== undefined)
         yield* session.finishExecution(id, execution, { outcome: "interrupted", failure: { message: interrupted } }, at)
@@ -65,7 +65,7 @@ export const carrierSql = (
       )
         return
       yield* publish(
-        SessionEvent.Handoff,
+        SessionEvent.HandedOff,
         {
           sessionId: id,
           harness: start.harness,

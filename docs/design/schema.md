@@ -188,16 +188,16 @@ rules as a fact.
 
 What a fact means beyond its fields:
 
-- `session.created` carries the session's choice (harness, provider?, model?, runtime, machine, routing?) and, on A for a session on another machine, the write-once `start`; `session.handoff` changes the choice and `by` says who asked. `session.created.messageId` is the original delegation's message; `process.started.pid` is an entry session's launch.
+- `session.created` carries the session's choice (harness, provider?, model?, runtime, machine, routing?) and, on A for a session on another machine, the write-once `start`; `session.handoff.done` changes the choice and `actor` says who asked. `session.created.messageId` is the original delegation's message; `process.started.pid` is an entry session's launch.
 - `process.updated` patches the terminal placement, pid or harness conversation id; `process.ready` may repeat after a
   plugin reload; `process.ended` `handoff` is the carrier being replaced (or an entry session moving terminal), and `by` says who stopped it.
 - `session.execution.allocated` is not a start, and its `typed` is direct input, not an inbox message;
   `session.execution.started` needs attributable start evidence; `session.execution.succeeded` is a normal end, not task
   acceptance and not a message sent; `session.execution.failed` is only a confirmed error; a stop request is not
   `session.execution.interrupted`; `session.execution.unresolved` (timeout or disconnect) is not a confirmed failure, and a
-  later terminal event for that id still applies; `session.execution.input` is more direct input while it is open.
+  later terminal event for that id still applies; `session.execution.input.typed` is more direct input while it is open.
 - `session.inbox.enqueued` starts pending and carries no status; its `steer` (true only when `vibest send --steer`
-  queued it while an execution was open) is absent otherwise; `session.inbox.delivering` is a reservation, not
+  queued it while an execution was open) is absent otherwise; `session.inbox.delivery.started` is a reservation, not
   delivery, and is not written again for each wait; `session.inbox.delivered` hands the message as that execution's
   input; `session.inbox.failed` is a recorded failure, not an unknown result; `session.inbox.dropped` ends local delivery
   responsibility (the entry session left, a waiting message withdrawn).
@@ -205,7 +205,7 @@ What a fact means beyond its fields:
 
 An execution's input is its typed text, or the inbox rows delivered into that execution. A delivery opens the
 execution and then writes `session.inbox.delivered` with that execution's id, once the text is its input. A pulled
-batch is first a claim: `session.inbox.delivering` with no execution. Its accept delivers it into the execution open
+batch is first a claim: `session.inbox.delivery.started` with no execution. Its accept delivers it into the execution open
 then, or opens one; a claim never accepted ends in a `not_started` execution that the rows are reserved for. Launch arguments are
 only how the original delegation is carried; it is not delivered until that write. A second message that arrives while
 the delegation is still waiting stays pending and is not part of that execution.
@@ -320,7 +320,7 @@ manifest round-trips.
 - On start, a `delivering` row (a hand-over that started and was not confirmed) stays `delivering`. It is not
   delivered again, it is not recorded as a failure, and it does not keep vibestd from stopping: the result is
   unknown. A claim found at start ends in a `not_started` execution that holds it, with a notice.
-  `take` and the launch arguments only reserve the batch (`session.inbox.delivering`). Delivery is the
+  `take` and the launch arguments only reserve the batch (`session.inbox.delivery.started`). Delivery is the
   integration reporting that this execution's input was submitted, or a typed send that both wrote the batch and
   was accepted. A session that never launches does not receive its first message.
 - Stopping for an update: the end events are written after SIGTERM, so a crash before it leaves the old process

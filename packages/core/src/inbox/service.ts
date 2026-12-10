@@ -129,7 +129,7 @@ export const layer = Layer.effect(
       (event) => wake(event.data.sessionId),
     )
     yield* reactor.on([SessionEvent.InboxEnqueued], (event) => wake(event.data.sessionId))
-    yield* reactor.on([SessionEvent.InboxDelivered, SessionEvent.InboxDelivering], (event) =>
+    yield* reactor.on([SessionEvent.InboxDelivered, SessionEvent.InboxDeliveryStarted], (event) =>
       Effect.sync(() => {
         if (!("execution" in event.data) || event.data.execution !== undefined) handedOver.delete(event.data.sessionId)
       }),

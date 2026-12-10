@@ -28,7 +28,7 @@ const inboundOn = Effect.gen(function* () {
           provider: undefined,
           model: undefined,
           runtime: input.runtime ?? "herdr",
-          decidedBy: {},
+          decisions: {},
           trace: [],
         }
       }),

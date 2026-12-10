@@ -10,9 +10,9 @@ type Repositories = DurableEventOf<"project.created">["data"]["repositories"]
 const putRepositories = (sql: SqlClient.SqlClient, projectId: string, repositories: Repositories) =>
   Effect.forEach(
     repositories,
-    (r) => sql`INSERT INTO project_repository (project_id, path, remote_url) VALUES (${projectId}, ${r.path},
-        ${r.remote ?? null})
-      ON CONFLICT (path) DO UPDATE SET remote_url = excluded.remote_url WHERE project_id = excluded.project_id`,
+    (r) => sql`INSERT INTO project_repository (project_id, path, identity) VALUES (${projectId}, ${r.path},
+        ${r.identity ?? null})
+      ON CONFLICT (path) DO UPDATE SET identity = excluded.identity WHERE project_id = excluded.project_id`,
     { discard: true },
   )
 

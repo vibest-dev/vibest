@@ -42,13 +42,13 @@ export const definitionLaunch = (definition: AgentDefinition, named: LaunchChoic
 
   const decider = `agent:${definition.id}`
 
-  const decidedBy = Object.fromEntries(
+  const decisions = Object.fromEntries(
     LAUNCH_FIELDS.flatMap((field) =>
       named[field] === undefined && definition[field] !== undefined ? [[field, decider]] : [],
     ),
   )
 
-  return { choice, decidedBy }
+  return { choice, decisions }
 }
 
 export const definitionIn = (agents: AgentsDomain, id: string) => {

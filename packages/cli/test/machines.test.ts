@@ -887,7 +887,7 @@ describe("another machine's vibestd runs agents here", () => {
           b.raw["server.session"]["session.archive"]({ params: { sessionId: session }, payload: {} }),
         ] as ReadonlyArray<Effect.Effect<unknown, unknown>>)
           assert.strictEqual(failureTag(yield* Effect.exit(z(call))), "SessionNotFound")
-        yield* b.db.remote.addMachine({ name: "my-workstation", target: "a-host", remoteId: a })
+        yield* b.db.remote.addMachine({ name: "my-workstation", target: "a-host", machineId: a })
         const from = { type: "session" as const, sessionId: A_ENTRY, agent: "coordinator", title: "Plan" }
         yield* x(
           b.raw["server.session"]["session.send"]({

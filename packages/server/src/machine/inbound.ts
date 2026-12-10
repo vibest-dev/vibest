@@ -292,7 +292,7 @@ const make = Effect.gen(function* () {
           const subscription = yield* bus.subscribe([MachineEvent.OutboxQueued])
           const slot = yield* Queue.sliding<void>(1)
           yield* Stream.fromSubscription(subscription).pipe(
-            Stream.filter((event) => event.data.remoteId === remote),
+            Stream.filter((event) => event.data.machineId === remote),
             Stream.runForEach(() => Queue.offer(slot, undefined)),
             Effect.forkScoped,
           )

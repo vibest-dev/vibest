@@ -66,11 +66,11 @@ export const moveInbox = (
       for (const r of moved) {
         if (to === "delivering") {
           yield* bus.publish(
-            SessionEvent.InboxDelivering,
+            SessionEvent.InboxDeliveryStarted,
             {
               sessionId: r.session,
               messageId: r.id,
-              ...(detail?.execution !== undefined && { execution: detail.execution }),
+              ...(detail?.execution !== undefined && { executionId: detail.execution }),
             },
             { at },
           )
@@ -158,7 +158,11 @@ export const linkTask = (
       WHERE i.recipient_session_id = ${sessionId} AND i.status = 'pending' AND i.recipient_execution_id IS NULL`
 
     if (task !== undefined)
-      yield* publish(SessionEvent.InboxDelivering, { sessionId, messageId: task.id, execution }, { at })
+      yield* publish(
+        SessionEvent.InboxDeliveryStarted,
+        { sessionId, messageId: task.id, executionId: execution },
+        { at },
+      )
   })
 
 const recorded = (sql: SqlClient.SqlClient, sender: Actor) =>

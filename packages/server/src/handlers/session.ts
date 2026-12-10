@@ -214,7 +214,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           const hits = (yield* Effect.forEach(
             machineRows,
             (m) =>
-              remoteLiveMatches(m.name, m.remoteId, projectId, ref.id).pipe(
+              remoteLiveMatches(m.name, m.machineId, projectId, ref.id).pipe(
                 Effect.orElseSucceed((): ReadonlyArray<ResolvedEndpoint> => []),
               ),
             { concurrency: "unbounded" },
@@ -241,7 +241,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
             machines: (yield* remoteStore.machines).map((m) => m.name),
           })
 
-        const matches = yield* remoteLiveMatches(ref.machine, machineRow.remoteId, projectId, ref.id)
+        const matches = yield* remoteLiveMatches(ref.machine, machineRow.machineId, projectId, ref.id)
 
         if (matches.length === 0)
           return yield* new SessionNotFound({ sessionId: ref.id, message: `no session ${ref.id} on ${ref.machine}` })
@@ -434,7 +434,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
               local: false,
               machine: input.machine,
               id: parseAddress(ran.sessionId).id,
-              remoteId: machine.remoteId,
+              remoteId: machine.machineId,
             }
 
             yield* sessionStore.linkSessions([{ from: c.sessionId, to: runEp.id, machineId: runEp.remoteId }])
@@ -506,9 +506,9 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
               withEndpoints,
             )
 
-          const { decidedBy, trace, ...accepted } = ran
+          const { decisions, trace, ...accepted } = ran
 
-          return { ...accepted, routing: { decidedBy, trace } }
+          return { ...accepted, routing: { decisions, trace } }
         }),
       )
       .handle("session.launch", ({ payload: input }) =>

@@ -838,7 +838,7 @@ each callback gets a frozen deep clone of `{ session, tool, input, cwd }` and ru
 caller's harness, provider and model in core, before `session.start.before` (§9); subscriptions are data in the hook
 events for a plugin that wants to route by quota. The builtin `vibest.harness-default` (last of `pre`) returns, from
 `start.before` when the harness is still unset, vibest.json's `defaultHarness` when that harness is available, else claude
-when claude is available, so `decidedBy` names it; remove it with `"-vibest.harness-default"` in
+when claude is available, so `decisions` names it; remove it with `"-vibest.harness-default"` in
 `vibest.json` and choose in a plugin of your own.
 
 **Plugin API facts** (`@vibest/plugin`): vibestd maps this module and `effect` to its own instances when it loads a
@@ -1219,7 +1219,7 @@ prompt from the entry session or from vibest's own delivery is ignored). Of the 
 - `Handoff` (`session.handoff`): switches a session's carrier to another harness, provider or model, make
   before break: the new choice is validated (`session.start.before` with `handoff: {from}`, preflight), a candidate
   process starts in the session's worktree while the old carrier keeps running, and only once it is ready does one
-  transaction write `session.handoff`, make it the current process, mark an open execution `interrupted` and put a
+  transaction write `session.handoff.done`, make it the current process, mark an open execution `interrupted` and put a
   handoff input at the front of the inbox; the old process then ends with reason `handoff`. A candidate that fails
   ends with its reason and changes nothing; a second handoff while one is in progress is refused. Handing back to a
   harness and provider the session ran on before resumes that harness session.

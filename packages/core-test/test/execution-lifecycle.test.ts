@@ -180,11 +180,11 @@ describe("execution lifecycle", () => {
             MachineEvent.OutboxQueued,
             {
               id: "66666666-6666-4666-8666-666666666661",
-              remoteId: "55555555-5555-4555-8555-555555555555",
-              session: S,
-              kind: "send",
+              machineId: "55555555-5555-4555-8555-555555555555",
+              sessionId: S,
+              type: "send",
               content: "remote",
-              execution: again,
+              executionId: again,
             },
             { at: 9 },
           ),
@@ -195,10 +195,10 @@ describe("execution lifecycle", () => {
             MachineEvent.OutboxQueued,
             {
               id: "66666666-6666-4666-8666-666666666662",
-              remoteId: "55555555-5555-4555-8555-555555555555",
-              session: S,
+              machineId: "55555555-5555-4555-8555-555555555555",
+              sessionId: S,
               content: "a notice",
-              execution: again,
+              executionId: again,
             },
             { at: 10 },
           ),
@@ -207,7 +207,7 @@ describe("execution lifecycle", () => {
         yield* bus.transaction(
           bus.publish(
             MachineEvent.OutboxAcked,
-            { remoteId: "55555555-5555-4555-8555-555555555555", ids: ["66666666-6666-4666-8666-666666666661"] },
+            { machineId: "55555555-5555-4555-8555-555555555555", ids: ["66666666-6666-4666-8666-666666666661"] },
             { at: 11 },
           ),
         )

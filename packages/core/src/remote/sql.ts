@@ -12,7 +12,7 @@ export type RemoteScope = { readonly remote: string; readonly project: string; r
 export type MachineRow = {
   readonly name: string
   readonly target: string
-  readonly remoteId: string
+  readonly machineId: string
   readonly connectedAt: number
   readonly createdAt: number
 }
@@ -36,12 +36,12 @@ export type OutboxRow = {
 
 export const ofRemote = (sql: SqlClient.SqlClient, session: Statement.Fragment, scope: RemoteScope) =>
   scope.session === undefined
-    ? sql`EXISTS (SELECT 1 FROM session o WHERE o.id = ${session} AND o.origin_remote_id = ${scope.remote}
+    ? sql`EXISTS (SELECT 1 FROM session o WHERE o.id = ${session} AND o.origin_machine_id = ${scope.remote}
         AND (${scope.project} = '' OR o.origin_project_id = ${scope.project}))`
     : sql`EXISTS (WITH RECURSIVE line(id) AS (
         SELECT ${session} UNION SELECT a.parent_session_id FROM session a JOIN line ON a.id = line.id
           WHERE a.parent_session_id IS NOT NULL)
-      SELECT 1 FROM session o WHERE o.id IN (SELECT id FROM line) AND o.origin_remote_id = ${scope.remote}
+      SELECT 1 FROM session o WHERE o.id IN (SELECT id FROM line) AND o.origin_machine_id = ${scope.remote}
         AND o.origin_project_id = ${scope.project} AND o.origin_session_id = ${scope.session})`
 
 export const queueForRemote = (
@@ -77,13 +77,13 @@ export const queueForRemote = (
       MachineEvent.OutboxQueued,
       {
         id,
-        remoteId: remote,
-        session: row.sessionId,
+        machineId: remote,
+        sessionId: row.sessionId,
         recipient: recipientSession,
-        kind: row.kind,
+        type: row.kind,
         content: row.content,
         ...(row.actor !== undefined && { actor: row.actor }),
-        ...(open !== undefined && { execution: open.id }),
+        ...(open !== undefined && { executionId: open.id }),
       },
       row.at === undefined ? undefined : { at: row.at },
     )
@@ -101,7 +101,7 @@ export const sessionActorOf = (sql: SqlClient.SqlClient, sessionId: string) =>
   )
 
 export const remoteName = (sql: SqlClient.SqlClient, id: string) =>
-  sql<{ name: string }>`SELECT name FROM machine WHERE remote_id = ${id}
+  sql<{ name: string }>`SELECT name FROM machine WHERE machine_id = ${id}
     UNION ALL SELECT name FROM remote WHERE id = ${id}`.pipe(Effect.map((rows) => rows[0]?.name))
 
 export const outboxOf = (sql: SqlClient.SqlClient, remote: string, after: number, limit: number) =>
@@ -109,7 +109,7 @@ export const outboxOf = (sql: SqlClient.SqlClient, remote: string, after: number
       o.actor_session_id, o.actor_agent, o.actor_title, o.actor_machine, o.created_at,
       coalesce(o.recipient, s.origin_session_id) AS report_to
     FROM outbox o LEFT JOIN session s ON s.id = o.session_id
-    WHERE o.remote_id = ${remote} AND o.acked_at IS NULL AND o.seq > ${after}
+    WHERE o.machine_id = ${remote} AND o.acked_at IS NULL AND o.seq > ${after}
       AND coalesce(o.recipient, s.origin_session_id) IS NOT NULL AND o.session_id IS NOT o.recipient
     ORDER BY o.seq LIMIT ${limit}`.pipe(
     Effect.map((rows) =>
@@ -124,4 +124,4 @@ export const hasRemoteItem = (sql: SqlClient.SqlClient, item: string) =>
   sql`SELECT 1 FROM inbox WHERE transfer_id = ${item}`.pipe(Effect.map((rows) => rows.length > 0))
 
 export const listMachines = (sql: SqlClient.SqlClient) =>
-  sql<MachineRow>`SELECT name, target, remote_id, connected_at, created_at FROM machine ORDER BY name`
+  sql<MachineRow>`SELECT name, target, machine_id, connected_at, created_at FROM machine ORDER BY name`

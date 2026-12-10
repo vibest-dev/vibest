@@ -11,12 +11,15 @@ import {
   LOG_SCHEMA,
   ONE_MACHINE_MIGRATION_ID,
   SESSION_CHOICE_MIGRATION_ID,
+  STORED_NAMES_MIGRATION_ID,
   VOCABULARY_MIGRATION_ID,
 } from "@vibest/core/database/schema.sql"
 import { Projectors } from "@vibest/core/reactor"
 import { memorySqlite } from "@vibest/testkit/bun"
 import { Effect, Layer } from "effect"
 import { SqlClient } from "effect/sql"
+
+import { beforeStoredNames } from "./before-stored-names.ts"
 
 const replaying = () => Layer.fresh(Projectors.replay.pipe(Layer.provideMerge(memorySqlite)))
 
@@ -59,6 +62,7 @@ const seedBeforeChoice = Effect.gen(function* () {
   for (const statement of [...LOG_SCHEMA, ...CORE_PROJECTION_SCHEMA, ...ISSUE_ATTENTION_SCHEMA, ...AUTOMATION_SCHEMA])
     yield* sql.unsafe(statement)
   yield* sql`DROP INDEX session_waiting`
+  yield* beforeStoredNames
 
   for (const column of ["harness", "provider", "model", "runtime"])
     yield* sql.unsafe(`ALTER TABLE session DROP COLUMN ${column}`)
@@ -88,7 +92,8 @@ const seedBeforeChoice = Effect.gen(function* () {
       m.id !== SESSION_CHOICE_MIGRATION_ID &&
       m.id !== ONE_MACHINE_MIGRATION_ID &&
       m.id !== VOCABULARY_MIGRATION_ID &&
-      m.id !== ACTOR_NAMES_MIGRATION_ID,
+      m.id !== ACTOR_NAMES_MIGRATION_ID &&
+      m.id !== STORED_NAMES_MIGRATION_ID,
   ))
     yield* sql`INSERT INTO migration (id, time_completed) VALUES (${migration.id}, 1)`
 
@@ -197,8 +202,8 @@ describe("20261204000000_session_choice", () => {
         yield* open()
 
         assert.deepStrictEqual(yield* sql`SELECT id FROM session WHERE id = ${AWAY}`, [])
-        assert.deepStrictEqual(yield* sql`SELECT from_session_id, to_remote_id, to_session_id FROM session_edge`, [
-          { fromSessionId: RAN, toRemoteId: MACHINE_B, toSessionId: AWAY },
+        assert.deepStrictEqual(yield* sql`SELECT from_session_id, to_machine_id, to_session_id FROM session_edge`, [
+          { fromSessionId: RAN, toMachineId: MACHINE_B, toSessionId: AWAY },
         ])
         assert.isUndefined(yield* equalToReplay(sql).pipe(Effect.provide(replaying())))
       }).pipe(Effect.provide(replaying())),
@@ -248,7 +253,14 @@ describe("20261204000000_session_choice", () => {
         yield* sql`DELETE FROM migration WHERE id = ${INBOX_STEER_MIGRATION_ID}`
 
         if (!fromMain) {
-          yield* open(migrations.filter((m) => m.id !== INBOX_STEER_MIGRATION_ID && m.id !== ACTOR_NAMES_MIGRATION_ID))
+          yield* open(
+            migrations.filter(
+              (m) =>
+                m.id !== INBOX_STEER_MIGRATION_ID &&
+                m.id !== ACTOR_NAMES_MIGRATION_ID &&
+                m.id !== STORED_NAMES_MIGRATION_ID,
+            ),
+          )
           assert.deepStrictEqual(yield* sql`SELECT name FROM pragma_table_info('inbox') WHERE name = 'steer'`, [])
         }
 
@@ -260,7 +272,7 @@ describe("20261204000000_session_choice", () => {
           [{ name: "enqueued_at" }, { name: "steer" }],
         )
         assert.deepStrictEqual(
-          (yield* sql<{ id: string }>`SELECT id FROM migration ORDER BY rowid`).map((row) => row.id).slice(-5),
+          (yield* sql<{ id: string }>`SELECT id FROM migration ORDER BY rowid`).map((row) => row.id).slice(-6),
           fromMain
             ? [
                 INBOX_STEER_MIGRATION_ID,
@@ -268,6 +280,7 @@ describe("20261204000000_session_choice", () => {
                 ONE_MACHINE_MIGRATION_ID,
                 VOCABULARY_MIGRATION_ID,
                 ACTOR_NAMES_MIGRATION_ID,
+                STORED_NAMES_MIGRATION_ID,
               ]
             : [
                 SESSION_CHOICE_MIGRATION_ID,
@@ -275,6 +288,7 @@ describe("20261204000000_session_choice", () => {
                 VOCABULARY_MIGRATION_ID,
                 INBOX_STEER_MIGRATION_ID,
                 ACTOR_NAMES_MIGRATION_ID,
+                STORED_NAMES_MIGRATION_ID,
               ],
         )
 

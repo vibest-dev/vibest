@@ -128,7 +128,7 @@ const make = Effect.gen(function* () {
         {
           name: row.name,
           target: row.target,
-          machineId: row.remoteId,
+          machineId: row.machineId,
           runtimes: there.get(row.name)?.runtimes ?? [],
         },
         runtime,
@@ -262,13 +262,13 @@ const make = Effect.gen(function* () {
 
   const receive = (row: MachineRow, link: Link, item: OutboxItem) =>
     Effect.gen(function* () {
-      const name = (yield* remoteStore.nameForRemote(row.remoteId)) ?? row.name
+      const name = (yield* remoteStore.nameForRemote(row.machineId)) ?? row.name
       const sender = item.sessionId
       const content = `${item.content}${item.truncated ? `… (full text: vibest result ${address(name, sender)})` : ""}`
 
       const outcome = yield* remoteStore.receiveRemoteItem({
         id: item.itemId,
-        remoteId: row.remoteId,
+        remoteId: row.machineId,
         recipient: item.recipientSessionId,
         kind: item.type,
         sender,
@@ -324,7 +324,7 @@ const make = Effect.gen(function* () {
       if (first !== undefined) yield* Effect.addFinalizer(() => Scope.close(first.scope, Exit.void))
       const opened = first?.opened ?? (yield* open(row.name, row.target))
 
-      if (opened.hello.machineId !== row.remoteId)
+      if (opened.hello.machineId !== row.machineId)
         return yield* new MachineDown({
           message: `a different vibestd answers there (${opened.hello.machineId.slice(0, 8)})`,
           stop: "different",
@@ -448,7 +448,7 @@ const make = Effect.gen(function* () {
       const info: MachineInfo = {
         ...listedMachine(row.name, entry),
         target: row.target,
-        machineId: row.remoteId,
+        machineId: row.machineId,
         connectedAt: row.connectedAt,
         ...(connected && entry.vibestd !== undefined && { vibestd: entry.vibestd }),
         ...(connected && entry.version !== undefined && { version: entry.version }),
@@ -652,7 +652,7 @@ const make = Effect.gen(function* () {
       )
 
       const id = opened.hello.machineId
-      const added = id === self.id ? undefined : yield* remoteStore.addMachine({ name, target, remoteId: id })
+      const added = id === self.id ? undefined : yield* remoteStore.addMachine({ name, target, machineId: id })
 
       if (added === undefined) {
         yield* Scope.close(pipe, Exit.void)

@@ -28,9 +28,9 @@ const seed = Effect.gen(function* () {
         SessionEvent.Created,
         {
           sessionId: MAIN,
-          project: P,
+          projectId: P,
           agent: "main",
-          name: "main",
+          title: "main",
           directory: "/w/app",
           harness: "claude",
           runtime: "herdr",
@@ -41,13 +41,13 @@ const seed = Effect.gen(function* () {
         SessionEvent.Created,
         {
           sessionId: SUB,
-          project: P,
+          projectId: P,
           agent: "general",
-          name: "sub",
+          title: "sub",
           directory: "/w/app",
           harness: "claude",
           runtime: "herdr",
-          parent: MAIN,
+          parentSessionId: MAIN,
         },
         { at: 120 },
       )

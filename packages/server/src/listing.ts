@@ -190,7 +190,7 @@ export const sessionListing = (deps: {
       const ids = infos.map((info) => info.sessionId)
       const parents = yield* sessionStore.sessionParents(ids)
       const edges = yield* sessionStore.sessionEdges(ids)
-      const machineByRemote = new Map((yield* remoteStore.machines).map((row) => [row.remoteId, row.name]))
+      const machineByRemote = new Map((yield* remoteStore.machines).map((row) => [row.machineId, row.name]))
 
       return yield* Effect.forEach(
         infos,

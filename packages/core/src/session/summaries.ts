@@ -44,7 +44,7 @@ export const make = Effect.gen(function* () {
     })
 
   const machineMap = () =>
-    remoteStore.machines.pipe(Effect.map((rows) => new Map(rows.map((row) => [row.remoteId, row.name]))))
+    remoteStore.machines.pipe(Effect.map((rows) => new Map(rows.map((row) => [row.machineId, row.name]))))
 
   return {
     list: () =>

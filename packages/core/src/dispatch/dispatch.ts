@@ -361,14 +361,14 @@ export const make = Effect.gen(function* () {
       }
 
       const inheritedFrom =
-        inherit !== undefined && Object.keys(decision.decidedBy).length === 0 && decision.harness === inherit.harness
+        inherit !== undefined && Object.keys(decision.decisions).length === 0 && decision.harness === inherit.harness
           ? parent?.id
           : undefined
 
       const routed = (e: HarnessUnavailable) =>
         Effect.gen(function* () {
           const origin =
-            Object.keys(decision.decidedBy).length > 0
+            Object.keys(decision.decisions).length > 0
               ? ` (routed: ${describeRun({ ...decision, harness: e.harness })})`
               : inheritedFrom === undefined
                 ? ""
@@ -396,7 +396,7 @@ export const make = Effect.gen(function* () {
 
       const task = sessionEnvelope(senderId, decision.prompt, { machine: senderMachine, attachments: files })
 
-      const routing: Routing = { decidedBy: decision.decidedBy, trace: decision.trace }
+      const routing: Routing = { decisions: decision.decisions, trace: decision.trace }
       const now = yield* Clock.currentTimeMillis
 
       const accept = (shared: string | undefined) =>
@@ -518,7 +518,7 @@ export const make = Effect.gen(function* () {
           provider: before.harness === "" ? provider : before.provider,
           model: before.harness === "" ? model : before.model,
           runtime: before.runtime || runtimeKind,
-          decidedBy: before.routing?.decidedBy ?? {},
+          decisions: before.routing?.decisions ?? {},
           trace: before.routing?.trace ?? [],
         }
       }

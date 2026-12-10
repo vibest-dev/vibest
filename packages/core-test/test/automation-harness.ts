@@ -109,7 +109,7 @@ export const makeHarness = (options: HarnessOptions = {}) => {
           provider: undefined,
           model: undefined,
           runtime: "herdr",
-          decidedBy: {},
+          decisions: {},
           trace: [],
           worktree: input.root,
         }

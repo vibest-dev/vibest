@@ -261,7 +261,7 @@ export const fromOldProcess = (sql: SqlClient.SqlClient, id: string, process: nu
 
 export const creatorOf = (sql: SqlClient.SqlClient, id: string): Effect.Effect<Creator> =>
   sql<{ parent: string | null; remote: string | null; session: string | null }>`SELECT
-      parent_session_id AS parent, origin_remote_id AS remote, origin_session_id AS session
+      parent_session_id AS parent, origin_machine_id AS remote, origin_session_id AS session
     FROM session WHERE id = ${id}`.pipe(
     Effect.map(([row]): Creator => {
       if (row === undefined) return undefined
@@ -374,7 +374,7 @@ export const sessionSql = (
 
   const latestRoot = (project: string) =>
     sql<{ id: string }>`SELECT id FROM session
-      WHERE project_id = ${project} AND parent_session_id IS NULL AND origin_remote_id IS NULL AND ended_at IS NULL
+      WHERE project_id = ${project} AND parent_session_id IS NULL AND origin_machine_id IS NULL AND ended_at IS NULL
       ORDER BY coalesce(active_at, created_at) DESC, rowid DESC LIMIT 1`.pipe(
       Effect.flatMap((rows) => (rows[0] === undefined ? Effect.succeed(undefined) : findSession(rows[0].id))),
     )
@@ -425,7 +425,7 @@ export const sessionSql = (
     })
 
   const isRoot = (id: string) =>
-    sql`SELECT 1 FROM session WHERE id = ${id} AND parent_session_id IS NULL AND origin_remote_id IS NULL`.pipe(
+    sql`SELECT 1 FROM session WHERE id = ${id} AND parent_session_id IS NULL AND origin_machine_id IS NULL`.pipe(
       Effect.map((rows) => rows.length > 0),
     )
 
@@ -459,7 +459,7 @@ export const sessionSql = (
     ...(start.provider && { provider: start.provider }),
     ...(start.model && { model: start.model }),
     ...(start.routing !== undefined && { routing: start.routing }),
-    ...(start.resume && { resume: start.resume }),
+    ...(start.resume && { harnessSessionId: start.resume }),
     runtime: start.runtime,
   })
 
@@ -506,7 +506,7 @@ export const sessionSql = (
         if (start.resume && start.resume !== live.harnessSessionId)
           yield* publish(
             ProcessEvent.Updated,
-            { sessionId: id, processId: live.id, conversation: start.resume },
+            { sessionId: id, processId: live.id, harnessSessionId: start.resume },
             options,
           )
 
@@ -591,7 +591,7 @@ export const sessionSql = (
 
       if (live !== undefined && live.terminal === null && sameChoice(live, start)) {
         if (start.resume && start.resume !== live.harnessSessionId)
-          yield* publish(ProcessEvent.Updated, { sessionId: id, processId: live.id, conversation: start.resume })
+          yield* publish(ProcessEvent.Updated, { sessionId: id, processId: live.id, harnessSessionId: start.resume })
 
         return live.id
       }
@@ -604,7 +604,7 @@ export const sessionSql = (
       const [row] = yield* sql<{ title: string }>`SELECT title FROM session WHERE id = ${id}`
 
       if (row === undefined || row.title === name) return false
-      yield* publish(SessionEvent.Renamed, { sessionId: id, name })
+      yield* publish(SessionEvent.Renamed, { sessionId: id, title: name })
 
       return true
     })
@@ -629,7 +629,7 @@ export const sessionSql = (
   const noteConversation = (id: string, conversation: string, process?: number) =>
     Effect.gen(function* () {
       if (process !== undefined && (yield* liveCandidate(id, process))) {
-        yield* publish(ProcessEvent.Updated, { sessionId: id, processId: process, conversation })
+        yield* publish(ProcessEvent.Updated, { sessionId: id, processId: process, harnessSessionId: conversation })
 
         return true
       }
@@ -639,7 +639,7 @@ export const sessionSql = (
       if (current === undefined || current.harnessSessionId === conversation) return false
 
       if (process !== undefined && process !== current.id) return false
-      yield* publish(ProcessEvent.Updated, { sessionId: id, processId: current.id, conversation })
+      yield* publish(ProcessEvent.Updated, { sessionId: id, processId: current.id, harnessSessionId: conversation })
 
       return true
     })
@@ -697,7 +697,7 @@ export const sessionSql = (
     })
 
   const noteInput = (sessionId: string, execution: number, typed: string) =>
-    publish(SessionEvent.ExecutionInput, { sessionId, executionId: execution, typed })
+    publish(SessionEvent.ExecutionInputTyped, { sessionId, executionId: execution, typed })
 
   const confirmedOutcome = (outcome: string | null) =>
     outcome === "succeeded" || outcome === "failed" || outcome === "interrupted"
@@ -802,7 +802,7 @@ export const sessionSql = (
     sql<{ terminal: string }>`SELECT p.terminal FROM process p
       JOIN session s ON s.id = p.session_id
       WHERE s.project_id = ${projectId}
-        AND s.origin_remote_id IS NULL
+        AND s.origin_machine_id IS NULL
         AND p.runtime = ${runtime}
         AND p.terminal IS NOT NULL
       ORDER BY p.ended_at IS NOT NULL, p.started_at DESC, p.rowid DESC
@@ -850,7 +850,7 @@ export const sessionSql = (
           AND p.harness_session_id = ${harnessSessionId}
       )
       OR (
-        EXISTS (SELECT 1 FROM session WHERE id = ${sessionId} AND parent_session_id IS NULL AND origin_remote_id IS NULL)
+        EXISTS (SELECT 1 FROM session WHERE id = ${sessionId} AND parent_session_id IS NULL AND origin_machine_id IS NULL)
         AND EXISTS (SELECT 1 FROM process WHERE session_id = ${sessionId} AND harness_session_id = ${harnessSessionId})
       )
     ) AS ok`.pipe(

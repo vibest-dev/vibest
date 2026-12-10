@@ -11,8 +11,8 @@ export const layer = Layer.effectDiscard(
     yield* bus.project(
       MachineEvent.Added,
       (event) =>
-        sql`INSERT INTO machine (name, target, remote_id, connected_at, created_at)
-          VALUES (${event.data.name}, ${event.data.target}, ${event.data.remote}, ${event.created}, ${event.created})`,
+        sql`INSERT INTO machine (name, target, machine_id, connected_at, created_at)
+          VALUES (${event.data.name}, ${event.data.target}, ${event.data.machineId}, ${event.created}, ${event.created})`,
     )
     yield* bus.project(
       MachineEvent.Connected,
@@ -23,25 +23,25 @@ export const layer = Layer.effectDiscard(
       MachineEvent.RemoteSeen,
       (event) =>
         sql`INSERT INTO remote (id, name, connected_at, calls_me)
-          VALUES (${event.data.remoteId}, ${event.data.name}, ${event.created}, ${event.data.callsMe ?? ""})
+          VALUES (${event.data.machineId}, ${event.data.name}, ${event.created}, ${event.data.callsMe ?? ""})
           ON CONFLICT (id) DO UPDATE SET name = excluded.name, connected_at = excluded.connected_at,
             calls_me = excluded.calls_me`,
     )
     yield* bus.project(
       MachineEvent.OutboxQueued,
       (event) =>
-        sql`INSERT INTO outbox (id, seq, remote_id, session_id, recipient, kind, content, actor_session_id, actor_agent,
+        sql`INSERT INTO outbox (id, seq, machine_id, session_id, recipient, kind, content, actor_session_id, actor_agent,
             actor_title, actor_machine, execution_id, created_at)
-          VALUES (${event.data.id}, ${event.durable.seq}, ${event.data.remoteId}, ${event.data.session}, ${event.data.recipient ?? null},
-            ${event.data.kind ?? "notice"}, ${event.data.content}, ${event.data.actor?.sessionId ?? null},
+          VALUES (${event.data.id}, ${event.durable.seq}, ${event.data.machineId}, ${event.data.sessionId}, ${event.data.recipient ?? null},
+            ${event.data.type ?? "notice"}, ${event.data.content}, ${event.data.actor?.sessionId ?? null},
             ${event.data.actor?.agent ?? null}, ${event.data.actor?.title ?? null}, ${event.data.actor?.machine ?? null},
-            ${event.data.execution ?? null}, ${event.created})`,
+            ${event.data.executionId ?? null}, ${event.created})`,
     )
     yield* bus.project(
       MachineEvent.OutboxAcked,
       (event) =>
         sql`UPDATE outbox SET acked_at = ${event.created}
-          WHERE remote_id = ${event.data.remoteId} AND acked_at IS NULL AND ${sql.in("id", event.data.ids)}`,
+          WHERE machine_id = ${event.data.machineId} AND acked_at IS NULL AND ${sql.in("id", event.data.ids)}`,
     )
   }),
 )

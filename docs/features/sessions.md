@@ -99,7 +99,7 @@ whether the creator is the entry session or another session, and on another mach
 
 An archive, an interrupt and a link or unlink asked for by a session or by the user record who asked as `actor` in the
 event they write (`session.archived`, `session.execution.interrupted`, `session.linked` and `session.unlinked`),
-as a stop does in `process.ended` and a handoff in `session.handoff`:
+as a stop does in `process.ended` and a handoff in `session.handoff.done`:
 an agent sender with the session's id, or the user. The acting session's harness and harness session follow from that
 id: `session.harness` and the process that ran at the event's time.
 
@@ -243,7 +243,7 @@ preflight: an unknown harness or a model the harness does not list is refused at
 changes). For a running session it then starts the new harness beside the old one, in the session's own admission slot,
 and waits for it to be ready. If it does not start (it exits, or never becomes ready) the command exits non-zero with
 the reason, the event log ends the new process as `launch_failed` with that reason, and the old harness keeps running its
-execution untouched. Once the new harness is ready, one switch records `session.handoff` (the new choice and who asked),
+execution untouched. Once the new harness is ready, one switch records `session.handoff.done` (the new choice and who asked),
 makes it the session's process, ends the open execution as interrupted, puts the handoff input first in the inbox, and
 then ends the old harness (`handoff`). The handoff input is built only from vibest's records: the first task, the
 issues the session is on, the messages it received and sent, each execution's reply or failure, a note naming the

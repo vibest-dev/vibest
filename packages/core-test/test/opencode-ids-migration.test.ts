@@ -21,6 +21,8 @@ import { memorySqlite } from "@vibest/testkit/bun"
 import { Effect, Layer } from "effect"
 import { SqlClient } from "effect/sql"
 
+import { beforeStoredNames } from "./before-stored-names.ts"
+
 const replaying = () => Layer.fresh(Projectors.replay.pipe(Layer.provideMerge(memorySqlite)))
 
 const PROJECT = "0b3f6a6e-8a52-4c1d-9b1e-2f6c1a7d9e10"
@@ -61,9 +63,9 @@ const seedOldLog = Effect.gen(function* () {
         SessionEvent.Created,
         {
           sessionId: LEAD,
-          project: PROJECT,
+          projectId: PROJECT,
           agent: "lead",
-          name: "lead",
+          title: "lead",
           directory: "/p",
           harness: "claude",
           runtime: "herdr",
@@ -74,18 +76,18 @@ const seedOldLog = Effect.gen(function* () {
         SessionEvent.Created,
         {
           sessionId: WORKER,
-          project: PROJECT,
+          projectId: PROJECT,
           agent: "general",
-          name: "worker",
+          title: "worker",
           directory: "/p",
           harness: "claude",
           runtime: "herdr",
-          parent: LEAD,
+          parentSessionId: LEAD,
         },
         at,
       )
-      yield* bus.publish(SessionEvent.Linked, { sessionId: LEAD, to: WORKER }, at)
-      yield* bus.publish(SessionEvent.Linked, { sessionId: LEAD, to: REMOTE_SESSION, remote: REMOTE }, at)
+      yield* bus.publish(SessionEvent.Linked, { sessionId: LEAD, toSessionId: WORKER }, at)
+      yield* bus.publish(SessionEvent.Linked, { sessionId: LEAD, toSessionId: REMOTE_SESSION, toMachineId: REMOTE }, at)
       yield* bus.publish(
         SessionEvent.InboxEnqueued,
         {
@@ -97,13 +99,13 @@ const seedOldLog = Effect.gen(function* () {
         },
         at,
       )
-      yield* bus.publish(MachineEvent.RemoteSeen, { remoteId: REMOTE, name: "mb" }, at)
+      yield* bus.publish(MachineEvent.RemoteSeen, { machineId: REMOTE, name: "mb" }, at)
       yield* bus.publish(
         MachineEvent.OutboxQueued,
         {
-          remoteId: REMOTE,
+          machineId: REMOTE,
           id: OUTBOX,
-          session: WORKER,
+          sessionId: WORKER,
           content: "done",
           actor: { type: "session", sessionId: WORKER },
         },
@@ -111,7 +113,7 @@ const seedOldLog = Effect.gen(function* () {
       )
       yield* bus.publish(
         MachineEvent.OutboxQueued,
-        { remoteId: REMOTE, id: STUCK, session: WORKER, recipient: REMOTE_SESSION, kind: "send", content: "hi" },
+        { machineId: REMOTE, id: STUCK, sessionId: WORKER, recipient: REMOTE_SESSION, type: "send", content: "hi" },
         at,
       )
     }),
@@ -123,6 +125,7 @@ const seedOldLog = Effect.gen(function* () {
   yield* sql`INSERT INTO automation (id, project_id, session_id, name, trigger, tz, action, time_created, time_updated)
     VALUES (${AUTOMATION}, ${PROJECT}, ${LEAD}, 'nightly', '{"type":"every","every":"1 day"}', 'UTC',
       ${JSON.stringify({ type: "prompt", to: { sessionId: LEAD }, prompt: "go" })}, 1000, 1000)`
+  yield* beforeStoredNames
 })
 
 describe("20261129000000_opencode_ids", () => {

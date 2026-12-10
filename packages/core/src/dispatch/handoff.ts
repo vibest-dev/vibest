@@ -152,7 +152,7 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
         )
           return yield* new HandoffRefused({ sessionId: id, message: `${id} already runs on ${carrierLabel(choice)}` })
 
-        const routing: Routing = { decidedBy: decision.decidedBy, trace: decision.trace }
+        const routing: Routing = { decisions: decision.decisions, trace: decision.trace }
 
         const carrier = {
           harness: choice.harness,
@@ -223,7 +223,7 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
               {
                 ...carrier,
                 routing,
-                ...(candidate !== undefined && { process: candidate }),
+                ...(candidate !== undefined && { processId: candidate }),
                 actor,
               },
               text,

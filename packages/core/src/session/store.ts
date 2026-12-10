@@ -126,7 +126,7 @@ export const make = Effect.gen(function* () {
     })
 
   const startable = sql`s.ended_at IS NULL
-    AND (s.parent_session_id IS NOT NULL OR s.origin_remote_id IS NOT NULL
+    AND (s.parent_session_id IS NOT NULL OR s.origin_machine_id IS NOT NULL
       OR (SELECT p.end_reason FROM process p WHERE p.session_id = s.id ORDER BY p.id DESC LIMIT 1) = 'restart')
     AND NOT EXISTS (SELECT 1 FROM process p WHERE p.session_id = s.id AND p.ended_at IS NULL)`
 
@@ -202,14 +202,14 @@ export const make = Effect.gen(function* () {
               SessionEvent.Created,
               {
                 sessionId: row.id,
-                project,
+                projectId: project,
                 agent: row.agent,
-                name: row.name,
+                title: row.name,
                 directory: cwd,
-                ...(parentSessionId !== undefined && { parent: parentSessionId }),
+                ...(parentSessionId !== undefined && { parentSessionId }),
                 ...(origin !== undefined && {
                   origin: {
-                    remoteId: origin.remote,
+                    machineId: origin.remote,
                     projectId: origin.project,
                     ...(origin.reportTo !== undefined && { sessionId: origin.reportTo }),
                   },
@@ -235,7 +235,7 @@ export const make = Effect.gen(function* () {
 
               return publish(
                 SessionEvent.Linked,
-                { sessionId: from, to, ...(remoteId !== undefined && { remote: remoteId }) },
+                { sessionId: from, toSessionId: to, ...(remoteId !== undefined && { toMachineId: remoteId }) },
                 { at: row.createdAt },
               ).pipe(Effect.asVoid)
             }
@@ -387,9 +387,9 @@ export const make = Effect.gen(function* () {
                   SessionEvent.Created,
                   {
                     sessionId: targetId,
-                    project,
+                    projectId: project,
                     agent: start.agent,
-                    name: entryLabel(start.projectDirectory ?? ""),
+                    title: entryLabel(start.projectDirectory ?? ""),
                     directory: start.projectDirectory ?? "",
                     ...(message !== undefined && { messageId: message }),
                     harness,
@@ -816,7 +816,11 @@ export const make = Effect.gen(function* () {
           const execution = yield* allocateExecution(sql, publish, id, at)
 
           for (const messageId of claimed)
-            yield* publish(SessionEvent.InboxDelivering, { sessionId: id, messageId, execution }, { at })
+            yield* publish(
+              SessionEvent.InboxDeliveryStarted,
+              { sessionId: id, messageId, executionId: execution },
+              { at },
+            )
 
           yield* finishExecution(id, execution, { outcome: "not_started", failure: { message } })
 

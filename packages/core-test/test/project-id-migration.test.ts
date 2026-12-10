@@ -50,9 +50,9 @@ const seedOldLog = Effect.gen(function* () {
         SessionEvent.Created,
         {
           sessionId: LEAD,
-          project: UUID_PROJECT,
+          projectId: UUID_PROJECT,
           agent: "lead",
-          name: "lead",
+          title: "lead",
           directory: "/p",
           harness: "claude",
           runtime: "herdr",
@@ -63,13 +63,13 @@ const seedOldLog = Effect.gen(function* () {
         SessionEvent.Created,
         {
           sessionId: WORKER,
-          project: SHA_PROJECT,
+          projectId: SHA_PROJECT,
           agent: "general",
-          name: "worker",
+          title: "worker",
           directory: "/q",
           harness: "claude",
           runtime: "herdr",
-          parent: LEAD,
+          parentSessionId: LEAD,
         },
         { at: 2200 },
       )
