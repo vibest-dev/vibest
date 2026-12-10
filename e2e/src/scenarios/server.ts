@@ -303,7 +303,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "D15",
     title:
-      "D15 vibestd's memory does not grow with use: with a Pi entry session on herdr-core and five cycles of three Pi sessions started, sent two messages each and archived, from the second cycle on its live objects and JavaScript heap do not grow (median change per cycle); its footprint with and without a full collection is reported in the output and the evidence",
+      "D15 vibestd's memory does not grow with use: with a Pi entry session on herdr-core and five cycles of three Pi sessions started, sent two messages each and archived, from the second cycle on its live objects, its JavaScript heap and its memory outside that heap (footprint less heap capacity, read once freed pages are returned) do not grow (median change per cycle); its footprint with and without a full collection is reported in the output and the evidence",
     run: async (w, evidence) => {
       needs("pi", "hc")
       const binary = path.join(w.root, "vibestd-probed")
@@ -329,14 +329,19 @@ const checks: ReadonlyArray<Check> = [
         const steady = ends.slice(1)
         const objects = growth(steady.map((s) => s.objects))
         const heap = growth(steady.map((s) => s.heap))
+        const outside = growth(steady.map((s) => s.outside))
 
         const shown = meter.samples.map(
           (s) =>
-            `${s.label}: ${mb(s.footprint)} MB (${mb(s.natural)} MB before collection), heap ${mb(s.heap)} MB, ${s.objects} objects`,
+            `${s.label}: ${mb(s.footprint)} MB (${mb(s.natural)} MB before collection), heap ${mb(s.heap)} MB, outside the heap ${mb(s.outside)} MB, ${s.objects} objects`,
         )
 
         expect(objects <= 500, `live objects grow by ${Math.round(objects)} per cycle: ${shown.join("; ")}`)
         expect(heap <= 1_048_576, `the JavaScript heap grows by ${mb(heap)} MB per cycle: ${shown.join("; ")}`)
+        expect(
+          outside <= 1_048_576,
+          `memory outside the JavaScript heap grows by ${mb(outside)} MB per cycle: ${shown.join("; ")}`,
+        )
       } finally {
         await work.stop()
       }

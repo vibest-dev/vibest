@@ -17,10 +17,9 @@ export interface Sample {
   readonly rss: number
   readonly heap: number
   readonly extra: number
+  readonly outside: number
   readonly objects: number
   readonly cpu: number
-  readonly readings: ReadonlyArray<Record<string, number>>
-  readonly vmmap: string | undefined
 }
 
 type Probed = {
@@ -30,7 +29,7 @@ type Probed = {
   readonly rss: number
   readonly natural: { readonly footprint: number; readonly heap: number }
   readonly stats: { readonly heapSize: number; readonly extraMemorySize: number; readonly objectCount: number }
-  readonly readings: ReadonlyArray<Record<string, number>>
+  readonly settled: { readonly footprint: number; readonly heapCapacity: number }
 }
 
 export const buildProbed = async (out: string) => {
@@ -119,18 +118,14 @@ export class Meter {
       rss: probed!.rss,
       heap: probed!.stats.heapSize,
       extra: probed!.stats.extraMemorySize,
+      outside: probed!.settled.footprint - probed!.settled.heapCapacity,
       objects: probed!.stats.objectCount,
       cpu: cpuSeconds(pid!),
-      readings: probed!.readings,
-      vmmap:
-        process.platform === "darwin"
-          ? Bun.spawnSync({ cmd: ["vmmap", "--summary", String(pid)] }).stdout.toString()
-          : undefined,
     }
 
     this.samples.push(s)
     console.log(
-      `${label.padEnd(30)} natural ${mb(s.natural)} MB (heap ${mb(s.naturalHeap)})  footprint ${mb(s.footprint)} MB  rss ${mb(s.rss)} MB  js heap ${mb(s.heap)} MB  extra ${mb(s.extra)} MB  objects ${s.objects}  cpu ${s.cpu.toFixed(1)} s  settled ${s.readings.map((r) => `${mb(r.footprint!)}/${mb(r.capacity!)}/${mb(r.malloc!)}`).join(" ")}`,
+      `${label.padEnd(30)} natural ${mb(s.natural)} MB (heap ${mb(s.naturalHeap)})  footprint ${mb(s.footprint)} MB  rss ${mb(s.rss)} MB  js heap ${mb(s.heap)} MB  extra ${mb(s.extra)} MB  outside the heap ${mb(s.outside)} MB  objects ${s.objects}  cpu ${s.cpu.toFixed(1)} s`,
     )
 
     return s
