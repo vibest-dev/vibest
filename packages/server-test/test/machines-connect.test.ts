@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { Machines } from "@vibest/server/machine/machines"
+import { Machines } from "@vibest/core/machine/machines"
 import { until } from "@vibest/testkit/fakes"
 import { twoMachines } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"

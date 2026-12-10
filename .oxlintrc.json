@@ -28,6 +28,7 @@
     "vibest/no-src-tests": "error",
     "vibest/package-imports": "error",
     "vibest/core-no-node": "error",
+    "vibest/machine-transport": "error",
     "vibest/id-suffix": "error",
     "vibest/not-found-tag": "error",
     "vibest/error-tag": "error",

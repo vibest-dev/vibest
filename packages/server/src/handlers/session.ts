@@ -1,28 +1,18 @@
 import { Bus } from "@vibest/core/bus"
 import { attachPlace, filterCallerEnv, specHits } from "@vibest/core/caller"
-import { resolveLiveTarget } from "@vibest/core/dispatch/dispatch"
-import { Identity } from "@vibest/core/identity"
+import { Route } from "@vibest/core/dispatch/route"
 import { IssueStore } from "@vibest/core/issue/store"
-import { Plugins } from "@vibest/core/plugin"
-import { RemoteStore } from "@vibest/core/remote/store"
+import { Edges } from "@vibest/core/machine/edges"
+import { Remote } from "@vibest/core/machine/remote"
 import { Runtimes } from "@vibest/core/runtime/registry"
 import { Secret } from "@vibest/core/secret/secret"
-import { defaultSessionName, SessionNotFound, Session } from "@vibest/core/session"
+import { SessionNotFound, Session } from "@vibest/core/session"
 import { SessionLaunch } from "@vibest/core/session/entry"
-import { dedupePairs, expandEdgeSpec } from "@vibest/core/session/sql-edges"
 import { SessionStore } from "@vibest/core/session/store"
 import { VibestApi } from "@vibest/protocol/api"
-import { type EndpointNotFound, Forbidden, type Unknown, type UnsupportedMediaType } from "@vibest/protocol/errors"
+import { Forbidden } from "@vibest/protocol/errors"
 import { Caller, UserCaller } from "@vibest/protocol/middleware"
-import { parseAddress, SessionPrefix } from "@vibest/schema/id"
-import {
-  MachineFailed,
-  type MachineIncompatible,
-  type MachineUnavailable,
-  MachineNotFound,
-} from "@vibest/schema/machine"
 import { DEFAULT_LIMIT, pageReply, pageRequest } from "@vibest/schema/page"
-import { ProjectNotFound } from "@vibest/schema/project"
 import {
   AmbiguousSession,
   type Delivery,
@@ -30,27 +20,14 @@ import {
   SessionLaunchFailed,
   NoCallingSession,
   RuntimeUnreachable,
-  type Session as SessionSchema,
 } from "@vibest/schema/session"
-import type { SessionRef } from "@vibest/schema/terminal"
 import { Effect, Predicate } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 
 import * as Listing from "../listing.ts"
-import { Machines } from "../machine/machines.ts"
-import { Remote } from "../machine/remote.ts"
 import * as CallerChecks from "./caller.ts"
 import type { MethodOf } from "./caller.ts"
 import { Routing } from "./remote.ts"
-
-type ResolvedEndpoint =
-  | { readonly local: true; readonly id: string; readonly remoteId: string }
-  | { readonly local: false; readonly machine: string; readonly id: string; readonly remoteId: string }
-
-const endpointKey = (ep: ResolvedEndpoint) => (ep.local ? ep.id : `${ep.machine}\0${ep.id}`)
-
-const endpointRef = (ep: ResolvedEndpoint): SessionRef =>
-  ep.local ? { sessionId: ep.id } : { sessionId: ep.id, machine: ep.machine }
 
 export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", (handlers) =>
   Effect.gen(function* () {
@@ -63,13 +40,11 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
     const sessionLaunch = yield* SessionLaunch.Service
     const sessionStore = yield* SessionStore.Service
     const issueStore = yield* IssueStore.Service
-    const plugins = yield* Plugins.Service
-    const remoteStore = yield* RemoteStore.Service
-    const selfIdentity = yield* Identity.Service
-    const machines = yield* Machines.Service
     const runtimes = yield* Runtimes.Service
     const remoteService = yield* Remote.Service
     const bus = yield* Bus.Service
+    const route = yield* Route.Service
+    const edges = yield* Edges.Service
 
     const startedByRemote = (
       scope: NonNullable<Parameters<typeof sessionStore.resolveSession>[1]>,
@@ -168,175 +143,6 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
         return (yield* scope(method)).id
       })
 
-    const remoteLiveMatches = (machineName: string, remoteId: string, projectId: string, prefix: string) =>
-      remoteService
-        .liveSessions(machineName, projectId)
-        .pipe(
-          Effect.map((rows) =>
-            rows
-              .filter((s) => s.sessionId.startsWith(prefix))
-              .map((s): ResolvedEndpoint => ({ local: false, machine: machineName, id: s.sessionId, remoteId })),
-          ),
-        )
-
-    const resolveEndpoint = (
-      method: string,
-      projectId: string,
-      given: SessionRef,
-    ): Effect.Effect<
-      ResolvedEndpoint,
-      | Forbidden
-      | SessionNotFound
-      | AmbiguousSession
-      | ProjectNotFound
-      | MachineNotFound
-      | MachineUnavailable
-      | MachineIncompatible
-      | Unknown
-      | EndpointNotFound
-      | UnsupportedMediaType
-    > =>
-      Effect.gen(function* () {
-        const parsed = parseAddress(given.sessionId)
-
-        const ref =
-          given.machine === undefined || given.machine === parsed.machine
-            ? parsed
-            : { machine: given.machine, id: given.sessionId }
-
-        if (ref.machine === undefined) {
-          const resolveLocal = resolveLiveTarget(
-            sessionStore,
-            projectId,
-          )(ref.id).pipe(
-            Effect.map((id): ResolvedEndpoint => ({ local: true, id, remoteId: selfIdentity.id })),
-            Effect.catchTag("LinkRefused", (e) => Effect.fail(new Forbidden({ method, message: e.message }))),
-          )
-
-          const machineRows = yield* remoteStore.machines
-
-          if (machineRows.length === 0 || !SessionPrefix.test(ref.id)) return yield* resolveLocal
-
-          const hits = (yield* Effect.forEach(
-            machineRows,
-            (m) =>
-              remoteLiveMatches(m.name, m.machineId, projectId, ref.id).pipe(
-                Effect.orElseSucceed((): ReadonlyArray<ResolvedEndpoint> => []),
-              ),
-            { concurrency: "unbounded" },
-          )).flat()
-
-          const localLookup = yield* Effect.result(sessionStore.resolveSession(ref.id))
-
-          const local = CallerChecks.localMatches(localLookup)
-          const known = new Set(local)
-          const remoteHits = hits.filter((hit) => !known.has(hit.id))
-
-          if (remoteHits.length === 0) return yield* resolveLocal
-
-          return yield* CallerChecks.oneRemoteMatch(ref.id, local, remoteHits, (h) => h.id)
-        }
-
-        if (!SessionPrefix.test(ref.id))
-          return yield* new SessionNotFound({ sessionId: ref.id, message: `no session ${ref.id} on ${ref.machine}` })
-        const machineRow = yield* remoteStore.machineNamed(ref.machine)
-
-        if (machineRow === undefined)
-          return yield* MachineNotFound.of({
-            machine: ref.machine,
-            machines: (yield* remoteStore.machines).map((m) => m.name),
-          })
-
-        const matches = yield* remoteLiveMatches(ref.machine, machineRow.machineId, projectId, ref.id)
-
-        if (matches.length === 0)
-          return yield* new SessionNotFound({ sessionId: ref.id, message: `no session ${ref.id} on ${ref.machine}` })
-
-        if (matches.length > 1)
-          return yield* new AmbiguousSession({
-            prefix: ref.id,
-            matches: matches.map((s) => s.id),
-          })
-
-        return matches[0]!
-      })
-
-    const applyEndpointPairs = (
-      pairs: ReadonlyArray<readonly [ResolvedEndpoint, ResolvedEndpoint]>,
-      mode: "link" | "unlink",
-    ) =>
-      Effect.gen(function* () {
-        const localEdges: Array<{ from: string; to: string; machineId?: string }> = []
-
-        const remoteByMachine = new Map<string, Array<SessionSchema.Edge>>()
-
-        const onMachine = (machine: string, edge: SessionSchema.Edge) =>
-          remoteByMachine.set(machine, [...(remoteByMachine.get(machine) ?? []), edge])
-
-        const here = (ep: ResolvedEndpoint) => ({ sessionId: ep.id })
-        const away = (ep: ResolvedEndpoint) => ({ sessionId: ep.id, machineId: ep.remoteId })
-
-        for (const [from, to] of pairs) {
-          const sameMachine = from.local ? to.local : !to.local && to.machine === from.machine
-
-          if (sameMachine) {
-            if (from.local) localEdges.push({ from: from.id, to: to.id })
-            else onMachine(from.machine, { from: here(from), to: here(to) })
-            continue
-          }
-
-          if (from.local) localEdges.push({ from: from.id, to: to.id, machineId: to.remoteId })
-          else onMachine(from.machine, { from: here(from), to: away(to) })
-
-          if (to.local) localEdges.push({ from: from.id, to: to.id })
-          else onMachine(to.machine, { from: away(from), to: here(to) })
-        }
-
-        if (localEdges.length > 0)
-          yield* mode === "link"
-            ? sessionStore.linkSessions(localEdges, yield* actor)
-            : sessionStore.unlinkSessions(localEdges, yield* actor)
-
-        for (const [machine, edges] of remoteByMachine)
-          yield* mode === "link" ? remoteService.link(machine, edges) : remoteService.unlink(machine, edges)
-
-        return { edges: pairs.map(([from, to]) => ({ from: endpointRef(from), to: endpointRef(to) })) }
-      })
-
-    const applyCrossMachineEdges = (
-      method: "session.link" | "session.unlink",
-      projectId: string,
-      spec: EdgeSpec,
-      mode: "link" | "unlink",
-    ) =>
-      expandEdgeSpec(
-        spec,
-        (ref) => resolveEndpoint(method, projectId, ref),
-        endpointKey,
-        (message) => Effect.fail(new Forbidden({ method, message })),
-      ).pipe(Effect.flatMap((pairs) => applyEndpointPairs(pairs, mode)))
-
-    const linkRunEndpoints = (
-      runEp: ResolvedEndpoint,
-      fromEndpoints: ReadonlyArray<ResolvedEndpoint>,
-      toEndpoints: ReadonlyArray<ResolvedEndpoint>,
-      withEndpoints: ReadonlyArray<ResolvedEndpoint>,
-    ) => {
-      const pairs = dedupePairs(
-        [
-          ...fromEndpoints.map((from): readonly [ResolvedEndpoint, ResolvedEndpoint] => [from, runEp]),
-          ...toEndpoints.map((to): readonly [ResolvedEndpoint, ResolvedEndpoint] => [runEp, to]),
-          ...withEndpoints.flatMap((target): ReadonlyArray<readonly [ResolvedEndpoint, ResolvedEndpoint]> => [
-            [target, runEp],
-            [runEp, target],
-          ]),
-        ],
-        endpointKey,
-      )
-
-      return pairs.length > 0 ? applyEndpointPairs(pairs, "link") : Effect.void
-    }
-
     return handlers
       .handle("session.list", ({ query: { stopped, allProjects, issueId: issue, limit, cursor } }) =>
         Effect.gen(function* () {
@@ -390,9 +196,8 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           Effect.map((text) => ({ text })),
         ),
       )
-      .handle("session.run", ({ payload }) =>
+      .handle("session.run", ({ payload: input }) =>
         Effect.gen(function* () {
-          const input = { ...payload, prompt: secrets.redact(payload.prompt) }
           const c = yield* Caller
 
           if (!Predicate.isTagged(c, "Session")) return yield* new NoCallingSession({})
@@ -405,107 +210,11 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
 
           const project = yield* scope("session.run")
 
-          if (input.machine !== undefined) {
-            const machine = yield* machines.known(input.machine)
-            const resolve = (ref: SessionRef) => resolveEndpoint("session.run", project.id, ref)
-            const fromEndpoints = yield* Effect.forEach(input.from ?? [], resolve)
-            const toEndpoints = yield* Effect.forEach(input.to ?? [], resolve)
-            const withEndpoints = yield* Effect.forEach(input.with ?? [], resolve)
-            const bound = input.issueId === undefined ? undefined : yield* issueStore.get(project.id, input.issueId)
-
-            const agent =
-              input.agent ??
-              (yield* plugins.agent({
-                directory: project.directory,
-                parentSessionId: c.sessionId,
-                prompt: input.prompt,
-                files: (input.files ?? []).map((f) => f.name),
-                issues: bound && [{ ref: `I-${bound.number}`, title: bound.title }],
-              }))
-
-            const ran = yield* remoteService.run(
-              input.machine,
-              { ...input, agent },
-              { project: project.id, session: c.sessionId },
-            )
-
-            const runEp: ResolvedEndpoint = {
-              local: false,
-              machine: input.machine,
-              id: parseAddress(ran.sessionId).id,
-              remoteId: machine.machineId,
-            }
-
-            yield* sessionStore.linkSessions([{ from: c.sessionId, to: runEp.id, machineId: runEp.remoteId }])
-            yield* linkRunEndpoints(runEp, fromEndpoints, toEndpoints, withEndpoints)
-
-            if (bound !== undefined)
-              yield* issueStore
-                .update(project.id, bound.issueId, { addSessions: [ran.sessionId] }, yield* actor)
-                .pipe(Effect.orDie)
-
-            return ran
-          }
-
-          if (input.projectId !== undefined)
-            return yield* new MachineFailed({
-              message: "--project names a project of another machine; give --machine too",
-            })
-
-          const resolve = (ref: SessionRef) => resolveEndpoint("session.run", project.id, ref)
-          const fromEndpoints = yield* Effect.forEach(input.from ?? [], resolve)
-          const toEndpoints = yield* Effect.forEach(input.to ?? [], resolve)
-          const withEndpoints = yield* Effect.forEach(input.with ?? [], resolve)
-          const allEndpoints = [...fromEndpoints, ...toEndpoints, ...withEndpoints]
-          const anyRemoteLink = allEndpoints.some((ep) => !ep.local)
-
-          const ran = yield* sessions
-            .run({
-              machine: yield* machineFromCaller("session.run", input),
-              root: project.directory,
-              projectId: project.id,
-              name: input.title ?? defaultSessionName(input.prompt),
-              prompt: input.prompt,
-              harness: input.harness,
-              provider: input.provider,
-              model: input.model,
-              env: input.env,
-              agent: input.agent,
-              worktree:
-                input.worktreeSessionId === undefined
-                  ? undefined
-                  : yield* sessionStore.resolveSession(input.worktreeSessionId),
-              split:
-                input.splitSessionId === undefined
-                  ? undefined
-                  : yield* sessionStore.resolveSession(input.splitSessionId),
-              runtime: input.runtime,
-              parentSessionId: c.sessionId,
-              request: input.requestId,
-              files: input.files,
-              issue: input.issueId,
-              ...(allEndpoints.length > 0 &&
-                !anyRemoteLink && {
-                  from: fromEndpoints.map((ep) => ep.id),
-                  to: toEndpoints.map((ep) => ep.id),
-                  with: withEndpoints.map((ep) => ep.id),
-                }),
-            })
-            .pipe(
-              Effect.catchTag("LinkRefused", (e) =>
-                Effect.fail(new Forbidden({ method: "session.run", message: e.message })),
-              ),
-            )
-
-          if (anyRemoteLink)
-            yield* linkRunEndpoints(
-              { local: true, id: ran.sessionId, remoteId: selfIdentity.id },
-              fromEndpoints,
-              toEndpoints,
-              withEndpoints,
-            )
-
-          return { sessionId: ran.sessionId }
+          return yield* route.run(
+            input,
+            { sessionId: c.sessionId, projectId: project.id, directory: project.directory },
+            yield* actor,
+          )
         }),
       )
       .handle("session.launch", ({ payload: input }) =>
@@ -715,12 +424,22 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
       )
       .handle("session.link", ({ payload: { spec } }) =>
         linkProject("session.link", spec).pipe(
-          Effect.flatMap((projectId) => applyCrossMachineEdges("session.link", projectId, spec, "link")),
+          Effect.flatMap((projectId) =>
+            Effect.flatMap(actor, (acting) => edges.change(projectId, spec, "link", acting)),
+          ),
+          Effect.catchTag("LinkRefused", (e) =>
+            Effect.fail(new Forbidden({ method: "session.link", message: e.message })),
+          ),
         ),
       )
       .handle("session.unlink", ({ payload: { spec } }) =>
         linkProject("session.unlink", spec).pipe(
-          Effect.flatMap((projectId) => applyCrossMachineEdges("session.unlink", projectId, spec, "unlink")),
+          Effect.flatMap((projectId) =>
+            Effect.flatMap(actor, (acting) => edges.change(projectId, spec, "unlink", acting)),
+          ),
+          Effect.catchTag("LinkRefused", (e) =>
+            Effect.fail(new Forbidden({ method: "session.unlink", message: e.message })),
+          ),
         ),
       )
       .handle("session.seen", ({ params: { sessionId: id }, payload: { finishedTurns } }) =>
