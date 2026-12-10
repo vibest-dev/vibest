@@ -25,7 +25,7 @@ import { AdmissionLive, DefectLive, CallerGuardsLive, reader, RemoteCallsLive, u
 import * as Listing from "./listing.ts"
 import { Forward } from "./machine/forward.ts"
 import { RemoteWatch } from "./machine/remote-watch.ts"
-import { defectResponseLayer } from "./middleware/defect-response.ts"
+import { frameworkResponseLayer } from "./middleware/framework-response.ts"
 import { schemaErrorLayer } from "./middleware/schema-error.ts"
 import { Requests } from "./requests.ts"
 import { errorResponseLogger, handlerDeps, handlersCore } from "./server.ts"
@@ -207,7 +207,7 @@ const listener = Layer.unwrap(
       Layer.provide(RemoteCallsLive),
       Layer.provide(schemaErrorLayer),
       Layer.merge(authLayer),
-      Layer.merge(defectResponseLayer),
+      Layer.merge(frameworkResponseLayer),
       Layer.merge(Forward.tcpLayer),
     )
 

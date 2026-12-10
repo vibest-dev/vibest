@@ -138,6 +138,33 @@ const project = Effect.gen(function* () {
 
 describe("vibestd's unified HTTP API", () => {
   test(
+    "a path no endpoint has is 404 EndpointNotFound and an unaccepted content type is 415 UnsupportedMediaType",
+    Effect.gen(function* () {
+      const { worker, projectId } = yield* project
+      const layout = yield* Layout
+
+      const missing = yield* postUnix(layout.socket, "/api/nosuch?x=1", {}, "{}")
+      assert.strictEqual(missing.status, 404)
+      assert.strictEqual((missing.body as { _tag?: string })._tag, "EndpointNotFound")
+      assert.strictEqual((missing.body as { message?: string }).message, "no endpoint answers POST /api/nosuch")
+
+      const plain = yield* postUnix(
+        layout.socket,
+        "/api/hook/ready",
+        {
+          ...sessionHeaders({ projectId: String(projectId), sessionId: worker, harness: "claude" }),
+          "content-type": "text/plain",
+        },
+        "{}",
+      )
+
+      assert.strictEqual(plain.status, 415)
+      assert.strictEqual((plain.body as { _tag?: string })._tag, "UnsupportedMediaType")
+      assert.strictEqual((plain.body as { contentType?: string }).contentType, "text/plain")
+    }),
+  )
+
+  test(
     "a late Ready from the process a restart replaced changes nothing; the restarted harness's Ready is taken",
     Effect.gen(function* () {
       const { call, worker, sessionStore } = yield* project

@@ -11,7 +11,7 @@ import { SessionLaunch } from "@vibest/core/session/entry"
 import { dedupePairs, expandEdgeSpec } from "@vibest/core/session/sql-edges"
 import { SessionStore } from "@vibest/core/session/store"
 import { VibestApi } from "@vibest/protocol/api"
-import { Forbidden, type UnknownError } from "@vibest/protocol/errors"
+import { type EndpointNotFound, Forbidden, type UnknownError, type UnsupportedMediaType } from "@vibest/protocol/errors"
 import type { RemoteEdge } from "@vibest/protocol/groups/remote"
 import { Caller, UserCaller } from "@vibest/protocol/middleware"
 import type { EdgeSpec } from "@vibest/protocol/schemas"
@@ -187,6 +187,8 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
       | MachineUnavailable
       | MachineIncompatible
       | UnknownError
+      | EndpointNotFound
+      | UnsupportedMediaType
     > =>
       Effect.gen(function* () {
         const parsed = parseAddress(given.sessionId)

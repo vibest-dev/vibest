@@ -49,7 +49,7 @@ import * as Listing from "./listing.ts"
 import { Forward } from "./machine/forward.ts"
 import { Kind } from "./machine/kind.ts"
 import { RemoteWatch } from "./machine/remote-watch.ts"
-import { defectResponseLayer } from "./middleware/defect-response.ts"
+import { frameworkResponseLayer } from "./middleware/framework-response.ts"
 import { redactResponseLayer } from "./middleware/redact-response.ts"
 import { schemaErrorLayer } from "./middleware/schema-error.ts"
 import { Requests } from "./requests.ts"
@@ -100,7 +100,7 @@ const apiRoutes = HttpApiBuilder.layer(VibestApi, { openapiPath: "/openapi.json"
   Layer.provide(ProtocolMiddlewareLive),
   Layer.provide(RemoteCallsLive),
   Layer.provide(schemaErrorLayer),
-  Layer.merge(defectResponseLayer),
+  Layer.merge(frameworkResponseLayer),
   Layer.merge(redactResponseLayer),
   Layer.merge(Forward.layer),
 )
