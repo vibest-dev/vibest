@@ -471,7 +471,7 @@ export const make = Effect.gen(function* () {
                             { addSessions: [id] },
                             input.parentSessionId === undefined
                               ? { type: "vibest" }
-                              : { type: "agent", session: input.parentSessionId },
+                              : { type: "session", sessionId: input.parentSessionId },
                           )
                           .pipe(Effect.orDie)
 

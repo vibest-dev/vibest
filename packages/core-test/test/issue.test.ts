@@ -82,7 +82,7 @@ describe("IssueStore", () => {
           addArtifacts: ["https://example.com/pr/1", "artifacts/plan.md"],
           removeArtifacts: ["artifacts/plan.md"],
         },
-        { type: "agent", session: WORKER },
+        { type: "session", sessionId: WORKER },
       )
 
       assert.deepStrictEqual(

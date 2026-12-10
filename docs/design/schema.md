@@ -105,7 +105,7 @@ column name does not say:
 - `project.directory` is the realpath of the project root, null when imported with none known.
   `project_repository.remote_url` is `remote.origin.url` as git prints it, not identity.
 - `session.parent_session_id` is the session that created it (null: the user); its notices go there while it lives.
-  `origin_remote`, `origin_project` and `origin_session` name the vibestd, project and session (that project's entry
+  `origin_remote_id`, `origin_project_id` and `origin_session_id` name the vibestd, project and session (that project's entry
   session) of a session another machine started. `ended_at` is set when it is archived or replaced by `vibest --new`.
   Its latest execution is its highest execution id.
 - `session_edge` is the directed messaging graph; `to_remote_id` is `''` for a local session.
@@ -152,10 +152,10 @@ message. `steer` is 1 only when `vibest send --steer` queued the row while an ex
 `20261204000000_inbox_steer`); a pending steered row is delivered alone and before every other pending row except a
 handoff notice (`request_id` `handoff:…`, taken first so the next carrier gets the handoff input), newest steered row first.
 
-- The `session.inbox.enqueued` `sender` is one tagged value: `{type: "agent", session, agent?, title?, machine?}` (`machine` set
+- The `session.inbox.enqueued` `sender` is one tagged value: `{type: "session", sessionId, agent?, title?, machine?}` (`machine` set
   when it was received from another vibestd), `{type: "plugin", plugin}`, `{type: "vibest"}` (every notice) or
   `{type: "user"}` (a send or task with no session). The row keeps the tag in `sender_type` and each field in its own
-  column; a local agent sender has `sender_session_id` set and `sender_machine` null, and `about_session_id` is a
+  column; a local session sender has `sender_session_id` set and `sender_machine` null, and `about_session_id` is a
   notice's `about`. `sender` is whoever wrote the message: a relay to the nearest living ancestor on this machine passes
   the message on unchanged and keeps the sender, while one that goes on to another machine writes a new message
   (prefixed with the incoming address) from the ended recipient's session, which is then its sender there.
@@ -170,7 +170,7 @@ handoff notice (`request_id` `handoff:…`, taken first so the next carrier gets
   cross-machine transfer reuses the sender's existing item id as `transferId`; a local message leaves it empty. An
   outbox acknowledgement means the remote accepted the item, not that the agent was handed it.
 - An execution end writes no inbox row. The recipient of a `notice` is `parent_session_id` while it lives, then the entry
-  session, then `origin_session` through the outbox; an undeliverable `send` notifies its sender.
+  session, then `origin_session_id` through the outbox; an undeliverable `send` notifies its sender.
 
 ## Facts
 

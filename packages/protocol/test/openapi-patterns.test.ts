@@ -109,7 +109,9 @@ const PATH_PARAMETERS = new Set([
   "credentialId",
 ])
 
-const RETIRED = new Set(["conversation", "executionState", "latest", "actor", "ids", "session", "booked", "bookedAt"])
+const RETIRED = new Set(["conversation", "executionState", "latest", "by", "ids", "session", "booked", "bookedAt"])
+
+const ACTOR_TYPES = new Set(["session", "user", "plugin", "vibest"])
 
 const RULES = ".agents/rules/http-api-and-naming.md"
 
@@ -122,6 +124,7 @@ type JsonSchema = {
   readonly items?: JsonSchema
   readonly additionalProperties?: JsonSchema | boolean
   readonly oneOf?: ReadonlyArray<JsonSchema>
+  readonly contentSchema?: JsonSchema
 }
 
 type JsonResponse = { readonly content?: Record<string, { readonly schema?: JsonSchema }> }
@@ -206,12 +209,46 @@ describe("one spelling per concept", () => {
         : [schema.additionalProperties]),
       ...(schema.anyOf ?? []),
       ...(schema.oneOf ?? []),
+      ...(schema.contentSchema === undefined ? [] : [schema.contentSchema]),
     ]
 
     return [...(schema.properties === undefined ? [] : [schema]), ...nested.flatMap((inner) => objects(inner, seen))]
   }
 
-  const all = Object.entries(schemas).flatMap(([name, schema]) => objects(schema).map((object) => ({ name, object })))
+  const inline = Object.entries(spec.paths).flatMap(([route, item]) =>
+    (["get", "post", "put", "patch", "delete"] as const).flatMap((method) => {
+      const operation = item[method] as
+        | { readonly requestBody?: JsonResponse; readonly responses?: Record<string, JsonResponse> }
+        | undefined
+
+      return [operation?.requestBody, ...Object.values(operation?.responses ?? {})].flatMap((body) =>
+        Object.values(body?.content ?? {}).flatMap(({ schema }) =>
+          schema === undefined ? [] : [{ name: `${method.toUpperCase()} ${route}`, schema }],
+        ),
+      )
+    }),
+  )
+
+  const named = Object.entries(schemas).map(([name, schema]) => ({ name, schema }))
+
+  const objectsOf = (from: ReadonlyArray<{ readonly name: string; readonly schema: JsonSchema }>) =>
+    from.flatMap(({ name, schema }) => objects(schema).map((object) => ({ name, object })))
+
+  const all = objectsOf(named)
+  const everywhere = objectsOf([...named, ...inline])
+
+  const resolve = (schema: JsonSchema | undefined): JsonSchema | undefined =>
+    schema?.$ref === undefined ? schema : resolve(schemas[schema.$ref.split("/").pop()!])
+
+  const isActor = (schema: JsonSchema | undefined): boolean => {
+    const at = resolve(schema)
+    const members = (at?.anyOf ?? at?.oneOf)?.filter((member) => member.type !== "null")
+
+    if (members !== undefined) return members.length > 0 && members.every(isActor)
+    const type = at?.properties?.type?.enum
+
+    return type?.length === 1 && ACTOR_TYPES.has(type[0]!) && (type[0] !== "session" || "sessionId" in at!.properties!)
+  }
 
   it(`uses the spellings of ${RULES} section 4, not the retired ones`, () => {
     for (const { name, object } of all) {
@@ -228,6 +265,17 @@ describe("one spelling per concept", () => {
       for (const value of Object.values(object.properties ?? {}))
         assert.notInclude(value.enum ?? [], "completed", `${name}: the good end of an execution is succeeded`)
     }
+  })
+
+  it(`names who acted actor in every body and result (an inbox message keeps sender), per ${RULES} section 4`, () => {
+    const actors = everywhere.flatMap(({ name, object }) =>
+      Object.entries(object.properties ?? {}).flatMap(([field, value]) => (isActor(value) ? [{ name, field }] : [])),
+    )
+
+    assert.isNotEmpty(actors)
+
+    for (const { name, field } of actors)
+      assert.include(["actor", "sender"], field, `${name}.${field} is who acted; spell it actor`)
   })
 
   it(`lists every group in ${RULES} section 2`, () => {

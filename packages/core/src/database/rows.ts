@@ -1,4 +1,4 @@
-import { ExecutionOutcome, ProcessEndReason, type UntaggedSessionActor, type Actor } from "@vibest/schema/event"
+import { ExecutionOutcome, ProcessEndReason, type SessionActor, type Actor } from "@vibest/schema/event"
 import { Routing } from "@vibest/schema/plugin"
 import { AgentStatus, ExecutionState } from "@vibest/schema/session"
 import { type Terminal, TerminalTarget } from "@vibest/schema/terminal"
@@ -168,11 +168,11 @@ export type Integration = { readonly version: string; readonly protocol: number 
 export const actorKey = (sender: Actor) => {
   if (sender.type === "plugin") return `plugin:${sender.plugin}`
 
-  return sender.type === "agent" ? `${sender.machine ?? ""}/${sender.session}` : sender.type
+  return sender.type === "session" ? `${sender.machine ?? ""}/${sender.sessionId}` : sender.type
 }
 
 export const localSessionOf = (sender: Actor) =>
-  sender.type === "agent" && sender.machine === undefined ? sender.session : undefined
+  sender.type === "session" && sender.machine === undefined ? sender.sessionId : undefined
 
 export type ActorSql = {
   readonly senderType: string
@@ -185,16 +185,16 @@ export type ActorSql = {
 
 export const actorColumns = (sender: Actor) => ({
   type: sender.type,
-  session: sender.type === "agent" ? sender.session : null,
-  agent: sender.type === "agent" ? (sender.agent ?? null) : null,
-  title: sender.type === "agent" ? (sender.title ?? null) : null,
-  machine: sender.type === "agent" ? (sender.machine ?? null) : null,
+  session: sender.type === "session" ? sender.sessionId : null,
+  agent: sender.type === "session" ? (sender.agent ?? null) : null,
+  title: sender.type === "session" ? (sender.title ?? null) : null,
+  machine: sender.type === "session" ? (sender.machine ?? null) : null,
   plugin: sender.type === "plugin" ? sender.plugin : null,
 })
 
 export const actorOfRow = (row: ActorSql) => ({
   type: row.senderType,
-  ...(row.senderSessionId !== null && { session: row.senderSessionId }),
+  ...(row.senderSessionId !== null && { sessionId: row.senderSessionId }),
   ...(row.senderAgent !== null && { agent: row.senderAgent }),
   ...(row.senderTitle !== null && { title: row.senderTitle }),
   ...(row.senderMachine !== null && { machine: row.senderMachine }),
@@ -202,20 +202,21 @@ export const actorOfRow = (row: ActorSql) => ({
 })
 
 export type SessionActorSql = {
-  readonly fromSession: string | null
-  readonly fromAgent: string | null
-  readonly fromTitle: string | null
-  readonly fromMachine: string | null
+  readonly actorSessionId: string | null
+  readonly actorAgent: string | null
+  readonly actorTitle: string | null
+  readonly actorMachine: string | null
 }
 
-export const sessionActorOfRow = (row: SessionActorSql): UntaggedSessionActor | null =>
-  row.fromSession === null
+export const sessionActorOfRow = (row: SessionActorSql): SessionActor | null =>
+  row.actorSessionId === null
     ? null
     : {
-        session: row.fromSession,
-        ...(row.fromAgent !== null && { agent: row.fromAgent }),
-        ...(row.fromTitle !== null && { title: row.fromTitle }),
-        ...(row.fromMachine !== null && { machine: row.fromMachine }),
+        type: "session",
+        sessionId: row.actorSessionId,
+        ...(row.actorAgent !== null && { agent: row.actorAgent }),
+        ...(row.actorTitle !== null && { title: row.actorTitle }),
+        ...(row.actorMachine !== null && { machine: row.actorMachine }),
       }
 
 export type InboxSql = ActorSql & {

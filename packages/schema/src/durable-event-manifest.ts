@@ -83,10 +83,21 @@ export const decodeRow = (row: StoredRow): Effect.Effect<DurableEvent, InvalidDu
 
   if (definition === undefined) return Effect.fail(refuse(`${row.type} is not in the durable event manifest`))
 
+  const stored =
+    row.type === Event.versionedType(definition.type, definition.durable.version) ? undefined : definition.previous
+
   return Effect.try({
     try: () => JSON.parse(row.data),
     catch: (cause) => refuse(`${row.type} data is not JSON: ${String(cause)}`),
   }).pipe(
+    Effect.flatMap((json) =>
+      stored === undefined
+        ? Effect.succeed(json)
+        : Schema.decodeUnknownEffect(stored)(json, strict).pipe(
+            Effect.flatMap(Schema.encodeUnknownEffect(definition.data)),
+            Effect.mapError((cause) => refuse(`${row.type} does not decode: ${cause.message}`)),
+          ),
+    ),
     Effect.flatMap((json) =>
       Schema.decodeUnknownEffect(definition)(
         {

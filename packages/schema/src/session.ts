@@ -68,8 +68,8 @@ const clipPreview = (s: string) => {
   return cps.length <= PREVIEW ? s : `${cps.slice(0, PREVIEW - 1).join("")}…`
 }
 
-const agentHead = (sender: Extract<Detail["sender"], { readonly type: "agent" }>) => {
-  const id = sender.session
+const sessionHead = (sender: Extract<Detail["sender"], { readonly type: "session" }>) => {
+  const id = sender.sessionId
 
   if (sender.agent !== undefined)
     return `Message from @${titledSender(sender.agent)} · ${sender.title ?? ""} (${sender.machine === undefined ? id : address(sender.machine, id)})`
@@ -87,8 +87,8 @@ export const senderHead = (sender: Detail["sender"]) => {
       return "Message from You"
     case "plugin":
       return `Message from Vibest · ${sender.plugin}`
-    case "agent":
-      return agentHead(sender)
+    case "session":
+      return sessionHead(sender)
   }
 }
 

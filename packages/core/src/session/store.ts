@@ -126,7 +126,7 @@ export const make = Effect.gen(function* () {
     })
 
   const startable = sql`s.ended_at IS NULL
-    AND (s.parent_session_id IS NOT NULL OR s.origin_remote IS NOT NULL
+    AND (s.parent_session_id IS NOT NULL OR s.origin_remote_id IS NOT NULL
       OR (SELECT p.end_reason FROM process p WHERE p.session_id = s.id ORDER BY p.id DESC LIMIT 1) = 'restart')
     AND NOT EXISTS (SELECT 1 FROM process p WHERE p.session_id = s.id AND p.ended_at IS NULL)`
 
@@ -184,14 +184,11 @@ export const make = Effect.gen(function* () {
                     recipient: row.id,
                     sender:
                       parentSessionId !== undefined
-                        ? {
-                            type: "agent",
-                            ...((yield* sessionActorOf(sql, parentSessionId)) ?? { session: parentSessionId }),
-                          }
+                        ? yield* sessionActorOf(sql, parentSessionId)
                         : origin?.reportTo !== undefined
                           ? {
-                              type: "agent",
-                              session: origin.reportTo,
+                              type: "session",
+                              sessionId: origin.reportTo,
                               machine: (yield* remoteName(sql, origin.remote)) ?? origin.remote,
                             }
                           : { type: "user" },
@@ -212,9 +209,9 @@ export const make = Effect.gen(function* () {
                 ...(parentSessionId !== undefined && { parent: parentSessionId }),
                 ...(origin !== undefined && {
                   origin: {
-                    remote: origin.remote,
-                    project: origin.project,
-                    ...(origin.reportTo !== undefined && { session: origin.reportTo }),
+                    remoteId: origin.remote,
+                    projectId: origin.project,
+                    ...(origin.reportTo !== undefined && { sessionId: origin.reportTo }),
                   },
                 }),
                 ...(message !== undefined && { messageId: message }),

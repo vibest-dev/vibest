@@ -102,7 +102,7 @@ test(
     const inboxStore = yield* InboxStore.Service
     const inbox = yield* Inbox.Service
     const { id, entryId } = yield* idleSession(yield* makeRepository)
-    const item = yield* inboxStore.insertSend(entryId, "from child", { type: "agent", session: id })
+    const item = yield* inboxStore.insertSend(entryId, "from child", { type: "session", sessionId: id })
     yield* inbox.undelivered((yield* sessionStore.getSession(entryId))!, [item!], "definite refusal")
     assert.deepStrictEqual(
       yield* sql<{ sessionId: string }>`SELECT recipient_session_id AS sessionId FROM inbox

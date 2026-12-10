@@ -87,7 +87,7 @@ export const make = Effect.gen(function* () {
       })
     const session = yield* sessionStore.getSession(id)
     const stopped = !session || archived(session)
-    const from = { type: "agent" as const, session: sender.sessionId }
+    const from = { type: "session" as const, sessionId: sender.sessionId }
 
     if (!(stopped && mine === id)) {
       if (stopped) return yield* new SessionNotFound({ sessionId: id, message: `${id} was archived` })

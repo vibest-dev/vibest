@@ -261,7 +261,7 @@ export const fromOldProcess = (sql: SqlClient.SqlClient, id: string, process: nu
 
 export const creatorOf = (sql: SqlClient.SqlClient, id: string): Effect.Effect<Creator> =>
   sql<{ parent: string | null; remote: string | null; session: string | null }>`SELECT
-      parent_session_id AS parent, origin_remote AS remote, origin_session AS session
+      parent_session_id AS parent, origin_remote_id AS remote, origin_session_id AS session
     FROM session WHERE id = ${id}`.pipe(
     Effect.map(([row]): Creator => {
       if (row === undefined) return undefined
@@ -374,7 +374,7 @@ export const sessionSql = (
 
   const latestRoot = (project: string) =>
     sql<{ id: string }>`SELECT id FROM session
-      WHERE project_id = ${project} AND parent_session_id IS NULL AND origin_remote IS NULL AND ended_at IS NULL
+      WHERE project_id = ${project} AND parent_session_id IS NULL AND origin_remote_id IS NULL AND ended_at IS NULL
       ORDER BY coalesce(active_at, created_at) DESC, rowid DESC LIMIT 1`.pipe(
       Effect.flatMap((rows) => (rows[0] === undefined ? Effect.succeed(undefined) : findSession(rows[0].id))),
     )
@@ -425,7 +425,7 @@ export const sessionSql = (
     })
 
   const isRoot = (id: string) =>
-    sql`SELECT 1 FROM session WHERE id = ${id} AND parent_session_id IS NULL AND origin_remote IS NULL`.pipe(
+    sql`SELECT 1 FROM session WHERE id = ${id} AND parent_session_id IS NULL AND origin_remote_id IS NULL`.pipe(
       Effect.map((rows) => rows.length > 0),
     )
 
@@ -802,7 +802,7 @@ export const sessionSql = (
     sql<{ terminal: string }>`SELECT p.terminal FROM process p
       JOIN session s ON s.id = p.session_id
       WHERE s.project_id = ${projectId}
-        AND s.origin_remote IS NULL
+        AND s.origin_remote_id IS NULL
         AND p.runtime = ${runtime}
         AND p.terminal IS NOT NULL
       ORDER BY p.ended_at IS NOT NULL, p.started_at DESC, p.rowid DESC
@@ -850,7 +850,7 @@ export const sessionSql = (
           AND p.harness_session_id = ${harnessSessionId}
       )
       OR (
-        EXISTS (SELECT 1 FROM session WHERE id = ${sessionId} AND parent_session_id IS NULL AND origin_remote IS NULL)
+        EXISTS (SELECT 1 FROM session WHERE id = ${sessionId} AND parent_session_id IS NULL AND origin_remote_id IS NULL)
         AND EXISTS (SELECT 1 FROM process WHERE session_id = ${sessionId} AND harness_session_id = ${harnessSessionId})
       )
     ) AS ok`.pipe(

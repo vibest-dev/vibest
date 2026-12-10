@@ -395,10 +395,10 @@ describe("Claude plugin inbox", () => {
         [
           {
             sender: {
-              type: "agent",
+              type: "session",
               agent: "general",
               title: "Upgrade",
-              session: "ses_6b8b00e4111141118111111111",
+              sessionId: "ses_6b8b00e4111141118111111111",
             },
             message: "hello",
           },

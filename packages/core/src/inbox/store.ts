@@ -79,7 +79,7 @@ export const make = Effect.gen(function* () {
     sentIn: Effect.fn("InboxStore.sentIn")((sessionId: string, execution: number) =>
       sql<{ sent: number }>`SELECT
           (SELECT count(*) FROM inbox m
-            WHERE m.sender_type = 'agent' AND m.sender_machine IS NULL
+            WHERE m.sender_type = 'session' AND m.sender_machine IS NULL
               AND m.sender_session_id = ${sessionId} AND m.sender_execution_id = ${execution}
               AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = m.recipient_session_id AND s.message_id = m.id))
           + (SELECT count(*) FROM outbox

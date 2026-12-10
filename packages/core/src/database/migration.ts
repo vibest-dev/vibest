@@ -15,6 +15,7 @@ import { automationFolderMigration } from "./migration/20261209000000-automation
 import { oneMachineMigration } from "./migration/20261209000001-one-machine.ts"
 import { vocabularyMigration } from "./migration/20261209000002-vocabulary.ts"
 import { actorMigration } from "./migration/20261209000003-actor.ts"
+import { actorNamesMigration } from "./migration/20261210000000-actor-names.ts"
 import {
   APPEND_ONLY_TRIGGER,
   AUTOMATION_SCHEMA,
@@ -44,6 +45,7 @@ export const migrations: ReadonlyArray<Migration> = [
   oneMachineMigration,
   vocabularyMigration,
   actorMigration,
+  actorNamesMigration,
 ]
 
 const appliedIds = (sql: SqlClient.SqlClient) =>

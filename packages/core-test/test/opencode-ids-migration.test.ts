@@ -10,6 +10,7 @@ import {
   LOG_SCHEMA,
   ONE_MACHINE_MIGRATION_ID,
   VOCABULARY_MIGRATION_ID,
+  ACTOR_NAMES_MIGRATION_ID,
   SESSION_CHOICE_MIGRATION_ID,
 } from "@vibest/core/database/schema.sql"
 import { Projectors } from "@vibest/core/reactor"
@@ -49,6 +50,7 @@ const seedOldLog = Effect.gen(function* () {
   yield* sql`INSERT INTO migration (id, time_completed) VALUES (${SESSION_CHOICE_MIGRATION_ID}, 1)`
   yield* sql`INSERT INTO migration (id, time_completed) VALUES (${ONE_MACHINE_MIGRATION_ID}, 1)`
   yield* sql`INSERT INTO migration (id, time_completed) VALUES (${VOCABULARY_MIGRATION_ID}, 1)`
+  yield* sql`INSERT INTO migration (id, time_completed) VALUES (${ACTOR_NAMES_MIGRATION_ID}, 1)`
 
   const at = { at: 1000 }
 
@@ -89,7 +91,7 @@ const seedOldLog = Effect.gen(function* () {
         {
           sessionId: WORKER,
           messageId: 1,
-          sender: { type: "agent", session: LEAD, agent: "lead" },
+          sender: { type: "session", sessionId: LEAD, agent: "lead" },
           content: `from ${LEAD}`,
           aboutSessionId: LEAD,
         },
@@ -98,7 +100,13 @@ const seedOldLog = Effect.gen(function* () {
       yield* bus.publish(MachineEvent.RemoteSeen, { remoteId: REMOTE, name: "mb" }, at)
       yield* bus.publish(
         MachineEvent.OutboxQueued,
-        { remoteId: REMOTE, id: OUTBOX, session: WORKER, content: "done", from: { session: WORKER } },
+        {
+          remoteId: REMOTE,
+          id: OUTBOX,
+          session: WORKER,
+          content: "done",
+          actor: { type: "session", sessionId: WORKER },
+        },
         at,
       )
       yield* bus.publish(
@@ -167,7 +175,7 @@ describe("20261129000000_opencode_ids", () => {
           [{ sender: lead, about: lead, skey: `/${lead}`, content: `from ${lead}` }],
         )
         assert.deepStrictEqual(
-          yield* sql`SELECT id, session_id AS session, from_session AS sender, acked_at IS NOT NULL AS acked
+          yield* sql`SELECT id, session_id AS session, actor_session_id AS sender, acked_at IS NOT NULL AS acked
             FROM outbox ORDER BY id`,
           [
             { id: OUTBOX, session: worker.id, sender: worker.id, acked: 0 },
