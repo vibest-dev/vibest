@@ -117,9 +117,11 @@ jobs:
       fail-fast: false
       matrix:
         suite:
-          - { name: exits-hc, areas: exits hc rex terminal-status }
-          - { name: exits-hc-2, areas: exits hc rex terminal-status }
+          - { name: exits-hc, areas: hc }
+          - { name: exits-hc-2, areas: hc }
+          - { name: exits-hc-3, areas: hc }
           - { name: machines, areas: machines }
+          - { name: machines-2, areas: machines }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -247,7 +249,7 @@ jobs:
       fail-fast: false
       matrix:
         check: [S1-fanout]
-        leg: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+        leg: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
