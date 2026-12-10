@@ -12,6 +12,7 @@ import {
   harnesses,
   eventSnapshot,
   method,
+  releaseStandIn,
   removeExpiredWorlds,
   removeWorldDir,
   Skip,
@@ -55,6 +56,7 @@ export const runChecks = async (o: {
 
   if (method !== "build" && !(await Bun.file(path.join(harnesses, "pi/extension.mjs")).exists())) {
     const probeHome = await fs.mkdtemp(path.join(os.tmpdir(), "vbe-assets-"))
+    const registry = releaseStandIn()
 
     try {
       const env = Object.fromEntries(
@@ -65,7 +67,7 @@ export const runChecks = async (o: {
 
       const started = Bun.spawnSync([binary, "server", "start"], {
         cwd: probeHome,
-        env: { ...env, VIBEST_HOME: probeHome },
+        env: { ...env, VIBEST_HOME: probeHome, npm_config_registry: `http://127.0.0.1:${registry.port}` },
         stdin: "ignore",
         stdout: "pipe",
         stderr: "pipe",
@@ -98,6 +100,7 @@ export const runChecks = async (o: {
       }
 
       await fs.rm(probeHome, { recursive: true, force: true })
+      await registry.stop(true)
     }
   }
 
