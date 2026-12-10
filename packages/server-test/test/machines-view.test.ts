@@ -3,7 +3,6 @@ import { MACHINE_TIMEOUT } from "@vibest/core/plugin"
 import type { RunInput } from "@vibest/core/session"
 import { type MachineEvent, Plugin } from "@vibest/plugin/effect"
 import { REPAIR_PAUSE } from "@vibest/server/machine/machines"
-import { RemoteWatch } from "@vibest/server/machine/remote-watch"
 import { FakeRuntime, PluginHost, until, untilVirtual, yieldToIo } from "@vibest/testkit/fakes"
 import { entryOn, fakeRuns, Net, onB, repoStack } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
@@ -249,15 +248,8 @@ describe("another machine's terminals here", () => {
     () =>
       runs(
         Effect.gen(function* () {
-          const { A, a, runOnB, listed } = yield* pair()
+          const { A, runOnB, listed } = yield* pair()
           const ran = yield* runOnB()
-          const watch = yield* a.run(RemoteWatch.Service)
-          yield* until(
-            Effect.map(watch.snapshot, ({ sessions }) =>
-              sessions.some((s) => s.sessionId === `mb/${onB(ran.sessionId)}`),
-            ),
-            (shown) => shown,
-          )
           A.hang = true
           A.mirror.clear()
           const first = yield* Effect.forkChild(listed(ran.sessionId))

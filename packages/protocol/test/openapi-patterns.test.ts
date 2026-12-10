@@ -20,8 +20,10 @@ const VERSION_SEGMENT = /^v[0-9]+$/
 
 const HTTP_STATUS = /^[1-5][0-9]{2}$/
 
-const isWatchType = ({ where, field }: { readonly where: string; readonly field: string }) =>
-  where.includes("(watch.subscribe)") && field === "type"
+const isStreamType = ({ where, field }: { readonly where: string; readonly field: string }) =>
+  where.includes("(event.subscribe)") && field === "type"
+
+const STORED_BEFORE_R11 = new Set(["project.repositories_changed", "session.directory_changed"])
 
 describe("openapi patterns", () => {
   it("every endpoint uses a <group>.<action> identifier, prefixed experimental. under /api/experimental/, in a server.<domain> group, under /api/ with kebab-case segments", () => {
@@ -666,7 +668,7 @@ describe("naming rules R1 to R12", () => {
   it("R10: enum values are snake_case; event types follow R11", () => {
     refuse(
       fields.flatMap(({ where, field, value }) =>
-        field === "_tag" || isWatchType({ where, field })
+        field === "_tag" || isStreamType({ where, field })
           ? []
           : pick(
               enumOf(value),
@@ -679,15 +681,16 @@ describe("naming rules R1 to R12", () => {
     )
   })
 
-  it("R11: a watch event type is lowercase words separated by dots", () => {
-    const watch = fields.filter(isWatchType)
+  it("R11: an event type on the stream is lowercase words separated by dots", () => {
+    const stream = fields.filter(isStreamType)
 
-    assert.isNotEmpty(watch, "the watch stream discriminates its events by type")
+    assert.isNotEmpty(stream, "the event stream discriminates its events by type")
     refuse(
-      watch.flatMap(({ where, value }) =>
+      stream.flatMap(({ where, value }) =>
         pick(
           enumOf(value),
-          (entry) => !Predicate.isString(entry) || !/^[a-z]+(\.[a-z]+)*$/.test(entry),
+          (entry) =>
+            !Predicate.isString(entry) || (!/^[a-z]+(\.[a-z]+)*$/.test(entry) && !STORED_BEFORE_R11.has(entry)),
           (entry) => `${where}: ${String(entry)}`,
         ),
       ),

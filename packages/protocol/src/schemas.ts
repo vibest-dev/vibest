@@ -1,9 +1,9 @@
 import { Event, ExecutionOutcome, ProcessEndReason } from "@vibest/schema/event"
 import { MachineName, ProjectId, SessionId } from "@vibest/schema/id"
-import { ListedMachine, MachineKind } from "@vibest/schema/machine"
+import { MachineKind } from "@vibest/schema/machine"
 import { Routing } from "@vibest/schema/plugin"
 import { ProjectStatus } from "@vibest/schema/project"
-import { AgentStatus, HarnessInfo } from "@vibest/schema/session"
+import { AgentStatus } from "@vibest/schema/session"
 import { SessionRef, Terminal } from "@vibest/schema/terminal"
 import { Schema, SchemaTransformation } from "effect"
 
@@ -185,30 +185,6 @@ export const WatchSession = Schema.Struct({
 })
 
 export type WatchSession = typeof WatchSession.Type
-
-export const WatchEvent = Schema.Union([
-  Schema.Struct({
-    type: Schema.tag("snapshot"),
-    projects: Schema.Array(ProjectRow),
-    sessions: Schema.Array(WatchSession),
-    machines: Schema.Array(ListedMachine),
-    machineKind: Schema.optional(MachineKind),
-  }),
-  Schema.Struct({ type: Schema.tag("project.updated"), project: ProjectRow }),
-  Schema.Struct({ type: Schema.tag("project.removed"), projectId: ProjectId, machine: Schema.optional(MachineName) }),
-  Schema.Struct({ type: Schema.tag("session.updated"), session: WatchSession }),
-  Schema.Struct({
-    type: Schema.tag("session.ended"),
-    sessionId: SessionId,
-    projectId: ProjectId,
-    machine: Schema.optional(MachineName),
-  }),
-  Schema.Struct({ type: Schema.tag("machine.updated"), machine: ListedMachine }),
-  Schema.Struct({ type: Schema.tag("machine.removed"), machine: MachineName }),
-  Schema.Struct({ type: Schema.tag("harness.updated"), harness: HarnessInfo, machine: Schema.optional(MachineName) }),
-]).pipe(Schema.toTaggedUnion("type"))
-
-export type WatchEvent = typeof WatchEvent.Type
 
 export const StoredEvent = Schema.Struct({
   eventId: Event.ID,

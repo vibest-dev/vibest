@@ -80,8 +80,8 @@ Canonical kinds (`MachineKind` in `packages/schema/src/machine.ts`): `server`, `
 
 Exposure:
 
-- **Local machine**: `server.ping` (`machineKind`), `vibest status` (`server.machineKind`), and `watch.subscribe` `Snapshot` (`machineKind`).
-- **Remote machines**: B reports its detected `kind` in `remote.hello`. A keeps the last reported `kind` in memory per machine entry (omitted when B has not yet connected since A started, or cleared when a different vibestd answers) and exposes it on `machine.add`, `machine.list` (`vibest machine ls`), `session.list` (`machines`), and `watch.subscribe` (`Snapshot.machines` and `Machine` events).
+- **Local machine**: `server.ping` (`machineKind`), `vibest status` (`server.machineKind`), and `event.subscribe` `server.connected` (`machineKind`).
+- **Remote machines**: B reports its detected `kind` in `remote.hello`. A keeps the last reported `kind` in memory per machine entry (omitted when B has not yet connected since A started, or cleared when a different vibestd answers) and exposes it on `machine.add`, `machine.list` (`vibest machine ls`), `session.list` (`machines`), and `event.subscribe` (`server.connected` `machines` and `machine.updated`).
 
 ## Machines: A dials B
 
@@ -310,9 +310,11 @@ each connected machine's rows (addressed `id`, `machine` set), asked of all mach
 one is on; `machines` lists every added machine, connected or not, with `state`, `since` and, when it is not connected,
 `why`. Each machine is given 3 s, as herdr-core's `terminal_list` (api.rs:291-333): one that does not answer in time, or
 whose `List` fails, adds no rows of its own, and every machine is listed with its line's state once the answers are in.
-The watch stream keeps a machine's last rows while it is not connected, drawn with its state, as herdr-core keeps its
-mirror. Its rows name a session on another machine by its address, as `List` does: the row's `id`, its `parentId`, its
-`to` links and `SessionEnded` all carry `<machine>/<id>`, so a client acts on a row with the id it was shown. A client
+The event stream relays each connected machine's own stream to every user client, with `machine` set; vibestd keeps no
+copy. A machine's `server.connected` replaces what the client showed for it, and the client keeps those rows while the
+machine is not connected, drawn with its state, as herdr-core keeps its mirror. Its rows name a session on another
+machine by its address, as `List` does: the row's `id`, its `parentId`, its `to` links and `session.removed` all carry
+`<machine>/<id>`, so a client acts on a row with the id it was shown. A client
 that calls for a machine goes to its local vibestd with the `vibest-machine` header or an address; it opens no
 connection of its own to the other machine. The code is `server/src/machine/forward.ts` (forwarding), `server/src/machine/remote.ts` (the run and the
 merged List), `server/src/machine/inbound.ts` (B's side of the run) and `server/src/machine/machines.ts` (add, dial,

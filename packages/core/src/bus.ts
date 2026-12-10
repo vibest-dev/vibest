@@ -686,7 +686,11 @@ export const withChanges = (
         created: event.created,
         data: { sessionId: event.durable.aggregateId },
       })
-    } else if (event.type.startsWith("project.") && !projects.has(event.durable.aggregateId)) {
+    } else if (
+      event.type.startsWith("project.") &&
+      !event.type.startsWith("project.issue.") &&
+      !projects.has(event.durable.aggregateId)
+    ) {
       projects.add(event.durable.aggregateId)
       changes.push({
         id: eventId(event.created),

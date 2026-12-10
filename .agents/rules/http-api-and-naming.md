@@ -1,7 +1,7 @@
 # HttpApi, Transport, and Naming
 
 1. **Single Contract and Transport**: one `HttpApi.make("server")` (`effect/http-api`) in `@vibest/protocol` (OpenAPI spec at `packages/protocol/openapi.json`, regenerated via `pnpm --filter @vibest/protocol contract`, which also writes the Go client), served on `~/.vibest/vibest.sock` (`0600`) for all local CLI commands, `@vibest/client`, harness integrations (`claude`, `pi`, `agy`, `grok`), and `vibest connect` SSH tunnels, plus vibestd's TCP listener: the same API on a `127.0.0.1:<port>` authenticated by `authorization: Bearer <token>` for clients that can only speak HTTP over TCP, such as the herdr-app mods (`Origin` rejected with `403`; every endpoint served with the `Tcp` caller, so an endpoint that needs a session, a project or another vibestd refuses it by itself; `issue.list`, `issue.get`, `attention.list`, `attention.resolve`, `project.current`, `attention.reply` and `project.move` take the project as an optional `directory`, which only a user caller may give). Zero second Unix socket and zero custom JSON-RPC / NDJSON-RPC server. Clients are generated from the contract, never written by hand.
-2. **One-Domain-One-File Decomposition**: `packages/protocol/src/groups/<domain>.ts` pairs 1:1 with `packages/server/src/handlers/<domain>.ts`. The groups: `server`, `project`, `session`, `inbox`, `hook`, `worktree`, `agent`, `harness`, `runtime`, `plugin`, `mcp`, `codemode`, `automation`, `integration`, `credential`, `secret`, `generate`, `issue`, `attention`, `usage`, `machine`, `remote`, `event`, `watch`, `debug`.
+2. **One-Domain-One-File Decomposition**: `packages/protocol/src/groups/<domain>.ts` pairs 1:1 with `packages/server/src/handlers/<domain>.ts`. The groups: `server`, `project`, `session`, `inbox`, `hook`, `worktree`, `agent`, `harness`, `runtime`, `plugin`, `mcp`, `codemode`, `automation`, `integration`, `credential`, `secret`, `generate`, `issue`, `attention`, `usage`, `machine`, `remote`, `event`, `debug`.
 3. **Naming Convention**:
    - Group `server.<domain>` (singular lowercase noun), endpoint `<domain>.<action>` (camelCase action, as OpenCode;
      `experimental.<domain>.<action>` under `/api/experimental/`), never versioned.
@@ -56,7 +56,7 @@
      entity under its path-parameter name and the valid choices as `known`. `reason` says why something is refused or
      unavailable; `error` is only a failure.
    - **R10 Enum values** are snake_case; PascalCase only for `_tag`.
-   - **R11 Event types** are lowercase words separated by dots, `<aggregate>.<subject>.<past participle>`; the watch
+   - **R11 Event types** are lowercase words separated by dots, `<aggregate>.<subject>.<past participle>`; the event
      stream uses the same grammar.
    - **R12 Create verbs.** `create` when vibest makes the thing, `add` when it registers something that exists elsewhere
      (machine, MCP server, project folder), `set` for PUT by name, `open` and `resolve` only for attention items; a

@@ -154,16 +154,14 @@ describe("cross-machine directed session graph", () => {
 
       const [snap] = yield* until(
         a.cli(
-          a.raw["server.watch"]
-            ["watch.subscribe"]({})
-            .pipe(Effect.flatMap((stream) => stream.pipe(Stream.take(1), Stream.runCollect))),
+          a.raw["server.event"]
+            ["event.subscribe"]()
+            .pipe(Effect.flatMap((stream) => stream.pipe(Stream.take(2), Stream.runCollect))),
         ),
         (chunk) => {
-          const first = chunk[0]
-
-          if (first === undefined || first.type !== "snapshot") return false
-          const localRow = first.sessions.find((s) => s.sessionId === local.sessionId && s.machine === undefined)
-          const remoteRow = first.sessions.find((s) => s.sessionId === `mb/${remoteId}` && s.machine === "mb")
+          const sessions = chunk.flatMap((event) => (event.type === "server.connected" ? event.data.sessions : []))
+          const localRow = sessions.find((s) => s.sessionId === local.sessionId && s.machine === undefined)
+          const remoteRow = sessions.find((s) => s.sessionId === `mb/${remoteId}` && s.machine === "mb")
 
           return (
             localRow !== undefined &&

@@ -940,7 +940,7 @@ export const herdr = (socket: string, method: string, params: Schema.JsonObject)
     }).catch(reject)
   })
 
-export { vibestd, vibestdWatch, vibestdWatchEvents } from "./world-http.ts"
+export { vibestd, vibestdConnected, vibestdEvents } from "./world-http.ts"
 
 export const runId = async (w: World, args: ReadonlyArray<string>, options: Parameters<World["okViaEntry"]>[1] = {}) =>
   (JSON.parse(await w.okViaEntry(["run", ...args], options)) as { sessionId: string }).sessionId

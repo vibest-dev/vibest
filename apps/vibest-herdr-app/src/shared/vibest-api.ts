@@ -29,7 +29,6 @@ export const ROUTES = routes({
   "session.launch": ["POST", "/api/session/launch"],
   "session.seen": ["POST", "/api/session/:sessionId/seen"],
   "session.send": ["POST", "/api/session/:sessionId/send"],
-  "watch.subscribe": ["GET", "/api/watch"],
 })
 
 export type OperationId = keyof typeof ROUTES

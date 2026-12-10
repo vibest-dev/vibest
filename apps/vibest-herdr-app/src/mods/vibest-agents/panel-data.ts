@@ -46,6 +46,19 @@ export const loadedBundle = (bundle: ProjectBundle, snap: ProjectSnapshot, now: 
   loadedAt: now,
 })
 
+export const withIssueUpdates = (bundle: ProjectBundle, updates: readonly VibestIssue[]): ProjectBundle => {
+  const newer = updates.filter((update) =>
+    bundle.issues.every((own) => own.issueId !== update.issueId || own.updatedAt < update.updatedAt),
+  )
+
+  return newer.length === 0
+    ? bundle
+    : {
+        ...bundle,
+        issues: [...bundle.issues.filter((own) => !newer.some((update) => update.issueId === own.issueId)), ...newer],
+      }
+}
+
 export const loadedNotes = (bundle: ProjectBundle, notes: string | null, now: number): ProjectBundle => ({
   ...bundle,
   loading: false,

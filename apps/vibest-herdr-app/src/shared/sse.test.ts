@@ -26,9 +26,9 @@ describe("SseResponse", () => {
   it("turns a named failure event into an error frame", () => {
     const sse = new SseResponse()
 
-    const frames = sse.push(bytes('HTTP/1.1 200 OK\r\n\r\nevent: failure\ndata: {"_tag":"WatchLagged"}\n\n'))
+    const frames = sse.push(bytes('HTTP/1.1 200 OK\r\n\r\nevent: failure\ndata: {"_tag":"EventDeliveryFailed"}\n\n'))
 
-    expect(frames.map((f) => f.error?._tag)).toEqual(["WatchLagged"])
+    expect(frames.map((f) => f.error?._tag)).toEqual(["EventDeliveryFailed"])
   })
 
   it("keeps the kind of a refused request, and never its message", () => {

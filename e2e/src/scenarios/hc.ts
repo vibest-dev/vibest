@@ -30,7 +30,7 @@ import {
   SESSIONS,
   until,
   vibestd,
-  vibestdWatch,
+  vibestdConnected,
   type World,
 } from "../world.ts"
 import { project } from "./inbox.ts"
@@ -41,8 +41,10 @@ type Sample = { at: number; end: number; status: string; outcome: string | null 
 
 type Watched = {
   type: string
-  projects: Array<{ projectId: string; status: string }>
-  sessions: Array<{ sessionId: string; projectId: string; status: string; finishedTurns: number | null }>
+  data: {
+    projects: Array<{ projectId: string; status: string }>
+    sessions: Array<{ sessionId: string; projectId: string; status: string; finishedTurns: number | null }>
+  }
 }
 
 type HcListed = { address: string; name?: string | null; state: string }
@@ -523,16 +525,19 @@ const checks: ReadonlyArray<Check> = [
         let last: Watched | undefined
 
         const snapshot = async () => {
-          const first = (await vibestdWatch(w, repo)) as Watched | undefined
-          expect(first?.type === "snapshot", `Watch did not answer a Snapshot: ${JSON.stringify(first).slice(0, 400)}`)
+          const first = (await vibestdConnected(w, repo)) as Watched | undefined
+          expect(
+            first?.type === "server.connected",
+            `the event stream did not start with server.connected: ${JSON.stringify(first).slice(0, 400)}`,
+          )
           last = first
 
           return first!
         }
 
-        const subOf = (watched: Watched) => watched.sessions.find((s) => s.sessionId === sub)
+        const subOf = (watched: Watched) => watched.data.sessions.find((s) => s.sessionId === sub)
         await until(
-          "the subagent done in Watch after its execution",
+          "the subagent done on the event stream after its execution",
           async () => {
             const s = subOf(await snapshot())
 
@@ -540,12 +545,14 @@ const checks: ReadonlyArray<Check> = [
           },
           180_000,
         ).catch(async (e: Error) => {
-          throw new Error(`${e.message}; last Watch: ${JSON.stringify(last)}\nterminals:\n${await core.screens()}`)
+          throw new Error(
+            `${e.message}; last server.connected: ${JSON.stringify(last)}\nterminals:\n${await core.screens()}`,
+          )
         })
         const { finishedTurns: finished, projectId } = subOf(last!)!
         expect(
-          last!.projects.find((p) => p.projectId === projectId)?.status === "done",
-          `the project is not done: ${JSON.stringify(last!.projects)}`,
+          last!.data.projects.find((p) => p.projectId === projectId)?.status === "done",
+          `the project is not done: ${JSON.stringify(last!.data.projects)}`,
         )
         const marked = await vibestd(w, repo, "POST", `/api/session/${sub}/seen`, { finishedTurns: finished })
         expect(marked.error === undefined, `Session.Seen: ${JSON.stringify(marked)}`)
@@ -554,7 +561,7 @@ const checks: ReadonlyArray<Check> = [
           async () => subOf(await snapshot())?.status === "idle",
           30_000,
         ).catch((e: Error) => {
-          throw new Error(`${e.message}; last Watch: ${JSON.stringify(last)}`)
+          throw new Error(`${e.message}; last server.connected: ${JSON.stringify(last)}`)
         })
 
         const at = runtimeOf(w, sub)

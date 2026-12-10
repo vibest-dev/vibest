@@ -13,7 +13,7 @@ const project = (
   machine,
   directory,
   activity,
-  changedAt: 0,
+  openAttention: 0,
   repositories: identities.map((identity, i) => ({
     path: identities.length > 1 ? `${directory}/r${i}` : directory,
     identity,

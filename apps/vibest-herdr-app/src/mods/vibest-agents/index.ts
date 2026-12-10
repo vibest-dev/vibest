@@ -28,6 +28,7 @@ import {
   loadedNotes,
   mayRead,
   type ProjectBundle,
+  withIssueUpdates,
 } from "./panel-data.ts"
 import { inspectorBadges, inspectorView, shownGroup } from "./view.ts"
 
@@ -65,7 +66,7 @@ export default class Agents extends View {
   inFlight: Set<string>
   again: Set<string>
   activeMember: MachineMember | null
-  seenChange: number
+  seenAttention: number
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.now = Date.now()
@@ -83,7 +84,7 @@ export default class Agents extends View {
     this.inFlight = new Set()
     this.again = new Set()
     this.activeMember = null
-    this.seenChange = 0
+    this.seenAttention = 0
     this.replyInput = InputState.new({ placeholder: "Type reply and press Enter…" })
     this.replyInput.on("focus", (_e, focused) => {
       this.inputFocused = true
@@ -258,16 +259,24 @@ export default class Agents extends View {
         this.replyingId = null
       }
 
-      if (!existing || nextKey !== previousKey || member.project.changedAt !== this.seenChange) {
+      if (!existing || nextKey !== previousKey || member.project.openAttention !== this.seenAttention) {
         this.refreshMember(member)
       }
 
-      this.seenChange = member.project.changedAt
+      this.seenAttention = member.project.openAttention
     }
 
     this.followTabs(member)
 
-    const bundle = nextKey ? (this.bundles.get(nextKey) ?? null) : null
+    const loaded = nextKey ? (this.bundles.get(nextKey) ?? null) : null
+
+    const bundle =
+      loaded === null || member?.machine !== LOCAL
+        ? loaded
+        : withIssueUpdates(
+            loaded,
+            this.feed.issues.filter((issue) => issue.projectId === member.project.id),
+          )
 
     if (!checking()) {
       setPanelFocus("agents", this.handle.is_focused() || this.inputFocused)

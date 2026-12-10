@@ -1,18 +1,9 @@
 import type { Socket } from "net"
 
 import { AUTHORIZATION_HEADER, bearer, PROTOCOL_HEADER } from "@vibest/schema/headers"
-import type { HarnessInfo } from "@vibest/schema/session"
 import { PROTOCOL } from "@vibest/schema/version"
 import type { AsyncContext } from "gpui-kit"
 
-import {
-  HARNESS_RETRY_MS,
-  harnessesListed,
-  harnessListFailed,
-  harnessListRetried,
-  listingHarnesses,
-  unlistedMachines,
-} from "./harness-list.ts"
 import { SseResponse } from "./sse.ts"
 import { target } from "./vibest-api.ts"
 import { NOT_CONNECTED, refusalNote, type WatchedState } from "./vibest-model.ts"
@@ -21,9 +12,11 @@ import {
   applyFrame,
   firstDelivery,
   harnessListsOf,
+  issuesOf,
   NOTHING_PUBLISHED,
   published,
   RECONNECTING,
+  repliesOf,
   viewOf,
 } from "./watch-state.ts"
 
@@ -32,6 +25,10 @@ export const RETRY_MS = 3000
 export const STATE = "vibest.state"
 
 export const HARNESSES = "vibest.harnesses"
+
+export const ISSUES = "vibest.issues"
+
+export const REPLIES = "vibest.replies"
 
 export const CONNECTING = "Connecting…"
 
@@ -44,7 +41,6 @@ export interface Server {
 export interface FeedHost {
   readonly server: () => Promise<Server | null>
   readonly connect: (port: number) => Promise<Socket>
-  readonly harnesses: (machine: string) => Promise<readonly HarnessInfo[]>
   readonly read: (key: string) => string
   readonly write: (key: string, value: string) => void
 }
@@ -57,6 +53,8 @@ export const auth = (d: Server) => ({
 const sharedWatched = (host: FeedHost): WatchedState => ({
   ...viewOf(host.read(STATE), CONNECTING),
   harnesses: harnessListsOf(host.read(HARNESSES)),
+  issues: issuesOf(host.read(ISSUES)),
+  replies: repliesOf(host.read(REPLIES)),
   note: CONNECTING,
 })
 
@@ -64,7 +62,6 @@ export class VibestFeed {
   state: WatchedState
   written = NOTHING_PUBLISHED
   run = 0
-  stream = 0
 
   constructor(
     readonly host: FeedHost,
@@ -106,40 +103,16 @@ export class VibestFeed {
 
     if (next.kinds !== this.written.kinds) this.host.write(VIEW.machineKinds.key, next.kinds)
 
+    if (next.issues !== this.written.issues) this.host.write(ISSUES, next.issues)
+
+    if (next.replies !== this.written.replies) this.host.write(REPLIES, next.replies)
+
     this.state = state
     this.written = next
 
     if (first) this.delivered()
 
     cx.notify()
-  }
-
-  listHarnesses(cx: AsyncContext, run: number): void {
-    const machines = unlistedMachines(this.state)
-
-    if (machines.length === 0) return
-
-    this.set(cx, machines.reduce(listingHarnesses, this.state), run)
-
-    const stream = this.stream
-
-    for (const machine of machines) {
-      cx.spawn(async (task) => {
-        const infos = await this.host.harnesses(machine).catch((): null => null)
-
-        if (infos !== null) return this.set(task, harnessesListed(this.state, machine, infos), run)
-
-        this.set(task, harnessListFailed(this.state, machine), run)
-        task.timer.after(HARNESS_RETRY_MS, (again) => this.retryHarnesses(again, run, stream, machine))
-      })
-    }
-  }
-
-  retryHarnesses(cx: AsyncContext, run: number, stream: number, machine: string): void {
-    if (run !== this.run || stream !== this.stream) return
-
-    this.set(cx, harnessListRetried(this.state, machine), run)
-    this.listHarnesses(cx, run)
   }
 
   async watch(cx: AsyncContext, run: number): Promise<void> {
@@ -151,10 +124,8 @@ export class VibestFeed {
     const sse = new SseResponse()
     const headers = Object.entries(auth(d)).map(([k, v]) => `${k}: ${v}\r\n`)
 
-    this.stream += 1
-
     await socket.write(
-      `GET ${target("watch.subscribe")} HTTP/1.0\r\naccept: text/event-stream\r\n${headers.join("")}\r\n`,
+      `GET ${target("event.subscribe")} HTTP/1.0\r\naccept: text/event-stream\r\n${headers.join("")}\r\n`,
     )
 
     try {
@@ -171,14 +142,7 @@ export class VibestFeed {
 
         const frames = sse.push(bytes)
 
-        if (frames.length > 0) {
-          this.set(
-            cx,
-            frames.reduce((state, frame) => applyFrame(state, frame, Date.now()), this.state),
-            run,
-          )
-          this.listHarnesses(cx, run)
-        }
+        if (frames.length > 0) this.set(cx, frames.reduce(applyFrame, this.state), run)
 
         if (frames.some((frame) => frame.error)) return
       }

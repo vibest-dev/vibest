@@ -1,10 +1,14 @@
-import type { ProjectRow, WatchEvent, WatchSession } from "@vibest/protocol/schemas"
+import type { EventStream } from "@vibest/protocol/event-stream"
+import type { ProjectRow, WatchSession } from "@vibest/protocol/schemas"
 import type { ActionBy } from "@vibest/schema/guided-error"
+import type { Issue } from "@vibest/schema/issue"
 
-import { harnessChanged, withoutHarnessList } from "./harness-list.ts"
+import { harnessChanged, harnessesConnected, withoutHarnessList } from "./harness-list.ts"
+import { turnReplyOf } from "./turn-replies.ts"
 import {
   type HarnessList,
   LOCAL,
+  type SessionReply,
   type VibestMachine,
   type VibestProject,
   type VibestSession,
@@ -13,15 +17,17 @@ import {
 } from "./vibest-model.ts"
 import type { MachineKinds } from "./view-state-slots.ts"
 
-type Type = WatchEvent["type"]
+type Item = EventStream.Item
 
-type EventOf = { readonly [T in Type]: Extract<WatchEvent, { readonly type: T }> }
+type Type = Item["type"]
 
-type WireMachine = EventOf["machine.updated"]["machine"]
+type EventOf = { readonly [T in Type]: Extract<Item, { readonly type: T }> }
+
+type WireMachine = EventOf["machine.updated"]["data"]["machine"]
 
 type WireTerminal = WatchSession["terminal"]
 
-type Handlers = { readonly [T in Type]: (state: WatchedState, event: EventOf[T], now: number) => WatchedState }
+type Handlers = { readonly [T in Type]?: (state: WatchedState, event: EventOf[T]) => WatchedState }
 
 export interface Failure {
   readonly _tag?: string
@@ -31,12 +37,16 @@ export interface Failure {
 }
 
 export interface WatchFrame {
-  readonly result?: readonly WatchEvent[]
+  readonly result?: readonly Item[]
   readonly error?: Failure
   readonly exit?: object
 }
 
 export const RECONNECTING = "Reconnecting to vibest…"
+
+export const RECENT_ISSUES = 100
+
+export const RECENT_REPLIES = 200
 
 export const emptyState = (note: string): WatchedState => ({
   projects: [],
@@ -44,16 +54,18 @@ export const emptyState = (note: string): WatchedState => ({
   machines: [],
   machineKind: null,
   harnesses: [],
+  issues: [],
+  replies: [],
   note,
 })
 
-const project = (p: ProjectRow, now: number): VibestProject => ({
+const project = (p: ProjectRow): VibestProject => ({
   id: p.projectId,
   machine: p.machine ?? LOCAL,
   directory: p.directory ?? "",
   activity: p.status,
   repositories: p.repositories,
-  changedAt: now,
+  openAttention: p.openAttentionCount,
 })
 
 const herdrAddress = (t: WireTerminal, sessionMachine: string | undefined): string | null => {
@@ -105,35 +117,66 @@ const upsert = <T extends { readonly id: string; readonly machine: string }>(lis
     ? list.map((item) => (same(next.id, next.machine)(item) ? next : item))
     : [...list, next]
 
+const withoutMachine = (state: WatchedState, where: string): WatchedState => ({
+  ...withoutHarnessList(state, where),
+  projects: state.projects.filter((p) => p.machine !== where),
+  sessions: state.sessions.filter((s) => s.machine !== where),
+})
+
+const upsertIssue = (issues: readonly Issue.Info[], next: Issue.Info): Issue.Info[] =>
+  [...issues.filter((issue) => issue.issueId !== next.issueId), next].slice(-RECENT_ISSUES)
+
+const turnEnded = (state: WatchedState, event: Item): WatchedState => {
+  const reply = "durable" in event ? turnReplyOf(event) : null
+
+  if (reply === null || !("durable" in event)) return state
+
+  const next: SessionReply = { sessionId: event.durable.aggregateId, reply }
+
+  return { ...state, replies: [...state.replies, next].slice(-RECENT_REPLIES) }
+}
+
 const apply: Handlers = {
-  snapshot: (_state, event, now) => ({
-    projects: event.projects.map((p) => project(p, now)),
-    sessions: event.sessions.map(session),
-    machines: event.machines.map(machine),
-    machineKind: event.machineKind ?? null,
-    harnesses: [],
-    note: "",
-  }),
-  "project.updated": (state, event, now) => ({
+  "server.connected": (state, event) => {
+    const where = event.machine ?? LOCAL
+    const base = where === LOCAL ? { ...emptyState(""), issues: state.issues, replies: state.replies } : state
+    const kept = withoutMachine(base, where)
+
+    return harnessesConnected(
+      {
+        ...kept,
+        projects: [...kept.projects, ...event.data.projects.map(project)],
+        sessions: [...kept.sessions, ...event.data.sessions.map(session)],
+        ...(where === LOCAL && {
+          machines: event.data.machines.map(machine),
+          machineKind: event.data.machineKind ?? null,
+        }),
+        note: "",
+      },
+      where,
+      event.data.harnesses,
+    )
+  },
+  "project.updated": (state, event) => ({
     ...state,
-    projects: upsert(state.projects, project(event.project, now)),
+    projects: upsert(state.projects, project(event.data.project)),
   }),
-  "session.updated": (state, event) => ({ ...state, sessions: upsert(state.sessions, session(event.session)) }),
-  "session.ended": (state, event) => ({
+  "session.updated": (state, event) => ({ ...state, sessions: upsert(state.sessions, session(event.data.session)) }),
+  "session.removed": (state, event) => ({
     ...state,
-    sessions: state.sessions.filter((s) => !same(event.sessionId, event.machine ?? LOCAL)(s)),
+    sessions: state.sessions.filter((s) => !same(event.data.sessionId, event.machine ?? LOCAL)(s)),
   }),
   "project.removed": (state, event) => {
     const where = event.machine ?? LOCAL
 
     return {
       ...state,
-      projects: state.projects.filter((p) => !same(event.projectId, where)(p)),
-      sessions: state.sessions.filter((s) => !(s.projectId === event.projectId && s.machine === where)),
+      projects: state.projects.filter((p) => !same(event.data.projectId, where)(p)),
+      sessions: state.sessions.filter((s) => !(s.projectId === event.data.projectId && s.machine === where)),
     }
   },
   "machine.updated": (state, event) => {
-    const next = machine(event.machine)
+    const next = machine(event.data.machine)
     const before = state.machines.find((m) => m.name === next.name)
 
     return {
@@ -142,22 +185,26 @@ const apply: Handlers = {
     }
   },
   "machine.removed": (state, event) => ({
-    ...withoutHarnessList(state, event.machine),
-    machines: state.machines.filter((m) => m.name !== event.machine),
+    ...withoutMachine(state, event.data.name),
+    machines: state.machines.filter((m) => m.name !== event.data.name),
   }),
-  "harness.updated": (state, event) => harnessChanged(state, event.machine ?? LOCAL, event.harness),
+  "harness.updated": (state, event) => harnessChanged(state, event.machine ?? LOCAL, event.data.harness),
+  "issue.updated": (state, event) => ({ ...state, issues: upsertIssue(state.issues, event.data.issue) }),
+  "session.execution.succeeded": turnEnded,
+  "session.execution.failed": turnEnded,
+  "session.execution.interrupted": turnEnded,
+  "session.execution.unresolved": turnEnded,
 }
 
-const dispatch = <T extends Type>(state: WatchedState, type: T, event: EventOf[T], now: number): WatchedState =>
-  apply[type](state, event, now)
+const dispatch = <T extends Type>(state: WatchedState, type: T, event: EventOf[T]): WatchedState =>
+  apply[type]?.(state, event) ?? state
 
-export const applyEvent = (state: WatchedState, event: WatchEvent, now: number): WatchedState =>
-  dispatch(state, event.type, event, now)
+export const applyEvent = (state: WatchedState, event: Item): WatchedState => dispatch(state, event.type, event)
 
-export const applyFrame = (state: WatchedState, frame: WatchFrame, now: number): WatchedState => {
+export const applyFrame = (state: WatchedState, frame: WatchFrame): WatchedState => {
   if (frame.error) return { ...state, note: RECONNECTING }
 
-  return (frame.result ?? []).reduce((next, event) => applyEvent(next, event, now), state)
+  return (frame.result ?? []).reduce(applyEvent, state)
 }
 
 export const firstDelivery = (before: WatchedState, after: WatchedState): boolean =>
@@ -167,9 +214,11 @@ export interface Published {
   readonly view: string
   readonly harnesses: string
   readonly kinds: string
+  readonly issues: string
+  readonly replies: string
 }
 
-export const NOTHING_PUBLISHED: Published = { view: "", harnesses: "", kinds: "" }
+export const NOTHING_PUBLISHED: Published = { view: "", harnesses: "", kinds: "", issues: "", replies: "" }
 
 export const kindsOf = (state: VibestState): MachineKinds =>
   Object.fromEntries([
@@ -178,11 +227,21 @@ export const kindsOf = (state: VibestState): MachineKinds =>
   ])
 
 export const published = (state: WatchedState): Published => {
-  const { harnesses, ...view } = state
+  const { harnesses, issues, replies, ...view } = state
 
-  return { view: JSON.stringify(view), harnesses: JSON.stringify(harnesses), kinds: JSON.stringify(kindsOf(state)) }
+  return {
+    view: JSON.stringify(view),
+    harnesses: JSON.stringify(harnesses),
+    kinds: JSON.stringify(kindsOf(state)),
+    issues: JSON.stringify(issues),
+    replies: JSON.stringify(replies),
+  }
 }
 
 export const viewOf = (raw: string, note: string): VibestState => (raw === "" ? emptyState(note) : JSON.parse(raw))
 
 export const harnessListsOf = (raw: string): readonly HarnessList[] => (raw === "" ? [] : JSON.parse(raw))
+
+export const issuesOf = (raw: string): readonly Issue.Info[] => (raw === "" ? [] : JSON.parse(raw))
+
+export const repliesOf = (raw: string): readonly SessionReply[] => (raw === "" ? [] : JSON.parse(raw))

@@ -1,7 +1,10 @@
 import type { ProjectRepository } from "@vibest/protocol/schemas"
+import type { Issue } from "@vibest/schema/issue"
 import type { MachineKind, MachineStatus } from "@vibest/schema/machine"
 import type { ProjectStatus } from "@vibest/schema/project"
 import type { AgentStatus, HarnessStatus } from "@vibest/schema/session"
+
+import type { TurnReply } from "./turn-replies.ts"
 
 export const LOCAL = "local"
 
@@ -25,7 +28,7 @@ export interface VibestProject {
   readonly directory: string
   readonly activity: Activity
   readonly repositories: readonly ProjectRepository[]
-  readonly changedAt: number
+  readonly openAttention: number
 }
 
 export interface VibestSession {
@@ -62,8 +65,12 @@ export interface VibestHarness {
 
 export interface HarnessList {
   readonly machine: string
-  readonly progress: "listing" | "listed" | "failed"
   readonly harnesses: readonly VibestHarness[]
+}
+
+export interface SessionReply {
+  readonly sessionId: string
+  readonly reply: TurnReply
 }
 
 export interface VibestState {
@@ -76,6 +83,8 @@ export interface VibestState {
 
 export interface WatchedState extends VibestState {
   readonly harnesses: readonly HarnessList[]
+  readonly issues: readonly Issue.Info[]
+  readonly replies: readonly SessionReply[]
 }
 
 const RANK = { blocked: 4, working: 3, done: 2, idle: 1 } as const satisfies Record<Activity, number>

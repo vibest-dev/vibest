@@ -6,11 +6,12 @@ import { Identity } from "@vibest/core/identity"
 import { SessionStore } from "@vibest/core/session/store"
 import { Plugin } from "@vibest/plugin/effect"
 import { REMOTE_CALLS } from "@vibest/protocol/access"
-import { WatchLagged } from "@vibest/protocol/errors"
+import { EventDeliveryFailed } from "@vibest/protocol/errors"
+import { EventStream } from "@vibest/protocol/event-stream"
+import { EventGroup } from "@vibest/protocol/groups/event"
 import { HarnessGroup } from "@vibest/protocol/groups/harness"
 import { RemoteGroup } from "@vibest/protocol/groups/remote"
 import { ServerGroup } from "@vibest/protocol/groups/server"
-import { WatchGroup } from "@vibest/protocol/groups/watch"
 import {
   AdmissionMiddleware,
   DefectMiddleware,
@@ -23,16 +24,15 @@ import {
   StableSchemaErrorMiddleware,
 } from "@vibest/protocol/middleware"
 import { GENERATION, peerHeaders } from "@vibest/protocol/protocol"
-import type { WatchEvent } from "@vibest/protocol/schemas"
+import type { ProjectRow, WatchSession } from "@vibest/protocol/schemas"
 import { randomId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import type { HarnessInfo } from "@vibest/schema/session"
 import { CallerGuardsLive } from "@vibest/server/gates"
-import * as Listing from "@vibest/server/listing"
 import { makeRepository, newSessionId, projectOf, tempDirectory, until, untilVirtual } from "@vibest/testkit/fakes"
 import { Net, served } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
-import { Deferred, Effect, Layer, Queue, Stream } from "effect"
+import { Deferred, Effect, Layer, Queue, Schema, Stream } from "effect"
 import { Etag, HttpPlatform, HttpRouter } from "effect/http"
 import { HttpApi, HttpApiBuilder } from "effect/http-api"
 
@@ -47,15 +47,19 @@ const makeStack = (net: Net, plugins: ReadonlyArray<Plugin.Plugin> = []) =>
     return { context, run, layout, raw, cli, id: (yield* run(Identity.Service)).id }
   })
 
-const watchStream = (raw: Effect.Success<ReturnType<typeof connect>>, headers: Readonly<Record<string, string>>) =>
+type Item = EventStream.Item
+
+type Of<T extends Item["type"]> = Extract<Item, { type: T }>
+
+const eventStream = (raw: Effect.Success<ReturnType<typeof connect>>, headers: Readonly<Record<string, string>>) =>
   Effect.gen(function* () {
-    const events = yield* Queue.unbounded<WatchEvent>()
-    yield* withHeaders(raw["server.watch"]["watch.subscribe"]({}), headers).pipe(
+    const events = yield* Queue.unbounded<Item>()
+    yield* withHeaders(raw["server.event"]["event.subscribe"](), headers).pipe(
       Effect.flatMap((stream) => stream.pipe(Stream.runForEach((event) => Queue.offer(events, event)))),
       Effect.forkScoped,
     )
 
-    const next = <A extends WatchEvent>(match: (event: WatchEvent) => event is A) =>
+    const next = <A extends Item>(match: (event: Item) => event is A) =>
       Effect.gen(function* () {
         for (;;) {
           const event = yield* Queue.take(events)
@@ -67,7 +71,17 @@ const watchStream = (raw: Effect.Success<ReturnType<typeof connect>>, headers: R
     return { next }
   })
 
-const isSnapshot = (e: WatchEvent): e is Extract<WatchEvent, { type: "snapshot" }> => e.type === "snapshot"
+const isConnected = (e: Item): e is Of<"server.connected"> => e.type === "server.connected"
+
+const connectedFrom =
+  (machine: string | undefined) =>
+  (e: Item): e is Of<"server.connected"> =>
+    isConnected(e) && e.machine === machine
+
+const decodeItem = Schema.decodeUnknownSync(EventStream.Item)
+
+const item = <T extends Item["type"]>(type: T, data: Of<T>["data"]): Item =>
+  decodeItem({ eventId: "evt_00000000000aRelayed0000000", createdAt: 1000, type, data })
 
 const remoteSession = (sessionId: string, projectId: string, name: string) => ({
   sessionId,
@@ -106,7 +120,13 @@ const remoteProject = (id: string) => ({
   openAttentionCount: 0,
 })
 
-const FakeRemoteApi = HttpApi.make("fake-remote").add(ServerGroup).add(RemoteGroup).add(WatchGroup).add(HarnessGroup)
+const FakeRemoteApi = HttpApi.make("fake-remote").add(ServerGroup).add(RemoteGroup).add(EventGroup).add(HarnessGroup)
+
+const remoteConnected = (
+  projects: ReadonlyArray<ProjectRow>,
+  sessions: ReadonlyArray<WatchSession>,
+  harnesses: ReadonlyArray<HarnessInfo> = [],
+) => item("server.connected", { projects, sessions, machines: [], harnesses })
 
 const remoteHarness = (listedAt: number): HarnessInfo => ({
   harnessId: "pi",
@@ -118,10 +138,9 @@ const remoteHarness = (listedAt: number): HarnessInfo => ({
 const fakeRemoteSocket = (options: {
   readonly generation?: number | undefined
   readonly version: string
-  readonly remoteWatch?: boolean
-  readonly harnesses?: () => ReadonlyArray<HarnessInfo>
+  readonly events?: boolean
   readonly id?: string
-  readonly watch?: () => Stream.Stream<WatchEvent, WatchLagged>
+  readonly subscribe?: () => Stream.Stream<Item, EventDeliveryFailed>
 }) =>
   Effect.gen(function* () {
     const dir = yield* tempDirectory("vibest-fake-remote-")
@@ -134,7 +153,7 @@ const fakeRemoteSocket = (options: {
           Effect.succeed({
             version: options.version,
             ...(options.generation !== undefined && { generation: options.generation }),
-            remote: [...REMOTE_CALLS].filter((op) => options.remoteWatch === true || op !== "watch.subscribe"),
+            remote: [...REMOTE_CALLS].filter((op) => options.events === true || op !== "event.subscribe"),
           }),
         )
         .handle("server.stop", () => Effect.die("unused"))
@@ -154,13 +173,13 @@ const fakeRemoteSocket = (options: {
         .handle("remote.unlink", () => Effect.die("unused")),
     )
 
-    const watchHandlers = HttpApiBuilder.group(FakeRemoteApi, "server.watch", (handlers) =>
-      handlers.handle("watch.subscribe", () => Effect.succeed(options.watch ? options.watch() : Stream.never)),
+    const eventHandlers = HttpApiBuilder.group(FakeRemoteApi, "server.event", (handlers) =>
+      handlers.handle("event.subscribe", () => Effect.succeed(options.subscribe ? options.subscribe() : Stream.never)),
     )
 
     const harnessHandlers = HttpApiBuilder.group(FakeRemoteApi, "server.harness", (handlers) =>
       handlers
-        .handle("harness.list", () => Effect.sync(() => ({ data: options.harnesses?.() ?? [], cursor: {} })))
+        .handle("harness.list", () => Effect.die("unused"))
         .handle("harness.get", () => Effect.die("unused"))
         .handle("harness.models", () => Effect.die("unused"))
         .handle("harness.setup", () => Effect.die("unused"))
@@ -183,7 +202,7 @@ const fakeRemoteSocket = (options: {
     )
 
     const apiLayer = HttpApiBuilder.layer(FakeRemoteApi).pipe(
-      Layer.provide(Layer.mergeAll(serverHandlers, remoteHandlers, watchHandlers, harnessHandlers)),
+      Layer.provide(Layer.mergeAll(serverHandlers, remoteHandlers, eventHandlers, harnessHandlers)),
       Layer.provide(CallerGuardsLive),
       Layer.provide(noopMiddleware),
     )
@@ -208,9 +227,9 @@ const fakeRemoteSocket = (options: {
     return { socket, remoteId }
   })
 
-describe("Watch with remote machines", () => {
+describe("the event stream with remote machines", () => {
   it.effect(
-    "connected remote streams projects, sessions, and SessionEnded tagged with machine; mutual A<->B remote Watch stays local-only",
+    "a connected machine's events follow the local server.connected with machine set; a peer's subscription stays local",
     () =>
       Effect.gen(function* () {
         const net = new Net()
@@ -236,38 +255,27 @@ describe("Watch with remote machines", () => {
 
         yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "box2", target: "b-host" } }))
         yield* b.cli(b.raw["server.machine"]["machine.add"]({ payload: { name: "box1", target: "a-host" } }))
-
-        yield* until(
-          a.cli(
-            a.raw["server.watch"]
-              ["watch.subscribe"]({})
-              .pipe(Effect.flatMap((stream) => stream.pipe(Stream.take(1), Stream.runCollect))),
-          ),
-          (chunk) => {
-            const snap = chunk[0]
-
-            return (
-              snap !== undefined &&
-              isSnapshot(snap) &&
-              snap.machines.some((m) => m.name === "box2" && m.status === "connected") &&
-              snap.projects.some((p) => p.projectId === bProject && p.machine === "box2") &&
-              snap.sessions.some((s) => s.sessionId === `box2/${bEntry.sessionId}` && s.machine === "box2")
-            )
-          },
+        yield* until(a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))), (rows) =>
+          rows.some((row) => row.name === "box2" && row.status === "connected"),
         )
 
-        const remoteWatch = yield* watchStream(a.raw, peerHeaders(b.id))
-        const remoteSnap = yield* remoteWatch.next(isSnapshot)
-        assert.deepStrictEqual(remoteSnap.machines, [])
-        assert.isFalse(remoteSnap.projects.some((p) => p.machine !== undefined))
-        assert.isFalse(remoteSnap.sessions.some((s) => s.machine !== undefined))
+        const peer = yield* eventStream(a.raw, peerHeaders(b.id))
+        const peerConnected = yield* peer.next(isConnected)
+        assert.isUndefined(peerConnected.machine)
+        assert.deepStrictEqual(peerConnected.data.machines, [])
+        assert.isFalse(peerConnected.data.projects.some((p) => p.machine !== undefined))
+        assert.isFalse(peerConnected.data.sessions.some((s) => s.machine !== undefined))
 
-        const cliWatch = yield* watchStream(a.raw, cliHeaders())
-        const cliSnap = yield* cliWatch.next(isSnapshot)
-        assert.isTrue(cliSnap.machines.some((m) => m.name === "box2" && m.status === "connected"))
-        assert.isTrue(cliSnap.projects.some((p) => p.projectId === bProject && p.machine === "box2"))
+        const cli = yield* eventStream(a.raw, cliHeaders())
+        const first = yield* cli.next(isConnected)
+        assert.isUndefined(first.machine)
+        assert.isTrue(first.data.machines.some((m) => m.name === "box2" && m.status === "connected"))
+
+        const relayed = yield* cli.next(connectedFrom("box2"))
+        assert.deepStrictEqual(relayed.data.machines, [])
+        assert.isTrue(relayed.data.projects.some((p) => p.projectId === bProject && p.machine === "box2"))
         assert.isTrue(
-          cliSnap.sessions.some(
+          relayed.data.sessions.some(
             (s) => s.sessionId === `box2/${bEntry.sessionId}` && s.projectId === bProject && s.machine === "box2",
           ),
         )
@@ -300,34 +308,36 @@ describe("Watch with remote machines", () => {
           ),
         )
 
-        const added = yield* cliWatch.next(
-          (e): e is Extract<WatchEvent, { type: "session.updated" }> =>
-            e.type === "session.updated" && e.session.sessionId === `box2/${bSub}` && e.session.machine === "box2",
+        const added = yield* cli.next(
+          (e): e is Of<"session.updated"> =>
+            e.type === "session.updated" &&
+            e.machine === "box2" &&
+            e.data.session.sessionId === `box2/${bSub}` &&
+            e.data.session.machine === "box2",
         )
 
-        assert.strictEqual(added.session.projectId, bProject)
+        assert.strictEqual(added.data.session.projectId, bProject)
 
         yield* b.cli(b.raw["server.session"]["session.archive"]({ params: { sessionId: bSub }, payload: {} }))
 
-        const ended = yield* cliWatch.next(
-          (e): e is Extract<WatchEvent, { type: "session.ended" }> =>
-            e.type === "session.ended" && e.sessionId === `box2/${bSub}` && e.machine === "box2",
+        const archived = yield* cli.next(
+          (e): e is Of<"session.archived"> =>
+            e.type === "session.archived" && e.machine === "box2" && e.data.sessionId === `box2/${bSub}`,
         )
 
-        assert.strictEqual(ended.projectId, bProject)
+        assert.strictEqual(archived.durable.aggregateId, `box2/${bSub}`)
 
         yield* a.cli(a.raw["server.machine"]["machine.remove"]({ params: { machine: "box2" } }))
 
-        const removed = yield* cliWatch.next(
-          (e): e is Extract<WatchEvent, { type: "machine.removed" }> =>
-            e.type === "machine.removed" && e.machine === "box2",
+        const removed = yield* cli.next(
+          (e): e is Of<"machine.removed"> => e.type === "machine.removed" && e.data.name === "box2",
         )
 
-        assert.strictEqual(removed.machine, "box2")
+        assert.isUndefined(removed.machine)
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
-  it.effect("a connected remote machine whose Watch never answers does not block the local Snapshot", () =>
+  it.effect("a connected machine whose stream never answers does not hold back the local server.connected", () =>
     Effect.gen(function* () {
       const net = new Net()
       const a = yield* makeStack(net)
@@ -336,26 +346,26 @@ describe("Watch with remote machines", () => {
       const remote = yield* fakeRemoteSocket({
         generation: GENERATION,
         version: "0.0.2-dev",
-        remoteWatch: true,
-        watch: () => Stream.unwrap(Deferred.succeed(asked, undefined).pipe(Effect.as(Stream.never))),
+        events: true,
+        subscribe: () => Stream.unwrap(Deferred.succeed(asked, undefined).pipe(Effect.as(Stream.never))),
       })
 
       net.route("hung-host", remote.socket)
       yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "hung-box", target: "hung-host" } }))
+
+      const events = yield* eventStream(a.raw, cliHeaders())
+      const connected = yield* events.next(isConnected)
       yield* Deferred.await(asked)
 
-      const watch = yield* watchStream(a.raw, cliHeaders())
-      const snapshot = yield* watch.next(isSnapshot)
-
-      assert.strictEqual(snapshot.machines.find((m) => m.name === "hung-box")?.status, "connected")
+      assert.strictEqual(connected.data.machines.find((m) => m.name === "hung-box")?.status, "connected")
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
-  it.effect("an offline remote machine never blocks the local Watch Snapshot", () =>
+  it.effect("an offline machine never holds back the local server.connected", () =>
     Effect.gen(function* () {
       const net = new Net()
       const a = yield* makeStack(net)
-      const remote = yield* fakeRemoteSocket({ generation: GENERATION, version: "0.0.2-dev", remoteWatch: true })
+      const remote = yield* fakeRemoteSocket({ generation: GENERATION, version: "0.0.2-dev", events: true })
       net.route("offline-host", remote.socket)
       yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "offline-box", target: "offline-host" } }))
 
@@ -367,64 +377,56 @@ describe("Watch with remote machines", () => {
       )
 
       const startedAt = Date.now()
-      const watch = yield* watchStream(a.raw, cliHeaders())
-      const snapshot = yield* watch.next(isSnapshot)
+      const events = yield* eventStream(a.raw, cliHeaders())
+      const connected = yield* events.next(isConnected)
       const elapsedMs = Date.now() - startedAt
 
       assert.isBelow(elapsedMs, 2_000)
-      const offline = snapshot.machines.find((m) => m.name === "offline-box")
+      const offline = connected.data.machines.find((m) => m.name === "offline-box")
       assert.isDefined(offline)
       assert.strictEqual(offline!.status, "unreachable")
-      assert.isString(offline!.why)
-      assert.isNotEmpty(offline!.why)
+      assert.isNotEmpty(offline!.why ?? "")
+    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
+
+  it.effect("an incompatible machine (no event.subscribe, then no generation) shows needs_update with the advice", () =>
+    Effect.gen(function* () {
+      const net = new Net()
+      const a = yield* makeStack(net)
+      const oldRemote = yield* fakeRemoteSocket({ generation: GENERATION, version: "0.0.0-alpha", events: false })
+
+      net.route("old-host", oldRemote.socket)
+      yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "old-box", target: "old-host" } }))
+
+      const events = yield* eventStream(a.raw, cliHeaders())
+      const connected = yield* events.next(isConnected)
+      const oldBox = connected.data.machines.find((m) => m.name === "old-box")
+      assert.isDefined(oldBox)
+      assert.strictEqual(oldBox!.status, "needs_update")
+      assert.include(oldBox!.why ?? "", "which has no event.subscribe; run vibest machine upgrade old-box")
+
+      const mismatchRemote = yield* fakeRemoteSocket({ version: "0.0.0-mismatch" })
+      net.route("old-host", mismatchRemote.socket)
+      yield* net.cutAll("old-host")
+      yield* untilVirtual(
+        a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
+        (rows) => rows[0]?.status === "needs_update",
+      )
+
+      const mismatched = yield* events.next(
+        (e): e is Of<"machine.updated"> =>
+          e.type === "machine.updated" &&
+          e.data.machine.name === "old-box" &&
+          e.data.machine.status === "needs_update" &&
+          (e.data.machine.why ?? "").includes("generation none"),
+      )
+
+      assert.include(mismatched.data.machine.why ?? "", `this machine ${GENERATION}`)
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
   it.effect(
-    "incompatible remote machine (no watch.subscribe, then no generation) reports state needs_update with the advice",
-    () =>
-      Effect.gen(function* () {
-        const net = new Net()
-        const a = yield* makeStack(net)
-
-        const oldRemote = yield* fakeRemoteSocket({
-          generation: GENERATION,
-          version: "0.0.0-alpha",
-          remoteWatch: false,
-        })
-
-        net.route("old-host", oldRemote.socket)
-        yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "old-box", target: "old-host" } }))
-
-        const watch = yield* watchStream(a.raw, cliHeaders())
-        const snap = yield* watch.next(isSnapshot)
-        const oldBox = snap.machines.find((m) => m.name === "old-box")
-        assert.isDefined(oldBox)
-        assert.strictEqual(oldBox!.status, "needs_update")
-        assert.include(oldBox!.why ?? "", "which has no watch.subscribe; run vibest machine upgrade old-box")
-
-        const mismatchRemote = yield* fakeRemoteSocket({ version: "0.0.0-mismatch" })
-        net.route("old-host", mismatchRemote.socket)
-        yield* net.cutAll("old-host")
-        yield* untilVirtual(
-          a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
-          (rows) => rows[0]?.status === "needs_update",
-        )
-
-        const mismatched = yield* watch.next(
-          (e): e is Extract<WatchEvent, { type: "machine.updated" }> =>
-            e.type === "machine.updated" &&
-            e.machine.name === "old-box" &&
-            e.machine.status === "needs_update" &&
-            (e.machine.why ?? "").includes("generation none"),
-        )
-
-        assert.include(mismatched.machine.why ?? "", `this machine ${GENERATION}`)
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
-  )
-
-  it.effect(
-    "remote Watch stream failing with WatchLagged automatically reconnects and refreshes Snapshot while connection stays open",
+    "a machine's stream that fails is subscribed again, and its new server.connected replaces what it showed before",
     () =>
       Effect.gen(function* () {
         const net = new Net()
@@ -433,254 +435,127 @@ describe("Watch with remote machines", () => {
         const s1 = newSessionId()
         const p2 = "prj_000000000002RemoteProject2"
         const s2 = newSessionId()
-        let watchAttempts = 0
+        let attempts = 0
 
         const remote = yield* fakeRemoteSocket({
           generation: GENERATION,
           version: "0.0.2-dev",
-          remoteWatch: true,
-          watch: () => {
-            watchAttempts++
+          events: true,
+          subscribe: () => {
+            attempts++
 
-            if (watchAttempts === 1)
-              return Stream.concat(
-                Stream.make(
-                  Listing.watchEvent({
-                    type: "snapshot",
-                    projects: [
-                      {
-                        projectId: p1,
-                        directory: "/remote/p1",
-                        status: "idle",
-                        repositories: [],
-                        openAttentionCount: 0,
-                      },
-                    ],
-                    sessions: [remoteSession(s1, p1, "sess-1")],
-                    machines: [],
-                  }),
-                ),
-                Stream.fail(new WatchLagged({ message: "simulated lag on remote" })),
-              )
-
-            return Stream.concat(
-              Stream.make(
-                Listing.watchEvent({
-                  type: "snapshot",
-                  projects: [
-                    { projectId: p2, directory: "/remote/p2", status: "idle", repositories: [], openAttentionCount: 0 },
-                  ],
-                  sessions: [remoteSession(s2, p2, "sess-2")],
-                  machines: [],
-                }),
-              ),
-              Stream.never,
-            )
-          },
-        })
-
-        net.route("laggy-host", remote.socket)
-        yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "laggy-box", target: "laggy-host" } }))
-
-        yield* untilVirtual(
-          a.cli(
-            a.raw["server.watch"]
-              ["watch.subscribe"]({})
-              .pipe(Effect.flatMap((stream) => stream.pipe(Stream.take(1), Stream.runCollect))),
-          ),
-          (chunk) => {
-            const snap = chunk[0]
-
-            return (
-              snap !== undefined &&
-              isSnapshot(snap) &&
-              snap.sessions.some((s) => s.sessionId === `laggy-box/${s2}` && s.machine === "laggy-box") &&
-              !snap.sessions.some((s) => s.sessionId === `laggy-box/${s1}`) &&
-              snap.projects.some((p) => p.projectId === p2 && p.machine === "laggy-box")
-            )
-          },
-        )
-
-        assert.isAtLeast(watchAttempts, 2)
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
-  )
-
-  it.effect(
-    "ProjectRemoved follows SessionEnded for every mirrored project of a remote that reconnects without it or is removed; a lost one keeps its rows",
-    () =>
-      Effect.gen(function* () {
-        const net = new Net()
-        const a = yield* makeStack(net)
-        const p1 = "prj_000000000011RemoteProject1"
-        const p2 = "prj_000000000012RemoteProject2"
-        const p3 = "prj_000000000013RemoteProject3"
-        const s1 = newSessionId()
-        const s2 = newSessionId()
-        const s3 = newSessionId()
-        let watchAttempts = 0
-
-        const flaky = yield* fakeRemoteSocket({
-          generation: GENERATION,
-          version: "0.0.2-dev",
-          remoteWatch: true,
-          watch: () => {
-            watchAttempts++
-
-            return watchAttempts === 1
+            return attempts === 1
               ? Stream.concat(
-                  Stream.make(
-                    Listing.watchEvent({
-                      type: "snapshot",
-                      projects: [remoteProject(p1), remoteProject(p2)],
-                      sessions: [remoteSession(s1, p1, "sess-1")],
-                      machines: [],
-                    }),
-                  ),
-                  Stream.fail(new WatchLagged({ message: "simulated lag on remote" })),
+                  Stream.make(remoteConnected([remoteProject(p1)], [remoteSession(s1, p1, "sess-1")])),
+                  Stream.fail(new EventDeliveryFailed({ reason: "lagged", message: "simulated lag on remote" })),
                 )
               : Stream.concat(
-                  Stream.make(
-                    Listing.watchEvent({
-                      type: "snapshot",
-                      projects: [remoteProject(p2)],
-                      sessions: [remoteSession(s2, p2, "sess-2")],
-                      machines: [],
-                    }),
-                  ),
+                  Stream.make(remoteConnected([remoteProject(p2)], [remoteSession(s2, p2, "sess-2")])),
                   Stream.never,
                 )
           },
         })
 
-        const gone = yield* fakeRemoteSocket({
-          generation: GENERATION,
-          version: "0.0.2-dev",
-          remoteWatch: true,
-          watch: () =>
-            Stream.concat(
-              Stream.make(
-                Listing.watchEvent({
-                  type: "snapshot",
-                  projects: [remoteProject(p3)],
-                  sessions: [remoteSession(s3, p3, "sess-3")],
-                  machines: [],
-                }),
-              ),
-              Stream.never,
-            ),
-        })
-
-        net.route("flaky-host", flaky.socket)
-        net.route("gone-host", gone.socket)
-
-        const seen: Array<WatchEvent> = []
-        yield* a.cli(a.raw["server.watch"]["watch.subscribe"]({})).pipe(
+        const seen: Array<Item> = []
+        yield* a.cli(a.raw["server.event"]["event.subscribe"]()).pipe(
           Effect.flatMap((stream) => stream.pipe(Stream.runForEach((event) => Effect.sync(() => seen.push(event))))),
           Effect.forkScoped,
         )
 
-        const removals = (machine: string) =>
-          Effect.sync(() =>
-            seen.flatMap((e) =>
-              (e.type === "session.ended" || e.type === "project.removed") && e.machine === machine
-                ? [`${e.type} ${e.type === "session.ended" ? e.sessionId : e.projectId}`]
-                : e.type === "machine.removed" && e.machine === machine
-                  ? ["machine.removed"]
-                  : [],
-            ),
-          )
-
-        const sessionSeen = (id: string) =>
-          Effect.sync(() => seen.some((e) => e.type === "session.updated" && e.session.sessionId === id))
-
-        yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "flaky-box", target: "flaky-host" } }))
-        yield* untilVirtual(sessionSeen(`flaky-box/${s2}`), (ok) => ok)
-        assert.deepStrictEqual(yield* removals("flaky-box"), [`session.ended flaky-box/${s1}`, `project.removed ${p1}`])
-
-        net.fail("flaky-host", 255, "ssh: connect to host flaky-host port 22: Connection refused")
-        yield* net.cutAll("flaky-host")
-        yield* untilVirtual(
-          a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
-          (rows) => rows.some((row) => row.name === "flaky-box" && row.status === "unreachable"),
+        const shown = Effect.sync(() =>
+          seen.flatMap((e) =>
+            connectedFrom("laggy-box")(e)
+              ? [
+                  {
+                    sessions: e.data.sessions.map((s) => s.sessionId),
+                    projects: e.data.projects.map((p) => [p.projectId, p.machine]),
+                  },
+                ]
+              : [],
+          ),
         )
-        assert.deepStrictEqual(yield* removals("flaky-box"), [`session.ended flaky-box/${s1}`, `project.removed ${p1}`])
 
-        yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "gone-box", target: "gone-host" } }))
-        yield* untilVirtual(sessionSeen(`gone-box/${s3}`), (ok) => ok)
-        yield* a.cli(a.raw["server.machine"]["machine.remove"]({ params: { machine: "gone-box" } }))
-        yield* untilVirtual(removals("gone-box"), (r) => r.includes("machine.removed"))
-        assert.deepStrictEqual(yield* removals("gone-box"), [
-          `session.ended gone-box/${s3}`,
-          `project.removed ${p3}`,
-          "machine.removed",
+        net.route("laggy-host", remote.socket)
+        yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "laggy-box", target: "laggy-host" } }))
+        yield* untilVirtual(shown, (rows) => rows.length === 2)
+        assert.deepStrictEqual(yield* shown, [
+          { sessions: [`laggy-box/${s1}`], projects: [[p1, "laggy-box"]] },
+          { sessions: [`laggy-box/${s2}`], projects: [[p2, "laggy-box"]] },
         ])
+        assert.isAtLeast(attempts, 2)
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
   it.effect(
-    "a remote machine's harness rows reach the watch stream tagged with machine: read on connect, relayed as they change, none while it is away, read again on reconnect",
+    "a machine's harness rows arrive in its server.connected and as harness.updated, tagged with machine, and again after it reconnects",
     () =>
       Effect.gen(function* () {
         const net = new Net()
         const a = yield* makeStack(net)
-        let reads = 0
-        let watches = 0
+        let subscribes = 0
 
         const remote = yield* fakeRemoteSocket({
           generation: GENERATION,
           version: "0.0.2-dev",
-          remoteWatch: true,
-          harnesses: () => [remoteHarness(++reads)],
-          watch: () => {
-            watches++
-            const snapshot = Listing.watchEvent({ type: "snapshot", projects: [], sessions: [], machines: [] })
+          events: true,
+          subscribe: () => {
+            subscribes++
+            const connected = remoteConnected([], [], [remoteHarness(subscribes)])
 
-            return watches === 1
+            return subscribes === 1
               ? Stream.concat(
-                  Stream.make(snapshot, Listing.watchEvent({ type: "harness.updated", harness: remoteHarness(100) })),
+                  Stream.make(connected, item("harness.updated", { harness: remoteHarness(100) })),
                   Stream.never,
                 )
-              : Stream.concat(Stream.make(snapshot), Stream.never)
+              : Stream.concat(Stream.make(connected), Stream.never)
           },
         })
 
-        net.route("hb-host", remote.socket)
-        const seen: Array<WatchEvent> = []
-        yield* a.cli(a.raw["server.watch"]["watch.subscribe"]({})).pipe(
+        const seen: Array<Item> = []
+        yield* a.cli(a.raw["server.event"]["event.subscribe"]()).pipe(
           Effect.flatMap((stream) => stream.pipe(Stream.runForEach((event) => Effect.sync(() => seen.push(event))))),
           Effect.forkScoped,
         )
 
         const harnessRows = Effect.sync(() =>
-          seen.flatMap((e) =>
-            e.type === "harness.updated" && e.harness.listing.type === "listed"
-              ? [`${e.machine} ${e.harness.harnessId} ${e.harness.listing.listedAt}`]
-              : [],
-          ),
+          seen
+            .flatMap((e) =>
+              e.machine !== "hb"
+                ? []
+                : e.type === "harness.updated"
+                  ? [e.data.harness]
+                  : e.type === "server.connected"
+                    ? e.data.harnesses
+                    : [],
+            )
+            .flatMap((h) => (h.listing.type === "listed" ? [`${h.harnessId} ${h.listing.listedAt}`] : [])),
         )
 
         const machineState = (state: string) =>
           Effect.sync(() =>
-            seen.some((e) => e.type === "machine.updated" && e.machine.name === "hb" && e.machine.status === state),
+            seen.some(
+              (e) => e.type === "machine.updated" && e.data.machine.name === "hb" && e.data.machine.status === state,
+            ),
           )
 
+        net.route("hb-host", remote.socket)
         yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "hb", target: "hb-host" } }))
         yield* untilVirtual(harnessRows, (rows) => rows.length === 2)
-        assert.deepStrictEqual(yield* harnessRows, ["hb pi 1", "hb pi 100"])
+        assert.deepStrictEqual(yield* harnessRows, ["pi 1", "pi 100"])
 
         net.fail("hb-host", 255, "ssh: connect to host hb-host port 22: Connection refused")
         yield* net.cutAll("hb-host")
         yield* untilVirtual(machineState("unreachable"), (ok) => ok)
-        assert.deepStrictEqual(yield* harnessRows, ["hb pi 1", "hb pi 100"])
+        assert.deepStrictEqual(yield* harnessRows, ["pi 1", "pi 100"])
 
         net.route("hb-host", remote.socket)
         yield* untilVirtual(harnessRows, (rows) => rows.length === 3)
-        assert.deepStrictEqual(yield* harnessRows, ["hb pi 1", "hb pi 100", "hb pi 2"])
+        assert.deepStrictEqual(yield* harnessRows, ["pi 1", "pi 100", "pi 2"])
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
   it.effect(
-    "Get, List, and Watch all return identical hc addresses (bare default socket, secondary @socket, and remote machine/address)",
+    "Get, List, and the event stream all return identical hc addresses (bare default socket, secondary @socket, and remote machine/address)",
     () =>
       Effect.gen(function* () {
         const net = new Net()
@@ -800,29 +675,16 @@ describe("Watch with remote machines", () => {
 
         yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mac-mini", target: "b-host" } }))
 
-        const snap = yield* until(
-          a.cli(
-            a.raw["server.watch"]
-              ["watch.subscribe"]({})
-              .pipe(Effect.flatMap((stream) => stream.pipe(Stream.take(1), Stream.runCollect))),
-          ),
-          (chunk) => {
-            const first = chunk[0]
+        const events = yield* eventStream(a.raw, cliHeaders())
+        const local = yield* events.next(connectedFrom(undefined))
 
-            return (
-              first !== undefined &&
-              isSnapshot(first) &&
-              first.sessions.some(
-                (s) => s.sessionId === `mac-mini/${bRemoteId}` && s.machine === "mac-mini" && s.terminal !== null,
-              )
-            )
-          },
+        const remote = yield* events.next(
+          (e): e is Of<"server.connected"> =>
+            connectedFrom("mac-mini")(e) &&
+            e.data.sessions.some((s) => s.sessionId === `mac-mini/${bRemoteId}` && s.terminal !== null),
         )
 
-        const snapshot = snap[0]!
-        assert.isTrue(isSnapshot(snapshot))
-
-        if (!isSnapshot(snapshot)) return
+        const sessions = [...local.data.sessions, ...remote.data.sessions]
 
         const listed = yield* withHeaders(
           a.raw["server.session"]["session.list"]({ headers: {}, query: {} }),
@@ -846,18 +708,15 @@ describe("Watch with remote machines", () => {
         const expectedSecondary = { runtime: "hc", target: { address: "t2", socket: "/other.sock" } }
         const expectedRemote = { runtime: "hc", target: { address: "mac-mini/t9pk" } }
 
-        assert.deepStrictEqual(snapshot.sessions.find((s) => s.sessionId === aEntry.sessionId)?.terminal, expectedLocal)
+        assert.deepStrictEqual(sessions.find((s) => s.sessionId === aEntry.sessionId)?.terminal, expectedLocal)
         assert.deepStrictEqual(listed.data.find((s) => s.sessionId === aEntry.sessionId)?.terminal, expectedLocal)
         assert.deepStrictEqual(gotLocal?.terminal, expectedLocal)
 
-        assert.deepStrictEqual(snapshot.sessions.find((s) => s.sessionId === aSecondaryId)?.terminal, expectedSecondary)
+        assert.deepStrictEqual(sessions.find((s) => s.sessionId === aSecondaryId)?.terminal, expectedSecondary)
         assert.deepStrictEqual(listed.data.find((s) => s.sessionId === aSecondaryId)?.terminal, expectedSecondary)
         assert.deepStrictEqual(gotSecondary?.terminal, expectedSecondary)
 
-        assert.deepStrictEqual(
-          snapshot.sessions.find((s) => s.sessionId === `mac-mini/${bRemoteId}`)?.terminal,
-          expectedRemote,
-        )
+        assert.deepStrictEqual(sessions.find((s) => s.sessionId === `mac-mini/${bRemoteId}`)?.terminal, expectedRemote)
         assert.deepStrictEqual(
           listed.data.find((s) => s.sessionId === `mac-mini/${bRemoteId}` && s.machine === "mac-mini")?.terminal,
           expectedRemote,

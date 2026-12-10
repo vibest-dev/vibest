@@ -67,7 +67,7 @@ const group: ProjectGroup = {
         directory: "/local/vibest",
         activity: "idle",
         repositories: [],
-        changedAt: 0,
+        openAttention: 0,
       },
     },
     {
@@ -78,7 +78,7 @@ const group: ProjectGroup = {
         directory: "/remote/vibest",
         activity: "working",
         repositories: [],
-        changedAt: 0,
+        openAttention: 0,
       },
     },
   ],

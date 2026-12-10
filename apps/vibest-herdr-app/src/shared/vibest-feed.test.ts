@@ -24,7 +24,6 @@ it("reads vibestd's address again after the connection drops and reconnects to i
 
       return dropped
     },
-    harnesses: async () => [],
     read: () => "",
     write: () => undefined,
   }

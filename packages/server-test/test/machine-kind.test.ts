@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { cliHeaders } from "@vibest/client/client"
 import { withHeaders } from "@vibest/client/unix-http"
-import type { WatchEvent } from "@vibest/protocol/schemas"
+import type { EventStream } from "@vibest/protocol/event-stream"
 import { randomId } from "@vibest/schema/id"
 import {
   classifyChassisType,
@@ -17,7 +17,8 @@ import { fakeHandle } from "@vibest/util/fakes/fake-handle"
 import { Effect, FileSystem, Layer, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 
-const isSnapshot = (e: WatchEvent): e is Extract<WatchEvent, { type: "snapshot" }> => e.type === "snapshot"
+const isConnected = (e: EventStream.Item): e is Extract<EventStream.Item, { type: "server.connected" }> =>
+  e.type === "server.connected"
 
 const makeSpawner = (responses: Readonly<Record<string, string>>, calls: Array<string>) =>
   Layer.succeed(
@@ -197,7 +198,7 @@ describe("probeMachineKind", () => {
   )
 })
 
-describe("machine kind across server.ping, watch snapshot, machine.list, and peer handshake", () => {
+describe("machine kind across server.ping, server.connected, machine.list, and peer handshake", () => {
   it.effect("exposes local machineKind and propagates remote kind over remote.hello; omits when never connected", () =>
     Effect.gen(function* () {
       const net = new Net()
@@ -233,8 +234,8 @@ describe("machine kind across server.ping, watch snapshot, machine.list, and pee
 
       const snapChunk = yield* until(
         withHeaders(
-          a.raw["server.watch"]
-            ["watch.subscribe"]({})
+          a.raw["server.event"]
+            ["event.subscribe"]()
             .pipe(Effect.flatMap((stream) => stream.pipe(Stream.take(1), Stream.runCollect))),
           cliHeaders(),
         ),
@@ -243,19 +244,19 @@ describe("machine kind across server.ping, watch snapshot, machine.list, and pee
 
           return (
             first !== undefined &&
-            isSnapshot(first) &&
-            first.machines.some((m) => m.name === "racknerd" && m.status === "connected" && m.kind === "cloud")
+            isConnected(first) &&
+            first.data.machines.some((m) => m.name === "racknerd" && m.status === "connected" && m.kind === "cloud")
           )
         },
       )
 
       const snapshot = snapChunk[0]!
-      assert.isTrue(isSnapshot(snapshot))
+      assert.isTrue(isConnected(snapshot))
 
-      if (!isSnapshot(snapshot)) return
+      if (!isConnected(snapshot)) return
 
-      assert.strictEqual(snapshot.machineKind, "mac-mini")
-      assert.strictEqual(snapshot.machines.find((m) => m.name === "racknerd")?.kind, "cloud")
+      assert.strictEqual(snapshot.data.machineKind, "mac-mini")
+      assert.strictEqual(snapshot.data.machines.find((m) => m.name === "racknerd")?.kind, "cloud")
 
       net.fail("b-host", 255, "ssh: connect to host b-host port 22: Connection refused")
       yield* net.cutAll("b-host")

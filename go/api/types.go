@@ -1,8 +1,7 @@
 package api
 
 type PingResult = ServerPingResponse
-type StoredEvent = EventSubscribeEvent
-type StoredEventDurable = EventSubscribeEventDurable
-type WatchEvent = WatchSubscribeEvent
+type StoredEvent = SessionLogDataItem
+type StoredEventDurable = SessionLogDataItemDurable
 type ProjectCloneStep = ProjectCloneEvent
 type RemoteOutboxItem = RemoteOutboxEvent

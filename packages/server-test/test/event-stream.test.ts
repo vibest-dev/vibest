@@ -7,11 +7,12 @@ import { Bus, ProjectChanged, SessionChanged } from "@vibest/core/bus"
 import { Project } from "@vibest/core/project"
 import { ProjectStore } from "@vibest/core/project/store"
 import { SessionStore } from "@vibest/core/session/store"
+import type { EventStream } from "@vibest/protocol/event-stream"
 import { sessionHeaders } from "@vibest/protocol/protocol"
-import { EdgeDirected, type WatchEvent } from "@vibest/protocol/schemas"
+import { EdgeDirected } from "@vibest/protocol/schemas"
 import { Layout } from "@vibest/schema/layout"
+import { EventFeed, SUBSCRIBER_BUDGET } from "@vibest/server/event-feed"
 import * as Listing from "@vibest/server/listing"
-import { SUBSCRIBER_BUDGET, WatchFeed } from "@vibest/server/watch-feed"
 import {
   authed,
   FakeGit,
@@ -49,11 +50,15 @@ const withEntry = Effect.gen(function* () {
   return { repo, project, entryId: started.sessionId, entryClient }
 })
 
+type WatchEvent = EventStream.Item
+
+type Of<T extends WatchEvent["type"]> = Extract<WatchEvent, { type: T }>
+
 const watching = (repo: string) =>
   Effect.gen(function* () {
     const events = yield* Queue.unbounded<WatchEvent>()
     const c = yield* asCli(yield* client, repo)
-    yield* c["server.watch"]["watch.subscribe"]({}).pipe(
+    yield* c["server.event"]["event.subscribe"]().pipe(
       Effect.flatMap((stream) => stream.pipe(Stream.runForEach((event) => Queue.offer(events, event)))),
       Effect.forkScoped,
     )
@@ -70,16 +75,16 @@ const watching = (repo: string) =>
     return { next, c }
   })
 
-const isSnapshot = (e: WatchEvent): e is Extract<WatchEvent, { type: "snapshot" }> => e.type === "snapshot"
+const isSnapshot = (e: WatchEvent): e is Of<"server.connected"> => e.type === "server.connected"
 
-describe("Watch", () => {
+describe("the event stream", () => {
   test(
-    "a Snapshot of projects and sessions, then each change as it commits: subagents name their entry session",
+    "server.connected carries projects and sessions, then each change follows as it commits: subagents name their entry session",
     Effect.gen(function* () {
       const { repo, project, entryId, entryClient } = yield* withEntry
       const { next, c } = yield* watching(repo)
       const snapshot = yield* next(isSnapshot)
-      assert.deepStrictEqual(snapshot.projects, [
+      assert.deepStrictEqual(snapshot.data.projects, [
         {
           projectId: project,
           directory: repo,
@@ -89,7 +94,7 @@ describe("Watch", () => {
         },
       ])
       assert.deepStrictEqual(
-        snapshot.sessions.map((s) => [s.sessionId, s.agent, s.parentSessionId]),
+        snapshot.data.sessions.map((s) => [s.sessionId, s.agent, s.parentSessionId]),
         [[entryId, "coordinator", null]],
       )
 
@@ -98,13 +103,13 @@ describe("Watch", () => {
       })
 
       const ran = yield* next(
-        (e): e is Extract<WatchEvent, { type: "session.updated" }> =>
-          e.type === "session.updated" && e.session.sessionId === id && e.session.execution?.outcome === null,
+        (e): e is Of<"session.updated"> =>
+          e.type === "session.updated" && e.data.session.sessionId === id && e.data.session.execution?.outcome === null,
       )
 
-      assert.strictEqual(ran.session.parentSessionId, entryId)
-      assert.strictEqual(ran.session.projectId, project)
-      assert.strictEqual(ran.session.task, "do it")
+      assert.strictEqual(ran.data.session.parentSessionId, entryId)
+      assert.strictEqual(ran.data.session.projectId, project)
+      assert.strictEqual(ran.data.session.task, "do it")
 
       const other = yield* makeRepository
 
@@ -113,11 +118,10 @@ describe("Watch", () => {
       })
 
       const seen = yield* next(
-        (e): e is Extract<WatchEvent, { type: "project.updated" }> =>
-          e.type === "project.updated" && e.project.directory === other,
+        (e): e is Of<"project.updated"> => e.type === "project.updated" && e.data.project.directory === other,
       )
 
-      assert.deepStrictEqual(seen.project, {
+      assert.deepStrictEqual(seen.data.project, {
         projectId: opened.projectId,
         directory: other,
         status: "idle",
@@ -126,15 +130,21 @@ describe("Watch", () => {
       })
 
       yield* c["server.session"]["session.archive"]({ params: { sessionId: id }, payload: {} })
+
+      const archived = yield* next(
+        (e): e is Of<"session.archived"> => e.type === "session.archived" && e.data.sessionId === id,
+      )
+
+      assert.strictEqual(archived.durable.aggregateId, id)
       yield* next(
-        (e): e is Extract<WatchEvent, { type: "session.ended" }> =>
-          e.type === "session.ended" && e.sessionId === id && e.projectId === project,
+        (e): e is Of<"session.removed"> =>
+          e.type === "session.removed" && e.data.sessionId === id && e.data.projectId === project,
       )
     }),
   )
 
   test(
-    "an exited-but-unarchived session stays in Watch with exitedAt set until it is archived",
+    "an exited-but-unarchived session stays on the stream with exitedAt set until it is archived",
     Effect.gen(function* () {
       const sessionStore = yield* SessionStore.Service
       const { repo, project, entryClient } = yield* withEntry
@@ -146,26 +156,26 @@ describe("Watch", () => {
       })
 
       yield* next(
-        (e): e is Extract<WatchEvent, { type: "session.updated" }> =>
-          e.type === "session.updated" && e.session.sessionId === id && e.session.startedAt !== null,
+        (e): e is Of<"session.updated"> =>
+          e.type === "session.updated" && e.data.session.sessionId === id && e.data.session.startedAt !== null,
       )
 
       yield* sessionStore.endProcess(id, "exited")
 
       const exited = yield* next(
-        (e): e is Extract<WatchEvent, { type: "session.updated" }> =>
-          e.type === "session.updated" && e.session.sessionId === id && e.session.exitedAt !== null,
+        (e): e is Of<"session.updated"> =>
+          e.type === "session.updated" && e.data.session.sessionId === id && e.data.session.exitedAt !== null,
       )
 
-      assert.isNotNull(exited.session.exitedAt)
+      assert.isNotNull(exited.data.session.exitedAt)
 
       const snapshotAfterExit = yield* (yield* watching(repo)).next(isSnapshot)
-      assert.isTrue(snapshotAfterExit.sessions.some((s) => s.sessionId === id && s.exitedAt !== null))
+      assert.isTrue(snapshotAfterExit.data.sessions.some((s) => s.sessionId === id && s.exitedAt !== null))
 
       yield* c["server.session"]["session.archive"]({ params: { sessionId: id }, payload: {} })
       yield* next(
-        (e): e is Extract<WatchEvent, { type: "session.ended" }> =>
-          e.type === "session.ended" && e.sessionId === id && e.projectId === project,
+        (e): e is Of<"session.removed"> =>
+          e.type === "session.removed" && e.data.sessionId === id && e.data.projectId === project,
       )
     }),
   )
@@ -181,14 +191,14 @@ describe("Watch", () => {
       yield* Effect.promise(() => fs.cp(repo, moved, { recursive: true }))
       yield* projectStore.moveProject(project, moved, [])
       yield* next(
-        (e): e is Extract<WatchEvent, { type: "session.updated" }> =>
-          e.type === "session.updated" && e.session.sessionId === entryId && e.session.worktree === moved,
+        (e): e is Of<"session.updated"> =>
+          e.type === "session.updated" && e.data.session.sessionId === entryId && e.data.session.worktree === moved,
       )
     }),
   )
 
   test(
-    "a change committed while a new watcher's Snapshot is read reaches every watcher after that Snapshot",
+    "a change committed while a new reader's server.connected is read reaches every reader after it",
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
       const sessionStore = yield* SessionStore.Service
@@ -206,8 +216,8 @@ describe("Watch", () => {
       const { next } = yield* watching(repo)
       yield* reading.reached
 
-      const counted = (e: WatchEvent): e is Extract<WatchEvent, { type: "session.updated" }> =>
-        e.type === "session.updated" && e.session.sessionId === id && e.session.finishedTurns === 1
+      const counted = (e: WatchEvent): e is Of<"session.updated"> =>
+        e.type === "session.updated" && e.data.session.sessionId === id && e.data.session.finishedTurns === 1
 
       yield* herdr.countFinished(terminal["id"]!)
       yield* reading.release()
@@ -232,9 +242,9 @@ describe("Watch", () => {
 
       const isSession = (status: string, finished: number) => (e: WatchEvent) =>
         e.type === "session.updated" &&
-        e.session.sessionId === id &&
-        e.session.status === status &&
-        e.session.finishedTurns === finished
+        e.data.session.sessionId === id &&
+        e.data.session.status === status &&
+        e.data.session.finishedTurns === finished
 
       yield* next((e): e is WatchEvent => isSession("working", 0)(e))
       const terminal = (yield* herdr.terminalOf(id))!
@@ -242,7 +252,7 @@ describe("Watch", () => {
       yield* sessionStore.setStatus(id, "idle")
 
       const isProject = (activity: string) => (e: WatchEvent) =>
-        e.type === "project.updated" && e.project.projectId === project && e.project.status === activity
+        e.type === "project.updated" && e.data.project.projectId === project && e.data.project.status === activity
 
       yield* next((e): e is WatchEvent => isSession("idle", 0)(e))
       yield* herdr.countFinished(terminal["id"]!)
@@ -280,7 +290,7 @@ describe("Watch", () => {
 
       yield* next(
         (e): e is WatchEvent =>
-          e.type === "session.updated" && e.session.sessionId === id && e.session.status === "working",
+          e.type === "session.updated" && e.data.session.sessionId === id && e.data.session.status === "working",
       )
       const terminal = (yield* herdr.terminalOf(id))!
       yield* Effect.repeat(herdr.countFinished(terminal["id"]!), { times: 5 })
@@ -324,7 +334,7 @@ describe("Watch", () => {
       })
 
       const inStatus = (status: string) => (e: WatchEvent) =>
-        e.type === "session.updated" && e.session.sessionId === entryId && e.session.status === status
+        e.type === "session.updated" && e.data.session.sessionId === entryId && e.data.session.status === status
 
       yield* sessionStore.setStatus(entryId, "working")
       yield* first.next((e): e is WatchEvent => inStatus("working")(e))
@@ -343,8 +353,8 @@ describe("Watch", () => {
       const projectStore = yield* ProjectStore.Service
       const bus = yield* Bus.Service
       const { project } = yield* withEntry
-      const feed = yield* WatchFeed.Service
-      const before = yield* feed.subscribe({ user: false })
+      const feed = yield* EventFeed.Service
+      const before = yield* feed.subscribe({ user: false, machines: [] })
       const read = projectStore.watchProjects
       let failing = true
       Object.assign(projectStore, {
@@ -352,24 +362,49 @@ describe("Watch", () => {
       })
       yield* bus.publish(ProjectChanged, { projectId: project })
       const ended = yield* Effect.flip(Stream.runDrain(before))
-      assert.strictEqual(ended._tag, "WatchLagged")
+      assert.strictEqual(ended._tag, "EventDeliveryFailed")
+      assert.strictEqual(ended.reason, "unreadable")
       failing = false
-      const after = yield* feed.subscribe({ user: false })
+      const after = yield* feed.subscribe({ user: false, machines: [] })
       const next = yield* Effect.forkScoped(Stream.runCollect(Stream.take(after, 2)))
       yield* bus.publish(ProjectChanged, { projectId: project })
       const [snapshot, event] = yield* Fiber.join(next)
-      assert.include(snapshot, '"type":"snapshot"')
+      assert.include(snapshot, '"type":"server.connected"')
       assert.include(event, '"type":"project.updated"')
-    }).pipe(Effect.provide(WatchFeed.layer.pipe(Layer.provide(Listing.layer)))),
+    }).pipe(Effect.provide(EventFeed.layer.pipe(Layer.provide(Listing.layer)))),
   )
 
   test(
-    "Watch is the user's: an entry session is refused",
+    "an issue change arrives as an issue.updated row; the stored issue fact stays internal",
+    Effect.gen(function* () {
+      const { repo, project, entryClient } = yield* withEntry
+      const { next } = yield* watching(repo)
+      yield* next(isSnapshot)
+
+      const created = yield* entryClient["server.issue"]["issue.create"]({
+        headers: {},
+        payload: { title: "seen on the stream" },
+      })
+
+      const row = yield* next(
+        (e): e is Of<"issue.updated"> =>
+          e.type.startsWith("project.issue.") ||
+          (e.type === "issue.updated" && e.data.issue.title === "seen on the stream"),
+      )
+
+      assert.strictEqual(row.type, "issue.updated")
+      assert.strictEqual(row.data.issue.issueId, created.issueId)
+      assert.strictEqual(row.data.issue.projectId, project)
+    }),
+  )
+
+  test(
+    "the event stream is the user's: an entry session is refused",
     Effect.gen(function* () {
       const { entryClient } = yield* withEntry
 
       const refused = yield* Effect.flip(
-        entryClient["server.watch"]["watch.subscribe"]({}).pipe(Effect.flatMap(Stream.runDrain)),
+        entryClient["server.event"]["event.subscribe"]().pipe(Effect.flatMap(Stream.runDrain)),
       )
 
       assert.strictEqual(refused._tag, "Forbidden")
@@ -377,7 +412,7 @@ describe("Watch", () => {
   )
 
   test(
-    "a client that stops reading falls behind, and the stream fails with WatchLagged instead of growing",
+    "a client that stops reading falls behind, and the stream fails with EventDeliveryFailed instead of growing",
     Effect.gen(function* () {
       const { repo, project, entryId } = yield* withEntry
       const layout = yield* Layout
@@ -389,14 +424,14 @@ describe("Watch", () => {
           const req = http.request(
             {
               socketPath: layout.socket,
-              path: "/api/watch",
+              path: "/api/event",
               method: "GET",
               headers: cliHeaders(repo),
             },
             (response) => {
               response.once("data", (chunk: Buffer) => {
                 response.pause()
-                assert.include(chunk.toString("utf8"), "snapshot")
+                assert.include(chunk.toString("utf8"), "server.connected")
                 resume(Effect.succeed(response))
               })
             },
@@ -427,7 +462,8 @@ describe("Watch", () => {
         res.resume()
       }).pipe(Effect.timeout("20 seconds"), Effect.orDie)
 
-      assert.include(rest, "WatchLagged")
+      assert.include(rest, "EventDeliveryFailed")
+      assert.include(rest, "lagged")
     }),
   )
 
@@ -443,7 +479,7 @@ describe("Watch", () => {
       const { next } = yield* watching(repo)
       const snapshot = yield* next(isSnapshot)
 
-      assert.deepStrictEqual(snapshot.projects, [
+      assert.deepStrictEqual(snapshot.data.projects, [
         {
           projectId: project,
           directory: repo,
@@ -466,13 +502,13 @@ describe("Watch", () => {
 
       yield* sessionStore.setStatus(entryId, "working")
       yield* next(
-        (e): e is Extract<WatchEvent, { type: "project.updated" }> =>
-          e.type === "project.updated" && e.project.projectId === project && e.project.status === "working",
+        (e): e is Of<"project.updated"> =>
+          e.type === "project.updated" && e.data.project.projectId === project && e.data.project.status === "working",
       )
       yield* sessionStore.setStatus(entryId, "idle")
       yield* next(
-        (e): e is Extract<WatchEvent, { type: "project.updated" }> =>
-          e.type === "project.updated" && e.project.projectId === project && e.project.status === "idle",
+        (e): e is Of<"project.updated"> =>
+          e.type === "project.updated" && e.data.project.projectId === project && e.data.project.status === "idle",
       )
       assert.strictEqual(remoteReads, 0)
 
@@ -480,19 +516,19 @@ describe("Watch", () => {
       yield* bus.publish(ProjectChanged, { projectId: project })
 
       const refreshed = yield* next(
-        (e): e is Extract<WatchEvent, { type: "project.updated" }> =>
+        (e): e is Of<"project.updated"> =>
           e.type === "project.updated" &&
-          e.project.projectId === project &&
-          e.project.repositories[0]?.identity === "github.com/org/updated",
+          e.data.project.projectId === project &&
+          e.data.project.repositories[0]?.identity === "github.com/org/updated",
       )
 
       assert.strictEqual(remoteReads, 1)
-      assert.deepStrictEqual(refreshed.project.repositories, [{ path: repo, identity: "github.com/org/updated" }])
+      assert.deepStrictEqual(refreshed.data.project.repositories, [{ path: repo, identity: "github.com/org/updated" }])
     }),
   )
 
   test(
-    "Snapshot and Project events include normalized repository identities for single-repo, multi-repo and updated projects",
+    "server.connected and project rows include normalized repository identities for single-repo, multi-repo and updated projects",
     Effect.gen(function* () {
       const bus = yield* Bus.Service
       const fakeGit = yield* FakeGit
@@ -516,7 +552,7 @@ describe("Watch", () => {
 
       const { next } = yield* watching(single)
       const snapshot = yield* next(isSnapshot)
-      const singleRow = snapshot.projects.find((p) => p.projectId === openedSingle.projectId)
+      const singleRow = snapshot.data.projects.find((p) => p.projectId === openedSingle.projectId)
 
       assert.deepStrictEqual(singleRow?.repositories, [{ path: single, identity: "github.com/org/app" }])
 
@@ -525,8 +561,8 @@ describe("Watch", () => {
       })
 
       const multiEvent = yield* next(
-        (e): e is Extract<WatchEvent, { type: "project.updated" }> =>
-          e.type === "project.updated" && e.project.projectId === openedMulti.projectId,
+        (e): e is Of<"project.updated"> =>
+          e.type === "project.updated" && e.data.project.projectId === openedMulti.projectId,
       )
 
       const expectedMulti = [
@@ -535,10 +571,10 @@ describe("Watch", () => {
         { path: repoC, identity: null },
       ]
 
-      assert.deepStrictEqual(multiEvent.project.repositories, expectedMulti)
+      assert.deepStrictEqual(multiEvent.data.project.repositories, expectedMulti)
 
       const snapshotAfter = yield* (yield* watching(parent)).next(isSnapshot)
-      const multiRow = snapshotAfter.projects.find((p) => p.projectId === openedMulti.projectId)
+      const multiRow = snapshotAfter.data.projects.find((p) => p.projectId === openedMulti.projectId)
 
       assert.deepStrictEqual(multiRow?.repositories, expectedMulti)
 
@@ -546,13 +582,13 @@ describe("Watch", () => {
       yield* bus.publish(ProjectChanged, { projectId: openedMulti.projectId })
 
       const updated = yield* next(
-        (e): e is Extract<WatchEvent, { type: "project.updated" }> =>
+        (e): e is Of<"project.updated"> =>
           e.type === "project.updated" &&
-          e.project.projectId === openedMulti.projectId &&
-          e.project.repositories.some((r) => r.path === repoC && r.identity === "gitlab.com/team/newly-added"),
+          e.data.project.projectId === openedMulti.projectId &&
+          e.data.project.repositories.some((r) => r.path === repoC && r.identity === "gitlab.com/team/newly-added"),
       )
 
-      assert.deepStrictEqual(updated.project.repositories, [
+      assert.deepStrictEqual(updated.data.project.repositories, [
         { path: repoA, identity: "github.com/org/web" },
         { path: repoB, identity: "git.internal.example/team/service" },
         { path: repoC, identity: "gitlab.com/team/newly-added" },
@@ -561,7 +597,7 @@ describe("Watch", () => {
   )
 
   test(
-    "WatchSession.to reflects running edges in Snapshot and live Session deltas on Session.Link and Session.Unlink",
+    "WatchSession.to reflects running edges in server.connected and in session rows on Session.Link and Session.Unlink",
     Effect.gen(function* () {
       const { repo, entryId, entryClient } = yield* withEntry
       const cli = yield* asCli(yield* client, repo)
@@ -576,8 +612,8 @@ describe("Watch", () => {
 
       const { next } = yield* watching(repo)
       const snapshot = yield* next(isSnapshot)
-      const snapA = snapshot.sessions.find((s) => s.sessionId === a.sessionId)
-      const snapB = snapshot.sessions.find((s) => s.sessionId === b.sessionId)
+      const snapA = snapshot.data.sessions.find((s) => s.sessionId === a.sessionId)
+      const snapB = snapshot.data.sessions.find((s) => s.sessionId === b.sessionId)
 
       assert.deepStrictEqual(snapA?.to, [{ sessionId: entryId }])
       assert.deepStrictEqual(snapB?.to, [{ sessionId: entryId }])
@@ -588,13 +624,13 @@ describe("Watch", () => {
       })
 
       const linked = yield* next(
-        (e): e is Extract<WatchEvent, { type: "session.updated" }> =>
+        (e): e is Of<"session.updated"> =>
           e.type === "session.updated" &&
-          e.session.sessionId === a.sessionId &&
-          e.session.to.some((t) => t.sessionId === b.sessionId),
+          e.data.session.sessionId === a.sessionId &&
+          e.data.session.to.some((t) => t.sessionId === b.sessionId),
       )
 
-      assert.deepStrictEqual(linked.session.to.map((t) => t.sessionId).sort(), [b.sessionId, entryId].sort())
+      assert.deepStrictEqual(linked.data.session.to.map((t) => t.sessionId).sort(), [b.sessionId, entryId].sort())
 
       yield* cli["server.session"]["session.unlink"]({
         headers: {},
@@ -602,18 +638,18 @@ describe("Watch", () => {
       })
 
       const unlinked = yield* next(
-        (e): e is Extract<WatchEvent, { type: "session.updated" }> =>
+        (e): e is Of<"session.updated"> =>
           e.type === "session.updated" &&
-          e.session.sessionId === a.sessionId &&
-          !e.session.to.some((t) => t.sessionId === b.sessionId),
+          e.data.session.sessionId === a.sessionId &&
+          !e.data.session.to.some((t) => t.sessionId === b.sessionId),
       )
 
-      assert.deepStrictEqual(unlinked.session.to, [{ sessionId: entryId }])
+      assert.deepStrictEqual(unlinked.data.session.to, [{ sessionId: entryId }])
     }),
   )
 
   test(
-    "exited unarchived sessions report null terminal and are excluded from Snapshot project.activity",
+    "exited unarchived sessions report null terminal and are excluded from the project status in server.connected",
     Effect.gen(function* () {
       const sessionStore = yield* SessionStore.Service
       const { repo, entryId, entryClient } = yield* withEntry
@@ -637,12 +673,12 @@ describe("Watch", () => {
 
       const { next } = yield* watching(repo)
       const snapshot = yield* next(isSnapshot)
-      const exitedChild = snapshot.sessions.find((s) => s.sessionId === childId)
+      const exitedChild = snapshot.data.sessions.find((s) => s.sessionId === childId)
       assert.isDefined(exitedChild)
       assert.isNotNull(exitedChild?.exitedAt)
       assert.isNull(exitedChild?.terminal)
 
-      const project = snapshot.projects.find((p) => p.projectId === exitedChild?.projectId)
+      const project = snapshot.data.projects.find((p) => p.projectId === exitedChild?.projectId)
       assert.strictEqual(project?.status, "idle")
     }),
   )

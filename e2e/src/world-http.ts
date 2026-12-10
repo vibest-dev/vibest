@@ -137,40 +137,31 @@ export const vibestdAs = async (
   return { status: reply.status, body: reply.body.trim() === "" ? undefined : (JSON.parse(reply.body) as unknown) }
 }
 
-export const vibestdFirstEventAs = async (
-  w: { readonly vibestHome: string },
-  headers: Readonly<Record<string, string>>,
-  urlPath: string,
-) => {
+export const vibestdConnected = async (w: { readonly vibestHome: string }, repo: string) => {
   const socketPath = path.join(w.vibestHome, "vibest.sock")
-
-  return (
-    await firstSseEvent(socketPath, urlPath, { [PROTOCOL_HEADER]: await vibestdProtocol(socketPath), ...headers })
-  ).data
-}
-
-export const vibestdWatch = async (w: { readonly vibestHome: string }, repo: string) => {
-  const socketPath = path.join(w.vibestHome, "vibest.sock")
-  const reply = await firstSseEvent(socketPath, "/api/watch", await cliHeadersAt(socketPath, repo))
+  const reply = await firstSseEvent(socketPath, "/api/event", await cliHeadersAt(socketPath, repo))
 
   return reply.data
 }
 
-export const vibestdWatchEvents = async (w: { readonly vibestHome: string }, repo: string) => {
+export const vibestdEvents = async (w: { readonly vibestHome: string }, repo: string) => {
   const socketPath = path.join(w.vibestHome, "vibest.sock")
   const headers = await cliHeadersAt(socketPath, repo)
 
   const events: Array<{
     readonly type: string
     readonly machine?: string
-    readonly harness?: { readonly harnessId: string }
+    readonly data?: {
+      readonly harness?: { readonly harnessId: string }
+      readonly harnesses?: ReadonlyArray<{ readonly harnessId: string }>
+    }
   }> = []
 
   const req = http.request(
     {
       socketPath,
       method: "GET",
-      path: "/api/watch",
+      path: "/api/event",
       headers,
     },
     (res) => {

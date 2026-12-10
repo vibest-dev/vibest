@@ -5,7 +5,7 @@ import { commandOf } from "../../../tools/reap.ts"
 import type { Check } from "../check.ts"
 import { ask, delegatingModel, type Message, piDir, sendOrReply, text, toolCall } from "../fake-model.ts"
 import { type HarnessInfo } from "../harness-info.ts"
-import { alive, binary, dbAt, expect, fail, needs, row, until, vibestdWatchEvents, type World } from "../world.ts"
+import { alive, binary, dbAt, expect, fail, needs, row, until, vibestdEvents, type World } from "../world.ts"
 import { configurePlugins } from "../world/plugins.ts"
 import { fakeSsh, sh, sshChildren } from "./fake-ssh.ts"
 
@@ -713,13 +713,13 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M9",
     title:
-      "harness ls --machine: A removes the builtin grok plugin and B keeps it; A's harness ls has no grok, --machine mb lists grok with the same shape, A's watch stream gets B's harness rows tagged machine mb once mb connects, A's entry session gets the same list, and after B stops the call fails saying mb is not connected",
+      "harness ls --machine: A removes the builtin grok plugin and B keeps it; A's harness ls has no grok, --machine mb lists grok with the same shape, A's event stream gets B's harness rows in mb's server.connected, tagged machine mb, once mb connects, A's entry session gets the same list, and after B stops the call fails saying mb is not connected",
     run: async (w) => {
       let s: Setup | undefined
 
       try {
         s = await setup(w, { aWithoutGrok: true })
-        const watch = await vibestdWatchEvents(w, w.repository)
+        const events = await vibestdEvents(w, w.repository)
         await s.okA(["machine", "add", "mb", "b-host"])
 
         type Entry = HarnessInfo
@@ -745,14 +745,17 @@ const checks: ReadonlyArray<Check> = [
           `the entry session's list: ${JSON.stringify(fromAgent)}`,
         )
         await until(
-          "A's watch stream relays mb's grok row",
+          "A's event stream relays mb's grok row",
           async () =>
-            watch.events.some(
-              (e) => e.machine === "mb" && e.harness?.harnessId === "grok" && e.type === "harness.updated",
+            events.events.some(
+              (e) =>
+                e.machine === "mb" &&
+                ((e.type === "server.connected" && (e.data?.harnesses ?? []).some((h) => h.harnessId === "grok")) ||
+                  (e.type === "harness.updated" && e.data?.harness?.harnessId === "grok")),
             ),
           30_000,
         )
-        watch.close()
+        events.close()
         const unknown = await s.onA(["harness", "ls", "--machine", "nosuch"])
         expect(unknown.code !== 0 && unknown.stderr.includes(`unknown machine "nosuch"`), unknown.stderr)
 
