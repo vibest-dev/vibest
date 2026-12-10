@@ -13,6 +13,7 @@ import {
   SESSION_CHOICE_MIGRATION_ID,
   STORED_NAMES_MIGRATION_ID,
   VOCABULARY_MIGRATION_ID,
+  EVENT_NO_DELETE_MIGRATION_ID,
 } from "@vibest/core/database/schema.sql"
 import { Projectors } from "@vibest/core/reactor"
 import { memorySqlite } from "@vibest/testkit/bun"
@@ -62,6 +63,7 @@ const seedBeforeChoice = Effect.gen(function* () {
   for (const statement of [...LOG_SCHEMA, ...CORE_PROJECTION_SCHEMA, ...ISSUE_ATTENTION_SCHEMA, ...AUTOMATION_SCHEMA])
     yield* sql.unsafe(statement)
   yield* sql`DROP INDEX session_waiting`
+  yield* sql`DROP TRIGGER event_no_delete`
   yield* beforeStoredNames
 
   for (const column of ["harness", "provider", "model", "runtime"])
@@ -93,7 +95,8 @@ const seedBeforeChoice = Effect.gen(function* () {
       m.id !== ONE_MACHINE_MIGRATION_ID &&
       m.id !== VOCABULARY_MIGRATION_ID &&
       m.id !== ACTOR_NAMES_MIGRATION_ID &&
-      m.id !== STORED_NAMES_MIGRATION_ID,
+      m.id !== STORED_NAMES_MIGRATION_ID &&
+      m.id !== EVENT_NO_DELETE_MIGRATION_ID,
   ))
     yield* sql`INSERT INTO migration (id, time_completed) VALUES (${migration.id}, 1)`
 
@@ -272,7 +275,7 @@ describe("20261204000000_session_choice", () => {
           [{ name: "delivery" }, { name: "enqueued_at" }],
         )
         assert.deepStrictEqual(
-          (yield* sql<{ id: string }>`SELECT id FROM migration ORDER BY rowid`).map((row) => row.id).slice(-6),
+          (yield* sql<{ id: string }>`SELECT id FROM migration ORDER BY rowid`).map((row) => row.id).slice(-7),
           fromMain
             ? [
                 INBOX_STEER_MIGRATION_ID,
@@ -281,11 +284,13 @@ describe("20261204000000_session_choice", () => {
                 VOCABULARY_MIGRATION_ID,
                 ACTOR_NAMES_MIGRATION_ID,
                 STORED_NAMES_MIGRATION_ID,
+                EVENT_NO_DELETE_MIGRATION_ID,
               ]
             : [
                 SESSION_CHOICE_MIGRATION_ID,
                 ONE_MACHINE_MIGRATION_ID,
                 VOCABULARY_MIGRATION_ID,
+                EVENT_NO_DELETE_MIGRATION_ID,
                 INBOX_STEER_MIGRATION_ID,
                 ACTOR_NAMES_MIGRATION_ID,
                 STORED_NAMES_MIGRATION_ID,

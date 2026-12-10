@@ -52,6 +52,7 @@ const seedOldLog = Effect.gen(function* () {
     ...AUTOMATION_SCHEMA_BEFORE_TARGET,
   ])
     yield* sql.unsafe(statement)
+  yield* sql`DROP TRIGGER event_no_delete`
   yield* sql`INSERT INTO kv (key, value) VALUES ('ledger', 'before-opencode-ids')`
   yield* sql`INSERT INTO migration (id, time_completed) VALUES (${AUTOMATION_MIGRATION_ID}, 1)`
   yield* sql`INSERT INTO migration (id, time_completed) VALUES (${SESSION_CHOICE_MIGRATION_ID}, 1)`

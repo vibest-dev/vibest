@@ -13,7 +13,6 @@ const writers = [
   "/packages/core/src/attention/projector.ts",
   "/packages/core/src/automation/sql.ts",
   "/packages/core/src/database/schema.sql.ts",
-  "/packages/core/src/import/",
   "/packages/core/src/database/migration",
 ]
 
@@ -23,7 +22,7 @@ const openingWrite = {
   accepts: (text) => text.trim() === "UPDATE kv SET value = value WHERE key = ''",
 }
 
-const writeMessage = "Only the bus, the projectors, the schema, migrations and the import write tables."
+const writeMessage = "Only the bus, the projectors, the schema and migrations write tables."
 
 export const projectorWrites = {
   create(context) {
