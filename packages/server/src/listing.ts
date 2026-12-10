@@ -76,7 +76,7 @@ export const toInfo = (
   git: session.git ?? null,
   ...(session.process?.routing && { routing: session.process.routing }),
   createdAt: session.createdAt,
-  lastActiveAt: session.lastActive,
+  lastActiveAt: session.lastActiveAt,
   task: brief?.task ?? null,
   execution: executionOf(session),
 })

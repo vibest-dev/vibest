@@ -128,7 +128,7 @@ layer(Platform.services)("server stop and ping socket handling", (it) => {
               executionState: "succeeded",
               executionPromptedAt: 0,
               createdAt: 1,
-              lastActive: 1,
+              lastActiveAt: 1,
             },
             yield* projectOf(seededProject),
           )

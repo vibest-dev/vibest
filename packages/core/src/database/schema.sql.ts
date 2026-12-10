@@ -299,7 +299,7 @@ export const CORE_PROJECTION_SCHEMA = [
     machine_id   TEXT NOT NULL,
     session_id   TEXT NOT NULL,
     recipient    TEXT,
-    kind         TEXT NOT NULL CHECK (kind IN ('send', 'notice')),
+    type         TEXT NOT NULL CHECK (type IN ('send', 'notice')),
     content      TEXT NOT NULL,
     actor_session_id TEXT,
     actor_agent      TEXT,

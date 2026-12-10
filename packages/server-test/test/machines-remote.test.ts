@@ -667,9 +667,9 @@ describe("vibest run --machine and remote sessions", () => {
 
         for (let i = 0; i < 60; i++)
           yield* b.db.session.insertSession(
-            { ...peerSession, id: newSessionId(), name: `filler ${i}`, createdAt: now - 1000 + i, lastActive: now },
+            { ...peerSession, id: newSessionId(), name: `filler ${i}`, createdAt: now - 1000 + i, lastActiveAt: now },
             b.project,
-            { origin: { remote: a.id, project: a.project } },
+            { origin: { machineId: a.id, projectId: a.project } },
           )
 
         const { sessionId: id } = yield* asEntry(

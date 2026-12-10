@@ -268,9 +268,9 @@ const make = Effect.gen(function* () {
 
       const outcome = yield* remoteStore.receiveRemoteItem({
         id: item.itemId,
-        remoteId: row.machineId,
+        machineId: row.machineId,
         recipient: item.recipientSessionId,
-        kind: item.type,
+        type: item.type,
         sender,
         machine: name,
         ...(item.actor !== undefined && { actor: item.actor }),

@@ -45,7 +45,7 @@ describe.concurrent("Session", () => {
       const herdr = yield* FakeRuntime
       const sessionStore = yield* SessionStore.Service
       const { id, sessions } = yield* idleSession(yield* makeRepository)
-      const seen = (yield* sessionStore.getSession(id))!.lastActive
+      const seen = (yield* sessionStore.getSession(id))!.lastActiveAt
       yield* TestClock.adjust("1 second")
       yield* sessions.send(id, "more work")
       const execution = yield* untilVirtual(sessionStore.openExecution(id), (open) => open !== undefined)

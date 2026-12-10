@@ -86,9 +86,9 @@ export const make = Effect.gen(function* () {
     receiveRemoteItem: Effect.fn("RemoteStore.receiveRemoteItem")(
       (item: {
         readonly id: string
-        readonly remoteId: string
+        readonly machineId: string
         readonly recipient: string
-        readonly kind: "send" | "notice"
+        readonly type: "send" | "notice"
         readonly sender: string
         readonly machine: string
         readonly actor?: SessionActor
@@ -102,7 +102,7 @@ export const make = Effect.gen(function* () {
             if (route === undefined) return "unknown" as const
 
             const granted = yield* sql`SELECT 1 FROM session_edge
-              WHERE (from_session_id = ${item.recipient} AND to_machine_id = ${item.remoteId})
+              WHERE (from_session_id = ${item.recipient} AND to_machine_id = ${item.machineId})
                 OR (from_session_id = ${item.sender} AND to_machine_id = '' AND to_session_id = ${item.recipient})
               LIMIT 1`
 
@@ -117,12 +117,12 @@ export const make = Effect.gen(function* () {
               ...(item.actor ?? { type: "session", sessionId: item.sender }),
             }
 
-            const sender = item.kind === "send" ? actor : { type: "vibest" as const }
+            const sender = item.type === "send" ? actor : { type: "vibest" as const }
 
             const shown = (id: string) => (actor.machine ? address(actor.machine, id) : id)
 
             const content =
-              item.kind === "send"
+              item.type === "send"
                 ? sessionEnvelope(shown(actor.sessionId), item.content, { machine: actor.machine })
                 : noticeEnvelope(`${shown(item.sender)}: ${item.content}`)
 
@@ -222,7 +222,7 @@ export const make = Effect.gen(function* () {
 
             const queued = yield* queueForRemote(sql, publish, match!.remote, match!.session, {
               sessionId,
-              kind: "send",
+              type: "send",
               content: message,
               request,
               actor: yield* sessionActorOf(sql, sessionId),
@@ -239,7 +239,7 @@ export const make = Effect.gen(function* () {
           Effect.gen(function* () {
             return yield* queueForRemote(sql, publish, remoteId, recipient, {
               sessionId: sender,
-              kind: "send",
+              type: "send",
               content: message,
               request,
               actor: yield* sessionActorOf(sql, sender),

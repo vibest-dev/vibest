@@ -271,7 +271,7 @@ export const make = Effect.gen(function* () {
   const run = Effect.fn("Dispatch.run")(
     function* (input: RunInput) {
       yield* migrateProjectMemory(fs, layout.project(input.projectId))
-      const senderId = input.parentSessionId ?? input.origin?.reportTo
+      const senderId = input.parentSessionId ?? input.origin?.sessionId
 
       if (senderId === undefined) return yield* new NoCallingSession({})
       const root = input.root
@@ -391,7 +391,7 @@ export const make = Effect.gen(function* () {
 
       const senderMachine =
         input.parentSessionId === undefined && input.origin !== undefined
-          ? ((yield* remoteStore.nameForRemote(input.origin.remote)) ?? input.origin.remote)
+          ? ((yield* remoteStore.nameForRemote(input.origin.machineId)) ?? input.origin.machineId)
           : undefined
 
       const task = sessionEnvelope(senderId, decision.prompt, { machine: senderMachine, attachments: files })
@@ -434,7 +434,7 @@ export const make = Effect.gen(function* () {
               executionPromptedAt: 0,
               routing,
               createdAt: now,
-              lastActive: now,
+              lastActiveAt: now,
             }
 
             return yield* lock.withPermits(1)(

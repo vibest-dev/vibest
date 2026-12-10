@@ -9,6 +9,7 @@ export const beforeStoredNames = Effect.gen(function* () {
     "ALTER TABLE session_edge RENAME COLUMN to_machine_id TO to_remote_id",
     "ALTER TABLE machine RENAME COLUMN machine_id TO remote_id",
     "ALTER TABLE outbox RENAME COLUMN machine_id TO remote_id",
+    "ALTER TABLE outbox RENAME COLUMN type TO kind",
     "DROP INDEX outbox_machine",
     "CREATE INDEX outbox_remote ON outbox (remote_id, seq) WHERE acked_at IS NULL",
     "ALTER TABLE project_repository RENAME COLUMN identity TO remote_url",

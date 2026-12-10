@@ -477,9 +477,9 @@ describe("Db", () => {
 
         const item = (id: string) => ({
           id,
-          remoteId,
+          machineId: remoteId,
           recipient: ended,
-          kind: "notice" as const,
+          type: "notice" as const,
           sender: "aaaaaaaa",
           machine: "mb",
           actor: { type: "session" as const, sessionId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" },

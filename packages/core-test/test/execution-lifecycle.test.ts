@@ -217,7 +217,7 @@ describe("execution lifecycle", () => {
         assert.strictEqual(
           (yield* sql<{
             n: number
-          }>`SELECT count(*) AS n FROM outbox WHERE session_id = ${S} AND kind = 'send' AND acked_at = 11`)[0]?.n,
+          }>`SELECT count(*) AS n FROM outbox WHERE session_id = ${S} AND type = 'send' AND acked_at = 11`)[0]?.n,
           1,
         )
       }).pipe(Effect.provide(databaseWithBusAndSql(":memory:"))),

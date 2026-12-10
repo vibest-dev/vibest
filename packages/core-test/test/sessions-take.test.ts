@@ -411,9 +411,9 @@ describe.concurrent("an idle session takes its next batch", () => {
       assert.strictEqual(
         yield* remoteStore.receiveRemoteItem({
           id: "7c1e2d3f-4a5b-4c6d-9e7f-8a9b0c1d2e3f",
-          remoteId,
+          machineId: remoteId,
           recipient: entry.sessionId,
-          kind: "send",
+          type: "send",
           sender: "aaaaaaaa",
           machine: "mb",
           actor: {

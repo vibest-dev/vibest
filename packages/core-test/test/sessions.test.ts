@@ -288,7 +288,7 @@ describe.concurrent("Session", () => {
         (yield* Session.Service).run({
           ...input,
           harness: undefined,
-          origin: { remote: "a".repeat(32), project: "p", reportTo: "origin-session" },
+          origin: { machineId: "a".repeat(32), projectId: "p", sessionId: "origin-session" },
         }),
       )
 

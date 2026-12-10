@@ -123,8 +123,8 @@ describe("20261210000001_stored_names", () => {
         assert.deepStrictEqual(yield* sql`SELECT name, machine_id, connected_at FROM machine`, [
           { name: "mb", machineId: REMOTE, connectedAt: 1000 },
         ])
-        assert.deepStrictEqual(yield* sql`SELECT id, machine_id, session_id, kind FROM outbox`, [
-          { id: OUTBOX, machineId: REMOTE, sessionId: HOSTED, kind: "send" },
+        assert.deepStrictEqual(yield* sql`SELECT id, machine_id, session_id, type FROM outbox`, [
+          { id: OUTBOX, machineId: REMOTE, sessionId: HOSTED, type: "send" },
         ])
 
         const [process] = yield* sql<{ routing: string; harnessSessionId: string }>`SELECT routing, harness_session_id

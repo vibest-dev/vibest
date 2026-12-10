@@ -85,7 +85,7 @@ const workingPiRoot = Effect.gen(function* () {
       executionState: "none",
       executionPromptedAt: 0,
       createdAt: 1,
-      lastActive: 1,
+      lastActiveAt: 1,
     },
     projectId,
     { parentSessionId: root.id },

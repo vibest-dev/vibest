@@ -245,7 +245,7 @@ export const fakeRuns =
                   id,
                   name: input.name,
                   createdAt: at,
-                  lastActive: at,
+                  lastActiveAt: at,
                   runtime: input.runtime ?? peerSession.runtime,
                   terminal: t === "" ? null : { id: t },
                 },

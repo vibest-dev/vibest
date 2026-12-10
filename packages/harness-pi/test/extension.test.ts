@@ -187,7 +187,7 @@ const idleRow = <H extends "pi" | "claude">(harnessId: H) => ({
   executionState: "none" as const,
   executionPromptedAt: 0,
   createdAt: 1,
-  lastActive: 1,
+  lastActiveAt: 1,
 })
 
 describe("pi-vibest", () => {

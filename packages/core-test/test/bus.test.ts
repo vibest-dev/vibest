@@ -669,7 +669,7 @@ describe("projectors", () => {
           machineId: PEER,
           recipient: null,
           sessionId: REMOTE,
-          kind: "send",
+          type: "send",
           content: "archived",
           actorSessionId: null,
           actorAgent: null,

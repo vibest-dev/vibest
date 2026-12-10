@@ -18,9 +18,9 @@ export type MachineRow = {
 }
 
 export type RemoteStart = {
-  readonly remote: string
-  readonly project: string
-  readonly reportTo?: string | undefined
+  readonly machineId: string
+  readonly projectId: string
+  readonly sessionId?: string | undefined
 }
 
 export type OutboxRow = {
@@ -28,10 +28,10 @@ export type OutboxRow = {
   readonly seq: number
   readonly sessionId: string
   readonly content: string
-  readonly kind: "send" | "notice"
+  readonly type: "send" | "notice"
   readonly actor: SessionActor | null
   readonly createdAt: number
-  readonly reportTo: string
+  readonly recipientSessionId: string
 }
 
 export const ofRemote = (sql: SqlClient.SqlClient, session: Statement.Fragment, scope: RemoteScope) =>
@@ -52,7 +52,7 @@ export const queueForRemote = (
   row: {
     readonly sessionId: string
     readonly content: string
-    readonly kind: "send" | "notice"
+    readonly type: "send" | "notice"
     readonly actor?: SessionActor | undefined
     readonly at?: number
     readonly request?: string | undefined
@@ -69,7 +69,7 @@ export const queueForRemote = (
     if ((yield* sql`SELECT 1 FROM outbox WHERE id = ${id}`).length > 0) return true
 
     const [open] =
-      row.kind === "send"
+      row.type === "send"
         ? yield* sql<{ id: number }>`SELECT id FROM execution WHERE session_id = ${row.sessionId} AND owner = 1`
         : []
 
@@ -80,7 +80,7 @@ export const queueForRemote = (
         machineId: remote,
         sessionId: row.sessionId,
         recipient: recipientSession,
-        type: row.kind,
+        type: row.type,
         content: row.content,
         ...(row.actor !== undefined && { actor: row.actor }),
         ...(open !== undefined && { executionId: open.id }),
@@ -105,9 +105,9 @@ export const remoteName = (sql: SqlClient.SqlClient, id: string) =>
     UNION ALL SELECT name FROM remote WHERE id = ${id}`.pipe(Effect.map((rows) => rows[0]?.name))
 
 export const outboxOf = (sql: SqlClient.SqlClient, remote: string, after: number, limit: number) =>
-  sql<Omit<OutboxRow, "actor"> & SessionActorSql>`SELECT o.id, o.seq, o.session_id, o.kind, o.content,
+  sql<Omit<OutboxRow, "actor"> & SessionActorSql>`SELECT o.id, o.seq, o.session_id, o.type, o.content,
       o.actor_session_id, o.actor_agent, o.actor_title, o.actor_machine, o.created_at,
-      coalesce(o.recipient, s.origin_session_id) AS report_to
+      coalesce(o.recipient, s.origin_session_id) AS recipient_session_id
     FROM outbox o LEFT JOIN session s ON s.id = o.session_id
     WHERE o.machine_id = ${remote} AND o.acked_at IS NULL AND o.seq > ${after}
       AND coalesce(o.recipient, s.origin_session_id) IS NOT NULL AND o.session_id IS NOT o.recipient

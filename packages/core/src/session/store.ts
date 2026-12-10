@@ -185,11 +185,11 @@ export const make = Effect.gen(function* () {
                     sender:
                       parentSessionId !== undefined
                         ? yield* sessionActorOf(sql, parentSessionId)
-                        : origin?.reportTo !== undefined
+                        : origin?.sessionId !== undefined
                           ? {
                               type: "session",
-                              sessionId: origin.reportTo,
-                              machine: (yield* remoteName(sql, origin.remote)) ?? origin.remote,
+                              sessionId: origin.sessionId,
+                              machine: (yield* remoteName(sql, origin.machineId)) ?? origin.machineId,
                             }
                           : { type: "user" },
                     content: task,
@@ -209,9 +209,9 @@ export const make = Effect.gen(function* () {
                 ...(parentSessionId !== undefined && { parentSessionId }),
                 ...(origin !== undefined && {
                   origin: {
-                    machineId: origin.remote,
-                    projectId: origin.project,
-                    ...(origin.reportTo !== undefined && { sessionId: origin.reportTo }),
+                    machineId: origin.machineId,
+                    projectId: origin.projectId,
+                    ...(origin.sessionId !== undefined && { sessionId: origin.sessionId }),
                   },
                 }),
                 ...(message !== undefined && { messageId: message }),
@@ -245,7 +245,7 @@ export const make = Effect.gen(function* () {
               yield* link(row.id, parentSessionId)
             }
 
-            if (origin?.reportTo !== undefined) yield* link(row.id, origin.reportTo, origin.remote)
+            if (origin?.sessionId !== undefined) yield* link(row.id, origin.sessionId, origin.machineId)
 
             for (const fromId of links?.from ?? []) yield* link(fromId, row.id)
 

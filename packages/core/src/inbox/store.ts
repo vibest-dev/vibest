@@ -83,7 +83,7 @@ export const make = Effect.gen(function* () {
               AND m.sender_session_id = ${sessionId} AND m.sender_execution_id = ${execution}
               AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = m.recipient_session_id AND s.message_id = m.id))
           + (SELECT count(*) FROM outbox
-            WHERE session_id = ${sessionId} AND kind = 'send' AND execution_id = ${execution}) AS sent`.pipe(
+            WHERE session_id = ${sessionId} AND type = 'send' AND execution_id = ${execution}) AS sent`.pipe(
         Effect.map((rows) => rows[0]?.sent ?? 0),
         Effect.orDie,
       ),

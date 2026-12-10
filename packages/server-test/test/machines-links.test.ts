@@ -335,7 +335,7 @@ describe("cross-machine directed session graph", () => {
       const cId = (yield* c.run(Identity.Service)).id
 
       yield* b.db.session.insertSession(
-        { ...peerSession, id: child, name: "local child", createdAt: at, lastActive: at },
+        { ...peerSession, id: child, name: "local child", createdAt: at, lastActiveAt: at },
         b.project,
         { parentSessionId: rbId },
       )
@@ -380,10 +380,10 @@ describe("cross-machine directed session graph", () => {
               id,
               name: "remote-worker",
               createdAt: 1,
-              lastActive: 1,
+              lastActiveAt: 1,
             },
             b.project,
-            { cwd: b.directory, origin: { remote: a.id, project: a.project } },
+            { cwd: b.directory, origin: { machineId: a.id, projectId: a.project } },
           )
           yield* b.db.session.startProcess(id, {
             harness: "pi",
@@ -510,7 +510,7 @@ describe("cross-machine directed session graph", () => {
 
         yield* aRuntime.seedAgent("p-local-col")
         yield* a.db.session.insertSession(
-          { ...peerSession, id: localCollidingId, name: "local-col", createdAt: 1, lastActive: 1 },
+          { ...peerSession, id: localCollidingId, name: "local-col", createdAt: 1, lastActiveAt: 1 },
           a.project,
           { cwd: a.directory },
         )
@@ -522,9 +522,9 @@ describe("cross-machine directed session graph", () => {
 
         yield* bRuntime.seedAgent("p-remote-col")
         yield* b.db.session.insertSession(
-          { ...peerSession, id: remoteCollidingId, name: "remote-col", createdAt: 1, lastActive: 1 },
+          { ...peerSession, id: remoteCollidingId, name: "remote-col", createdAt: 1, lastActiveAt: 1 },
           b.project,
-          { cwd: b.directory, origin: { remote: a.id, project: a.project } },
+          { cwd: b.directory, origin: { machineId: a.id, projectId: a.project } },
         )
         yield* b.db.session.startProcess(remoteCollidingId, {
           harness: "pi",

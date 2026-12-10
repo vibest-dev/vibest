@@ -194,7 +194,7 @@ describe("vibest.sock", () => {
         first,
       )
       assert.deepStrictEqual(
-        (yield* sessionStore.listSessions()).filter((w) => w.parentId !== null).map((w) => w.id),
+        (yield* sessionStore.listSessions()).filter((w) => w.parentSessionId !== null).map((w) => w.id),
         [first.sessionId],
       )
       const worktree = (yield* sessionStore.sessionDirectory(first.sessionId))!

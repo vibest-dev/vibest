@@ -61,7 +61,7 @@ type ProcessColumns = {
 
 export type SessionColumns = {
   readonly id: string
-  readonly project: string
+  readonly projectId: string
   readonly agent: string
   readonly title: string
   readonly createdAt: number
@@ -85,7 +85,7 @@ export type SessionColumns = {
   readonly placedAt: number | null
   readonly readyAt: number | null
   readonly pEnded: number | null
-  readonly parent: string | null
+  readonly parentSessionId: string | null
   readonly pEndReason: string | null
   readonly oId: number | null
   readonly oProcess: number | null
@@ -164,14 +164,14 @@ const lastExecutionOf = (row: SessionColumns) =>
 
 export const sessionOf = (row: SessionColumns, live: Live = NOT_LIVE) => ({
   id: row.id,
-  projectId: row.project,
+  projectId: row.projectId,
   agent: row.agent,
   title: row.title,
   status: live.status,
   createdAt: row.createdAt,
-  lastActive: row.activeAt ?? row.createdAt,
+  lastActiveAt: row.activeAt ?? row.createdAt,
   endedAt: row.endedAt,
-  parentId: row.parent,
+  parentSessionId: row.parentSessionId,
   choice: {
     harness: row.cHarness,
     provider: row.cProvider,
@@ -309,8 +309,8 @@ export const sessionSql = (
     process?: number,
     page?: PageRequest,
   ) =>
-    sql<SessionColumns>`SELECT * FROM (SELECT s.id, s.project_id AS project, s.agent, s.title,
-        s.created_at, s.ended_at, s.active_at, s.parent_session_id AS parent,
+    sql<SessionColumns>`SELECT * FROM (SELECT s.id, s.project_id, s.agent, s.title,
+        s.created_at, s.ended_at, s.active_at, s.parent_session_id,
         s.harness AS c_harness, s.provider AS c_provider, s.model AS c_model, s.runtime AS c_runtime,
         p.id AS p_id, p.harness, p.provider, p.model, p.routing, p.runtime, p.terminal, p.pid,
         p.integration_version, p.integration_protocol, p.harness_session_id, p.placed_at, p.ready_at,

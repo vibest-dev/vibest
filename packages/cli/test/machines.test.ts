@@ -930,7 +930,7 @@ describe("another machine's vibestd runs agents here", () => {
       const { sessionId: session } = yield* b.start(x)
       const grandchild = "ses_cccccccccccccccccccccccccc"
       yield* b.db.session.insertSession(
-        { ...peerSession, id: grandchild, name: "grand", createdAt: 1, lastActive: 1 },
+        { ...peerSession, id: grandchild, name: "grand", createdAt: 1, lastActiveAt: 1 },
         b.project,
         { parentSessionId: session },
       )

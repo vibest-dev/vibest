@@ -59,8 +59,8 @@ const outboxItem = (row: OutboxRow): OutboxItem => {
   const base = {
     itemId: row.id,
     sessionId: row.sessionId,
-    recipientSessionId: row.reportTo,
-    type: row.kind,
+    recipientSessionId: row.recipientSessionId,
+    type: row.type,
     ...(row.actor !== null && { actor: row.actor }),
   }
 
@@ -270,7 +270,7 @@ const make = Effect.gen(function* () {
         ...(input.start.repositories === undefined && target.pairs[0]!.row.path === target.directory
           ? { commit: target.pairs[0]!.wanted.commit }
           : { folders: target.pairs.map(pinned) }),
-        origin: { remote, project, reportTo },
+        origin: { machineId: remote, projectId: project, sessionId: reportTo },
         files: input.files,
       })
       .pipe(

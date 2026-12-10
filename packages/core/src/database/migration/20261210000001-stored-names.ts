@@ -15,6 +15,7 @@ export const storedNamesMigration: Migration = {
       yield* tx`ALTER TABLE session_edge RENAME COLUMN to_remote_id TO to_machine_id`
       yield* tx`ALTER TABLE machine RENAME COLUMN remote_id TO machine_id`
       yield* tx`ALTER TABLE outbox RENAME COLUMN remote_id TO machine_id`
+      yield* tx`ALTER TABLE outbox RENAME COLUMN kind TO type`
       yield* tx`DROP INDEX outbox_remote`
       yield* tx.unsafe(OUTBOX_MACHINE_INDEX)
       yield* tx`ALTER TABLE project_repository RENAME COLUMN remote_url TO identity`

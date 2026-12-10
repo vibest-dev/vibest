@@ -243,7 +243,7 @@ export const insertInboxRow = (
       yield* queueForRemote(sql, publish, heir.remote, heir.session, {
         sessionId: row.sessionId,
         content: row.message,
-        kind: "notice",
+        type: "notice",
         ...(at !== undefined && { at }),
       })
 
