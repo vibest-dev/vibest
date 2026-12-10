@@ -7,18 +7,26 @@ import {
   type PublicEventType,
 } from "@vibest/schema/durable-event-manifest"
 import { messageOf } from "@vibest/schema/error"
-import { Effect, Predicate, type Scope, Stream } from "effect"
+import { LayerNode } from "@vibest/util/layer-node"
+import { Effect, Layer, Predicate, type Scope, Stream } from "effect"
 
 import { Agents } from "../agent/registry.ts"
 import { Bus } from "../bus.ts"
-import { HandoffPort } from "../dispatch/handoff-port.ts"
+import { Admission } from "../dispatch/admission.ts"
+import { Dispatch } from "../dispatch/dispatch.ts"
+import { PlatformNode } from "../effect/platform.ts"
 import { Harnesses } from "../harness/registry.ts"
 import { Subscriptions } from "../harness/subscriptions.ts"
+import { Activation, activationNode, Builtins, builtinsNode, DEFAULT_TIMEOUT, type Host } from "../plugin.ts"
 import { Runtimes } from "../runtime/registry.ts"
 import { Archive } from "../session/archive.ts"
 import { Infos } from "../session/infos.ts"
 import { Sends } from "../session/sends.ts"
 import { Hooks } from "./hooks.ts"
+import type { ContextFor, Input } from "./service.ts"
+import type { Candidate } from "./sources.ts"
+import { openSources, PluginLoader, pluginLoaderNode } from "./sources.ts"
+import { supervise } from "./supervisor.ts"
 
 type Short = keyof VibestPlugin.SessionHooks
 
@@ -62,7 +70,7 @@ const sessionsFor = (
   infos: Infos.Interface,
   sends: Sends.Interface,
   archive: Archive.Interface,
-  handoffPort: HandoffPort.Interface,
+  handoff: Dispatch.Interface["handoff"],
   hook: VibestPlugin.SessionDomain["hook"],
   plugin: string,
 ): VibestPlugin.SessionDomain => ({
@@ -82,18 +90,11 @@ const sessionsFor = (
       Effect.mapError((e) => new VibestPlugin.SessionStopFailed({ message: e.message })),
     ),
   handoff: (id, choice) =>
-    handoffPort.handoff(id, choice, { type: "plugin", plugin }).pipe(
+    handoff(id, choice, { type: "plugin", plugin }).pipe(
       Effect.map((out) => out.message),
       Effect.mapError((e) => new VibestPlugin.SessionHandoffFailed({ message: messageOf(e) })),
     ),
 })
-
-export interface Input {
-  readonly plugin: string
-  readonly activation: Hooks.Activation
-  readonly options: VibestPlugin.PluginOptions
-  readonly stats: Hooks.Stats
-}
 
 export const make = Effect.gen(function* () {
   const hooks = yield* Hooks.Service
@@ -105,9 +106,9 @@ export const make = Effect.gen(function* () {
   const infos = yield* Infos.Service
   const sends = yield* Sends.Service
   const archive = yield* Archive.Service
-  const handoffPort = yield* HandoffPort.Service
+  const dispatch = yield* Dispatch.Service
 
-  return ({ plugin, activation, options, stats }: Input): VibestPlugin.Context => {
+  const contextFor: ContextFor = ({ plugin, activation, options, stats }: Input) => {
     const register = <N extends Hooks.Name>(
       name: N,
       callback: Hooks.Entry<N>["callback"],
@@ -155,7 +156,56 @@ export const make = Effect.gen(function* () {
       harness: { transform: harnesses.transform },
       subscription: { report: (input) => subscriptions.report(input) },
       event: { subscribe: factsFor(bus, plugin) },
-      session: sessionsFor(infos, sends, archive, handoffPort, hook, plugin),
+      session: sessionsFor(infos, sends, archive, dispatch.handoff, hook, plugin),
     }
   }
+
+  return contextFor
+})
+
+export const withContexts = (host: Host) =>
+  Effect.map(make, (contextFor) => ({
+    ...host,
+    activate: (candidates: ReadonlyArray<Candidate>) => host.activate(candidates, contextFor),
+  }))
+
+export const layer = Layer.effectDiscard(
+  Effect.gen(function* () {
+    yield* (yield* PluginLoader).prepare
+    const { host, opened } = yield* Activation
+    const bound = yield* withContexts(host)
+    const concurrency = yield* Admission.Service
+    const sources = yield* openSources(DEFAULT_TIMEOUT)
+
+    yield* supervise(bound, yield* Builtins, {
+      ...sources,
+      operations: Effect.tap(sources.operations, (read) => concurrency.configure(read.concurrency)),
+    })
+    yield* opened
+  }),
+)
+
+export const node = LayerNode.make({
+  name: "vibest/PluginHost",
+  layer,
+  deps: [
+    activationNode,
+    builtinsNode,
+    pluginLoaderNode,
+    Admission.node,
+    Dispatch.node,
+    Agents.node,
+    Bus.node,
+    Harnesses.node,
+    Hooks.node,
+    Runtimes.node,
+    Sends.node,
+    Archive.node,
+    Subscriptions.node,
+    Infos.node,
+    PlatformNode.digest,
+    PlatformNode.fileSystem,
+    PlatformNode.layout,
+    PlatformNode.path,
+  ],
 })
