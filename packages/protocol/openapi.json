@@ -404,11 +404,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -475,11 +475,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -525,11 +525,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -558,11 +558,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -608,11 +608,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -650,11 +650,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -770,11 +770,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -854,11 +854,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -939,11 +939,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -1016,11 +1016,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -1079,11 +1079,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -1156,11 +1156,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -1268,11 +1268,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -1332,7 +1332,7 @@
               }
             },
             "500": {
-              "description": "ProjectCreateFailed | UnknownError",
+              "description": "ProjectCreateFailed | Unknown",
               "content": {
                 "application/json": {
                   "schema": {
@@ -1341,7 +1341,7 @@
                         "$ref": "#/components/schemas/ProjectCreateFailedEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/UnknownErrorEncoded"
+                        "$ref": "#/components/schemas/UnknownEncoded"
                       }
                     ]
                   }
@@ -1443,7 +1443,7 @@
               }
             },
             "400": {
-              "description": "InvalidCursor | InvalidRequestError",
+              "description": "InvalidCursor | InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
@@ -1452,7 +1452,7 @@
                         "$ref": "#/components/schemas/InvalidCursorEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                        "$ref": "#/components/schemas/InvalidRequestEncoded"
                       }
                     ]
                   }
@@ -1514,11 +1514,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -1587,11 +1587,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -1661,11 +1661,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -1751,11 +1751,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -1818,11 +1818,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -1880,11 +1880,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -1947,11 +1947,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -2320,11 +2320,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -2394,7 +2394,7 @@
               }
             },
             "500": {
-              "description": "ProjectCloneFailed | UnknownError",
+              "description": "ProjectCloneFailed | Unknown",
               "content": {
                 "application/json": {
                   "schema": {
@@ -2403,7 +2403,7 @@
                         "$ref": "#/components/schemas/ProjectCloneFailedEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/UnknownErrorEncoded"
+                        "$ref": "#/components/schemas/UnknownEncoded"
                       }
                     ]
                   }
@@ -2544,7 +2544,7 @@
               }
             },
             "400": {
-              "description": "InvalidCursor | InvalidRequestError",
+              "description": "InvalidCursor | InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
@@ -2553,7 +2553,7 @@
                         "$ref": "#/components/schemas/InvalidCursorEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                        "$ref": "#/components/schemas/InvalidRequestEncoded"
                       }
                     ]
                   }
@@ -2638,11 +2638,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -3313,11 +3313,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -3390,11 +3390,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -3527,11 +3527,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -3604,11 +3604,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -3878,11 +3878,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -4005,7 +4005,7 @@
               }
             },
             "500": {
-              "description": "AllocationFailed | UnknownError",
+              "description": "AllocationFailed | Unknown",
               "content": {
                 "application/json": {
                   "schema": {
@@ -4014,7 +4014,7 @@
                         "$ref": "#/components/schemas/AllocationFailedEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/UnknownErrorEncoded"
+                        "$ref": "#/components/schemas/UnknownEncoded"
                       }
                     ]
                   }
@@ -4448,11 +4448,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -4531,7 +4531,7 @@
               }
             },
             "500": {
-              "description": "LaunchFailed | UnknownError",
+              "description": "LaunchFailed | Unknown",
               "content": {
                 "application/json": {
                   "schema": {
@@ -4540,7 +4540,7 @@
                         "$ref": "#/components/schemas/LaunchFailedEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/UnknownErrorEncoded"
+                        "$ref": "#/components/schemas/UnknownEncoded"
                       }
                     ]
                   }
@@ -4864,11 +4864,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -4941,7 +4941,7 @@
               }
             },
             "500": {
-              "description": "LaunchFailed | UnknownError",
+              "description": "LaunchFailed | Unknown",
               "content": {
                 "application/json": {
                   "schema": {
@@ -4950,7 +4950,7 @@
                         "$ref": "#/components/schemas/LaunchFailedEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/UnknownErrorEncoded"
+                        "$ref": "#/components/schemas/UnknownEncoded"
                       }
                     ]
                   }
@@ -5154,11 +5154,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -5251,7 +5251,7 @@
               }
             },
             "500": {
-              "description": "LaunchFailed | UnknownError",
+              "description": "LaunchFailed | Unknown",
               "content": {
                 "application/json": {
                   "schema": {
@@ -5260,7 +5260,7 @@
                         "$ref": "#/components/schemas/LaunchFailedEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/UnknownErrorEncoded"
+                        "$ref": "#/components/schemas/UnknownEncoded"
                       }
                     ]
                   }
@@ -5515,11 +5515,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -5595,11 +5595,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -5785,11 +5785,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -5865,11 +5865,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -5969,11 +5969,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -6049,11 +6049,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -6170,11 +6170,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -6273,7 +6273,7 @@
               }
             },
             "500": {
-              "description": "AllocationFailed | LaunchFailed | UnknownError",
+              "description": "AllocationFailed | LaunchFailed | Unknown",
               "content": {
                 "application/json": {
                   "schema": {
@@ -6285,7 +6285,7 @@
                         "$ref": "#/components/schemas/LaunchFailedEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/UnknownErrorEncoded"
+                        "$ref": "#/components/schemas/UnknownEncoded"
                       }
                     ]
                   }
@@ -6525,11 +6525,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -6605,11 +6605,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -6778,11 +6778,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -6858,11 +6858,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -7161,11 +7161,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -7241,11 +7241,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -7470,11 +7470,11 @@
               "description": "<No Content>"
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -7534,11 +7534,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -7761,11 +7761,11 @@
               "description": "<No Content>"
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -7825,11 +7825,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -7882,11 +7882,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -7946,11 +7946,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -8078,11 +8078,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -8142,11 +8142,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -8196,11 +8196,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -8260,11 +8260,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -8371,11 +8371,11 @@
               "description": "<No Content>"
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -8438,11 +8438,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -8493,11 +8493,11 @@
               "description": "<No Content>"
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -8560,11 +8560,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -8620,11 +8620,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -8694,11 +8694,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -8746,11 +8746,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -8820,11 +8820,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -8863,11 +8863,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -8934,11 +8934,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -8977,11 +8977,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -9041,11 +9041,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -9067,11 +9067,11 @@
               "description": "<No Content>"
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -9131,11 +9131,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -9204,11 +9204,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -9275,11 +9275,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -9327,11 +9327,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -9401,11 +9401,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -9461,11 +9461,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -9545,11 +9545,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -9607,11 +9607,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -9681,11 +9681,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -9705,11 +9705,11 @@
               "description": "<No Content>"
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -9779,11 +9779,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -9912,11 +9912,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -9962,11 +9962,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -10017,11 +10017,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -10067,11 +10067,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -10100,11 +10100,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -10164,11 +10164,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -10206,16 +10206,16 @@
               }
             },
             "400": {
-              "description": "McpConfigError | InvalidRequestError",
+              "description": "InvalidMcpConfig | InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/McpConfigErrorEncoded"
+                        "$ref": "#/components/schemas/InvalidMcpConfigEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                        "$ref": "#/components/schemas/InvalidRequestEncoded"
                       }
                     ]
                   }
@@ -10277,11 +10277,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -10320,11 +10320,11 @@
               "description": "<No Content>"
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -10387,11 +10387,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -10429,11 +10429,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -10496,11 +10496,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -10531,11 +10531,11 @@
               "description": "<No Content>"
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -10598,11 +10598,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -10640,11 +10640,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -10707,11 +10707,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -10749,11 +10749,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -10813,11 +10813,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -10863,11 +10863,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -10933,11 +10933,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -10983,21 +10983,21 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
             },
             "401": {
-              "description": "McpAuthError",
+              "description": "McpAuthRequired",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/McpAuthErrorEncoded"
+                    "$ref": "#/components/schemas/McpAuthRequiredEncoded"
                   }
                 }
               }
@@ -11060,21 +11060,21 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
             },
             "502": {
-              "description": "McpToolCallError",
+              "description": "McpToolCallFailed",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/McpToolCallErrorEncoded"
+                    "$ref": "#/components/schemas/McpToolCallFailedEncoded"
                   }
                 }
               }
@@ -11153,11 +11153,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -11220,21 +11220,21 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
             },
             "502": {
-              "description": "McpToolCallError",
+              "description": "McpToolCallFailed",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/McpToolCallErrorEncoded"
+                    "$ref": "#/components/schemas/McpToolCallFailedEncoded"
                   }
                 }
               }
@@ -11272,11 +11272,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -11339,21 +11339,21 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
             },
             "502": {
-              "description": "McpToolCallError",
+              "description": "McpToolCallFailed",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/McpToolCallErrorEncoded"
+                    "$ref": "#/components/schemas/McpToolCallFailedEncoded"
                   }
                 }
               }
@@ -11391,21 +11391,21 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
             },
             "401": {
-              "description": "McpAuthError",
+              "description": "McpAuthRequired",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/McpAuthErrorEncoded"
+                    "$ref": "#/components/schemas/McpAuthRequiredEncoded"
                   }
                 }
               }
@@ -11468,21 +11468,21 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
             },
             "502": {
-              "description": "McpToolCallError",
+              "description": "McpToolCallFailed",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/McpToolCallErrorEncoded"
+                    "$ref": "#/components/schemas/McpToolCallFailedEncoded"
                   }
                 }
               }
@@ -11548,11 +11548,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -11612,11 +11612,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -11664,11 +11664,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -11728,11 +11728,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -11770,16 +11770,16 @@
               }
             },
             "400": {
-              "description": "AutomationInvalidError | InvalidRequestError",
+              "description": "InvalidAutomation | InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/AutomationInvalidErrorEncoded"
+                        "$ref": "#/components/schemas/InvalidAutomationEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                        "$ref": "#/components/schemas/InvalidRequestEncoded"
                       }
                     ]
                   }
@@ -11844,11 +11844,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -11933,7 +11933,7 @@
               }
             },
             "400": {
-              "description": "InvalidCursor | InvalidRequestError",
+              "description": "InvalidCursor | InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
@@ -11942,7 +11942,7 @@
                         "$ref": "#/components/schemas/InvalidCursorEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                        "$ref": "#/components/schemas/InvalidRequestEncoded"
                       }
                     ]
                   }
@@ -12007,11 +12007,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -12069,11 +12069,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -12136,11 +12136,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -12192,16 +12192,16 @@
               }
             },
             "400": {
-              "description": "AutomationInvalidError | InvalidRequestError",
+              "description": "InvalidAutomation | InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/AutomationInvalidErrorEncoded"
+                        "$ref": "#/components/schemas/InvalidAutomationEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                        "$ref": "#/components/schemas/InvalidRequestEncoded"
                       }
                     ]
                   }
@@ -12266,11 +12266,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -12310,11 +12310,11 @@
               "description": "<No Content>"
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -12377,11 +12377,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -12437,11 +12437,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -12504,11 +12504,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -12561,16 +12561,16 @@
               }
             },
             "400": {
-              "description": "AutomationInvalidError | InvalidRequestError",
+              "description": "InvalidAutomation | InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/AutomationInvalidErrorEncoded"
+                        "$ref": "#/components/schemas/InvalidAutomationEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                        "$ref": "#/components/schemas/InvalidRequestEncoded"
                       }
                     ]
                   }
@@ -12635,11 +12635,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -12675,11 +12675,11 @@
               "description": "<No Content>"
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -12739,11 +12739,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -12782,16 +12782,16 @@
               }
             },
             "400": {
-              "description": "AutomationInvalidError | InvalidRequestError",
+              "description": "InvalidAutomation | InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/AutomationInvalidErrorEncoded"
+                        "$ref": "#/components/schemas/InvalidAutomationEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                        "$ref": "#/components/schemas/InvalidRequestEncoded"
                       }
                     ]
                   }
@@ -12856,11 +12856,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -12904,11 +12904,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -12968,21 +12968,21 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
             },
             "503": {
-              "description": "ServiceUnavailableError",
+              "description": "ServiceUnavailable",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/ServiceUnavailableErrorEncoded"
+                    "$ref": "#/components/schemas/ServiceUnavailableEncoded"
                   }
                 }
               }
@@ -13014,11 +13014,11 @@
               "description": "<No Content>"
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -13081,21 +13081,21 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
             },
             "503": {
-              "description": "ServiceUnavailableError",
+              "description": "ServiceUnavailable",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/ServiceUnavailableErrorEncoded"
+                    "$ref": "#/components/schemas/ServiceUnavailableEncoded"
                   }
                 }
               }
@@ -13163,11 +13163,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -13233,21 +13233,21 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
             },
             "503": {
-              "description": "ServiceUnavailableError",
+              "description": "ServiceUnavailable",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/ServiceUnavailableErrorEncoded"
+                    "$ref": "#/components/schemas/ServiceUnavailableEncoded"
                   }
                 }
               }
@@ -13294,11 +13294,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -13361,11 +13361,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -13403,11 +13403,11 @@
               "description": "<No Content>"
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -13467,11 +13467,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -13511,11 +13511,11 @@
               "description": "<No Content>"
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -13578,11 +13578,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -13635,11 +13635,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -13699,21 +13699,21 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
             },
             "503": {
-              "description": "ServiceUnavailableError",
+              "description": "ServiceUnavailable",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/ServiceUnavailableErrorEncoded"
+                    "$ref": "#/components/schemas/ServiceUnavailableEncoded"
                   }
                 }
               }
@@ -13745,11 +13745,11 @@
               "description": "<No Content>"
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -13809,21 +13809,21 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
             },
             "503": {
-              "description": "ServiceUnavailableError",
+              "description": "ServiceUnavailable",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/ServiceUnavailableErrorEncoded"
+                    "$ref": "#/components/schemas/ServiceUnavailableEncoded"
                   }
                 }
               }
@@ -13855,11 +13855,11 @@
               "description": "<No Content>"
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -13919,21 +13919,21 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
             },
             "503": {
-              "description": "ServiceUnavailableError",
+              "description": "ServiceUnavailable",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/ServiceUnavailableErrorEncoded"
+                    "$ref": "#/components/schemas/ServiceUnavailableEncoded"
                   }
                 }
               }
@@ -13963,11 +13963,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -14027,21 +14027,21 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
             },
             "503": {
-              "description": "ServiceUnavailableError",
+              "description": "ServiceUnavailable",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/ServiceUnavailableErrorEncoded"
+                    "$ref": "#/components/schemas/ServiceUnavailableEncoded"
                   }
                 }
               }
@@ -14073,11 +14073,11 @@
               "description": "<No Content>"
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -14137,21 +14137,21 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
             },
             "503": {
-              "description": "ServiceUnavailableError",
+              "description": "ServiceUnavailable",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/ServiceUnavailableErrorEncoded"
+                    "$ref": "#/components/schemas/ServiceUnavailableEncoded"
                   }
                 }
               }
@@ -14210,11 +14210,11 @@
               "description": "<No Content>"
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -14277,21 +14277,21 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
             },
             "503": {
-              "description": "ServiceUnavailableError",
+              "description": "ServiceUnavailable",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/ServiceUnavailableErrorEncoded"
+                    "$ref": "#/components/schemas/ServiceUnavailableEncoded"
                   }
                 }
               }
@@ -14339,11 +14339,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -14406,21 +14406,21 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
             },
             "503": {
-              "description": "ServiceUnavailableError",
+              "description": "ServiceUnavailable",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/ServiceUnavailableErrorEncoded"
+                    "$ref": "#/components/schemas/ServiceUnavailableEncoded"
                   }
                 }
               }
@@ -14459,11 +14459,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -14523,21 +14523,21 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
             },
             "503": {
-              "description": "ServiceUnavailableError",
+              "description": "ServiceUnavailable",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/ServiceUnavailableErrorEncoded"
+                    "$ref": "#/components/schemas/ServiceUnavailableEncoded"
                   }
                 }
               }
@@ -14608,11 +14608,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -14672,21 +14672,21 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
             },
             "503": {
-              "description": "ServiceUnavailableError",
+              "description": "ServiceUnavailable",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/ServiceUnavailableErrorEncoded"
+                    "$ref": "#/components/schemas/ServiceUnavailableEncoded"
                   }
                 }
               }
@@ -14740,11 +14740,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -14807,41 +14807,41 @@
               }
             },
             "422": {
-              "description": "UnsupportedModelError",
+              "description": "ModelUnsupported",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnsupportedModelErrorEncoded"
+                    "$ref": "#/components/schemas/ModelUnsupportedEncoded"
                   }
                 }
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
             },
             "502": {
-              "description": "ProviderRequestError",
+              "description": "ProviderRequestFailed",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/ProviderRequestErrorEncoded"
+                    "$ref": "#/components/schemas/ProviderRequestFailedEncoded"
                   }
                 }
               }
             },
             "503": {
-              "description": "ServiceUnavailableError",
+              "description": "ServiceUnavailable",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/ServiceUnavailableErrorEncoded"
+                    "$ref": "#/components/schemas/ServiceUnavailableEncoded"
                   }
                 }
               }
@@ -14890,11 +14890,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -14967,11 +14967,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -15068,7 +15068,7 @@
               }
             },
             "400": {
-              "description": "InvalidCursor | InvalidRequestError",
+              "description": "InvalidCursor | InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
@@ -15077,7 +15077,7 @@
                         "$ref": "#/components/schemas/InvalidCursorEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                        "$ref": "#/components/schemas/InvalidRequestEncoded"
                       }
                     ]
                   }
@@ -15142,11 +15142,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -15208,11 +15208,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -15295,11 +15295,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -15391,11 +15391,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -15478,11 +15478,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -15535,11 +15535,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -15612,11 +15612,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -15716,7 +15716,7 @@
               }
             },
             "400": {
-              "description": "InvalidCursor | InvalidRequestError",
+              "description": "InvalidCursor | InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
@@ -15725,7 +15725,7 @@
                         "$ref": "#/components/schemas/InvalidCursorEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                        "$ref": "#/components/schemas/InvalidRequestEncoded"
                       }
                     ]
                   }
@@ -15790,11 +15790,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -15859,11 +15859,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -15946,11 +15946,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -16041,11 +16041,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -16128,11 +16128,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -16186,11 +16186,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -16236,11 +16236,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -16269,11 +16269,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -16333,11 +16333,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -16441,11 +16441,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -16515,11 +16515,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -16733,11 +16733,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -16807,11 +16807,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -17119,11 +17119,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -17186,11 +17186,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -17270,11 +17270,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -17337,11 +17337,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -17460,11 +17460,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -17524,11 +17524,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -17785,11 +17785,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -17891,7 +17891,7 @@
               }
             },
             "500": {
-              "description": "AllocationFailed | UnknownError",
+              "description": "AllocationFailed | Unknown",
               "content": {
                 "application/json": {
                   "schema": {
@@ -17900,7 +17900,7 @@
                         "$ref": "#/components/schemas/AllocationFailedEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/UnknownErrorEncoded"
+                        "$ref": "#/components/schemas/UnknownEncoded"
                       }
                     ]
                   }
@@ -18292,11 +18292,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -18356,11 +18356,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -18382,11 +18382,11 @@
               "description": "<No Content>"
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -18446,11 +18446,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -18546,11 +18546,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -18617,11 +18617,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -18760,11 +18760,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -18831,11 +18831,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -19109,11 +19109,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -19173,11 +19173,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -21014,11 +21014,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -21078,11 +21078,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -21130,11 +21130,11 @@
               }
             },
             "400": {
-              "description": "InvalidRequestError",
+              "description": "InvalidRequest",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                    "$ref": "#/components/schemas/InvalidRequestEncoded"
                   }
                 }
               }
@@ -21211,11 +21211,11 @@
               }
             },
             "500": {
-              "description": "UnknownError",
+              "description": "Unknown",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/UnknownEncoded"
                   }
                 }
               }
@@ -21288,13 +21288,13 @@
             "user"
           ]
         },
-        "UnknownErrorEncoded": {
+        "UnknownEncoded": {
           "type": "object",
           "properties": {
             "_tag": {
               "type": "string",
               "enum": [
-                "UnknownError"
+                "Unknown"
               ]
             },
             "message": {
@@ -21565,13 +21565,13 @@
           ],
           "additionalProperties": false
         },
-        "InvalidRequestErrorEncoded": {
+        "InvalidRequestEncoded": {
           "type": "object",
           "properties": {
             "_tag": {
               "type": "string",
               "enum": [
-                "InvalidRequestError"
+                "InvalidRequest"
               ]
             },
             "message": {
@@ -24102,13 +24102,13 @@
           ],
           "additionalProperties": false
         },
-        "ServiceUnavailableErrorEncoded": {
+        "ServiceUnavailableEncoded": {
           "type": "object",
           "properties": {
             "_tag": {
               "type": "string",
               "enum": [
-                "ServiceUnavailableError"
+                "ServiceUnavailable"
               ]
             },
             "message": {
@@ -24137,13 +24137,13 @@
           ],
           "additionalProperties": false
         },
-        "ProviderRequestErrorEncoded": {
+        "ProviderRequestFailedEncoded": {
           "type": "object",
           "properties": {
             "_tag": {
               "type": "string",
               "enum": [
-                "ProviderRequestError"
+                "ProviderRequestFailed"
               ]
             },
             "message": {
@@ -24202,13 +24202,13 @@
           ],
           "additionalProperties": false
         },
-        "UnsupportedModelErrorEncoded": {
+        "ModelUnsupportedEncoded": {
           "type": "object",
           "properties": {
             "_tag": {
               "type": "string",
               "enum": [
-                "UnsupportedModelError"
+                "ModelUnsupported"
               ]
             },
             "message": {
@@ -26078,13 +26078,13 @@
           ],
           "additionalProperties": false
         },
-        "AutomationInvalidErrorEncoded": {
+        "InvalidAutomationEncoded": {
           "type": "object",
           "properties": {
             "_tag": {
               "type": "string",
               "enum": [
-                "AutomationInvalidError"
+                "InvalidAutomation"
               ]
             },
             "message": {
@@ -26996,13 +26996,13 @@
           },
           "additionalProperties": false
         },
-        "McpAuthErrorEncoded": {
+        "McpAuthRequiredEncoded": {
           "type": "object",
           "properties": {
             "_tag": {
               "type": "string",
               "enum": [
-                "McpAuthError"
+                "McpAuthRequired"
               ]
             },
             "message": {
@@ -27035,13 +27035,13 @@
           ],
           "additionalProperties": false
         },
-        "McpToolCallErrorEncoded": {
+        "McpToolCallFailedEncoded": {
           "type": "object",
           "properties": {
             "_tag": {
               "type": "string",
               "enum": [
-                "McpToolCallError"
+                "McpToolCallFailed"
               ]
             },
             "message": {
@@ -27874,13 +27874,13 @@
             "direct"
           ]
         },
-        "McpConfigErrorEncoded": {
+        "InvalidMcpConfigEncoded": {
           "type": "object",
           "properties": {
             "_tag": {
               "type": "string",
               "enum": [
-                "McpConfigError"
+                "InvalidMcpConfig"
               ]
             },
             "message": {

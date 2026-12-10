@@ -1,4 +1,4 @@
-import { InvalidRequestError, UnknownError } from "@vibest/protocol/errors"
+import { InvalidRequest, Unknown } from "@vibest/protocol/errors"
 import { SchemaErrorMiddleware } from "@vibest/protocol/middleware"
 import { Effect } from "effect"
 import { HttpServerResponse } from "effect/http"
@@ -28,7 +28,7 @@ export const schemaErrorLayer = HttpApiMiddleware.layerSchemaErrorTransform(Sche
       }),
       Effect.as(
         HttpServerResponse.jsonUnsafe(
-          new UnknownError({
+          new Unknown({
             message: "Server failed to encode its response. Check server logs for details.",
             ref,
           }),
@@ -38,5 +38,5 @@ export const schemaErrorLayer = HttpApiMiddleware.layerSchemaErrorTransform(Sche
     )
   }
 
-  return Effect.fail(new InvalidRequestError({ message: reason, kind: error.kind }))
+  return Effect.fail(new InvalidRequest({ message: reason, kind: error.kind }))
 })

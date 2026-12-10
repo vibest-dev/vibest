@@ -623,21 +623,6 @@ func (v *AutomationInfo) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type AutomationInvalidErrorEncoded struct {
-	Tag      string         `json:"_tag"`
-	Message  string         `json:"message"`
-	Action   *string        `json:"action,omitzero"`
-	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
-}
-
-func (v AutomationInvalidErrorEncoded) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *AutomationInvalidErrorEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type AutomationNotFoundEncoded struct {
 	Tag          string         `json:"_tag"`
 	Message      string         `json:"message"`
@@ -3152,6 +3137,21 @@ func (v *InvalidAttentionEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type InvalidAutomationEncoded struct {
+	Tag      string         `json:"_tag"`
+	Message  string         `json:"message"`
+	Action   *string        `json:"action,omitzero"`
+	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
+}
+
+func (v InvalidAutomationEncoded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *InvalidAutomationEncoded) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type InvalidCallerEncoded struct {
 	Tag      string         `json:"_tag"`
 	Message  string         `json:"message"`
@@ -3199,7 +3199,22 @@ func (v *InvalidIssueEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type InvalidRequestErrorEncoded struct {
+type InvalidMcpConfigEncoded struct {
+	Tag      string         `json:"_tag"`
+	Message  string         `json:"message"`
+	Action   *string        `json:"action,omitzero"`
+	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
+}
+
+func (v InvalidMcpConfigEncoded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *InvalidMcpConfigEncoded) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type InvalidRequestEncoded struct {
 	Tag      string         `json:"_tag"`
 	Message  string         `json:"message"`
 	Action   *string        `json:"action,omitzero"`
@@ -3208,11 +3223,11 @@ type InvalidRequestErrorEncoded struct {
 	Field    *string        `json:"field,omitzero"`
 }
 
-func (v InvalidRequestErrorEncoded) MarshalJSON() ([]byte, error) {
+func (v InvalidRequestEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *InvalidRequestErrorEncoded) UnmarshalJSON(data []byte) error {
+func (v *InvalidRequestEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -3755,7 +3770,7 @@ func (v *MachineUnavailableEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type McpAuthErrorEncoded struct {
+type McpAuthRequiredEncoded struct {
 	Tag           string         `json:"_tag"`
 	Message       string         `json:"message"`
 	Action        *string        `json:"action,omitzero"`
@@ -3764,11 +3779,11 @@ type McpAuthErrorEncoded struct {
 	RequiredScope *string        `json:"requiredScope,omitzero"`
 }
 
-func (v McpAuthErrorEncoded) MarshalJSON() ([]byte, error) {
+func (v McpAuthRequiredEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *McpAuthErrorEncoded) UnmarshalJSON(data []byte) error {
+func (v *McpAuthRequiredEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -3862,21 +3877,6 @@ func (v McpCallResult) MarshalJSON() ([]byte, error) {
 }
 
 func (v *McpCallResult) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type McpConfigErrorEncoded struct {
-	Tag      string         `json:"_tag"`
-	Message  string         `json:"message"`
-	Action   *string        `json:"action,omitzero"`
-	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
-}
-
-func (v McpConfigErrorEncoded) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *McpConfigErrorEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -4478,7 +4478,7 @@ func (v *McpTimeoutConfig) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type McpToolCallErrorEncoded struct {
+type McpToolCallFailedEncoded struct {
 	Tag      string         `json:"_tag"`
 	Message  string         `json:"message"`
 	Action   *string        `json:"action,omitzero"`
@@ -4487,11 +4487,11 @@ type McpToolCallErrorEncoded struct {
 	Tool     string         `json:"tool"`
 }
 
-func (v McpToolCallErrorEncoded) MarshalJSON() ([]byte, error) {
+func (v McpToolCallFailedEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *McpToolCallErrorEncoded) UnmarshalJSON(data []byte) error {
+func (v *McpToolCallFailedEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -4572,6 +4572,24 @@ func (v ModelNotFoundEncoded) MarshalJSON() ([]byte, error) {
 }
 
 func (v *ModelNotFoundEncoded) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type ModelUnsupportedEncoded struct {
+	Tag        string         `json:"_tag"`
+	Message    string         `json:"message"`
+	Action     *string        `json:"action,omitzero"`
+	ActionBy   *ErrorActionBy `json:"actionBy,omitzero"`
+	ProviderId string         `json:"providerId"`
+	ModelId    string         `json:"modelId"`
+	Capability string         `json:"capability"`
+}
+
+func (v ModelUnsupportedEncoded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *ModelUnsupportedEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -4996,39 +5014,39 @@ func (v *ProtocolRejectedEncoded) UnmarshalJSON(data []byte) error {
 
 type ProviderID = string
 
-type ProviderRequestErrorEncodedReason string
+type ProviderRequestFailedEncodedReason string
 
-const ProviderRequestErrorEncodedReasonAuthentication ProviderRequestErrorEncodedReason = "authentication"
-const ProviderRequestErrorEncodedReasonRateLimit ProviderRequestErrorEncodedReason = "rate_limit"
-const ProviderRequestErrorEncodedReasonContentFilter ProviderRequestErrorEncodedReason = "content_filter"
-const ProviderRequestErrorEncodedReasonInvalidRequest ProviderRequestErrorEncodedReason = "invalid_request"
-const ProviderRequestErrorEncodedReasonOverloaded ProviderRequestErrorEncodedReason = "overloaded"
-const ProviderRequestErrorEncodedReasonProvider ProviderRequestErrorEncodedReason = "provider"
+const ProviderRequestFailedEncodedReasonAuthentication ProviderRequestFailedEncodedReason = "authentication"
+const ProviderRequestFailedEncodedReasonRateLimit ProviderRequestFailedEncodedReason = "rate_limit"
+const ProviderRequestFailedEncodedReasonContentFilter ProviderRequestFailedEncodedReason = "content_filter"
+const ProviderRequestFailedEncodedReasonInvalidRequest ProviderRequestFailedEncodedReason = "invalid_request"
+const ProviderRequestFailedEncodedReasonOverloaded ProviderRequestFailedEncodedReason = "overloaded"
+const ProviderRequestFailedEncodedReasonProvider ProviderRequestFailedEncodedReason = "provider"
 
-func (v ProviderRequestErrorEncodedReason) serdeEnum() serdeEnum {
-	return serdeEnum{name: "ProviderRequestErrorEncodedReason", variants: []string{"authentication", "rate_limit", "content_filter", "invalid_request", "overloaded", "provider"}}
+func (v ProviderRequestFailedEncodedReason) serdeEnum() serdeEnum {
+	return serdeEnum{name: "ProviderRequestFailedEncodedReason", variants: []string{"authentication", "rate_limit", "content_filter", "invalid_request", "overloaded", "provider"}}
 }
 
-func (v *ProviderRequestErrorEncodedReason) UnmarshalJSON(data []byte) error {
+func (v *ProviderRequestFailedEncodedReason) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type ProviderRequestErrorEncoded struct {
-	Tag          string                            `json:"_tag"`
-	Message      string                            `json:"message"`
-	Action       *string                           `json:"action,omitzero"`
-	ActionBy     *ErrorActionBy                    `json:"actionBy,omitzero"`
-	ProviderId   string                            `json:"providerId"`
-	Reason       ProviderRequestErrorEncodedReason `json:"reason"`
-	Status       *int64                            `json:"status,omitzero"`
-	RetryAfterMs *int64                            `json:"retryAfterMs,omitzero"`
+type ProviderRequestFailedEncoded struct {
+	Tag          string                             `json:"_tag"`
+	Message      string                             `json:"message"`
+	Action       *string                            `json:"action,omitzero"`
+	ActionBy     *ErrorActionBy                     `json:"actionBy,omitzero"`
+	ProviderId   string                             `json:"providerId"`
+	Reason       ProviderRequestFailedEncodedReason `json:"reason"`
+	Status       *int64                             `json:"status,omitzero"`
+	RetryAfterMs *int64                             `json:"retryAfterMs,omitzero"`
 }
 
-func (v ProviderRequestErrorEncoded) MarshalJSON() ([]byte, error) {
+func (v ProviderRequestFailedEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *ProviderRequestErrorEncoded) UnmarshalJSON(data []byte) error {
+func (v *ProviderRequestFailedEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -5182,7 +5200,7 @@ func (v *ServerStoppingEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type ServiceUnavailableErrorEncoded struct {
+type ServiceUnavailableEncoded struct {
 	Tag      string         `json:"_tag"`
 	Message  string         `json:"message"`
 	Action   *string        `json:"action,omitzero"`
@@ -5190,11 +5208,11 @@ type ServiceUnavailableErrorEncoded struct {
 	Service  *string        `json:"service,omitzero"`
 }
 
-func (v ServiceUnavailableErrorEncoded) MarshalJSON() ([]byte, error) {
+func (v ServiceUnavailableEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *ServiceUnavailableErrorEncoded) UnmarshalJSON(data []byte) error {
+func (v *ServiceUnavailableEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -5591,7 +5609,7 @@ func (v *SubscriptionPage) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type UnknownErrorEncoded struct {
+type UnknownEncoded struct {
 	Tag      string         `json:"_tag"`
 	Message  string         `json:"message"`
 	Action   *string        `json:"action,omitzero"`
@@ -5599,11 +5617,11 @@ type UnknownErrorEncoded struct {
 	Ref      *string        `json:"ref,omitzero"`
 }
 
-func (v UnknownErrorEncoded) MarshalJSON() ([]byte, error) {
+func (v UnknownEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *UnknownErrorEncoded) UnmarshalJSON(data []byte) error {
+func (v *UnknownEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -5620,24 +5638,6 @@ func (v UnsupportedMediaTypeEncoded) MarshalJSON() ([]byte, error) {
 }
 
 func (v *UnsupportedMediaTypeEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type UnsupportedModelErrorEncoded struct {
-	Tag        string         `json:"_tag"`
-	Message    string         `json:"message"`
-	Action     *string        `json:"action,omitzero"`
-	ActionBy   *ErrorActionBy `json:"actionBy,omitzero"`
-	ProviderId string         `json:"providerId"`
-	ModelId    string         `json:"modelId"`
-	Capability string         `json:"capability"`
-}
-
-func (v UnsupportedModelErrorEncoded) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *UnsupportedModelErrorEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 

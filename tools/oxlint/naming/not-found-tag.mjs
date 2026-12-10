@@ -2,7 +2,7 @@ import { Predicate } from "effect"
 
 import { isContract, RULES } from "./shared.mjs"
 
-const missing = /^(NoSuch|NotFound)[A-Z]|^Unknown(?!Error$)[A-Z]|.NotFound[A-Z]/
+const missing = /^(NoSuch|NotFound)[A-Z]|^Unknown[A-Z]|.NotFound[A-Z]/
 
 const STABLE_TAGS = new Set(["NoSuchSession"])
 

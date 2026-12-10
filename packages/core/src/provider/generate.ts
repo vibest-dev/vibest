@@ -1,6 +1,6 @@
 import type { AIError, DecisionResponse } from "@opencode/ai/effect"
 import type * as OpencodeAI from "@opencode/ai/effect"
-import { InvalidRequestError } from "@vibest/schema/error"
+import { InvalidRequest } from "@vibest/schema/error"
 import {
   ConfigProvider,
   Generate as Schemas,
@@ -8,9 +8,9 @@ import {
   ModelNotFound,
   Money,
   ProviderFailure,
-  ProviderRequestError,
-  type ServiceUnavailableError,
-  UnsupportedModelError,
+  ProviderRequestFailed,
+  type ServiceUnavailable,
+  ModelUnsupported,
 } from "@vibest/schema/provider"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Config, Context, Effect, Layer, Option, Predicate, Schema, Struct } from "effect"
@@ -24,12 +24,7 @@ import { Retry } from "./retry.ts"
 
 export * as Generate from "./generate.ts"
 
-export type Error =
-  | ModelNotFound
-  | UnsupportedModelError
-  | InvalidRequestError
-  | ProviderRequestError
-  | ServiceUnavailableError
+export type Error = ModelNotFound | ModelUnsupported | InvalidRequest | ProviderRequestFailed | ServiceUnavailable
 
 export interface Interface {
   readonly decisions: (input: Schemas.DecisionRequest) => Effect.Effect<Schemas.DecisionResult, Error>
@@ -94,7 +89,7 @@ const notFound = (ref: Model.Ref) =>
   new ModelNotFound({ providerId: ref.providerID, modelId: ref.id, message: `Model not found: ${label(ref)}` })
 
 const unsupported = (ref: Model.Ref, message: string) =>
-  new UnsupportedModelError({ providerId: ref.providerID, modelId: ref.id, capability: "decision", message })
+  new ModelUnsupported({ providerId: ref.providerID, modelId: ref.id, capability: "decision", message })
 
 const providerFailure = {
   InvalidRequest: "invalid_request",
@@ -113,13 +108,13 @@ const providerError = (ref: Model.Ref, error: AIError) => {
   const reason = error.reason
 
   if (Predicate.isTagged(reason, "InvalidRequest") && reason.http === undefined)
-    return new InvalidRequestError({ message: reason.message })
+    return new InvalidRequest({ message: reason.message })
 
-  if (Predicate.isTagged(reason, "UnsupportedOperation")) return new InvalidRequestError({ message: reason.message })
+  if (Predicate.isTagged(reason, "UnsupportedOperation")) return new InvalidRequest({ message: reason.message })
   const status = "http" in reason ? reason.http?.status : undefined
   const overloaded = Predicate.isTagged(reason, "ProviderInternal") && (status === 503 || status === 529)
 
-  return new ProviderRequestError({
+  return new ProviderRequestFailed({
     providerId: ref.providerID,
     reason: overloaded ? "overloaded" : providerFailure[reason._tag],
     message: reason.message,
@@ -213,7 +208,7 @@ export const make = (aiLayer: AILayer) =>
       const missing = names.filter((name) => values.get(name) === undefined)
 
       if (missing.length > 0)
-        return yield* new InvalidRequestError({
+        return yield* new InvalidRequest({
           message: `Cannot initialize ${label(ref)}: ${missing.join(", ")} ${missing.length === 1 ? "is" : "are"} required to resolve the provider endpoint`,
           field: "model",
         })
@@ -224,7 +219,7 @@ export const make = (aiLayer: AILayer) =>
     const withSecrets = <R extends Readonly<Record<string, unknown>>>(record: R) =>
       Effect.forEach(
         Object.entries(record),
-        ([name, value]): Effect.Effect<readonly [string, unknown], InvalidRequestError | ServiceUnavailableError> =>
+        ([name, value]): Effect.Effect<readonly [string, unknown], InvalidRequest | ServiceUnavailable> =>
           Predicate.isString(value)
             ? secrets.resolve(value).pipe(Effect.map((resolved) => [name, resolved] as const))
             : Effect.succeed([name, value] as const),
@@ -259,7 +254,7 @@ export const make = (aiLayer: AILayer) =>
       }
 
       const invalid = (cause: unknown) =>
-        new InvalidRequestError({
+        new InvalidRequest({
           message: cause instanceof globalThis.Error ? cause.message : String(cause),
           field: "model",
         })

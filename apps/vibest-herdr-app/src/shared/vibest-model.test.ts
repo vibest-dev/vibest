@@ -8,7 +8,7 @@ describe("watch notes", () => {
   })
 
   it("says vibest refused the connection for any other refusal, never the daemon's own words", () => {
-    expect(refusalNote("UnauthorizedError")).toBe("vibest refused the connection")
+    expect(refusalNote("Unauthorized")).toBe("vibest refused the connection")
     expect(refusalNote("")).toBe("vibest refused the connection")
   })
 

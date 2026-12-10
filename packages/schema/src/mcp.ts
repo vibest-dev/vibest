@@ -324,7 +324,7 @@ export class McpToolNotFound extends GuidedError<McpToolNotFound>()(
 ) {}
 
 export class ToolCallError extends GuidedError<ToolCallError>()(
-  "McpToolCallError",
+  "McpToolCallFailed",
   {
     server: Schema.String,
     tool: Schema.String,
@@ -337,7 +337,7 @@ export class ToolCallError extends GuidedError<ToolCallError>()(
 ) {}
 
 export class AuthError extends GuidedError<AuthError>()(
-  "McpAuthError",
+  "McpAuthRequired",
   {
     server: Schema.String,
     message: Schema.String,
@@ -348,7 +348,7 @@ export class AuthError extends GuidedError<AuthError>()(
 ) {}
 
 export class ConfigError extends GuidedError<ConfigError>()(
-  "McpConfigError",
+  "InvalidMcpConfig",
   {
     message: Schema.String,
   },

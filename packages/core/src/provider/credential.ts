@@ -1,4 +1,4 @@
-import { Credential as Schemas, type ServiceUnavailableError } from "@vibest/schema/provider"
+import { Credential as Schemas, type ServiceUnavailable } from "@vibest/schema/provider"
 import { KeyedMutex } from "@vibest/util/keyed-mutex"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Cause, Context, Effect, Exit, Layer, Option } from "effect"
@@ -16,15 +16,15 @@ export interface RefreshOptions<E> {
 }
 
 export interface Interface {
-  readonly list: Effect.Effect<ReadonlyArray<Schemas.Entry>, ServiceUnavailableError>
-  readonly get: (id: Schemas.ID) => Effect.Effect<Schemas.Entry | undefined, ServiceUnavailableError>
-  readonly create: (input: CreateInput) => Effect.Effect<Schemas.Entry, ServiceUnavailableError>
-  readonly activate: (id: Schemas.ID) => Effect.Effect<void, ServiceUnavailableError>
-  readonly remove: (id: Schemas.ID) => Effect.Effect<void, ServiceUnavailableError>
+  readonly list: Effect.Effect<ReadonlyArray<Schemas.Entry>, ServiceUnavailable>
+  readonly get: (id: Schemas.ID) => Effect.Effect<Schemas.Entry | undefined, ServiceUnavailable>
+  readonly create: (input: CreateInput) => Effect.Effect<Schemas.Entry, ServiceUnavailable>
+  readonly activate: (id: Schemas.ID) => Effect.Effect<void, ServiceUnavailable>
+  readonly remove: (id: Schemas.ID) => Effect.Effect<void, ServiceUnavailable>
   readonly refresh: <E>(
     id: Schemas.ID,
     options: RefreshOptions<E>,
-  ) => Effect.Effect<Schemas.Entry | undefined, E | ServiceUnavailableError>
+  ) => Effect.Effect<Schemas.Entry | undefined, E | ServiceUnavailable>
 }
 
 export class Service extends Context.Service<Service, Interface>()("vibest/Credential") {}

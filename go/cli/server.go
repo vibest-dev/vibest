@@ -37,7 +37,7 @@ var stopRefusalTags = []string{
 	"ServerStopping",
 	"ProtocolRejected",
 	"InvalidCaller",
-	"InvalidRequestError",
+	"InvalidRequest",
 	"NoSuchSession",
 }
 

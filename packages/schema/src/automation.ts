@@ -235,7 +235,7 @@ export class AutomationNotFound extends GuidedError<AutomationNotFound>()(
 ) {}
 
 export class InvalidError extends GuidedError<InvalidError>()(
-  "AutomationInvalidError",
+  "InvalidAutomation",
   {
     message: Schema.String,
   },

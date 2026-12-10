@@ -6,7 +6,7 @@ describe("error-tag", () => {
   it("reports a tagged or guided error of the contract whose tag ends in Error", () => {
     const source = `import { Schema } from "effect"
 export class A extends Schema.TaggedError<A>()("McpAuthError", {}) {}
-export class B extends Schema.TaggedErrorClass<B>()("UnknownError", {}) {}
+export class B extends Schema.TaggedErrorClass<B>()("IssueStoreError", {}) {}
 export class C extends GuidedError<C>()("ProviderRequestError", {}, 502, () => ({ action: "" })) {}
 export class D extends Schema.TaggedError<D>()("McpAuthRequired", {}) {}
 `

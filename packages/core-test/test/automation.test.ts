@@ -820,7 +820,7 @@ describe("Automation core", () => {
       }),
   )
 
-  it.effect("rejects runNow on a done automation with AutomationInvalidError and sends zero additional prompts", () =>
+  it.effect("rejects runNow on a done automation with InvalidAutomation and sends zero additional prompts", () =>
     Effect.gen(function* () {
       const harness = makeHarness()
 
@@ -844,7 +844,7 @@ describe("Automation core", () => {
         assert.isTrue(Exit.isFailure(exit))
 
         if (Exit.isFailure(exit)) {
-          assert.include(String(exit.cause), "AutomationInvalidError")
+          assert.include(String(exit.cause), "InvalidAutomation")
         }
 
         assert.strictEqual(harness.sent.length, 1)

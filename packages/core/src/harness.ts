@@ -1,5 +1,5 @@
 import type { HarnessOption, Harness as PluginHarness } from "@vibest/plugin/effect"
-import { InvalidRequestError } from "@vibest/schema/error"
+import { InvalidRequest } from "@vibest/schema/error"
 import { EmbeddedAssets, Layout, VibestCommand } from "@vibest/schema/layout"
 import { firstVersion, isOutdated } from "@vibest/schema/semver"
 import type { HarnessInfo, HarnessListing, HarnessModel, HarnessSetup, HarnessStatus } from "@vibest/schema/session"
@@ -524,7 +524,7 @@ export const harnessGet = Effect.fn("Harness.harnessGet")(function* (id: string)
 export const harnessModels = Effect.fn("Harness.harnessModels")(function* (id: string, provider: string | null) {
   const providerError = (yield* found(id)).checkProvider?.(provider)
 
-  if (providerError) return yield* new InvalidRequestError({ message: providerError, kind: "Query", field: "provider" })
+  if (providerError) return yield* new InvalidRequest({ message: providerError, kind: "Query", field: "provider" })
   yield* startable(id, provider)
   const { models, failure, listedAt } = yield* Effect.flatMap(Service, (harness) => harness.models(id, provider))
 

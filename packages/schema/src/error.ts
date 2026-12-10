@@ -4,8 +4,8 @@ import { GuidedError } from "./guided-error.ts"
 
 export const messageOf = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause))
 
-export class InvalidRequestError extends GuidedError<InvalidRequestError>()(
-  "InvalidRequestError",
+export class InvalidRequest extends GuidedError<InvalidRequest>()(
+  "InvalidRequest",
   {
     message: Schema.String,
     kind: Schema.optional(Schema.String),

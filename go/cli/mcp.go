@@ -196,7 +196,7 @@ func transformExecResult(value any) (any, bool) {
 }
 
 func mcpConfigError(message string) int {
-	WriteStderrLine("McpConfigError: " + message)
+	WriteStderrLine("InvalidMcpConfig: " + message)
 	return 1
 }
 

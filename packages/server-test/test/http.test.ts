@@ -193,7 +193,7 @@ describe("vibestd's unified HTTP API", () => {
   )
 
   test(
-    "Ready takes {} and a numeric pid; a malformed body or a wrong pid type is 400 InvalidRequestError and changes nothing",
+    "Ready takes {} and a numeric pid; a malformed body or a wrong pid type is 400 InvalidRequest and changes nothing",
     Effect.gen(function* () {
       const { call, worker, sessionStore } = yield* project
       yield* until(sessionStore.getSession(worker), (s) => (s ? (s.process?.placedAt ?? null) : undefined) != null)
@@ -210,7 +210,7 @@ describe("vibestd's unified HTTP API", () => {
 
       const badPid = yield* ready(JSON.stringify({ pid: "x" }))
       assert.strictEqual(badPid.status, 400)
-      assert.strictEqual((badPid.body as { _tag?: string })._tag, "InvalidRequestError")
+      assert.strictEqual((badPid.body as { _tag?: string })._tag, "InvalidRequest")
       assert.strictEqual(yield* sessionStore.readyAt(worker), readyAt)
       assert.strictEqual(yield* pid(), reportedPid)
 

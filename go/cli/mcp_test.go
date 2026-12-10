@@ -111,9 +111,9 @@ func TestMcpLsModesConfigErrorsAndRemoveMatchContract(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"mcp", "ls", "--events", "--skills"}, "McpConfigError: Specify at most one of --events, --skills, or --types\n"},
-		{[]string{"mcp", "ls", "fs", "read", "--types"}, "McpConfigError: --types cannot be combined with a <tool> argument\n"},
-		{[]string{"mcp", "ls", "--events"}, "McpConfigError: --events and --skills require a <server> argument\n"},
+		{[]string{"mcp", "ls", "--events", "--skills"}, "InvalidMcpConfig: Specify at most one of --events, --skills, or --types\n"},
+		{[]string{"mcp", "ls", "fs", "read", "--types"}, "InvalidMcpConfig: --types cannot be combined with a <tool> argument\n"},
+		{[]string{"mcp", "ls", "--events"}, "InvalidMcpConfig: --events and --skills require a <server> argument\n"},
 	} {
 		configWant(t, h.run(t, c.args), 1, "", c.want)
 	}
@@ -126,7 +126,7 @@ func TestMcpLsModesConfigErrorsAndRemoveMatchContract(t *testing.T) {
 
 	inspect, requests := h.mockScript(t, []string{"mcp", "ls", "fs"},
 		ok200(`{"data":[{"server":"fs","name":"read","title":null,"description":"Read file","signature":"read()","inputSchema":{},"outputSchema":null,"annotations":null}],"cursor":{}}`),
-		reply("502 Bad Gateway", `{"_tag":"McpToolCallError","server":"fs","tool":"skills","message":"unsupported"}`),
+		reply("502 Bad Gateway", `{"_tag":"McpToolCallFailed","server":"fs","tool":"skills","message":"unsupported"}`),
 		ok200(`{"data":[{"name":"changed","description":null,"delivery":["sse"],"inputSchema":null,"payloadSchema":null}],"cursor":{}}`))
 	configWant(t, inspect, 0, `{"server":"fs","tools":[{"server":"fs","name":"read","description":"Read file","signature":"read()","inputSchema":{}}],"skills":[],"events":[{"name":"changed","delivery":["sse"]}]}`+"\n", "")
 	if len(requests) != 3 || requests[0].Route != "/api/mcp/tool?server=fs" || requests[1].Route != "/api/mcp/server/fs/skill" || requests[2].Route != "/api/mcp/server/fs/event" {

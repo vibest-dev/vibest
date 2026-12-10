@@ -21,7 +21,7 @@ type codeFile struct {
 }
 
 func automationInvalid(message string) int {
-	WriteStderrLine("AutomationInvalidError: " + message)
+	WriteStderrLine("InvalidAutomation: " + message)
 	return 1
 }
 

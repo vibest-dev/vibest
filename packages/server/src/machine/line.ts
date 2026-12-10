@@ -3,7 +3,7 @@ import { PIPE_BASE, type PipeClient, pipeHttpClient } from "@vibest/client/pipe"
 import { App } from "@vibest/core/app"
 import { Identity } from "@vibest/core/identity"
 import { VibestApi } from "@vibest/protocol/api"
-import type { ServerStopping, InvalidCaller, InvalidRequestError, ProtocolRejected } from "@vibest/protocol/errors"
+import type { ServerStopping, InvalidCaller, InvalidRequest, ProtocolRejected } from "@vibest/protocol/errors"
 import { GENERATION, peerHeaders } from "@vibest/protocol/protocol"
 import { Layout } from "@vibest/schema/layout"
 import { MachineIncompatible, type MachineState, MachineUnavailable } from "@vibest/schema/machine"
@@ -54,7 +54,7 @@ export type LineError =
   | Schema.SchemaError
   | Sse.Retry
   | Sse.SseError
-  | InvalidRequestError
+  | InvalidRequest
   | ProtocolRejected
   | ServerStopping
   | InvalidCaller
@@ -65,7 +65,7 @@ const LINE_TAGS: Record<LineError["_tag"], true> = {
   SchemaError: true,
   Retry: true,
   SseError: true,
-  InvalidRequestError: true,
+  InvalidRequest: true,
   ProtocolRejected: true,
   ServerStopping: true,
   InvalidCaller: true,
@@ -172,7 +172,7 @@ export const opener = Effect.gen(function* () {
               SchemaError: (e) => unread(e.message),
               Retry: (e) => Effect.flatMap(down(e), (reason) => unavailable(lost(reason))),
               SseError: (e) => Effect.flatMap(down(e), (reason) => unavailable(lost(reason))),
-              InvalidRequestError: (e) => rejected(e.message),
+              InvalidRequest: (e) => rejected(e.message),
               MachineDown: (e) => unavailable(lost(e.message)),
               ProtocolRejected: (e) =>
                 Effect.fail(new MachineIncompatible({ machine: name, message: `${name}: ${e.message}` })),

@@ -1,5 +1,5 @@
 import type { Mcp } from "@vibest/schema/mcp"
-import { ServiceUnavailableError } from "@vibest/schema/provider"
+import { ServiceUnavailable } from "@vibest/schema/provider"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, type Schema, type Stream } from "effect"
 
@@ -46,6 +46,6 @@ export interface Interface {
 
 export class Service extends Context.Service<Service, Interface>()("vibest/Mcp") {}
 
-export const node = LayerNode.unbound<Service, Interface, LayerNode.Error<typeof Bus.node> | ServiceUnavailableError>(
+export const node = LayerNode.unbound<Service, Interface, LayerNode.Error<typeof Bus.node> | ServiceUnavailable>(
   Service,
 )

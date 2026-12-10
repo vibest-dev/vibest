@@ -242,18 +242,18 @@
 {"test":"parses_boolean_literals_and_safe_integers","argv":["mcp","exec","return 1;","--timeout","10.0"],"code":0,"stdout":"{\"ok\":true}\n","stderr":"","requests":[["GET","/api/server/ping",""],["POST","/api/codemode/execute","{\"code\":\"return 1;\",\"limits\":{\"timeoutMs\":10}}"]]}
 {"test":"parses_boolean_literals_and_safe_integers","argv":["mcp","exec","return 1;","--timeout","1e3"],"code":0,"stdout":"{\"ok\":true}\n","stderr":"","requests":[["GET","/api/server/ping",""],["POST","/api/codemode/execute","{\"code\":\"return 1;\",\"limits\":{\"timeoutMs\":1000}}"]]}
 {"test":"parses_boolean_literals_and_safe_integers","argv":["mcp","exec","return 1;","--timeout","+42"],"code":0,"stdout":"{\"ok\":true}\n","stderr":"","requests":[["GET","/api/server/ping",""],["POST","/api/codemode/execute","{\"code\":\"return 1;\",\"limits\":{\"timeoutMs\":42}}"]]}
-{"test":"parses_boolean_literals_and_safe_integers","argv":["mcp","exec","return 1;","--timeout","-5"],"code":1,"stdout":"","stderr":"McpConfigError: --timeout must be between 1 and 300000\n","requests":[]}
+{"test":"parses_boolean_literals_and_safe_integers","argv":["mcp","exec","return 1;","--timeout","-5"],"code":1,"stdout":"","stderr":"InvalidMcpConfig: --timeout must be between 1 and 300000\n","requests":[]}
 {"test":"parses_boolean_literals_and_safe_integers","argv":["mcp","exec","return 1;","--timeout","1."],"code":2,"stdout":{"usage":"vibest mcp exec"},"stderr":true,"requests":[]}
 {"test":"parses_boolean_literals_and_safe_integers","argv":["mcp","exec","return 1;","--timeout","1.5"],"code":2,"stdout":{"usage":"vibest mcp exec"},"stderr":true,"requests":[]}
 {"test":"parses_boolean_literals_and_safe_integers","argv":["mcp","exec","return 1;","--timeout","0x10"],"code":2,"stdout":{"usage":"vibest mcp exec"},"stderr":true,"requests":[]}
 {"test":"parses_boolean_literals_and_safe_integers","argv":["mcp","exec","return 1;","--timeout","9007199254740992"],"code":2,"stdout":{"usage":"vibest mcp exec"},"stderr":true,"requests":[]}
-{"test":"parses_boolean_literals_and_safe_integers","argv":["mcp","exec","return 1;","--timeout","-9007199254740991"],"code":1,"stdout":"","stderr":"McpConfigError: --timeout must be between 1 and 300000\n","requests":[]}
+{"test":"parses_boolean_literals_and_safe_integers","argv":["mcp","exec","return 1;","--timeout","-9007199254740991"],"code":1,"stdout":"","stderr":"InvalidMcpConfig: --timeout must be between 1 and 300000\n","requests":[]}
 {"test":"parses_boolean_literals_and_safe_integers","argv":["mcp","exec","return 1;","--timeout",".5"],"code":2,"stdout":{"usage":"vibest mcp exec"},"stderr":true,"requests":[]}
 {"test":"parses_boolean_literals_and_safe_integers","argv":["mcp","exec","return 1;","--timeout","-.5"],"code":2,"stdout":{"usage":"vibest mcp exec"},"stderr":true,"requests":[]}
 {"test":"parses_boolean_literals_and_safe_integers","argv":["mcp","exec","return 1;","--timeout","1E2"],"code":0,"stdout":"{\"ok\":true}\n","stderr":"","requests":[["GET","/api/server/ping",""],["POST","/api/codemode/execute","{\"code\":\"return 1;\",\"limits\":{\"timeoutMs\":100}}"]]}
 {"test":"parses_boolean_literals_and_safe_integers","argv":["mcp","exec","return 1;","--timeout","5e-1"],"code":2,"stdout":{"usage":"vibest mcp exec"},"stderr":true,"requests":[]}
 {"test":"parses_boolean_literals_and_safe_integers","argv":["mcp","exec","return 1;","--timeout","-1."],"code":2,"stdout":{"usage":"vibest mcp exec"},"stderr":true,"requests":[]}
-{"test":"parses_boolean_literals_and_safe_integers","argv":["mcp","exec","return 1;","--timeout","4294967296"],"code":1,"stdout":"","stderr":"McpConfigError: --timeout must be between 1 and 300000\n","requests":[]}
+{"test":"parses_boolean_literals_and_safe_integers","argv":["mcp","exec","return 1;","--timeout","4294967296"],"code":1,"stdout":"","stderr":"InvalidMcpConfig: --timeout must be between 1 and 300000\n","requests":[]}
 {"test":"parses_boolean_literals_and_safe_integers","argv":["mcp","add","fs","--idle-timeout","10.0","--","npx","srv"],"code":0,"stdout":"{\"ok\":true}\n","stderr":"","requests":[["GET","/api/server/ping",""],["PUT","/api/mcp/server/fs","{\"type\":\"local\",\"command\":[\"npx\",\"srv\"],\"idleTimeoutMs\":10}"]]}
 {"test":"parses_boolean_literals_and_safe_integers","argv":["mcp","add","fs","--idle-timeout","1e3","--","npx","srv"],"code":0,"stdout":"{\"ok\":true}\n","stderr":"","requests":[["GET","/api/server/ping",""],["PUT","/api/mcp/server/fs","{\"type\":\"local\",\"command\":[\"npx\",\"srv\"],\"idleTimeoutMs\":1000}"]]}
 {"test":"parses_boolean_literals_and_safe_integers","argv":["mcp","add","fs","--idle-timeout","+42","--","npx","srv"],"code":0,"stdout":"{\"ok\":true}\n","stderr":"","requests":[["GET","/api/server/ping",""],["PUT","/api/mcp/server/fs","{\"type\":\"local\",\"command\":[\"npx\",\"srv\"],\"idleTimeoutMs\":42}"]]}
@@ -561,7 +561,7 @@
 {"test":"builtin_flag_shapes","argv":["mcp","call","--version=xyz"],"code":2,"stdout":{"usage":"vibest mcp call"},"stderr":true,"requests":[]}
 {"test":"builtin_flag_shapes","argv":["mcp","call","-v=x"],"code":2,"stdout":{"usage":"vibest mcp call"},"stderr":true,"requests":[]}
 {"test":"builtin_flag_shapes","argv":["mcp","call","-=x"],"code":2,"stdout":{"usage":"vibest mcp call"},"stderr":true,"requests":[]}
-{"test":"builtin_flag_shapes","argv":["mcp","call","--","-v"],"code":1,"stdout":"","stderr":"McpConfigError: Specify <server> <tool> [json] or <server.tool> [json]\n","requests":[]}
+{"test":"builtin_flag_shapes","argv":["mcp","call","--","-v"],"code":1,"stdout":"","stderr":"InvalidMcpConfig: Specify <server> <tool> [json] or <server.tool> [json]\n","requests":[]}
 {"test":"builtin_flag_shapes","argv":["mcp","call","-v","-v"],"code":2,"stdout":{"usage":"vibest mcp call"},"stderr":true,"requests":[]}
 {"test":"builtin_flag_shapes","argv":["mcp","call","--no-version","false"],"code":2,"stdout":{"usage":"vibest mcp call"},"stderr":true,"requests":[]}
 {"test":"builtin_flag_shapes","argv":["mcp","call","-h","no"],"code":0,"stdout":{"usage":"vibest mcp call"},"stderr":"","requests":[]}
