@@ -235,19 +235,19 @@ describe("the TCP listener", () => {
       }).pipe(Effect.provide(servedWithListener())),
   )
 
-  it.live("streams Watch Snapshot and live deltas over SSE", () =>
+  it.live("streams server.connected and live rows over SSE", () =>
     Effect.scoped(
       Effect.gen(function* () {
         const sessionStore = yield* SessionStore.Service
         const info = yield* TcpListener.Service
 
-        const sse = yield* openSse(info.port, "/api/watch", {
+        const sse = yield* openSse(info.port, "/api/event", {
           [AUTHORIZATION_HEADER]: bearer(info.token),
           [PROTOCOL_HEADER]: String(PROTOCOL),
         })
 
-        const first = yield* sse.nextEvent("snapshot")
-        assert.isTrue(Predicate.hasProperty(first, "type") && first.type === "snapshot")
+        const first = yield* sse.nextEvent("server.connected")
+        assert.isTrue(Predicate.hasProperty(first, "type") && first.type === "server.connected")
 
         const repo = yield* makeRepository
         const spawner = yield* asEntry(yield* client, repo)
@@ -344,7 +344,10 @@ describe("the TCP listener", () => {
 
         const got = yield* ask("GET", `/api/issue/${issue.number}`)
         assert.strictEqual(got.status, 200, got.body)
-        assert.strictEqual((JSON.parse(got.body) as { readonly issueId: string }).issueId, issue.issueId)
+        assert.strictEqual(
+          (JSON.parse(got.body) as { readonly issue: { readonly issueId: string } }).issue.issueId,
+          issue.issueId,
+        )
 
         const items = yield* ask("GET", "/api/attention")
         assert.strictEqual(items.status, 200, items.body)
@@ -388,7 +391,7 @@ describe("the TCP listener", () => {
 
         const beforeIntegration = (yield* sessionStore.getSession(id))?.process?.integration
 
-        const sse = yield* openSse(info.port, "/api/watch", {
+        const sse = yield* openSse(info.port, "/api/event", {
           [AUTHORIZATION_HEADER]: bearer(info.token),
           [PROTOCOL_HEADER]: String(PROTOCOL),
           [SESSION_HEADER]: id,
@@ -396,8 +399,8 @@ describe("the TCP listener", () => {
           [DIRECTORY_HEADER]: "%ZZ",
         })
 
-        const first = yield* sse.nextEvent("spoof-snapshot")
-        assert.isTrue(Predicate.hasProperty(first, "type") && first.type === "snapshot")
+        const first = yield* sse.nextEvent("spoof-server.connected")
+        assert.isTrue(Predicate.hasProperty(first, "type") && first.type === "server.connected")
 
         const afterIntegration = (yield* sessionStore.getSession(id))?.process?.integration
         assert.deepStrictEqual(afterIntegration, beforeIntegration)

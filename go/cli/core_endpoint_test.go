@@ -120,7 +120,7 @@ func TestSendReadsStdinAndRefusesAnEmptyMessage(t *testing.T) {
 		t.Fatalf("%+v", sent.out)
 	}
 	body := decoded(t, sent.requests[1].Body).(map[string]any)
-	if body["text"] != "from stdin" || !isUUIDv4(body["requestId"].(string)) || sent.out.Stdout != "{\"sessionId\":\"ses_1\",\"queued\":true}\n" {
+	if body["text"] != "from stdin" || !isUUIDv4(body["requestId"].(string)) || sent.out.Stdout != "{\"sessionId\":\"ses_1\"}\n" {
 		t.Errorf("%v %+v", body, sent.out)
 	}
 	h := newHarness(t, false)
@@ -267,9 +267,9 @@ func expectUsageError(t *testing.T, out outcome, args []string) {
 	}
 }
 
-func TestSessionLinkUnlinkPayloadsNullStrippingValidationAndMutatingPolicy(t *testing.T) {
+func TestSessionLinkUnlinkPayloadsValidationAndMutatingPolicy(t *testing.T) {
 	h := newHarness(t, false)
-	out, req := h.mockOne(t, []string{"session", "link", "ses_1", "ses_2"}, "200 OK", `{"edges":[{"from":{"sessionId":"ses_1","machine":null},"to":{"sessionId":"ses_2","machine":"mini"}}]}`)
+	out, req := h.mockOne(t, []string{"session", "link", "ses_1", "ses_2"}, "200 OK", `{"edges":[{"from":{"sessionId":"ses_1"},"to":{"sessionId":"ses_2","machine":"mini"}}]}`)
 	if out.Code != 0 || req.Method != "POST" || req.Route != "/api/session/link" || req.Body != `{"spec":{"type":"mutual","sessions":[{"sessionId":"ses_1"},{"sessionId":"ses_2"}]}}` || out.Stdout != "{\"edges\":[{\"from\":{\"sessionId\":\"ses_1\"},\"to\":{\"sessionId\":\"ses_2\",\"machine\":\"mini\"}}]}\n" {
 		t.Errorf("link: %+v %+v", out, req)
 	}
@@ -484,14 +484,14 @@ func TestSendInlineAndRemoteReplyMatchRequestAndOutputJSON(t *testing.T) {
 		t.Errorf("%v", reqs[1].Headers)
 	}
 	body := decoded(t, reqs[1].Body).(map[string]any)
-	if body["text"] != "-hello world" || !isUUIDv4(body["requestId"].(string)) || out.Stdout != "{\"sessionId\":\"ses_full\",\"queued\":true}\n" {
+	if body["text"] != "-hello world" || !isUUIDv4(body["requestId"].(string)) || out.Stdout != "{\"sessionId\":\"ses_full\"}\n" {
 		t.Errorf("%v %s", body, out.Stdout)
 	}
 	_ = os.Remove(h.sock)
 	server = spawnScriptedServer(t, h.sock, ok200(pingReply(false)), ok200(`{"sessionId":"ses_remote","machine":"mini"}`))
 	out = h.run(t, []string{"send", "ses_r", "ping"})
 	reqs = server.wait(t)
-	if out.Code != 0 || reqs[1].Route != "/api/session/ses_r/send" || reqs[1].Body != `{"text":"ping"}` || out.Stdout != "{\"sessionId\":\"ses_remote\",\"machine\":\"mini\",\"queued\":true}\n" {
+	if out.Code != 0 || reqs[1].Route != "/api/session/ses_r/send" || reqs[1].Body != `{"text":"ping"}` || out.Stdout != "{\"sessionId\":\"ses_remote\",\"machine\":\"mini\"}\n" {
 		t.Errorf("%+v %+v", out, reqs)
 	}
 }
@@ -509,7 +509,7 @@ func TestSendRecoversOnDropWithSameUUIDWhenRequestsSupportedAndNeverRetriesOther
 	}
 	first := decoded(t, reqs[1].Body).(map[string]any)["requestId"].(string)
 	second := decoded(t, reqs[3].Body).(map[string]any)["requestId"].(string)
-	if !isUUIDv4(first) || first != second || out.Stdout != "{\"sessionId\":\"ses_1\",\"queued\":true}\n" {
+	if !isUUIDv4(first) || first != second || out.Stdout != "{\"sessionId\":\"ses_1\"}\n" {
 		t.Errorf("%s %s %s", first, second, out.Stdout)
 	}
 	out, reqs = h.mockScript(t, []string{"send", "ses_1", "hi"}, ok200(pingReply(false)), nil)
@@ -523,7 +523,7 @@ func TestSendStdinReadsMessageRejectsEmptyAndHandlesLargeAndEarlyExitFallbacks(t
 	server := spawnScriptedServer(t, h.sock, ok200(pingReply(false)), ok200(`{"sessionId":"ses_1"}`))
 	out := h.cmd("send", "ses_1", "-").input([]byte("line 1\nline 2\n")).run(t)
 	reqs := server.wait(t)
-	if out.Code != 0 || h.sentinelRan() || reqs[1].Body != `{"text":"line 1\nline 2\n"}` || out.Stdout != "{\"sessionId\":\"ses_1\",\"queued\":true}\n" {
+	if out.Code != 0 || h.sentinelRan() || reqs[1].Body != `{"text":"line 1\nline 2\n"}` || out.Stdout != "{\"sessionId\":\"ses_1\"}\n" {
 		t.Errorf("%+v %+v", out, reqs)
 	}
 	empty := h.run(t, []string{"send", "ses_1", "   "})

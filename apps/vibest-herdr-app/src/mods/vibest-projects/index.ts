@@ -14,7 +14,6 @@ import {
 } from "herdr"
 
 import { consumeProjectArchiveAction, processContextAction } from "../../shared/context-menu.ts"
-import { machineKinds, probeMachine, publishKinds } from "../../shared/machine-icons.ts"
 import { type ProjectGroup, projectGroups } from "../../shared/project-groups.ts"
 import { FAVICONS, type MarkChoice } from "../../shared/project-mark.ts"
 import {
@@ -90,7 +89,6 @@ export default class Projects extends View implements ProjectsUi {
   cx: AsyncContext
   marks: Record<string, MarkChoice>
   favicons: Map<string, string | null>
-  probed: Set<string>
   seenSent: Set<string>
   pendingArchiveKey: string | null = null
   addedProjectId: string | null = null
@@ -103,7 +101,6 @@ export default class Projects extends View implements ProjectsUi {
     this.ctrlAt = null
     this.marks = { ...viewState.projectMarks.get() }
     this.favicons = new Map()
-    this.probed = new Set()
     this.seenSent = new Set()
     this.pendingArchiveKey = null
     this.addedProjectId = null
@@ -248,21 +245,6 @@ export default class Projects extends View implements ProjectsUi {
     }
   }
 
-  probeKinds(names: readonly string[]): void {
-    for (const name of [LOCAL, ...names]) {
-      if (this.probed.has(name)) continue
-
-      this.probed.add(name)
-      this.cx.spawn(async () => {
-        const kind = await probeMachine(name)
-
-        if (kind === null) return
-
-        publishKinds({ ...machineKinds(), [name]: kind })
-      })
-    }
-  }
-
   favicon(g: ProjectGroup): string | null {
     const directory = localDirectory(g)
 
@@ -332,7 +314,6 @@ export default class Projects extends View implements ProjectsUi {
     this.selected = viewMode() === "project" ? selected(groups) : null
 
     if (!checking()) {
-      this.probeKinds(machines().flatMap((m) => (m.name === null ? [] : [m.name])))
       followProjects(groups, this.cx)
       this.findFavicons(groups)
       seeFinished(state.sessions, this.seenSent)

@@ -829,9 +829,9 @@ const checks: ReadonlyArray<Check> = [
           return fs.readFile(file, "utf8")
         }
 
-        const refusedHere = await typed(`${binary} machine ls`, hinted)
+        const refusedHere = await typed(`${binary} project ls`, hinted)
         expect(refusedHere.includes(`session=${id}`), `the new terminal did not inherit the identity: ${refusedHere}`)
-        const wayOut = "env -u VIBEST_SESSION_ID vibest machine ls"
+        const wayOut = "env -u VIBEST_SESSION_ID vibest project ls"
         expect(
           refusedHere.includes("Forbidden") &&
             refusedHere.includes(`This shell carries agent session ${id}`) &&

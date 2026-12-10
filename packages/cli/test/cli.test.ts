@@ -102,7 +102,7 @@ describe("vibest CLI without vibestd", () => {
         const d = yield* fakeServer({ requests: true }, (n) => (n === 1 ? undefined : { sessionId: id }))
         const r = yield* d.send
         assert.strictEqual(r.code, 0, r.stderr)
-        assert.deepStrictEqual(decodeJson(r.stdout), { sessionId: id, queued: true })
+        assert.deepStrictEqual(decodeJson(r.stdout), { sessionId: id })
         assert.lengthOf(d.sends, 2)
         assert.match(d.sends[0]!.request!, /^[0-9a-f-]{36}$/)
         assert.strictEqual(d.sends[1]!.request, d.sends[0]!.request)

@@ -2,12 +2,13 @@ import { type BusEvent } from "@vibest/core/bus"
 import { archived, terminalOf } from "@vibest/core/database/rows"
 import { Harness, harnessGet } from "@vibest/core/harness"
 import { Harnesses } from "@vibest/core/harness/registry"
+import { IssueStore } from "@vibest/core/issue/store"
 import { Project } from "@vibest/core/project"
 import { projectInfos } from "@vibest/core/project/info"
 import { ProjectStore } from "@vibest/core/project/store"
 import { Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
-import { type WatchEvent } from "@vibest/protocol/schemas"
+import type { EventStream } from "@vibest/schema/event-stream"
 import { type Paged, type PageRequest, pageOf } from "@vibest/schema/page"
 import { canonicalTarget, type TerminalTarget } from "@vibest/schema/terminal"
 import { LayerNode } from "@vibest/util/layer-node"
@@ -15,7 +16,7 @@ import { Context, Effect, Layer, Predicate } from "effect"
 
 import { ListScope } from "./machine/remote.ts"
 
-export const watchEvent = (event: WatchEvent): WatchEvent => event
+export const change = (event: EventStream.Change): EventStream.Change => event
 
 type Created = { readonly createdAt: number; readonly sessionId: string }
 
@@ -45,8 +46,9 @@ export const sessionListing = (deps: {
   readonly sessions: Session.Interface
   readonly harness: Harness.Interface
   readonly harnesses: Harnesses.Interface
+  readonly issueStore: IssueStore.Interface
 }) => {
-  const { projectStore, sessionStore, projects, sessions, harness, harnesses } = deps
+  const { projectStore, sessionStore, projects, sessions, harness, harnesses, issueStore } = deps
   const infos = projectInfos(projects, projectStore)
 
   const onIssue = (projectId: string, ids: ReadonlyArray<string>, page?: PageRequest) =>
@@ -62,44 +64,46 @@ export const sessionListing = (deps: {
   const listed = (scope: ListScope, stopped: boolean, unarchived = false, page?: PageRequest) =>
     sessions.list({ ...filterOf(scope), stopped, unarchived, ...(page !== undefined && { page }) })
 
-  const statuses = (scope: ListScope, unarchived: boolean) =>
-    sessions.statuses({ ...filterOf(scope), stopped: false, unarchived })
-
-  const snapshotProjects = Effect.flatMap(projectStore.activeProjects(), infos)
-
   const watchSession = (id: string, info: boolean) =>
     Effect.gen(function* () {
       const identity = yield* sessionStore.sessionIdentity(id)
 
       if (identity === undefined) return []
-      const removed = watchEvent({ type: "session.removed", sessionId: id, projectId: identity.projectId })
+      const removed = change({ type: "session.removed", data: { sessionId: id, projectId: identity.projectId } })
       const row = yield* sessionStore.getSession(id)
 
       if (row === undefined || archived(row)) return [removed]
 
-      const status = watchEvent({ type: "session.status", status: yield* sessions.status(id) })
+      const status = change({ type: "session.status", data: { status: yield* sessions.status(id) } })
 
       if (!info) return [status]
       const [session] = yield* sessions.list({ ids: [id], stopped: true })
 
-      return session === undefined ? [status] : [watchEvent({ type: "session.updated", session }), status]
+      return session === undefined ? [status] : [change({ type: "session.updated", data: { session } }), status]
     }).pipe(Effect.catchTag("SessionNotFound", () => Effect.succeed([])))
 
   const watchProject = (id: string) =>
     Effect.gen(function* () {
       const [project] = yield* Effect.flatMap(projectStore.activeProjects(id), infos)
 
-      if (project === undefined) return [watchEvent({ type: "project.removed", projectId: id })]
+      if (project === undefined) return [change({ type: "project.removed", data: { projectId: id } })]
 
-      return [watchEvent({ type: "project.updated", project })]
+      return [change({ type: "project.updated", data: { project } })]
     })
 
+  const withHarnesses = <A, E>(effect: Effect.Effect<A, E, Harness.Service | Harnesses.Service>) =>
+    effect.pipe(Effect.provideService(Harness.Service, harness), Effect.provideService(Harnesses.Service, harnesses))
+
   const watchHarness = (id: string) =>
-    harnessGet(id).pipe(
-      Effect.provideService(Harness.Service, harness),
-      Effect.provideService(Harnesses.Service, harnesses),
-      Effect.map((info) => [watchEvent({ type: "harness.updated", harness: info })]),
+    withHarnesses(harnessGet(id)).pipe(
+      Effect.map((info) => [change({ type: "harness.updated", data: { harness: info } })]),
       Effect.catchTag("HarnessNotFound", () => Effect.succeed([])),
+    )
+
+  const watchIssue = ({ projectId, issueId }: { readonly projectId: string; readonly issueId: string }) =>
+    issueStore.get(projectId, issueId).pipe(
+      Effect.map((issue) => [change({ type: "issue.updated", data: { issue } })]),
+      Effect.catchTag("IssueNotFound", () => Effect.succeed([])),
     )
 
   const sessionsAt = (runtime: string, target: TerminalTarget) =>
@@ -122,9 +126,12 @@ export const sessionListing = (deps: {
       const sessionIds = new Set<string>()
       const statusIds = new Set<string>()
       const harnessIds = new Set<string>()
+      const issues = new Map<string, { readonly projectId: string; readonly issueId: string }>()
 
       for (const event of events) {
-        if (event.type === "session.changed") sessionIds.add(event.data.sessionId)
+        if (event.type === "project.issue.created" || event.type === "project.issue.updated")
+          issues.set(event.data.issueId, event.data)
+        else if (event.type === "session.changed") sessionIds.add(event.data.sessionId)
         else if (event.type === "harness.changed") harnessIds.add(event.data.harness)
         else if (event.type === "project.changed") projectIds.add(event.data.projectId)
         else if (event.type === "terminal.exited")
@@ -143,10 +150,13 @@ export const sessionListing = (deps: {
         ...(yield* Effect.forEach(statusIds, (id) => watchSession(id, false))).flat(),
         ...(yield* Effect.forEach(projectIds, watchProject)).flat(),
         ...(yield* Effect.forEach(harnessIds, watchHarness)).flat(),
+        ...(yield* Effect.forEach(issues.values(), watchIssue)).flat(),
       ]
     })
 
-  return { listed, onIssue, statuses, snapshotProjects, watchDeltas }
+  const statuses = (scope: ListScope) => sessions.statuses(filterOf(scope))
+
+  return { listed, onIssue, statuses, watchDeltas }
 }
 
 export type Interface = ReturnType<typeof sessionListing>
@@ -163,6 +173,7 @@ export const layer = Layer.effect(
       sessions: yield* Session.Service,
       harness: yield* Harness.Service,
       harnesses: yield* Harnesses.Service,
+      issueStore: yield* IssueStore.Service,
     })
   }),
 )
@@ -170,5 +181,13 @@ export const layer = Layer.effect(
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [ProjectStore.node, SessionStore.node, Project.node, Session.node, Harness.node, Harnesses.node],
+  deps: [
+    ProjectStore.node,
+    SessionStore.node,
+    Project.node,
+    Session.node,
+    Harness.node,
+    Harnesses.node,
+    IssueStore.node,
+  ],
 })

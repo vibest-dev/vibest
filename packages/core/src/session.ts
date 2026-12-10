@@ -116,10 +116,7 @@ export interface Interface {
   readonly archive: (
     id: string,
     options?: Archive.ArchiveOptions,
-  ) => Effect.Effect<
-    ArchiveOutcome | undefined,
-    NoRuntime | SessionNotFound | SessionBusy | RuntimeUnreachable | RuntimeError
-  >
+  ) => Effect.Effect<ArchiveOutcome, NoRuntime | SessionNotFound | SessionBusy | RuntimeUnreachable | RuntimeError>
   readonly stop: (
     id: string,
     actor: Actor,
@@ -131,7 +128,7 @@ export interface Interface {
   readonly get: (id: string) => Effect.Effect<SessionSchema.Info, SessionNotFound>
   readonly result: (id: string) => Effect.Effect<SessionSchema.Result, SessionNotFound>
   readonly status: (id: string) => Effect.Effect<SessionSchema.Status, SessionNotFound>
-  readonly statuses: (filter?: SessionFilter) => Effect.Effect<ReadonlyArray<SessionSchema.Status>>
+  readonly statuses: (filter?: SessionFilter) => Effect.Effect<SessionSchema.Statuses>
   readonly read: (id: string, lines: number) => Effect.Effect<string, SessionNotFound | NoRuntime | RuntimeUnreachable>
   readonly seen: (id: string, finished: number) => Effect.Effect<void, SessionNotFound | RuntimeUnreachable>
   readonly list: (filter?: SessionFilter) => Effect.Effect<ReadonlyArray<SessionSchema.Info>>

@@ -24,7 +24,6 @@ import { SecretGroup, type SecretEndpoint } from "./groups/secret.ts"
 import { ServerGroup, type ServerEndpoint } from "./groups/server.ts"
 import { SessionGroup, type SessionEndpoint } from "./groups/session.ts"
 import { UsageGroup, type UsageEndpoint } from "./groups/usage.ts"
-import { WatchGroup, type WatchEndpoint } from "./groups/watch.ts"
 import { WorktreeGroup, type WorktreeEndpoint } from "./groups/worktree.ts"
 import { DefectMiddleware, RemoteCallsMiddleware, SchemaErrorMiddleware } from "./middleware.ts"
 
@@ -51,7 +50,6 @@ export const VibestApi = HttpApi.make("server")
   .add(MachineGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .add(RemoteGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .add(EventGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
-  .add(WatchGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .add(DebugGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .annotateMerge(
     OpenApi.annotations({
@@ -88,5 +86,4 @@ export type DefinedEndpoint =
   | ServerEndpoint
   | SessionEndpoint
   | UsageEndpoint
-  | WatchEndpoint
   | WorktreeEndpoint

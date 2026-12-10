@@ -86,7 +86,7 @@ footprint still holds them, by up to about 12 MB, and swings with when the colle
 footprint after a full collection and as read without one is measured and reported, not held to a fixed figure. The footprint is the memory vibestd itself dirtied: on macOS the physical
 footprint the kernel reports; on Linux anonymous and shared memory less pages already freed to the kernel (Pss_Anon +
 Pss_Shmem − LazyFree), which leaves out the pages of the executable file that RSS counts. `bun e2e/src/memory/main.ts` measures the same thing at larger scale, with MCP
-calls, automation runs and Watch subscribers, and prints each phase's footprint, heap and object count.
+calls, automation runs and event stream subscribers, and prints each phase's footprint, heap and object count.
 
 ## D16. Heap snapshot
 

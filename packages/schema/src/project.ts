@@ -1,6 +1,7 @@
 import { Schema } from "effect"
 
 import { GuidedError } from "./error.ts"
+import { ephemeral } from "./event.ts"
 import { MachineName, ProjectId, SessionId } from "./id.ts"
 import { LocalPath } from "./local-path.ts"
 import { MachineIncompatible, MachineUnavailable, MachineNotFound } from "./machine.ts"
@@ -31,12 +32,8 @@ export const Info = Schema.Struct({
 export type Info = typeof Info.Type
 
 export const Event = {
-  Updated: Schema.Struct({ type: Schema.tag("project.updated"), project: Info }),
-  Removed: Schema.Struct({
-    type: Schema.tag("project.removed"),
-    projectId: ProjectId,
-    machine: Schema.optional(MachineName),
-  }),
+  Updated: ephemeral({ type: "project.updated", schema: { project: Info } }),
+  Removed: ephemeral({ type: "project.removed", schema: { projectId: ProjectId } }),
 }
 
 export const Folder = Schema.Struct({

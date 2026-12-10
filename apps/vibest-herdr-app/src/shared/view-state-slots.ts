@@ -1,4 +1,5 @@
-import type { MachineKind } from "./machine-kind.ts"
+import type { MachineKind } from "@vibest/schema/machine"
+
 import type { PanelFile } from "./panel-file.ts"
 import { type InspectorTab, type PanelTab, parseOpenTabs } from "./panel-tab-list.ts"
 import type { MarkChoice } from "./project-mark.ts"

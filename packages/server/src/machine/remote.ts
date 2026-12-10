@@ -12,7 +12,6 @@ import { Runtimes } from "@vibest/core/runtime/registry"
 import { defaultSessionName } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import { Git } from "@vibest/core/worktree/git"
-import type { RemoteEdge } from "@vibest/protocol/groups/remote"
 import { address, randomId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import { type Machine, MachineFailed, PROMPT_MAX, PromptTooLarge } from "@vibest/schema/machine"
@@ -134,7 +133,7 @@ const make = Effect.gen(function* () {
     Effect.provideService(RepositoryUrl.Service, sshHosts),
   )
 
-  const edgesTo = (method: "remote.link" | "remote.unlink") => (machine: string, edges: ReadonlyArray<RemoteEdge>) =>
+  const edgesTo = (method: "remote.link" | "remote.unlink") => (machine: string, edges: ReadonlyArray<Session.Edge>) =>
     machines.ask(machine, method, (client) => client["server.remote"][method]({ payload: { edges } }))
 
   return {
@@ -316,7 +315,6 @@ const make = Effect.gen(function* () {
       )
 
       return {
-        ...ran,
         sessionId: address(machine, ran.sessionId),
         machine,
         ...(ready?.note !== undefined && { notes: [{ message: ready.note }] }),
