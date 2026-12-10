@@ -1,4 +1,5 @@
 import { eventReads } from "./event/event-reads.mjs"
+import { migrationWrites } from "./event/migration-writes.mjs"
 import { noBackgroundLoop } from "./event/no-background-loop.mjs"
 import { noPayloadSql } from "./event/no-payload-sql.mjs"
 import { projectorWrites } from "./event/projector-writes.mjs"
@@ -27,6 +28,7 @@ export default {
     "event-reads": eventReads,
     "no-payload-sql": noPayloadSql,
     "projector-writes": projectorWrites,
+    "migration-writes": migrationWrites,
     "no-background-loop": noBackgroundLoop,
     "sql-boundary": sqlBoundary,
     "no-module-let": noModuleLet,

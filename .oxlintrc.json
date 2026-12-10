@@ -22,6 +22,7 @@
     "vibest/event-reads": "error",
     "vibest/no-payload-sql": "error",
     "vibest/projector-writes": "error",
+    "vibest/migration-writes": "error",
     "vibest/no-background-loop": "error",
     "vibest/sql-boundary": "error",
     "vibest/no-module-let": "error",
