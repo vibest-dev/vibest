@@ -119,33 +119,33 @@ describe("Automation core", () => {
           assert.strictEqual(created.runCount, 0)
 
           yield* TestClock.adjust(Duration.minutes(1))
-          const after1 = yield* automation.get(created.id)
+          const after1 = yield* automation.get(created.automationId)
           assert.strictEqual(after1.runCount, 1)
           assert.deepStrictEqual(after1.state, { seen: 1 })
           assert.strictEqual(harness.sent.length, 0)
           assert.strictEqual(harness.ran.length, 0)
 
           yield* TestClock.adjust(Duration.minutes(1))
-          const after2 = yield* automation.get(created.id)
+          const after2 = yield* automation.get(created.automationId)
           assert.strictEqual(after2.runCount, 2)
           assert.deepStrictEqual(after2.state, { seen: 2 })
           assert.strictEqual(harness.sent.length, 0)
 
           yield* TestClock.adjust(Duration.minutes(1))
-          const after3 = yield* automation.get(created.id)
+          const after3 = yield* automation.get(created.automationId)
           assert.strictEqual(after3.runCount, 3)
           assert.strictEqual(after3.status, "done")
           assert.deepStrictEqual(after3.state, { seen: 3 })
           assert.strictEqual(harness.sent.length, 1)
           assert.strictEqual(harness.sent[0]?.id, SESSION_ID)
           assert.strictEqual(harness.sent[0]?.message, "Alert! Threshold reached.")
-          assert.strictEqual(harness.sent[0]?.request, `aut:${created.id}:3:send`)
+          assert.strictEqual(harness.sent[0]?.request, `aut:${created.automationId}:3:send`)
 
           const logged = yield* sql<{ type: string }>`SELECT type FROM event`
           assert.isFalse(logged.some((e) => e.type.startsWith("automation.")))
 
-          yield* automation.remove(created.id)
-          const remaining = yield* sql<{ id: string }>`SELECT id FROM automation WHERE id = ${created.id}`
+          yield* automation.remove(created.automationId)
+          const remaining = yield* sql<{ id: string }>`SELECT id FROM automation WHERE id = ${created.automationId}`
           assert.strictEqual(remaining.length, 0)
         }).pipe(Effect.provide(harness.layer))
       }),
@@ -182,7 +182,7 @@ describe("Automation core", () => {
           yield* TestClock.setTime((yield* Clock.currentTimeMillis) + 27 * 60_000)
           yield* automation.tick
 
-          const after = yield* store.get(created.id)
+          const after = yield* store.get(created.automationId)
           assert.strictEqual(after.status, "paused")
           assert.strictEqual(after.runCount, 0)
           assert.isUndefined(after.state)
@@ -215,17 +215,17 @@ describe("Automation core", () => {
         })
 
         yield* TestClock.adjust(Duration.minutes(5))
-        const after1 = yield* automation.get(created.id)
+        const after1 = yield* automation.get(created.automationId)
         assert.strictEqual(after1.status, "active")
         assert.strictEqual(after1.failures, 1)
 
         yield* TestClock.adjust(Duration.minutes(1))
-        const after2 = yield* automation.get(created.id)
+        const after2 = yield* automation.get(created.automationId)
         assert.strictEqual(after2.status, "active")
         assert.strictEqual(after2.failures, 2)
 
         yield* TestClock.adjust(Duration.minutes(1))
-        const after3 = yield* automation.get(created.id)
+        const after3 = yield* automation.get(created.automationId)
         assert.strictEqual(after3.status, "paused")
         assert.strictEqual(after3.failures, 3)
         assert.include(after3.lastOutput ?? "", "Paused after 3 failed runs")
@@ -268,9 +268,9 @@ describe("Automation core", () => {
           assert.strictEqual(created.trigger.at, "2026-11-25T12:10:00.000Z")
         }
 
-        yield* automation.pause(created.id)
+        yield* automation.pause(created.automationId)
         yield* TestClock.adjust(Duration.minutes(5))
-        const resumed = yield* automation.resume(created.id)
+        const resumed = yield* automation.resume(created.automationId)
         assert.strictEqual(resumed.nextDueAt, Date.parse("2026-11-25T12:10:00.000Z"))
       }).pipe(Effect.provide(harness.layer))
     }),
@@ -311,10 +311,10 @@ describe("Automation core", () => {
             action: { type: "code", code: "return null" },
           })
 
-          const inFlight = yield* Effect.forkChild(automation.runNow(created.id))
+          const inFlight = yield* Effect.forkChild(automation.runNow(created.automationId))
           yield* Deferred.await(started)
 
-          const paused = yield* automation.pause(created.id)
+          const paused = yield* automation.pause(created.automationId)
           assert.strictEqual(paused.status, "paused")
 
           yield* Deferred.succeed(release, undefined)
@@ -324,14 +324,14 @@ describe("Automation core", () => {
           assert.strictEqual(afterRun.runCount, 1)
           assert.deepStrictEqual(afterRun.state, { completed: true })
 
-          const staleRow = { id: created.id, runCount: 0 }
+          const staleRow = { id: created.automationId, runCount: 0 }
           yield* store.settle(
             staleRow,
             { runCount: 99, state: { clobbered: true }, timeUpdated: 999 },
             { evenIfPaused: true },
           )
 
-          const afterStale = yield* automation.get(created.id)
+          const afterStale = yield* automation.get(created.automationId)
           assert.strictEqual(afterStale.runCount, 1)
           assert.deepStrictEqual(afterStale.state, { completed: true })
         }).pipe(Effect.provide(harness.layer))
@@ -370,14 +370,16 @@ describe("Automation core", () => {
           action: { type: "code", code: "return null" },
         })
 
-        const run = yield* Effect.forkChild(automation.runNow(created.id))
+        const run = yield* Effect.forkChild(automation.runNow(created.automationId))
         yield* Deferred.await(started)
 
         const retimed = yield* Effect.forkChild(
-          automation.update(created.id, { trigger: { type: "every", every: "3 hours" } }),
+          automation.update(created.automationId, { trigger: { type: "every", every: "3 hours" } }),
         )
 
-        const retargeted = yield* Effect.forkChild(automation.update(created.id, { to: { agent: "general" } }))
+        const retargeted = yield* Effect.forkChild(
+          automation.update(created.automationId, { to: { agent: "general" } }),
+        )
 
         yield* Effect.repeat(Effect.yieldNow, { times: 20 })
         yield* Deferred.succeed(release, undefined)
@@ -385,7 +387,7 @@ describe("Automation core", () => {
         yield* Fiber.join(retimed)
         yield* Fiber.join(retargeted)
 
-        const after = yield* automation.get(created.id)
+        const after = yield* automation.get(created.automationId)
 
         assert.deepStrictEqual(after.trigger, { type: "every", every: "3 hours" })
         assert.deepStrictEqual(after.action.to, { agent: "general" })
@@ -412,19 +414,19 @@ describe("Automation core", () => {
         })
 
         yield* TestClock.adjust(Duration.minutes(1))
-        const after1 = yield* automation.get(created.id)
+        const after1 = yield* automation.get(created.automationId)
         assert.strictEqual(after1.runCount, 1)
         assert.strictEqual(after1.lastOutcome, "fired")
         assert.strictEqual(harness.sent.length, 1)
         const firstRequestId = harness.sent[0]?.request
-        assert.strictEqual(firstRequestId, `aut:${created.id}:1`)
+        assert.strictEqual(firstRequestId, `aut:${created.automationId}:1`)
 
         yield* sql`INSERT INTO inbox (
           recipient_session_id, id, sender_type, sender_key, content, request_id, status
         ) VALUES (${SESSION_ID}, 1, 'vibest', 'vibest', 'Check build status', ${firstRequestId!}, 'pending')`
 
         yield* TestClock.adjust(Duration.minutes(1))
-        const after2 = yield* automation.get(created.id)
+        const after2 = yield* automation.get(created.automationId)
         assert.strictEqual(after2.runCount, 1)
         assert.strictEqual(after2.lastOutcome, "skipped")
         assert.strictEqual(harness.sent.length, 1)
@@ -432,11 +434,11 @@ describe("Automation core", () => {
         yield* sql`UPDATE inbox SET status = 'delivered' WHERE recipient_session_id = ${SESSION_ID} AND id = 1`
 
         yield* TestClock.adjust(Duration.minutes(1))
-        const after3 = yield* automation.get(created.id)
+        const after3 = yield* automation.get(created.automationId)
         assert.strictEqual(after3.runCount, 2)
         assert.strictEqual(after3.lastOutcome, "fired")
         assert.strictEqual(harness.sent.length, 2)
-        assert.strictEqual(harness.sent[1]?.request, `aut:${created.id}:2`)
+        assert.strictEqual(harness.sent[1]?.request, `aut:${created.automationId}:2`)
       }).pipe(Effect.provide(harness.layer))
     }),
   )
@@ -490,7 +492,7 @@ describe("Automation core", () => {
           action: { type: "code", code: "await tools.automation.create({})" },
         })
 
-        const afterBadRun = yield* automation.runNow(badAuto.id)
+        const afterBadRun = yield* automation.runNow(badAuto.automationId)
         assert.strictEqual(afterBadRun.status, "paused")
         assert.include(afterBadRun.lastOutput ?? "", "cannot be used inside an automation")
       }).pipe(Effect.provide(harness.layer))
@@ -578,7 +580,7 @@ describe("Automation core", () => {
           yield* Effect.yieldNow
           yield* TestClock.adjust(Duration.millis(10))
 
-          const afterOpen = yield* automation.get(created.id)
+          const afterOpen = yield* automation.get(created.automationId)
           assert.deepStrictEqual(afterOpen.eventPosition, { cursor: null })
 
           yield* Queue.offer(eventQueue, { type: "active", cursor: "cur_1", truncated: false })
@@ -586,7 +588,7 @@ describe("Automation core", () => {
           yield* Effect.yieldNow
           yield* TestClock.adjust(Duration.millis(10))
 
-          const afterHeartbeat = yield* automation.get(created.id)
+          const afterHeartbeat = yield* automation.get(created.automationId)
           assert.deepStrictEqual(afterHeartbeat.eventPosition, { cursor: "cur_1" })
 
           yield* Queue.offer(eventQueue, {
@@ -611,7 +613,7 @@ describe("Automation core", () => {
           yield* Effect.yieldNow
           yield* TestClock.adjust(Duration.millis(10))
 
-          const afterEvent = yield* automation.get(created.id)
+          const afterEvent = yield* automation.get(created.automationId)
           assert.strictEqual(afterEvent.runCount, 1)
           assert.deepStrictEqual(afterEvent.eventPosition, { cursor: "cur_2", id: "ev_1" })
           assert.strictEqual(harness.sent.length, 1)
@@ -624,7 +626,7 @@ describe("Automation core", () => {
           yield* Effect.yieldNow
           yield* TestClock.adjust(Duration.millis(10))
 
-          const afterTrunc = yield* automation.get(created.id)
+          const afterTrunc = yield* automation.get(created.automationId)
           assert.strictEqual(afterTrunc.status, "paused")
           assert.include(afterTrunc.lastOutput ?? "", "could not replay")
 
@@ -776,7 +778,7 @@ describe("Automation core", () => {
           yield* Deferred.succeed(release, undefined)
           yield* Fiber.join(ticking)
 
-          const after = yield* automation.get(slowA.id)
+          const after = yield* automation.get(slowA.automationId)
           assert.strictEqual(after.runCount, 1)
           assert.strictEqual(harness.sent.length, 1)
         }).pipe(Effect.provide(harness.layer))
@@ -810,10 +812,10 @@ describe("Automation core", () => {
             action: { type: "code", code: "return { done: true }" },
           })
 
-          const first = yield* automation.runNow(created.id)
+          const first = yield* automation.runNow(created.automationId)
           assert.strictEqual(first.status, "active")
           assert.deepStrictEqual(first.state, { seen: 1 })
-          const second = yield* automation.runNow(created.id)
+          const second = yield* automation.runNow(created.automationId)
           assert.strictEqual(second.status, "done")
           assert.deepStrictEqual(second.state, { seen: 2 })
         }).pipe(Effect.provide(harness.layer))
@@ -836,11 +838,11 @@ describe("Automation core", () => {
         })
 
         yield* TestClock.adjust(Duration.minutes(1))
-        const done = yield* automation.get(created.id)
+        const done = yield* automation.get(created.automationId)
         assert.strictEqual(done.status, "done")
         assert.strictEqual(harness.sent.length, 1)
 
-        const exit = yield* automation.runNow(created.id).pipe(Effect.exit)
+        const exit = yield* automation.runNow(created.automationId).pipe(Effect.exit)
         assert.isTrue(Exit.isFailure(exit))
 
         if (Exit.isFailure(exit)) {
@@ -875,9 +877,9 @@ describe("Automation core", () => {
           action: { type: "code", code: 'throw new Error("boom")' },
         })
 
-        yield* automation.pause(created.id)
+        yield* automation.pause(created.automationId)
 
-        const after = yield* automation.runNow(created.id)
+        const after = yield* automation.runNow(created.automationId)
         assert.strictEqual(after.status, "paused")
         assert.strictEqual(after.failures, 1)
         assert.strictEqual(after.lastOutcome, "failed")
@@ -923,11 +925,11 @@ describe("Automation core", () => {
                 action: { type: "code", code: "return 42", to },
               })
 
-              const paused = yield* automation.runNow(created.id)
+              const paused = yield* automation.runNow(created.automationId)
 
               assert.strictEqual(paused.status, "paused")
 
-              return { id: created.id, sent: harness.sent, ran: harness.ran }
+              return { id: created.automationId, sent: harness.sent, ran: harness.ran }
             }).pipe(Effect.provide(harness.layer))
           })
 
@@ -985,10 +987,10 @@ describe("Automation core", () => {
 
           const byUser = yield* automation.create({ name: "u", projectId: PROJECT_ID, trigger, action })
 
-          yield* automation.runNow(bySession.id)
-          yield* automation.runNow(byUser.id)
+          yield* automation.runNow(bySession.automationId)
+          yield* automation.runNow(byUser.automationId)
           yield* bus.transaction(bus.publish(SessionEvent.Archived, { sessionId: SESSION_ID }))
-          yield* automation.runNow(bySession.id)
+          yield* automation.runNow(bySession.automationId)
 
           assert.deepStrictEqual(
             harness.ran.map((run) => run.root),

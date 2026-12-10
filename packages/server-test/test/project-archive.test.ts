@@ -100,8 +100,8 @@ describe("project archive", () => {
       assert.deepStrictEqual([...result.archivedSessionIds].sort(), [entryId, childId].sort())
       assert.isTrue(result.keptWorktrees.includes(childWorktree))
       assert.isTrue(yield* fs.exists(childWorktree))
-      assert.deepStrictEqual(result.pausedAutomationIds, [automation.id])
-      assert.strictEqual((yield* (yield* AutomationService.Service).get(automation.id)).status, "paused")
+      assert.deepStrictEqual(result.pausedAutomationIds, [automation.automationId])
+      assert.strictEqual((yield* (yield* AutomationService.Service).get(automation.automationId)).status, "paused")
       assert.deepStrictEqual(yield* listed(cli, false), [])
       assert.deepStrictEqual(yield* listed(cli, true), [[projectId, false]])
       assert.isTrue(archived((yield* sessionStore.getSession(entryId))!))
@@ -156,8 +156,8 @@ describe("project archive", () => {
       })
 
       assert.deepStrictEqual([...forced.archivedSessionIds].sort(), [entryId, exitedChildId].sort())
-      assert.deepStrictEqual(forced.pausedAutomationIds, [automation.id])
-      assert.strictEqual((yield* (yield* AutomationService.Service).get(automation.id)).status, "paused")
+      assert.deepStrictEqual(forced.pausedAutomationIds, [automation.automationId])
+      assert.strictEqual((yield* (yield* AutomationService.Service).get(automation.automationId)).status, "paused")
       assert.deepStrictEqual(yield* listed(cli, false), [])
     }),
   )

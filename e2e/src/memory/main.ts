@@ -58,9 +58,9 @@ try {
     await w.ok(["automation", "create", "memory", "--every", "1 hour", "--code", "return { state: { n: 1 } }"], {
       cwd: work.repo,
     }),
-  ) as { id: string }
+  ) as { automationId: string }
 
-  for (let i = 0; i < calls; i++) await w.ok(["automation", "run-now", automation.id], { cwd: work.repo })
+  for (let i = 0; i < calls; i++) await w.ok(["automation", "run-now", automation.automationId], { cwd: work.repo })
   await meter.sample(`${calls} automation runs`)
 
   const watchers = await Promise.all(Array.from({ length: Number(values.watchers) }, () => watcher(w, work.repo)))

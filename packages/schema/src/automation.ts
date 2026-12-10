@@ -174,7 +174,7 @@ export const EventPosition = Schema.Struct({
 export type EventPosition = typeof EventPosition.Type
 
 export const Info = Schema.Struct({
-  id: ID,
+  automationId: ID,
   name: Schema.NonEmptyString,
   projectId: Schema.String,
   sessionId: optional(SessionId),

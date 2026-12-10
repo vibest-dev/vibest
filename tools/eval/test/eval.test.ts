@@ -43,7 +43,7 @@ describe("@vibest/eval zero-hint real user stories", () => {
       JSON.stringify({
         data: [
           {
-            id: "aut_1",
+            automationId: "aut_1",
             action: { type: "code", code: "return 1" },
             trigger: { type: "every", every: "5 minutes" },
             status: "active",

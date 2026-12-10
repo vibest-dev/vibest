@@ -64,7 +64,7 @@ func TestBuildUpdateInputSendsOnlyTheGivenFields(t *testing.T) {
 
 func TestAutomationCreatePostsTheInputAndPrintsTheAutomation(t *testing.T) {
 	h := newHarness(t, false)
-	item := `{"id":"aut_1","name":"job","projectId":"prj_1","trigger":{"type":"every","every":"1h"},"tz":"UTC","action":{"type":"prompt","prompt":"hi"},"status":"active","runCount":0,"failures":0,"createdAt":1,"updatedAt":1}`
+	item := `{"automationId":"aut_1","name":"job","projectId":"prj_1","trigger":{"type":"every","every":"1h"},"tz":"UTC","action":{"type":"prompt","prompt":"hi"},"status":"active","runCount":0,"failures":0,"createdAt":1,"updatedAt":1}`
 	out, req := h.configCall(t, []string{"automation", "create", "job", "--every", "1h", "--prompt", "hi", "--agent", "general"}, "200 OK", item)
 	configWant(t, out, 0, item+"\n", "")
 	if req.Method != "POST" || req.Route != "/api/automation" {

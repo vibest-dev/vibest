@@ -293,7 +293,7 @@ func TestSessionLinkUnlinkPayloadsNullStrippingValidationAndMutatingPolicy(t *te
 
 func TestAutomationLsPauseResumeAndRemoveMatchContractAndMutatingPolicy(t *testing.T) {
 	h := newHarness(t, false)
-	item := `{"id":"aut_1","name":"job","projectId":"prj_1","directory":"/tmp","trigger":{"type":"every","every":"5m"},"tz":"UTC","action":{"type":"prompt","prompt":"hi"},"status":"paused","runCount":0,"failures":0,"createdAt":1,"updatedAt":1}`
+	item := `{"automationId":"aut_1","name":"job","projectId":"prj_1","directory":"/tmp","trigger":{"type":"every","every":"5m"},"tz":"UTC","action":{"type":"prompt","prompt":"hi"},"status":"paused","runCount":0,"failures":0,"createdAt":1,"updatedAt":1}`
 	out, req := h.mockOne(t, []string{"automation", "ls", "--status", "active", "--session", "ses_1", "--limit", "5"}, "200 OK", `{"data":[],"cursor":{}}`)
 	if out.Code != 0 || req.Method != "GET" || req.Route != "/api/automation?status=active&sessionId=ses_1&limit=5" || out.Stdout != "{\"data\":[],\"cursor\":{}}\n" {
 		t.Errorf("ls: %+v %s", out, req.Route)
@@ -623,7 +623,7 @@ func TestProtocolMismatchAndInvalidFlagsAreHandledNativelyBeforeMutation(t *test
 
 func TestAutomationGetAndRunNowMatchContract(t *testing.T) {
 	h := newHarness(t, false)
-	item := `{"id":"aut_1","name":"job","projectId":"prj_1","directory":"/tmp","trigger":{"type":"every","every":"1h"},"tz":"UTC","action":{"type":"prompt","prompt":"hi"},"status":"active","runCount":0,"failures":0,"createdAt":1,"updatedAt":1}`
+	item := `{"automationId":"aut_1","name":"job","projectId":"prj_1","directory":"/tmp","trigger":{"type":"every","every":"1h"},"tz":"UTC","action":{"type":"prompt","prompt":"hi"},"status":"active","runCount":0,"failures":0,"createdAt":1,"updatedAt":1}`
 	for _, c := range []struct {
 		args          []string
 		method, route string

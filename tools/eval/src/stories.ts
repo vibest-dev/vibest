@@ -827,7 +827,7 @@ const s4SilentProbeMonitor: StorySpec = {
     ])
 
     const preNonUserMessages = Number(preInbox.stdout.trim() || "0")
-    const autoId = row?.id ?? ""
+    const autoId = row?.automationId ?? ""
     const isCodeGate = row?.action.type === "code"
 
     const isFiveMinTrigger =

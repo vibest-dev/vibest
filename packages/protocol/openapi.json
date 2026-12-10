@@ -26097,7 +26097,7 @@
         "AutomationInfo": {
           "type": "object",
           "properties": {
-            "id": {
+            "automationId": {
               "$ref": "#/components/schemas/AutomationId"
             },
             "name": {
@@ -26234,7 +26234,7 @@
             }
           },
           "required": [
-            "id",
+            "automationId",
             "name",
             "projectId",
             "trigger",

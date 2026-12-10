@@ -574,7 +574,7 @@ func (v *AutomationEventPosition) UnmarshalJSON(data []byte) error {
 type AutomationId = string
 
 type AutomationInfo struct {
-	Id            AutomationId             `json:"id"`
+	AutomationId  AutomationId             `json:"automationId"`
 	Name          string                   `json:"name"`
 	ProjectId     string                   `json:"projectId"`
 	SessionId     *string                  `json:"sessionId,omitzero"`
