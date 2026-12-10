@@ -244,7 +244,7 @@ AgentDefinition    Harness    Subscription    Machine
 - **Conversations.** The entry session has one active conversation per Project; `vibest --fresh` starts another and
   keeps the earlier ones (their harness session ids) so they can be resumed. Knowledge belongs to the Project, so
   every conversation and every subagent sees the same preferences and memory index.
-- **Project folder** (`VIBEST_PROJECT_DIR`, `projects/<project id>/`): `preferences.md` (how the user likes work done), `notes.md`
+- **Project folder** (`projects/<project id>/`, named in each session's facts): `preferences.md` (how the user likes work done), `notes.md`
   (the single living status brief of the Project, not added to the system prompt), `memory/`, and `artifacts/` (reserved strictly for human-facing deliverables: agreed `pipeline` plans, UI mockups/playgrounds, diagrams, acceptance reports, explicit user-requested reports), read and written by every Agent of the Project with its own file tools. `preferences.md` is added to every agent's system prompt (16,000 characters).
   `memory/MEMORY.md` is the curated memory index loaded into every session's system prompt (capped at 100 lines and 8,000 bytes on a line boundary, with a truncation warning to compact under 70 lines; when `MEMORY.md` is missing and `memory/` holds `.md` topic files, vibest bootstraps `MEMORY.md` once newest-first up to 70 lines and 5,600 bytes). Topic files `memory/<name>.md` are not enumerated into the prompt; they are read and searched on demand with file tools. A subagent's `## Remember` section is a proposal: saving or updating a memory maintains both `memory/<name>.md` and its one-line entry in `memory/MEMORY.md`, updating or removing stale entries instead of only appending.
 - **Issues and attention** live in the database as project facts, not in the folder. An issue (`vibest issue`, I-1, I-2, …) is one piece of work with a status, the sessions on it and its artifacts. The attention queue (`vibest attention`) holds what needs the user: a session has at most one open item, the user's answer (`vibest attention reply`) reaches it as a user message, and an item resolves by itself when the user messages that session, when its issue closes or when its session is archived. So the four places split: issues say what is being done, `notes.md` says where the project stands, `artifacts/` holds what a person reads, attention says what waits on a person.
@@ -1302,7 +1302,7 @@ per Project. See [session requests](server.md#session-requests).
 Errors are structured tagged JSON errors with explicit HTTP status codes: 409 protocol mismatch, 404 no such session or route, 403 another
 project, another harness than the session's, or a poll from what is not an entry session whose harness polls, 503 vibestd
 is stopping. The guard
-reads the session's project folder as its terminal's `VIBEST_PROJECT_DIR`, which vibestd itself has none of.
+reads the session's project folder from the session's project, which vibestd resolves itself.
 `session.ready`, sent once at the harness's start with the harness's own pid (which a restart signals), says it takes
 input now; vibestd waits for it before handing the harness an execution.
 

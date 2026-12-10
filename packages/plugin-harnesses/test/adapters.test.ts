@@ -30,7 +30,6 @@ const launchInput: Parameters<Harness.HarnessDefinition["launchArgs"]>[0] = {
   env: {
     VIBEST_AGENT: "general",
     VIBEST_SESSION_ID: "abcd1234-abcd-4abc-8abc-abcd1234abcd",
-    VIBEST_PROJECT_DIR: "/h/.vibest/projects/0f5a8b2c-1d3e-4f60-8a7b-9c0d1e2f3a4b",
   },
 }
 

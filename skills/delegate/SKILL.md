@@ -24,13 +24,13 @@ vibest run [<harness>] [--agent <id>] [--issue <n>] --title '<Title>' -- '<self-
 - Each session gets its own new worktree.
 - Several `vibest run` commands in one message start in parallel.
 - A subagent cannot see this conversation. Say what to achieve, where (paths, lines), what done means, and how to verify it. For code: run the tests and typecheck, commit, and send the branch and hash.
-- Long material: write it with your file tool to `$VIBEST_SCRATCHPAD_DIR/<name>.md` (a new file name if that one exists) and attach it with `--file <absolute path>` (repeat the flag for each file): vibest copies each file into the child session's private folder and names each copy in an `<attachment>` tag of the task's envelope, and the agent reads it itself. Keep the prompt short; the material goes in the file. Reserve `$VIBEST_PROJECT_DIR/artifacts/` strictly for human-facing deliverables (agreed `pipeline` plans, UI mockups, diagrams, acceptance reports, explicit user-requested reports).
+- Long material: write it with your file tool to `$VIBEST_SCRATCHPAD_DIR/<name>.md` (a new file name if that one exists) and attach it with `--file <absolute path>` (repeat the flag for each file): vibest copies each file into the child session's private folder and names each copy in an `<attachment>` tag of the task's envelope, and the agent reads it itself. Keep the prompt short; the material goes in the file. Reserve the project folder's `artifacts/` strictly for human-facing deliverables (agreed `pipeline` plans, UI mockups, diagrams, acceptance reports, explicit user-requested reports).
 - If the user approved a specific action, quote their exact words.
 
 ## Issues, notes, artifacts, attention
 
 - A piece of work is a project issue: `vibest issue create '<title>'` prints its number; start its agent with `vibest run --issue <n> …`, which links the session, names I-<n> in its session facts and sets `VIBEST_ISSUE_ID` (an already running session is linked with `vibest issue update <n> --add-session <id>`). The agent on it keeps `in_progress`, `blocked` and `in_review` current itself; you set `--status done` or `--status canceled` once you have checked or accepted the result. `vibest issue ls` is the board.
-- `$VIBEST_PROJECT_DIR/notes.md` is where the project stands: update it with your file tool when work lands or plans change.
+- `notes.md` in the project folder is where the project stands: update it with your file tool when work lands or plans change.
 - A deliverable in `artifacts/` gets linked to its issue: `vibest issue update <n> --add-artifact artifacts/<file>`.
 - What waits on the user (a decision, a review, an approval) goes in the attention queue: `vibest attention open '<summary>' --issue <n>`. Agents open their own items; the user answers with `vibest attention reply`, and the answer reaches the agent that asked. `vibest attention ls` shows what is open.
 
@@ -64,7 +64,7 @@ Then say what changed, the evidence, and the branch.
 
 - Archive a research, review or verification session with `vibest archive <id>` once you have read its message and will not continue it.
 - Keep an agent that changed code until the user asks to archive it. Archiving keeps the branch, and the worktree whenever it holds unsaved work. `vibest archive --keep-worktree <id>` only when the user wants the directory kept.
-- A `## Remember` section in a message: maintain both the topic file `$VIBEST_PROJECT_DIR/memory/<name>.md` (one lesson per file, starting with frontmatter `name` and `description` or a one-line summary, with the detail kept in the topic file) and its one-line entry (`- memory/<name>.md — <summary>`, under 150 characters) in `$VIBEST_PROJECT_DIR/memory/MEMORY.md`. Only `memory/MEMORY.md` is loaded into the system prompt (capped at 100 lines and 8000 bytes); topic files are read and searched on demand with your file tools. When a lesson changes or turns out to be wrong, update or delete its topic file and update or remove its entry in `memory/MEMORY.md` instead of only appending; compact `memory/MEMORY.md` to under 70 lines when it approaches the cap.
+- A `## Remember` section in a message: maintain both the topic file `memory/<name>.md` in the project folder (one lesson per file, starting with frontmatter `name` and `description` or a one-line summary, with the detail kept in the topic file) and its one-line entry (`- memory/<name>.md — <summary>`, under 150 characters) in `memory/MEMORY.md`. Only `memory/MEMORY.md` is loaded into the system prompt (capped at 100 lines and 8000 bytes); topic files are read and searched on demand with your file tools. When a lesson changes or turns out to be wrong, update or delete its topic file and update or remove its entry in `memory/MEMORY.md` instead of only appending; compact `memory/MEMORY.md` to under 70 lines when it approaches the cap.
 
 ## The user steps into a pane
 

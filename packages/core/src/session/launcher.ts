@@ -127,7 +127,6 @@ export const make = Effect.gen(function* () {
     ...(issueId !== undefined && { VIBEST_ISSUE_ID: issueId }),
     VIBEST_SESSION_ID: session.id,
     VIBEST_PROJECT_ID: session.projectId,
-    VIBEST_PROJECT_DIR: layout.project(session.projectId),
     VIBEST_SCRATCHPAD_DIR: layout.scratchpadDir(session.projectId),
     VIBEST_HARNESS: harnessIdOf(session),
     VIBEST_RUNTIME: runtimeEnv(runtimeOf(session)),

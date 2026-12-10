@@ -340,7 +340,7 @@ const facts = (r: SystemPromptInput) =>
       : [
           `Sessions you are linked to and may message directly with \`vibest send <id> -- '<message>'\`: ${r.linkedTo.map((s) => `${s.id} (${s.label})`).join(", ")}.`,
         ]),
-    `The project folder is ${r.projectDir} (VIBEST_PROJECT_DIR); ${r.projectDir}/${ProjectFolder.notes} is the project's single living status brief, and ${r.projectDir}/${ProjectFolder.artifacts}/ is the only folder for persistent deliverables. \`vibest issue\` (\`create\`, \`update\`, \`ls\`, \`get\`) tracks project issues, and \`vibest attention\` (\`open\`, \`ls\`, \`reply\`, \`resolve\`) is the user's attention queue.`,
+    `The project folder is ${r.projectDir}; ${r.projectDir}/${ProjectFolder.notes} is the project's single living status brief, and ${r.projectDir}/${ProjectFolder.artifacts}/ is the only folder for persistent deliverables. \`vibest issue\` (\`create\`, \`update\`, \`ls\`, \`get\`) tracks project issues, and \`vibest attention\` (\`open\`, \`ls\`, \`reply\`, \`resolve\`) is the user's attention queue.`,
     ...(r.scratchpadDir === undefined
       ? []
       : [
