@@ -367,12 +367,12 @@ const checks: ReadonlyArray<Check> = [
         }
 
         const reply = `/api/attention/${item!.attentionId}/reply`
-        const refused = await vibestdAs(w, asSession, "POST", reply, { prompt: "from a session" })
+        const refused = await vibestdAs(w, asSession, "POST", reply, { message: "from a session" })
         expect(
           refused.status === 403 && shown(refused).includes("only the user runs attention.reply"),
           `attention.reply by a session on A: ${shown(refused)}`,
         )
-        const replied = await vibestdAs(w, user, "POST", reply, { prompt: "pick a" })
+        const replied = await vibestdAs(w, user, "POST", reply, { message: "pick a" })
         expect(replied.status === 200, `attention.reply by the user: ${shown(replied)}`)
 
         const delivered = () =>

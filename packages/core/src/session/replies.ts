@@ -86,13 +86,13 @@ export const unwrapped = (rendered: string) => ENVELOPED.exec(rendered)?.[2] ?? 
 
 type Delivered = {
   readonly sender: Actor
-  readonly prompt: string
+  readonly text: string
 }
 
 export const detailOf = (batch: ReadonlyArray<Delivered>): ReadonlyArray<Detail> =>
   batch.map((row) => ({
     sender: row.sender,
-    prompt: row.sender.type === "user" ? row.prompt : unwrapped(row.prompt),
+    text: row.sender.type === "user" ? row.text : unwrapped(row.text),
   }))
 
 export type ObservedEnd = {

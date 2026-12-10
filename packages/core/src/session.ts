@@ -14,6 +14,7 @@ import {
   SessionBusy,
   type AgentNotFound,
   HarnessUnavailable,
+  type Delivery as SendDelivery,
 } from "@vibest/schema/session"
 import { canonicalTarget } from "@vibest/schema/terminal"
 import { KeyedMutex } from "@vibest/util/keyed-mutex"
@@ -123,17 +124,17 @@ export interface Interface {
   readonly handoff: Handoff
   readonly send: (
     id: string,
-    prompt: string,
+    text: string,
     sender?: Actor,
     request?: string,
-    steer?: boolean,
+    delivery?: SendDelivery,
   ) => Effect.Effect<boolean, SessionNotFound>
   readonly admit: (
     sender: { readonly sessionId: string; readonly projectId: string },
     input: string,
-    prompt: string,
+    text: string,
     request?: string,
-    steer?: boolean,
+    delivery?: SendDelivery,
   ) => Effect.Effect<
     { readonly sessionId: string; readonly queued?: boolean },
     SessionNotFound | AmbiguousSession | SendRefused

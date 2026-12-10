@@ -228,7 +228,7 @@ describe("the TCP listener", () => {
             [AUTHORIZATION_HEADER]: bearer(info.token),
             [PROTOCOL_HEADER]: String(PROTOCOL),
           },
-          { prompt: "hi" },
+          { text: "hi" },
         )
 
         assert.strictEqual(JSON.parse(addressed.body)._tag, "MachineNotFound")
@@ -486,7 +486,7 @@ describe("the TCP listener", () => {
         assert.strictEqual(got.sessionId, launched.sessionId)
 
         const sent = (yield* call("POST", `/api/session/${launched.sessionId}/send`, {
-          prompt: "hello over tcp",
+          text: "hello over tcp",
         })) as { readonly sessionId: string }
 
         assert.strictEqual(sent.sessionId, launched.sessionId)
@@ -575,7 +575,7 @@ describe("the TCP listener", () => {
           )
 
         const replied = (yield* ok("POST", `/api/attention/${asked.attentionId}/reply`, {
-          prompt: "the first",
+          message: "the first",
         })) as { readonly attentionId: string }
 
         assert.strictEqual(replied.attentionId, asked.attentionId)
@@ -583,7 +583,7 @@ describe("the TCP listener", () => {
         yield* ok("PUT", "/api/mcp/server/demo", { type: "local", command: ["echo"] })
         yield* ok("DELETE", "/api/mcp/server/demo")
 
-        const noProject = yield* call("POST", `/api/attention/${asked.attentionId}/reply`, { prompt: "again" })
+        const noProject = yield* call("POST", `/api/attention/${asked.attentionId}/reply`, { message: "again" })
         assert.strictEqual(noProject.status, 403)
         assert.match(noProject.body, /attention\.reply acts on a project/)
       }),

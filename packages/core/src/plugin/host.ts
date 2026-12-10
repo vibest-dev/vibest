@@ -71,7 +71,7 @@ const sessionsFor = (
   get: summaries.get,
   sentIn: summaries.sentIn,
   send: (input) =>
-    sends.relay(input.to, input.prompt, { type: "plugin", plugin }, input.request).pipe(
+    sends.relay(input.to, input.text, { type: "plugin", plugin }, input.request).pipe(
       Effect.asVoid,
       Effect.mapError((e) => new VibestPlugin.SessionSendFailed({ message: e.message })),
     ),

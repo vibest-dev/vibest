@@ -1,5 +1,5 @@
 import { type Actor } from "@vibest/schema/event"
-import { AmbiguousSession, SessionNotFound } from "@vibest/schema/session"
+import { AmbiguousSession, type Delivery, SessionNotFound } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, FileSystem, Layer, Schema } from "effect"
 
@@ -25,10 +25,10 @@ export const make = Effect.gen(function* () {
 
   const send = Effect.fn("Sends.send")(function* (
     id: string,
-    prompt: string,
+    text: string,
     sender: Actor = { type: "user" },
     request?: string,
-    steer?: boolean,
+    delivery?: Delivery,
   ) {
     const session = yield* requireSession(sessionStore, id)
 
@@ -40,7 +40,7 @@ export const make = Effect.gen(function* () {
       (directory !== undefined && directory !== "" && !(yield* fs.exists(directory).pipe(Effect.orDie)))
     )
       return yield* new SessionNotFound({ sessionId: id, message: `${id} was archived; run a new session` })
-    const sent = yield* inboxStore.sendOnce(id, secrets.redact(prompt), sender, request, steer)
+    const sent = yield* inboxStore.sendOnce(id, secrets.redact(text), sender, request, delivery)
 
     if (!sent?.row)
       return yield* new SessionNotFound({ sessionId: id, message: `${id} was archived; run a new session` })
@@ -53,10 +53,10 @@ export const make = Effect.gen(function* () {
     input: string,
     raw: string,
     request?: string,
-    steer?: boolean,
+    delivery?: Delivery,
   ) {
-    const prompt = secrets.redact(raw)
-    const toRemote = yield* remoteStore.sendToLinkedRemote(sender.sessionId, input, prompt, request)
+    const text = secrets.redact(raw)
+    const toRemote = yield* remoteStore.sendToLinkedRemote(sender.sessionId, input, text, request)
 
     if (toRemote === "unknown")
       return yield* new SessionNotFound({
@@ -92,7 +92,7 @@ export const make = Effect.gen(function* () {
     if (!(stopped && mine === id)) {
       if (stopped) return yield* new SessionNotFound({ sessionId: id, message: `${id} was archived` })
 
-      return { sessionId: id, queued: yield* send(id, prompt, from, request, steer) }
+      return { sessionId: id, queued: yield* send(id, text, from, request, delivery) }
     }
 
     const heir = yield* sessionStore.nearestAlive(sender.sessionId)
@@ -104,7 +104,7 @@ export const make = Effect.gen(function* () {
       })
 
     if ("remote" in heir) {
-      if (!(yield* remoteStore.sendToRemote(sender.sessionId, heir.remote, heir.session, prompt, request)))
+      if (!(yield* remoteStore.sendToRemote(sender.sessionId, heir.remote, heir.session, text, request)))
         return yield* new SessionNotFound({
           sessionId: id,
           message: `${id} has ended and the session above it is on another machine that vibestd does not know; nothing was sent`,
@@ -113,19 +113,19 @@ export const make = Effect.gen(function* () {
       return { sessionId: heir.session }
     }
 
-    yield* send(heir.local, prompt, from, request)
+    yield* send(heir.local, text, from, request)
 
     return { sessionId: heir.local }
   })
 
-  const relay = Effect.fn("Sends.relay")(function* (to: string, prompt: string, sender: Actor, request?: string) {
+  const relay = Effect.fn("Sends.relay")(function* (to: string, text: string, sender: Actor, request?: string) {
     const target = yield* sessionStore.sessionIdentity(to)
 
     if (target === undefined) return yield* new SessionNotFound({ sessionId: to, message: `no session ${to}` })
     const session = yield* sessionStore.getSession(to)
 
     if (session !== undefined && !archived(session)) {
-      yield* send(to, prompt, sender, request)
+      yield* send(to, text, sender, request)
 
       return { sessionId: to }
     }
@@ -142,7 +142,7 @@ export const make = Effect.gen(function* () {
       return yield* new SendRefused({
         message: `${to} has ended and the session above it is on another machine; this send goes only to sessions on this machine`,
       })
-    yield* send(heir.local, prompt, sender, request)
+    yield* send(heir.local, text, sender, request)
 
     return { sessionId: heir.local }
   })

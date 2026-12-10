@@ -92,7 +92,7 @@ const workingPiRoot = Effect.gen(function* () {
   )
   yield* inboxStore.insertInbox({
     sessionId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-    prompt: "waiting for the root session",
+    text: "waiting for the root session",
   })
 
   const moveTo = (terminal: string, harness: "pi" | "claude" = "pi") =>
@@ -124,7 +124,7 @@ const workingPiRoot = Effect.gen(function* () {
     })
 
   const pending = Effect.map(entryPending(sessionStore, inboxStore, projectId), (rows) =>
-    rows.map((r) => unwrapped(r.prompt)),
+    rows.map((r) => unwrapped(r.text)),
   )
 
   return { sessionStore, inboxStore, herdr, processes, c, paneId, origin, projectId, started, moveTo, startAt, pending }

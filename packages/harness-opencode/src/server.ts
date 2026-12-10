@@ -190,7 +190,7 @@ const integration = (ctx: Context, sessionId: string) =>
           yield* Effect.tryPromise(() =>
             ctx.session.prompt({
               sessionID: session,
-              text: `${[...new Set(taken.detail.map((entry) => senderHead(entry.sender)))].join("\n")}\n\n${taken.prompt}`,
+              text: `${[...new Set(taken.detail.map((entry) => senderHead(entry.sender)))].join("\n")}\n\n${taken.content}`,
               metadata: { vibest: { ids: [...taken.messageIds] } },
               delivery: "queue",
             }),

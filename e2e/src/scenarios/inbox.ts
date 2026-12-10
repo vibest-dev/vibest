@@ -52,7 +52,7 @@ import {
 
 interface Taken {
   messageIds: Array<number>
-  prompt: string
+  content: string
   detail: Array<unknown>
 }
 
@@ -456,7 +456,7 @@ const checks: ReadonlyArray<Check> = [
 
         let taken: Taken = {
           messageIds: [],
-          prompt: "",
+          content: "",
           detail: [],
         }
 
@@ -472,7 +472,7 @@ const checks: ReadonlyArray<Check> = [
           },
           180_000,
         )
-        expect(taken.prompt.includes("done-cmcurl"), `the taken text: ${taken.prompt}`)
+        expect(taken.content.includes("done-cmcurl"), `the taken text: ${taken.content}`)
         const id = taken.messageIds[0]!
         expect(status(id) === "delivering", `after the take the row is ${status(id)}`)
         const again = await curl(w, "/api/inbox/take", who)

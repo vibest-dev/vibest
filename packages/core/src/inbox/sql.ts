@@ -1,5 +1,5 @@
 import { type Actor } from "@vibest/schema/event"
-import { InboxRow, type InboxStatus } from "@vibest/schema/session"
+import { type Delivery, InboxRow, type InboxStatus } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
 import { Clock, Effect, Schema } from "effect"
 import type { SqlClient, Statement } from "effect/sql"
@@ -120,7 +120,7 @@ export const queueInbox = (
     readonly request?: string | undefined
     readonly transfer?: string | undefined
     readonly senderExecution?: number | undefined
-    readonly steer?: boolean | undefined
+    readonly delivery?: Delivery | undefined
     readonly at?: number | undefined
   },
 ) =>
@@ -137,7 +137,7 @@ export const queueInbox = (
         ...(row.request !== undefined && { requestId: row.request }),
         ...(row.transfer !== undefined && { transferId: row.transfer }),
         ...(row.senderExecution !== undefined && { senderExecutionId: row.senderExecution }),
-        ...(row.steer === true && { steer: true as const }),
+        ...(row.delivery === "steer" && { steer: true as const }),
       },
       row.at === undefined ? undefined : { at: row.at },
     )
@@ -188,18 +188,18 @@ export const queueSend = (
   publish: Bus.Interface["publish"],
   recipient: string,
   sender: Actor,
-  prompt: string,
+  text: string,
   request?: string,
-  steer?: boolean,
+  delivery?: Delivery,
 ) =>
   Effect.gen(function* () {
     const id = yield* queueInbox(sql, publish, {
       senderExecution: yield* executionOf(sql, sender),
       recipient,
       sender: yield* recorded(sql, sender),
-      content: envelopeOf(sender, prompt),
+      content: envelopeOf(sender, text),
       request,
-      steer,
+      delivery,
     })
 
     if (sender.type === "user")
@@ -230,7 +230,7 @@ export const insertInboxRow = (
     const heir = yield* nearestAlive(sql, row.sessionId)
 
     if (heir === undefined) {
-      yield* openOrphanAttention(sql, publish, row.sessionId, row.prompt)
+      yield* openOrphanAttention(sql, publish, row.sessionId, row.text)
 
       return undefined
     }
@@ -238,7 +238,7 @@ export const insertInboxRow = (
     if ("remote" in heir) {
       yield* queueForRemote(sql, publish, heir.remote, heir.session, {
         sessionId: row.sessionId,
-        content: row.prompt,
+        content: row.text,
         kind: "notice",
         ...(at !== undefined && { at }),
       })
@@ -250,7 +250,7 @@ export const insertInboxRow = (
       recipient: heir.local,
       sender: { type: "vibest" },
       about: row.sessionId,
-      content: noticeEnvelope(row.prompt),
+      content: noticeEnvelope(row.text),
       at,
     })
 
@@ -267,7 +267,7 @@ export const tellSender = (
     if ((yield* sql`SELECT 1 FROM session WHERE id = ${sender}`).length === 0) return
 
     if (yield* noticeTo(sql, publish, sender, content)) return
-    yield* insertInboxRow(sql, publish, { sessionId: sender, prompt: content })
+    yield* insertInboxRow(sql, publish, { sessionId: sender, text: content })
   })
 
 export const confirm = (sql: SqlClient.SqlClient, bus: Bus.Interface, sessionId: string, execution: number) =>

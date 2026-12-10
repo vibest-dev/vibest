@@ -193,7 +193,7 @@ export const OutboxItem = Schema.Struct({
   sessionId: Schema.String,
   recipientSessionId: Schema.String,
   type: Schema.Literals(["send", "notice"]),
-  prompt: Schema.String,
+  text: Schema.String,
   actor: Schema.optional(SessionActor),
   truncated: Schema.optional(Schema.Boolean),
 })

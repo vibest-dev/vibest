@@ -138,7 +138,7 @@ export const executionStartedAt = (row: Pick<SessionRow, "openExecution" | "last
 
 export type NewInboxRow = {
   readonly sessionId: string
-  readonly prompt: string
+  readonly text: string
 }
 
 export type RunBefore = {
@@ -265,9 +265,9 @@ export const toInbox = (row: InboxSql) => {
     id: row.id,
     sender: actorOfRow(row),
     recipient: row.sessionId,
-    prompt: row.content,
+    text: row.content,
     status: row.status,
-    ...(row.steer === 1 && { steer: true as const }),
+    delivery: row.steer === 1 ? ("steer" as const) : ("queue" as const),
   }
 }
 

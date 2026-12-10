@@ -31,7 +31,7 @@ describe.concurrent("Session", () => {
       yield* writeEnd(id, "pi", { reply: "", interrupted: true })
       yield* untilVirtual(sessionStore.getSession(id), (row) => (row ? exitedAt(row) : undefined) != null)
       assert.deepStrictEqual(
-        (yield* inboxStore.inboxWithStatus(id, "failed")).map((r) => r.prompt),
+        (yield* inboxStore.inboxWithStatus(id, "failed")).map((r) => r.text),
         ["queued"],
       )
       assert.lengthOf(yield* herdr.callsTo("open"), placed)
@@ -146,7 +146,7 @@ describe.concurrent("Session", () => {
           assert.deepStrictEqual(yield* executionAndSentCounts(id), { executions: 1, sent: 0 }, id)
           assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), expected, id)
           const pending = yield* entryPending(sessionStore, inboxStore, row.projectId)
-          assert.ok(pending.every((item) => item.prompt.includes("was not delivered")))
+          assert.ok(pending.every((item) => item.text.includes("was not delivered")))
         }
       }),
       harness === "pi" ? { hooked: ["pi"] } : undefined,

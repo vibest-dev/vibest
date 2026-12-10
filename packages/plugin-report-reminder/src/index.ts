@@ -10,7 +10,7 @@ export default Plugin.define({
       ctx.session
         .send({
           to: session.parentSessionId!,
-          prompt: `${session.title} (${session.sessionId}) completed execution ${execution} without sending a message.`,
+          text: `${session.title} (${session.sessionId}) completed execution ${execution} without sending a message.`,
           request: `${ID}:${session.sessionId}:${execution}`,
         })
         .pipe(Effect.catch((e) => Effect.logWarning(`${ID}: ${e.message}`)))

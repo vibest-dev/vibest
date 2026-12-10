@@ -73,43 +73,43 @@ describe("Session graph links RPC", () => {
 
       yield* fromA["server.session"]["session.send"]({
         params: { sessionId: b.sessionId },
-        payload: { prompt: "a-to-b" },
+        payload: { text: "a-to-b" },
       })
       assert.strictEqual(
         (yield* Effect.flip(
           fromB["server.session"]["session.send"]({
             params: { sessionId: a.sessionId },
-            payload: { prompt: "b-to-a" },
+            payload: { text: "b-to-a" },
           }),
         ))._tag,
         "Forbidden",
       )
       yield* fromC["server.session"]["session.send"]({
         params: { sessionId: a.sessionId },
-        payload: { prompt: "c-to-a" },
+        payload: { text: "c-to-a" },
       })
       assert.strictEqual(
         (yield* Effect.flip(
           fromA["server.session"]["session.send"]({
             params: { sessionId: c.sessionId },
-            payload: { prompt: "a-to-c" },
+            payload: { text: "a-to-c" },
           }),
         ))._tag,
         "Forbidden",
       )
       yield* fromC["server.session"]["session.send"]({
         params: { sessionId: b.sessionId },
-        payload: { prompt: "c-to-b" },
+        payload: { text: "c-to-b" },
       })
       yield* fromB["server.session"]["session.send"]({
         params: { sessionId: c.sessionId },
-        payload: { prompt: "b-to-c" },
+        payload: { text: "b-to-c" },
       })
       assert.strictEqual(
         (yield* Effect.flip(
           fromD["server.session"]["session.send"]({
             params: { sessionId: a.sessionId },
-            payload: { prompt: "d-to-a" },
+            payload: { text: "d-to-a" },
           }),
         ))._tag,
         "Forbidden",
@@ -126,11 +126,11 @@ describe("Session graph links RPC", () => {
       ])
       yield* fromD["server.session"]["session.send"]({
         params: { sessionId: a.sessionId },
-        payload: { prompt: "d-to-a-now" },
+        payload: { text: "d-to-a-now" },
       })
       yield* fromA["server.session"]["session.send"]({
         params: { sessionId: d.sessionId },
-        payload: { prompt: "a-to-d-now" },
+        payload: { text: "a-to-d-now" },
       })
 
       const idem = yield* cli["server.session"]["session.link"]({
@@ -154,7 +154,7 @@ describe("Session graph links RPC", () => {
       ])
       yield* fromB["server.session"]["session.send"]({
         params: { sessionId: a.sessionId },
-        payload: { prompt: "b-to-a-chained" },
+        payload: { text: "b-to-a-chained" },
       })
 
       yield* cli["server.session"]["session.unlink"]({
@@ -165,14 +165,14 @@ describe("Session graph links RPC", () => {
         (yield* Effect.flip(
           fromD["server.session"]["session.send"]({
             params: { sessionId: a.sessionId },
-            payload: { prompt: "d-to-a-unlinked" },
+            payload: { text: "d-to-a-unlinked" },
           }),
         ))._tag,
         "Forbidden",
       )
       yield* fromA["server.session"]["session.send"]({
         params: { sessionId: d.sessionId },
-        payload: { prompt: "a-to-d-still-linked" },
+        payload: { text: "a-to-d-still-linked" },
       })
 
       const selfLoop = yield* Effect.flip(
@@ -257,7 +257,7 @@ describe("Session graph links RPC", () => {
       const refusedParent = yield* Effect.flip(
         fromA["server.session"]["session.send"]({
           params: { sessionId: entryId },
-          payload: { prompt: "to-unlinked-parent" },
+          payload: { text: "to-unlinked-parent" },
         }),
       )
 

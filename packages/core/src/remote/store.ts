@@ -205,7 +205,7 @@ export const make = Effect.gen(function* () {
     ),
 
     sendToLinkedRemote: Effect.fn("RemoteStore.sendToLinkedRemote")(
-      (sessionId: string, target: string, prompt: string, request?: string) =>
+      (sessionId: string, target: string, text: string, request?: string) =>
         tx(
           Effect.gen(function* () {
             const matches = yield* queryRemoteEdges(sql, sessionId, target)
@@ -218,7 +218,7 @@ export const make = Effect.gen(function* () {
             const queued = yield* queueForRemote(sql, publish, match!.remote, match!.session, {
               sessionId,
               kind: "send",
-              content: prompt,
+              content: text,
               request,
               actor: yield* sessionActorOf(sql, sessionId),
             })
@@ -229,13 +229,13 @@ export const make = Effect.gen(function* () {
     ),
 
     sendToRemote: Effect.fn("RemoteStore.sendToRemote")(
-      (sender: string, remoteId: string, recipient: string, prompt: string, request?: string) =>
+      (sender: string, remoteId: string, recipient: string, text: string, request?: string) =>
         tx(
           Effect.gen(function* () {
             return yield* queueForRemote(sql, publish, remoteId, recipient, {
               sessionId: sender,
               kind: "send",
-              content: prompt,
+              content: text,
               request,
               actor: yield* sessionActorOf(sql, sender),
             })

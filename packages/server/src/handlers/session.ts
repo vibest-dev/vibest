@@ -24,7 +24,13 @@ import {
 } from "@vibest/schema/machine"
 import { pageReply, pageRequest } from "@vibest/schema/page"
 import { ProjectNotFound } from "@vibest/schema/project"
-import { AmbiguousSession, SessionLaunchFailed, NoCallingSession, RuntimeUnreachable } from "@vibest/schema/session"
+import {
+  AmbiguousSession,
+  type Delivery,
+  SessionLaunchFailed,
+  NoCallingSession,
+  RuntimeUnreachable,
+} from "@vibest/schema/session"
 import type { SessionRef } from "@vibest/schema/terminal"
 import { Effect, Predicate } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
@@ -620,15 +626,15 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           ),
       )
       .handle("session.send", ({ params: { sessionId: id }, payload }) => {
-        const p = { ...payload, prompt: secrets.redact(payload.prompt) }
+        const p = { ...payload, text: secrets.redact(payload.text) }
 
-        const deliver = (input: string, steer: boolean) =>
+        const deliver = (input: string, delivery: Delivery) =>
           Effect.gen(function* () {
             const caller = yield* Caller
 
             if (Predicate.isTagged(caller, "Session"))
               return yield* sessions
-                .admit(caller, input, p.prompt, p.requestId, steer)
+                .admit(caller, input, p.text, p.requestId, delivery)
                 .pipe(
                   Effect.catchTag("SendRefused", (e) =>
                     Effect.fail(new Forbidden({ method: "session.send", message: e.message })),
@@ -660,23 +666,23 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
                 method: "session.send",
                 message: `${target} was not started by the session that called, it did not start it, and no link leads from it to ${target}; link them with vibest session link`,
               })
-            const queued = yield* sessions.send(target, p.prompt, yield* actorOf(caller, p.actor), p.requestId, steer)
+            const queued = yield* sessions.send(target, p.text, yield* actorOf(caller, p.actor), p.requestId, delivery)
 
             return { sessionId: target, queued }
           })
 
-        return p.steer === true
+        return p.delivery === "steer"
           ? Effect.gen(function* () {
               const steered = yield* managed("session.interrupt", id)
               const running = yield* sessionStore.openExecution(steered)
-              const sent = yield* deliver(steered, running !== undefined)
+              const sent = yield* deliver(steered, running === undefined ? "queue" : "steer")
 
               if (sent.queued === true && sent.sessionId === steered && running !== undefined)
                 yield* sessions.interrupt(steered, running, yield* actor)
 
               return { sessionId: sent.sessionId }
             })
-          : deliver(id, false).pipe(Effect.map((sent) => ({ sessionId: sent.sessionId })))
+          : deliver(id, "queue").pipe(Effect.map((sent) => ({ sessionId: sent.sessionId })))
       })
       .handle("session.interrupt", ({ params: { sessionId: id } }) =>
         managed("session.interrupt", id).pipe(

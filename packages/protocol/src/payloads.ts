@@ -2,6 +2,7 @@ import { SessionActor } from "@vibest/schema/event"
 import { MachineName, ProjectId, RequestId, SessionId } from "@vibest/schema/id"
 import { LocalPath } from "@vibest/schema/local-path"
 import { MachineKind, MachineNote, RuntimeThere } from "@vibest/schema/machine"
+import { Delivery } from "@vibest/schema/session"
 import { SessionStart } from "@vibest/schema/session-event"
 import { SessionRef, TerminalTarget } from "@vibest/schema/terminal"
 import { Schema } from "effect"
@@ -109,10 +110,10 @@ export const LaunchSuccess = Schema.Struct({
 })
 
 export const SendBody = Schema.Struct({
-  prompt: Schema.String,
+  text: Schema.String,
   requestId: Schema.optional(RequestId),
   actor: Schema.optional(SessionActor),
-  steer: Schema.optional(Schema.Boolean),
+  delivery: Schema.optional(Delivery),
 })
 
 export type SendBody = typeof SendBody.Type
@@ -126,7 +127,7 @@ export const ProjectArchiveBody = Schema.Struct({ force: Schema.optional(Schema.
 export const MachineAddBody = Schema.Struct({ name: MachineName, target: Schema.String })
 
 export const AttentionReplyBody = Schema.Struct({
-  prompt: Schema.String.annotate({ description: "The reply text; - reads it from stdin" }),
+  message: Schema.String.annotate({ description: "The reply text; - reads it from stdin" }),
 })
 
 export const AttachPayload = Schema.Struct({

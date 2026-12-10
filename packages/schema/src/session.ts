@@ -40,20 +40,24 @@ export const RuntimeMachine = Schema.Struct({
 
 export type RuntimeMachine = typeof RuntimeMachine.Type
 
+export const Delivery = Schema.Literals(["steer", "queue"])
+
+export type Delivery = typeof Delivery.Type
+
 export const InboxRow = Schema.Struct({
   id: Schema.Number,
   sender: Actor,
   recipient: Schema.NullOr(Schema.String),
-  prompt: Schema.String,
+  text: Schema.String,
   status: InboxStatus,
-  steer: Schema.optionalKey(Schema.Literal(true)),
+  delivery: Delivery,
 })
 
 export type InboxRow = typeof InboxRow.Type
 
 export const Detail = Schema.Struct({
   sender: Actor,
-  prompt: Schema.String,
+  text: Schema.String,
 })
 
 export type Detail = typeof Detail.Type
@@ -94,12 +98,12 @@ export const senderHead = (sender: Detail["sender"]) => {
 
 export const formatDelivery = (detail: ReadonlyArray<Detail>) =>
   detail
-    .map((entry) => `${senderHead(entry.sender)}\n${clipPreview(entry.prompt.trim().split("\n")[0] ?? "")}`)
+    .map((entry) => `${senderHead(entry.sender)}\n${clipPreview(entry.text.trim().split("\n")[0] ?? "")}`)
     .join("\n\n")
 
 export const Taken = Schema.Struct({
   messageIds: Schema.Array(Schema.Number),
-  prompt: Schema.String,
+  content: Schema.String,
   detail: Schema.Array(Detail),
 })
 

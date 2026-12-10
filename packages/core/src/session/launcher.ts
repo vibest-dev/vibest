@@ -105,7 +105,7 @@ export const make = Effect.gen(function* () {
     )
 
   const notice = Effect.fn("Launcher.notice")((session: SessionRow, message: string) =>
-    inbox.enqueue({ sessionId: session.id, prompt: message }),
+    inbox.enqueue({ sessionId: session.id, text: message }),
   )
 
   const worktreeOf = Effect.fn("Launcher.worktreeOf")((session: SessionRow) =>

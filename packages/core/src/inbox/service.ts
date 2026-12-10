@@ -52,7 +52,7 @@ export const terminalPresence = Effect.fn("Inbox.terminalPresence")(function* (
 
 export type Undelivered = ReadonlyArray<{
   readonly id: number
-  readonly prompt: string
+  readonly text: string
   readonly kind?: string
   readonly sender?: Actor
 }>
@@ -186,10 +186,10 @@ export const layer = Layer.effect(
       const rows = yield* drain.work(`take inbox of ${sessionId}`, inboxStore.takeInbox(sessionId, process))
 
       if (rows === undefined) return undefined
-      const prompt = yield* render(session, rows)
-      handedOver.set(sessionId, prompt)
+      const content = yield* render(session, rows)
+      handedOver.set(sessionId, content)
 
-      return { messageIds: rows.map((r) => r.id), prompt, detail: detailOf(rows) } satisfies Taken
+      return { messageIds: rows.map((r) => r.id), content, detail: detailOf(rows) } satisfies Taken
     })
 
     const ready = (sessionId: string, process: number | undefined) =>
@@ -231,11 +231,11 @@ export const layer = Layer.effect(
             Effect.forEach(
               [...Map.groupBy(rows, (r) => (r.sender === undefined ? null : (localSessionOf(r.sender) ?? null)))],
               ([sender, group]) => {
-                const prompt = `A message to ${sessionLabel(session)} was not delivered: ${reason}\n\n${group.map((r) => r.prompt).join("\n\n")}`
+                const message = `A message to ${sessionLabel(session)} was not delivered: ${reason}\n\n${group.map((r) => r.text).join("\n\n")}`
 
                 return sender === null
-                  ? inboxStore.insertInbox({ sessionId: session.id, prompt })
-                  : inboxStore.insertNoticeTo(sender, prompt)
+                  ? inboxStore.insertInbox({ sessionId: session.id, text: message })
+                  : inboxStore.insertNoticeTo(sender, message)
               },
               { discard: true },
             ),
@@ -254,12 +254,12 @@ export const layer = Layer.effect(
         if (task.length === 0) return
         yield* inboxStore.dropUnsent(session.id, reason)
 
-        const prompt = `A message to ${sessionLabel(session)} was not delivered: ${reason}\n\n${task.map((row) => row.prompt).join("\n\n")}`
+        const message = `A message to ${sessionLabel(session)} was not delivered: ${reason}\n\n${task.map((row) => row.text).join("\n\n")}`
         const sender = task[0]?.sender
         const local = sender === undefined ? undefined : localSessionOf(sender)
 
-        if (local === undefined) yield* inboxStore.insertInbox({ sessionId: session.id, prompt })
-        else yield* inboxStore.insertNoticeTo(local, prompt)
+        if (local === undefined) yield* inboxStore.insertInbox({ sessionId: session.id, text: message })
+        else yield* inboxStore.insertNoticeTo(local, message)
       }),
     )
 

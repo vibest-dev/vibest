@@ -67,8 +67,8 @@ const outboxItem = (row: OutboxRow): OutboxItem => {
   const { read } = new TextEncoder().encodeInto(row.content, new Uint8Array(OUTBOX_ITEM_MAX))
 
   return read === row.content.length
-    ? { ...base, prompt: row.content }
-    : { ...base, prompt: row.content.slice(0, read), truncated: true }
+    ? { ...base, text: row.content }
+    : { ...base, text: row.content.slice(0, read), truncated: true }
 }
 
 const make = Effect.gen(function* () {

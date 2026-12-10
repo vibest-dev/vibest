@@ -46,7 +46,7 @@ const projectActors = (kind: "issue" | "attention") =>
   )
 
 const finish = (db: { readonly inbox: InboxStore.Interface }, session: string, message: string) =>
-  db.inbox.insertInbox({ sessionId: session, prompt: message })
+  db.inbox.insertInbox({ sessionId: session, text: message })
 
 describe("vibest run --machine and remote sessions", () => {
   it.effect("List has every machine with its state; an unreachable one shows no sessions and says why", () =>
@@ -272,7 +272,7 @@ describe("vibest run --machine and remote sessions", () => {
           yield* asEntry(
             a.raw["server.session"]["session.send"]({
               params: { sessionId: prefix },
-              payload: { prompt: "more" },
+              payload: { text: "more" },
             }),
           ),
           { sessionId: ran.sessionId },
@@ -534,7 +534,7 @@ describe("vibest run --machine and remote sessions", () => {
         const send = asEntry(
           a.raw["server.session"]["session.send"]({
             params: { sessionId: ran.sessionId },
-            payload: { prompt: "again", requestId: request },
+            payload: { text: "again", requestId: request },
           }),
         )
 

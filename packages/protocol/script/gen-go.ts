@@ -651,7 +651,8 @@ const renderParam = (root: Json, cli: Json, args: ReadonlyArray<string>, input: 
   const help = Predicate.isString(raw) ? raw : text(member(raw, "help"))
   const entry = Predicate.isString(raw) ? undefined : raw
   const typed = fieldKind(root, input.schema)
-  const kind = member(entry, "integer") === true ? "Int" : typed.kind
+  const flag = text(member(entry, "flag"))
+  const kind = member(entry, "integer") === true ? "Int" : flag === undefined ? typed.kind : "Bool"
   const short = text(member(entry, "short"))
   const index = args.indexOf(input.field)
   const fallback = member(entry, "default")
@@ -669,8 +670,9 @@ const renderParam = (root: Json, cli: Json, args: ReadonlyArray<string>, input: 
     `Index: ${index}`,
     ...(member(entry, "stdin") === true ? ["Stdin: true"] : []),
     ...((Predicate.isBoolean(nonEmpty) ? nonEmpty : input.place === "Path") ? ["NonEmpty: true"] : []),
-    ...(typed.choices.length > 0 ? [`Choices: ${goStrings(typed.choices)}`] : []),
+    ...(typed.choices.length > 0 && flag === undefined ? [`Choices: ${goStrings(typed.choices)}`] : []),
     ...(isNull(fallback) ? [] : [`Default: new(${JSON.stringify(JSON.stringify(fallback))})`]),
+    ...(flag === undefined ? [] : [`Flag: ${JSON.stringify(flag)}`]),
   ]
 
   return `{${parts.join(", ")}}`

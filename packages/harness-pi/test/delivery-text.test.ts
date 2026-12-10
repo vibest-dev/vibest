@@ -2,14 +2,14 @@ import { assert, describe, it } from "@effect/vitest"
 
 import { deliveryText } from "../src/delivery-text.ts"
 
-const agent = (prompt: string) => ({
+const agent = (text: string) => ({
   sender: {
     type: "session" as const,
     agent: "general",
     title: "Upgrade without stopping agents",
     sessionId: "ses_6b8b00e4111141118111111111",
   },
-  prompt,
+  text,
 })
 
 describe("Pi delivery text", () => {
@@ -17,8 +17,8 @@ describe("Pi delivery text", () => {
     assert.strictEqual(
       deliveryText([
         agent("Progress: done\nmore"),
-        { sender: { type: "vibest" }, prompt: "w1 exited." },
-        { sender: { type: "user" }, prompt: "hello" },
+        { sender: { type: "vibest" }, text: "w1 exited." },
+        { sender: { type: "user" }, text: "hello" },
       ]),
       [
         "Message from @General · Upgrade without stopping agents (ses_6b8b00e4111141118111111111)",
@@ -36,7 +36,7 @@ describe("Pi delivery text", () => {
   it("a plugin message names the plugin", () => {
     assert.strictEqual(
       deliveryText([
-        { sender: { type: "plugin", plugin: "vibest.report-reminder" }, prompt: "w1 ended without a message" },
+        { sender: { type: "plugin", plugin: "vibest.report-reminder" }, text: "w1 ended without a message" },
       ]),
       "Message from Vibest · vibest.report-reminder\nw1 ended without a message",
     )
@@ -47,7 +47,7 @@ describe("Pi delivery text", () => {
       deliveryText([
         {
           sender: { type: "session", agent: "general", title: "Ask me", sessionId: "aaaaaaaa", machine: "mb" },
-          prompt: "report",
+          text: "report",
         },
       ]).split("\n")[0],
       "Message from @General · Ask me (mb/aaaaaaaa)",
@@ -56,7 +56,7 @@ describe("Pi delivery text", () => {
 
   it("a remote sender without an agent shows the machine only", () => {
     const lines = deliveryText([
-      { sender: { type: "session", sessionId: "aaaaaaaa", machine: "mb" }, prompt: "report" },
+      { sender: { type: "session", sessionId: "aaaaaaaa", machine: "mb" }, text: "report" },
     ]).split("\n")
 
     assert.strictEqual(lines[0], "Message from @Mb · (mb/aaaaaaaa)")

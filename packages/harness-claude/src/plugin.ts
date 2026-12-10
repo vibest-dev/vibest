@@ -387,7 +387,7 @@ export function register(on: On) {
   const takeRetyped = (text: string) => {
     const taken = retyped
 
-    if (taken === undefined || !text.includes(taken.prompt.trim())) return undefined
+    if (taken === undefined || !text.includes(taken.content.trim())) return undefined
     retyped = undefined
 
     return taken
@@ -519,9 +519,9 @@ export function register(on: On) {
       if (own && taken === undefined) return next(event)
 
       if (taken !== undefined) {
-        const entered = event.text.includes(taken.prompt.trim())
+        const entered = event.text.includes(taken.content.trim())
           ? event
-          : { ...event, context: [...(event.context ?? []), taken.prompt] }
+          : { ...event, context: [...(event.context ?? []), taken.content] }
 
         if (event.turnId !== undefined) {
           const waiting = { text: event.text, origin: event.origin.kind, over: event.turnId, taken }
