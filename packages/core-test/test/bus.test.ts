@@ -923,7 +923,7 @@ describe("project", () => {
       yield* installBaseline
       const sql = yield* SqlClient.SqlClient
       yield* sql`INSERT INTO event (id, aggregate_id, seq, created, type, data)
-        VALUES ('evt_test_unprojected', ${PEER}, 1, 1, 'remote.seen.1', ${JSON.stringify({ remoteId: PEER, name: "a" })})`
+        VALUES ('evt_000000000000Unprojected000', ${PEER}, 1, 1, 'remote.seen.1', ${JSON.stringify({ remoteId: PEER, name: "a" })})`
       const error = yield* (yield* Bus.Service).rebuild.pipe(Effect.flip)
       assert.strictEqual(error._tag, "InvalidDurableEvent")
       assert.include(error.message, `event ${PEER} 1: remote.seen.2 has no projector`)

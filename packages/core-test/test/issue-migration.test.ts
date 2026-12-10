@@ -60,7 +60,7 @@ const seedTaskBoard = Effect.gen(function* () {
 
   for (const [index, [type, data]] of oldEvents.entries())
     yield* sql`INSERT INTO event (id, aggregate_id, seq, created, type, data)
-      VALUES (${`evt_${index}`}, ${PROJECT}, ${index + 1}, 1000, ${type}, ${JSON.stringify(data)})`
+      VALUES (${`evt_${String(index).padStart(12, "0")}EEEEEEEEEEEEEE`}, ${PROJECT}, ${index + 1}, 1000, ${type}, ${JSON.stringify(data)})`
   yield* sql`INSERT INTO project (id, directory) VALUES (${PROJECT}, '/p')`
   yield* sql`INSERT INTO task (id, project_id, number, title, status, artifacts, created_at, updated_at)
     VALUES (${OLD}, ${PROJECT}, 1, 'ship', 'done', ${JSON.stringify([ARTIFACT])}, 1000, 1000)`
