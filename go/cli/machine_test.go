@@ -94,7 +94,7 @@ func TestMachineAddPrintsTheMachineAndItsNotes(t *testing.T) {
 	if req.Method != "POST" || req.Route != "/api/machine" || req.Body != `{"name":"mini","target":"user@host"}` {
 		t.Fatalf("add request %+v", req)
 	}
-	status, body, want := contractError(t, "AlreadyAdded")
+	status, body, want := contractError(t, "MachineAlreadyAdded")
 	already, _ := h.configCall(t, []string{"machine", "add", "mini2", "user@host"}, status, body)
 	configWant(t, already, 1, "", want)
 	if h.sentinelRan() {

@@ -13,7 +13,7 @@ export type ConnectAttempt = "connecting" | "failed" | "incompatible" | "taken"
 export const refusedAttempt = (tag: string): ConnectAttempt => {
   if (tag === "MachineIncompatible") return "incompatible"
 
-  return tag === "AlreadyAdded" ? "taken" : "failed"
+  return tag === "MachineAlreadyAdded" ? "taken" : "failed"
 }
 
 const failureNote = (name: string, attempt: ConnectAttempt): string => {

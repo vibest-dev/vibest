@@ -173,8 +173,8 @@ export class AmbiguousSession extends GuidedError<AmbiguousSession>()(
   }),
 ) {}
 
-export class MoveRefused extends GuidedError<MoveRefused>()(
-  "MoveRefused",
+export class ProjectMoveRefused extends GuidedError<ProjectMoveRefused>()(
+  "ProjectMoveRefused",
   {
     message: Schema.String,
   },
@@ -182,8 +182,8 @@ export class MoveRefused extends GuidedError<MoveRefused>()(
   () => ({ action: "Do what the message names, then move again; nothing was moved." }),
 ) {}
 
-export class AllocationFailed extends GuidedError<AllocationFailed>()(
-  "AllocationFailed",
+export class ExecutionAllocationFailed extends GuidedError<ExecutionAllocationFailed>()(
+  "ExecutionAllocationFailed",
   {
     message: Schema.String,
   },
@@ -270,8 +270,8 @@ export class NoHarnessChosen extends GuidedError<NoHarnessChosen>()(
 
 export const NO_RUNTIME_DETECTED = "no runtime was detected in this environment"
 
-export class LaunchFailed extends GuidedError<LaunchFailed>()(
-  "LaunchFailed",
+export class SessionLaunchFailed extends GuidedError<SessionLaunchFailed>()(
+  "SessionLaunchFailed",
   {
     message: Schema.String,
   },

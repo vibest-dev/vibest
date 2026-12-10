@@ -1,6 +1,6 @@
 import { MachineName } from "@vibest/schema/id"
 import {
-  AlreadyAdded,
+  MachineAlreadyAdded,
   MachineFailed,
   MachineIncompatible,
   MachineInfo,
@@ -28,7 +28,7 @@ const endpoints = HttpApiGroup.make("server.machine").add(
   HttpApiEndpoint.post("machine.add", "/api/machine", {
     payload: Schema.Struct({ name: MachineName, target: Schema.String }),
     success: MachineAddSuccess,
-    error: [Forbidden, MachineFailed, MachineUnavailable, MachineIncompatible, AlreadyAdded],
+    error: [Forbidden, MachineFailed, MachineUnavailable, MachineIncompatible, MachineAlreadyAdded],
   })
     .middleware(UserMiddleware)
     .pipe(described("Add machine", "user", { here: "link" })),

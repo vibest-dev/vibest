@@ -24,7 +24,7 @@ import {
 } from "@vibest/schema/machine"
 import { pageReply, pageRequest } from "@vibest/schema/page"
 import { ProjectNotFound } from "@vibest/schema/project"
-import { AmbiguousSession, LaunchFailed, NoCallingSession, RuntimeUnreachable } from "@vibest/schema/session"
+import { AmbiguousSession, SessionLaunchFailed, NoCallingSession, RuntimeUnreachable } from "@vibest/schema/session"
 import type { SessionRef } from "@vibest/schema/terminal"
 import { Effect, Predicate } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
@@ -550,13 +550,13 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           const hits = yield* specHits(specs, env, runtime, detach).pipe(Effect.orDie)
           const place = attachPlace({ runtime, hits, loaded: specs.map((spec) => spec.id), detach })
 
-          if (place.in === "refused") return yield* new LaunchFailed({ message: place.message })
+          if (place.in === "refused") return yield* new SessionLaunchFailed({ message: place.message })
 
           if (place.in === "terminal") {
             const spec = specs.find((item) => item.id === place.runtime)
 
             if (spec?.ready !== undefined && !(yield* spec.ready(env).pipe(Effect.orDie)))
-              return yield* new LaunchFailed({
+              return yield* new SessionLaunchFailed({
                 message: spec.missing ?? `this ${spec.name ?? place.runtime} place could not be named`,
               })
           }

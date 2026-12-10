@@ -136,7 +136,7 @@ describe("sshTarget", () => {
       )[0]?.note
 
     expect(note("MachineIncompatible")).toBe("Runs another vibest version")
-    expect(note("AlreadyAdded")).toBe("Is connected under another name")
+    expect(note("MachineAlreadyAdded")).toBe("Is connected under another name")
     expect(note("MachineFailed")).toBe(
       "Couldn't connect mac-mini. Check that vibest is installed there and ssh needs no password",
     )

@@ -1089,7 +1089,7 @@
               }
             },
             "403": {
-              "description": "Forbidden | MoveRefused | InvalidCaller",
+              "description": "Forbidden | ProjectMoveRefused | InvalidCaller",
               "content": {
                 "application/json": {
                   "schema": {
@@ -1098,7 +1098,7 @@
                         "$ref": "#/components/schemas/ForbiddenEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/MoveRefusedEncoded"
+                        "$ref": "#/components/schemas/ProjectMoveRefusedEncoded"
                       },
                       {
                         "$ref": "#/components/schemas/InvalidCallerEncoded"
@@ -4005,13 +4005,13 @@
               }
             },
             "500": {
-              "description": "AllocationFailed | Unknown",
+              "description": "ExecutionAllocationFailed | Unknown",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/AllocationFailedEncoded"
+                        "$ref": "#/components/schemas/ExecutionAllocationFailedEncoded"
                       },
                       {
                         "$ref": "#/components/schemas/UnknownEncoded"
@@ -4531,13 +4531,13 @@
               }
             },
             "500": {
-              "description": "LaunchFailed | Unknown",
+              "description": "SessionLaunchFailed | Unknown",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/LaunchFailedEncoded"
+                        "$ref": "#/components/schemas/SessionLaunchFailedEncoded"
                       },
                       {
                         "$ref": "#/components/schemas/UnknownEncoded"
@@ -4941,13 +4941,13 @@
               }
             },
             "500": {
-              "description": "LaunchFailed | Unknown",
+              "description": "SessionLaunchFailed | Unknown",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/LaunchFailedEncoded"
+                        "$ref": "#/components/schemas/SessionLaunchFailedEncoded"
                       },
                       {
                         "$ref": "#/components/schemas/UnknownEncoded"
@@ -5251,13 +5251,13 @@
               }
             },
             "500": {
-              "description": "LaunchFailed | Unknown",
+              "description": "SessionLaunchFailed | Unknown",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/LaunchFailedEncoded"
+                        "$ref": "#/components/schemas/SessionLaunchFailedEncoded"
                       },
                       {
                         "$ref": "#/components/schemas/UnknownEncoded"
@@ -6273,16 +6273,16 @@
               }
             },
             "500": {
-              "description": "AllocationFailed | LaunchFailed | Unknown",
+              "description": "ExecutionAllocationFailed | SessionLaunchFailed | Unknown",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/AllocationFailedEncoded"
+                        "$ref": "#/components/schemas/ExecutionAllocationFailedEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/LaunchFailedEncoded"
+                        "$ref": "#/components/schemas/SessionLaunchFailedEncoded"
                       },
                       {
                         "$ref": "#/components/schemas/UnknownEncoded"
@@ -16485,7 +16485,7 @@
               }
             },
             "409": {
-              "description": "MachineIncompatible | AlreadyAdded | ProtocolRejected",
+              "description": "MachineIncompatible | MachineAlreadyAdded | ProtocolRejected",
               "content": {
                 "application/json": {
                   "schema": {
@@ -16494,7 +16494,7 @@
                         "$ref": "#/components/schemas/MachineIncompatibleEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/AlreadyAddedEncoded"
+                        "$ref": "#/components/schemas/MachineAlreadyAddedEncoded"
                       },
                       {
                         "$ref": "#/components/schemas/ProtocolRejectedEncoded"
@@ -17891,13 +17891,13 @@
               }
             },
             "500": {
-              "description": "AllocationFailed | Unknown",
+              "description": "ExecutionAllocationFailed | Unknown",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/AllocationFailedEncoded"
+                        "$ref": "#/components/schemas/ExecutionAllocationFailedEncoded"
                       },
                       {
                         "$ref": "#/components/schemas/UnknownEncoded"
@@ -21999,13 +21999,13 @@
           ],
           "additionalProperties": false
         },
-        "AllocationFailedEncoded": {
+        "ExecutionAllocationFailedEncoded": {
           "type": "object",
           "properties": {
             "_tag": {
               "type": "string",
               "enum": [
-                "AllocationFailed"
+                "ExecutionAllocationFailed"
               ]
             },
             "message": {
@@ -22423,13 +22423,13 @@
           ],
           "additionalProperties": false
         },
-        "AlreadyAddedEncoded": {
+        "MachineAlreadyAddedEncoded": {
           "type": "object",
           "properties": {
             "_tag": {
               "type": "string",
               "enum": [
-                "AlreadyAdded"
+                "MachineAlreadyAdded"
               ]
             },
             "message": {
@@ -29221,13 +29221,13 @@
           ],
           "additionalProperties": false
         },
-        "LaunchFailedEncoded": {
+        "SessionLaunchFailedEncoded": {
           "type": "object",
           "properties": {
             "_tag": {
               "type": "string",
               "enum": [
-                "LaunchFailed"
+                "SessionLaunchFailed"
               ]
             },
             "message": {
@@ -30053,13 +30053,13 @@
             }
           ]
         },
-        "MoveRefusedEncoded": {
+        "ProjectMoveRefusedEncoded": {
           "type": "object",
           "properties": {
             "_tag": {
               "type": "string",
               "enum": [
-                "MoveRefused"
+                "ProjectMoveRefused"
               ]
             },
             "message": {

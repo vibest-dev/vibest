@@ -12,7 +12,7 @@ import { type Runtime } from "@vibest/plugin/effect"
 import { type PeerCaller, peerHeaders } from "@vibest/protocol/protocol"
 import { address } from "@vibest/schema/id"
 import {
-  AlreadyAdded,
+  MachineAlreadyAdded,
   type ListedMachine,
   MachineFailed,
   MachineIncompatible,
@@ -655,7 +655,7 @@ const make = Effect.gen(function* () {
         if (id === self.id) return yield* failed(`${name} is this vibestd`)
         const same = yield* remoteStore.machineWithRemote(id)
 
-        if (same !== undefined) return yield* new AlreadyAdded({ machine: same.name, id })
+        if (same !== undefined) return yield* new MachineAlreadyAdded({ machine: same.name, id })
 
         return yield* failed(alreadyNamed(name))
       }

@@ -3,7 +3,7 @@ import { Layout, VibestCommand } from "@vibest/schema/layout"
 import {
   addPluginHint,
   describeRun,
-  LaunchFailed,
+  SessionLaunchFailed,
   NoRuntime,
   SessionNotFound,
   type RuntimeMachine,
@@ -77,7 +77,7 @@ export interface RootAgent {
   readonly named: boolean
 }
 
-const firstStart = new LaunchFailed({
+const firstStart = new SessionLaunchFailed({
   message: "no harness to inherit: pass --harness, for example `vibest --harness claude`",
 })
 
@@ -139,7 +139,7 @@ const make = Effect.gen(function* () {
 
     if (!isNew && requested.named && requested.id !== current.agent)
       return Effect.fail(
-        new LaunchFailed({
+        new SessionLaunchFailed({
           message: `this session runs as ${current.agent}; add --new to start a new conversation as ${requested.id}`,
         }),
       )
@@ -249,15 +249,17 @@ const make = Effect.gen(function* () {
       const stopped = yield* stopSession(existing, live.runtime, live.target)
 
       if (stopped.result === "moved")
-        return yield* new LaunchFailed({ message: "not starting: the session moved meanwhile; run vibest again" })
+        return yield* new SessionLaunchFailed({
+          message: "not starting: the session moved meanwhile; run vibest again",
+        })
 
       if (stopped.result === "unsupported")
-        return yield* new LaunchFailed({
+        return yield* new SessionLaunchFailed({
           message: `not starting: the session (${live.harness}) runs in ${live.place} and cannot be moved from here: ${stopped.reason}. Exit it there first`,
         })
 
       if (stopped.result === "running")
-        return yield* new LaunchFailed({
+        return yield* new SessionLaunchFailed({
           message: `not starting: the session (${live.harness}) runs in ${live.place} and did not exit; nothing changed. Exit it there first`,
         })
     })
@@ -305,7 +307,7 @@ const make = Effect.gen(function* () {
     if (decision.harness === undefined) return yield* firstStart
 
     if (harnesses.find(decision.harness) === undefined)
-      return yield* new LaunchFailed({
+      return yield* new SessionLaunchFailed({
         message: `unknown harness ${decision.harness}; loaded: ${harnessIds().join(", ")}; ${addPluginHint}`,
       })
     const chosen = decision.harness
@@ -314,7 +316,7 @@ const make = Effect.gen(function* () {
     const run = rt.run
 
     if (run === undefined)
-      return yield* new LaunchFailed({ message: "this runtime cannot type a command into the pane it opened" })
+      return yield* new SessionLaunchFailed({ message: "this runtime cannot type a command into the pane it opened" })
     let opened: Terminal | undefined
     let claimedId: string | undefined
 
@@ -409,14 +411,18 @@ const make = Effect.gen(function* () {
           ),
         }),
       ).pipe(
-        Effect.catchTag("HarnessUnavailable", (error) => Effect.fail(new LaunchFailed({ message: error.message }))),
-        Effect.catchTag("SystemPromptDirUnsafe", (error) => Effect.fail(new LaunchFailed({ message: error.message }))),
+        Effect.catchTag("HarnessUnavailable", (error) =>
+          Effect.fail(new SessionLaunchFailed({ message: error.message })),
+        ),
+        Effect.catchTag("SystemPromptDirUnsafe", (error) =>
+          Effect.fail(new SessionLaunchFailed({ message: error.message })),
+        ),
       )
 
       if (opened === undefined || claimedId === undefined) return yield* Effect.die("launch opened no terminal")
       const pane = opened
       const sessionId = claimedId
-      yield* run(pane, command).pipe(Effect.mapError((error) => new LaunchFailed({ message: error.message })))
+      yield* run(pane, command).pipe(Effect.mapError((error) => new SessionLaunchFailed({ message: error.message })))
 
       const routing = routingOf(decision, chosen)
 
@@ -535,7 +541,7 @@ const make = Effect.gen(function* () {
           }),
         ).pipe(
           Effect.catchTag("SystemPromptDirUnsafe", (error) =>
-            Effect.fail(new LaunchFailed({ message: error.message })),
+            Effect.fail(new SessionLaunchFailed({ message: error.message })),
           ),
         )
 
@@ -544,7 +550,7 @@ const make = Effect.gen(function* () {
         yield* present(rt, terminal, { session: claimed.sessionId, projectId, title })
 
         const [file, ...args] = yield* Launch.launchLine(command).pipe(
-          Effect.mapError((e) => new LaunchFailed({ message: e.message })),
+          Effect.mapError((e) => new SessionLaunchFailed({ message: e.message })),
         )
 
         return {

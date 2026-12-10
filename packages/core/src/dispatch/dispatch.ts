@@ -3,7 +3,7 @@ import { sessionLabel } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import { ProcessEvent } from "@vibest/schema/process-event"
 import {
-  AllocationFailed,
+  ExecutionAllocationFailed,
   describeRun,
   NoCallingSession,
   NoHarnessChosen,
@@ -412,7 +412,7 @@ export const make = Effect.gen(function* () {
             if (
               shared !== undefined &&
               !(yield* listProjectRepositories(root).pipe(
-                Effect.mapError((e) => new AllocationFailed({ message: `${root}: ${e.message}` })),
+                Effect.mapError((e) => new ExecutionAllocationFailed({ message: `${root}: ${e.message}` })),
               ))
             )
               yield* copyIncluded(root, cwd).pipe(Effect.mapError(allocating))
@@ -448,7 +448,7 @@ export const make = Effect.gen(function* () {
                   if (retried !== undefined) return { before: retried }
 
                   if (input.env !== undefined && !(yield* roomNow))
-                    return yield* new AllocationFailed({
+                    return yield* new ExecutionAllocationFailed({
                       message: "no free slot; --env cannot be kept for a later start",
                     })
 

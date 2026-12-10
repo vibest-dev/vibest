@@ -360,7 +360,7 @@ describe("bare vibest --detach and non-TTY session.claim", () => {
         const d = yield* entryServer()
         const r = yield* d.run([], { HC_TERMINAL_ID: "t1", HC_TERMINAL_SOCKET: "/tmp/hc.sock" })
         assert.notStrictEqual(r.code, 0, r.stdout)
-        assert.include(r.stderr, "LaunchFailed")
+        assert.include(r.stderr, "SessionLaunchFailed")
         assert.include(r.stderr, "interactive TTY")
         assert.include(r.stderr, "--detach")
         assert.lengthOf(d.claims, 0)

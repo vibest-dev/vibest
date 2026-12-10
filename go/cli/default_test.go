@@ -168,7 +168,7 @@ func TestDefaultNoRuntimeDetectedFallsBackToChooseRuntimeAndHarness(t *testing.T
 		case method == "POST" && path == "/api/session/attach":
 			runtime, ok := parsedBody(t, body).Get("runtime")
 			if !ok {
-				return 500, `{"_tag":"LaunchFailed","message":"` + noRuntimeDetected + `"}`
+				return 500, `{"_tag":"SessionLaunchFailed","message":"` + noRuntimeDetected + `"}`
 			}
 			return 200, `{"projectId":"prj_1","directory":"/repo/root","hasRoot":false,"place":{"in":"launch","runtime":` + sock.JSON(runtime) + `},"running":null}`
 		case method == "POST" && path == "/api/runtime/doctor":

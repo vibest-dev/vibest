@@ -194,7 +194,7 @@ describe("machine add, ls and rm", () => {
           a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb-again", target: "b-host" } })),
         )
 
-        assert.strictEqual(again._tag, "AlreadyAdded")
+        assert.strictEqual(again._tag, "MachineAlreadyAdded")
         assert.include(again.message, "this is the vibestd already added as mb")
         assert.strictEqual(
           (yield* a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data)))).length,

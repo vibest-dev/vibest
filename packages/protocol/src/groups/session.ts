@@ -14,11 +14,11 @@ import {
 import { PluginsNotActive, SessionRefused } from "@vibest/schema/plugin"
 import { ProjectNotFound } from "@vibest/schema/project"
 import {
-  AllocationFailed,
+  ExecutionAllocationFailed,
   AmbiguousSession,
   HandoffRefused,
   HarnessUnavailable,
-  LaunchFailed,
+  SessionLaunchFailed,
   NoCallingSession,
   NoHarnessChosen,
   NoRuntime,
@@ -167,7 +167,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
       NoProject,
       NoCommit,
       PromptTooLarge,
-      AllocationFailed,
+      ExecutionAllocationFailed,
       HarnessUnavailable,
       NotInRepository,
       ProjectNotFound,
@@ -196,7 +196,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
       Forbidden,
       ProjectNotFound,
       SessionNotFound,
-      LaunchFailed,
+      SessionLaunchFailed,
       NoRuntime,
       SessionRefused,
       PluginsNotActive,
@@ -215,7 +215,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
       Forbidden,
       ProjectNotFound,
       SessionNotFound,
-      LaunchFailed,
+      SessionLaunchFailed,
       AgentNotFound,
       RuntimeUnreachable,
       RuntimeIncompatible,
@@ -239,7 +239,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
       RuntimeIncompatible,
       HarnessUnavailable,
       NoRuntime,
-      LaunchFailed,
+      SessionLaunchFailed,
       AgentNotFound,
     ],
   })
@@ -313,13 +313,13 @@ const endpoints = HttpApiGroup.make("server.session").add(
     success: HandoffSuccess,
     error: [
       ...PROCESS_ERRORS,
-      AllocationFailed,
+      ExecutionAllocationFailed,
       HandoffRefused,
       HarnessUnavailable,
       NoHarnessChosen,
       SessionRefused,
       PluginsNotActive,
-      LaunchFailed,
+      SessionLaunchFailed,
     ],
   })
     .middleware(AdmissionMiddleware)

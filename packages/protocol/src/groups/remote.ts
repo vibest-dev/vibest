@@ -1,7 +1,7 @@
 import { NoCommit, NoProject, OutboxItem, PromptTooLarge } from "@vibest/schema/machine"
 import { PluginsNotActive, SessionRefused } from "@vibest/schema/plugin"
 import {
-  AllocationFailed,
+  ExecutionAllocationFailed,
   AmbiguousSession,
   HarnessUnavailable,
   NoCallingSession,
@@ -46,7 +46,7 @@ const endpoints = HttpApiGroup.make("server.remote").add(
       NoCommit,
       PromptTooLarge,
       NoRuntime,
-      AllocationFailed,
+      ExecutionAllocationFailed,
       HarnessUnavailable,
       NoHarnessChosen,
       NoCallingSession,

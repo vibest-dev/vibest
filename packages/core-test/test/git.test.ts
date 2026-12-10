@@ -464,7 +464,7 @@ layer(live)("git, the live layer: state, paths, included files and its worktree 
 
           const refusal = (directory: string, from: string) =>
             Effect.map(Effect.flip(move(directory, from)), (e) =>
-              Predicate.isTagged(e, "MoveRefused") ? e.message : e._tag,
+              Predicate.isTagged(e, "ProjectMoveRefused") ? e.message : e._tag,
             )
 
           const repo = path.join(dir, "a", "repo")

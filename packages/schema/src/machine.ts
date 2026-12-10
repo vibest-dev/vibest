@@ -81,8 +81,8 @@ export class MachineIncompatible extends GuidedError<MachineIncompatible>()(
   }),
 ) {}
 
-export class AlreadyAdded extends GuidedError<AlreadyAdded>()(
-  "AlreadyAdded",
+export class MachineAlreadyAdded extends GuidedError<MachineAlreadyAdded>()(
+  "MachineAlreadyAdded",
   {
     machine: Schema.String,
     id: Schema.String,

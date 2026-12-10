@@ -205,7 +205,7 @@ func pathJoin(base, name string) string {
 }
 
 func launchFailed(message string) string {
-	return "LaunchFailed: " + message
+	return "SessionLaunchFailed: " + message
 }
 
 func checkProtocol(socket string, ping api.PingResult) error {

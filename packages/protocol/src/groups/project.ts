@@ -11,7 +11,7 @@ import {
   ProjectKind,
 } from "@vibest/schema/project"
 import { ProjectNotFound } from "@vibest/schema/project"
-import { MoveRefused, NotInRepository } from "@vibest/schema/session"
+import { ProjectMoveRefused, NotInRepository } from "@vibest/schema/session"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
 
@@ -57,7 +57,7 @@ const endpoints = HttpApiGroup.make("server.project").add(
       repaired: Schema.Array(Schema.String),
       manual: Schema.Array(Schema.String),
     }),
-    error: [Forbidden, NotInRepository, MoveRefused],
+    error: [Forbidden, NotInRepository, ProjectMoveRefused],
   })
     .middleware(UserMiddleware)
     .pipe(described("Move project", "user")),
