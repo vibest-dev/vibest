@@ -14,7 +14,7 @@ import {
   type Scope,
 } from "effect"
 
-import type { MachineEvent, MachineHooks, MachineNote, PluginOptions } from "./effect/index.ts"
+import type { Machine, MachineHooks, MachineNote, PluginOptions } from "./effect/index.ts"
 import type { Plugin } from "./effect/plugin.ts"
 import type * as Runtime from "./effect/runtime.ts"
 
@@ -249,7 +249,7 @@ export const machineHooks = (
     readonly runtimes: ReadonlyArray<Runtime.RuntimeDefinition>
     readonly fire: (
       hook: keyof MachineHooks,
-      event: MachineEvent,
+      event: Machine.Info,
       runtime?: string,
     ) => Effect.Effect<ReadonlyArray<MachineNote>>
   },
@@ -262,7 +262,7 @@ export const machineHooks = (
     const hooks: Array<{
       readonly name: string
       readonly runtime: string | undefined
-      readonly callback: (event: MachineEvent) => Effect.Effect<ReadonlyArray<MachineNote> | void>
+      readonly callback: (event: Machine.Info) => Effect.Effect<ReadonlyArray<MachineNote> | void>
     }> = []
 
     const editor: Runtime.RuntimeEditor = {
@@ -296,6 +296,7 @@ export const machineHooks = (
         hook: () => Effect.succeed(registration),
         list: () => Effect.succeed([]),
         get: () => Effect.succeed(undefined),
+        status: () => Effect.succeed(undefined),
         sentIn: () => Effect.succeed(0),
         send: () => Effect.void,
         stop: () => Effect.succeed(false),

@@ -20,7 +20,7 @@ import { Cause, Clock, Context, Effect, FileSystem, Layer, Option, Ref, Schema, 
 import { Bus } from "../bus.ts"
 import { type NewSession, type SessionRow, harnessIdOf, limitText, runtimeOf, archived } from "../database/rows.ts"
 import { PlatformNode } from "../effect/platform.ts"
-import { harnessList, Harness, preflight, startableOptions } from "../harness.ts"
+import { harnessList, Harness, preflight } from "../harness.ts"
 import { Harnesses, unprovided } from "../harness/registry.ts"
 import { Identity } from "../identity.ts"
 import { Inbox } from "../inbox.ts"
@@ -132,7 +132,7 @@ export const make = Effect.gen(function* () {
   const { worktreeOf } = launcher
 
   const start = yield* Start.make
-  const { startOf, provided, machinesListing, chosenRuntime, attach, allocating, prepare } = start
+  const { startOf, provided, chosenRuntime, attach, allocating, prepare } = start
 
   const failStart = (id: string, process: number | undefined, cause: Cause.Cause<unknown>) =>
     Effect.gen(function* () {
@@ -328,14 +328,13 @@ export const make = Effect.gen(function* () {
           harness: input.harness,
           provider: input.provider,
           model: input.model,
-          harnesses: yield* startableOptions.pipe(
+          harnesses: yield* harnessList.pipe(
             Effect.provideService(Harness.Service, harness),
             Effect.provideService(Harnesses.Service, harnesses),
           ),
           machine: input.machine.id,
           runtime: input.runtime ?? (splitFrom === undefined ? undefined : runtimeOf(splitFrom)),
           parentRuntime,
-          machines: yield* machinesListing,
         },
         inherit,
       )

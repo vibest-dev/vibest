@@ -1,4 +1,4 @@
-import { Plugin, type PluginSession } from "@vibest/plugin/effect"
+import { Plugin, type Session } from "@vibest/plugin/effect"
 import { Effect, Stream } from "effect"
 
 const ID = "vibest.report-reminder"
@@ -6,7 +6,7 @@ const ID = "vibest.report-reminder"
 export default Plugin.define({
   id: ID,
   effect: (ctx) => {
-    const remind = (session: PluginSession, execution: number) =>
+    const remind = (session: Session.Info, execution: number) =>
       ctx.session
         .send({
           to: session.parentSessionId!,
@@ -15,16 +15,11 @@ export default Plugin.define({
         })
         .pipe(Effect.catch((e) => Effect.logWarning(`${ID}: ${e.message}`)))
 
-    const sentNothing = (session: PluginSession) =>
-      session.parentSessionId !== null && session.latest?.outcome === "succeeded" && session.latest.sentCount === 0
-
-    const ended = (sessionId: string, execution: number) =>
+    const ended = (session: Session.Info | undefined, execution: number) =>
       Effect.gen(function* () {
-        const session = yield* ctx.session.get(sessionId)
-
         if (session === undefined || session.parentSessionId === null) return
 
-        if ((yield* ctx.session.sentIn(sessionId, execution)) === 0) yield* remind(session, execution)
+        if ((yield* ctx.session.sentIn(session.sessionId, execution)) === 0) yield* remind(session, execution)
       })
 
     return Effect.gen(function* () {
@@ -32,15 +27,20 @@ export default Plugin.define({
         Stream.runForEach((event) =>
           event.type !== "session.execution.succeeded"
             ? Effect.void
-            : ended(event.data.sessionId, event.data.executionId),
+            : ctx.session
+                .get(event.data.sessionId)
+                .pipe(Effect.flatMap((session) => ended(session, event.data.executionId))),
         ),
         Effect.forkScoped,
       )
       yield* ctx.session.list().pipe(
         Effect.flatMap((sessions) =>
-          Effect.forEach(sessions, (s) => (sentNothing(s) ? remind(s, s.latest!.executionId) : Effect.void), {
-            discard: true,
-          }),
+          Effect.forEach(
+            sessions,
+            (session) =>
+              session.execution?.outcome === "succeeded" ? ended(session, session.execution.executionId) : Effect.void,
+            { discard: true },
+          ),
         ),
         Effect.forkScoped,
       )

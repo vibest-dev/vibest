@@ -291,23 +291,3 @@ export const runtimesHere = Effect.fn("Runtimes.runtimesHere")((runtimes: Runtim
     ),
   ),
 )
-
-export const machinesListing = Effect.fn("Runtimes.machinesListing")(
-  (
-    runtimes: RuntimesDomain,
-    harnesses: ReadonlyArray<string>,
-  ): Effect.Effect<ReadonlyArray<VibestPlugin.MachineInfo>> =>
-    runtimes.statuses.pipe(
-      Effect.map((rows) => [
-        {
-          machine: "local",
-          runtimes: rows.map(({ runtime, status }) => ({
-            runtime: runtime.id,
-            status: status.status,
-            ...("reason" in status && { reason: status.reason }),
-          })),
-          harnesses,
-        },
-      ]),
-    ),
-)

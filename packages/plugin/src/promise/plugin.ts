@@ -4,7 +4,7 @@ import type {
   MachineHooks,
   MachineNote,
   PluginOptions,
-  PluginSession,
+  Session,
   SessionHandoff,
   SessionHooks,
   SessionSend,
@@ -39,8 +39,9 @@ export interface Context {
       name: Name,
       callback: (event: SessionHooks[Name]) => Awaitable<void>,
     ) => Promise<Registration>
-    readonly list: () => Promise<ReadonlyArray<PluginSession>>
-    readonly get: (id: string) => Promise<PluginSession | undefined>
+    readonly list: () => Promise<ReadonlyArray<Session.Info>>
+    readonly get: (id: string) => Promise<Session.Info | undefined>
+    readonly status: (id: string) => Promise<Session.Status | undefined>
     readonly sentIn: (sessionId: string, executionId: number) => Promise<number>
     readonly send: (input: SessionSend) => Promise<void>
     readonly stop: (id: string, options?: SessionStop) => Promise<boolean>

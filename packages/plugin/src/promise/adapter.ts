@@ -90,6 +90,7 @@ export const fromPromise =
             register(host.session.hook(name, (event) => refusable(name, () => callback(event)))),
           list: () => run(host.session.list()),
           get: (id) => run(host.session.get(id)),
+          status: (id) => run(host.session.status(id)),
           sentIn: (sessionId, executionId) => run(host.session.sentIn(sessionId, executionId)),
           send: (input) => run(host.session.send(input)),
           stop: (id, options) => run(host.session.stop(id, options)),

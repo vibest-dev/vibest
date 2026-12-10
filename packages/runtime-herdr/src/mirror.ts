@@ -4,7 +4,7 @@ import { Duration, Effect, Option, type Scope } from "effect"
 import { type Cli, mirrorOf, profiles, said, sameTarget } from "./machines.ts"
 import { KIND, REMOTE_SESSION } from "./terminal-runtime.ts"
 
-type Event = VibestPlugin.MachineEvent
+type Event = VibestPlugin.Machine.Info
 
 const labelFor = (name: string, session: string) => `${name}/${session}`
 
@@ -19,7 +19,7 @@ export const older = (version: string, than: string) => {
   return false
 }
 
-const herdrThere = (event: Event) => event.runtimes.find((r) => r.runtime === KIND)
+const herdrThere = (event: Event) => event.runtimes?.find((r) => r.runtime === KIND)
 
 const addArgs = (event: Event, session: string) => [
   "machine",
@@ -122,7 +122,7 @@ export const remove = (cli: Cli, event: Event) => {
   return Effect.gen(function* () {
     const there = herdrThere(event)
 
-    if (there === undefined && event.runtimes.length > 0) return
+    if (there === undefined && (event.runtimes?.length ?? 0) > 0) return
     const session = there?.link?.session ?? REMOTE_SESSION
 
     const doomed = (yield* profiles(cli)).filter(

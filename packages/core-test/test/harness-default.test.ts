@@ -18,11 +18,15 @@ const event = (harness: string | undefined, claude: boolean) => ({
   machine: "local",
   runtime: undefined,
   parentRuntime: undefined,
-  machines: [],
   subscriptions: [],
   harnesses: [
-    { harness: "pi", available: true },
-    { harness: "claude", available: claude },
+    { harnessId: "pi", binary: "pi", status: { type: "available" as const }, listing: { type: "pending" as const } },
+    {
+      harnessId: "claude",
+      binary: "claude",
+      status: claude ? { type: "available" as const } : { type: "missing" as const, message: "not installed" },
+      listing: { type: "pending" as const },
+    },
   ],
 })
 

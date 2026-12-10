@@ -89,6 +89,7 @@ const fakeMachine = (options: {
           hook: () => Effect.succeed(registration),
           list: () => Effect.succeed([]),
           get: () => Effect.succeed(undefined),
+          status: () => Effect.succeed(undefined),
           sentIn: () => Effect.succeed(0),
           send: () => Effect.void,
           stop: () => Effect.succeed(false),
@@ -414,8 +415,14 @@ describe("subscription polls and the usage list over fake CLIs", () => {
           machine: "local",
           runtime: undefined,
           parentRuntime: undefined,
-          machines: [],
-          harnesses: [{ harness: "pi", available: true }],
+          harnesses: [
+            {
+              harnessId: "pi",
+              binary: "pi",
+              status: { type: "available" as const },
+              listing: { type: "pending" as const },
+            },
+          ],
         })
 
         return { seen, list: yield* subs.list }

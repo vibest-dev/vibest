@@ -128,16 +128,15 @@ const make = Effect.gen(function* () {
   const heard = (name: string, runtimes: ReadonlyArray<RuntimeStatus> | undefined) =>
     Effect.sync(() => void there.set(name, { runtimes: runtimes ?? [] }))
 
-  const fire = (row: MachineRow, hook: MachineHook, runtime?: string) =>
+  const entryOf = (row: MachineRow): Entry => ({ ...(entries.get(row.name) ?? { status: "connecting" as const }), row })
+
+  const fire = (entry: Entry, hook: MachineHook, runtime?: string) =>
     Effect.gen(function* () {
+      const row = entry.row
+
       const fired = yield* plugins.machine(
         hook,
-        {
-          name: row.name,
-          target: row.target,
-          machineId: row.machineId,
-          runtimes: there.get(row.name)?.runtimes ?? [],
-        },
+        { ...info(entry), runtimes: there.get(row.name)?.runtimes ?? [] },
         runtime,
       )
 
@@ -211,7 +210,7 @@ const make = Effect.gen(function* () {
             (yield* Clock.currentTimeMillis) - last.at < Duration.toMillis(REPAIR_PAUSE)
           )
             return { terminals: NONE, note: last.note }
-          const notes = yield* fire(row, "connect.after", kind)
+          const notes = yield* fire(entryOf(row), "connect.after", kind)
           const again = yield* look
 
           if (!again.missing) {
@@ -328,7 +327,7 @@ const make = Effect.gen(function* () {
         link: opened.link,
       })
 
-      if (first === undefined) yield* Effect.forkScoped(lock.withLock(row.name)(fire(row, "connect.after")))
+      if (first === undefined) yield* Effect.forkScoped(lock.withLock(row.name)(fire(entryOf(row), "connect.after")))
       const link = opened.link
 
       const outbox = Stream.unwrap(
@@ -407,7 +406,8 @@ const make = Effect.gen(function* () {
       Effect.flatMap(remoteStore.machines, (rows) =>
         Effect.forEach(
           rows.filter((row) => entries.get(row.name)?.status === "connected"),
-          (row) => Effect.forEach(started, (runtime) => lock.withLock(row.name)(fire(row, "connect.after", runtime))),
+          (row) =>
+            Effect.forEach(started, (runtime) => lock.withLock(row.name)(fire(entryOf(row), "connect.after", runtime))),
           { concurrency: "unbounded", discard: true },
         ),
       ),
@@ -433,9 +433,7 @@ const make = Effect.gen(function* () {
                 : `${name} is unreachable: ${entry.why ?? "the connection failed"}; vibest machine ls shows when it comes back`,
         })
 
-  const states = Effect.map(remoteStore.machines, (rows) =>
-    rows.map((row) => info({ ...(entries.get(row.name) ?? { status: "connecting" as const }), row })),
-  )
+  const states = Effect.map(remoteStore.machines, (rows) => rows.map((row) => info(entryOf(row))))
 
   const listing = Effect.flatMap(states, (rows) =>
     Effect.forEach(
@@ -645,15 +643,11 @@ const make = Effect.gen(function* () {
 
       yield* start(name, { row: added, opened, scope: pipe })
       yield* heard(name, opened.hello.runtimes)
-      const notes = yield* lock.withLock(name)(fire(added, "connect.after"))
+      const entry: Entry = { row: added, status: "connected", version: opened.version, kind: opened.hello.kind }
+      const notes = yield* lock.withLock(name)(fire(entry, "connect.after"))
 
       return {
-        machine: info({
-          row: added,
-          status: "connected",
-          version: opened.version,
-          kind: opened.hello.kind,
-        }),
+        machine: info(entry),
         notes: [...(yield* coreNotes(name)), ...notes],
       }
     }),
@@ -699,6 +693,7 @@ const make = Effect.gen(function* () {
     remove: Effect.fn("Machines.remove")(function* (name: string) {
       const row = yield* remoteStore.machineNamed(name)
       yield* lock.withLock(name)(stop(name))
+      const last = entries.get(name)
       entries.delete(name)
 
       if (row === undefined || !(yield* remoteStore.removeMachine(name)))
@@ -707,7 +702,7 @@ const make = Effect.gen(function* () {
           machines: (yield* remoteStore.machines).map((row) => row.name),
         })
       yield* PubSub.publish(changes, MachineChanges.Removed({ name }))
-      const notes = yield* lock.withLock(name)(fire(row, "remove.after"))
+      const notes = yield* lock.withLock(name)(fire(last ?? entryOf(row), "remove.after"))
       there.delete(name)
       noted.delete(name)
 

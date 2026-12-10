@@ -25,7 +25,8 @@ export default Plugin.define({
           }
           const got = yield* ctx.session.get(id)
           const listed = (yield* ctx.session.list()).some((s) => s.sessionId === id)
-          log({ id, execution: fact.data.executionId, got, listed })
+          const sent = yield* ctx.session.sentIn(id, fact.data.executionId)
+          log({ id, execution: fact.data.executionId, got, listed, sent })
           if (got === undefined || got.parentSessionId === null) return
           for (const _ of [1, 2])
             yield* ctx.session.send({
@@ -45,10 +46,11 @@ type Probed = {
   id: string
   execution: number
   listed: boolean
+  sent: number
   got?: {
     title: string
     parentSessionId: string | null
-    latest: { executionId: number; outcome: string; sentCount: number; endedAt: number } | null
+    execution: { executionId: number; outcome: string | null } | null
   }
 }
 
@@ -96,7 +98,7 @@ const pluginSessionChecks: ReadonlyArray<Check> = [
         const sender = await runSub(w, m.repo, session, sending.url, "pi-probe-sender", "send to the entry session")
 
         const probed = async (id: string) =>
-          (await probedLines(log)).find((line) => line.id === id && line.got?.latest?.executionId === line.execution)
+          (await probedLines(log)).find((line) => line.id === id && line.got?.execution?.executionId === line.execution)
 
         await until(
           "both subagents probed",
@@ -115,8 +117,8 @@ const pluginSessionChecks: ReadonlyArray<Check> = [
             line.listed &&
               line.got?.parentSessionId === entryId &&
               line.got.title !== "" &&
-              line.got.latest?.outcome === "succeeded" &&
-              line.got.latest.sentCount === sent,
+              line.got.execution?.outcome === "succeeded" &&
+              line.sent === sent,
             `${id} probed as ${JSON.stringify(line)}; expected parent ${entryId} and ${sent} sent`,
           )
         }

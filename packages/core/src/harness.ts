@@ -1,4 +1,4 @@
-import type { HarnessOption, Harness as PluginHarness } from "@vibest/plugin/effect"
+import type { Harness as PluginHarness } from "@vibest/plugin/effect"
 import { InvalidRequest } from "@vibest/schema/error"
 import { EmbeddedAssets, Layout, VibestCommand } from "@vibest/schema/layout"
 import { firstVersion, isOutdated } from "@vibest/schema/semver"
@@ -578,14 +578,6 @@ export const pendingSetups = Effect.fn("Harness.pendingSetups")(function* (only:
 
   return plans.filter((plan) => plan !== undefined)
 })
-
-export const startableOptions = Effect.map(harnessList, (rows) =>
-  rows.map((r): HarnessOption =>
-    r.status.type === "available"
-      ? { harness: r.harnessId, available: true }
-      : { harness: r.harnessId, available: false, reason: r.status.message },
-  ),
-)
 
 export const warmUp = Effect.gen(function* () {
   const harness = yield* Service

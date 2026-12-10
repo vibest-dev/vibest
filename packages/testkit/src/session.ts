@@ -32,12 +32,12 @@ import { Runtimes, make as makeRuntimes } from "@vibest/core/runtime/registry"
 import { Secret } from "@vibest/core/secret/secret"
 import { Session } from "@vibest/core/session"
 import { Archive } from "@vibest/core/session/archive"
+import { Infos } from "@vibest/core/session/infos"
 import { SessionLive } from "@vibest/core/session/live"
 import { SessionLocks } from "@vibest/core/session/locks"
 import { Reconcile } from "@vibest/core/session/reconcile"
 import { Sends } from "@vibest/core/session/sends"
 import { SessionStore } from "@vibest/core/session/store"
-import { Summaries } from "@vibest/core/session/summaries"
 import { Git } from "@vibest/core/worktree/git"
 import { Mcp } from "@vibest/mcp/index"
 import { agentPlugin } from "@vibest/plugin-builtins/agent"
@@ -179,7 +179,7 @@ export const pluginsHost = (
       Sends.node,
       SessionLive.node,
       Subscriptions.node,
-      Summaries.node,
+      Infos.node,
       platform,
       home,
     ],
