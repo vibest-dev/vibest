@@ -115,6 +115,7 @@ const shellsKeepingTheWorld = async (dir: string, userBashEnv: string | undefine
 
 const configWithoutHc = async (dir: string, user: string) => {
   await fsPromises.mkdir(dir, { mode: 0o700 })
+  await fsPromises.mkdir(path.join(user, "herdr"), { recursive: true })
 
   for (const name of await fsPromises.readdir(user).catch((): Array<string> => []))
     if (name !== "herdr-core") await fsPromises.symlink(path.join(user, name), path.join(dir, name))
