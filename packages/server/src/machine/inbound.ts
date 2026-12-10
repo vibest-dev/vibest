@@ -57,10 +57,10 @@ const pinned = ({ wanted, row }: Paired) => ({
 
 const outboxItem = (row: OutboxRow): OutboxItem => {
   const base = {
-    id: row.id,
+    itemId: row.id,
     sessionId: row.sessionId,
-    recipient: row.reportTo,
-    kind: row.kind,
+    recipientSessionId: row.reportTo,
+    type: row.kind,
     ...(row.actor !== null && { actor: row.actor }),
   }
 

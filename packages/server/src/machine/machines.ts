@@ -258,7 +258,7 @@ const make = Effect.gen(function* () {
     })
 
   const ack = (link: Link, id: string) =>
-    withHeaders(link.client["server.remote"]["remote.ack"]({ payload: { ids: [id] } }), peerHeaders(self.id))
+    withHeaders(link.client["server.remote"]["remote.ack"]({ payload: { itemIds: [id] } }), peerHeaders(self.id))
 
   const receive = (row: MachineRow, link: Link, item: OutboxItem) =>
     Effect.gen(function* () {
@@ -267,10 +267,10 @@ const make = Effect.gen(function* () {
       const content = `${item.content}${item.truncated ? `… (full text: vibest result ${address(name, sender)})` : ""}`
 
       const outcome = yield* remoteStore.receiveRemoteItem({
-        id: item.id,
+        id: item.itemId,
         remoteId: row.remoteId,
-        recipient: item.recipient,
-        kind: item.kind,
+        recipient: item.recipientSessionId,
+        kind: item.type,
         sender,
         machine: name,
         ...(item.actor !== undefined && { actor: item.actor }),
@@ -279,16 +279,16 @@ const make = Effect.gen(function* () {
 
       if (outcome === "unknown")
         yield* Effect.logWarning(
-          `${name}: dropped a ${item.kind} for session ${item.recipient}, which this vibestd does not have`,
+          `${name}: dropped a ${item.type} for session ${item.recipientSessionId}, which this vibestd does not have`,
         )
 
       if (outcome === "ungranted") {
         yield* Effect.logWarning(
-          `${name}: dropped a ${item.kind} from ${sender} for session ${item.recipient}, which has no link to ${name}`,
+          `${name}: dropped a ${item.type} from ${sender} for session ${item.recipientSessionId}, which has no link to ${name}`,
         )
 
-        if (item.kind === "send") {
-          const actor = yield* remoteStore.sessionActorOf(item.recipient)
+        if (item.type === "send") {
+          const actor = yield* remoteStore.sessionActorOf(item.recipientSessionId)
 
           yield* askLink(
             link,
@@ -297,11 +297,11 @@ const make = Effect.gen(function* () {
               client["server.session"]["session.send"]({
                 params: { sessionId: sender },
                 payload: {
-                  message: `Your message to ${item.recipient} was not delivered: no link from ${sender} to ${item.recipient}; link them with vibest session link\n\n${item.content}`,
+                  message: `Your message to ${item.recipientSessionId} was not delivered: no link from ${sender} to ${item.recipientSessionId}; link them with vibest session link\n\n${item.content}`,
                   actor,
                 },
               }),
-            { projectId: yield* sessionStore.projectOfSession(item.recipient) },
+            { projectId: yield* sessionStore.projectOfSession(item.recipientSessionId) },
           ).pipe(
             Effect.catch((e) =>
               Effect.logWarning(`${name}: could not tell ${sender} that its message was not delivered: ${e.message}`),
@@ -310,7 +310,7 @@ const make = Effect.gen(function* () {
         }
       }
 
-      yield* ack(link, item.id)
+      yield* ack(link, item.itemId)
     })
 
   type First = {

@@ -6913,7 +6913,7 @@ func (v *ProjectArchiveResponse) UnmarshalJSON(data []byte) error {
 }
 
 type RemoteAckRequest struct {
-	Ids []string `json:"ids"`
+	ItemIds []string `json:"itemIds"`
 }
 
 func (v RemoteAckRequest) MarshalJSON() ([]byte, error) {
@@ -7055,16 +7055,16 @@ func (v *RemoteLinkResponse) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type RemoteOutboxEventKind string
+type RemoteOutboxEventType string
 
-const RemoteOutboxEventKindSend RemoteOutboxEventKind = "send"
-const RemoteOutboxEventKindNotice RemoteOutboxEventKind = "notice"
+const RemoteOutboxEventTypeSend RemoteOutboxEventType = "send"
+const RemoteOutboxEventTypeNotice RemoteOutboxEventType = "notice"
 
-func (v RemoteOutboxEventKind) serdeEnum() serdeEnum {
-	return serdeEnum{name: "RemoteOutboxEventKind", variants: []string{"send", "notice"}}
+func (v RemoteOutboxEventType) serdeEnum() serdeEnum {
+	return serdeEnum{name: "RemoteOutboxEventType", variants: []string{"send", "notice"}}
 }
 
-func (v *RemoteOutboxEventKind) UnmarshalJSON(data []byte) error {
+func (v *RemoteOutboxEventType) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -7085,13 +7085,13 @@ func (v *RemoteOutboxEventActor) UnmarshalJSON(data []byte) error {
 }
 
 type RemoteOutboxEvent struct {
-	Id        string                  `json:"id"`
-	SessionId string                  `json:"sessionId"`
-	Recipient string                  `json:"recipient"`
-	Kind      RemoteOutboxEventKind   `json:"kind"`
-	Content   string                  `json:"content"`
-	Actor     *RemoteOutboxEventActor `json:"actor,omitzero"`
-	Truncated *bool                   `json:"truncated,omitzero"`
+	ItemId             string                  `json:"itemId"`
+	SessionId          string                  `json:"sessionId"`
+	RecipientSessionId string                  `json:"recipientSessionId"`
+	Type               RemoteOutboxEventType   `json:"type"`
+	Content            string                  `json:"content"`
+	Actor              *RemoteOutboxEventActor `json:"actor,omitzero"`
+	Truncated          *bool                   `json:"truncated,omitzero"`
 }
 
 func (v RemoteOutboxEvent) MarshalJSON() ([]byte, error) {

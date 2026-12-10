@@ -745,15 +745,15 @@ describe("another machine's vibestd runs agents here", () => {
       assert.deepStrictEqual(
         {
           session: item.sessionId,
-          recipient: item.recipient,
-          kind: item.kind,
+          recipient: item.recipientSessionId,
+          type: item.type,
           content: item.content,
           truncated: item.truncated,
         },
-        { session, recipient: A_ENTRY, kind: "notice", content: "General Agent completed", truncated: undefined },
+        { session, recipient: A_ENTRY, type: "notice", content: "General Agent completed", truncated: undefined },
       )
       assert.lengthOf(yield* b.run(outboxRows), 1)
-      yield* call(b.raw["server.remote"]["remote.ack"]({ payload: { ids: [item.id] } }))
+      yield* call(b.raw["server.remote"]["remote.ack"]({ payload: { itemIds: [item.itemId] } }))
       assert.deepStrictEqual(yield* b.run(outboxRows), [])
       const big = "é".repeat(OUTBOX_ITEM_MAX)
       yield* finish(b.db, session, big)
@@ -772,17 +772,17 @@ describe("another machine's vibestd runs agents here", () => {
       yield* b.db.inbox.insertInbox({ sessionId: session, message: "two" })
       const first = yield* call.outbox.pipe(Stream.take(2), Stream.runCollect)
       assert.deepStrictEqual(
-        first.map((i) => [i.kind, i.content]),
+        first.map((i) => [i.type, i.content]),
         [
           ["notice", "one"],
           ["notice", "two"],
         ],
       )
-      yield* call(b.raw["server.remote"]["remote.ack"]({ payload: { ids: [first[0]!.id] } }))
+      yield* call(b.raw["server.remote"]["remote.ack"]({ payload: { itemIds: [first[0]!.itemId] } }))
       const again = yield* call.outbox.pipe(Stream.take(1), Stream.runCollect)
       assert.deepStrictEqual(
-        again.map((i) => i.id),
-        [first[1]!.id],
+        again.map((i) => i.itemId),
+        [first[1]!.itemId],
       )
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )

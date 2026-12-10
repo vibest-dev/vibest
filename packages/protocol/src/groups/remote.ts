@@ -66,7 +66,7 @@ const endpoints = HttpApiGroup.make("server.remote").add(
     error: [Forbidden],
   }).pipe(described("Stream remote outbox", "remote", { here: "link" })),
   HttpApiEndpoint.post("remote.ack", "/api/remote/ack", {
-    payload: Schema.Struct({ ids: Schema.Array(Schema.String) }),
+    payload: Schema.Struct({ itemIds: Schema.Array(Schema.String) }),
     success: HttpApiSchema.NoContent,
     error: [Forbidden],
   }).pipe(described("Acknowledge remote outbox items", "remote", { here: "link" })),

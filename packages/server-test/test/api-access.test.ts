@@ -131,7 +131,7 @@ describe("vibest.sock access and endpoint coverage", () => {
           }),
         ],
         ["remote.outbox", c["server.remote"]["remote.outbox"]({}).pipe(Effect.flatMap(Stream.runDrain))],
-        ["remote.ack", c["server.remote"]["remote.ack"]({ payload: { ids: [] } })],
+        ["remote.ack", c["server.remote"]["remote.ack"]({ payload: { itemIds: [] } })],
         ["remote.link", c["server.remote"]["remote.link"]({ payload: { edges: [] } })],
         ["remote.unlink", c["server.remote"]["remote.unlink"]({ payload: { edges: [] } })],
         [

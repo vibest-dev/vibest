@@ -18073,16 +18073,16 @@
                         "contentSchema": {
                           "type": "object",
                           "properties": {
-                            "id": {
+                            "itemId": {
                               "type": "string"
                             },
                             "sessionId": {
                               "type": "string"
                             },
-                            "recipient": {
+                            "recipientSessionId": {
                               "type": "string"
                             },
-                            "kind": {
+                            "type": {
                               "type": "string",
                               "enum": [
                                 "send",
@@ -18139,10 +18139,10 @@
                             }
                           },
                           "required": [
-                            "id",
+                            "itemId",
                             "sessionId",
-                            "recipient",
-                            "kind",
+                            "recipientSessionId",
+                            "type",
                             "content"
                           ],
                           "additionalProperties": false
@@ -18406,7 +18406,7 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "ids": {
+                    "itemIds": {
                       "type": "array",
                       "items": {
                         "type": "string"
@@ -18414,7 +18414,7 @@
                     }
                   },
                   "required": [
-                    "ids"
+                    "itemIds"
                   ],
                   "additionalProperties": false
                 }

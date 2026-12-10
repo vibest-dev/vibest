@@ -189,10 +189,10 @@ export class PromptTooLarge extends GuidedError<PromptTooLarge>()(
 ) {}
 
 export const OutboxItem = Schema.Struct({
-  id: Schema.String,
+  itemId: Schema.String,
   sessionId: Schema.String,
-  recipient: Schema.String,
-  kind: Schema.Literals(["send", "notice"]),
+  recipientSessionId: Schema.String,
+  type: Schema.Literals(["send", "notice"]),
   content: Schema.String,
   actor: Schema.optional(SessionActor),
   truncated: Schema.optional(Schema.Boolean),

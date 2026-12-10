@@ -107,7 +107,7 @@ describe("a Send retried with the same request across machines", () => {
           )
 
         assert.deepStrictEqual(
-          sent.map((row) => row.id),
+          sent.map((row) => row.itemId),
           ids,
         )
         assert.isAbove(reads.length, 1)

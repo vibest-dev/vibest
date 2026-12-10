@@ -112,8 +112,8 @@ export const RemoteHandler = HttpApiBuilder.group(VibestApi, "server.remote", (h
         }),
       )
       .handle("remote.outbox", () => Effect.map(remoteOf("remote.outbox"), (id) => inbound.outbox(id)))
-      .handle("remote.ack", ({ payload: { ids } }) =>
-        Effect.flatMap(remoteOf("remote.ack"), (id) => inbound.ack(id, ids)),
+      .handle("remote.ack", ({ payload: { itemIds } }) =>
+        Effect.flatMap(remoteOf("remote.ack"), (id) => inbound.ack(id, itemIds)),
       )
       .handle("remote.link", ({ payload: { edges } }) =>
         remoteOf("remote.link").pipe(Effect.andThen(inbound.link(edges))),
