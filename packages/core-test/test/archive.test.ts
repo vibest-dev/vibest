@@ -364,6 +364,7 @@ describe.concurrent("Processes", () => {
   const ok = (stdout: string) => ({ exitCode: 0, stdout, stderr: "" })
   const self = 7
   const dirs = ["/private/w/abcd", "/w/abcd"]
+  const running = () => false
 
   const listing =
     record(self, "/home") +
@@ -391,21 +392,22 @@ describe.concurrent("Processes", () => {
   })
 
   it("lists only the target's holders, under either spelling of the directory", () => {
-    assert.deepStrictEqual(cwdHolders(ok(listing), self, dirs), [101, 102])
+    assert.deepStrictEqual(cwdHolders(ok(listing), self, dirs, running), [101, 102])
   })
 
   it("not complete, so not an answer: no canary, empty, a warning, a failure, no run at all", () => {
-    assert.isUndefined(cwdHolders(ok(record(101, "/w/abcd")), self, dirs))
-    assert.isUndefined(cwdHolders(ok(""), self, dirs))
+    assert.isUndefined(cwdHolders(ok(record(101, "/w/abcd")), self, dirs, running))
+    assert.isUndefined(cwdHolders(ok(""), self, dirs, running))
     assert.isUndefined(
       cwdHolders(
         { exitCode: 0, stdout: listing, stderr: "lsof: WARNING: can't stat() fuse file system /x\n" },
         self,
         dirs,
+        running,
       ),
     )
-    assert.isUndefined(cwdHolders({ exitCode: 1, stdout: listing, stderr: "" }, self, dirs))
-    assert.isUndefined(cwdHolders(undefined, self, dirs))
+    assert.isUndefined(cwdHolders({ exitCode: 1, stdout: listing, stderr: "" }, self, dirs, running))
+    assert.isUndefined(cwdHolders(undefined, self, dirs, running))
   })
 
   it("a record it does not expect, or a cwd lsof could not read (wherever it points, whatever the localized reason), makes the whole listing unknown", () => {
@@ -418,7 +420,7 @@ describe.concurrent("Processes", () => {
       "p101\n",
       lsofSet("p101") + record(102, "/x"),
     ])
-      assert.isUndefined(cwdHolders(ok(record(self, "/home") + odd), self, dirs), JSON.stringify(odd))
+      assert.isUndefined(cwdHolders(ok(record(self, "/home") + odd), self, dirs, running), JSON.stringify(odd))
 
     for (const odd of [
       "/proc/42/cwd (readlink: Permission denied)",
@@ -427,10 +429,13 @@ describe.concurrent("Processes", () => {
       "/w/abcd (stat: Stale file handle)",
     ])
       assert.isUndefined(
-        cwdHolders(ok(record(self, "/home") + record(42, odd) + record(101, "/w/abcd")), self, dirs),
+        cwdHolders(ok(record(self, "/home") + record(42, odd) + record(101, "/w/abcd")), self, dirs, running),
         odd,
       )
-    assert.isUndefined(cwdHolders(ok(record(self, "/home (stat: x)")), self, dirs), "the canary's own cwd unreadable")
+    assert.isUndefined(
+      cwdHolders(ok(record(self, "/home (stat: x)")), self, dirs, running),
+      "the canary's own cwd unreadable",
+    )
   })
 
   it("the user's own systemd manager and its (sd-pam), whose cwd no one can read, leave the listing complete; any other unreadable cwd still makes it unknown", () => {
@@ -439,7 +444,10 @@ describe.concurrent("Processes", () => {
       lsofSet("fcwd", `n/proc/${pid}/cwd (readlink: Permission denied)`)
 
     const manager = unreadable(1162, 1, "systemd") + unreadable(1181, 1162, "(sd-pam)")
-    assert.deepStrictEqual(cwdHolders(ok(record(self, "/home") + manager + record(101, "/w/abcd")), self, dirs), [101])
+    assert.deepStrictEqual(
+      cwdHolders(ok(record(self, "/home") + manager + record(101, "/w/abcd")), self, dirs, running),
+      [101],
+    )
 
     for (const [odd, why] of [
       [unreadable(1181, 1162, "(sd-pam)"), "an (sd-pam) with no user manager above it"],
@@ -452,7 +460,20 @@ describe.concurrent("Processes", () => {
       ],
       [lsofSet("p1162") + lsofSet("fcwd", "n/proc/1162/cwd (readlink: Permission denied)"), "no command or parent"],
     ])
-      assert.isUndefined(cwdHolders(ok(record(self, "/home") + odd + record(101, "/w/abcd")), self, dirs), why)
+      assert.isUndefined(cwdHolders(ok(record(self, "/home") + odd + record(101, "/w/abcd")), self, dirs, running), why)
+  })
+
+  it("a process that exited while lsof ran, whose cwd lsof could then not read or stat, holds nothing and leaves the listing complete", () => {
+    const gone = (pid: number) => pid === 42
+
+    for (const vanished of [
+      "/proc/42/cwd (readlink: No such file or directory)",
+      "/ (stat: No such file or directory)",
+    ]) {
+      const listing = ok(record(self, "/home") + record(42, vanished) + record(101, "/w/abcd"))
+      assert.deepStrictEqual(cwdHolders(listing, self, dirs, gone), [101], vanished)
+      assert.isUndefined(cwdHolders(listing, self, dirs, running), vanished)
+    }
   })
 
   it("an escaped or deleted cwd counts when it could be the target", () => {
@@ -466,6 +487,7 @@ describe.concurrent("Processes", () => {
         ),
         self,
         dirs,
+        running,
       ),
       [201, 202],
     )
@@ -590,18 +612,18 @@ describe.concurrent("Processes", () => {
           const [stdout, exitCode] = yield* Effect.all([Stream.mkString(Stream.decodeText(lsof.stdout)), lsof.exitCode])
           const real = yield* fs.realPath(dir)
           assert.deepStrictEqual(
-            cwdHolders({ exitCode, stdout, stderr: "" }, pid, [real]),
+            cwdHolders({ exitCode, stdout, stderr: "" }, pid, [real], running),
             [pid],
             JSON.stringify(stdout),
           )
           assert.include(stdout, "a\\tb\\nc", "lsof escapes the tab and newline")
           assert.deepStrictEqual(
-            cwdHolders({ exitCode, stdout, stderr: "" }, pid, [`${real}x`]),
+            cwdHolders({ exitCode, stdout, stderr: "" }, pid, [`${real}x`], running),
             [pid],
             "past the first escape the name could be anything: a directory sharing the literal prefix counts",
           )
           assert.deepStrictEqual(
-            cwdHolders({ exitCode, stdout, stderr: "" }, pid, [`${real.slice(0, -"a\tb\nc".length)}z`]),
+            cwdHolders({ exitCode, stdout, stderr: "" }, pid, [`${real.slice(0, -"a\tb\nc".length)}z`], running),
             [],
             "a directory that differs before the first escape does not count",
           )
