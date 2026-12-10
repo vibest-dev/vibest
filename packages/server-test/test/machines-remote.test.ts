@@ -72,7 +72,7 @@ describe("vibest run --machine and remote sessions", () => {
       yield* net.cutAll("c-host")
       yield* until(
         a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
-        (rows) => rows[1]?.state === "unreachable",
+        (rows) => rows[1]?.status === "unreachable",
       )
       const listed = yield* asEntry(a.raw["server.session"]["session.list"]({ headers: {}, query: {} }))
       assert.sameDeepMembers(
@@ -80,7 +80,7 @@ describe("vibest run --machine and remote sessions", () => {
         [[ran.sessionId, "mb"]],
       )
       assert.deepStrictEqual(
-        listed.machines.map((m) => [m.name, m.state]),
+        listed.machines.map((m) => [m.name, m.status]),
         [
           ["mb", "connected"],
           ["mc", "unreachable"],
@@ -109,7 +109,7 @@ describe("vibest run --machine and remote sessions", () => {
       yield* TestClock.adjust("1 millis")
       const listed = yield* Fiber.join(listing)
       assert.deepStrictEqual(
-        listed.machines.map((m) => [m.name, m.state]),
+        listed.machines.map((m) => [m.name, m.status]),
         [["mb", "connected"]],
       )
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
@@ -128,7 +128,7 @@ describe("vibest run --machine and remote sessions", () => {
         yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }))
         yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mo", target: "o-host" } }))
         yield* until(a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))), (rows) =>
-          rows.every((row) => row.state === "connected"),
+          rows.every((row) => row.status === "connected"),
         )
         const { asEntry: here } = yield* entryOn(a)
         yield* here(
@@ -164,7 +164,7 @@ describe("vibest run --machine and remote sessions", () => {
       yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }))
       yield* until(
         a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
-        (rows) => rows[0]?.state === "connected",
+        (rows) => rows[0]?.status === "connected",
       )
       const { asEntry: here } = yield* entryOn(a)
       yield* here(
@@ -352,7 +352,7 @@ describe("vibest run --machine and remote sessions", () => {
         yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mc", target: "c-host" } }))
         yield* until(
           a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
-          (rows) => rows[1]?.state === "connected",
+          (rows) => rows[1]?.status === "connected",
         )
 
         const failed = yield* Effect.flip(
@@ -429,7 +429,7 @@ describe("vibest run --machine and remote sessions", () => {
       yield* net.cutAll("b-host")
       yield* until(
         a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
-        (rows) => rows[0]?.state === "unreachable",
+        (rows) => rows[0]?.status === "unreachable",
       )
 
       const down = yield* Effect.flip(
@@ -541,7 +541,7 @@ describe("vibest run --machine and remote sessions", () => {
         assert.include(lost.message, "it may have happened there")
         yield* untilVirtual(
           a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
-          (rows) => rows[0]?.state === "connected",
+          (rows) => rows[0]?.status === "connected",
         )
         yield* send
         const again = (yield* b.run(inboxOf(onB(ran.sessionId)))).filter((row) => row.content.includes("again"))
@@ -569,7 +569,7 @@ describe("vibest run --machine and remote sessions", () => {
       yield* net.cutAll("b-host")
       yield* until(
         a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
-        (rows) => rows[0]?.state === "unreachable",
+        (rows) => rows[0]?.status === "unreachable",
       )
       yield* finish(b.db, onB(first.sessionId), "while away")
       net.route("b-host", b.layout.socket)
@@ -596,14 +596,14 @@ describe("vibest run --machine and remote sessions", () => {
         yield* TestClock.adjust("44 seconds")
         yield* yieldToIo
         assert.strictEqual(
-          (yield* a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))))[0]?.state,
+          (yield* a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))))[0]?.status,
           "connected",
           "not given up before 45 s",
         )
 
         const [down] = yield* untilVirtual(
           a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
-          (rows) => rows[0]?.state === "unreachable",
+          (rows) => rows[0]?.status === "unreachable",
         )
 
         assert.include(down!.why ?? "", "Connection timed out", "dialed again at once")

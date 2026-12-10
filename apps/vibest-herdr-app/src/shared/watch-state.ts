@@ -86,7 +86,7 @@ const session = (s: WatchSession): VibestSession => ({
   to: (s.to ?? []).map((ref) => ref.sessionId),
 })
 
-const machine = (m: WireMachine): VibestMachine => ({ name: m.name, state: m.state, why: m.why ?? "" })
+const machine = (m: WireMachine): VibestMachine => ({ name: m.name, state: m.status, why: m.why ?? "" })
 
 const same =
   (id: string, where: string) =>

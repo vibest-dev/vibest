@@ -9,7 +9,7 @@ export class MachineFailed extends GuidedError<MachineFailed>()(
   502,
   () => ({
     action:
-      "The call may have run on the other machine: check its effect there before retrying a write; `vibest ls` shows each machine's state.",
+      "The call may have run on the other machine: check its effect there before retrying a write; `vibest ls` shows each machine's status.",
   }),
 ) {}
 
@@ -37,20 +37,20 @@ export class MachineNotFound extends GuidedError<MachineNotFound>()(
   }
 }
 
-export const MachineState = Schema.Literals(["connecting", "connected", "needs_login", "needs_update", "unreachable"])
+export const MachineStatus = Schema.Literals(["connecting", "connected", "needs_login", "needs_update", "unreachable"])
 
-export type MachineState = typeof MachineState.Type
+export type MachineStatus = typeof MachineStatus.Type
 
 export class MachineUnavailable extends GuidedError<MachineUnavailable>()(
   "MachineUnavailable",
   {
     machine: Schema.String,
-    state: MachineState,
+    status: MachineStatus,
     message: Schema.String,
   },
   503,
   (e) => {
-    switch (e.state) {
+    switch (e.status) {
       case "needs_login":
         return {
           action: `Ask the user to sign in on ${e.machine} (\`vibest machine login ${e.machine}\`).`,
@@ -66,7 +66,7 @@ export class MachineUnavailable extends GuidedError<MachineUnavailable>()(
       case "unreachable":
       case "connected":
         return {
-          action: `Retry once ${e.machine} is reachable (\`vibest ls\` shows each machine's state); nothing was sent.`,
+          action: `Retry once ${e.machine} is reachable (\`vibest ls\` shows each machine's status); nothing was sent.`,
         }
     }
   },
@@ -147,7 +147,7 @@ export const MachineInfo = Schema.Struct({
   name: Schema.String,
   target: Schema.String,
   id: Schema.String,
-  state: MachineState,
+  status: MachineStatus,
   statusChangedAt: Schema.Number,
   why: Schema.optional(Schema.String),
   connectedAt: Schema.Number,
@@ -161,7 +161,7 @@ export const MachineInfo = Schema.Struct({
 
 export type MachineInfo = typeof MachineInfo.Type
 
-export const ListedMachine = MachineInfo.mapFields(Struct.pick(["name", "state", "statusChangedAt", "why", "kind"]))
+export const ListedMachine = MachineInfo.mapFields(Struct.pick(["name", "status", "statusChangedAt", "why", "kind"]))
 
 export type ListedMachine = typeof ListedMachine.Type
 

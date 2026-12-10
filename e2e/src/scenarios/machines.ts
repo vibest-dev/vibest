@@ -9,7 +9,7 @@ import { alive, binary, dbAt, expect, fail, needs, row, until, vibestdWatchEvent
 import { configurePlugins } from "../world/plugins.ts"
 import { fakeSsh, sh, sshChildren } from "./fake-ssh.ts"
 
-type Machine = { name: string; id: string; state: string; why?: string }
+type Machine = { name: string; id: string; status: string; why?: string }
 
 type Listed = {
   sessionId: string
@@ -319,7 +319,7 @@ export const setup = async (
     )
   }
 
-  const machineState = async () => (JSON.parse(await okA(["machine", "ls"])) as Array<Machine>)[0]?.state
+  const machineState = async () => (JSON.parse(await okA(["machine", "ls"])) as Array<Machine>)[0]?.status
 
   const cut = async () => {
     const pids = await sshChildren(w.root)
@@ -418,11 +418,11 @@ const checks: ReadonlyArray<Check> = [
           async () => {
             m = (JSON.parse(await s!.okA(["machine", "ls"])) as Array<Machine>)[0]
 
-            return m?.state === "connected"
+            return m?.status === "connected"
           },
           30_000,
         )
-        expect(m?.state === "connected" && m.id === b.id, `machine ls: ${JSON.stringify(m)}`)
+        expect(m?.status === "connected" && m.id === b.id, `machine ls: ${JSON.stringify(m)}`)
         const loaded = (JSON.parse(await s.okA(["machine", "ls"])) as Array<{ load?: MachineLoad }>)[0]
         expect(plausible(loaded?.load), `M10 mb load: ${JSON.stringify(loaded)}`)
         const remote = s.bDb<{ id: string; n: number }>("SELECT id, (SELECT count(*) FROM remote) AS n FROM remote")
@@ -628,8 +628,8 @@ const checks: ReadonlyArray<Check> = [
         await until(
           "mb not connected in A's ls",
           async () =>
-            (JSON.parse(await s!.okA(["ls"])) as { machines: Array<{ name: string; state: string }> }).machines.some(
-              (m) => m.name === "mb" && m.state !== "connected",
+            (JSON.parse(await s!.okA(["ls"])) as { machines: Array<{ name: string; status: string }> }).machines.some(
+              (m) => m.name === "mb" && m.status !== "connected",
             ),
           30_000,
         )
@@ -749,7 +749,7 @@ const checks: ReadonlyArray<Check> = [
         await stopVibestd(s.bEnv.VIBEST_HOME)
         await until(
           "mb not connected",
-          async () => (JSON.parse(await s!.okA(["machine", "ls"])) as Array<Machine>)[0]?.state !== "connected",
+          async () => (JSON.parse(await s!.okA(["machine", "ls"])) as Array<Machine>)[0]?.status !== "connected",
           60_000,
         )
         const lost = (JSON.parse(await s.okA(["machine", "ls"])) as Array<{ load?: unknown; loadError?: string }>)[0]

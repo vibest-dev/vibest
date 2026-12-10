@@ -123,7 +123,7 @@ const pair = (extra: ReadonlyArray<Plugin.Plugin> = [], options: { readonly late
     const added = yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }))
     yield* until(
       a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
-      (rows) => rows[0]?.state === "connected",
+      (rows) => rows[0]?.status === "connected",
     )
     const { asEntry: here } = yield* entryOn(a)
 
@@ -345,7 +345,7 @@ describe("another machine's terminals here", () => {
 
         const [row] = yield* until(
           a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
-          (rows) => rows[0]?.state === "connected",
+          (rows) => rows[0]?.status === "connected",
         )
 
         assert.deepStrictEqual(row!.notes, [], "the last connect left no note")

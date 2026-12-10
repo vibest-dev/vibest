@@ -13,7 +13,7 @@ describe("machine.connect", () => {
       yield* net.cutAll("b-host")
       yield* until(
         a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
-        (rows) => rows[0]?.state === "unreachable",
+        (rows) => rows[0]?.status === "unreachable",
       )
       net.route("b-host", b.layout.socket)
 
@@ -25,7 +25,7 @@ describe("machine.connect", () => {
       )
 
       assert.deepStrictEqual(
-        all.map((m) => m.state),
+        all.map((m) => m.status),
         Array.from({ length: 8 }, () => "connected"),
       )
       yield* a.cli(a.raw["server.machine"]["machine.remove"]({ params: { machine: "mb" } }))

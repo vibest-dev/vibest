@@ -26,9 +26,9 @@ func TestMachineAddedAndNoteLinesMatchTypeScript(t *testing.T) {
 }
 
 func TestMachineInfoAndRemoveNotesStripOptionalNulls(t *testing.T) {
-	raw, _ := sock.ParseJSON([]byte(`{"name":"mini","target":"u@h","id":"m1","state":"connected","since":1,"why":null,"connectedAt":2,"vibestd":null,"version":"0.1","kind":null,"runtimes":[{"runtime":"hc","status":"online","reason":null,"here":{"visible":true,"as":null,"note":"ok"}}],"runtimesAt":null,"notes":[{"plugin":null,"message":"m","fix":null,"at":3}]}`))
+	raw, _ := sock.ParseJSON([]byte(`{"name":"mini","target":"u@h","id":"m1","status":"connected","statusChangedAt":1,"why":null,"connectedAt":2,"vibestd":null,"version":"0.1","kind":null,"runtimes":[{"runtime":"hc","status":"online","reason":null,"here":{"visible":true,"as":null,"note":"ok"}}],"runtimesAt":null,"notes":[{"plugin":null,"message":"m","fix":null,"at":3}]}`))
 	machine, ok := transformMachineInfo(raw)
-	if want := `{"name":"mini","target":"u@h","id":"m1","state":"connected","since":1,"connectedAt":2,"version":"0.1","runtimes":[{"runtime":"hc","status":"online","here":{"visible":true,"note":"ok"}}],"notes":[{"message":"m","at":3}]}`; !ok || sock.JSON(machine) != want {
+	if want := `{"name":"mini","target":"u@h","id":"m1","status":"connected","statusChangedAt":1,"connectedAt":2,"version":"0.1","runtimes":[{"runtime":"hc","status":"online","here":{"visible":true,"note":"ok"}}],"notes":[{"message":"m","at":3}]}`; !ok || sock.JSON(machine) != want {
 		t.Fatalf("got %s", sock.JSON(machine))
 	}
 	removed, _ := sock.ParseJSON([]byte(`{"notes":[{"plugin":null,"message":"stopped","fix":"none"}]}`))
@@ -47,7 +47,7 @@ func TestMachineLsEnrichesLoadConcurrentlyAndHandlesRemove(t *testing.T) {
 		}
 	}
 
-	machines := `[{"name":"mini","target":"u@mini","id":"m1","state":"connected","since":1,"why":null,"connectedAt":2,"vibestd":null,"version":null,"kind":null,"runtimes":null,"runtimesAt":null,"notes":null},{"name":"studio","target":"u@studio","id":"m2","state":"unreachable","since":3,"why":"offline","connectedAt":0}]`
+	machines := `[{"name":"mini","target":"u@mini","id":"m1","status":"connected","statusChangedAt":1,"why":null,"connectedAt":2,"vibestd":null,"version":null,"kind":null,"runtimes":null,"runtimesAt":null,"notes":null},{"name":"studio","target":"u@studio","id":"m2","state":"unreachable","since":3,"why":"offline","connectedAt":0}]`
 	done := configServe(t, h.sock, 4, func(request testkit.Request) (string, string, string) {
 		switch request.Route {
 		case "/api/server/ping":
@@ -70,7 +70,7 @@ func TestMachineLsEnrichesLoadConcurrentlyAndHandlesRemove(t *testing.T) {
 	if seen["/api/machine/load?machine=mini"] != 1 || seen["/api/machine/load?machine=studio"] != 1 {
 		t.Fatalf("seen %v", seen)
 	}
-	configWant(t, loaded, 0, `[{"name":"mini","target":"u@mini","id":"m1","state":"connected","since":1,"connectedAt":2,"load":{"sampledAt":9,"cpu":{"count":8,"utilization":0.25},"memory":{"total":16,"available":8},"executions":{"working":1}}},{"name":"studio","target":"u@studio","id":"m2","state":"unreachable","since":3,"why":"offline","connectedAt":0,"loadError":"studio is offline"}]`+"\n", "")
+	configWant(t, loaded, 0, `[{"name":"mini","target":"u@mini","id":"m1","status":"connected","statusChangedAt":1,"connectedAt":2,"load":{"sampledAt":9,"cpu":{"count":8,"utilization":0.25},"memory":{"total":16,"available":8},"executions":{"working":1}}},{"name":"studio","target":"u@studio","id":"m2","state":"unreachable","since":3,"why":"offline","connectedAt":0,"loadError":"studio is offline"}]`+"\n", "")
 
 	removed, req := h.mockOne(t, []string{"machine", "rm", "mini"}, "200 OK", `{"notes":[{"plugin":null,"message":"disconnected","fix":null}]}`)
 	configWant(t, removed, 0, `{"removed":"mini","notes":[{"message":"disconnected"}]}`+"\n", "")

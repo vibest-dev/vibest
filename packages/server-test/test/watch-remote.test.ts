@@ -245,7 +245,7 @@ describe("Watch with remote machines", () => {
             return (
               snap !== undefined &&
               isSnapshot(snap) &&
-              snap.machines.some((m) => m.name === "box2" && m.state === "connected") &&
+              snap.machines.some((m) => m.name === "box2" && m.status === "connected") &&
               snap.projects.some((p) => p.id === bProject && p.machine === "box2") &&
               snap.sessions.some((s) => s.sessionId === `box2/${bEntry.sessionId}` && s.machine === "box2")
             )
@@ -260,7 +260,7 @@ describe("Watch with remote machines", () => {
 
         const cliWatch = yield* watchStream(a.raw, cliHeaders())
         const cliSnap = yield* cliWatch.next(isSnapshot)
-        assert.isTrue(cliSnap.machines.some((m) => m.name === "box2" && m.state === "connected"))
+        assert.isTrue(cliSnap.machines.some((m) => m.name === "box2" && m.status === "connected"))
         assert.isTrue(cliSnap.projects.some((p) => p.id === bProject && p.machine === "box2"))
         assert.isTrue(
           cliSnap.sessions.some(
@@ -343,7 +343,7 @@ describe("Watch with remote machines", () => {
       const watch = yield* watchStream(a.raw, cliHeaders())
       const snapshot = yield* watch.next(isSnapshot)
 
-      assert.strictEqual(snapshot.machines.find((m) => m.name === "hung-box")?.state, "connected")
+      assert.strictEqual(snapshot.machines.find((m) => m.name === "hung-box")?.status, "connected")
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
@@ -359,7 +359,7 @@ describe("Watch with remote machines", () => {
       yield* net.cutAll("offline-host")
       yield* until(
         a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
-        (rows) => rows[0]?.state === "unreachable",
+        (rows) => rows[0]?.status === "unreachable",
       )
 
       const startedAt = Date.now()
@@ -370,7 +370,7 @@ describe("Watch with remote machines", () => {
       assert.isBelow(elapsedMs, 2_000)
       const offline = snapshot.machines.find((m) => m.name === "offline-box")
       assert.isDefined(offline)
-      assert.strictEqual(offline!.state, "unreachable")
+      assert.strictEqual(offline!.status, "unreachable")
       assert.isString(offline!.why)
       assert.isNotEmpty(offline!.why)
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
@@ -396,7 +396,7 @@ describe("Watch with remote machines", () => {
         const snap = yield* watch.next(isSnapshot)
         const oldBox = snap.machines.find((m) => m.name === "old-box")
         assert.isDefined(oldBox)
-        assert.strictEqual(oldBox!.state, "needs_update")
+        assert.strictEqual(oldBox!.status, "needs_update")
         assert.include(oldBox!.why ?? "", "which has no watch.subscribe; run vibest machine update old-box")
 
         const mismatchRemote = yield* fakeRemoteSocket({ version: "0.0.0-mismatch" })
@@ -404,14 +404,14 @@ describe("Watch with remote machines", () => {
         yield* net.cutAll("old-host")
         yield* untilVirtual(
           a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
-          (rows) => rows[0]?.state === "needs_update",
+          (rows) => rows[0]?.status === "needs_update",
         )
 
         const mismatched = yield* watch.next(
           (e): e is Extract<WatchEvent, { type: "machine.updated" }> =>
             e.type === "machine.updated" &&
             e.machine.name === "old-box" &&
-            e.machine.state === "needs_update" &&
+            e.machine.status === "needs_update" &&
             (e.machine.why ?? "").includes("generation none"),
         )
 
@@ -591,7 +591,7 @@ describe("Watch with remote machines", () => {
         yield* net.cutAll("flaky-host")
         yield* untilVirtual(
           a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
-          (rows) => rows.some((row) => row.name === "flaky-box" && row.state === "unreachable"),
+          (rows) => rows.some((row) => row.name === "flaky-box" && row.status === "unreachable"),
         )
         assert.deepStrictEqual(yield* removals("flaky-box"), [`session.ended flaky-box/${s1}`, `project.removed ${p1}`])
 
@@ -651,7 +651,7 @@ describe("Watch with remote machines", () => {
 
         const machineState = (state: string) =>
           Effect.sync(() =>
-            seen.some((e) => e.type === "machine.updated" && e.machine.name === "hb" && e.machine.state === state),
+            seen.some((e) => e.type === "machine.updated" && e.machine.name === "hb" && e.machine.status === state),
           )
 
         yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "hb", target: "hb-host" } }))

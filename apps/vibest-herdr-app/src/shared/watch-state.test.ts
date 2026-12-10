@@ -98,7 +98,10 @@ describe("applyFrame", () => {
   })
 
   it("tracks machines and says it is reconnecting when the watch ends with an error", () => {
-    const up = step(snap, wire(`{"result":[{"type":"machine.updated","machine":{"name":"mini","state":"connected"}}]}`))
+    const up = step(
+      snap,
+      wire(`{"result":[{"type":"machine.updated","machine":{"name":"mini","status":"connected"}}]}`),
+    )
 
     expect(up.machines).toEqual([{ name: "mini", state: "connected", why: "" }])
     expect(step(up, wire(`{"result":[{"type":"machine.removed","machine":"mini"}]}`)).machines).toEqual([])
@@ -108,7 +111,8 @@ describe("applyFrame", () => {
   const HARNESS = (type: string, machine = "") =>
     `{"type":"harness.updated","harness":{"id":"pi","binary":"pi","status":{"type":"${type}","message":"raw"},"listing":{"type":"pending"}}${machine}}`
 
-  const MINI = (state: string) => `{"result":[{"type":"machine.updated","machine":{"name":"mini","state":"${state}"}}]}`
+  const MINI = (state: string) =>
+    `{"result":[{"type":"machine.updated","machine":{"name":"mini","status":"${state}"}}]}`
 
   it("applies a harness event to the listed harnesses of its machine", () => {
     const listed = harnessesListed(harnessesListed(snap, LOCAL, []), "mini", [])

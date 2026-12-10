@@ -27,10 +27,10 @@ interface Mirror {
 }
 
 const listedFor = (machine: ListedMachine, link: Line.Link | undefined): ListedMachine =>
-  machine.state === "connected" && link !== undefined && !link.offered.has("watch.subscribe")
+  machine.status === "connected" && link !== undefined && !link.offered.has("watch.subscribe")
     ? {
         ...machine,
-        state: "needs_update",
+        status: "needs_update",
         why: `${machine.name} runs vibest ${link.version}, which has no watch.subscribe; ${link.advice}`,
       }
     : machine
@@ -206,15 +206,15 @@ const make = Effect.gen(function* () {
       }
 
       const sameConnected =
-        shown.state === "connected" &&
+        shown.status === "connected" &&
         link !== undefined &&
         mirror.link === link &&
-        mirror.machine.state === "connected"
+        mirror.machine.status === "connected"
 
       mirror.machine = shown
       mirrors.set(shown.name, mirror)
 
-      if (shown.state === "connected" && link !== undefined) {
+      if (shown.status === "connected" && link !== undefined) {
         if (!sameConnected) {
           mirror.link = link
           yield* FiberMap.run(fibers, shown.name, watchRemote(shown.name, mirror, link), { startImmediately: true })

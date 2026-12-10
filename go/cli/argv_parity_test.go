@@ -65,7 +65,7 @@ var parityRoutes = []route{
 	{"GET", "/api/harness", `{"harnesses":[{"name":"pi","binary":"/bin/pi","available":true,"model":null}]}`},
 	{"GET", "/api/harness/*/models", `{"models":[{"provider":"p","id":"m"}]}`},
 	{"GET", "/api/agent", `{"agents":[{"name":"general","description":"d"}]}`},
-	{"GET", "/api/machine", `{"machines":[{"name":"mini","target":"mini.local","state":"connected","id":"m1"}]}`},
+	{"GET", "/api/machine", `{"machines":[{"name":"mini","target":"mini.local","status":"connected","id":"m1"}]}`},
 	{"GET", "/api/mcp", `{"data":[{"name":"fs","description":null,"status":{"state":"connected","error":null}}],"cursor":{}}`},
 	{"GET", "/api/mcp/tool", `{"data":[{"server":"fs","name":"read","description":"r","inputSchema":null}],"cursor":{}}`},
 	{"GET", "/api/mcp/server/fs/skill", `{"data":[{"name":"s","frontmatter":{"description":null},"resources":[{"uri":"u","mimeType":null}]}],"cursor":{}}`},

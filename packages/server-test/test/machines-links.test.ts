@@ -24,7 +24,7 @@ const threeMachinesLinked = (
     net.route("c-host", c.layout.socket)
     yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mc", target: "c-host" } }))
     yield* until(a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))), (rows) =>
-      rows.every((r) => r.state === "connected"),
+      rows.every((r) => r.status === "connected"),
     )
 
     const onMb = yield* asEntry(

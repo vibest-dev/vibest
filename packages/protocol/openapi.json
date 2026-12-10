@@ -2189,7 +2189,7 @@
                                       "machine": {
                                         "type": "string"
                                       },
-                                      "state": {
+                                      "status": {
                                         "type": "string",
                                         "enum": [
                                           "connecting",
@@ -2204,7 +2204,7 @@
                                       "_tag",
                                       "message",
                                       "machine",
-                                      "state"
+                                      "status"
                                     ],
                                     "additionalProperties": false
                                   },
@@ -16799,7 +16799,7 @@
                       "id": {
                         "type": "string"
                       },
-                      "state": {
+                      "status": {
                         "type": "string",
                         "enum": [
                           "connecting",
@@ -17043,7 +17043,7 @@
                       "name",
                       "target",
                       "id",
-                      "state",
+                      "status",
                       "statusChangedAt",
                       "connectedAt"
                     ],
@@ -19854,7 +19854,7 @@
                                       "name": {
                                         "type": "string"
                                       },
-                                      "state": {
+                                      "status": {
                                         "type": "string",
                                         "enum": [
                                           "connecting",
@@ -19911,7 +19911,7 @@
                                     },
                                     "required": [
                                       "name",
-                                      "state",
+                                      "status",
                                       "statusChangedAt"
                                     ],
                                     "additionalProperties": false
@@ -20726,7 +20726,7 @@
                                     "name": {
                                       "type": "string"
                                     },
-                                    "state": {
+                                    "status": {
                                       "type": "string",
                                       "enum": [
                                         "connecting",
@@ -20783,7 +20783,7 @@
                                   },
                                   "required": [
                                     "name",
-                                    "state",
+                                    "status",
                                     "statusChangedAt"
                                   ],
                                   "additionalProperties": false
@@ -22347,7 +22347,7 @@
             "machine": {
               "type": "string"
             },
-            "state": {
+            "status": {
               "type": "string",
               "enum": [
                 "connecting",
@@ -22362,7 +22362,7 @@
             "_tag",
             "message",
             "machine",
-            "state"
+            "status"
           ],
           "additionalProperties": false
         },
@@ -22440,7 +22440,7 @@
                   "id": {
                     "type": "string"
                   },
-                  "state": {
+                  "status": {
                     "type": "string",
                     "enum": [
                       "connecting",
@@ -22684,7 +22684,7 @@
                   "name",
                   "target",
                   "id",
-                  "state",
+                  "status",
                   "statusChangedAt",
                   "connectedAt"
                 ],
@@ -29861,7 +29861,7 @@
                   "name": {
                     "type": "string"
                   },
-                  "state": {
+                  "status": {
                     "type": "string",
                     "enum": [
                       "connecting",
@@ -29918,7 +29918,7 @@
                 },
                 "required": [
                   "name",
-                  "state",
+                  "status",
                   "statusChangedAt"
                 ],
                 "additionalProperties": false

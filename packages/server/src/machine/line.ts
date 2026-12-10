@@ -6,7 +6,7 @@ import { VibestApi } from "@vibest/protocol/api"
 import type { ServerStopping, InvalidCaller, InvalidRequest, ProtocolRejected } from "@vibest/protocol/errors"
 import { GENERATION, peerHeaders } from "@vibest/protocol/protocol"
 import { Layout } from "@vibest/schema/layout"
-import { MachineIncompatible, type MachineState, MachineUnavailable } from "@vibest/schema/machine"
+import { MachineIncompatible, type MachineStatus, MachineUnavailable } from "@vibest/schema/machine"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Data, Duration, Effect, Match, Option, Predicate, Schema, Scope, Stream } from "effect"
 import type * as Sse from "effect/encoding/Sse"
@@ -80,7 +80,7 @@ export class MachineRejected extends Data.TaggedError("MachineRejected")<{
 
 export const unrejected = <E>(e: E | MachineRejected): E | MachineUnavailable =>
   e instanceof MachineRejected
-    ? new MachineUnavailable({ machine: e.machine, state: "connected", message: e.message })
+    ? new MachineUnavailable({ machine: e.machine, status: "connected", message: e.message })
     : e
 
 export const isLineError = (e: unknown): e is LineError =>
@@ -136,8 +136,8 @@ export const opener = Effect.gen(function* () {
           ),
         )
 
-      const unavailable = (message: string, state: MachineState = "connecting") =>
-        Effect.fail(new MachineUnavailable({ machine: name, state, message }))
+      const unavailable = (message: string, status: MachineStatus = "connecting") =>
+        Effect.fail(new MachineUnavailable({ machine: name, status, message }))
 
       const rejected = (message: string) =>
         Effect.fail(
