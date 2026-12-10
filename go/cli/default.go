@@ -135,12 +135,12 @@ func resolveRunning(running *api.EntryAttachedRunning, ui Ui) (*runningAction, e
 	if running == nil {
 		return nil, nil
 	}
-	whereRunning := "session " + running.SessionId + " (" + running.Harness + ") runs in " + running.Place
+	whereRunning := "session " + running.SessionId + " (" + running.Harness + ") runs in " + running.Location
 	if !ui.IsInteractive() {
 		return nil, errors.New(launchFailed("not starting: " + whereRunning + ". Exit it there first, pass --fresh to start a parallel conversation, or run vibest on an interactive terminal to move it here"))
 	}
 	choices := []string{"Move it to this terminal", "Start a new parallel conversation", "Cancel"}
-	prompt := "Session " + running.SessionId + " (" + running.Harness + ") runs in " + running.Place + "."
+	prompt := "Session " + running.SessionId + " (" + running.Harness + ") runs in " + running.Location + "."
 	switch picked, ok := ui.AskChoice(prompt, choices); {
 	case ok && picked == 0:
 		return &runningAction{Move: true, SessionID: running.SessionId}, nil
@@ -264,7 +264,7 @@ func launchEntry(client *api.Client, cmd entryArgs, ui Ui, ctx entryContext, run
 	if opened.RoutingSummary != nil {
 		ui.WriteStderr("session: " + *opened.RoutingSummary)
 	}
-	ui.WriteStdout("session " + opened.SessionId + " is starting in " + opened.Place)
+	ui.WriteStdout("session " + opened.SessionId + " is starting in " + opened.Location)
 	if cmd.Detach || len(opened.Attach) == 0 {
 		return entryOutcome{}, nil
 	}

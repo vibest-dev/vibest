@@ -52,7 +52,7 @@ func TestCallerEnvKeepsRecognisedKeysOnly(t *testing.T) {
 }
 
 func TestResolveRunningHandlesMoveNewCancelEOFAndNonInteractive(t *testing.T) {
-	running := &api.EntryAttachedRunning{SessionId: "sess-1", Harness: "claude", Place: "herdr w1:p1", Runtime: "herdr", Target: map[string]string{"id": "w1:p1"}}
+	running := &api.EntryAttachedRunning{SessionId: "sess-1", Harness: "claude", Location: "herdr w1:p1", Runtime: "herdr", Terminal: map[string]string{"id": "w1:p1"}}
 	if action, err := resolveRunning(nil, newOnboardUI(false, "")); action != nil || err != nil {
 		t.Fatalf("none: %v %v", action, err)
 	}
@@ -84,7 +84,7 @@ func TestDefaultAttachToClaimMovesSessionChdirsAndPrintsNotices(t *testing.T) {
 		mu.Unlock()
 		switch path {
 		case "/api/session/attach":
-			return 200, `{"projectId":"prj_1","directory":"/repo/root","firstStart":false,"place":{"type":"terminal","runtime":"herdr","terminal":{"id":"p1"}},"running":{"sessionId":"ses_old","harness":"claude","place":"herdr w1:p2","runtime":"herdr","target":{"id":"p2"}}}`
+			return 200, `{"projectId":"prj_1","directory":"/repo/root","firstStart":false,"place":{"type":"terminal","runtime":"herdr","terminal":{"id":"p1"}},"running":{"sessionId":"ses_old","harness":"claude","location":"herdr w1:p2","runtime":"herdr","terminal":{"id":"p2"}}}`
 		case "/api/session/claim":
 			return 200, `{"sessionId":"ses_old","harnessSessionId":"h1","projectId":"prj_1","runtime":"herdr","routingSummary":"claude / opus","command":{"file":"/usr/local/bin/claude","args":["--resume","h1"],"env":{"VIBEST_SESSION_ID":"ses_old"}}}`
 		}
@@ -132,7 +132,7 @@ func TestDefaultAttachToLaunchHandlesDetachAndHCAttachCommand(t *testing.T) {
 		case "/api/session/attach":
 			return 200, `{"projectId":"prj_1","directory":"/repo/root","firstStart":true,"place":{"type":"launch","runtime":"hc"},"running":null}`
 		case "/api/session/launch":
-			return 200, `{"sessionId":"ses_new","projectId":"prj_1","runtime":"hc","terminal":{"id":"t1"},"place":"hc t1","attach":["env","HC_SOCKET=/s.sock","hc","attach","t1"],"routingSummary":"claude"}`
+			return 200, `{"sessionId":"ses_new","projectId":"prj_1","runtime":"hc","terminal":{"id":"t1"},"location":"hc t1","attach":["env","HC_SOCKET=/s.sock","hc","attach","t1"],"routingSummary":"claude"}`
 		}
 		return 404, "{}"
 	})
@@ -178,7 +178,7 @@ func TestDefaultNoRuntimeDetectedFallsBackToChooseRuntimeAndHarness(t *testing.T
 			mu.Lock()
 			launches = append(launches, body)
 			mu.Unlock()
-			return 200, `{"sessionId":"ses_first","projectId":"prj_1","runtime":"rex","terminal":{"id":"r1"},"place":"rex r1","attach":null}`
+			return 200, `{"sessionId":"ses_first","projectId":"prj_1","runtime":"rex","terminal":{"id":"r1"},"location":"rex r1","attach":null}`
 		}
 		return 404, "{}"
 	})

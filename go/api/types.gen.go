@@ -1610,9 +1610,9 @@ func (v *EntryAttachedPlace) UnmarshalJSON(data []byte) error {
 type EntryAttachedRunning struct {
 	SessionId string            `json:"sessionId"`
 	Harness   string            `json:"harness"`
-	Place     string            `json:"place"`
+	Location  string            `json:"location"`
 	Runtime   string            `json:"runtime"`
-	Target    map[string]string `json:"target"`
+	Terminal  map[string]string `json:"terminal"`
 }
 
 func (v EntryAttachedRunning) MarshalJSON() ([]byte, error) {
@@ -1730,7 +1730,7 @@ type EntryLaunched struct {
 	ProjectId      string            `json:"projectId"`
 	Runtime        string            `json:"runtime"`
 	Terminal       map[string]string `json:"terminal"`
-	Place          string            `json:"place"`
+	Location       string            `json:"location"`
 	Attach         []string          `json:"attach" vibest:"nullable"`
 	RoutingSummary *string           `json:"routingSummary,omitzero"`
 }

@@ -25799,13 +25799,13 @@
                     "harness": {
                       "type": "string"
                     },
-                    "place": {
+                    "location": {
                       "type": "string"
                     },
                     "runtime": {
                       "type": "string"
                     },
-                    "target": {
+                    "terminal": {
                       "type": "object",
                       "propertyNames": {
                         "type": "string",
@@ -25820,9 +25820,9 @@
                   "required": [
                     "sessionId",
                     "harness",
-                    "place",
+                    "location",
                     "runtime",
-                    "target"
+                    "terminal"
                   ],
                   "additionalProperties": false
                 },
@@ -25931,7 +25931,7 @@
                 "minLength": 1
               }
             },
-            "place": {
+            "location": {
               "type": "string"
             },
             "attach": {
@@ -25963,7 +25963,7 @@
             "projectId",
             "runtime",
             "terminal",
-            "place",
+            "location",
             "attach"
           ],
           "additionalProperties": false

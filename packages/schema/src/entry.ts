@@ -33,7 +33,7 @@ export const Launched = Schema.Struct({
   projectId: ProjectId,
   runtime: Schema.String,
   terminal: TerminalTarget,
-  place: Schema.String,
+  location: Schema.String,
   attach: Schema.NullOr(Schema.Array(Schema.String)),
   routingSummary: Schema.optional(Schema.String),
 }).annotate({ identifier: "EntryLaunched" })
@@ -70,9 +70,9 @@ export const Attached = Schema.Struct({
     Schema.Struct({
       sessionId: SessionId,
       harness: Schema.String,
-      place: Schema.String,
+      location: Schema.String,
       runtime: Schema.String,
-      target: TerminalTarget,
+      terminal: TerminalTarget,
     }),
   ),
 }).annotate({ identifier: "EntryAttached" })

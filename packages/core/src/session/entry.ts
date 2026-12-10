@@ -55,10 +55,10 @@ const routingSummaryOf = (decision: Omit<Parameters<typeof describeRun>[0], "har
 export class SessionRunning extends Schema.TaggedError<SessionRunning>()("SessionRunning", {
   sessionId: Schema.String,
   harness: Schema.String,
-  place: Schema.String,
+  location: Schema.String,
 }) {}
 
-const placeOf = (runtime: Pick<Runtime, "id" | "name" | "format">, target: TerminalTarget) => {
+const locationOf = (runtime: Pick<Runtime, "id" | "name" | "format">, target: TerminalTarget) => {
   const name = runtime.name ?? runtime.id
 
   return `${name} ${formatTerminal(runtime, target)}`
@@ -199,9 +199,9 @@ const make = Effect.gen(function* () {
       return {
         sessionId: session.id,
         harness: harnessIdOf(session),
-        place: placeOf(found, place.target),
+        location: locationOf(found, place.target),
         runtime: place.runtime,
-        target: place.target,
+        terminal: place.target,
       }
     })
 
@@ -243,9 +243,9 @@ const make = Effect.gen(function* () {
         return yield* new SessionRunning({
           sessionId: live.sessionId,
           harness: live.harness,
-          place: live.place,
+          location: live.location,
         })
-      const stopped = yield* stopSession(existing, live.runtime, live.target)
+      const stopped = yield* stopSession(existing, live.runtime, live.terminal)
 
       if (stopped.result === "moved")
         return yield* new SessionLaunchFailed({
@@ -254,12 +254,12 @@ const make = Effect.gen(function* () {
 
       if (stopped.result === "unsupported")
         return yield* new SessionLaunchFailed({
-          message: `not starting: the session (${live.harness}) runs in ${live.place} and cannot be moved from here: ${stopped.reason}. Exit it there first`,
+          message: `not starting: the session (${live.harness}) runs in ${live.location} and cannot be moved from here: ${stopped.reason}. Exit it there first`,
         })
 
       if (stopped.result === "running")
         return yield* new SessionLaunchFailed({
-          message: `not starting: the session (${live.harness}) runs in ${live.place} and did not exit; nothing changed. Exit it there first`,
+          message: `not starting: the session (${live.harness}) runs in ${live.location} and did not exit; nothing changed. Exit it there first`,
         })
     })
 
@@ -431,7 +431,7 @@ const make = Effect.gen(function* () {
         projectId: id,
         runtime: rt.id,
         terminal: pane,
-        place: placeOf(rt, pane),
+        location: locationOf(rt, pane),
         attach: rt.attach?.(at.target, pane) ?? null,
         ...(routingSummary !== undefined && { routingSummary }),
       }

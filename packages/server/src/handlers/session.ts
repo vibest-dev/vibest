@@ -544,7 +544,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
             Effect.fail(
               new Forbidden({
                 method: "session.launch",
-                message: `session ${e.sessionId} (${e.harness}) is still running in ${e.place}; exit it there first or pass --fresh`,
+                message: `session ${e.sessionId} (${e.harness}) is still running in ${e.location}; exit it there first or pass --fresh`,
               }),
             ),
           ),
@@ -613,7 +613,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
               Effect.fail(
                 new Forbidden({
                   method: "session.claim",
-                  message: `session ${e.sessionId} (${e.harness}) is still running in ${e.place}; move it here or start a new conversation with --fresh`,
+                  message: `session ${e.sessionId} (${e.harness}) is still running in ${e.location}; move it here or start a new conversation with --fresh`,
                 }),
               ),
             ),
