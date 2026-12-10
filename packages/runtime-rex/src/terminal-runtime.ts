@@ -420,12 +420,10 @@ export const make = (deps: {
 
     const commandOf = (launch: VibestPlugin.Launch) =>
       Effect.gen(function* () {
-        const { VIBEST_EXECUTION_ID: _, ...env } = launch.env
-
         const program =
           launch.argv.length === 0 ? [deps.shell, "-li"] : inLoginShell(deps.shell, yield* written(launchLine(launch)))
 
-        return withEnv(env, program)
+        return withEnv(launch.env, program)
       })
 
     const firstBlock = (ids: ReadonlyArray<string | null> | null): Effect.Effect<string, RuntimeApi.RuntimeError> => {

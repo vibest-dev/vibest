@@ -17,7 +17,7 @@ import {
   test,
   sqlNotices,
 } from "@vibest/testkit/sessions-helpers"
-import { Effect, Fiber } from "effect"
+import { Effect, Fiber, Ref } from "effect"
 import { TestClock } from "effect/testing"
 
 import { FakeGit } from "../../core/fakes/fake-git.ts"
@@ -152,6 +152,54 @@ describe.concurrent("Session", () => {
       yield* sessionStore.setStatus(id, "blocked")
       yield* integration.ready(id, 4344)
       assert.strictEqual((yield* sessionStore.getSession(id))!.status, "blocked")
+    }),
+  )
+
+  test(
+    "the ready answer names the execution a launch opened, to that launch's process, until it is accepted; a typed execution or a later one of the same process is never named",
+    Effect.gen(function* () {
+      const herdr = yield* FakeRuntime
+      const sessions = yield* Session.Service
+      const sessionStore = yield* SessionStore.Service
+      const integration = yield* Integration.Service
+      yield* Ref.set(herdr.onStarted, () => Effect.void)
+      yield* herdr.seedAgent("test/coord")
+      const { sessionId: id } = yield* sessions.run(yield* runInput(yield* makeRepository))
+      yield* until(sessionStore.getSession(id), (row) => (row?.process?.placedAt ?? null) !== null)
+      const launch = (yield* sessionStore.openExecution(id))!
+      const process = (yield* sessionStore.currentProcessId(id))!
+      const ready = (reporter: number, pid = 4242) => integration.ready(id, pid, undefined, reporter)
+
+      assert.deepStrictEqual(yield* ready(process + 1), {}, "a process that is not this launch's")
+      assert.deepStrictEqual(yield* ready(process), { process, executionId: launch })
+      assert.deepStrictEqual(yield* ready(process), { process, executionId: launch }, "asked again before it runs")
+      yield* integration.prompt(
+        { id, harness: "pi", process },
+        JSON.stringify({ type: "accepted", executionId: launch }),
+      )
+      assert.deepStrictEqual(yield* ready(process), { process }, "a reload or a second process once it runs")
+
+      yield* sessionStore.closeExecution(id, launch, "succeeded")
+      const typed = (yield* sessions.userPrompt(id, "typed in the pane", undefined, process))!
+      assert.notStrictEqual(typed, launch)
+      assert.deepStrictEqual(yield* ready(process), { process }, "an execution a person typed")
+      yield* sessionStore.closeExecution(id, typed, "succeeded")
+
+      const relaunched = yield* nextProcess(id)
+      const queued = (yield* sessionStore.startExecution(id, 1)).execution
+      assert.deepStrictEqual(yield* ready(relaunched, 4343), { process: relaunched, executionId: queued })
+      assert.deepStrictEqual(
+        yield* ready(process, 4344),
+        { process: relaunched, executionId: queued },
+        "restarted in place in the same terminal, still carrying the old process id",
+      )
+      yield* sessionStore.closeExecution(id, queued, "succeeded")
+      yield* sessionStore.startExecution(id, 2)
+      assert.deepStrictEqual(
+        yield* ready(relaunched, 4343),
+        { process: relaunched },
+        "the next execution of a process that had one",
+      )
     }),
   )
 

@@ -126,12 +126,17 @@ const make = Effect.gen(function* () {
     reported?: { readonly version: string; readonly protocol: number },
     reporter?: number,
   ) {
-    return yield* sessionStore.patchLive(id, {
+    const process = yield* sessionStore.patchLive(id, {
       ready: yield* Clock.currentTimeMillis,
       reporter,
       ...(pid !== undefined && { pid }),
       ...(reported !== undefined && { integration: reported }),
     })
+
+    if (process === undefined) return {}
+    const executionId = yield* sessionStore.launchExecution(id, process)
+
+    return { process, ...(executionId !== undefined && { executionId }) }
   })
 
   const guard = Effect.fn("Integration.guard")(
