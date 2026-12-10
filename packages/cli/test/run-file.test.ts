@@ -32,7 +32,6 @@ const capture = Plugin.define({
 const agentEnv = (home: string, sessionId: string) => ({
   HOME: home,
   VIBEST_HOME: home,
-  VIBEST_AGENT: "coordinator",
   VIBEST_SESSION_ID: sessionId,
 })
 
@@ -104,7 +103,6 @@ describe("vibest run --file", () => {
         const env = {
           HOME: home,
           VIBEST_HOME: home,
-          VIBEST_AGENT: "general",
           VIBEST_SESSION_ID: "abcd1234-abcd-4abc-8abc-abcd1234abcd",
         }
 

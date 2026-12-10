@@ -462,31 +462,23 @@ func TestResolveVibestdPrefersOverrideThenLibexecThenSibling(t *testing.T) {
 	selfExe := filepath.Join(binDir, "vibest")
 	packaged := filepath.Join(libexecDir, "vibestd")
 	sibling := filepath.Join(binDir, "vibestd")
-	explicit := filepath.Join(dir, "override-vibestd")
-	for _, f := range []string{selfExe, sibling, explicit} {
+	for _, f := range []string{selfExe, sibling} {
 		if err := os.WriteFile(f, nil, 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if got, _ := ResolveVibestdExecFrom(selfExe, explicit); got != explicit {
-		t.Fatalf("override: %s", got)
-	}
-	if got, _ := ResolveVibestdExecFrom(selfExe, ""); got != sibling {
+	if got, _ := ResolveVibestdExecFrom(selfExe); got != sibling {
 		t.Fatalf("sibling: %s", got)
 	}
 	if err := os.WriteFile(packaged, nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := ResolveVibestdExecFrom(selfExe, ""); got != packaged {
+	if got, _ := ResolveVibestdExecFrom(selfExe); got != packaged {
 		t.Fatalf("packaged: %s", got)
-	}
-	missing := filepath.Join(dir, "missing-server")
-	if _, err := ResolveVibestdExecFrom(selfExe, missing); err == nil || err.Error() != "could not find vibestd (searched: "+missing+")" {
-		t.Fatalf("missing: %v", err)
 	}
 	os.Remove(packaged)
 	os.Remove(sibling)
-	_, err := ResolveVibestdExecFrom(selfExe, "")
+	_, err := ResolveVibestdExecFrom(selfExe)
 	if err == nil || err.Error() != "could not find vibestd (searched: "+packaged+", "+sibling+"); reinstall vibest or run pnpm build" {
 		t.Fatalf("none: %v", err)
 	}

@@ -22,7 +22,7 @@ type Json = null | boolean | number | string | ReadonlyArray<Json> | { readonly 
 
 type Reply = { readonly status: number; readonly body: Json | undefined }
 
-type Env = "VIBEST_SESSION_ID" | "VIBEST_RUNTIME" | "VIBEST_HOME" | "VIBEST_PROCESS_ID" | "VIBEST_EXECUTION_ID" | "HOME"
+type Env = "VIBEST_SESSION_ID" | "VIBEST_HOME" | "VIBEST_PROCESS_ID" | "VIBEST_EXECUTION_ID" | "HOME"
 
 function nativeHost($: EngineInterface) {
   return {
@@ -30,8 +30,6 @@ function nativeHost($: EngineInterface) {
       switch (name) {
         case "VIBEST_SESSION_ID":
           return $.env.get("VIBEST_SESSION_ID")
-        case "VIBEST_RUNTIME":
-          return $.env.get("VIBEST_RUNTIME")
         case "VIBEST_HOME":
           return $.env.get("VIBEST_HOME")
         case "VIBEST_PROCESS_ID":

@@ -256,7 +256,7 @@ func TestUpdateRefusesVersionMismatchWithoutInstalling(t *testing.T) {
 func TestUpdateReplacesRunningServerAndChecksOutdatedAgents(t *testing.T) {
 	version := testVersion(t)
 	h := harnessWithHomeAndWorkdir(t)
-	newCommand, err := filepath.EvalSymlinks(vibestBin)
+	newCommand, err := filepath.EvalSymlinks(h.bin)
 	if err != nil {
 		t.Fatal(err)
 	}

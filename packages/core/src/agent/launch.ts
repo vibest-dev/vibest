@@ -84,7 +84,6 @@ export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input
       readonly projectId: string
       readonly process?: number | undefined
       readonly execution?: number | undefined
-      readonly runtime?: string | undefined
       readonly firstInput?: string | undefined
     },
     E,
@@ -148,7 +147,6 @@ export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input
     VIBEST_SCRATCHPAD_DIR: scratchpadDir,
     ...(saved.process !== undefined && { VIBEST_PROCESS_ID: String(saved.process) }),
     ...(saved.execution !== undefined && { VIBEST_EXECUTION_ID: String(saved.execution) }),
-    ...(saved.runtime !== undefined && { VIBEST_RUNTIME: saved.runtime }),
   }
 
   const message = input.message ?? (saved.firstInput === undefined ? undefined : withTask(promptText, saved.firstInput))

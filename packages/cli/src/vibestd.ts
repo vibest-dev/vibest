@@ -3,7 +3,7 @@ import { Forbidden } from "@vibest/protocol/errors"
 import { Rendered, renderError } from "@vibest/schema/guided-error"
 import { EmbeddedAssets, Layout, VibestCommand } from "@vibest/schema/layout"
 import * as Serve from "@vibest/server/serve"
-import { Cause, Config, Console, Effect, Exit, FileSystem, Layer, Option, type Runtime, Schema } from "effect"
+import { Cause, Config, Console, Effect, Exit, Layer, Option, type Runtime, Schema } from "effect"
 
 import * as Platform from "#platform"
 
@@ -62,14 +62,7 @@ const runForeground = () =>
       Effect.gen(function* () {
         const layout = yield* Layout
 
-        const harnesses = yield* Config.String("VIBEST_HARNESSES_DIR").pipe(Config.withDefault(""), Effect.orDie)
-        const fs = yield* FileSystem.FileSystem
-        const overridden = harnesses !== "" && (yield* fs.exists(harnesses).pipe(Effect.orElseSucceed(() => false)))
-
-        if (harnesses && !overridden)
-          yield* Effect.logWarning(`ignoring VIBEST_HARNESSES_DIR=${harnesses}: the directory does not exist`)
-
-        if (!overridden) yield* Effect.sync(() => materializeEmbedded(layout.home))
+        yield* Effect.sync(() => materializeEmbedded(layout.home))
         yield* Console.log(`vibestd log: ${layout.log}`)
 
         return yield* Serve.run(Platform.server, replacements)

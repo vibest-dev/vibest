@@ -51,15 +51,15 @@ run (tools/verify/README.md).
 
 **L1, real herdr, no model.** Every command whose effect does not need a model execution.
 
-| Feature       | Check                                                                                                                                                   |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Server        | `vibest status` auto-start, `server restart`, the lock against a second vibestd, `update` replacement with agents working (they keep running)           |
-| Protocol      | an old protocol header is refused; callers (`VIBEST_SESSION_ID`, a project header that names another project) are checked                               |
-| Project store | the project folder vibestd names; agents write and read the project folder with file tools, another project refused                                     |
-| Plugins       | the plugin list shows a routing plugin; edit it on disk and see the reload; a refusing plugin blocks `run`                                              |
-| Integrations  | each harness loads vibest's plugin from the built `harnesses/` (`pi -e`, `--plugin-dir`) beside the user's own; `doctor` without `VIBEST_HARNESSES_DIR` |
-| Guard         | a real agent of each harness is refused herdr and another project's folder (I3, I9, I16)                                                                |
-| Models        | `harness models`, `harness ls`, `harness models <each>`                                                                                                 |
+| Feature       | Check                                                                                                                                             |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Server        | `vibest status` auto-start, `server restart`, the lock against a second vibestd, `update` replacement with agents working (they keep running)     |
+| Protocol      | an old protocol header is refused; callers (`VIBEST_SESSION_ID`, a project header that names another project) are checked                         |
+| Project store | the project folder vibestd names; agents write and read the project folder with file tools, another project refused                               |
+| Plugins       | the plugin list shows a routing plugin; edit it on disk and see the reload; a refusing plugin blocks `run`                                        |
+| Integrations  | each harness loads vibest's plugin from the built `harnesses/` (`pi -e`, `--plugin-dir`) beside the user's own; `doctor` from a standalone binary |
+| Guard         | a real agent of each harness is refused herdr and another project's folder (I3, I9, I16)                                                          |
+| Models        | `harness models`, `harness ls`, `harness models <each>`                                                                                           |
 
 **L2, real harness, fake model by default.** One matrix row per harness (Claude, Pi, agy, grok). Prompts are deterministic:
 "create `out-<nonce>.txt` containing `<nonce>`, then reply `DONE-<nonce>`".
@@ -132,8 +132,7 @@ per line) names more values the evidence masks.
 ### The world
 
 - `VIBEST_E2E_METHOD` (`npm` or `curl`) and `VIBEST_E2E_INSTALL`, set by `pnpm verify`, point the checks at an installed
-  vibest; unset, they drive this checkout's build. The world sets no `VIBEST_HARNESSES_DIR`: npm's launcher sets it as for
-  a user, and the build and the curl install find their plugins beside the binary.
+  vibest; unset, they drive this checkout's build. Every install finds its plugins embedded in the binary.
 - The world's environment is the login environment of §1, so the model options reach an agent only as vibest's own
   flags. It has no `PI_PACKAGE_DIR`: a Pi install directory the parent exported may be gone when a child starts, and Pi
   then reports version 0.0.0 and refuses extensions that want a newer Pi.

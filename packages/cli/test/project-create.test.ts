@@ -295,7 +295,6 @@ describe("multi-repository isolated workspace", () => {
         {
           HOME: layout.home,
           VIBEST_HOME: layout.home,
-          VIBEST_AGENT: "coordinator",
           VIBEST_SESSION_ID: entry.sessionId,
         },
         ["run", "--runtime", "herdr", "pi", "--", "do it"],

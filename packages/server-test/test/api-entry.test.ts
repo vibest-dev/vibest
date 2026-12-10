@@ -262,7 +262,6 @@ describe("vibest.sock", () => {
       const lastOpen = opens.at(-1)
       assert.isDefined(lastOpen)
       assert.strictEqual(lastOpen?.projectId, projectId)
-      assert.isUndefined(lastOpen?.env.VIBEST_PROJECT_ID)
       assert.strictEqual(lastOpen?.env.VIBEST_SESSION_ID, opened.sessionId)
 
       const presents = yield* herdr.callsTo("present")
