@@ -28,6 +28,7 @@ export const ACTOR_MIGRATION_ID = "20261209000003_actor"
 export const ACTOR_NAMES_MIGRATION_ID = "20261210000000_actor_names"
 export const STORED_NAMES_MIGRATION_ID = "20261210000001_stored_names"
 export const AUTOMATION_TARGET_MIGRATION_ID = "20261210000002_automation_target"
+export const EVENT_NO_DELETE_MIGRATION_ID = "20261210000003_event_no_delete"
 
 export const KNOWN_MIGRATIONS: ReadonlySet<string> = new Set([
   AUTOMATION_MIGRATION_ID,
@@ -46,11 +47,15 @@ export const KNOWN_MIGRATIONS: ReadonlySet<string> = new Set([
   ACTOR_NAMES_MIGRATION_ID,
   STORED_NAMES_MIGRATION_ID,
   AUTOMATION_TARGET_MIGRATION_ID,
+  EVENT_NO_DELETE_MIGRATION_ID,
 ])
 
 export const OUTBOX_MACHINE_INDEX = `CREATE INDEX outbox_machine ON outbox (machine_id, seq) WHERE acked_at IS NULL`
 
 export const APPEND_ONLY_TRIGGER = `CREATE TRIGGER event_no_update BEFORE UPDATE ON event
+    BEGIN SELECT RAISE(ABORT, 'event is append-only'); END`
+
+export const NO_DELETE_TRIGGER = `CREATE TRIGGER event_no_delete BEFORE DELETE ON event
     BEGIN SELECT RAISE(ABORT, 'event is append-only'); END`
 
 export const LOG_SCHEMA = [
@@ -70,6 +75,7 @@ export const LOG_SCHEMA = [
   ) STRICT`,
   `CREATE INDEX event_aggregate_type_seq ON event (aggregate_id, type, seq)`,
   APPEND_ONLY_TRIGGER,
+  NO_DELETE_TRIGGER,
 ]
 
 const objectsOf = (schema: ReadonlyArray<string>) =>
@@ -145,7 +151,9 @@ export const inspectSchema = (knownMigrations: ReadonlySet<string> = KNOWN_MIGRA
     const appliedSet = new Set(applied.map((row) => row.id))
 
     const expected = [
-      ...LOG_SCHEMA,
+      ...LOG_SCHEMA.filter(
+        (statement) => appliedSet.has(EVENT_NO_DELETE_MIGRATION_ID) || statement !== NO_DELETE_TRIGGER,
+      ),
       ...CORE_PROJECTION_SCHEMA.filter(
         (statement) =>
           (appliedSet.has(SESSION_CHOICE_MIGRATION_ID) || statement !== SESSION_WAITING_INDEX) &&

@@ -732,8 +732,9 @@ Copied from omac `db.ts`, on the four tables of `schema.md`:
   connection may delete `-wal` / `-shm` (SQLite's default, as on Linux) or keep them (Apple's system SQLite), and two
   first opens of a missing file at once fail with `SQLITE_CANTOPEN`. A writable transaction
   is `BEGIN IMMEDIATE`, with a 5 s busy timeout.
-- The append-only `event` log of facts in `docs/design/schema.md` is the state; the read-model tables (`project`,
-  `session`, `process`, `execution`, `inbox` and the machine tables) are projected from it in the same transaction. The
+- The read-model tables (`project`, `session`, `process`, `execution`, `inbox` and the machine tables) are the
+  working state; each fact is appended to the `event` log of `docs/design/schema.md` and projected into them in the
+  same transaction. A migration changes the tables directly and never rebuilds them from the log. The
   conversation is the Project's entry session row. An Agent's status is live from the runtime (memory only); its
   task is its `task` inbox row. Facts are never deleted.
 - Files keep one writer each and are written to a temporary file and renamed (omac write model): system prompt

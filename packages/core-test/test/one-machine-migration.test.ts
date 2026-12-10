@@ -10,6 +10,7 @@ import {
   LOG_SCHEMA,
   ONE_MACHINE_MIGRATION_ID,
   STORED_NAMES_MIGRATION_ID,
+  EVENT_NO_DELETE_MIGRATION_ID,
 } from "@vibest/core/database/schema.sql"
 import { Projectors } from "@vibest/core/reactor"
 import { DurableEvents } from "@vibest/schema/durable-event-manifest"
@@ -53,10 +54,12 @@ const seedBeforeOneMachine = Effect.gen(function* () {
 
   for (const statement of [...LOG_SCHEMA, ...CORE_PROJECTION_SCHEMA, ...ISSUE_ATTENTION_SCHEMA, ...AUTOMATION_SCHEMA])
     yield* sql.unsafe(statement)
+  yield* sql`DROP TRIGGER event_no_delete`
   yield* sql`INSERT INTO kv (key, value) VALUES ('event_log', 'before-one-machine')`
 
   for (const migration of migrations.filter(
-    (m) => m.id !== ONE_MACHINE_MIGRATION_ID && m.id !== STORED_NAMES_MIGRATION_ID,
+    (m) =>
+      m.id !== ONE_MACHINE_MIGRATION_ID && m.id !== STORED_NAMES_MIGRATION_ID && m.id !== EVENT_NO_DELETE_MIGRATION_ID,
   ))
     yield* sql`INSERT INTO migration (id, time_completed) VALUES (${migration.id}, 1)`
 
