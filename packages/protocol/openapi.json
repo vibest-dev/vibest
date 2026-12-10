@@ -22,13 +22,13 @@
     "server.concurrency": "open",
     "server.requests": "open",
     "server.stop": "cli",
-    "project.open": "user",
+    "project.add": "user",
     "project.locate": "user",
     "project.create": "user",
     "project.move": "user",
     "project.archive": "user",
     "project.list": "user",
-    "project.info": "agent",
+    "project.current": "agent",
     "project.search": "agent",
     "project.clone": "agent",
     "session.list": "agent",
@@ -92,7 +92,7 @@
     "automation.runNow": "agent",
     "integration.list": "agent",
     "integration.connectKey": "user",
-    "integration.oauthConnect": "user",
+    "integration.connectOAuth": "user",
     "integration.oauthStatus": "user",
     "integration.oauthComplete": "user",
     "integration.oauthCancel": "user",
@@ -741,7 +741,7 @@
           "tags": [
             "project"
           ],
-          "operationId": "project.open",
+          "operationId": "project.add",
           "parameters": [],
           "security": [],
           "responses": {
@@ -1702,7 +1702,7 @@
           "tags": [
             "project"
           ],
-          "operationId": "project.info",
+          "operationId": "project.current",
           "parameters": [
             {
               "name": "vibest-project-id",
@@ -13073,7 +13073,7 @@
           "tags": [
             "integration"
           ],
-          "operationId": "integration.oauthConnect",
+          "operationId": "integration.connectOAuth",
           "parameters": [
             {
               "name": "integrationId",

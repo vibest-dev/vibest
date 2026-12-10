@@ -45,7 +45,7 @@ describe("vibestd /api/automation endpoints", () => {
           const rawClient = yield* connect(layout.socket)
           const client = yield* asCli(rawClient, workDir)
 
-          yield* client["server.project"]["project.open"]({ payload: { directory: workDir } })
+          yield* client["server.project"]["project.add"]({ payload: { directory: workDir } })
 
           const ping = yield* rawClient["server.server"]["server.ping"]()
           assert.strictEqual(ping.capabilities?.automation, true)

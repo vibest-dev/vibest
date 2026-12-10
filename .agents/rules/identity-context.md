@@ -6,7 +6,7 @@
    - A standard header is reused when its meaning is the same (`authorization`, `user-agent`, `via`); a `vibest-*` header is added only when none fits, never with an `x-` prefix.
    - The caller is the session the call names, or the user when it names none, and how the call arrived; facts about the caller (`vibest-harness`, `vibest-app`, `user-agent`, `vibest-directory`) never grant access.
    - A forwarded call keeps the original caller's headers unchanged, and the target machine applies its own access rules to that caller.
-3. Session id and project id are checked. A project is named only by `vibest-project-id`, never by a directory: no endpoint takes a directory to find a project, and only `project.open {directory}` registers one (`project.locate` finds one for the user's CLI). A session's call carries its own project. A user's call without a project id reads across every project (the global view, paged); a call that acts on a project is refused without one.
+3. Session id and project id are checked. A project is named only by `vibest-project-id`, never by a directory: no endpoint takes a directory to find a project, and only `project.add {directory}` registers one (`project.locate` finds one for the user's CLI). A session's call carries its own project. A user's call without a project id reads across every project (the global view, paged); a call that acts on a project is refused without one.
 4. The harness session id is recorded, latest wins (Claude's `/clear` changes it).
 
 Status: in force on `main`.

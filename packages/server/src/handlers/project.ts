@@ -60,9 +60,9 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
       )
 
     return handlers
-      .handle("project.open", ({ payload: { directory } }) =>
+      .handle("project.add", ({ payload: { directory } }) =>
         Effect.gen(function* () {
-          yield* userOnly("project.open")
+          yield* userOnly("project.add")
           const opened = yield* openAt(directory)
           yield* projectStore.setArchived(opened.id, false)
 
@@ -117,17 +117,17 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
           }
         }),
       )
-      .handle("project.info", () =>
+      .handle("project.current", () =>
         Effect.gen(function* () {
           const caller = yield* Caller
 
           if (!Predicate.isTagged(caller, "Remote"))
-            return yield* scope("project.info").pipe(Effect.flatMap(project.info))
+            return yield* scope("project.current").pipe(Effect.flatMap(project.info))
 
           if (caller.projectId === undefined)
             return yield* new Forbidden({
-              method: "project.info",
-              message: `project.info acts on a project: send ${PROJECT_HEADER}`,
+              method: "project.current",
+              message: `project.current acts on a project: send ${PROJECT_HEADER}`,
             })
 
           if ((yield* projectStore.projectDirectory(caller.projectId)) === undefined)

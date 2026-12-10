@@ -349,7 +349,7 @@ const checks: ReadonlyArray<Check> = [
         const issues = await vibestdAs(w, user, "GET", "/api/issue")
         expect(issues.status === 200 && shown(issues).includes("fix the login on mb"), `issue.list: ${shown(issues)}`)
         const info = await vibestdAs(w, user, "GET", "/api/project/current")
-        expect(info.status === 200 && shown(info).includes(project), `project.info: ${shown(info)}`)
+        expect(info.status === 200 && shown(info).includes(project), `project.current: ${shown(info)}`)
         const listed = await vibestdAs(w, user, "GET", "/api/attention")
 
         const item = (listed.body as { data?: Array<{ id: string; sessionId: string | null }> }).data?.find((each) =>

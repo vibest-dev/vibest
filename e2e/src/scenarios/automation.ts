@@ -77,7 +77,7 @@ const checks: ReadonlyArray<Check> = [
         await w.ok(["automation", "create", "sessions", "--every", "1 hour", "--code-file", sessions]),
       ) as { id: string }
 
-      await writeConfig(w, { codemode: { vibest: ["project.info"] } })
+      await writeConfig(w, { codemode: { vibest: ["project.current"] } })
       await w.stopServer()
       await w.ok(["server", "start"])
 

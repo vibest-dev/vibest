@@ -108,7 +108,7 @@ describe("Watch", () => {
 
       const other = yield* makeRepository
 
-      const opened = yield* authed(yield* client, cliHeaders())["server.project"]["project.open"]({
+      const opened = yield* authed(yield* client, cliHeaders())["server.project"]["project.add"]({
         payload: { directory: other },
       })
 
@@ -499,7 +499,7 @@ describe("Watch", () => {
       const single = yield* makeRepository
       yield* fakeGit.update(single, { origin: "git@github.com:Org/App.git" })
 
-      const openedSingle = yield* authed(yield* client, cliHeaders())["server.project"]["project.open"]({
+      const openedSingle = yield* authed(yield* client, cliHeaders())["server.project"]["project.add"]({
         payload: { directory: single },
       })
 
@@ -520,7 +520,7 @@ describe("Watch", () => {
 
       assert.deepStrictEqual(singleRow?.repositories, [{ path: single, identity: "github.com/org/app" }])
 
-      const openedMulti = yield* authed(yield* client, cliHeaders())["server.project"]["project.open"]({
+      const openedMulti = yield* authed(yield* client, cliHeaders())["server.project"]["project.add"]({
         payload: { directory: parent },
       })
 

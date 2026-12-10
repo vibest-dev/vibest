@@ -59,7 +59,7 @@ describe("vibest.sock access and endpoint coverage", () => {
             payload: { agent: "coordinator", callerEnv: {}, focus: false },
           }),
         ],
-        ["project.open", c["server.project"]["project.open"]({ payload: { directory: "x" } })],
+        ["project.add", c["server.project"]["project.add"]({ payload: { directory: "x" } })],
         ["project.locate", c["server.project"]["project.locate"]({ query: { directory: "x" } })],
         ["project.move", c["server.project"]["project.move"]({ payload: { from: "x", directory: "y" } })],
         ["project.archive", c["server.project"]["project.archive"]({ params: { projectId: "prj_x" }, payload: {} })],
@@ -95,7 +95,7 @@ describe("vibest.sock access and endpoint coverage", () => {
           }),
         ],
         ["project.create", c["server.project"]["project.create"]({ payload: { directory: "x", from: ["y"] } })],
-        ["project.info", c["server.project"]["project.info"]({ headers: {} })],
+        ["project.current", c["server.project"]["project.current"]({ headers: {} })],
         ["project.search", c["server.project"]["project.search"]({ headers: {}, query: { query: "x" } })],
         ["session.send", c["server.session"]["session.send"]({ params: { sessionId: id }, payload: { message: "x" } })],
         ["session.interrupt", c["server.session"]["session.interrupt"]({ params: { sessionId: id } })],
@@ -208,8 +208,8 @@ describe("vibest.sock access and endpoint coverage", () => {
           }),
         ],
         [
-          "integration.oauthConnect",
-          c["server.integration"]["integration.oauthConnect"]({ params: { integrationId: Integration.ID.make("x") } }),
+          "integration.connectOAuth",
+          c["server.integration"]["integration.connectOAuth"]({ params: { integrationId: Integration.ID.make("x") } }),
         ],
         ["integration.oauthStatus", c["server.integration"]["integration.oauthStatus"]({ params: attempt })],
         [

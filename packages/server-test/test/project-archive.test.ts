@@ -13,7 +13,7 @@ const openProject = (repo: string) =>
   Effect.gen(function* () {
     const cli = yield* asCli(yield* client, repo)
 
-    return { cli, ...(yield* cli["server.project"]["project.open"]({ payload: { directory: repo } })) }
+    return { cli, ...(yield* cli["server.project"]["project.add"]({ payload: { directory: repo } })) }
   })
 
 const listed = (cli: Effect.Success<ReturnType<typeof openProject>>["cli"], archived: boolean) =>
@@ -53,10 +53,7 @@ describe("project archive", () => {
       assert.deepStrictEqual(yield* listed(cli, true), [[projectId, false]])
       assert.strictEqual(yield* fs.readFileString(`${folder}/notes.md`), "kept\n")
 
-      assert.strictEqual(
-        (yield* cli["server.project"]["project.open"]({ payload: { directory } })).projectId,
-        projectId,
-      )
+      assert.strictEqual((yield* cli["server.project"]["project.add"]({ payload: { directory } })).projectId, projectId)
       assert.deepStrictEqual(yield* listed(cli, false), [[projectId, true]])
 
       yield* cli["server.project"]["project.archive"]({ params: { projectId: projectId.slice(0, 12) }, payload: {} })
@@ -237,7 +234,7 @@ describe("project archive", () => {
         (yield* cli["server.issue"]["issue.list"]({ headers: {}, query: {} })).data.map((issue) => issue.title),
         ["kept"],
       )
-      assert.isTrue((yield* cli["server.project"]["project.info"]({ headers: {} })).directory.endsWith(projectId))
+      assert.isTrue((yield* cli["server.project"]["project.current"]({ headers: {} })).directory.endsWith(projectId))
       assert.deepStrictEqual(yield* listed(cli, true), [[projectId, false]])
 
       yield* cli["server.session"]["session.claim"]({

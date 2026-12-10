@@ -35,7 +35,7 @@ const endpoints = HttpApiGroup.make("server.integration").add(
       description: "Run a key authentication method and store the resulting credential.",
     }),
   ),
-  HttpApiEndpoint.post("integration.oauthConnect", "/api/integration/:integrationId/connect/oauth", {
+  HttpApiEndpoint.post("integration.connectOAuth", "/api/integration/:integrationId/connect/oauth", {
     params: { integrationId: Integration.ID },
     success: Integration.Attempt,
     error: [Forbidden, IntegrationNotFound, IntegrationMethodNotFound, InvalidRequest, ServiceUnavailable],

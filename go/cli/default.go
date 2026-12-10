@@ -187,8 +187,8 @@ func runDefaultWith(client *api.Client, ping api.PingResult, cmd entryArgs, ui U
 	if notice, ok := update.UpdateNoticeMessage(Version, latest, ctx.SuppressUpdateNotice); ok {
 		ui.WriteStderr(notice)
 	}
-	var opened api.ProjectOpenResponse
-	if err := client.PostJSON(api.EndpointProjectOpen.Path, api.ProjectOpenRequest{Directory: ctx.Here}, &opened); err != nil {
+	var opened api.ProjectAddResponse
+	if err := client.PostJSON(api.EndpointProjectAdd.Path, api.ProjectAddRequest{Directory: ctx.Here}, &opened); err != nil {
 		return entryOutcome{}, err
 	}
 	client = client.WithHeaders(api.UserHeaders(&opened.ProjectId))

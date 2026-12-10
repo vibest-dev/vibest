@@ -188,8 +188,8 @@ func projectAdd(m *Matches) int {
 		return 1
 	}
 	return runVibestWithHeaders(api.UserHeaders(nil), true, func(client *api.Client, _ api.PingResult) (int, error) {
-		var opened api.ProjectOpenResponse
-		if err := client.PostJSON(api.EndpointProjectOpen.Path, api.ProjectOpenRequest{Directory: root}, &opened); err != nil {
+		var opened api.ProjectAddResponse
+		if err := client.PostJSON(api.EndpointProjectAdd.Path, api.ProjectAddRequest{Directory: root}, &opened); err != nil {
 			return 1, err
 		}
 		return printJSON(opened)

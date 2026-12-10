@@ -74,7 +74,7 @@ const checks: ReadonlyArray<Check> = [
         )
         await writeConfig(w, {
           providers: localProvider(decisions.url),
-          codemode: { vibest: ["project.info", "experimental.generate.decisions"] },
+          codemode: { vibest: ["project.current", "experimental.generate.decisions"] },
         })
 
         await w.stopServer()
@@ -90,7 +90,7 @@ const checks: ReadonlyArray<Check> = [
     id: "CM8",
     title: "vibest doctor reports a codemode.vibest key CodeMode does not offer, with the valid keys",
     run: async (w) => {
-      await writeConfig(w, { codemode: { vibest: ["project.info", "generate.decisions"] } })
+      await writeConfig(w, { codemode: { vibest: ["project.current", "generate.decisions"] } })
       await w.ok(["server", "start"])
       const report = await w.ok(["doctor"])
 

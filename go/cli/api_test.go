@@ -178,7 +178,7 @@ func TestApiResolvesLocalPathsAgainstTheCallerDirectoryAndSendsMachine(t *testin
 	if got[0] != "/api/machine/load?machine=mini" || got[2] != "" {
 		t.Errorf("machine field: %q", got)
 	}
-	got = call("api", "project.open", "--directory", "repo", "--machine", "mini")
+	got = call("api", "project.add", "--directory", "repo", "--machine", "mini")
 	if !sameJSON(t, got[1], `{"directory":"repo"}`) || got[2] != "mini" {
 		t.Errorf("remote path: %q", got)
 	}

@@ -17,8 +17,8 @@ describe("Session graph links RPC", () => {
       const otherRepo = yield* makeRepository
       const cli = yield* asCli(base, repo)
       const otherCli = yield* asCli(base, otherRepo)
-      const opened = yield* cli["server.project"]["project.open"]({ payload: { directory: repo } })
-      const otherOpened = yield* otherCli["server.project"]["project.open"]({ payload: { directory: otherRepo } })
+      const opened = yield* cli["server.project"]["project.add"]({ payload: { directory: repo } })
+      const otherOpened = yield* otherCli["server.project"]["project.add"]({ payload: { directory: otherRepo } })
       const fromEntry = yield* asEntry(base, repo)
       const fromOtherEntry = yield* asEntry(base, otherRepo)
 

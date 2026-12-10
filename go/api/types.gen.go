@@ -59,7 +59,7 @@ var EndpointInboxTake = Endpoint{ID: "inbox.take", Method: "POST", Path: "/api/i
 var EndpointInboxWait = Endpoint{ID: "inbox.wait", Method: "POST", Path: "/api/inbox/wait", SSE: false}
 var EndpointIntegrationList = Endpoint{ID: "integration.list", Method: "GET", Path: "/api/integration", SSE: false}
 var EndpointIntegrationConnectKey = Endpoint{ID: "integration.connectKey", Method: "POST", Path: "/api/integration/{integrationId}/connect/key", SSE: false}
-var EndpointIntegrationOauthConnect = Endpoint{ID: "integration.oauthConnect", Method: "POST", Path: "/api/integration/{integrationId}/connect/oauth", SSE: false}
+var EndpointIntegrationConnectOAuth = Endpoint{ID: "integration.connectOAuth", Method: "POST", Path: "/api/integration/{integrationId}/connect/oauth", SSE: false}
 var EndpointIntegrationOauthStatus = Endpoint{ID: "integration.oauthStatus", Method: "GET", Path: "/api/integration/{integrationId}/connect/oauth/{attemptId}", SSE: false}
 var EndpointIntegrationOauthCancel = Endpoint{ID: "integration.oauthCancel", Method: "DELETE", Path: "/api/integration/{integrationId}/connect/oauth/{attemptId}", SSE: false}
 var EndpointIntegrationOauthComplete = Endpoint{ID: "integration.oauthComplete", Method: "POST", Path: "/api/integration/{integrationId}/connect/oauth/{attemptId}/complete", SSE: false}
@@ -88,10 +88,10 @@ var EndpointPluginList = Endpoint{ID: "plugin.list", Method: "GET", Path: "/api/
 var EndpointProjectList = Endpoint{ID: "project.list", Method: "GET", Path: "/api/project", SSE: false}
 var EndpointProjectCreate = Endpoint{ID: "project.create", Method: "POST", Path: "/api/project", SSE: false}
 var EndpointProjectClone = Endpoint{ID: "project.clone", Method: "POST", Path: "/api/project/clone", SSE: true}
-var EndpointProjectInfo = Endpoint{ID: "project.info", Method: "GET", Path: "/api/project/current", SSE: false}
+var EndpointProjectCurrent = Endpoint{ID: "project.current", Method: "GET", Path: "/api/project/current", SSE: false}
 var EndpointProjectSearch = Endpoint{ID: "project.search", Method: "GET", Path: "/api/project/current/search", SSE: false}
 var EndpointProjectLocate = Endpoint{ID: "project.locate", Method: "GET", Path: "/api/project/location", SSE: false}
-var EndpointProjectOpen = Endpoint{ID: "project.open", Method: "POST", Path: "/api/project/location", SSE: false}
+var EndpointProjectAdd = Endpoint{ID: "project.add", Method: "POST", Path: "/api/project/location", SSE: false}
 var EndpointProjectMove = Endpoint{ID: "project.move", Method: "PATCH", Path: "/api/project/location", SSE: false}
 var EndpointProjectArchive = Endpoint{ID: "project.archive", Method: "POST", Path: "/api/project/{projectId}/archive", SSE: false}
 var EndpointRemoteAck = Endpoint{ID: "remote.ack", Method: "POST", Path: "/api/remote/ack", SSE: false}
@@ -169,7 +169,7 @@ var AllEndpoints = []Endpoint{
 	EndpointInboxWait,
 	EndpointIntegrationList,
 	EndpointIntegrationConnectKey,
-	EndpointIntegrationOauthConnect,
+	EndpointIntegrationConnectOAuth,
 	EndpointIntegrationOauthStatus,
 	EndpointIntegrationOauthCancel,
 	EndpointIntegrationOauthComplete,
@@ -198,10 +198,10 @@ var AllEndpoints = []Endpoint{
 	EndpointProjectList,
 	EndpointProjectCreate,
 	EndpointProjectClone,
-	EndpointProjectInfo,
+	EndpointProjectCurrent,
 	EndpointProjectSearch,
 	EndpointProjectLocate,
-	EndpointProjectOpen,
+	EndpointProjectAdd,
 	EndpointProjectMove,
 	EndpointProjectArchive,
 	EndpointRemoteAck,
@@ -6242,7 +6242,7 @@ func (v *IntegrationConnectKeyRequest) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type IntegrationOauthConnectResponse = IntegrationAttemptEncoded
+type IntegrationConnectOAuthResponse = IntegrationAttemptEncoded
 
 type IntegrationOauthStatusResponse = IntegrationAttemptStatus
 
@@ -6762,7 +6762,7 @@ func (v *ProjectCloneEvent) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type ProjectInfoResponse struct {
+type ProjectCurrentResponse struct {
 	Directory   string `json:"directory"`
 	Preferences string `json:"preferences"`
 	Notes       string `json:"notes"`
@@ -6770,11 +6770,11 @@ type ProjectInfoResponse struct {
 	Artifacts   string `json:"artifacts"`
 }
 
-func (v ProjectInfoResponse) MarshalJSON() ([]byte, error) {
+func (v ProjectCurrentResponse) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *ProjectInfoResponse) UnmarshalJSON(data []byte) error {
+func (v *ProjectCurrentResponse) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -6831,28 +6831,28 @@ func (v *ProjectLocateResponse) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type ProjectOpenRequest struct {
+type ProjectAddRequest struct {
 	Directory string `json:"directory"`
 }
 
-func (v ProjectOpenRequest) MarshalJSON() ([]byte, error) {
+func (v ProjectAddRequest) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *ProjectOpenRequest) UnmarshalJSON(data []byte) error {
+func (v *ProjectAddRequest) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type ProjectOpenResponse struct {
+type ProjectAddResponse struct {
 	ProjectId string `json:"projectId"`
 	Directory string `json:"directory"`
 }
 
-func (v ProjectOpenResponse) MarshalJSON() ([]byte, error) {
+func (v ProjectAddResponse) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *ProjectOpenResponse) UnmarshalJSON(data []byte) error {
+func (v *ProjectAddResponse) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 

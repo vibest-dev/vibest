@@ -26,7 +26,7 @@ import { BooleanFromQuery } from "../schemas.ts"
 const ProjectLocation = Schema.Struct({ projectId: ProjectId, directory: Schema.String })
 
 const endpoints = HttpApiGroup.make("server.project").add(
-  HttpApiEndpoint.post("project.open", "/api/project/location", {
+  HttpApiEndpoint.post("project.add", "/api/project/location", {
     payload: Schema.Struct({
       directory: LocalPath,
     }),
@@ -82,7 +82,7 @@ const endpoints = HttpApiGroup.make("server.project").add(
   })
     .middleware(UserMiddleware)
     .pipe(described("List projects", "user")),
-  HttpApiEndpoint.get("project.info", "/api/project/current", {
+  HttpApiEndpoint.get("project.current", "/api/project/current", {
     headers: ProjectHeaders,
     success: ProjectInfoResult,
     error: [Forbidden, ProjectNotFound],
