@@ -748,6 +748,24 @@ layer(live)("git, the live layer: state, paths, included files and its worktree 
       }),
   )
 
+  it.effect(
+    "worktree changes of one repository never run at once: 16 worktrees added, then removed, at the same time, 20 rounds",
+    () =>
+      Effect.gen(function* () {
+        const path = yield* Path.Path
+        const git = yield* Git.Service
+        const repo = yield* makeRepository
+        const parent = yield* tempDirectory("vibest-wt-race-")
+
+        for (let round = 0; round < 20; round++) {
+          const trees = Array.from({ length: 16 }, (_, i) => path.join(parent, `r${round}-${i}`))
+          yield* Effect.forEach(trees, (wt) => git.addWorktree(repo, wt), { concurrency: "unbounded" })
+          yield* Effect.forEach(trees, (wt) => git.removeWorktree(repo, wt), { concurrency: "unbounded" })
+        }
+      }),
+    60_000,
+  )
+
   it.effect("copyIncluded: only what git ignores both in the main checkout and in the new worktree is copied", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
