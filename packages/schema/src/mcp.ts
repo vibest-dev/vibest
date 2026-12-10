@@ -263,6 +263,11 @@ export const CallResult = Schema.Struct({
 
 export type CallResult = typeof CallResult.Type
 
+export const CallInput = Schema.Struct({
+  arguments: Schema.optional(Schema.Record(Schema.String, Schema.Json)),
+  maxBytes: Schema.optional(Schema.Number),
+}).annotate({ identifier: "McpCallInput" })
+
 export const SkillResource = Schema.Struct({
   uri: Schema.String,
   digest: Schema.optional(Schema.String),
@@ -303,6 +308,11 @@ export const ReadResourceResult = Schema.Struct({
 }).annotate({ identifier: "McpReadResourceResult" })
 
 export type ReadResourceResult = typeof ReadResourceResult.Type
+
+export const ReadInput = Schema.Struct({
+  uri: Schema.String,
+  maxBytes: Schema.optional(Schema.Number),
+}).annotate({ identifier: "McpReadInput" })
 
 export class McpServerNotFound extends GuidedError<McpServerNotFound>()(
   "McpServerNotFound",

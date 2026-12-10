@@ -37,7 +37,7 @@ import { SESSION_ID_HELP, TEXT_HELP } from "../cli.ts"
 import { described } from "../endpoint.ts"
 import { Forbidden, InvalidCaller } from "../errors.ts"
 import { AdmissionMiddleware, CallerMiddleware, ProtocolMiddleware, UserMiddleware } from "../middleware.ts"
-import { InvalidCursor, PAGE_FIELDS, PageQuery, PageWith } from "../page.ts"
+import { InvalidCursor, Page, PAGE_FIELDS, PageQuery } from "../page.ts"
 import { ProjectHeaders } from "../protocol.ts"
 import { BooleanFromQuery, IntFromQuery } from "../schemas.ts"
 
@@ -64,7 +64,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
       issueId: Schema.optional(Schema.String),
       ...PageQuery,
     }),
-    success: PageWith("SessionPage", Session.Info, { machines: Schema.Array(Machine.Info) }),
+    success: Page("SessionPage", Session.Info, { machines: Schema.Array(Machine.Info) }),
     error: [Forbidden, ProjectNotFound, Issue.IssueNotFound, Issue.AmbiguousIssue, Issue.InvalidIssue, InvalidCursor],
   }).pipe(
     described("List sessions", "agent", {

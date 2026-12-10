@@ -2,7 +2,6 @@ import { LocalPath } from "@vibest/schema/local-path"
 import { MachineIncompatible, MachineUnavailable, MachineNotFound } from "@vibest/schema/machine"
 import {
   CloneFailed,
-  CloneRequest,
   CloneStep,
   ProjectArchiveRefused,
   ProjectCreateFailed,
@@ -77,11 +76,11 @@ const endpoints = HttpApiGroup.make("server.project").add(
       query: Schema.String,
       kind: Schema.optional(ProjectKind),
     }),
-    success: Page("ProjectSearchPage", Schema.String),
+    success: Page("ProjectSearchPage", Project.SearchHit),
     error: [Forbidden, ProjectNotFound],
   }).pipe(described("Search the project folder's memory and artifacts for text", "agent", { codemode: "default" })),
   HttpApiEndpoint.post("project.clone", "/api/project/clone", {
-    payload: Schema.Struct(CloneRequest),
+    payload: Project.CloneInput,
     success: HttpApiSchema.StreamSse({ data: CloneStep, error: Schema.Union([Forbidden, CloneFailed]) }),
     error: [Forbidden, ...CloneFailed.members],
   })
