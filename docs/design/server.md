@@ -37,7 +37,9 @@ starts `libexec/vibestd` with no arguments in the background (`StartServer` in `
 vibestd is then adopted by launchd on macOS, and on Linux by the nearest subreaper (such as `systemd --user`) or
 init, so a long-lived caller such as a Pi process never leaves it a zombie. A process is exited for vibest (`liveness`) when `kill(pid, 0)` fails or it is a
 zombie (`sysctl` `KERN_PROC_PID` on macOS, `/proc/<pid>/stat` on Linux); every wait for an old vibestd or harness to
-exit uses it.
+exit uses it. On Linux a zombie counts only with one thread left: while a multithreaded program such as the Go `vibest`
+execs the harness from a thread other than its first, `/proc` shows the pid as a zombie for that moment, and the process
+is alive.
 
 `vibest update` replaces vibestd the way `vibest server restart` does, without asking: once the new version is
 installed it sends `server.stop` (exempt from the protocol check, so a newer vibest stops a vibestd of any older
