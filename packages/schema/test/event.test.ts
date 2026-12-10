@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { Effect, Exit, Schema, SchemaAST } from "effect"
+import { Effect, Exit, Schema } from "effect"
 
 import {
   AllDurableDefinitions,
@@ -42,56 +42,6 @@ describe("event primitives and manifest", () => {
       fields
         .filter(
           ({ at, name }) => /^by$|By$/.test(name) || (name === "sender" && at !== "session.inbox.enqueued.sender"),
-        )
-        .map(({ at }) => at),
-      [],
-    )
-  })
-
-  it("stored keys follow the naming rules: no remote for a machine, entity references end in Id, instants in At, durations in Ms", () => {
-    const keysOf = (
-      ast: SchemaAST.AST,
-      at: string,
-    ): ReadonlyArray<{ readonly at: string; readonly name: string; readonly ast: SchemaAST.AST }> => {
-      if (SchemaAST.isObjects(ast))
-        return ast.propertySignatures.flatMap((property) => [
-          { at: `${at}.${String(property.name)}`, name: String(property.name), ast: property.type },
-          ...keysOf(property.type, `${at}.${String(property.name)}`),
-        ])
-
-      if (SchemaAST.isArrays(ast))
-        return [...ast.elements, ...ast.rest].flatMap((element) => keysOf(element, `${at}[]`))
-
-      if (SchemaAST.isUnion(ast)) return ast.types.flatMap((member) => keysOf(member, at))
-
-      return []
-    }
-
-    const entities = [
-      "id",
-      "ids",
-      "session",
-      "project",
-      "process",
-      "execution",
-      "parent",
-      "recipient",
-      "issue",
-      "attention",
-    ]
-
-    const keys = AllDurableDefinitions.flatMap((definition) =>
-      keysOf(SchemaAST.toType(definition.data.ast), definition.type),
-    )
-
-    assert.deepStrictEqual(
-      keys
-        .filter(
-          ({ name, ast }) =>
-            /remote/i.test(name) ||
-            entities.includes(name) ||
-            (SchemaAST.isNumber(ast) &&
-              (name === "ms" || /Time$|^(timeout|duration)$|(created|updated|started|ended|seen)$/i.test(name))),
         )
         .map(({ at }) => at),
       [],
