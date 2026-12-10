@@ -5,7 +5,7 @@ import type { Check } from "../check.ts"
 import { type HarnessInfo, type HarnessModel, usable, whyNot } from "../harness-info.ts"
 import { expect, type World } from "../world.ts"
 
-const HARNESSES = ["claude", "pi", "agy", "grok", "opencode"] as const
+const HARNESSES = ["claude", "pi", "agy", "grok", "opencode", "codex"] as const
 
 const listed = (w: World) =>
   w.json<{ data: Array<HarnessInfo> }>(["harness", "ls"], { timeoutMs: 120_000 }).then((l) => l.data)
@@ -14,11 +14,11 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "H8",
     title:
-      "agy, grok and opencode are loaded by default: with no plugin configured, `harness ls` lists agy, grok and opencode; on a PATH without their binaries vibestd starts, their plugins are active, and each is listed unavailable saying it is not on PATH",
+      "agy, grok, opencode and codex are loaded by default: with no plugin configured, `harness ls` lists agy, grok, opencode and codex; on a PATH without their binaries vibestd starts, their plugins are active, and each is listed unavailable saying it is not on PATH",
     run: async (w) => {
       const all = await listed(w)
       expect(
-        ["agy", "grok", "opencode"].every((h) => all.some((e) => e.harnessId === h)),
+        ["agy", "grok", "opencode", "codex"].every((h) => all.some((e) => e.harnessId === h)),
         `entries: ${JSON.stringify(all)}`,
       )
       await w.stopServer()
@@ -32,14 +32,16 @@ const checks: ReadonlyArray<Check> = [
       try {
         const plugins = await w.activePlugins({ env })
         expect(
-          ["vibest.harness-agy", "vibest.harness-grok", "vibest.harness-opencode"].every((id) => plugins.includes(id)),
+          ["vibest.harness-agy", "vibest.harness-grok", "vibest.harness-opencode", "vibest.harness-codex"].every((id) =>
+            plugins.includes(id),
+          ),
           `plugins: ${JSON.stringify(plugins)}`,
         )
 
         const missing = (await w.json<{ data: Array<HarnessInfo> }>(["harness", "ls"], { env, timeoutMs: 120_000 }))
           .data
 
-        for (const id of ["agy", "grok", "opencode"]) {
+        for (const id of ["agy", "grok", "opencode", "codex"]) {
           const entry = missing.find((e) => e.harnessId === id)
           expect(
             entry?.status.type === "missing" && !!whyNot(entry)?.includes("not on PATH"),

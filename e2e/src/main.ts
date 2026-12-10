@@ -7,6 +7,7 @@ import agy from "./scenarios/agy.ts"
 import auth from "./scenarios/auth.ts"
 import automation from "./scenarios/automation.ts"
 import codemode from "./scenarios/codemode.ts"
+import codex from "./scenarios/codex.ts"
 import gaps from "./scenarios/coverage.ts"
 import delivery from "./scenarios/delivery.ts"
 import entrySession from "./scenarios/entry.ts"
@@ -56,6 +57,7 @@ const areas = {
   hc: [...hc, ...hcTerminals],
   rex,
   opencode,
+  codex,
   sessions,
   delivery: [...delivery, ...steer, ...links, ...gaps.delivery],
   routing,

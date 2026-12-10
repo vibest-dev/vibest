@@ -1,0 +1,35 @@
+{
+  "name": "@vibest/harness-codex",
+  "version": "0.0.2-dev",
+  "private": true,
+  "description": "vibest's Codex hooks: a session's prompts, execution ends and the tool guard, loaded per launch with codex -c hooks.<event>.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vibest-dev/vibest.git",
+    "directory": "packages/harness-codex"
+  },
+  "files": [
+    "src",
+    "dist",
+    "README.md",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "type": "module",
+  "exports": {
+    "./plugin": "./src/plugin.ts"
+  },
+  "scripts": {
+    "build": "bun ../../tools/harness-files.ts .",
+    "prepack": "bun run build",
+    "typecheck": "tsrs --noEmit --fast",
+    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/harness-codex",
+    "lint": "cd ../.. && oxlint packages/harness-codex"
+  },
+  "devDependencies": {
+    "@vibest/schema": "workspace:*",
+    "@vibest/testkit": "workspace:*",
+    "@vibest/util": "workspace:*"
+  }
+}

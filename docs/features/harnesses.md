@@ -1,11 +1,11 @@
 # Harnesses and models
 
-The coding agents (harnesses) vibest runs: Claude, Pi, Antigravity (agy), Grok Build (grok) and OpenCode (opencode) all come with vibest. Each capability below says what it is and when it
+The coding agents (harnesses) vibest runs: Claude, Pi, Antigravity (agy), Grok Build (grok), OpenCode (opencode) and Codex (codex) all come with vibest. Each capability below says what it is and when it
 counts as working.
 
 ## H1. Listing harnesses
 
-`vibest harness ls` shows one entry per loaded harness (Claude, Pi, agy, grok and opencode): its id, binary, version, a
+`vibest harness ls` shows one entry per loaded harness (Claude, Pi, agy, grok, opencode and codex): its id, binary, version, a
 `status` (`available`, or `missing`, `outdated`, `setup` or `plugin` with the message saying why it cannot start) and a
 `listing` (`pending` until its first model listing ends, then `listed` with `listedAt` or `failed` with `listedAt` and the
 reason). A harness whose CLI is missing says so. `status` is worked out again on every read; nothing watches the binary, the plugin files or the harness's config. The watch stream sends a `Harness` row when a listing ends (start-up, a background listing after the 5 minutes, or a replaced or removed binary), after `vibest harness setup` applies a change, and when a read sees that the binary changed (the row then shows `pending`), so the stream and the list differ for at most one read about the binary. A plugin folder that disappeared or a config edited outside vibest shows on the next read and on the next `Harness` row, not as an event of its own. A client subscribes to the watch stream first and then reads the list: the Snapshot carries no harness rows, and a client that reads first can miss a change in between. Another machine's rows come on the same stream tagged with `machine`, the way its sessions and projects do: read once each time it connects or reconnects, then each change; while it is away nothing comes (its `Machine` row says so). A client that subscribes after that machine connected reads its rows once with `vibest harness ls --machine <name>` (`GET /api/harness?machine=<name>`). `--machine <name>` lists another machine's harnesses (see
@@ -54,7 +54,7 @@ harness to inherit.
 
 ## H8. Every shipped harness is loaded
 
-Claude, Pi, agy, grok and opencode are loaded without any line in `~/.vibest/vibest.json`, and `vibest harness ls` lists
+Claude, Pi, agy, grok, opencode and codex are loaded without any line in `~/.vibest/vibest.json`, and `vibest harness ls` lists
 each. Whether this machine can start one is checked only when it is asked for: a harness whose binary is not on
 `PATH` is listed as unavailable saying so, and vibestd starts as usual. `"-vibest.harness-agy"` (or another
 `-vibest.harness-<id>`) in `plugins` removes one.
@@ -109,7 +109,7 @@ changed, the hooks act only inside vibest sessions (vibest's skills are listed i
 
 ## H15. A harness older than its minimum version cannot start
 
-A harness definition may declare a minimum version (`version.min`; claude 2.1.316, agy 1.5.20, opencode 2.4.5). vibestd reads the
+A harness definition may declare a minimum version (`version.min`; claude 2.1.316, agy 1.5.20, opencode 2.4.5, codex 0.175.0). vibestd reads the
 installed version from the harness's `--version` output (at most 3 seconds; a version at or above the minimum is kept, an older or unreadable one is read again next time, so an update behind a shim is seen); a
 harness below its minimum shows unavailable in `vibest harness ls` and `vibest doctor` as
 `<id> <installed> is too old (requires >= <min>). Run <update command>` (or `Update <id> yourself` when the harness
@@ -185,3 +185,29 @@ A harness whose model listing hangs or fails holds up nothing else: right after 
 once and `vibest run` with another harness starts without waiting on it. `vibest harness models <harness>` then names the
 failure (a listing is given up after 15 seconds). Routing still offers such a harness; a session started with it is refused
 before launch with the reason its models could not be listed.
+
+## H24. Codex (codex)
+
+`codex` appears in `vibest harness ls` with its version (at least 0.175.0; `codex update` updates it) and its models in
+`vibest harness models`, read from `codex debug models` without a model turn. The usage list (`usage.list`) has no codex
+data. vibest never reads Codex's own config or credential files and never signs in.
+
+## H25. A Codex session runs on its hooks
+
+`vibest run codex -- <task>` starts `codex --no-daemon --dangerously-bypass-approvals-and-sandbox
+--dangerously-bypass-hook-trust` with the task after the system prompt. vibest's hooks reach Codex for this launch only, in
+the argv (`-c hooks.<Event>=…`), and so does the trust of the session's folder (`-c projects=…`), so Codex asks nothing
+about a new worktree; Codex's own config and its trusted-hook state are not changed. `--dangerously-bypass-hook-trust` means that in this launch every enabled hook that is not managed runs without review, vibest's and any other, including hooks a repository carries in its own `.codex` folder in the worktree. `--no-daemon` keeps the session out of
+Codex's shared background app server, so the hooks run in the pane with its `VIBEST_*` environment. The project folder and
+the scratchpad are added with `--add-dir`. Codex loads no vibest skills: a codex agent reads them with `vibest skill get
+<name>`. The session records its Codex session id at `SessionStart`. The execution completes at Codex's `Stop` with its
+last reply and is interrupted at its `Interrupt` hook (`vibest interrupt` sends `Esc`; Codex leaves its input box
+empty). A `vibest send` while it is idle is typed as the next execution. When its pane closes, the next send resumes the
+same Codex session with `codex resume <id>`, history included. A shell command or an `apply_patch` vibest's guard refuses
+does not run, and the session goes on; when vibestd cannot be reached the call is refused. Prompts and turn ends of Codex's
+own subagents are not reported as the session's.
+
+Partial: Codex runs no hook when a model API error ends a turn (codex 0.175 runs `PostModelRequest` with
+`status: failed` per attempt, but nothing marks the last attempt, and no `Stop` follows). Such an execution ends `lost`
+once the runtime reports the pane idle and no execution-end hook came within 10 seconds; it carries vibest's text, not
+Codex's error, so a usage limit is not recognised.
