@@ -28,8 +28,8 @@ func TestStripOptionalNullFieldsAcrossMcpLsPayloads(t *testing.T) {
 		raw, want string
 	}{
 		{transformServerList,
-			`{"data":[{"name":"fs","type":"local","exposure":"skill","status":{"status":"needs_auth","error":"login","requiredScope":null},"title":null,"instructions":null,"toolCount":1,"capabilities":null,"pooled":null,"codemode":true,"disabled":null,"url":null,"command":["npx"]}],"cursor":{}}`,
-			`[{"name":"fs","type":"local","exposure":"skill","status":{"status":"needs_auth","error":"login"},"toolCount":1,"codemode":true,"command":["npx"]}]`},
+			`{"data":[{"name":"fs","type":"local","exposure":"skill","status":{"type":"needs_auth","error":"login","requiredScope":null},"title":null,"instructions":null,"toolCount":1,"capabilities":null,"pooled":null,"codemode":true,"disabled":null,"url":null,"command":["npx"]}],"cursor":{}}`,
+			`[{"name":"fs","type":"local","exposure":"skill","status":{"type":"needs_auth","error":"login"},"toolCount":1,"codemode":true,"command":["npx"]}]`},
 		{transformToolInfo,
 			`{"server":"fs","name":"read","title":null,"description":"Read","signature":"read()","inputSchema":{},"outputSchema":null,"annotations":null}`,
 			`{"server":"fs","name":"read","description":"Read","signature":"read()","inputSchema":{}}`},
@@ -146,8 +146,8 @@ func TestMcpLsModesConfigErrorsAndRemoveMatchContract(t *testing.T) {
 func TestMcpOpsCommandsMatchContract(t *testing.T) {
 	h := newHarness(t, false)
 	out, req := h.configCall(t, []string{"mcp", "add", "fs", "--cwd", "/work", "--", "npx", "-y", "srv"}, "200 OK",
-		`{"name":"fs","type":"local","exposure":"skill","status":{"status":"pending"},"title":null,"toolCount":0,"command":["npx","-y","srv"]}`)
-	configWant(t, out, 0, `{"name":"fs","type":"local","exposure":"skill","status":{"status":"pending"},"toolCount":0,"command":["npx","-y","srv"]}`+"\n", "")
+		`{"name":"fs","type":"local","exposure":"skill","status":{"type":"pending"},"title":null,"toolCount":0,"command":["npx","-y","srv"]}`)
+	configWant(t, out, 0, `{"name":"fs","type":"local","exposure":"skill","status":{"type":"pending"},"toolCount":0,"command":["npx","-y","srv"]}`+"\n", "")
 	if req.Method != "PUT" || req.Route != "/api/mcp/server/fs" || req.Body != `{"type":"local","command":["npx","-y","srv"],"cwd":"/work"}` {
 		t.Fatalf("add request %+v", req)
 	}

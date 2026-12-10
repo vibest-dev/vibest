@@ -162,7 +162,7 @@ export const make = Effect.fn("McpPool.make")(function* (options?: { readonly ba
       slot.lock.withPermit,
       Effect.onError((cause) =>
         forget.pipe(
-          Effect.andThen(Deferred.succeed(slot.outcome, { status: "failed", error: String(Cause.squash(cause)) })),
+          Effect.andThen(Deferred.succeed(slot.outcome, { type: "failed", error: String(Cause.squash(cause)) })),
         ),
       ),
     )

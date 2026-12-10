@@ -13,7 +13,7 @@ import { ConnectError, NeedsAuthError, SessionExpiredError } from "./errors.ts"
 
 export * as McpConnection from "./connection.ts"
 
-export type Failure = Extract<Mcp.Status, { readonly status: "failed" | "needs_auth" }>
+export type Failure = Extract<Mcp.Status, { readonly type: "failed" | "needs_auth" }>
 
 export type Kind = "tools" | "prompts" | "resources"
 
@@ -162,7 +162,7 @@ export const make = (input: Input): Connection => {
 
       if (input.config.type === "remote" && !URL.canParse(input.config.url)) {
         return yield* input.events.failed(
-          { status: "failed", error: `Invalid MCP server URL: ${input.config.url}` },
+          { type: "failed", error: `Invalid MCP server URL: ${input.config.url}` },
           false,
         )
       }
@@ -241,11 +241,11 @@ export const make = (input: Input): Connection => {
       yield* input.events.failed(
         error instanceof NeedsAuthError
           ? {
-              status: "needs_auth",
+              type: "needs_auth",
               error: error.message,
               ...(error.requiredScope !== undefined && { requiredScope: error.requiredScope }),
             }
-          : { status: "failed", error: error instanceof Error ? error.message : String(error) },
+          : { type: "failed", error: error instanceof Error ? error.message : String(error) },
         error instanceof ConnectError && error.answered === true,
       )
     }).pipe(

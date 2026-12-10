@@ -205,19 +205,19 @@
 {"type":"AutomationOutcome","input":"{","want":"ERR EOF while parsing an object at line 1 column 1"}
 {"type":"AutomationOutcome","input":"\"\\u0000\"","want":"ERR unknown variant `\u0000`, expected one of `fired`, `late`, `skipped`, `disabled`, `failed`, `expired` at line 1 column 8"}
 {"type":"AutomationOutcome","input":"\"a\\\"b\"","want":"ERR unknown variant `a\"b`, expected one of `fired`, `late`, `skipped`, `disabled`, `failed`, `expired` at line 1 column 6"}
-{"type":"McpStatus","input":"{\"status\":\"connected\"}","want":"OK"}
-{"type":"McpStatus","input":"{\"status\":\"connected\",\"x\":1}","want":"OK"}
+{"type":"McpStatus","input":"{\"type\":\"connected\"}","want":"OK"}
+{"type":"McpStatus","input":"{\"type\":\"connected\",\"x\":1}","want":"OK"}
 {"type":"McpStatus","input":"[\"connected\"]","want":"OK"}
 {"type":"McpStatus","input":"[\"connected\",1]","want":"ERR invalid length 1, expected 0 elements in sequence"}
 {"type":"McpStatus","input":"[\"connected\",1,2]","want":"ERR invalid length 2, expected 0 elements in sequence"}
-{"type":"McpStatus","input":"{\"status\":\"failed\"}","want":"ERR missing field `error`"}
-{"type":"McpStatus","input":"{\"status\":\"failed\",\"error\":1}","want":"ERR invalid type: integer `1`, expected a string"}
+{"type":"McpStatus","input":"{\"type\":\"failed\"}","want":"ERR missing field `error`"}
+{"type":"McpStatus","input":"{\"type\":\"failed\",\"error\":1}","want":"ERR invalid type: integer `1`, expected a string"}
 {"type":"McpStatus","input":"[\"failed\"]","want":"ERR invalid length 0, expected struct variant McpStatus::Failed with 1 element"}
 {"type":"McpStatus","input":"[\"failed\",\"e\"]","want":"OK"}
 {"type":"McpStatus","input":"[\"failed\",\"e\",\"x\"]","want":"ERR invalid length 2, expected 1 element in sequence"}
-{"type":"McpStatus","input":"{\"status\":\"needs_auth\",\"error\":\"e\",\"requiredScope\":null}","want":"OK"}
-{"type":"McpStatus","input":"{\"status\":\"needs_auth\",\"error\":\"e\",\"requiredScope\":1}","want":"ERR invalid type: integer `1`, expected a string"}
-{"type":"McpStatus","input":"{\"status\":\"what\"}","want":"ERR unknown variant `what`, expected one of `connected`, `pending`, `idle`, `disabled`, `failed`, `needs_auth` at line 1 column 16"}
+{"type":"McpStatus","input":"{\"type\":\"needs_auth\",\"error\":\"e\",\"requiredScope\":null}","want":"OK"}
+{"type":"McpStatus","input":"{\"type\":\"needs_auth\",\"error\":\"e\",\"requiredScope\":1}","want":"ERR invalid type: integer `1`, expected a string"}
+{"type":"McpStatus","input":"{\"type\":\"what\"}","want":"ERR unknown variant `what`, expected one of `connected`, `pending`, `idle`, `disabled`, `failed`, `needs_auth` at line 1 column 14"}
 {"type":"FormWhen","input":"{\"key\":\"k\",\"op\":\"bogus\",\"value\":true}","want":"ERR unknown variant `bogus`, expected `eq` or `neq` at line 1 column 23"}
 {"type":"FormWhen","input":"{\"key\":\"k\",\"op\":\"eq\",\"value\":null}","want":"ERR data did not match any variant of untagged enum FormWhenValue at line 1 column 34"}
 {"type":"FormWhen","input":"{\"key\":\"k\",\"op\":\"eq\",\"value\":\"Infinity\"}","want":"OK"}

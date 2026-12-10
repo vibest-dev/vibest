@@ -4364,23 +4364,23 @@ type McpStatus struct {
 func (v McpStatus) MarshalJSON() ([]byte, error) {
 	switch {
 	case v.Connected != nil:
-		return marshalTagged("status", "connected", v.Connected)
+		return marshalTagged("type", "connected", v.Connected)
 	case v.Pending != nil:
-		return marshalTagged("status", "pending", v.Pending)
+		return marshalTagged("type", "pending", v.Pending)
 	case v.Idle != nil:
-		return marshalTagged("status", "idle", v.Idle)
+		return marshalTagged("type", "idle", v.Idle)
 	case v.Disabled != nil:
-		return marshalTagged("status", "disabled", v.Disabled)
+		return marshalTagged("type", "disabled", v.Disabled)
 	case v.Failed != nil:
-		return marshalTagged("status", "failed", v.Failed)
+		return marshalTagged("type", "failed", v.Failed)
 	case v.NeedsAuth != nil:
-		return marshalTagged("status", "needs_auth", v.NeedsAuth)
+		return marshalTagged("type", "needs_auth", v.NeedsAuth)
 	}
 	return nil, emptyEnum("McpStatus")
 }
 
 func (v McpStatus) serdeEnum() serdeEnum {
-	return serdeEnum{name: "McpStatus", tag: "status", variants: []string{"connected", "pending", "idle", "disabled", "failed", "needs_auth"}}
+	return serdeEnum{name: "McpStatus", tag: "type", variants: []string{"connected", "pending", "idle", "disabled", "failed", "needs_auth"}}
 }
 
 func (v *McpStatus) UnmarshalJSON(data []byte) error {
@@ -4388,7 +4388,7 @@ func (v *McpStatus) UnmarshalJSON(data []byte) error {
 }
 
 type McpStatusConnected struct {
-	Status string `json:"status"`
+	Type string `json:"type"`
 }
 
 func (v McpStatusConnected) MarshalJSON() ([]byte, error) {
@@ -4400,7 +4400,7 @@ func (v *McpStatusConnected) UnmarshalJSON(data []byte) error {
 }
 
 type McpStatusDisabled struct {
-	Status string `json:"status"`
+	Type string `json:"type"`
 }
 
 func (v McpStatusDisabled) MarshalJSON() ([]byte, error) {
@@ -4412,8 +4412,8 @@ func (v *McpStatusDisabled) UnmarshalJSON(data []byte) error {
 }
 
 type McpStatusFailed struct {
-	Status string `json:"status"`
-	Error  string `json:"error"`
+	Type  string `json:"type"`
+	Error string `json:"error"`
 }
 
 func (v McpStatusFailed) MarshalJSON() ([]byte, error) {
@@ -4425,7 +4425,7 @@ func (v *McpStatusFailed) UnmarshalJSON(data []byte) error {
 }
 
 type McpStatusIdle struct {
-	Status string `json:"status"`
+	Type string `json:"type"`
 }
 
 func (v McpStatusIdle) MarshalJSON() ([]byte, error) {
@@ -4437,7 +4437,7 @@ func (v *McpStatusIdle) UnmarshalJSON(data []byte) error {
 }
 
 type McpStatusNeedsAuth struct {
-	Status        string  `json:"status"`
+	Type          string  `json:"type"`
 	Error         string  `json:"error"`
 	RequiredScope *string `json:"requiredScope,omitzero"`
 }
@@ -4451,7 +4451,7 @@ func (v *McpStatusNeedsAuth) UnmarshalJSON(data []byte) error {
 }
 
 type McpStatusPending struct {
-	Status string `json:"status"`
+	Type string `json:"type"`
 }
 
 func (v McpStatusPending) MarshalJSON() ([]byte, error) {

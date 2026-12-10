@@ -27731,7 +27731,7 @@
         "McpStatusNeedsAuth": {
           "type": "object",
           "properties": {
-            "status": {
+            "type": {
               "type": "string",
               "enum": [
                 "needs_auth"
@@ -27752,7 +27752,7 @@
             }
           },
           "required": [
-            "status",
+            "type",
             "error"
           ],
           "additionalProperties": false
@@ -27760,7 +27760,7 @@
         "McpStatusFailed": {
           "type": "object",
           "properties": {
-            "status": {
+            "type": {
               "type": "string",
               "enum": [
                 "failed"
@@ -27771,7 +27771,7 @@
             }
           },
           "required": [
-            "status",
+            "type",
             "error"
           ],
           "additionalProperties": false
@@ -27779,7 +27779,7 @@
         "McpStatusDisabled": {
           "type": "object",
           "properties": {
-            "status": {
+            "type": {
               "type": "string",
               "enum": [
                 "disabled"
@@ -27787,14 +27787,14 @@
             }
           },
           "required": [
-            "status"
+            "type"
           ],
           "additionalProperties": false
         },
         "McpStatusIdle": {
           "type": "object",
           "properties": {
-            "status": {
+            "type": {
               "type": "string",
               "enum": [
                 "idle"
@@ -27802,14 +27802,14 @@
             }
           },
           "required": [
-            "status"
+            "type"
           ],
           "additionalProperties": false
         },
         "McpStatusPending": {
           "type": "object",
           "properties": {
-            "status": {
+            "type": {
               "type": "string",
               "enum": [
                 "pending"
@@ -27817,14 +27817,14 @@
             }
           },
           "required": [
-            "status"
+            "type"
           ],
           "additionalProperties": false
         },
         "McpStatusConnected": {
           "type": "object",
           "properties": {
-            "status": {
+            "type": {
               "type": "string",
               "enum": [
                 "connected"
@@ -27832,7 +27832,7 @@
             }
           },
           "required": [
-            "status"
+            "type"
           ],
           "additionalProperties": false
         },

@@ -24,8 +24,8 @@ func TestTypesRoundTripLikeSerde(t *testing.T) {
 		{"AutomationAction", func() any { return new(AutomationAction) }, `{"type":"code","code":"x","args":{"b":1,"a":2}}`, `{"type":"code","code":"x","args":{"b":1,"a":2}}`},
 		{"AutomationAction", func() any { return new(AutomationAction) }, `{"type":"nope"}`, ""},
 		{"AutomationAction", func() any { return new(AutomationAction) }, `{"code":"x"}`, ""},
-		{"McpStatus", func() any { return new(McpStatus) }, `{"status":"connected","extra":1}`, `{"status":"connected"}`},
-		{"McpStatus", func() any { return new(McpStatus) }, `{"error":"boom","status":"failed"}`, `{"status":"failed","error":"boom"}`},
+		{"McpStatus", func() any { return new(McpStatus) }, `{"type":"connected","extra":1}`, `{"type":"connected"}`},
+		{"McpStatus", func() any { return new(McpStatus) }, `{"error":"boom","type":"failed"}`, `{"type":"failed","error":"boom"}`},
 		{"WatchEvent", func() any { return new(WatchEvent) }, `{"type":"machine.removed","machine":"mini"}`, `{"type":"machine.removed","machine":"mini"}`},
 		{"FormWhen", func() any { return new(FormWhen) }, `{"key":"k","op":"eq","value":3}`, `{"key":"k","op":"eq","value":3}`},
 		{"FormWhen", func() any { return new(FormWhen) }, `{"key":"k","op":"eq","value":"s"}`, `{"key":"k","op":"eq","value":"s"}`},
@@ -86,7 +86,7 @@ func TestDiscriminatedUnionsBuildFromGo(t *testing.T) {
 	if got := sock.JSON(action); got != `{"type":"prompt","prompt":"check","to":{"sessionId":"ses_1"}}` {
 		t.Fatalf("got %s", got)
 	}
-	if got := sock.JSON(McpStatus{Connected: &McpStatusConnectedVariant{}}); got != `{"status":"connected"}` {
+	if got := sock.JSON(McpStatus{Connected: &McpStatusConnectedVariant{}}); got != `{"type":"connected"}` {
 		t.Fatalf("got %s", got)
 	}
 	var watch WatchEvent
