@@ -283,18 +283,8 @@ const olderAgents = async (w: World, tag: string, link: string, env: Record<stri
   })
 
   const ran = await w.viaEntry(
-    [
-      "run",
-      "--runtime",
-      "herdr",
-      "pi",
-      "--runtime-session",
-      session,
-      "--env",
-      `PI_CODING_AGENT_DIR=${agentDir}`,
-      ask("zero"),
-    ],
-    { cwd: repo, env, bin: link, timeoutMs: 120_000 },
+    ["run", "--runtime", "herdr", "pi", "--session", session, "--env", `PI_CODING_AGENT_DIR=${agentDir}`, ask("zero")],
+    { cwd: repo, env, bin: link, timeoutMs: 120_000, asIs: true },
   )
 
   expect(ran.code === 0, `vibest run exited ${ran.code}: ${out(ran)}`)

@@ -707,11 +707,11 @@ export default Plugin.define({
           },
           60_000,
         )
-        const updated = await install.vibest(["update", "--yes"], { VIBEST_DOWNLOAD_URL: release.url }, 180_000)
+        const updated = await install.vibest(["upgrade", "--yes"], { VIBEST_DOWNLOAD_URL: release.url }, 180_000)
         const said = out(updated)
         expect(
           updated.code !== 0 && said.includes("refused to stop") && said.includes("session.run"),
-          `update exited ${updated.code}: ${said}`,
+          `upgrade exited ${updated.code}: ${said}`,
         )
         const after = await w.serverPid()
         expect(after === before && before !== undefined && alive(before), `vibestd ${before} -> ${after}: ${said}`)
