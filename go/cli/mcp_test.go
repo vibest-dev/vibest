@@ -26,7 +26,7 @@ func TestStripOptionalNullFieldsAcrossMcpLsPayloads(t *testing.T) {
 		raw, want string
 	}{
 		{transformServerList,
-			`{"data":[{"name":"fs","type":"local","exposure":"skill","status":{"type":"needs_auth","error":"login","requiredScope":null},"title":null,"instructions":null,"toolCount":1,"capabilities":null,"pooled":null,"codemode":true,"disabled":null,"url":null,"command":["npx"]}],"cursor":{}}`,
+			`{"data":[{"name":"fs","type":"local","exposure":"skill","status":{"type":"needs_auth","error":"login","requiredScope":null},"title":null,"instructions":null,"toolCount":1,"capabilities":null,"pool":null,"codemode":true,"disabled":null,"url":null,"command":["npx"]}],"cursor":{}}`,
 			`{"data":[{"name":"fs","type":"local","exposure":"skill","status":{"type":"needs_auth","error":"login"},"toolCount":1,"codemode":true,"command":["npx"]}],"cursor":{}}`},
 		{transformToolInfo,
 			`{"server":"fs","name":"read","title":null,"description":"Read","signature":"read()","inputSchema":{},"outputSchema":null,"annotations":null}`,

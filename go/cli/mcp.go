@@ -135,7 +135,7 @@ func stripNestedListNulls(entry *sock.Object, key string, keys ...string) bool {
 }
 
 func transformServerInfo(value any) (any, bool) {
-	entry, ok := stripObjectNulls(value, "title", "instructions", "capabilities", "pooled", "codemode", "disabled", "url", "command")
+	entry, ok := stripObjectNulls(value, "title", "instructions", "capabilities", "pool", "codemode", "disabled", "url", "command")
 	if ok {
 		stripNestedNulls(entry, "status", "requiredScope")
 	}

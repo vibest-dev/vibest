@@ -4653,7 +4653,7 @@ type McpServerInfo struct {
 	Instructions *string                `json:"instructions,omitzero"`
 	ToolCount    Float                  `json:"toolCount"`
 	Capabilities *McpServerCapabilities `json:"capabilities,omitzero"`
-	Pooled       *bool                  `json:"pooled,omitzero"`
+	Pool         *bool                  `json:"pool,omitzero"`
 	Codemode     *bool                  `json:"codemode,omitzero"`
 	Disabled     *bool                  `json:"disabled,omitzero"`
 	Url          *string                `json:"url,omitzero"`

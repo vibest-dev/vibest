@@ -172,7 +172,7 @@ export const toServerInfo = (
         capabilities: held.connection.client.capabilities,
       }),
       toolCount: toolsList.length,
-      ...(config.pool !== undefined && { pooled: config.pool }),
+      ...(config.pool !== undefined && { pool: config.pool }),
       ...(config.codemode !== undefined && { codemode: config.codemode }),
       ...(config.disabled !== undefined && { disabled: config.disabled }),
       ...(config.type === "remote" && { url: config.url }),
