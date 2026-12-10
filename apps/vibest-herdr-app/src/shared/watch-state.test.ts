@@ -1,186 +1,286 @@
 import { describe, expect, it } from "vitest"
 
-import { harnessesListed, listingHarnesses } from "./harness-list.ts"
+import { harnessesConnected } from "./harness-list.ts"
 import { LOCAL, type WatchedState } from "./vibest-model.ts"
 import {
-  applyFrame,
+  applyEvent,
   emptyState,
   firstDelivery,
   harnessListsOf,
+  issuesOf,
+  type Item,
+  kindsOf,
+  ListOrder,
+  type ListRead,
+  type Lists,
+  listsRead,
   published,
+  repliesOf,
+  RECENT_REPLIES,
   viewOf,
-  type WatchFrame,
 } from "./watch-state.ts"
 
-const wire = (text: string): WatchFrame => JSON.parse(text)
+const NOW = 7
 
-const step = (state: WatchedState, frame: WatchFrame): WatchedState => applyFrame(state, frame, 0)
+const envelope = (machine?: string) =>
+  `"eventId":"evt_1","createdAt":1${machine === undefined ? "" : `,"machine":"${machine}"`}`
 
-const PROJECT = `{"projectId":"p1","directory":"/r","archivedAt":null,"repositories":[]}`
+const event = (type: string, data: string, machine?: string): Item =>
+  JSON.parse(`{"type":"${type}",${envelope(machine)},"data":${data}}`)
 
-const SESSION = (machine = "") =>
-  `{"sessionId":"s1","title":"entry","agent":"general","harness":"pi","projectId":"p1","to":[],` +
-  `"terminal":{"runtime":"hc","target":{"address":"t1r","socket":"/s"}},"activeAt":5,"parentSessionId":null${machine}}`
+const PROJECT = (id = "p1", directory = "/r") =>
+  JSON.parse(`{"projectId":"${id}","directory":"${directory}","archivedAt":null,"repositories":[]}`)
 
-const STATUS = (status: string, branch = "main") =>
-  `{"type":"session.status","status":{"sessionId":"s1","status":"${status}","finishedTurns":null,"git":{"type":"known","branch":"${branch}","pushed":true,"saved":true,"why":""}}}`
-
-describe("applyFrame", () => {
-  const snap = step(
-    emptyState("Connecting…"),
-    wire(
-      `{"result":[{"type":"snapshot","projects":[${PROJECT}],"sessions":[${SESSION()}],"statuses":[${JSON.stringify(JSON.parse(STATUS("working")).status)}],"machines":[]}]}`,
-    ),
+const SESSION = (title = "entry", machine?: string) =>
+  JSON.parse(
+    `{"sessionId":"${machine === undefined ? "s1" : `${machine}/s1`}","projectId":"p1","parentSessionId":null,"title":"${title}",` +
+      `"agent":"general","harness":"pi","provider":null,"model":null,"runtime":"hc","directory":"/r",` +
+      `"terminal":{"runtime":"hc","target":{"address":"t1r","socket":"/s"}},"to":[],"task":null,"execution":null,` +
+      `"state":"idle","createdAt":1,"activeAt":5${machine === undefined ? "" : `,"machine":"${machine}"`}}`,
   )
 
-  it("replaces the state with a snapshot and clears the note", () => {
-    expect(snap.note).toBe("")
-    expect(snap.projects[0]).toMatchObject({ id: "p1", machine: LOCAL, directory: "/r" })
-    expect(snap.sessions[0]).toMatchObject({ terminal: "t1r", branch: "main", machine: LOCAL, status: "working" })
+const STATUS = (status: string, branch = "main", finished = 0) =>
+  JSON.parse(
+    `{"sessionId":"s1","status":"${status}","finishedTurns":${finished},"git":{"type":"known","branch":"${branch}","pushed":true,"saved":true,"why":""}}`,
+  )
+
+const HARNESS = (type: string) =>
+  JSON.parse(
+    `{"harnessId":"pi","binary":"pi","status":{"type":"${type}","message":"raw"},"listing":{"type":"pending"}}`,
+  )
+
+const LISTS: Lists = {
+  projects: [PROJECT()],
+  sessions: [SESSION()],
+  statuses: [STATUS("working")],
+  harnesses: [HARNESS("available")],
+  machines: [],
+  machineKind: "laptop",
+}
+
+const connected = (machine?: string) => event("server.connected", '{"stream":"s"}', machine)
+
+const status = (s: string) => event("session.status", `{"status":${JSON.stringify(STATUS(s))}}`)
+
+class Client {
+  order = new ListOrder()
+  reads: ListRead[] = []
+  state: WatchedState = emptyState("Connecting…")
+
+  deliver(...events: Item[]): this {
+    for (const each of events) {
+      const { apply, read } = this.order.arrive(each)
+
+      this.state = apply.reduce((state, next) => applyEvent(state, next, NOW), this.state)
+
+      if (read !== null) this.reads.push(read)
+    }
+
+    return this
+  }
+
+  answer(read: ListRead, lists: Lists): this {
+    const held = this.order.settle(read)
+
+    if (held !== null) this.state = listsRead(this.state, read, lists, held, NOW)
+
+    return this
+  }
+}
+
+const ready = () => {
+  const client = new Client().deliver(connected())
+
+  return client.answer(client.reads[0]!, LISTS)
+}
+
+describe("the lists read after server.connected", () => {
+  it("asks for the lists on server.connected and shows them, with the note cleared, once they are answered", () => {
+    const client = new Client().deliver(connected())
+
+    expect(client.reads).toEqual([{ machine: LOCAL, id: 1 }])
+    expect(client.state.note).toBe("Connecting…")
+
+    client.answer(client.reads[0]!, LISTS)
+
+    expect(client.state.note).toBe("")
+    expect(client.state.projects).toEqual([
+      { id: "p1", machine: LOCAL, directory: "/r", repositories: [], changedAt: NOW },
+    ])
+    expect(client.state.sessions[0]).toMatchObject({ id: "s1", status: "working", branch: "main", terminal: "t1r" })
+    expect(client.state.harnesses).toEqual([{ machine: LOCAL, harnesses: [{ id: "pi", availability: "available" }] }])
+    expect(client.state.machineKind).toBe("laptop")
   })
 
+  it("applies an event that arrives while the read is in flight after the read's answer, so the list's older row does not replace it", () => {
+    const client = new Client().deliver(connected())
+
+    client.deliver(status("blocked"), event("session.updated", `{"session":${JSON.stringify(SESSION("renamed"))}}`))
+
+    expect(client.state.sessions).toEqual([])
+
+    client.answer(client.reads[0]!, LISTS)
+
+    expect(client.state.sessions[0]).toMatchObject({ name: "renamed", status: "blocked" })
+  })
+
+  it("ignores the answer of a read that a newer server.connected replaced, and applies the events held for the newer one", () => {
+    const client = new Client().deliver(connected(), status("blocked"), connected(), status("done"))
+    const [stale, fresh] = client.reads
+
+    client.answer(stale!, { ...LISTS, sessions: [SESSION("stale")] })
+
+    expect(client.state.sessions).toEqual([])
+
+    client.answer(fresh!, LISTS)
+
+    expect(client.state.sessions[0]).toMatchObject({ name: "entry", status: "done" })
+  })
+
+  it("reads another machine's lists on its relayed server.connected and replaces only that machine's rows, holding only its events", () => {
+    const client = ready().deliver(
+      connected("mini"),
+      event("session.updated", `{"session":${JSON.stringify(SESSION("late", "mini"))}}`, "mini"),
+      status("idle"),
+    )
+
+    expect(client.reads[1]).toEqual({ machine: "mini", id: 2 })
+    expect(client.state.sessions.map((s) => [s.id, s.status])).toEqual([["s1", "idle"]])
+
+    client.answer(client.reads[1]!, {
+      projects: [{ ...PROJECT("p9", "/m"), machine: "mini" }],
+      sessions: [SESSION("listed", "mini")],
+      statuses: [],
+      harnesses: [],
+    })
+
+    expect(client.state.sessions.map((s) => [s.id, s.machine, s.name])).toEqual([
+      ["s1", LOCAL, "entry"],
+      ["mini/s1", "mini", "late"],
+    ])
+    expect(client.state.projects.map((p) => [p.id, p.machine])).toEqual([
+      ["p1", LOCAL],
+      ["p9", "mini"],
+    ])
+    expect(client.state.machineKind).toBe("laptop")
+  })
+})
+
+describe("events after the lists", () => {
   it("keeps only the checked-out branches of a multi-repository session", () => {
-    expect(step(snap, wire(`{"result":[${STATUS("idle", "web=fix/a\\napi=\\nweb2=main")}]}`)).sessions[0]?.branch).toBe(
-      "fix/a, main",
-    )
+    const multi = { ...STATUS("idle"), git: { ...STATUS("idle").git, branch: "web=fix/a\napi=\nweb2=main" } }
+
+    expect(
+      ready().deliver(event("session.status", `{"status":${JSON.stringify(multi)}}`)).state.sessions[0]?.branch,
+    ).toBe("fix/a, main")
   })
 
-  it("prefixes a remote session's terminal with its machine, and drops other runtimes", () => {
-    const remote = SESSION(',"machine":"mac-mini"')
-    const rex = SESSION().replace('"runtime":"hc"', '"runtime":"rex"')
+  it("keeps a session's observed status when its row updates, and drops removed ones by id and machine", () => {
+    const client = ready().deliver(event("session.updated", `{"session":${JSON.stringify(SESSION("renamed"))}}`))
 
-    const state = step(
-      snap,
-      wire(`{"result":[{"type":"session.updated","session":${remote}},{"type":"session.updated","session":${rex}}]}`),
-    )
-
-    expect(state.sessions.map((s) => [s.machine, s.terminal])).toEqual([
-      [LOCAL, null],
-      ["mac-mini", "mac-mini/t1r"],
-    ])
+    expect(client.state.sessions.map((s) => [s.name, s.status])).toEqual([["renamed", "working"]])
+    expect(
+      client.deliver(event("session.removed", '{"sessionId":"s1","projectId":"p1"}', "mini")).state.sessions,
+    ).toHaveLength(1)
+    expect(client.deliver(event("session.removed", '{"sessionId":"s1","projectId":"p1"}')).state.sessions).toEqual([])
   })
 
-  it("keeps the observed status across an update, applies a status event and drops removed sessions by id and machine", () => {
-    const updated = step(snap, wire(`{"result":[{"type":"session.updated","session":${SESSION()}}]}`))
-
-    expect(updated.sessions.map((s) => s.status)).toEqual(["working"])
-
-    const blocked = step(updated, wire(`{"result":[${STATUS("blocked")}]}`))
-
-    expect(blocked.sessions.map((s) => s.status)).toEqual(["blocked"])
-
-    const ended = step(blocked, wire(`{"result":[{"type":"session.removed","sessionId":"s1","projectId":"p1"}]}`))
-
-    expect(ended.sessions).toEqual([])
-  })
-
-  it("keeps a project in place when it updates", () => {
-    const two = step(snap, wire(`{"result":[{"type":"project.updated","project":${PROJECT.replace("p1", "p2")}}]}`))
-
-    const updated = step(
-      two,
-      wire(`{"result":[{"type":"project.updated","project":${PROJECT.replace('"/r"', '"/moved"')}}]}`),
-    )
-
-    expect(updated.projects.map((p) => [p.id, p.directory])).toEqual([
-      ["p1", "/moved"],
-      ["p2", "/r"],
-    ])
-  })
-
-  it("marks a project changed when one of its sessions changes", () => {
-    const later = applyFrame(snap, wire(`{"result":[{"type":"session.updated","session":${SESSION()}}]}`), 9)
-
-    expect(later.projects[0]?.changedAt).toBe(9)
-  })
-
-  it("drops a removed project and its sessions, not a session that shares its id", () => {
-    const removed = step(snap, wire(`{"result":[{"type":"project.removed","projectId":"p1"}]}`))
+  it("drops a removed project with its sessions", () => {
+    const removed = ready().deliver(event("project.removed", '{"projectId":"p1"}')).state
 
     expect(removed.projects).toEqual([])
     expect(removed.sessions).toEqual([])
   })
 
-  it("drops only the named machine's project when a removal carries a machine", () => {
-    const remote = PROJECT.replace('"repositories":[]', '"repositories":[],"machine":"m1"')
-    const both = step(snap, wire(`{"result":[{"type":"project.updated","project":${remote}}]}`))
-    const removed = step(both, wire(`{"result":[{"type":"project.removed","projectId":"p1","machine":"m1"}]}`))
-
-    expect(removed.projects.map((p) => p.machine)).toEqual([LOCAL])
-    expect(removed.sessions).toHaveLength(1)
-  })
-
-  it("tracks machines and says it is reconnecting when the watch ends with an error", () => {
-    const up = step(
-      snap,
-      wire(`{"result":[{"type":"machine.updated","machine":{"name":"mini","status":"connected"}}]}`),
+  it("tracks machines and drops a removed machine's rows", () => {
+    const up = ready().deliver(
+      event(
+        "machine.updated",
+        '{"machine":{"name":"mini","machineId":"m","target":"t","status":"connected","kind":"mac-mini"}}',
+      ),
     )
 
-    expect(up.machines).toEqual([{ name: "mini", state: "connected", why: "" }])
-    expect(step(up, wire(`{"result":[{"type":"machine.removed","machine":"mini"}]}`)).machines).toEqual([])
-    expect(step(up, wire(`{"error":{"_tag":"Forbidden"}}`)).note).toBe("Reconnecting to vibest…")
+    expect(up.state.machines).toEqual([{ name: "mini", state: "connected", why: "", kind: "mac-mini" }])
+    expect(kindsOf(up.state)).toEqual({ [LOCAL]: "laptop", mini: "mac-mini" })
+
+    up.deliver(
+      JSON.parse(
+        `{"type":"machine.removed",${envelope()},"durable":{"aggregateId":"mini","seq":1,"version":1},"data":{"name":"mini"}}`,
+      ),
+    )
+
+    expect(up.state.machines).toEqual([])
   })
 
-  const HARNESS = (type: string, machine = "") =>
-    `{"type":"harness.updated","harness":{"harnessId":"pi","binary":"pi","status":{"type":"${type}","message":"raw"},"listing":{"type":"pending"}}${machine}}`
+  it("forgets a machine's harness list when it disconnects, not when it only reports again", () => {
+    const MINI = (state: string) =>
+      event("machine.updated", `{"machine":{"name":"mini","machineId":"m","target":"t","status":"${state}"}}`)
 
-  const MINI = (state: string) =>
-    `{"result":[{"type":"machine.updated","machine":{"name":"mini","status":"${state}"}}]}`
+    const client = ready().deliver(MINI("connected"))
 
-  it("applies a harness event to the listed harnesses of its machine", () => {
-    const listed = harnessesListed(harnessesListed(snap, LOCAL, []), "mini", [])
-    const here = step(listed, wire(`{"result":[${HARNESS("missing")}]}`))
-    const there = step(here, wire(`{"result":[${HARNESS("available", ',"machine":"mini"')}]}`))
+    client.state = harnessesConnected(client.state, "mini", [HARNESS("available")])
+    client.deliver(event("harness.updated", `{"harness":${JSON.stringify(HARNESS("missing"))}}`, "mini"))
 
-    expect(there.harnesses).toEqual([
-      { machine: LOCAL, progress: "listed", harnesses: [{ id: "pi", availability: "missing" }] },
-      { machine: "mini", progress: "listed", harnesses: [{ id: "pi", availability: "available" }] },
-    ])
+    expect(client.state.harnesses[1]).toEqual({ machine: "mini", harnesses: [{ id: "pi", availability: "missing" }] })
+    expect(client.deliver(MINI("connected")).state.harnesses).toHaveLength(2)
+    expect(client.deliver(MINI("unreachable")).state.harnesses).toHaveLength(1)
   })
 
-  it("forgets every harness list on a new snapshot", () => {
-    const listed = harnessesListed(snap, LOCAL, [])
+  it("keeps the latest of each issue and the recent turn replies, ignoring facts it does not fold", () => {
+    const ISSUE = (title: string) =>
+      `{"issue":{"issueId":"iss_1","projectId":"p1","number":1,"title":"${title}","status":"todo","sessions":[],"artifacts":[]}}`
 
+    const ended = (id: string, reply: string): Item =>
+      JSON.parse(
+        `{"type":"session.execution.succeeded","eventId":"${id}","createdAt":3,"durable":{"aggregateId":"s1","seq":1,"version":1},"data":{"sessionId":"s1","executionId":1,"reply":"${reply}"}}`,
+      )
+
+    const client = ready()
+    const sessions = client.state.sessions
+
+    client.deliver(
+      event("issue.updated", ISSUE("one")),
+      event("issue.updated", ISSUE("two")),
+      ended("evt_a", "Done."),
+      JSON.parse(
+        `{"type":"session.renamed",${envelope()},"durable":{"aggregateId":"s1","seq":2,"version":1},"data":{"sessionId":"s1","title":"x"}}`,
+      ),
+    )
+
+    expect(client.state.issues.map((issue) => issue.title)).toEqual(["two"])
+    expect(client.state.replies).toEqual([{ sessionId: "s1", reply: { id: "evt_a", created: 3, reply: "Done." } }])
+    expect(client.state.sessions).toEqual(sessions)
     expect(
-      step(listed, wire(`{"result":[{"type":"snapshot","projects":[],"sessions":[],"statuses":[],"machines":[]}]}`))
-        .harnesses,
-    ).toEqual([])
+      client.deliver(...Array.from({ length: RECENT_REPLIES + 5 }, (_, i) => ended(`evt_${i}`, "r"))).state.replies,
+    ).toHaveLength(RECENT_REPLIES)
   })
 
-  it("forgets a machine's harness list when the machine connects, disconnects or is removed, not when it only reports again", () => {
-    const up = step(snap, wire(MINI("connected")))
-    const listed = harnessesListed(listingHarnesses(up, "mini"), "mini", [])
-
-    expect(step(listed, wire(MINI("connected"))).harnesses).toHaveLength(1)
-    expect(step(listed, wire(MINI("unreachable"))).harnesses).toEqual([])
-    expect(step(listed, wire(`{"result":[{"type":"machine.removed","machine":"mini"}]}`)).harnesses).toEqual([])
-  })
-
-  it("publishes harness lists apart from the rest, so one changing leaves the other's text the same", () => {
-    const before = published(snap)
-    const listed = published(harnessesListed(snap, LOCAL, []))
+  it("publishes harness lists, issues and replies apart from the view, and reads back what it published", () => {
+    const client = ready()
+    const before = published(client.state)
 
     const renamed = published(
-      step(snap, wire(`{"result":[{"type":"project.updated","project":${PROJECT.replace("/r", "/q")}}]}`)),
+      client.deliver(event("project.updated", `{"project":${JSON.stringify(PROJECT("p1", "/q"))}}`)).state,
     )
 
-    expect(listed.view).toBe(before.view)
-    expect(listed.harnesses).not.toBe(before.harnesses)
     expect(renamed.harnesses).toBe(before.harnesses)
     expect(renamed.view).not.toBe(before.view)
-  })
 
-  it("reads back what it published, and an empty store as a state with the given note", () => {
-    const state = harnessesListed(snap, LOCAL, [])
-    const { view, harnesses } = published(state)
+    const { view, harnesses, issues, replies } = before
 
-    expect({ ...viewOf(view, "x"), harnesses: harnessListsOf(harnesses) }).toEqual(state)
+    expect({
+      ...viewOf(view, "x"),
+      harnesses: harnessListsOf(harnesses),
+      issues: issuesOf(issues),
+      replies: repliesOf(replies),
+    }).toEqual(ready().state)
     expect(viewOf("", "Connecting…")).toMatchObject({ projects: [], note: "Connecting…" })
     expect(harnessListsOf("")).toEqual([])
   })
 
-  it("knows the first snapshot of a connection from every later change", () => {
+  it("knows the first answered read of a connection from every later change", () => {
     const connecting = emptyState("Connecting…")
+    const snap = ready().state
 
     expect(firstDelivery(connecting, snap)).toBe(true)
     expect(firstDelivery(snap, snap)).toBe(false)

@@ -30,7 +30,7 @@ import {
   SESSIONS,
   until,
   vibestd,
-  vibestdWatch,
+  vibestdEvents,
   type World,
 } from "../world.ts"
 import { project } from "./inbox.ts"
@@ -38,12 +38,6 @@ import { project } from "./inbox.ts"
 type Entry = { sessionId: string; agent: string; execution: { outcome: string | null } | null }
 
 type Sample = { at: number; end: number; status: string; outcome: string | null | undefined }
-
-type Watched = {
-  type: string
-  sessions: Array<Entry & { projectId: string }>
-  statuses: Array<{ sessionId: string; status: string; finishedTurns: number | null }>
-}
 
 type HcListed = { address: string; name?: string | null; state: string }
 
@@ -177,22 +171,16 @@ const checks: ReadonlyArray<Check> = [
         const samples = new Map<string, Array<Sample>>()
         let sampling = true
 
+        const events = await vibestdEvents(w, repo)
+
         const sampler = (async () => {
           while (sampling) {
             const at = Date.now()
 
-            const watched = (await vibestdWatch(w, repo).catch(() => undefined)) as Watched | undefined
-            const end = Date.now()
-
-            for (const e of watched?.statuses ?? [])
+            for (const e of events.view.statuses.values())
               samples.set(e.sessionId, [
                 ...(samples.get(e.sessionId) ?? []),
-                {
-                  at,
-                  end,
-                  status: e.status,
-                  outcome: watched!.sessions.find((s) => s.sessionId === e.sessionId)?.execution?.outcome,
-                },
+                { at, end: at, status: e.status, outcome: events.view.sessions.get(e.sessionId)?.execution?.outcome },
               ])
             await Bun.sleep(100)
           }
@@ -212,6 +200,7 @@ const checks: ReadonlyArray<Check> = [
         )
         sampling = false
         await sampler
+        events.close()
 
         const projectId = row<{ p: string }>(w, `SELECT project_id AS p FROM ${SESSIONS} s WHERE id = ?`, entryId)?.p
         const entryAt = runtimeOf(w, entryId)
@@ -487,7 +476,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S36",
     title:
-      "herdr-core runtime: a subagent execution that ended unwatched is done in Watch; Session.Seen raises herdr.seen to that execution and it is idle",
+      "herdr-core runtime: a subagent execution that ended unwatched is done on the event stream; Session.Seen raises herdr.seen to that execution and it is idle",
     run: async (w) => {
       needs("pi", "hc")
       const model = delegatingModel("pi")
@@ -512,6 +501,8 @@ const checks: ReadonlyArray<Check> = [
         })
         await entryInLs<Entry>(w, repo, 60_000)
 
+        const events = await vibestdEvents(w, repo)
+
         const sub = await runId(
           w,
           ["pi", "--runtime", "hc", "--env", env, "--title", "Check seen state", "--", ask("seen")],
@@ -521,44 +512,25 @@ const checks: ReadonlyArray<Check> = [
           },
         )
 
-        let last: Watched | undefined
-
-        const snapshot = async () => {
-          const first = (await vibestdWatch(w, repo)) as Watched | undefined
-          expect(first?.type === "snapshot", `Watch did not answer a Snapshot: ${JSON.stringify(first).slice(0, 400)}`)
-          last = first
-
-          return first!
-        }
-
-        const subOf = (watched: Watched) => {
-          const status = watched.statuses.find((s) => s.sessionId === sub)
-          const session = watched.sessions.find((s) => s.sessionId === sub)
-
-          return status === undefined || session === undefined ? undefined : { ...status, projectId: session.projectId }
-        }
+        const status = () => events.view.statuses.get(sub)
 
         await until(
-          "the subagent done in Watch after its execution",
-          async () => {
-            const s = subOf(await snapshot())
-
-            return s?.status === "done" && (s.finishedTurns ?? 0) >= 1
-          },
+          "the subagent done on the event stream after its execution",
+          async () => status()?.status === "done" && (status()?.finishedTurns ?? 0) >= 1,
           180_000,
         ).catch(async (e: Error) => {
-          throw new Error(`${e.message}; last Watch: ${JSON.stringify(last)}\nterminals:\n${await core.screens()}`)
+          throw new Error(`${e.message}; status: ${JSON.stringify(status())}\nterminals:\n${await core.screens()}`)
         })
-        const { finishedTurns: finished } = subOf(last!)!
+
+        const finished = status()!.finishedTurns
         const marked = await vibestd(w, repo, "POST", `/api/session/${sub}/seen`, { finishedTurns: finished })
         expect(marked.error === undefined, `Session.Seen: ${JSON.stringify(marked)}`)
-        await until(
-          "the subagent idle after Session.Seen",
-          async () => subOf(await snapshot())?.status === "idle",
-          30_000,
-        ).catch((e: Error) => {
-          throw new Error(`${e.message}; last Watch: ${JSON.stringify(last)}`)
-        })
+        await until("the subagent idle after Session.Seen", async () => status()?.status === "idle", 30_000).catch(
+          (e: Error) => {
+            throw new Error(`${e.message}; status: ${JSON.stringify(status())}`)
+          },
+        )
+        events.close()
 
         const at = runtimeOf(w, sub)
 

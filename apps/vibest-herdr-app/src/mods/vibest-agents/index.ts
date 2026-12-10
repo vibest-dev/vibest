@@ -28,6 +28,7 @@ import {
   loadedNotes,
   mayRead,
   type ProjectBundle,
+  withIssueUpdates,
 } from "./panel-data.ts"
 import { inspectorBadges, inspectorView, shownGroup } from "./view.ts"
 
@@ -267,7 +268,15 @@ export default class Agents extends View {
 
     this.followTabs(member)
 
-    const bundle = nextKey ? (this.bundles.get(nextKey) ?? null) : null
+    const loaded = nextKey ? (this.bundles.get(nextKey) ?? null) : null
+
+    const bundle =
+      loaded === null || member?.machine !== LOCAL
+        ? loaded
+        : withIssueUpdates(
+            loaded,
+            this.feed.issues.filter((issue) => issue.projectId === member.project.id),
+          )
 
     if (!checking()) {
       setPanelFocus("agents", this.handle.is_focused() || this.inputFocused)

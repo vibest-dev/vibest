@@ -335,10 +335,9 @@ describe.concurrent("Session", () => {
       const fine = yield* runWorking(repo)
       yield* (yield* FakeGit).checkout(yield* sessionWorktree(broken.id), { stateError: "worktree unreadable" })
       const listed = yield* broken.sessions.statuses({ stopped: true })
-      const failed = listed.find((row) => row.sessionId === broken.id)
-      const other = listed.find((row) => row.sessionId === fine.id)
+      const failed = listed[broken.id]
+      const other = listed[fine.id]
       assert.deepStrictEqual(failed?.git, { type: "unknown", error: "Git.state: worktree unreadable" })
-      assert.strictEqual(other?.git?.type, "known")
       assert.strictEqual(other?.git?.type === "known" && other.git.saved, true)
     }),
   )

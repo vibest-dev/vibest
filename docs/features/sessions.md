@@ -41,9 +41,9 @@ running and which process it is; `vibest ls` lists the entry session and each se
 its `state`: `waiting` (for a slot), `running` (an execution is open), `idle`, `stopped` (by
 `vibest stop`, until the next message) or `archived`, and `vibest ls --issue <n>` lists the sessions on one issue.
 `vibest result` prints `{ session, reply }`, the session as `vibest ls` lists it with its task uncut. The agent's observed
-status and the worktree's git state are read apart, with `session.status` (`vibest api session.status --session-id <id>`,
-and the `session.status` event on the watch stream): when one session's worktree cannot be read, its `git` is `{ type: "unknown", error }`
-(`git cannot read it` when the folder is gone), every session is still listed, and the others keep their git state.
+status and the worktree's git state are read apart, with `session.status` (`vibest api session.status`, a map from session id to status,
+and the `session.status` event on the event stream): when one session's worktree cannot be read, its `git` is
+`{ type: "unknown", error }` (`git cannot read it` when the folder is gone), every session is still listed, and the others keep their git state.
 After `vibest archive`, only `vibest ls --stopped` lists the session, as `archived`.
 
 ## S6. Archiving

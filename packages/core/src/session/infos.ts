@@ -204,6 +204,7 @@ export const make = Effect.gen(function* () {
   const statuses = Effect.fn("Session.statuses")((filter: SessionFilter = {}) =>
     rowsOf(filter).pipe(
       Effect.flatMap(({ rows }) => Effect.forEach(rows, statusOf, { concurrency: LIST_CONCURRENCY })),
+      Effect.map((all): SessionSchema.Statuses => Object.fromEntries(all.map((status) => [status.sessionId, status]))),
     ),
   )
 

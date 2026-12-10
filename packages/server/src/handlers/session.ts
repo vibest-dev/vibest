@@ -1,3 +1,4 @@
+import { Bus } from "@vibest/core/bus"
 import { attachPlace, filterCallerEnv, specHits } from "@vibest/core/caller"
 import { resolveLiveTarget } from "@vibest/core/dispatch/dispatch"
 import { Identity } from "@vibest/core/identity"
@@ -20,7 +21,7 @@ import {
   type MachineUnavailable,
   MachineNotFound,
 } from "@vibest/schema/machine"
-import { pageReply, pageRequest } from "@vibest/schema/page"
+import { DEFAULT_LIMIT, pageReply, pageRequest } from "@vibest/schema/page"
 import { ProjectNotFound } from "@vibest/schema/project"
 import {
   AmbiguousSession,
@@ -68,6 +69,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
     const machines = yield* Machines.Service
     const runtimes = yield* Runtimes.Service
     const remoteService = yield* Remote.Service
+    const bus = yield* Bus.Service
 
     const startedByRemote = (
       scope: NonNullable<Parameters<typeof sessionStore.resolveSession>[1]>,
@@ -381,13 +383,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           return yield* sessions.result(resolved)
         }),
       )
-      .handle("session.status", ({ params: { sessionId: id } }) =>
-        Effect.gen(function* () {
-          const resolved = yield* sessionStore.resolveSession(id, (yield* reach("session.status")).scope)
-
-          return yield* sessions.status(resolved)
-        }),
-      )
+      .handle("session.status", () => Effect.flatMap(listScope(true), listing.statuses))
       .handle("session.read", ({ params: { sessionId: id }, query: { lines } }) =>
         managed("session.read", id).pipe(
           Effect.flatMap((resolved) => sessions.read(resolved, lines ?? 30)),
@@ -729,6 +725,33 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
       )
       .handle("session.seen", ({ params: { sessionId: id }, payload: { finishedTurns } }) =>
         UserCaller.use(() => sessions.seen(id, finishedTurns)),
+      )
+      .handle("experimental.session.log", ({ params: { sessionId: id }, query: { after, limit } }) =>
+        Effect.gen(function* () {
+          yield* UserCaller
+
+          const resolved = yield* sessionStore
+            .resolveSession(id)
+            .pipe(
+              Effect.catchTag("AmbiguousSession", (e) =>
+                Effect.fail(new SessionNotFound({ sessionId: id, message: e.message })),
+              ),
+            )
+
+          const { events, more } = yield* bus.logPage(resolved, after ?? 0, limit ?? DEFAULT_LIMIT)
+          const last = events.at(-1)
+
+          return {
+            data: events.map(({ id: eventId, type, created, durable, data }) => ({
+              eventId,
+              type,
+              createdAt: created,
+              durable,
+              data,
+            })),
+            cursor: more && last !== undefined ? { next: String(last.durable.seq) } : {},
+          }
+        }),
       )
   }),
 )

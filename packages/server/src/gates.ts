@@ -1,4 +1,5 @@
 import { App } from "@vibest/core/app"
+import { Declarations } from "@vibest/core/declared"
 import { RemoteStore } from "@vibest/core/remote/store"
 import { Drain } from "@vibest/core/runtime/drain"
 import { SessionNotFound } from "@vibest/core/session"
@@ -21,7 +22,6 @@ import {
   UserMiddleware,
 } from "@vibest/protocol/middleware"
 import { GENERATION, protocolMismatch } from "@vibest/protocol/protocol"
-import type { Declared } from "@vibest/schema/event"
 import {
   APP_HEADER,
   GENERATION_HEADER,
@@ -86,22 +86,8 @@ export const harnessOf = (read: Read, name = HARNESS_HEADER) => {
 
 export const processOf = (read: Read) => sessionOf(read)?.process
 
-const declaredOf = (read: Read): Declared | undefined => {
-  const harness = harnessOf(read)
-  const app = harnessOf(read, APP_HEADER)
-
-  if (harness === undefined && app === undefined) return undefined
-
-  return {
-    ...(harness !== undefined && { harness: harness.name }),
-    ...(harness?.session && { harnessSessionId: harness.session }),
-    ...(app !== undefined && { app: app.name }),
-    ...(app?.session && { appSessionId: app.session }),
-  }
-}
-
 const userDeclared = (read: Read) => {
-  const declared = declaredOf(read)
+  const declared = Declarations.declared(harnessOf(read), harnessOf(read, APP_HEADER))
 
   return declared === undefined ? {} : { declared }
 }

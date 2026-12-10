@@ -1,24 +1,32 @@
 import net from "net"
 
-import type { StoredEvent } from "@vibest/protocol/schemas"
 import type { Attention } from "@vibest/schema/attention"
 import { MACHINE_HEADER, PROJECT_HEADER } from "@vibest/schema/headers"
 import type { Issue } from "@vibest/schema/issue"
 import type { Project } from "@vibest/schema/project"
 import { projectNotesPath } from "@vibest/schema/project-folder"
-import type { HarnessInfo } from "@vibest/schema/session"
 import type { AsyncContext } from "gpui-kit"
 import { appHome, home, readTextFile, setShared, shared } from "herdr"
 
 import { refusalFrom, VibestdError } from "./refusal.ts"
-import { SseResponse } from "./sse.ts"
-import { FollowedReplies, repliesPath, type ReplyRun, type TurnReply } from "./turn-replies.ts"
+import { addTurnReply, FollowedReplies, type ReplyRun, type TurnReply } from "./turn-replies.ts"
 import { type OperationId, type Payload, type RequestArgs, ROUTES, type Success, target } from "./vibest-api.ts"
-import { auth, CONNECTING, type FeedHost, HARNESSES, RETRY_MS, type Server, STATE, VibestFeed } from "./vibest-feed.ts"
-import { type HarnessList, LOCAL, type VibestState } from "./vibest-model.ts"
+import {
+  auth,
+  CONNECTING,
+  type FeedHost,
+  HARNESSES,
+  ISSUES,
+  REPLIES,
+  RETRY_MS,
+  type Server,
+  STATE,
+  VibestFeed,
+} from "./vibest-feed.ts"
+import { type HarnessList, LOCAL, type SessionReply, type VibestState } from "./vibest-model.ts"
 import { SIGNAL } from "./view-state-slots.ts"
 import { LEASE_MS, leaseStep, parseLease, type WatchLease } from "./watch-lease.ts"
-import { harnessListsOf, viewOf } from "./watch-state.ts"
+import { harnessListsOf, issuesOf, type Lists, repliesOf, viewOf } from "./watch-state.ts"
 
 interface FeedConfig {
   readonly home?: string
@@ -100,9 +108,6 @@ export const markSeen = async (sessionId: string, machine: string, finishedTurns
   await call("session.seen", { params: { sessionId }, payload: { finishedTurns }, machine })
 }
 
-const harnessInfos = async (machine: string): Promise<readonly HarnessInfo[]> =>
-  (await call("harness.list", { machine }))?.data ?? []
-
 export const archiveProject = async (projectId: string, machine: string, force = false): Promise<void> => {
   await call("project.archive", { params: { projectId }, payload: force ? { force: true } : {}, machine })
 }
@@ -162,14 +167,38 @@ export const projectSnapshot = async (projectId: string): Promise<ProjectSnapsho
   return { issues, attention, info, notes }
 }
 
+const LIMIT = "500"
+
+const lists = async (machine: string): Promise<Lists> => {
+  const local = machine === LOCAL
+
+  const [projects, sessions, statuses, harnesses, machines, ping] = await Promise.all([
+    everyPage((cursor) => call("project.list", { query: { limit: LIMIT, cursor }, machine })),
+    everyPage((cursor) => call("session.list", { query: { allProjects: "true", limit: LIMIT, cursor }, machine })),
+    call("session.status", { machine }),
+    call("harness.list", { machine }),
+    local ? call("machine.list") : undefined,
+    local ? call("server.ping") : undefined,
+  ])
+
+  return {
+    projects,
+    sessions,
+    statuses: Object.values(statuses ?? {}),
+    harnesses: harnesses?.data ?? [],
+    ...(machines !== undefined && { machines: machines?.data ?? [] }),
+    ...(ping !== undefined && { machineKind: ping?.machineKind ?? null }),
+  }
+}
+
 const LEASE = SIGNAL.watchLease
 
 const host: FeedHost = {
   server,
   connect: (port) => net.connect("127.0.0.1", port),
-  harnesses: harnessInfos,
   read: (key) => String(shared(key) ?? ""),
   write: setShared,
+  lists,
 }
 
 export class SharedVibestState {
@@ -177,6 +206,10 @@ export class SharedVibestState {
   value: VibestState = viewOf("", CONNECTING)
   listsRaw = ""
   lists: readonly HarnessList[] = []
+  issuesRaw = ""
+  issueList: readonly VibestIssue[] = []
+  repliesRaw = ""
+  replyList: readonly SessionReply[] = []
 
   get state(): VibestState {
     const raw = String(shared(STATE) ?? "")
@@ -198,6 +231,28 @@ export class SharedVibestState {
     }
 
     return this.lists
+  }
+
+  get issues(): readonly VibestIssue[] {
+    const raw = String(shared(ISSUES) ?? "")
+
+    if (raw !== this.issuesRaw) {
+      this.issuesRaw = raw
+      this.issueList = issuesOf(raw)
+    }
+
+    return this.issueList
+  }
+
+  get replies(): readonly SessionReply[] {
+    const raw = String(shared(REPLIES) ?? "")
+
+    if (raw !== this.repliesRaw) {
+      this.repliesRaw = raw
+      this.replyList = repliesOf(raw)
+    }
+
+    return this.replyList
   }
 
   get lease(): WatchLease | null {
@@ -252,9 +307,14 @@ export class WatchOwner {
 
 export class TurnReplies {
   followed = new FollowedReplies()
+  live = new SharedVibestState()
 
   get replies(): readonly TurnReply[] {
-    return this.followed.replies
+    const sessionId = this.followed.following
+
+    return this.live.replies
+      .flatMap((each) => (each.sessionId === sessionId ? [each.reply] : []))
+      .reduce(addTurnReply, [...this.followed.replies])
   }
 
   get failed(): boolean {
@@ -271,38 +331,33 @@ export class TurnReplies {
     if (!this.followed.isLive(run)) return
 
     cx.spawn(async (task) => {
-      const answered = await this.read(run, task).catch(() => false)
+      const read = await this.readLog(run, task).then(
+        () => true,
+        () => false,
+      )
 
-      if (!answered && this.followed.fail(run)) task.notify()
+      if (read) return
+
+      if (this.followed.fail(run)) task.notify()
 
       task.timer.after(RETRY_MS, (again) => this.start(run, again))
     })
   }
 
-  async read(run: ReplyRun, cx: AsyncContext): Promise<boolean> {
-    const d = await server()
+  async readLog(run: ReplyRun, cx: AsyncContext): Promise<void> {
+    for (;;) {
+      const after = this.followed.seq
 
-    if (!d) return false
+      const page = await call("experimental.session.log", {
+        params: { sessionId: run.sessionId },
+        query: { limit: "500", after: after > 0 ? String(after) : undefined },
+      })
 
-    const socket = await net.connect("127.0.0.1", d.port)
-    const sse = new SseResponse()
-    const headers = Object.entries(auth(d)).map(([k, v]) => `${k}: ${v}\r\n`)
-    const path = repliesPath(run.sessionId, this.followed.seq)
+      if (page === null || !this.followed.isLive(run)) return
 
-    await socket.write(`GET ${path} HTTP/1.0\r\naccept: text/event-stream\r\n${headers.join("")}\r\n`)
+      if (this.followed.take(run, page.data)) cx.notify()
 
-    try {
-      for (;;) {
-        const bytes = await socket.read()
-
-        if (bytes === null || !this.followed.isLive(run)) return sse.status === 200
-
-        const events = sse.messages(bytes).map((body): StoredEvent => JSON.parse(body))
-
-        if (sse.status === 200 && this.followed.take(run, events)) cx.notify()
-      }
-    } finally {
-      socket.close()
+      if (page.cursor.next === undefined) return
     }
   }
 }

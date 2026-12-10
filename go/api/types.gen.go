@@ -45,6 +45,7 @@ var EndpointCredentialActivate = Endpoint{ID: "credential.activate", Method: "PO
 var EndpointDebugHeapDump = Endpoint{ID: "debug.heapDump", Method: "POST", Path: "/api/debug/heap-dump", SSE: false}
 var EndpointEventSubscribe = Endpoint{ID: "event.subscribe", Method: "GET", Path: "/api/event", SSE: true}
 var EndpointExperimentalGenerateDecisions = Endpoint{ID: "experimental.generate.decisions", Method: "POST", Path: "/api/experimental/generate/decisions", SSE: false}
+var EndpointExperimentalSessionLog = Endpoint{ID: "experimental.session.log", Method: "GET", Path: "/api/experimental/session/{sessionId}/log", SSE: false}
 var EndpointHarnessList = Endpoint{ID: "harness.list", Method: "GET", Path: "/api/harness", SSE: false}
 var EndpointHarnessGet = Endpoint{ID: "harness.get", Method: "GET", Path: "/api/harness/{harness}", SSE: false}
 var EndpointHarnessModels = Endpoint{ID: "harness.models", Method: "GET", Path: "/api/harness/{harness}/model", SSE: false}
@@ -117,6 +118,7 @@ var EndpointSessionClaim = Endpoint{ID: "session.claim", Method: "POST", Path: "
 var EndpointSessionLaunch = Endpoint{ID: "session.launch", Method: "POST", Path: "/api/session/launch", SSE: false}
 var EndpointSessionLink = Endpoint{ID: "session.link", Method: "POST", Path: "/api/session/link", SSE: false}
 var EndpointSessionRun = Endpoint{ID: "session.run", Method: "POST", Path: "/api/session/run", SSE: false}
+var EndpointSessionStatus = Endpoint{ID: "session.status", Method: "GET", Path: "/api/session/status", SSE: false}
 var EndpointSessionUnlink = Endpoint{ID: "session.unlink", Method: "POST", Path: "/api/session/unlink", SSE: false}
 var EndpointSessionGet = Endpoint{ID: "session.get", Method: "GET", Path: "/api/session/{sessionId}", SSE: false}
 var EndpointSessionArchive = Endpoint{ID: "session.archive", Method: "POST", Path: "/api/session/{sessionId}/archive", SSE: false}
@@ -125,10 +127,8 @@ var EndpointSessionInterrupt = Endpoint{ID: "session.interrupt", Method: "POST",
 var EndpointSessionRead = Endpoint{ID: "session.read", Method: "GET", Path: "/api/session/{sessionId}/read", SSE: false}
 var EndpointSessionSeen = Endpoint{ID: "session.seen", Method: "POST", Path: "/api/session/{sessionId}/seen", SSE: false}
 var EndpointSessionSend = Endpoint{ID: "session.send", Method: "POST", Path: "/api/session/{sessionId}/send", SSE: false}
-var EndpointSessionStatus = Endpoint{ID: "session.status", Method: "GET", Path: "/api/session/{sessionId}/status", SSE: false}
 var EndpointSessionStop = Endpoint{ID: "session.stop", Method: "POST", Path: "/api/session/{sessionId}/stop", SSE: false}
 var EndpointUsageList = Endpoint{ID: "usage.list", Method: "GET", Path: "/api/usage", SSE: false}
-var EndpointWatchSubscribe = Endpoint{ID: "watch.subscribe", Method: "GET", Path: "/api/watch", SSE: true}
 var EndpointWorktreeList = Endpoint{ID: "worktree.list", Method: "GET", Path: "/api/worktree", SSE: false}
 
 var AllEndpoints = []Endpoint{
@@ -156,6 +156,7 @@ var AllEndpoints = []Endpoint{
 	EndpointDebugHeapDump,
 	EndpointEventSubscribe,
 	EndpointExperimentalGenerateDecisions,
+	EndpointExperimentalSessionLog,
 	EndpointHarnessList,
 	EndpointHarnessGet,
 	EndpointHarnessModels,
@@ -228,6 +229,7 @@ var AllEndpoints = []Endpoint{
 	EndpointSessionLaunch,
 	EndpointSessionLink,
 	EndpointSessionRun,
+	EndpointSessionStatus,
 	EndpointSessionUnlink,
 	EndpointSessionGet,
 	EndpointSessionArchive,
@@ -236,10 +238,8 @@ var AllEndpoints = []Endpoint{
 	EndpointSessionRead,
 	EndpointSessionSeen,
 	EndpointSessionSend,
-	EndpointSessionStatus,
 	EndpointSessionStop,
 	EndpointUsageList,
-	EndpointWatchSubscribe,
 	EndpointWorktreeList,
 }
 
@@ -1753,6 +1753,35 @@ func (v ErrorActionBy) serdeEnum() serdeEnum {
 }
 
 func (v *ErrorActionBy) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventDeliveryFailedEncodedReason string
+
+const EventDeliveryFailedEncodedReasonLagged EventDeliveryFailedEncodedReason = "lagged"
+const EventDeliveryFailedEncodedReasonUnreadable EventDeliveryFailedEncodedReason = "unreadable"
+
+func (v EventDeliveryFailedEncodedReason) serdeEnum() serdeEnum {
+	return serdeEnum{name: "EventDeliveryFailedEncodedReason", variants: []string{"lagged", "unreadable"}}
+}
+
+func (v *EventDeliveryFailedEncodedReason) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventDeliveryFailedEncoded struct {
+	Tag      string                           `json:"_tag"`
+	Message  string                           `json:"message"`
+	Action   *string                          `json:"action,omitzero"`
+	ActionBy *ErrorActionBy                   `json:"actionBy,omitzero"`
+	Reason   EventDeliveryFailedEncodedReason `json:"reason"`
+}
+
+func (v EventDeliveryFailedEncoded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventDeliveryFailedEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -5167,6 +5196,18 @@ func (v *NotInRepositoryEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type OutboxAck struct {
+	ItemIds []string `json:"itemIds"`
+}
+
+func (v OutboxAck) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *OutboxAck) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type OutdatedAgentPage struct {
 	Data   []AgentOutdated `json:"data"`
 	Cursor PageCursor      `json:"cursor"`
@@ -6536,6 +6577,19 @@ func (v *SessionLinkInput) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type SessionLog struct {
+	Data   []StoredEvent `json:"data"`
+	Cursor PageCursor    `json:"cursor"`
+}
+
+func (v SessionLog) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionLog) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type SessionNotFoundEncoded struct {
 	Tag       string         `json:"_tag"`
 	Message   string         `json:"message"`
@@ -6908,6 +6962,38 @@ func (v *SessionStatus) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type SessionStatuses = map[string]json.RawMessage
+
+type StoredEventDurable struct {
+	AggregateId string `json:"aggregateId"`
+	Seq         int64  `json:"seq"`
+	Version     int64  `json:"version"`
+}
+
+func (v StoredEventDurable) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *StoredEventDurable) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type StoredEvent struct {
+	EventId   string             `json:"eventId"`
+	Type      string             `json:"type"`
+	CreatedAt int64              `json:"createdAt"`
+	Durable   StoredEventDurable `json:"durable"`
+	Data      json.RawMessage    `json:"data"`
+}
+
+func (v StoredEvent) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *StoredEvent) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type UnknownEncoded struct {
 	Tag      string         `json:"_tag"`
 	Message  string         `json:"message"`
@@ -7024,21 +7110,6 @@ func (v UsagePage) MarshalJSON() ([]byte, error) {
 }
 
 func (v *UsagePage) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type WatchLaggedEncoded struct {
-	Tag      string         `json:"_tag"`
-	Message  string         `json:"message"`
-	Action   *string        `json:"action,omitzero"`
-	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
-}
-
-func (v WatchLaggedEncoded) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *WatchLaggedEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -7262,23 +7333,121 @@ type DebugHeapDumpRequest = DebugHeapDumpInput
 
 type DebugHeapDumpResponse = DebugHeapDump
 
-type EventSubscribeQueryFollow string
+type EventSubscribeQueryTypesString string
 
-const EventSubscribeQueryFollowTrue EventSubscribeQueryFollow = "true"
-const EventSubscribeQueryFollowFalse EventSubscribeQueryFollow = "false"
+const EventSubscribeQueryTypesStringServerConnected EventSubscribeQueryTypesString = "server.connected"
+const EventSubscribeQueryTypesStringProjectUpdated EventSubscribeQueryTypesString = "project.updated"
+const EventSubscribeQueryTypesStringProjectRemoved EventSubscribeQueryTypesString = "project.removed"
+const EventSubscribeQueryTypesStringSessionUpdated EventSubscribeQueryTypesString = "session.updated"
+const EventSubscribeQueryTypesStringSessionRemoved EventSubscribeQueryTypesString = "session.removed"
+const EventSubscribeQueryTypesStringSessionStatus EventSubscribeQueryTypesString = "session.status"
+const EventSubscribeQueryTypesStringMachineUpdated EventSubscribeQueryTypesString = "machine.updated"
+const EventSubscribeQueryTypesStringHarnessUpdated EventSubscribeQueryTypesString = "harness.updated"
+const EventSubscribeQueryTypesStringIssueUpdated EventSubscribeQueryTypesString = "issue.updated"
+const EventSubscribeQueryTypesStringProjectCreated EventSubscribeQueryTypesString = "project.created"
+const EventSubscribeQueryTypesStringProjectMoved EventSubscribeQueryTypesString = "project.moved"
+const EventSubscribeQueryTypesStringProjectRepositoriesChanged EventSubscribeQueryTypesString = "project.repositories.changed"
+const EventSubscribeQueryTypesStringProjectArchived EventSubscribeQueryTypesString = "project.archived"
+const EventSubscribeQueryTypesStringProjectUnarchived EventSubscribeQueryTypesString = "project.unarchived"
+const EventSubscribeQueryTypesStringSessionCreated EventSubscribeQueryTypesString = "session.created"
+const EventSubscribeQueryTypesStringSessionHandoffDone EventSubscribeQueryTypesString = "session.handoff.done"
+const EventSubscribeQueryTypesStringSessionRenamed EventSubscribeQueryTypesString = "session.renamed"
+const EventSubscribeQueryTypesStringSessionDirectoryChanged EventSubscribeQueryTypesString = "session.directory.changed"
+const EventSubscribeQueryTypesStringSessionArchived EventSubscribeQueryTypesString = "session.archived"
+const EventSubscribeQueryTypesStringSessionLinked EventSubscribeQueryTypesString = "session.linked"
+const EventSubscribeQueryTypesStringSessionUnlinked EventSubscribeQueryTypesString = "session.unlinked"
+const EventSubscribeQueryTypesStringSessionExecutionAllocated EventSubscribeQueryTypesString = "session.execution.allocated"
+const EventSubscribeQueryTypesStringSessionExecutionStarted EventSubscribeQueryTypesString = "session.execution.started"
+const EventSubscribeQueryTypesStringSessionExecutionSucceeded EventSubscribeQueryTypesString = "session.execution.succeeded"
+const EventSubscribeQueryTypesStringSessionExecutionFailed EventSubscribeQueryTypesString = "session.execution.failed"
+const EventSubscribeQueryTypesStringSessionExecutionInterrupted EventSubscribeQueryTypesString = "session.execution.interrupted"
+const EventSubscribeQueryTypesStringSessionExecutionUnresolved EventSubscribeQueryTypesString = "session.execution.unresolved"
+const EventSubscribeQueryTypesStringSessionExecutionInputTyped EventSubscribeQueryTypesString = "session.execution.input.typed"
+const EventSubscribeQueryTypesStringSessionInboxEnqueued EventSubscribeQueryTypesString = "session.inbox.enqueued"
+const EventSubscribeQueryTypesStringSessionInboxDelivered EventSubscribeQueryTypesString = "session.inbox.delivered"
+const EventSubscribeQueryTypesStringSessionInboxFailed EventSubscribeQueryTypesString = "session.inbox.failed"
+const EventSubscribeQueryTypesStringSessionInboxDropped EventSubscribeQueryTypesString = "session.inbox.dropped"
+const EventSubscribeQueryTypesStringMachineAdded EventSubscribeQueryTypesString = "machine.added"
+const EventSubscribeQueryTypesStringMachineRemoved EventSubscribeQueryTypesString = "machine.removed"
 
-func (v EventSubscribeQueryFollow) serdeEnum() serdeEnum {
-	return serdeEnum{name: "EventSubscribeQueryFollow", variants: []string{"true", "false"}}
+func (v EventSubscribeQueryTypesString) serdeEnum() serdeEnum {
+	return serdeEnum{name: "EventSubscribeQueryTypesString", variants: []string{"server.connected", "project.updated", "project.removed", "session.updated", "session.removed", "session.status", "machine.updated", "harness.updated", "issue.updated", "project.created", "project.moved", "project.repositories.changed", "project.archived", "project.unarchived", "session.created", "session.handoff.done", "session.renamed", "session.directory.changed", "session.archived", "session.linked", "session.unlinked", "session.execution.allocated", "session.execution.started", "session.execution.succeeded", "session.execution.failed", "session.execution.interrupted", "session.execution.unresolved", "session.execution.input.typed", "session.inbox.enqueued", "session.inbox.delivered", "session.inbox.failed", "session.inbox.dropped", "machine.added", "machine.removed"}}
 }
 
-func (v *EventSubscribeQueryFollow) UnmarshalJSON(data []byte) error {
+func (v *EventSubscribeQueryTypesString) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeQueryTypesVariant2Item string
+
+const EventSubscribeQueryTypesVariant2ItemServerConnected EventSubscribeQueryTypesVariant2Item = "server.connected"
+const EventSubscribeQueryTypesVariant2ItemProjectUpdated EventSubscribeQueryTypesVariant2Item = "project.updated"
+const EventSubscribeQueryTypesVariant2ItemProjectRemoved EventSubscribeQueryTypesVariant2Item = "project.removed"
+const EventSubscribeQueryTypesVariant2ItemSessionUpdated EventSubscribeQueryTypesVariant2Item = "session.updated"
+const EventSubscribeQueryTypesVariant2ItemSessionRemoved EventSubscribeQueryTypesVariant2Item = "session.removed"
+const EventSubscribeQueryTypesVariant2ItemSessionStatus EventSubscribeQueryTypesVariant2Item = "session.status"
+const EventSubscribeQueryTypesVariant2ItemMachineUpdated EventSubscribeQueryTypesVariant2Item = "machine.updated"
+const EventSubscribeQueryTypesVariant2ItemHarnessUpdated EventSubscribeQueryTypesVariant2Item = "harness.updated"
+const EventSubscribeQueryTypesVariant2ItemIssueUpdated EventSubscribeQueryTypesVariant2Item = "issue.updated"
+const EventSubscribeQueryTypesVariant2ItemProjectCreated EventSubscribeQueryTypesVariant2Item = "project.created"
+const EventSubscribeQueryTypesVariant2ItemProjectMoved EventSubscribeQueryTypesVariant2Item = "project.moved"
+const EventSubscribeQueryTypesVariant2ItemProjectRepositoriesChanged EventSubscribeQueryTypesVariant2Item = "project.repositories.changed"
+const EventSubscribeQueryTypesVariant2ItemProjectArchived EventSubscribeQueryTypesVariant2Item = "project.archived"
+const EventSubscribeQueryTypesVariant2ItemProjectUnarchived EventSubscribeQueryTypesVariant2Item = "project.unarchived"
+const EventSubscribeQueryTypesVariant2ItemSessionCreated EventSubscribeQueryTypesVariant2Item = "session.created"
+const EventSubscribeQueryTypesVariant2ItemSessionHandoffDone EventSubscribeQueryTypesVariant2Item = "session.handoff.done"
+const EventSubscribeQueryTypesVariant2ItemSessionRenamed EventSubscribeQueryTypesVariant2Item = "session.renamed"
+const EventSubscribeQueryTypesVariant2ItemSessionDirectoryChanged EventSubscribeQueryTypesVariant2Item = "session.directory.changed"
+const EventSubscribeQueryTypesVariant2ItemSessionArchived EventSubscribeQueryTypesVariant2Item = "session.archived"
+const EventSubscribeQueryTypesVariant2ItemSessionLinked EventSubscribeQueryTypesVariant2Item = "session.linked"
+const EventSubscribeQueryTypesVariant2ItemSessionUnlinked EventSubscribeQueryTypesVariant2Item = "session.unlinked"
+const EventSubscribeQueryTypesVariant2ItemSessionExecutionAllocated EventSubscribeQueryTypesVariant2Item = "session.execution.allocated"
+const EventSubscribeQueryTypesVariant2ItemSessionExecutionStarted EventSubscribeQueryTypesVariant2Item = "session.execution.started"
+const EventSubscribeQueryTypesVariant2ItemSessionExecutionSucceeded EventSubscribeQueryTypesVariant2Item = "session.execution.succeeded"
+const EventSubscribeQueryTypesVariant2ItemSessionExecutionFailed EventSubscribeQueryTypesVariant2Item = "session.execution.failed"
+const EventSubscribeQueryTypesVariant2ItemSessionExecutionInterrupted EventSubscribeQueryTypesVariant2Item = "session.execution.interrupted"
+const EventSubscribeQueryTypesVariant2ItemSessionExecutionUnresolved EventSubscribeQueryTypesVariant2Item = "session.execution.unresolved"
+const EventSubscribeQueryTypesVariant2ItemSessionExecutionInputTyped EventSubscribeQueryTypesVariant2Item = "session.execution.input.typed"
+const EventSubscribeQueryTypesVariant2ItemSessionInboxEnqueued EventSubscribeQueryTypesVariant2Item = "session.inbox.enqueued"
+const EventSubscribeQueryTypesVariant2ItemSessionInboxDelivered EventSubscribeQueryTypesVariant2Item = "session.inbox.delivered"
+const EventSubscribeQueryTypesVariant2ItemSessionInboxFailed EventSubscribeQueryTypesVariant2Item = "session.inbox.failed"
+const EventSubscribeQueryTypesVariant2ItemSessionInboxDropped EventSubscribeQueryTypesVariant2Item = "session.inbox.dropped"
+const EventSubscribeQueryTypesVariant2ItemMachineAdded EventSubscribeQueryTypesVariant2Item = "machine.added"
+const EventSubscribeQueryTypesVariant2ItemMachineRemoved EventSubscribeQueryTypesVariant2Item = "machine.removed"
+
+func (v EventSubscribeQueryTypesVariant2Item) serdeEnum() serdeEnum {
+	return serdeEnum{name: "EventSubscribeQueryTypesVariant2Item", variants: []string{"server.connected", "project.updated", "project.removed", "session.updated", "session.removed", "session.status", "machine.updated", "harness.updated", "issue.updated", "project.created", "project.moved", "project.repositories.changed", "project.archived", "project.unarchived", "session.created", "session.handoff.done", "session.renamed", "session.directory.changed", "session.archived", "session.linked", "session.unlinked", "session.execution.allocated", "session.execution.started", "session.execution.succeeded", "session.execution.failed", "session.execution.interrupted", "session.execution.unresolved", "session.execution.input.typed", "session.inbox.enqueued", "session.inbox.delivered", "session.inbox.failed", "session.inbox.dropped", "machine.added", "machine.removed"}}
+}
+
+func (v *EventSubscribeQueryTypesVariant2Item) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeQueryTypes struct {
+	String   *EventSubscribeQueryTypesString
+	Variant2 *[]EventSubscribeQueryTypesVariant2Item
+}
+
+func (v EventSubscribeQueryTypes) MarshalJSON() ([]byte, error) {
+	switch {
+	case v.String != nil:
+		return json.Marshal(v.String)
+	case v.Variant2 != nil:
+		return json.Marshal(v.Variant2)
+	}
+	return nil, emptyEnum("EventSubscribeQueryTypes")
+}
+
+func (v EventSubscribeQueryTypes) serdeEnum() serdeEnum {
+	return serdeEnum{name: "EventSubscribeQueryTypes", untagged: true}
+}
+
+func (v *EventSubscribeQueryTypes) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
 type EventSubscribeQuery struct {
-	SessionId *string                    `json:"sessionId,omitzero"`
-	After     *string                    `json:"after,omitzero"`
-	Follow    *EventSubscribeQueryFollow `json:"follow,omitzero"`
+	Types *EventSubscribeQueryTypes `json:"types,omitzero"`
 }
 
 func (v EventSubscribeQuery) MarshalJSON() ([]byte, error) {
@@ -7289,30 +7458,2198 @@ func (v *EventSubscribeQuery) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type EventSubscribeEventDurable struct {
+type EventSubscribeEventServerConnectedData struct {
+	Stream string `json:"stream"`
+}
+
+func (v EventSubscribeEventServerConnectedData) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventServerConnectedData) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventProjectUpdatedData struct {
+	Project ProjectInfo `json:"project"`
+}
+
+func (v EventSubscribeEventProjectUpdatedData) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventProjectUpdatedData) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventProjectRemovedData struct {
+	ProjectId string `json:"projectId"`
+}
+
+func (v EventSubscribeEventProjectRemovedData) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventProjectRemovedData) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionUpdatedData struct {
+	Session SessionInfo `json:"session"`
+}
+
+func (v EventSubscribeEventSessionUpdatedData) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionUpdatedData) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionRemovedData struct {
+	SessionId string `json:"sessionId"`
+	ProjectId string `json:"projectId"`
+}
+
+func (v EventSubscribeEventSessionRemovedData) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionRemovedData) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionStatusData struct {
+	Status SessionStatus `json:"status"`
+}
+
+func (v EventSubscribeEventSessionStatusData) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionStatusData) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventMachineUpdatedData struct {
+	Machine MachineInfo `json:"machine"`
+}
+
+func (v EventSubscribeEventMachineUpdatedData) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventMachineUpdatedData) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventHarnessUpdatedData struct {
+	Harness HarnessInfo `json:"harness"`
+}
+
+func (v EventSubscribeEventHarnessUpdatedData) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventHarnessUpdatedData) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventIssueUpdatedData struct {
+	Issue IssueInfo `json:"issue"`
+}
+
+func (v EventSubscribeEventIssueUpdatedData) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventIssueUpdatedData) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventProjectCreatedDurable struct {
 	AggregateId string `json:"aggregateId"`
 	Seq         int64  `json:"seq"`
 	Version     int64  `json:"version"`
 }
 
-func (v EventSubscribeEventDurable) MarshalJSON() ([]byte, error) {
+func (v EventSubscribeEventProjectCreatedDurable) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventDurable) UnmarshalJSON(data []byte) error {
+func (v *EventSubscribeEventProjectCreatedDurable) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventProjectCreatedDataRepositoriesItem struct {
+	Path string  `json:"path"`
+	Url  *string `json:"url,omitzero"`
+}
+
+func (v EventSubscribeEventProjectCreatedDataRepositoriesItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventProjectCreatedDataRepositoriesItem) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventProjectCreatedData struct {
+	ProjectId    string                                                  `json:"projectId"`
+	Directory    *string                                                 `json:"directory,omitzero"`
+	Repositories []EventSubscribeEventProjectCreatedDataRepositoriesItem `json:"repositories"`
+}
+
+func (v EventSubscribeEventProjectCreatedData) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventProjectCreatedData) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventProjectMovedDurable struct {
+	AggregateId string `json:"aggregateId"`
+	Seq         int64  `json:"seq"`
+	Version     int64  `json:"version"`
+}
+
+func (v EventSubscribeEventProjectMovedDurable) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventProjectMovedDurable) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventProjectMovedDataRepositoriesItem struct {
+	Path string  `json:"path"`
+	Url  *string `json:"url,omitzero"`
+}
+
+func (v EventSubscribeEventProjectMovedDataRepositoriesItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventProjectMovedDataRepositoriesItem) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventProjectMovedData struct {
+	ProjectId    string                                                `json:"projectId"`
+	From         string                                                `json:"from"`
+	To           string                                                `json:"to"`
+	Repositories []EventSubscribeEventProjectMovedDataRepositoriesItem `json:"repositories"`
+}
+
+func (v EventSubscribeEventProjectMovedData) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventProjectMovedData) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventProjectRepositoriesChangedDurable struct {
+	AggregateId string `json:"aggregateId"`
+	Seq         int64  `json:"seq"`
+	Version     int64  `json:"version"`
+}
+
+func (v EventSubscribeEventProjectRepositoriesChangedDurable) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventProjectRepositoriesChangedDurable) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventProjectRepositoriesChangedDataRepositoriesItem struct {
+	Path string  `json:"path"`
+	Url  *string `json:"url,omitzero"`
+}
+
+func (v EventSubscribeEventProjectRepositoriesChangedDataRepositoriesItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventProjectRepositoriesChangedDataRepositoriesItem) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventProjectRepositoriesChangedData struct {
+	ProjectId    string                                                              `json:"projectId"`
+	Repositories []EventSubscribeEventProjectRepositoriesChangedDataRepositoriesItem `json:"repositories"`
+}
+
+func (v EventSubscribeEventProjectRepositoriesChangedData) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventProjectRepositoriesChangedData) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventProjectArchivedDurable struct {
+	AggregateId string `json:"aggregateId"`
+	Seq         int64  `json:"seq"`
+	Version     int64  `json:"version"`
+}
+
+func (v EventSubscribeEventProjectArchivedDurable) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventProjectArchivedDurable) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventProjectArchivedData struct {
+	ProjectId string `json:"projectId"`
+}
+
+func (v EventSubscribeEventProjectArchivedData) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventProjectArchivedData) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventProjectUnarchivedDurable struct {
+	AggregateId string `json:"aggregateId"`
+	Seq         int64  `json:"seq"`
+	Version     int64  `json:"version"`
+}
+
+func (v EventSubscribeEventProjectUnarchivedDurable) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventProjectUnarchivedDurable) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventProjectUnarchivedData struct {
+	ProjectId string `json:"projectId"`
+}
+
+func (v EventSubscribeEventProjectUnarchivedData) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventProjectUnarchivedData) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionCreatedDurable struct {
+	AggregateId string `json:"aggregateId"`
+	Seq         int64  `json:"seq"`
+	Version     int64  `json:"version"`
+}
+
+func (v EventSubscribeEventSessionCreatedDurable) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionCreatedDurable) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionCreatedDataOrigin struct {
+	MachineId string  `json:"machineId"`
+	ProjectId string  `json:"projectId"`
+	SessionId *string `json:"sessionId,omitzero"`
+}
+
+func (v EventSubscribeEventSessionCreatedDataOrigin) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionCreatedDataOrigin) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionCreatedDataRoutingTraceItemOutcome string
+
+const EventSubscribeEventSessionCreatedDataRoutingTraceItemOutcomeOk EventSubscribeEventSessionCreatedDataRoutingTraceItemOutcome = "ok"
+const EventSubscribeEventSessionCreatedDataRoutingTraceItemOutcomeRefused EventSubscribeEventSessionCreatedDataRoutingTraceItemOutcome = "refused"
+const EventSubscribeEventSessionCreatedDataRoutingTraceItemOutcomeCrashed EventSubscribeEventSessionCreatedDataRoutingTraceItemOutcome = "crashed"
+const EventSubscribeEventSessionCreatedDataRoutingTraceItemOutcomeTimeout EventSubscribeEventSessionCreatedDataRoutingTraceItemOutcome = "timeout"
+
+func (v EventSubscribeEventSessionCreatedDataRoutingTraceItemOutcome) serdeEnum() serdeEnum {
+	return serdeEnum{name: "EventSubscribeEventSessionCreatedDataRoutingTraceItemOutcome", variants: []string{"ok", "refused", "crashed", "timeout"}}
+}
+
+func (v *EventSubscribeEventSessionCreatedDataRoutingTraceItemOutcome) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionCreatedDataRoutingTraceItemChangesItem struct {
+	Field     string          `json:"field"`
+	From      json.RawMessage `json:"from,omitzero"`
+	To        json.RawMessage `json:"to,omitzero"`
+	Overwrote *string         `json:"overwrote,omitzero"`
+}
+
+func (v EventSubscribeEventSessionCreatedDataRoutingTraceItemChangesItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionCreatedDataRoutingTraceItemChangesItem) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionCreatedDataRoutingTraceItem struct {
+	Plugin     string                                                             `json:"plugin"`
+	Hook       string                                                             `json:"hook"`
+	Outcome    EventSubscribeEventSessionCreatedDataRoutingTraceItemOutcome       `json:"outcome"`
+	DurationMs Float                                                              `json:"durationMs"`
+	Changes    []EventSubscribeEventSessionCreatedDataRoutingTraceItemChangesItem `json:"changes"`
+	Reason     *string                                                            `json:"reason,omitzero"`
+	Error      *string                                                            `json:"error,omitzero"`
+}
+
+func (v EventSubscribeEventSessionCreatedDataRoutingTraceItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionCreatedDataRoutingTraceItem) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionCreatedDataRouting struct {
+	Decisions map[string]string                                       `json:"decisions"`
+	Trace     []EventSubscribeEventSessionCreatedDataRoutingTraceItem `json:"trace"`
+}
+
+func (v EventSubscribeEventSessionCreatedDataRouting) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionCreatedDataRouting) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionCreatedData struct {
+	SessionId       string                                        `json:"sessionId"`
+	ProjectId       string                                        `json:"projectId"`
+	Agent           string                                        `json:"agent"`
+	Title           string                                        `json:"title"`
+	Directory       string                                        `json:"directory"`
+	ParentSessionId *string                                       `json:"parentSessionId,omitzero"`
+	Origin          *EventSubscribeEventSessionCreatedDataOrigin  `json:"origin,omitzero"`
+	MessageId       *int64                                        `json:"messageId,omitzero"`
+	Harness         string                                        `json:"harness"`
+	Provider        *string                                       `json:"provider,omitzero"`
+	Model           *string                                       `json:"model,omitzero"`
+	Runtime         string                                        `json:"runtime"`
+	Routing         *EventSubscribeEventSessionCreatedDataRouting `json:"routing,omitzero"`
+}
+
+func (v EventSubscribeEventSessionCreatedData) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionCreatedData) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionHandoffDoneDurable struct {
+	AggregateId string `json:"aggregateId"`
+	Seq         int64  `json:"seq"`
+	Version     int64  `json:"version"`
+}
+
+func (v EventSubscribeEventSessionHandoffDoneDurable) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionHandoffDoneDurable) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionHandoffDoneDataRoutingTraceItemOutcome string
+
+const EventSubscribeEventSessionHandoffDoneDataRoutingTraceItemOutcomeOk EventSubscribeEventSessionHandoffDoneDataRoutingTraceItemOutcome = "ok"
+const EventSubscribeEventSessionHandoffDoneDataRoutingTraceItemOutcomeRefused EventSubscribeEventSessionHandoffDoneDataRoutingTraceItemOutcome = "refused"
+const EventSubscribeEventSessionHandoffDoneDataRoutingTraceItemOutcomeCrashed EventSubscribeEventSessionHandoffDoneDataRoutingTraceItemOutcome = "crashed"
+const EventSubscribeEventSessionHandoffDoneDataRoutingTraceItemOutcomeTimeout EventSubscribeEventSessionHandoffDoneDataRoutingTraceItemOutcome = "timeout"
+
+func (v EventSubscribeEventSessionHandoffDoneDataRoutingTraceItemOutcome) serdeEnum() serdeEnum {
+	return serdeEnum{name: "EventSubscribeEventSessionHandoffDoneDataRoutingTraceItemOutcome", variants: []string{"ok", "refused", "crashed", "timeout"}}
+}
+
+func (v *EventSubscribeEventSessionHandoffDoneDataRoutingTraceItemOutcome) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionHandoffDoneDataRoutingTraceItemChangesItem struct {
+	Field     string          `json:"field"`
+	From      json.RawMessage `json:"from,omitzero"`
+	To        json.RawMessage `json:"to,omitzero"`
+	Overwrote *string         `json:"overwrote,omitzero"`
+}
+
+func (v EventSubscribeEventSessionHandoffDoneDataRoutingTraceItemChangesItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionHandoffDoneDataRoutingTraceItemChangesItem) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionHandoffDoneDataRoutingTraceItem struct {
+	Plugin     string                                                                 `json:"plugin"`
+	Hook       string                                                                 `json:"hook"`
+	Outcome    EventSubscribeEventSessionHandoffDoneDataRoutingTraceItemOutcome       `json:"outcome"`
+	DurationMs Float                                                                  `json:"durationMs"`
+	Changes    []EventSubscribeEventSessionHandoffDoneDataRoutingTraceItemChangesItem `json:"changes"`
+	Reason     *string                                                                `json:"reason,omitzero"`
+	Error      *string                                                                `json:"error,omitzero"`
+}
+
+func (v EventSubscribeEventSessionHandoffDoneDataRoutingTraceItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionHandoffDoneDataRoutingTraceItem) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionHandoffDoneDataRouting struct {
+	Decisions map[string]string                                           `json:"decisions"`
+	Trace     []EventSubscribeEventSessionHandoffDoneDataRoutingTraceItem `json:"trace"`
+}
+
+func (v EventSubscribeEventSessionHandoffDoneDataRouting) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionHandoffDoneDataRouting) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionHandoffDoneDataActorSession struct {
+	SessionId string  `json:"sessionId"`
+	Agent     *string `json:"agent,omitzero"`
+	Title     *string `json:"title,omitzero"`
+	Machine   *string `json:"machine,omitzero"`
+}
+
+func (v EventSubscribeEventSessionHandoffDoneDataActorSession) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionHandoffDoneDataActorSession) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionHandoffDoneDataActorPlugin struct {
+	Plugin string `json:"plugin"`
+}
+
+func (v EventSubscribeEventSessionHandoffDoneDataActorPlugin) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionHandoffDoneDataActorPlugin) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionHandoffDoneDataActorVibest struct{}
+
+func (v EventSubscribeEventSessionHandoffDoneDataActorVibest) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionHandoffDoneDataActorVibest) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionHandoffDoneDataActorUser struct {
+	Harness          *string `json:"harness,omitzero"`
+	HarnessSessionId *string `json:"harnessSessionId,omitzero"`
+	App              *string `json:"app,omitzero"`
+	AppSessionId     *string `json:"appSessionId,omitzero"`
+}
+
+func (v EventSubscribeEventSessionHandoffDoneDataActorUser) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionHandoffDoneDataActorUser) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionHandoffDoneDataActor struct {
+	Session *EventSubscribeEventSessionHandoffDoneDataActorSession
+	Plugin  *EventSubscribeEventSessionHandoffDoneDataActorPlugin
+	Vibest  *EventSubscribeEventSessionHandoffDoneDataActorVibest
+	User    *EventSubscribeEventSessionHandoffDoneDataActorUser
+}
+
+func (v EventSubscribeEventSessionHandoffDoneDataActor) MarshalJSON() ([]byte, error) {
+	switch {
+	case v.Session != nil:
+		return marshalTagged("type", "session", v.Session)
+	case v.Plugin != nil:
+		return marshalTagged("type", "plugin", v.Plugin)
+	case v.Vibest != nil:
+		return marshalTagged("type", "vibest", v.Vibest)
+	case v.User != nil:
+		return marshalTagged("type", "user", v.User)
+	}
+	return nil, emptyEnum("EventSubscribeEventSessionHandoffDoneDataActor")
+}
+
+func (v EventSubscribeEventSessionHandoffDoneDataActor) serdeEnum() serdeEnum {
+	return serdeEnum{name: "EventSubscribeEventSessionHandoffDoneDataActor", tag: "type", variants: []string{"session", "plugin", "vibest", "user"}}
+}
+
+func (v *EventSubscribeEventSessionHandoffDoneDataActor) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionHandoffDoneData struct {
+	SessionId string                                            `json:"sessionId"`
+	Harness   string                                            `json:"harness"`
+	Provider  *string                                           `json:"provider,omitzero"`
+	Model     *string                                           `json:"model,omitzero"`
+	Runtime   string                                            `json:"runtime"`
+	Routing   *EventSubscribeEventSessionHandoffDoneDataRouting `json:"routing,omitzero"`
+	ProcessId *int64                                            `json:"processId,omitzero"`
+	Actor     EventSubscribeEventSessionHandoffDoneDataActor    `json:"actor"`
+}
+
+func (v EventSubscribeEventSessionHandoffDoneData) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionHandoffDoneData) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionRenamedDurable struct {
+	AggregateId string `json:"aggregateId"`
+	Seq         int64  `json:"seq"`
+	Version     int64  `json:"version"`
+}
+
+func (v EventSubscribeEventSessionRenamedDurable) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionRenamedDurable) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionRenamedData struct {
+	SessionId string `json:"sessionId"`
+	Title     string `json:"title"`
+}
+
+func (v EventSubscribeEventSessionRenamedData) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionRenamedData) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionDirectoryChangedDurable struct {
+	AggregateId string `json:"aggregateId"`
+	Seq         int64  `json:"seq"`
+	Version     int64  `json:"version"`
+}
+
+func (v EventSubscribeEventSessionDirectoryChangedDurable) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionDirectoryChangedDurable) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionDirectoryChangedData struct {
+	SessionId string `json:"sessionId"`
+	Directory string `json:"directory"`
+}
+
+func (v EventSubscribeEventSessionDirectoryChangedData) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionDirectoryChangedData) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionArchivedDurable struct {
+	AggregateId string `json:"aggregateId"`
+	Seq         int64  `json:"seq"`
+	Version     int64  `json:"version"`
+}
+
+func (v EventSubscribeEventSessionArchivedDurable) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionArchivedDurable) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionArchivedDataActorSession struct {
+	SessionId string  `json:"sessionId"`
+	Agent     *string `json:"agent,omitzero"`
+	Title     *string `json:"title,omitzero"`
+	Machine   *string `json:"machine,omitzero"`
+}
+
+func (v EventSubscribeEventSessionArchivedDataActorSession) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionArchivedDataActorSession) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionArchivedDataActorPlugin struct {
+	Plugin string `json:"plugin"`
+}
+
+func (v EventSubscribeEventSessionArchivedDataActorPlugin) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionArchivedDataActorPlugin) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionArchivedDataActorVibest struct{}
+
+func (v EventSubscribeEventSessionArchivedDataActorVibest) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionArchivedDataActorVibest) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionArchivedDataActorUser struct {
+	Harness          *string `json:"harness,omitzero"`
+	HarnessSessionId *string `json:"harnessSessionId,omitzero"`
+	App              *string `json:"app,omitzero"`
+	AppSessionId     *string `json:"appSessionId,omitzero"`
+}
+
+func (v EventSubscribeEventSessionArchivedDataActorUser) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionArchivedDataActorUser) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionArchivedDataActor struct {
+	Session *EventSubscribeEventSessionArchivedDataActorSession
+	Plugin  *EventSubscribeEventSessionArchivedDataActorPlugin
+	Vibest  *EventSubscribeEventSessionArchivedDataActorVibest
+	User    *EventSubscribeEventSessionArchivedDataActorUser
+}
+
+func (v EventSubscribeEventSessionArchivedDataActor) MarshalJSON() ([]byte, error) {
+	switch {
+	case v.Session != nil:
+		return marshalTagged("type", "session", v.Session)
+	case v.Plugin != nil:
+		return marshalTagged("type", "plugin", v.Plugin)
+	case v.Vibest != nil:
+		return marshalTagged("type", "vibest", v.Vibest)
+	case v.User != nil:
+		return marshalTagged("type", "user", v.User)
+	}
+	return nil, emptyEnum("EventSubscribeEventSessionArchivedDataActor")
+}
+
+func (v EventSubscribeEventSessionArchivedDataActor) serdeEnum() serdeEnum {
+	return serdeEnum{name: "EventSubscribeEventSessionArchivedDataActor", tag: "type", variants: []string{"session", "plugin", "vibest", "user"}}
+}
+
+func (v *EventSubscribeEventSessionArchivedDataActor) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionArchivedData struct {
+	SessionId string                                       `json:"sessionId"`
+	Actor     *EventSubscribeEventSessionArchivedDataActor `json:"actor,omitzero"`
+}
+
+func (v EventSubscribeEventSessionArchivedData) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionArchivedData) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionLinkedDurable struct {
+	AggregateId string `json:"aggregateId"`
+	Seq         int64  `json:"seq"`
+	Version     int64  `json:"version"`
+}
+
+func (v EventSubscribeEventSessionLinkedDurable) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionLinkedDurable) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionLinkedDataActorSession struct {
+	SessionId string  `json:"sessionId"`
+	Agent     *string `json:"agent,omitzero"`
+	Title     *string `json:"title,omitzero"`
+	Machine   *string `json:"machine,omitzero"`
+}
+
+func (v EventSubscribeEventSessionLinkedDataActorSession) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionLinkedDataActorSession) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionLinkedDataActorPlugin struct {
+	Plugin string `json:"plugin"`
+}
+
+func (v EventSubscribeEventSessionLinkedDataActorPlugin) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionLinkedDataActorPlugin) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionLinkedDataActorVibest struct{}
+
+func (v EventSubscribeEventSessionLinkedDataActorVibest) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionLinkedDataActorVibest) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionLinkedDataActorUser struct {
+	Harness          *string `json:"harness,omitzero"`
+	HarnessSessionId *string `json:"harnessSessionId,omitzero"`
+	App              *string `json:"app,omitzero"`
+	AppSessionId     *string `json:"appSessionId,omitzero"`
+}
+
+func (v EventSubscribeEventSessionLinkedDataActorUser) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionLinkedDataActorUser) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionLinkedDataActor struct {
+	Session *EventSubscribeEventSessionLinkedDataActorSession
+	Plugin  *EventSubscribeEventSessionLinkedDataActorPlugin
+	Vibest  *EventSubscribeEventSessionLinkedDataActorVibest
+	User    *EventSubscribeEventSessionLinkedDataActorUser
+}
+
+func (v EventSubscribeEventSessionLinkedDataActor) MarshalJSON() ([]byte, error) {
+	switch {
+	case v.Session != nil:
+		return marshalTagged("type", "session", v.Session)
+	case v.Plugin != nil:
+		return marshalTagged("type", "plugin", v.Plugin)
+	case v.Vibest != nil:
+		return marshalTagged("type", "vibest", v.Vibest)
+	case v.User != nil:
+		return marshalTagged("type", "user", v.User)
+	}
+	return nil, emptyEnum("EventSubscribeEventSessionLinkedDataActor")
+}
+
+func (v EventSubscribeEventSessionLinkedDataActor) serdeEnum() serdeEnum {
+	return serdeEnum{name: "EventSubscribeEventSessionLinkedDataActor", tag: "type", variants: []string{"session", "plugin", "vibest", "user"}}
+}
+
+func (v *EventSubscribeEventSessionLinkedDataActor) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionLinkedData struct {
+	SessionId   string                                     `json:"sessionId"`
+	ToSessionId string                                     `json:"toSessionId"`
+	ToMachineId *string                                    `json:"toMachineId,omitzero"`
+	Actor       *EventSubscribeEventSessionLinkedDataActor `json:"actor,omitzero"`
+}
+
+func (v EventSubscribeEventSessionLinkedData) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionLinkedData) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionUnlinkedDurable struct {
+	AggregateId string `json:"aggregateId"`
+	Seq         int64  `json:"seq"`
+	Version     int64  `json:"version"`
+}
+
+func (v EventSubscribeEventSessionUnlinkedDurable) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionUnlinkedDurable) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionUnlinkedDataActorSession struct {
+	SessionId string  `json:"sessionId"`
+	Agent     *string `json:"agent,omitzero"`
+	Title     *string `json:"title,omitzero"`
+	Machine   *string `json:"machine,omitzero"`
+}
+
+func (v EventSubscribeEventSessionUnlinkedDataActorSession) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionUnlinkedDataActorSession) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionUnlinkedDataActorPlugin struct {
+	Plugin string `json:"plugin"`
+}
+
+func (v EventSubscribeEventSessionUnlinkedDataActorPlugin) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionUnlinkedDataActorPlugin) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionUnlinkedDataActorVibest struct{}
+
+func (v EventSubscribeEventSessionUnlinkedDataActorVibest) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionUnlinkedDataActorVibest) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionUnlinkedDataActorUser struct {
+	Harness          *string `json:"harness,omitzero"`
+	HarnessSessionId *string `json:"harnessSessionId,omitzero"`
+	App              *string `json:"app,omitzero"`
+	AppSessionId     *string `json:"appSessionId,omitzero"`
+}
+
+func (v EventSubscribeEventSessionUnlinkedDataActorUser) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionUnlinkedDataActorUser) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionUnlinkedDataActor struct {
+	Session *EventSubscribeEventSessionUnlinkedDataActorSession
+	Plugin  *EventSubscribeEventSessionUnlinkedDataActorPlugin
+	Vibest  *EventSubscribeEventSessionUnlinkedDataActorVibest
+	User    *EventSubscribeEventSessionUnlinkedDataActorUser
+}
+
+func (v EventSubscribeEventSessionUnlinkedDataActor) MarshalJSON() ([]byte, error) {
+	switch {
+	case v.Session != nil:
+		return marshalTagged("type", "session", v.Session)
+	case v.Plugin != nil:
+		return marshalTagged("type", "plugin", v.Plugin)
+	case v.Vibest != nil:
+		return marshalTagged("type", "vibest", v.Vibest)
+	case v.User != nil:
+		return marshalTagged("type", "user", v.User)
+	}
+	return nil, emptyEnum("EventSubscribeEventSessionUnlinkedDataActor")
+}
+
+func (v EventSubscribeEventSessionUnlinkedDataActor) serdeEnum() serdeEnum {
+	return serdeEnum{name: "EventSubscribeEventSessionUnlinkedDataActor", tag: "type", variants: []string{"session", "plugin", "vibest", "user"}}
+}
+
+func (v *EventSubscribeEventSessionUnlinkedDataActor) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionUnlinkedData struct {
+	SessionId   string                                       `json:"sessionId"`
+	ToSessionId string                                       `json:"toSessionId"`
+	ToMachineId *string                                      `json:"toMachineId,omitzero"`
+	Actor       *EventSubscribeEventSessionUnlinkedDataActor `json:"actor,omitzero"`
+}
+
+func (v EventSubscribeEventSessionUnlinkedData) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionUnlinkedData) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionExecutionAllocatedDurable struct {
+	AggregateId string `json:"aggregateId"`
+	Seq         int64  `json:"seq"`
+	Version     int64  `json:"version"`
+}
+
+func (v EventSubscribeEventSessionExecutionAllocatedDurable) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionExecutionAllocatedDurable) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionExecutionAllocatedData struct {
+	SessionId   string  `json:"sessionId"`
+	ExecutionId int64   `json:"executionId"`
+	ProcessId   *int64  `json:"processId,omitzero"`
+	Typed       *string `json:"typed,omitzero"`
+}
+
+func (v EventSubscribeEventSessionExecutionAllocatedData) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionExecutionAllocatedData) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionExecutionStartedDurable struct {
+	AggregateId string `json:"aggregateId"`
+	Seq         int64  `json:"seq"`
+	Version     int64  `json:"version"`
+}
+
+func (v EventSubscribeEventSessionExecutionStartedDurable) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionExecutionStartedDurable) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionExecutionStartedData struct {
+	SessionId   string `json:"sessionId"`
+	ExecutionId int64  `json:"executionId"`
+	ProcessId   *int64 `json:"processId,omitzero"`
+}
+
+func (v EventSubscribeEventSessionExecutionStartedData) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionExecutionStartedData) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionExecutionSucceededDurable struct {
+	AggregateId string `json:"aggregateId"`
+	Seq         int64  `json:"seq"`
+	Version     int64  `json:"version"`
+}
+
+func (v EventSubscribeEventSessionExecutionSucceededDurable) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionExecutionSucceededDurable) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionExecutionSucceededData struct {
+	SessionId   string  `json:"sessionId"`
+	ExecutionId int64   `json:"executionId"`
+	Reply       *string `json:"reply,omitzero"`
+}
+
+func (v EventSubscribeEventSessionExecutionSucceededData) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionExecutionSucceededData) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionExecutionFailedDurable struct {
+	AggregateId string `json:"aggregateId"`
+	Seq         int64  `json:"seq"`
+	Version     int64  `json:"version"`
+}
+
+func (v EventSubscribeEventSessionExecutionFailedDurable) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionExecutionFailedDurable) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionExecutionFailedDataFailure struct {
+	Message string  `json:"message"`
+	Kind    *string `json:"kind,omitzero"`
+	ResetAt *Float  `json:"resetAt,omitzero"`
+}
+
+func (v EventSubscribeEventSessionExecutionFailedDataFailure) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionExecutionFailedDataFailure) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionExecutionFailedData struct {
+	SessionId   string                                               `json:"sessionId"`
+	ExecutionId int64                                                `json:"executionId"`
+	Failure     EventSubscribeEventSessionExecutionFailedDataFailure `json:"failure"`
+	Reply       *string                                              `json:"reply,omitzero"`
+}
+
+func (v EventSubscribeEventSessionExecutionFailedData) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionExecutionFailedData) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionExecutionInterruptedDurable struct {
+	AggregateId string `json:"aggregateId"`
+	Seq         int64  `json:"seq"`
+	Version     int64  `json:"version"`
+}
+
+func (v EventSubscribeEventSessionExecutionInterruptedDurable) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionExecutionInterruptedDurable) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionExecutionInterruptedDataActorSession struct {
+	SessionId string  `json:"sessionId"`
+	Agent     *string `json:"agent,omitzero"`
+	Title     *string `json:"title,omitzero"`
+	Machine   *string `json:"machine,omitzero"`
+}
+
+func (v EventSubscribeEventSessionExecutionInterruptedDataActorSession) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionExecutionInterruptedDataActorSession) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionExecutionInterruptedDataActorPlugin struct {
+	Plugin string `json:"plugin"`
+}
+
+func (v EventSubscribeEventSessionExecutionInterruptedDataActorPlugin) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionExecutionInterruptedDataActorPlugin) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionExecutionInterruptedDataActorVibest struct{}
+
+func (v EventSubscribeEventSessionExecutionInterruptedDataActorVibest) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionExecutionInterruptedDataActorVibest) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionExecutionInterruptedDataActorUser struct {
+	Harness          *string `json:"harness,omitzero"`
+	HarnessSessionId *string `json:"harnessSessionId,omitzero"`
+	App              *string `json:"app,omitzero"`
+	AppSessionId     *string `json:"appSessionId,omitzero"`
+}
+
+func (v EventSubscribeEventSessionExecutionInterruptedDataActorUser) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionExecutionInterruptedDataActorUser) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionExecutionInterruptedDataActor struct {
+	Session *EventSubscribeEventSessionExecutionInterruptedDataActorSession
+	Plugin  *EventSubscribeEventSessionExecutionInterruptedDataActorPlugin
+	Vibest  *EventSubscribeEventSessionExecutionInterruptedDataActorVibest
+	User    *EventSubscribeEventSessionExecutionInterruptedDataActorUser
+}
+
+func (v EventSubscribeEventSessionExecutionInterruptedDataActor) MarshalJSON() ([]byte, error) {
+	switch {
+	case v.Session != nil:
+		return marshalTagged("type", "session", v.Session)
+	case v.Plugin != nil:
+		return marshalTagged("type", "plugin", v.Plugin)
+	case v.Vibest != nil:
+		return marshalTagged("type", "vibest", v.Vibest)
+	case v.User != nil:
+		return marshalTagged("type", "user", v.User)
+	}
+	return nil, emptyEnum("EventSubscribeEventSessionExecutionInterruptedDataActor")
+}
+
+func (v EventSubscribeEventSessionExecutionInterruptedDataActor) serdeEnum() serdeEnum {
+	return serdeEnum{name: "EventSubscribeEventSessionExecutionInterruptedDataActor", tag: "type", variants: []string{"session", "plugin", "vibest", "user"}}
+}
+
+func (v *EventSubscribeEventSessionExecutionInterruptedDataActor) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionExecutionInterruptedData struct {
+	SessionId   string                                                   `json:"sessionId"`
+	ExecutionId int64                                                    `json:"executionId"`
+	Reason      *string                                                  `json:"reason,omitzero"`
+	Reply       *string                                                  `json:"reply,omitzero"`
+	Actor       *EventSubscribeEventSessionExecutionInterruptedDataActor `json:"actor,omitzero"`
+}
+
+func (v EventSubscribeEventSessionExecutionInterruptedData) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionExecutionInterruptedData) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionExecutionUnresolvedDurable struct {
+	AggregateId string `json:"aggregateId"`
+	Seq         int64  `json:"seq"`
+	Version     int64  `json:"version"`
+}
+
+func (v EventSubscribeEventSessionExecutionUnresolvedDurable) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionExecutionUnresolvedDurable) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionExecutionUnresolvedDataObservation string
+
+const EventSubscribeEventSessionExecutionUnresolvedDataObservationLost EventSubscribeEventSessionExecutionUnresolvedDataObservation = "lost"
+const EventSubscribeEventSessionExecutionUnresolvedDataObservationNotStarted EventSubscribeEventSessionExecutionUnresolvedDataObservation = "not_started"
+
+func (v EventSubscribeEventSessionExecutionUnresolvedDataObservation) serdeEnum() serdeEnum {
+	return serdeEnum{name: "EventSubscribeEventSessionExecutionUnresolvedDataObservation", variants: []string{"lost", "not_started"}}
+}
+
+func (v *EventSubscribeEventSessionExecutionUnresolvedDataObservation) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionExecutionUnresolvedDataFailure struct {
+	Message string  `json:"message"`
+	Kind    *string `json:"kind,omitzero"`
+	ResetAt *Float  `json:"resetAt,omitzero"`
+}
+
+func (v EventSubscribeEventSessionExecutionUnresolvedDataFailure) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionExecutionUnresolvedDataFailure) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionExecutionUnresolvedData struct {
+	SessionId   string                                                       `json:"sessionId"`
+	ExecutionId int64                                                        `json:"executionId"`
+	Observation EventSubscribeEventSessionExecutionUnresolvedDataObservation `json:"observation"`
+	Failure     *EventSubscribeEventSessionExecutionUnresolvedDataFailure    `json:"failure,omitzero"`
+	Reply       *string                                                      `json:"reply,omitzero"`
+}
+
+func (v EventSubscribeEventSessionExecutionUnresolvedData) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionExecutionUnresolvedData) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionExecutionInputTypedDurable struct {
+	AggregateId string `json:"aggregateId"`
+	Seq         int64  `json:"seq"`
+	Version     int64  `json:"version"`
+}
+
+func (v EventSubscribeEventSessionExecutionInputTypedDurable) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionExecutionInputTypedDurable) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionExecutionInputTypedData struct {
+	SessionId   string `json:"sessionId"`
+	ExecutionId int64  `json:"executionId"`
+	Typed       string `json:"typed"`
+}
+
+func (v EventSubscribeEventSessionExecutionInputTypedData) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionExecutionInputTypedData) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionInboxEnqueuedDurable struct {
+	AggregateId string `json:"aggregateId"`
+	Seq         int64  `json:"seq"`
+	Version     int64  `json:"version"`
+}
+
+func (v EventSubscribeEventSessionInboxEnqueuedDurable) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionInboxEnqueuedDurable) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionInboxEnqueuedDataSenderSession struct {
+	SessionId string  `json:"sessionId"`
+	Agent     *string `json:"agent,omitzero"`
+	Title     *string `json:"title,omitzero"`
+	Machine   *string `json:"machine,omitzero"`
+}
+
+func (v EventSubscribeEventSessionInboxEnqueuedDataSenderSession) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionInboxEnqueuedDataSenderSession) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionInboxEnqueuedDataSenderPlugin struct {
+	Plugin string `json:"plugin"`
+}
+
+func (v EventSubscribeEventSessionInboxEnqueuedDataSenderPlugin) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionInboxEnqueuedDataSenderPlugin) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionInboxEnqueuedDataSenderVibest struct{}
+
+func (v EventSubscribeEventSessionInboxEnqueuedDataSenderVibest) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionInboxEnqueuedDataSenderVibest) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionInboxEnqueuedDataSenderUser struct {
+	Harness          *string `json:"harness,omitzero"`
+	HarnessSessionId *string `json:"harnessSessionId,omitzero"`
+	App              *string `json:"app,omitzero"`
+	AppSessionId     *string `json:"appSessionId,omitzero"`
+}
+
+func (v EventSubscribeEventSessionInboxEnqueuedDataSenderUser) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionInboxEnqueuedDataSenderUser) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionInboxEnqueuedDataSender struct {
+	Session *EventSubscribeEventSessionInboxEnqueuedDataSenderSession
+	Plugin  *EventSubscribeEventSessionInboxEnqueuedDataSenderPlugin
+	Vibest  *EventSubscribeEventSessionInboxEnqueuedDataSenderVibest
+	User    *EventSubscribeEventSessionInboxEnqueuedDataSenderUser
+}
+
+func (v EventSubscribeEventSessionInboxEnqueuedDataSender) MarshalJSON() ([]byte, error) {
+	switch {
+	case v.Session != nil:
+		return marshalTagged("type", "session", v.Session)
+	case v.Plugin != nil:
+		return marshalTagged("type", "plugin", v.Plugin)
+	case v.Vibest != nil:
+		return marshalTagged("type", "vibest", v.Vibest)
+	case v.User != nil:
+		return marshalTagged("type", "user", v.User)
+	}
+	return nil, emptyEnum("EventSubscribeEventSessionInboxEnqueuedDataSender")
+}
+
+func (v EventSubscribeEventSessionInboxEnqueuedDataSender) serdeEnum() serdeEnum {
+	return serdeEnum{name: "EventSubscribeEventSessionInboxEnqueuedDataSender", tag: "type", variants: []string{"session", "plugin", "vibest", "user"}}
+}
+
+func (v *EventSubscribeEventSessionInboxEnqueuedDataSender) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionInboxEnqueuedDataDelivery string
+
+const EventSubscribeEventSessionInboxEnqueuedDataDeliverySteer EventSubscribeEventSessionInboxEnqueuedDataDelivery = "steer"
+const EventSubscribeEventSessionInboxEnqueuedDataDeliveryQueue EventSubscribeEventSessionInboxEnqueuedDataDelivery = "queue"
+
+func (v EventSubscribeEventSessionInboxEnqueuedDataDelivery) serdeEnum() serdeEnum {
+	return serdeEnum{name: "EventSubscribeEventSessionInboxEnqueuedDataDelivery", variants: []string{"steer", "queue"}}
+}
+
+func (v *EventSubscribeEventSessionInboxEnqueuedDataDelivery) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionInboxEnqueuedData struct {
+	SessionId         string                                              `json:"sessionId"`
+	MessageId         int64                                               `json:"messageId"`
+	Sender            EventSubscribeEventSessionInboxEnqueuedDataSender   `json:"sender"`
+	SenderExecutionId *int64                                              `json:"senderExecutionId,omitzero"`
+	RequestId         *string                                             `json:"requestId,omitzero"`
+	TransferId        *string                                             `json:"transferId,omitzero"`
+	AboutSessionId    *string                                             `json:"aboutSessionId,omitzero"`
+	Text              string                                              `json:"text"`
+	Delivery          EventSubscribeEventSessionInboxEnqueuedDataDelivery `json:"delivery"`
+}
+
+func (v EventSubscribeEventSessionInboxEnqueuedData) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionInboxEnqueuedData) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionInboxDeliveredDurable struct {
+	AggregateId string `json:"aggregateId"`
+	Seq         int64  `json:"seq"`
+	Version     int64  `json:"version"`
+}
+
+func (v EventSubscribeEventSessionInboxDeliveredDurable) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionInboxDeliveredDurable) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionInboxDeliveredData struct {
+	SessionId            string `json:"sessionId"`
+	MessageId            int64  `json:"messageId"`
+	RecipientExecutionId int64  `json:"recipientExecutionId"`
+}
+
+func (v EventSubscribeEventSessionInboxDeliveredData) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionInboxDeliveredData) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionInboxFailedDurable struct {
+	AggregateId string `json:"aggregateId"`
+	Seq         int64  `json:"seq"`
+	Version     int64  `json:"version"`
+}
+
+func (v EventSubscribeEventSessionInboxFailedDurable) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionInboxFailedDurable) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionInboxFailedData struct {
+	SessionId string `json:"sessionId"`
+	MessageId int64  `json:"messageId"`
+	Reason    string `json:"reason"`
+}
+
+func (v EventSubscribeEventSessionInboxFailedData) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionInboxFailedData) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionInboxDroppedDurable struct {
+	AggregateId string `json:"aggregateId"`
+	Seq         int64  `json:"seq"`
+	Version     int64  `json:"version"`
+}
+
+func (v EventSubscribeEventSessionInboxDroppedDurable) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionInboxDroppedDurable) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionInboxDroppedData struct {
+	SessionId string `json:"sessionId"`
+	MessageId int64  `json:"messageId"`
+	Reason    string `json:"reason"`
+}
+
+func (v EventSubscribeEventSessionInboxDroppedData) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionInboxDroppedData) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventMachineAddedDurable struct {
+	AggregateId string `json:"aggregateId"`
+	Seq         int64  `json:"seq"`
+	Version     int64  `json:"version"`
+}
+
+func (v EventSubscribeEventMachineAddedDurable) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventMachineAddedDurable) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventMachineAddedData struct {
+	Name      string        `json:"name"`
+	Target    MachineTarget `json:"target"`
+	MachineId string        `json:"machineId"`
+}
+
+func (v EventSubscribeEventMachineAddedData) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventMachineAddedData) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventMachineRemovedDurable struct {
+	AggregateId string `json:"aggregateId"`
+	Seq         int64  `json:"seq"`
+	Version     int64  `json:"version"`
+}
+
+func (v EventSubscribeEventMachineRemovedDurable) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventMachineRemovedDurable) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventMachineRemovedData struct {
+	Name string `json:"name"`
+}
+
+func (v EventSubscribeEventMachineRemovedData) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventMachineRemovedData) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventServerConnected struct {
+	EventId   string                                 `json:"eventId"`
+	CreatedAt int64                                  `json:"createdAt"`
+	Machine   *string                                `json:"machine,omitzero"`
+	Data      EventSubscribeEventServerConnectedData `json:"data"`
+}
+
+func (v EventSubscribeEventServerConnected) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventServerConnected) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventProjectUpdated struct {
+	EventId   string                                `json:"eventId"`
+	CreatedAt int64                                 `json:"createdAt"`
+	Machine   *string                               `json:"machine,omitzero"`
+	Data      EventSubscribeEventProjectUpdatedData `json:"data"`
+}
+
+func (v EventSubscribeEventProjectUpdated) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventProjectUpdated) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventProjectRemoved struct {
+	EventId   string                                `json:"eventId"`
+	CreatedAt int64                                 `json:"createdAt"`
+	Machine   *string                               `json:"machine,omitzero"`
+	Data      EventSubscribeEventProjectRemovedData `json:"data"`
+}
+
+func (v EventSubscribeEventProjectRemoved) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventProjectRemoved) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionUpdated struct {
+	EventId   string                                `json:"eventId"`
+	CreatedAt int64                                 `json:"createdAt"`
+	Machine   *string                               `json:"machine,omitzero"`
+	Data      EventSubscribeEventSessionUpdatedData `json:"data"`
+}
+
+func (v EventSubscribeEventSessionUpdated) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionUpdated) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionRemoved struct {
+	EventId   string                                `json:"eventId"`
+	CreatedAt int64                                 `json:"createdAt"`
+	Machine   *string                               `json:"machine,omitzero"`
+	Data      EventSubscribeEventSessionRemovedData `json:"data"`
+}
+
+func (v EventSubscribeEventSessionRemoved) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionRemoved) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionStatus struct {
+	EventId   string                               `json:"eventId"`
+	CreatedAt int64                                `json:"createdAt"`
+	Machine   *string                              `json:"machine,omitzero"`
+	Data      EventSubscribeEventSessionStatusData `json:"data"`
+}
+
+func (v EventSubscribeEventSessionStatus) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionStatus) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventMachineUpdated struct {
+	EventId   string                                `json:"eventId"`
+	CreatedAt int64                                 `json:"createdAt"`
+	Machine   *string                               `json:"machine,omitzero"`
+	Data      EventSubscribeEventMachineUpdatedData `json:"data"`
+}
+
+func (v EventSubscribeEventMachineUpdated) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventMachineUpdated) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventHarnessUpdated struct {
+	EventId   string                                `json:"eventId"`
+	CreatedAt int64                                 `json:"createdAt"`
+	Machine   *string                               `json:"machine,omitzero"`
+	Data      EventSubscribeEventHarnessUpdatedData `json:"data"`
+}
+
+func (v EventSubscribeEventHarnessUpdated) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventHarnessUpdated) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventIssueUpdated struct {
+	EventId   string                              `json:"eventId"`
+	CreatedAt int64                               `json:"createdAt"`
+	Machine   *string                             `json:"machine,omitzero"`
+	Data      EventSubscribeEventIssueUpdatedData `json:"data"`
+}
+
+func (v EventSubscribeEventIssueUpdated) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventIssueUpdated) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventProjectCreated struct {
+	EventId   string                                   `json:"eventId"`
+	CreatedAt int64                                    `json:"createdAt"`
+	Machine   *string                                  `json:"machine,omitzero"`
+	Durable   EventSubscribeEventProjectCreatedDurable `json:"durable"`
+	Data      EventSubscribeEventProjectCreatedData    `json:"data"`
+}
+
+func (v EventSubscribeEventProjectCreated) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventProjectCreated) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventProjectMoved struct {
+	EventId   string                                 `json:"eventId"`
+	CreatedAt int64                                  `json:"createdAt"`
+	Machine   *string                                `json:"machine,omitzero"`
+	Durable   EventSubscribeEventProjectMovedDurable `json:"durable"`
+	Data      EventSubscribeEventProjectMovedData    `json:"data"`
+}
+
+func (v EventSubscribeEventProjectMoved) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventProjectMoved) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventProjectRepositoriesChanged struct {
+	EventId   string                                               `json:"eventId"`
+	CreatedAt int64                                                `json:"createdAt"`
+	Machine   *string                                              `json:"machine,omitzero"`
+	Durable   EventSubscribeEventProjectRepositoriesChangedDurable `json:"durable"`
+	Data      EventSubscribeEventProjectRepositoriesChangedData    `json:"data"`
+}
+
+func (v EventSubscribeEventProjectRepositoriesChanged) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventProjectRepositoriesChanged) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventProjectArchived struct {
+	EventId   string                                    `json:"eventId"`
+	CreatedAt int64                                     `json:"createdAt"`
+	Machine   *string                                   `json:"machine,omitzero"`
+	Durable   EventSubscribeEventProjectArchivedDurable `json:"durable"`
+	Data      EventSubscribeEventProjectArchivedData    `json:"data"`
+}
+
+func (v EventSubscribeEventProjectArchived) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventProjectArchived) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventProjectUnarchived struct {
+	EventId   string                                      `json:"eventId"`
+	CreatedAt int64                                       `json:"createdAt"`
+	Machine   *string                                     `json:"machine,omitzero"`
+	Durable   EventSubscribeEventProjectUnarchivedDurable `json:"durable"`
+	Data      EventSubscribeEventProjectUnarchivedData    `json:"data"`
+}
+
+func (v EventSubscribeEventProjectUnarchived) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventProjectUnarchived) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionCreated struct {
+	EventId   string                                   `json:"eventId"`
+	CreatedAt int64                                    `json:"createdAt"`
+	Machine   *string                                  `json:"machine,omitzero"`
+	Durable   EventSubscribeEventSessionCreatedDurable `json:"durable"`
+	Data      EventSubscribeEventSessionCreatedData    `json:"data"`
+}
+
+func (v EventSubscribeEventSessionCreated) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionCreated) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionHandoffDone struct {
+	EventId   string                                       `json:"eventId"`
+	CreatedAt int64                                        `json:"createdAt"`
+	Machine   *string                                      `json:"machine,omitzero"`
+	Durable   EventSubscribeEventSessionHandoffDoneDurable `json:"durable"`
+	Data      EventSubscribeEventSessionHandoffDoneData    `json:"data"`
+}
+
+func (v EventSubscribeEventSessionHandoffDone) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionHandoffDone) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionRenamed struct {
+	EventId   string                                   `json:"eventId"`
+	CreatedAt int64                                    `json:"createdAt"`
+	Machine   *string                                  `json:"machine,omitzero"`
+	Durable   EventSubscribeEventSessionRenamedDurable `json:"durable"`
+	Data      EventSubscribeEventSessionRenamedData    `json:"data"`
+}
+
+func (v EventSubscribeEventSessionRenamed) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionRenamed) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionDirectoryChanged struct {
+	EventId   string                                            `json:"eventId"`
+	CreatedAt int64                                             `json:"createdAt"`
+	Machine   *string                                           `json:"machine,omitzero"`
+	Durable   EventSubscribeEventSessionDirectoryChangedDurable `json:"durable"`
+	Data      EventSubscribeEventSessionDirectoryChangedData    `json:"data"`
+}
+
+func (v EventSubscribeEventSessionDirectoryChanged) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionDirectoryChanged) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionArchived struct {
+	EventId   string                                    `json:"eventId"`
+	CreatedAt int64                                     `json:"createdAt"`
+	Machine   *string                                   `json:"machine,omitzero"`
+	Durable   EventSubscribeEventSessionArchivedDurable `json:"durable"`
+	Data      EventSubscribeEventSessionArchivedData    `json:"data"`
+}
+
+func (v EventSubscribeEventSessionArchived) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionArchived) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionLinked struct {
+	EventId   string                                  `json:"eventId"`
+	CreatedAt int64                                   `json:"createdAt"`
+	Machine   *string                                 `json:"machine,omitzero"`
+	Durable   EventSubscribeEventSessionLinkedDurable `json:"durable"`
+	Data      EventSubscribeEventSessionLinkedData    `json:"data"`
+}
+
+func (v EventSubscribeEventSessionLinked) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionLinked) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionUnlinked struct {
+	EventId   string                                    `json:"eventId"`
+	CreatedAt int64                                     `json:"createdAt"`
+	Machine   *string                                   `json:"machine,omitzero"`
+	Durable   EventSubscribeEventSessionUnlinkedDurable `json:"durable"`
+	Data      EventSubscribeEventSessionUnlinkedData    `json:"data"`
+}
+
+func (v EventSubscribeEventSessionUnlinked) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionUnlinked) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionExecutionAllocated struct {
+	EventId   string                                              `json:"eventId"`
+	CreatedAt int64                                               `json:"createdAt"`
+	Machine   *string                                             `json:"machine,omitzero"`
+	Durable   EventSubscribeEventSessionExecutionAllocatedDurable `json:"durable"`
+	Data      EventSubscribeEventSessionExecutionAllocatedData    `json:"data"`
+}
+
+func (v EventSubscribeEventSessionExecutionAllocated) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionExecutionAllocated) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionExecutionStarted struct {
+	EventId   string                                            `json:"eventId"`
+	CreatedAt int64                                             `json:"createdAt"`
+	Machine   *string                                           `json:"machine,omitzero"`
+	Durable   EventSubscribeEventSessionExecutionStartedDurable `json:"durable"`
+	Data      EventSubscribeEventSessionExecutionStartedData    `json:"data"`
+}
+
+func (v EventSubscribeEventSessionExecutionStarted) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionExecutionStarted) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionExecutionSucceeded struct {
+	EventId   string                                              `json:"eventId"`
+	CreatedAt int64                                               `json:"createdAt"`
+	Machine   *string                                             `json:"machine,omitzero"`
+	Durable   EventSubscribeEventSessionExecutionSucceededDurable `json:"durable"`
+	Data      EventSubscribeEventSessionExecutionSucceededData    `json:"data"`
+}
+
+func (v EventSubscribeEventSessionExecutionSucceeded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionExecutionSucceeded) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionExecutionFailed struct {
+	EventId   string                                           `json:"eventId"`
+	CreatedAt int64                                            `json:"createdAt"`
+	Machine   *string                                          `json:"machine,omitzero"`
+	Durable   EventSubscribeEventSessionExecutionFailedDurable `json:"durable"`
+	Data      EventSubscribeEventSessionExecutionFailedData    `json:"data"`
+}
+
+func (v EventSubscribeEventSessionExecutionFailed) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionExecutionFailed) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionExecutionInterrupted struct {
+	EventId   string                                                `json:"eventId"`
+	CreatedAt int64                                                 `json:"createdAt"`
+	Machine   *string                                               `json:"machine,omitzero"`
+	Durable   EventSubscribeEventSessionExecutionInterruptedDurable `json:"durable"`
+	Data      EventSubscribeEventSessionExecutionInterruptedData    `json:"data"`
+}
+
+func (v EventSubscribeEventSessionExecutionInterrupted) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionExecutionInterrupted) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionExecutionUnresolved struct {
+	EventId   string                                               `json:"eventId"`
+	CreatedAt int64                                                `json:"createdAt"`
+	Machine   *string                                              `json:"machine,omitzero"`
+	Durable   EventSubscribeEventSessionExecutionUnresolvedDurable `json:"durable"`
+	Data      EventSubscribeEventSessionExecutionUnresolvedData    `json:"data"`
+}
+
+func (v EventSubscribeEventSessionExecutionUnresolved) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionExecutionUnresolved) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionExecutionInputTyped struct {
+	EventId   string                                               `json:"eventId"`
+	CreatedAt int64                                                `json:"createdAt"`
+	Machine   *string                                              `json:"machine,omitzero"`
+	Durable   EventSubscribeEventSessionExecutionInputTypedDurable `json:"durable"`
+	Data      EventSubscribeEventSessionExecutionInputTypedData    `json:"data"`
+}
+
+func (v EventSubscribeEventSessionExecutionInputTyped) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionExecutionInputTyped) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionInboxEnqueued struct {
+	EventId   string                                         `json:"eventId"`
+	CreatedAt int64                                          `json:"createdAt"`
+	Machine   *string                                        `json:"machine,omitzero"`
+	Durable   EventSubscribeEventSessionInboxEnqueuedDurable `json:"durable"`
+	Data      EventSubscribeEventSessionInboxEnqueuedData    `json:"data"`
+}
+
+func (v EventSubscribeEventSessionInboxEnqueued) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionInboxEnqueued) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionInboxDelivered struct {
+	EventId   string                                          `json:"eventId"`
+	CreatedAt int64                                           `json:"createdAt"`
+	Machine   *string                                         `json:"machine,omitzero"`
+	Durable   EventSubscribeEventSessionInboxDeliveredDurable `json:"durable"`
+	Data      EventSubscribeEventSessionInboxDeliveredData    `json:"data"`
+}
+
+func (v EventSubscribeEventSessionInboxDelivered) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionInboxDelivered) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionInboxFailed struct {
+	EventId   string                                       `json:"eventId"`
+	CreatedAt int64                                        `json:"createdAt"`
+	Machine   *string                                      `json:"machine,omitzero"`
+	Durable   EventSubscribeEventSessionInboxFailedDurable `json:"durable"`
+	Data      EventSubscribeEventSessionInboxFailedData    `json:"data"`
+}
+
+func (v EventSubscribeEventSessionInboxFailed) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionInboxFailed) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionInboxDropped struct {
+	EventId   string                                        `json:"eventId"`
+	CreatedAt int64                                         `json:"createdAt"`
+	Machine   *string                                       `json:"machine,omitzero"`
+	Durable   EventSubscribeEventSessionInboxDroppedDurable `json:"durable"`
+	Data      EventSubscribeEventSessionInboxDroppedData    `json:"data"`
+}
+
+func (v EventSubscribeEventSessionInboxDropped) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionInboxDropped) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventMachineAdded struct {
+	EventId   string                                 `json:"eventId"`
+	CreatedAt int64                                  `json:"createdAt"`
+	Machine   *string                                `json:"machine,omitzero"`
+	Durable   EventSubscribeEventMachineAddedDurable `json:"durable"`
+	Data      EventSubscribeEventMachineAddedData    `json:"data"`
+}
+
+func (v EventSubscribeEventMachineAdded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventMachineAdded) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventMachineRemoved struct {
+	EventId   string                                   `json:"eventId"`
+	CreatedAt int64                                    `json:"createdAt"`
+	Machine   *string                                  `json:"machine,omitzero"`
+	Durable   EventSubscribeEventMachineRemovedDurable `json:"durable"`
+	Data      EventSubscribeEventMachineRemovedData    `json:"data"`
+}
+
+func (v EventSubscribeEventMachineRemoved) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventMachineRemoved) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
 type EventSubscribeEvent struct {
-	EventId   string                     `json:"eventId"`
-	Type      string                     `json:"type"`
-	CreatedAt int64                      `json:"createdAt"`
-	Durable   EventSubscribeEventDurable `json:"durable"`
-	Data      json.RawMessage            `json:"data"`
+	ServerConnected             *EventSubscribeEventServerConnected
+	ProjectUpdated              *EventSubscribeEventProjectUpdated
+	ProjectRemoved              *EventSubscribeEventProjectRemoved
+	SessionUpdated              *EventSubscribeEventSessionUpdated
+	SessionRemoved              *EventSubscribeEventSessionRemoved
+	SessionStatus               *EventSubscribeEventSessionStatus
+	MachineUpdated              *EventSubscribeEventMachineUpdated
+	HarnessUpdated              *EventSubscribeEventHarnessUpdated
+	IssueUpdated                *EventSubscribeEventIssueUpdated
+	ProjectCreated              *EventSubscribeEventProjectCreated
+	ProjectMoved                *EventSubscribeEventProjectMoved
+	ProjectRepositoriesChanged  *EventSubscribeEventProjectRepositoriesChanged
+	ProjectArchived             *EventSubscribeEventProjectArchived
+	ProjectUnarchived           *EventSubscribeEventProjectUnarchived
+	SessionCreated              *EventSubscribeEventSessionCreated
+	SessionHandoffDone          *EventSubscribeEventSessionHandoffDone
+	SessionRenamed              *EventSubscribeEventSessionRenamed
+	SessionDirectoryChanged     *EventSubscribeEventSessionDirectoryChanged
+	SessionArchived             *EventSubscribeEventSessionArchived
+	SessionLinked               *EventSubscribeEventSessionLinked
+	SessionUnlinked             *EventSubscribeEventSessionUnlinked
+	SessionExecutionAllocated   *EventSubscribeEventSessionExecutionAllocated
+	SessionExecutionStarted     *EventSubscribeEventSessionExecutionStarted
+	SessionExecutionSucceeded   *EventSubscribeEventSessionExecutionSucceeded
+	SessionExecutionFailed      *EventSubscribeEventSessionExecutionFailed
+	SessionExecutionInterrupted *EventSubscribeEventSessionExecutionInterrupted
+	SessionExecutionUnresolved  *EventSubscribeEventSessionExecutionUnresolved
+	SessionExecutionInputTyped  *EventSubscribeEventSessionExecutionInputTyped
+	SessionInboxEnqueued        *EventSubscribeEventSessionInboxEnqueued
+	SessionInboxDelivered       *EventSubscribeEventSessionInboxDelivered
+	SessionInboxFailed          *EventSubscribeEventSessionInboxFailed
+	SessionInboxDropped         *EventSubscribeEventSessionInboxDropped
+	MachineAdded                *EventSubscribeEventMachineAdded
+	MachineRemoved              *EventSubscribeEventMachineRemoved
 }
 
 func (v EventSubscribeEvent) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
+	switch {
+	case v.ServerConnected != nil:
+		return marshalTagged("type", "server.connected", v.ServerConnected)
+	case v.ProjectUpdated != nil:
+		return marshalTagged("type", "project.updated", v.ProjectUpdated)
+	case v.ProjectRemoved != nil:
+		return marshalTagged("type", "project.removed", v.ProjectRemoved)
+	case v.SessionUpdated != nil:
+		return marshalTagged("type", "session.updated", v.SessionUpdated)
+	case v.SessionRemoved != nil:
+		return marshalTagged("type", "session.removed", v.SessionRemoved)
+	case v.SessionStatus != nil:
+		return marshalTagged("type", "session.status", v.SessionStatus)
+	case v.MachineUpdated != nil:
+		return marshalTagged("type", "machine.updated", v.MachineUpdated)
+	case v.HarnessUpdated != nil:
+		return marshalTagged("type", "harness.updated", v.HarnessUpdated)
+	case v.IssueUpdated != nil:
+		return marshalTagged("type", "issue.updated", v.IssueUpdated)
+	case v.ProjectCreated != nil:
+		return marshalTagged("type", "project.created", v.ProjectCreated)
+	case v.ProjectMoved != nil:
+		return marshalTagged("type", "project.moved", v.ProjectMoved)
+	case v.ProjectRepositoriesChanged != nil:
+		return marshalTagged("type", "project.repositories.changed", v.ProjectRepositoriesChanged)
+	case v.ProjectArchived != nil:
+		return marshalTagged("type", "project.archived", v.ProjectArchived)
+	case v.ProjectUnarchived != nil:
+		return marshalTagged("type", "project.unarchived", v.ProjectUnarchived)
+	case v.SessionCreated != nil:
+		return marshalTagged("type", "session.created", v.SessionCreated)
+	case v.SessionHandoffDone != nil:
+		return marshalTagged("type", "session.handoff.done", v.SessionHandoffDone)
+	case v.SessionRenamed != nil:
+		return marshalTagged("type", "session.renamed", v.SessionRenamed)
+	case v.SessionDirectoryChanged != nil:
+		return marshalTagged("type", "session.directory.changed", v.SessionDirectoryChanged)
+	case v.SessionArchived != nil:
+		return marshalTagged("type", "session.archived", v.SessionArchived)
+	case v.SessionLinked != nil:
+		return marshalTagged("type", "session.linked", v.SessionLinked)
+	case v.SessionUnlinked != nil:
+		return marshalTagged("type", "session.unlinked", v.SessionUnlinked)
+	case v.SessionExecutionAllocated != nil:
+		return marshalTagged("type", "session.execution.allocated", v.SessionExecutionAllocated)
+	case v.SessionExecutionStarted != nil:
+		return marshalTagged("type", "session.execution.started", v.SessionExecutionStarted)
+	case v.SessionExecutionSucceeded != nil:
+		return marshalTagged("type", "session.execution.succeeded", v.SessionExecutionSucceeded)
+	case v.SessionExecutionFailed != nil:
+		return marshalTagged("type", "session.execution.failed", v.SessionExecutionFailed)
+	case v.SessionExecutionInterrupted != nil:
+		return marshalTagged("type", "session.execution.interrupted", v.SessionExecutionInterrupted)
+	case v.SessionExecutionUnresolved != nil:
+		return marshalTagged("type", "session.execution.unresolved", v.SessionExecutionUnresolved)
+	case v.SessionExecutionInputTyped != nil:
+		return marshalTagged("type", "session.execution.input.typed", v.SessionExecutionInputTyped)
+	case v.SessionInboxEnqueued != nil:
+		return marshalTagged("type", "session.inbox.enqueued", v.SessionInboxEnqueued)
+	case v.SessionInboxDelivered != nil:
+		return marshalTagged("type", "session.inbox.delivered", v.SessionInboxDelivered)
+	case v.SessionInboxFailed != nil:
+		return marshalTagged("type", "session.inbox.failed", v.SessionInboxFailed)
+	case v.SessionInboxDropped != nil:
+		return marshalTagged("type", "session.inbox.dropped", v.SessionInboxDropped)
+	case v.MachineAdded != nil:
+		return marshalTagged("type", "machine.added", v.MachineAdded)
+	case v.MachineRemoved != nil:
+		return marshalTagged("type", "machine.removed", v.MachineRemoved)
+	}
+	return nil, emptyEnum("EventSubscribeEvent")
+}
+
+func (v EventSubscribeEvent) serdeEnum() serdeEnum {
+	return serdeEnum{name: "EventSubscribeEvent", tag: "type", variants: []string{"server.connected", "project.updated", "project.removed", "session.updated", "session.removed", "session.status", "machine.updated", "harness.updated", "issue.updated", "project.created", "project.moved", "project.repositories.changed", "project.archived", "project.unarchived", "session.created", "session.handoff.done", "session.renamed", "session.directory.changed", "session.archived", "session.linked", "session.unlinked", "session.execution.allocated", "session.execution.started", "session.execution.succeeded", "session.execution.failed", "session.execution.interrupted", "session.execution.unresolved", "session.execution.input.typed", "session.inbox.enqueued", "session.inbox.delivered", "session.inbox.failed", "session.inbox.dropped", "machine.added", "machine.removed"}}
 }
 
 func (v *EventSubscribeEvent) UnmarshalJSON(data []byte) error {
@@ -7322,6 +9659,21 @@ func (v *EventSubscribeEvent) UnmarshalJSON(data []byte) error {
 type ExperimentalGenerateDecisionsRequest = GenerateDecisionRequest
 
 type ExperimentalGenerateDecisionsResponse = GenerateDecisionResult
+
+type ExperimentalSessionLogQuery struct {
+	After *string `json:"after,omitzero"`
+	Limit *string `json:"limit,omitzero"`
+}
+
+func (v ExperimentalSessionLogQuery) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *ExperimentalSessionLogQuery) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type ExperimentalSessionLogResponse = SessionLog
 
 type HarnessListResponse = HarnessPage
 
@@ -7786,17 +10138,7 @@ type ProjectArchiveRequest = ProjectArchiveInput
 
 type ProjectArchiveResponse = ProjectArchived
 
-type RemoteAckRequest struct {
-	ItemIds []string `json:"itemIds"`
-}
-
-func (v RemoteAckRequest) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *RemoteAckRequest) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
+type RemoteAckRequest = OutboxAck
 
 type RemoteHelloRequest = MachineHelloInput
 
@@ -7953,6 +10295,8 @@ type SessionRunRequest = SessionRunInput
 
 type SessionRunResponse = SessionAck
 
+type SessionStatusResponse = SessionStatuses
+
 type SessionUnlinkRequest = SessionLinkInput
 
 type SessionUnlinkResponse = SessionEdges
@@ -8076,188 +10420,8 @@ type SessionSendRequest = SessionSendInput
 
 type SessionSendResponse = SessionAck
 
-type SessionStatusResponse = SessionStatus
-
 type SessionStopResponse = SessionAck
 
 type UsageListResponse = UsagePage
-
-type WatchSubscribeEventSnapshotMachineKind string
-
-const WatchSubscribeEventSnapshotMachineKindServer WatchSubscribeEventSnapshotMachineKind = "server"
-const WatchSubscribeEventSnapshotMachineKindCloud WatchSubscribeEventSnapshotMachineKind = "cloud"
-const WatchSubscribeEventSnapshotMachineKindLinux WatchSubscribeEventSnapshotMachineKind = "linux"
-const WatchSubscribeEventSnapshotMachineKindDesktop WatchSubscribeEventSnapshotMachineKind = "desktop"
-const WatchSubscribeEventSnapshotMachineKindLaptop WatchSubscribeEventSnapshotMachineKind = "laptop"
-const WatchSubscribeEventSnapshotMachineKindMacMini WatchSubscribeEventSnapshotMachineKind = "mac-mini"
-const WatchSubscribeEventSnapshotMachineKindMacStudio WatchSubscribeEventSnapshotMachineKind = "mac-studio"
-
-func (v WatchSubscribeEventSnapshotMachineKind) serdeEnum() serdeEnum {
-	return serdeEnum{name: "WatchSubscribeEventSnapshotMachineKind", variants: []string{"server", "cloud", "linux", "desktop", "laptop", "mac-mini", "mac-studio"}}
-}
-
-func (v *WatchSubscribeEventSnapshotMachineKind) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type WatchSubscribeEventSnapshot struct {
-	Projects    []ProjectInfo                           `json:"projects"`
-	Sessions    []SessionInfo                           `json:"sessions"`
-	Statuses    []SessionStatus                         `json:"statuses"`
-	Machines    []MachineInfo                           `json:"machines"`
-	MachineKind *WatchSubscribeEventSnapshotMachineKind `json:"machineKind,omitzero"`
-}
-
-func (v WatchSubscribeEventSnapshot) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *WatchSubscribeEventSnapshot) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type WatchSubscribeEventProjectUpdated struct {
-	Project ProjectInfo `json:"project"`
-}
-
-func (v WatchSubscribeEventProjectUpdated) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *WatchSubscribeEventProjectUpdated) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type WatchSubscribeEventProjectRemoved struct {
-	ProjectId string  `json:"projectId"`
-	Machine   *string `json:"machine,omitzero"`
-}
-
-func (v WatchSubscribeEventProjectRemoved) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *WatchSubscribeEventProjectRemoved) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type WatchSubscribeEventSessionUpdated struct {
-	Session SessionInfo `json:"session"`
-}
-
-func (v WatchSubscribeEventSessionUpdated) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *WatchSubscribeEventSessionUpdated) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type WatchSubscribeEventSessionRemoved struct {
-	SessionId string  `json:"sessionId"`
-	ProjectId string  `json:"projectId"`
-	Machine   *string `json:"machine,omitzero"`
-}
-
-func (v WatchSubscribeEventSessionRemoved) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *WatchSubscribeEventSessionRemoved) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type WatchSubscribeEventSessionStatus struct {
-	Status SessionStatus `json:"status"`
-}
-
-func (v WatchSubscribeEventSessionStatus) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *WatchSubscribeEventSessionStatus) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type WatchSubscribeEventMachineUpdated struct {
-	Machine MachineInfo `json:"machine"`
-}
-
-func (v WatchSubscribeEventMachineUpdated) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *WatchSubscribeEventMachineUpdated) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type WatchSubscribeEventMachineRemoved struct {
-	Machine string `json:"machine"`
-}
-
-func (v WatchSubscribeEventMachineRemoved) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *WatchSubscribeEventMachineRemoved) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type WatchSubscribeEventHarnessUpdated struct {
-	Harness HarnessInfo `json:"harness"`
-	Machine *string     `json:"machine,omitzero"`
-}
-
-func (v WatchSubscribeEventHarnessUpdated) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *WatchSubscribeEventHarnessUpdated) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type WatchSubscribeEvent struct {
-	Snapshot       *WatchSubscribeEventSnapshot
-	ProjectUpdated *WatchSubscribeEventProjectUpdated
-	ProjectRemoved *WatchSubscribeEventProjectRemoved
-	SessionUpdated *WatchSubscribeEventSessionUpdated
-	SessionRemoved *WatchSubscribeEventSessionRemoved
-	SessionStatus  *WatchSubscribeEventSessionStatus
-	MachineUpdated *WatchSubscribeEventMachineUpdated
-	MachineRemoved *WatchSubscribeEventMachineRemoved
-	HarnessUpdated *WatchSubscribeEventHarnessUpdated
-}
-
-func (v WatchSubscribeEvent) MarshalJSON() ([]byte, error) {
-	switch {
-	case v.Snapshot != nil:
-		return marshalTagged("type", "snapshot", v.Snapshot)
-	case v.ProjectUpdated != nil:
-		return marshalTagged("type", "project.updated", v.ProjectUpdated)
-	case v.ProjectRemoved != nil:
-		return marshalTagged("type", "project.removed", v.ProjectRemoved)
-	case v.SessionUpdated != nil:
-		return marshalTagged("type", "session.updated", v.SessionUpdated)
-	case v.SessionRemoved != nil:
-		return marshalTagged("type", "session.removed", v.SessionRemoved)
-	case v.SessionStatus != nil:
-		return marshalTagged("type", "session.status", v.SessionStatus)
-	case v.MachineUpdated != nil:
-		return marshalTagged("type", "machine.updated", v.MachineUpdated)
-	case v.MachineRemoved != nil:
-		return marshalTagged("type", "machine.removed", v.MachineRemoved)
-	case v.HarnessUpdated != nil:
-		return marshalTagged("type", "harness.updated", v.HarnessUpdated)
-	}
-	return nil, emptyEnum("WatchSubscribeEvent")
-}
-
-func (v WatchSubscribeEvent) serdeEnum() serdeEnum {
-	return serdeEnum{name: "WatchSubscribeEvent", tag: "type", variants: []string{"snapshot", "project.updated", "project.removed", "session.updated", "session.removed", "session.status", "machine.updated", "machine.removed", "harness.updated"}}
-}
-
-func (v *WatchSubscribeEvent) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
 
 type WorktreeListResponse = WorktreePage

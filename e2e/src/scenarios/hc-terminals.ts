@@ -305,11 +305,13 @@ const checks: ReadonlyArray<Check> = [
 
             if (entry === undefined) return false
 
-            const status = await w.json<{ status: string }>(["api", "session.status", "--session-id", entry], {
+            const statuses = await w.json<Record<string, { status: string }>>(["api", "session.status"], {
               cwd: repo,
             })
 
-            return status.status === "idle" || status.status === "done"
+            const status = statuses[entry]?.status
+
+            return status === "idle" || status === "done"
           },
           90_000,
         ).catch((e: Error) => failing("start", e))

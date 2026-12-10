@@ -99,7 +99,7 @@ padding, not dividers. Dragging resizes within each node's `min` and `max`, and 
 
 Types come from herdr-app 0.1.18's own `herdr.d.ts` and `gpui-kit.d.ts`, vendored unchanged in
 `types/herdr-app-0.1.18/`; `tsconfig.json` maps `herdr` to the first. The types of what vibestd sends and takes
-(`Watch` events, stored session events, issues, attention items, project info, harness choices, launch and send payloads) come from
+(event stream items, stored session events, issues, attention items, project info, harness choices, launch and send payloads) come from
 `@vibest/protocol` and `@vibest/schema` as type-only imports in `src/shared/`; a mod takes them from there.
 
 The mods run in herdr-app's gpui-kit JavaScript: no Node, Effect or `setTimeout`, and a mod cannot import files from
@@ -109,37 +109,44 @@ external, and copies `layouts/`, `themes/` and each `mod.json` beside them.
 
 ## vibest data
 
-All live state comes from one connection to vibestd's `Watch` stream, owned through a lease by whichever top bar holds
-it (`WatchOwner` in `src/shared/vibest-source.ts`), which publishes it as the herdr shared value `vibest.state`; the other mods read
-that value. It carries projects, sessions and machines, including other machines' projects and sessions, which vibestd
-mirrors into the same stream. Nothing polls. The vibestd home is `home` in `vibest.json` in the herdr-app home, or
+All live state comes from one connection to vibestd's event stream (`GET /api/event`), owned through a lease by whichever
+top bar holds it (`WatchOwner` in `src/shared/vibest-source.ts`), which publishes it as the herdr shared values
+`vibest.state` (projects, sessions, machines), `vibest.harnesses` (each machine's harnesses), `vibest.issues` (the latest
+issue rows) and `vibest.replies` (the recent turn-end replies); the other mods read those values. Other machines' events
+come on the same stream, relayed by vibestd with `machine` set. On each `server.connected` (the stream's own, or another
+machine's relayed one, each time it connects) the owner reads that machine's lists through vibestd (`project.list`,
+`session.list`, `session.status` (every session's status in one map), `harness.list`, and for this machine `machine.list` and
+`server.ping`); the events that arrive meanwhile for that machine are kept and applied after the lists, in order
+(`ListOrder` in `watch-state.ts`). Nothing polls. The vibestd home is `home` in `vibest.json` in the herdr-app home, or
 `~/.vibest`.
 
-The owner renews the lease every 5 seconds (`LEASE_MS`) and at once when a connection's first snapshot arrives, so a
+The owner renews the lease every 5 seconds (`LEASE_MS`) and at once when a connection's first lists are applied, so a
 view that started just before it may read without waiting for the next renewal; an owner that went quiet is replaced
 within about 15 seconds. Every request carries the protocol number the mods were built with (`PROTOCOL` in
 `@vibest/schema/version`, a constant-only module), never the one in
 `vibestd.json`. A stream that cannot be followed leaves one of three fixed notes (`vibest-model.ts`): vibestd is not
 running or not reachable, it refused the mods' protocol, or it refused for another reason; what vibestd wrote in its
-answer is never shown. A machine whose harness list could not be read is asked again after 30 seconds, unless the
-stream reconnected or the owner stopped first.
+answer is never shown. A machine's harness changes come as `harness.updated`.
+
+The reply feed reads the followed session's history once with `experimental.session.log` and adds the turn-end replies
+the stream brings after it (`vibest.replies`), deduplicated by event id.
 
 Every call to vibestd goes through `src/shared/vibest-api.ts`: it names each call by its operation id, and a route
 table gives the method and path, which typecheck holds equal to that endpoint in `@vibest/protocol` (`DefinedEndpoint`).
 A call's params, query, payload and answer take the endpoint's wire (encoded) types, and a call that leaves out the
 params or payload its endpoint needs does not typecheck. A call for a session or project on another machine names that
 machine. The mods cannot run the protocol's Effect
-client, so the types are type-only and the request is a plain `fetch` (`vibest-source.ts`); the `Watch` and event
-streams build their paths from the same table. The vibestd address and token come from `vibestd.json` in the vibestd
+client, so the types are type-only and the request is a plain `fetch` (`vibest-source.ts`); the event stream builds
+its path from the same table. The vibestd address and token come from `vibestd.json` in the vibestd
 home.
 
 The Agents panel reads the shown project's issues, attention items and project info (`issue.list`, `attention.list`,
 `project.current`) from vibestd's interface server, naming the project by its id, when the shown project changes,
-its tab opens, or a `Project` event for it arrives (issue and attention changes produce one). Reply and Dismiss go
+its tab opens, or its open attention count changes; `issue.updated` rows from the stream are applied to the issues read. Reply and Dismiss go
 through `attention.reply` and `attention.resolve` the same way. Notes asks `project.current` for the project folder and
 reads `<folder>/notes.md` with herdr, on this machine or on the machine the project is on. Issues, attention and an
 artifact still say they are not available for a project on another machine. The panel reads issues only for a project
-this machine's live `Watch` lists (`mayRead` in
+this machine's live stream lists (`mayRead` in
 `panel-data.ts`): not while the shared state is one kept from before the stream delivered (connecting, disconnected,
 or no top bar holding the watch lease). vibestd answers `ProjectNotFound` for a directory it has no project for and
 records nothing.
@@ -155,7 +162,7 @@ a machine vibest reports as connecting, unreachable, on another version, or answ
 machine and vibest's machine are the same one when their names are equal: vibest's herdr-core plugin adds a vibest
 machine to herdr under vibest's name, and Connect adds a herdr machine to vibest (`machine.add`) under herdr's name,
 with the ssh target `hc machine ls` gives for it. A machine herdr reaches with its own command (`--via`) has no ssh
-target, so it cannot be connected from here. The rows show only while the `Watch` stream is live.
+target, so it cannot be connected from here. The rows show only while the event stream is live.
 
 ## Build, test, install
 

@@ -80,11 +80,15 @@ describe("vibest.sock", () => {
       })
       const [entry] = (yield* c["server.session"]["session.list"]({ headers: {}, query: {} })).data
       assert.strictEqual(entry?.agent, "coordinator")
-      const status = c["server.session"]["session.status"]({ params: { sessionId: entry!.sessionId } })
+
+      const status = c["server.session"]
+        ["session.status"]({ headers: {} })
+        .pipe(Effect.map((all) => all[entry!.sessionId]))
+
       yield* herdr.updateAgent(pane, (a) => ({ ...a, status: "working" }))
-      yield* until(status, (got) => got.status === "working")
+      yield* until(status, (got) => got?.status === "working")
       yield* herdr.updateAgent(pane, (a) => ({ ...a, status: "idle" }))
-      yield* until(status, (got) => got.status === "idle")
+      yield* until(status, (got) => got?.status === "idle")
     }),
     { statusEvents: true },
   )

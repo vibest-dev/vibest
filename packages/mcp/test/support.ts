@@ -10,7 +10,7 @@ import { HostEnv } from "@vibest/core/runtime/registry"
 import { Secret } from "@vibest/core/secret/secret"
 import { SecretStore } from "@vibest/core/secret/store"
 import { Layout } from "@vibest/schema/layout"
-import { Effect, Layer, Stream } from "effect"
+import { Effect, Layer } from "effect"
 import { Digest } from "effect/crypto"
 
 import { McpMetadataCache } from "../src/metadata-cache.ts"
@@ -33,7 +33,7 @@ const noopBusLayer = Layer.succeed(
     publish: () => Effect.succeed(undefined as never),
     transaction: (effect) => effect,
     afterCommit: () => Effect.undefined,
-    log: () => Stream.empty,
+    logPage: () => Effect.die("unused"),
     project: () => Effect.undefined,
     rebuild: Effect.void,
   }),

@@ -10,6 +10,7 @@ import { Etag, HttpMiddleware, HttpPlatform, HttpRouter, HttpServer } from "effe
 import { HttpApiBuilder } from "effect/http-api"
 import type { ServeError } from "effect/http/HttpServerError"
 
+import { EventFeed } from "./event-feed.ts"
 import {
   AdmissionLive,
   DefectLive,
@@ -42,20 +43,18 @@ import { SecretHandler } from "./handlers/secret.ts"
 import { ServerHandler, ServerHandlers } from "./handlers/server.ts"
 import { SessionHandler } from "./handlers/session.ts"
 import { UsageHandler } from "./handlers/usage.ts"
-import { WatchHandler } from "./handlers/watch.ts"
 import { WorktreeHandler } from "./handlers/worktree.ts"
 import { HeapDump } from "./heap-dump.ts"
 import * as Listing from "./listing.ts"
 import { Forward } from "./machine/forward.ts"
 import { Kind } from "./machine/kind.ts"
-import { RemoteWatch } from "./machine/remote-watch.ts"
+import { Relay } from "./machine/relay.ts"
 import { frameworkResponseLayer } from "./middleware/framework-response.ts"
 import { redactResponseLayer } from "./middleware/redact-response.ts"
 import { schemaErrorLayer } from "./middleware/schema-error.ts"
 import { Requests } from "./requests.ts"
 import { services } from "./services.ts"
 import { UpdateCheck } from "./update-check.ts"
-import { WatchFeed } from "./watch-feed.ts"
 
 export * as Server from "./server.ts"
 
@@ -83,12 +82,11 @@ export const handlersCore = Layer.mergeAll(
   MachineHandler,
   RemoteHandler,
   EventHandler,
-  WatchHandler,
   DebugHandler,
 ).pipe(Layer.provide(routingLayer.pipe(Layer.provideMerge(CallerChecks.layer))))
 
 export const handlers = handlersCore.pipe(
-  Layer.provide(Layer.merge(WatchFeed.layer.pipe(Layer.provideMerge(Listing.layer)), RemoteWatch.layer)),
+  Layer.provide(Layer.merge(EventFeed.layer.pipe(Layer.provideMerge(Listing.layer)), Relay.layer)),
 )
 
 const apiRoutes = HttpApiBuilder.layer(VibestApi, { openapiPath: "/openapi.json" }).pipe(
@@ -120,7 +118,7 @@ const unixServerLayer = HttpRouter.serve(apiRoutes, {
 }).pipe(Layer.provide(Layer.merge(HttpPlatform.layer, Etag.layerWeak)))
 
 export const layer = unixServerLayer.pipe(
-  Layer.provide(Layer.merge(WatchFeed.layer.pipe(Layer.provideMerge(Listing.layer)), RemoteWatch.layer)),
+  Layer.provide(Layer.merge(EventFeed.layer.pipe(Layer.provideMerge(Listing.layer)), Relay.layer)),
 )
 
 export class HttpServerLayer extends Context.Service<HttpServerLayer, Layer.Layer<HttpServer.HttpServer, ServeError>>()(

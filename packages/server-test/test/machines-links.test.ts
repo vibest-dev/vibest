@@ -1,8 +1,10 @@
 import { assert, describe, it } from "@effect/vitest"
 import { withHeaders } from "@vibest/client/unix-http"
+import { Bus, SessionChanged } from "@vibest/core/bus"
 import { Identity } from "@vibest/core/identity"
 import { RemoteStore } from "@vibest/core/remote/store"
 import { sessionHeaders } from "@vibest/protocol/protocol"
+import type { EventStream } from "@vibest/schema/event-stream"
 import { EdgeDirected, EdgeMutual } from "@vibest/schema/session"
 import { FakeRuntime, newSessionId, until } from "@vibest/testkit/fakes"
 import { inboxOf, onB, outboxRows, peerSession, repoStack, twoMachines, ssh } from "@vibest/testkit/machines-fakes"
@@ -58,143 +60,150 @@ const threeMachinesLinked = (
   })
 
 describe("cross-machine directed session graph", () => {
-  it.effect("Session.Link/Unlink across local<->remote enforces directed sends and updates WatchSession.to", () =>
-    Effect.gen(function* () {
-      const { a, b, entryId, asEntry } = yield* twoMachines()
+  it.effect(
+    "Session.Link/Unlink across local<->remote enforces directed sends and updates Session.Info.to on the event stream",
+    () =>
+      Effect.gen(function* () {
+        const { a, b, entryId, asEntry } = yield* twoMachines()
 
-      const local = yield* asEntry(
-        a.raw["server.session"]["session.run"]({
-          payload: { agent: "general", prompt: "local worker", callerEnv: {} },
-        }),
-      )
+        const local = yield* asEntry(
+          a.raw["server.session"]["session.run"]({
+            payload: { agent: "general", prompt: "local worker", callerEnv: {} },
+          }),
+        )
 
-      const remote = yield* asEntry(
-        a.raw["server.session"]["session.run"]({
-          payload: { agent: "general", machine: "mb", prompt: "remote worker", callerEnv: {} },
-        }),
-      )
+        const remote = yield* asEntry(
+          a.raw["server.session"]["session.run"]({
+            payload: { agent: "general", machine: "mb", prompt: "remote worker", callerEnv: {} },
+          }),
+        )
 
-      const remoteId = onB(remote.sessionId)
-      const remoteRef = { sessionId: remote.sessionId, machine: "mb" }
-      const localRef = { sessionId: local.sessionId }
-      const asLocal = asSession(local.sessionId, a.project)
-      const asRemote = asSession(remoteId, b.project)
+        const remoteId = onB(remote.sessionId)
+        const remoteRef = { sessionId: remote.sessionId, machine: "mb" }
+        const localRef = { sessionId: local.sessionId }
+        const asLocal = asSession(local.sessionId, a.project)
+        const asRemote = asSession(remoteId, b.project)
 
-      const blockedForward = yield* Effect.flip(
-        asLocal(
+        const blockedForward = yield* Effect.flip(
+          asLocal(
+            a.raw["server.session"]["session.send"]({
+              params: { sessionId: remoteRef.sessionId },
+              payload: { text: "blocked" },
+            }),
+          ),
+        )
+
+        assert.strictEqual(blockedForward._tag, "SessionNotFound", "B has no link from it, so B does not show it")
+
+        const blockedBack = yield* Effect.flip(
+          asRemote(
+            b.raw["server.session"]["session.send"]({
+              params: { sessionId: local.sessionId },
+              payload: { text: "blocked back" },
+            }),
+          ),
+        )
+
+        assert.strictEqual(blockedBack._tag, "SessionNotFound")
+
+        yield* asEntry(
+          a.raw["server.session"]["session.link"]({
+            headers: {},
+            payload: { spec: EdgeDirected.make({ from: [localRef], to: [remoteRef] }) },
+          }),
+        )
+
+        yield* asLocal(
           a.raw["server.session"]["session.send"]({
             params: { sessionId: remoteRef.sessionId },
-            payload: { text: "blocked" },
+            payload: { text: "local to remote" },
           }),
-        ),
-      )
+        )
 
-      assert.strictEqual(blockedForward._tag, "SessionNotFound", "B has no link from it, so B does not show it")
+        const bInbox = yield* until(b.run(inboxOf(remoteId)), (rows) =>
+          rows.some((r) => r.content.includes("local to remote")),
+        )
 
-      const blockedBack = yield* Effect.flip(
-        asRemote(
+        assert.isTrue(bInbox.some((r) => r.content.includes("local to remote")))
+
+        const stillBlockedBack = yield* Effect.flip(
+          asRemote(
+            b.raw["server.session"]["session.send"]({
+              params: { sessionId: local.sessionId },
+              payload: { text: "still blocked" },
+            }),
+          ),
+        )
+
+        assert.strictEqual(stillBlockedBack._tag, "SessionNotFound")
+
+        yield* asEntry(
+          a.raw["server.session"]["session.link"]({
+            headers: {},
+            payload: { spec: EdgeDirected.make({ from: [remoteRef], to: [localRef] }) },
+          }),
+        )
+        yield* asRemote(
           b.raw["server.session"]["session.send"]({
             params: { sessionId: local.sessionId },
-            payload: { text: "blocked back" },
+            payload: { text: "remote to local" },
           }),
-        ),
-      )
+        )
 
-      assert.strictEqual(blockedBack._tag, "SessionNotFound")
+        const aInbox = yield* until(a.run(inboxOf(local.sessionId)), (rows) =>
+          rows.some((r) => r.content.includes("remote to local")),
+        )
 
-      yield* asEntry(
-        a.raw["server.session"]["session.link"]({
-          headers: {},
-          payload: { spec: EdgeDirected.make({ from: [localRef], to: [remoteRef] }) },
-        }),
-      )
+        assert.isTrue(aInbox.some((r) => r.content.includes("remote to local")))
 
-      yield* asLocal(
-        a.raw["server.session"]["session.send"]({
-          params: { sessionId: remoteRef.sessionId },
-          payload: { text: "local to remote" },
-        }),
-      )
+        const seen: Array<EventStream.Item> = []
+        yield* a.cli(a.raw["server.event"]["event.subscribe"]({ query: {} })).pipe(
+          Effect.flatMap((stream) => stream.pipe(Stream.runForEach((event) => Effect.sync(() => seen.push(event))))),
+          Effect.forkScoped,
+        )
+        yield* until(
+          Effect.sync(() => seen.flatMap((e) => (e.type === "server.connected" ? [e.machine] : []))),
+          (machines) => machines.includes(undefined) && machines.includes("mb"),
+        )
+        yield* a.run(Effect.flatMap(Bus.Service, (bus) => bus.publish(SessionChanged, { sessionId: local.sessionId })))
+        yield* b.run(Effect.flatMap(Bus.Service, (bus) => bus.publish(SessionChanged, { sessionId: remoteId })))
 
-      const bInbox = yield* until(b.run(inboxOf(remoteId)), (rows) =>
-        rows.some((r) => r.content.includes("local to remote")),
-      )
+        const rows = yield* until(
+          Effect.sync(() => seen.flatMap((e) => (e.type === "session.updated" ? [e.data.session] : []))),
+          (sessions) => {
+            const localRow = sessions.findLast((s) => s.sessionId === local.sessionId && s.machine === undefined)
+            const remoteRow = sessions.findLast((s) => s.sessionId === `mb/${remoteId}` && s.machine === "mb")
 
-      assert.isTrue(bInbox.some((r) => r.content.includes("local to remote")))
+            return (
+              localRow !== undefined &&
+              remoteRow !== undefined &&
+              localRow.to.some((t) => t.sessionId === remoteId && t.machine === "mb") &&
+              remoteRow.to.some((t) => t.sessionId === local.sessionId && t.machine === undefined) &&
+              remoteRow.to.some((t) => t.sessionId === entryId && t.machine === undefined)
+            )
+          },
+        )
 
-      const stillBlockedBack = yield* Effect.flip(
-        asRemote(
-          b.raw["server.session"]["session.send"]({
-            params: { sessionId: local.sessionId },
-            payload: { text: "still blocked" },
+        assert.isNotEmpty(rows)
+
+        yield* asEntry(
+          a.raw["server.session"]["session.unlink"]({
+            headers: {},
+            payload: { spec: EdgeMutual.make({ sessions: [localRef, remoteRef] }) },
           }),
-        ),
-      )
+        )
 
-      assert.strictEqual(stillBlockedBack._tag, "SessionNotFound")
+        const afterUnlink = yield* Effect.flip(
+          asLocal(
+            a.raw["server.session"]["session.send"]({
+              params: { sessionId: remoteRef.sessionId },
+              payload: { text: "after unlink" },
+            }),
+          ),
+        )
 
-      yield* asEntry(
-        a.raw["server.session"]["session.link"]({
-          headers: {},
-          payload: { spec: EdgeDirected.make({ from: [remoteRef], to: [localRef] }) },
-        }),
-      )
-      yield* asRemote(
-        b.raw["server.session"]["session.send"]({
-          params: { sessionId: local.sessionId },
-          payload: { text: "remote to local" },
-        }),
-      )
-
-      const aInbox = yield* until(a.run(inboxOf(local.sessionId)), (rows) =>
-        rows.some((r) => r.content.includes("remote to local")),
-      )
-
-      assert.isTrue(aInbox.some((r) => r.content.includes("remote to local")))
-
-      const [snap] = yield* until(
-        a.cli(
-          a.raw["server.watch"]
-            ["watch.subscribe"]({})
-            .pipe(Effect.flatMap((stream) => stream.pipe(Stream.take(1), Stream.runCollect))),
-        ),
-        (chunk) => {
-          const first = chunk[0]
-
-          if (first === undefined || first.type !== "snapshot") return false
-          const localRow = first.sessions.find((s) => s.sessionId === local.sessionId && s.machine === undefined)
-          const remoteRow = first.sessions.find((s) => s.sessionId === `mb/${remoteId}` && s.machine === "mb")
-
-          return (
-            localRow !== undefined &&
-            remoteRow !== undefined &&
-            localRow.to.some((t) => t.sessionId === `mb/${remoteId}` && t.machine === "mb") &&
-            remoteRow.to.some((t) => t.sessionId === local.sessionId && t.machine === undefined) &&
-            remoteRow.to.some((t) => t.sessionId === entryId)
-          )
-        },
-      )
-
-      assert.isDefined(snap)
-
-      yield* asEntry(
-        a.raw["server.session"]["session.unlink"]({
-          headers: {},
-          payload: { spec: EdgeMutual.make({ sessions: [localRef, remoteRef] }) },
-        }),
-      )
-
-      const afterUnlink = yield* Effect.flip(
-        asLocal(
-          a.raw["server.session"]["session.send"]({
-            params: { sessionId: remoteRef.sessionId },
-            payload: { text: "after unlink" },
-          }),
-        ),
-      )
-
-      assert.strictEqual(afterUnlink._tag, "SessionNotFound")
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+        assert.strictEqual(afterUnlink._tag, "SessionNotFound")
+      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
   it.effect("vibest run --machine with --with links the remote session with local siblings immediately", () =>
