@@ -10,7 +10,7 @@ export const ArchivedBranch = Schema.Struct({
 export type ArchivedBranch = typeof ArchivedBranch.Type
 
 export const ArchiveOutcome = Schema.Struct({
-  id: SessionId,
+  sessionId: SessionId,
   machine: Schema.optional(MachineName),
   processes: Schema.Literals(["exited", "alive", "unknown"]),
   pane: Schema.Literals(["closed", "kept", "none"]),

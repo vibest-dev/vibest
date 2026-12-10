@@ -136,7 +136,7 @@ const make = Effect.gen(function* () {
     if (process === undefined) return {}
     const executionId = yield* sessionStore.launchExecution(id, process)
 
-    return { process, ...(executionId !== undefined && { executionId }) }
+    return { processId: process, ...(executionId !== undefined && { executionId }) }
   })
 
   const guard = Effect.fn("Integration.guard")(

@@ -26,10 +26,10 @@ export default Plugin.define({
           const got = yield* ctx.session.get(id)
           const listed = (yield* ctx.session.list()).some((s) => s.sessionId === id)
           log({ id, execution: fact.data.executionId, got, listed })
-          if (got === undefined || got.parentId === null) return
+          if (got === undefined || got.parentSessionId === null) return
           for (const _ of [1, 2])
             yield* ctx.session.send({
-              to: got.parentId,
+              to: got.parentSessionId,
               message: \`probe-\${id}-\${fact.data.executionId}\`,
               request: \`probe:\${id}:\${fact.data.executionId}\`,
             })
@@ -47,7 +47,7 @@ type Probed = {
   listed: boolean
   got?: {
     title: string
-    parentId: string | null
+    parentSessionId: string | null
     latest: { executionId: number; outcome: string; sentCount: number; endedAt: number } | null
   }
 }
@@ -113,7 +113,7 @@ const pluginSessionChecks: ReadonlyArray<Check> = [
           const line = (await probed(id))!
           expect(
             line.listed &&
-              line.got?.parentId === entryId &&
+              line.got?.parentSessionId === entryId &&
               line.got.title !== "" &&
               line.got.latest?.outcome === "succeeded" &&
               line.got.latest.sentCount === sent,

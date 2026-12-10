@@ -29,7 +29,7 @@ describe("vibest mcp add positional command arguments", () => {
                 name,
                 type: "local",
                 exposure: "skill",
-                status: { status: "idle" },
+                status: { type: "idle" },
                 toolCount: 0,
                 command: [...(payload.command ?? [])],
               })

@@ -46,7 +46,7 @@ session is on no issue. `vibest issue get <n>` lists the issue's sessions the wa
 the issues it is on and its state. An artifact is `artifacts/<path>` or an http(s) URL: an absolute path or one that leaves
 `artifacts/` is refused.
 The local interface, which acts for the user and has no repository of its own, names the Project by its id
-(`vibest-project-id`) to list its issues, get one or read its info (`project.info`); without an id `issue.list` lists
+(`vibest-project-id`) to list its issues, get one or read its info (`project.current`); without an id `issue.list` lists
 every Project's issues and `issue.get` takes only an issue id (P15). None of these records a Project: from a
 repository that is no Project the CLI answers `ProjectNotFound` (P14).
 
@@ -79,13 +79,13 @@ that is no Project it answers `ProjectNotFound` and records nothing, and the CLI
 
 vibest works in a repository whose path has non-ASCII characters (Chinese, accented letters, emoji): `vibest project
 add` records that exact path, and commands run there find the same Project. A path travels only to find or open a
-Project (`project.locate`, `project.open`); every other call names the Project by its id. vibestd reads each header
+Project (`project.locate`, `project.add`); every other call names the Project by its id. vibestd reads each header
 value as UTF-8, whichever client sent it.
 
 ## P14. Only opening registers a Project
 
 A folder becomes a Project only when the user opens it: bare `vibest` there (`session.attach` and `session.claim`),
-`vibest project add` (`project.open`) or the local interface's Add project; `vibest project create` and `vibest
+`vibest project add` (`project.add`) or the local interface's Add project; `vibest project create` and `vibest
 project clone` make a new one. Every other call finds a recorded Project or answers `ProjectNotFound`, whose message
 tells the person to run `vibest` in that folder, and records nothing. From a git repository that is no Project this
 holds for `vibest issue create|update|ls|get`, `vibest attention open|reply|resolve|ls`, `vibest ls --issue`,

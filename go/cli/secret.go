@@ -17,7 +17,7 @@ func secretCommand() *Command {
 	return &Command{
 		Name:      "secret",
 		About:     "Secrets stored by the user and used by name",
-		LongAbout: "Manage secrets agents use by name. read and write call secret.read and secret.write, which read and write a file through placeholders",
+		LongAbout: "Manage secrets agents use by name. read and write call secret.readFile and secret.writeFile, which read and write a file through placeholders",
 		Subcommands: []*Command{
 			{
 				Name:  "ls",
@@ -414,7 +414,7 @@ func secretReadRun(path string) error {
 	if err != nil {
 		return err
 	}
-	read, err := requestJSON("POST", "/api/secret/read", sock.NewObject().Set("path", resolved))
+	read, err := requestJSON("POST", "/api/secret/file/read", sock.NewObject().Set("path", resolved))
 	if err != nil {
 		return err
 	}
@@ -440,7 +440,7 @@ func secretWriteRun(path string, given *string) error {
 	if err != nil {
 		return err
 	}
-	written, err := requestJSON("POST", "/api/secret/write", sock.NewObject().Set("path", resolved).Set("content", content))
+	written, err := requestJSON("POST", "/api/secret/file/write", sock.NewObject().Set("path", resolved).Set("content", content))
 	if err != nil {
 		return err
 	}

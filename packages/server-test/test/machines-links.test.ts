@@ -24,7 +24,7 @@ const threeMachinesLinked = (
     net.route("c-host", c.layout.socket)
     yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mc", target: "c-host" } }))
     yield* until(a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))), (rows) =>
-      rows.every((r) => r.state === "connected"),
+      rows.every((r) => r.status === "connected"),
     )
 
     const onMb = yield* asEntry(
@@ -161,7 +161,7 @@ describe("cross-machine directed session graph", () => {
         (chunk) => {
           const first = chunk[0]
 
-          if (first === undefined || !Predicate.isTagged(first, "Snapshot")) return false
+          if (first === undefined || first.type !== "snapshot") return false
           const localRow = first.sessions.find((s) => s.sessionId === local.sessionId && s.machine === undefined)
           const remoteRow = first.sessions.find((s) => s.sessionId === `mb/${remoteId}` && s.machine === "mb")
 

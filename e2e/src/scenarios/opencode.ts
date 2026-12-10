@@ -47,7 +47,7 @@ const fakeOpenCodeModel = (ran: string) => {
       return toolDone
         ? reply("OC-GUARD-DONE")
         : toolCall("call-guard", "shell", {
-            command: `curl --unix-socket "$VIBEST_HOME/vibest.sock" http://vibest/api/hook/ready > ${ran}`,
+            command: `curl --unix-socket "$VIBEST_HOME/vibest.sock" http://vibest/api/hook/opencode/ready > ${ran}`,
             description: "ask vibestd",
           })
 
@@ -317,7 +317,7 @@ const listed: Check = {
 
     const entries = (await w.json<{ data: Array<HarnessInfo> }>(["harness", "ls"], { timeoutMs: 120_000 })).data
 
-    const entry = entries.find((h) => h.id === "opencode")
+    const entry = entries.find((h) => h.harnessId === "opencode")
     expect(entry?.binary === "opencode" && usable(entry) && !!entry.version, `harness ls: ${JSON.stringify(entry)}`)
 
     const models = (
@@ -325,7 +325,7 @@ const listed: Check = {
     ).data
 
     expect(
-      models.some((m) => !!m.provider && m.id !== ""),
+      models.some((m) => !!m.provider && m.modelId !== ""),
       `opencode models: ${JSON.stringify(models).slice(0, 400)}`,
     )
   },

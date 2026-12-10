@@ -1,4 +1,4 @@
-import { Credential, CredentialSummary, ServiceUnavailableError } from "@vibest/schema/provider"
+import { Credential, CredentialSummary, ServiceUnavailable } from "@vibest/schema/provider"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
 
 import { described } from "../endpoint.ts"
@@ -11,7 +11,7 @@ const credentialParam = { credentialId: Credential.ID }
 const endpoints = HttpApiGroup.make("server.credential").add(
   HttpApiEndpoint.get("credential.list", "/api/credential", {
     success: Page("CredentialPage", CredentialSummary),
-    error: [Forbidden, ServiceUnavailableError],
+    error: [Forbidden, ServiceUnavailable],
   }).pipe(
     described("List credentials", "agent", {
       description: "List every stored integration credential without its secret value.",
@@ -20,12 +20,12 @@ const endpoints = HttpApiGroup.make("server.credential").add(
   HttpApiEndpoint.post("credential.activate", "/api/credential/:credentialId/activate", {
     params: credentialParam,
     success: HttpApiSchema.NoContent,
-    error: [Forbidden, ServiceUnavailableError],
+    error: [Forbidden, ServiceUnavailable],
   }).pipe(described("Activate credential", "user", { description: "Activate a stored integration credential." })),
   HttpApiEndpoint.delete("credential.remove", "/api/credential/:credentialId", {
     params: credentialParam,
     success: HttpApiSchema.NoContent,
-    error: [Forbidden, ServiceUnavailableError],
+    error: [Forbidden, ServiceUnavailable],
   }).pipe(described("Remove credential", "user", { description: "Remove a stored integration credential." })),
 )
 

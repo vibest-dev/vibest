@@ -24,7 +24,10 @@ describe("vibest.sock", () => {
       const a = yield* makeRepository
       const b = yield* makeRepository
       const [projectA, projectB] = [yield* projectOf(a), yield* projectOf(b)]
-      const ids = (page: { readonly data: ReadonlyArray<{ readonly id: string }> }) => page.data.map((p) => p.id).sort()
+
+      const ids = (page: { readonly data: ReadonlyArray<{ readonly projectId: string }> }) =>
+        page.data.map((p) => p.projectId).sort()
+
       const session = yield* asEntry(raw, a)
 
       assert.deepStrictEqual(ids(yield* session["server.worktree"]["worktree.list"]({ headers: {} })), [projectA])
@@ -113,7 +116,7 @@ describe("vibest.sock", () => {
           callerEnv: {},
           harness: "pi",
           prompt: "beside it",
-          worktree: id.slice(0, 20),
+          worktreeSessionId: id.slice(0, 20),
         },
       })
 
@@ -130,8 +133,8 @@ describe("vibest.sock", () => {
             callerEnv: {},
             harness: "pi",
             prompt: "beside it",
-            split: id,
-            runtimeSession: "other",
+            splitSessionId: id,
+            runtimeSessionId: "other",
           },
         }),
       )
@@ -180,13 +183,13 @@ describe("vibest.sock", () => {
           callerEnv: {},
           harness: "pi",
           prompt: "do it",
-          request: "run-1",
+          requestId: "run-1",
         },
       })
 
       assert.deepStrictEqual(
         yield* spawner["server.session"]["session.run"]({
-          payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it", request: "run-1" },
+          payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it", requestId: "run-1" },
         }),
         first,
       )
@@ -218,14 +221,14 @@ describe("vibest.sock", () => {
 
       const sent = yield* c["server.session"]["session.send"]({
         params: { sessionId: first.sessionId },
-        payload: { message: "more", request: "6f1c2a3e-8b7d-4c5a-9e10-2d3f4a5b6c7d" },
+        payload: { message: "more", requestId: "6f1c2a3e-8b7d-4c5a-9e10-2d3f4a5b6c7d" },
       })
 
       yield* c["server.session"]["session.archive"]({ params: { sessionId: first.sessionId }, payload: {} })
       assert.deepStrictEqual(
         yield* c["server.session"]["session.send"]({
           params: { sessionId: first.sessionId },
-          payload: { message: "more", request: "6f1c2a3e-8b7d-4c5a-9e10-2d3f4a5b6c7d" },
+          payload: { message: "more", requestId: "6f1c2a3e-8b7d-4c5a-9e10-2d3f4a5b6c7d" },
         }),
         sent,
       )
@@ -234,7 +237,7 @@ describe("vibest.sock", () => {
         (yield* Effect.flip(
           c["server.session"]["session.send"]({
             params: { sessionId: first.sessionId },
-            payload: { message: "more", request: "7a2d3b4f-9c8e-4d6b-8f21-3e4a5b6c7d8e" },
+            payload: { message: "more", requestId: "7a2d3b4f-9c8e-4d6b-8f21-3e4a5b6c7d8e" },
           }),
         ))._tag,
         "SessionNotFound",
@@ -313,7 +316,10 @@ describe("vibest.sock", () => {
       const pi = (hook: "hook.prompt" | "hook.executionEnd", body: string) =>
         withHeaders(raw["server.hook"][hook]({ params: { harness: "pi" }, payload: body }), headers)
 
-      yield* withHeaders(raw["server.hook"]["hook.ready"]({ payload: { pid: 4242 } }), headers)
+      yield* withHeaders(
+        raw["server.hook"]["hook.ready"]({ params: { harness: "pi" }, payload: { pid: 4242 } }),
+        headers,
+      )
       assert.deepStrictEqual(yield* pi("hook.prompt", JSON.stringify({ type: "input", text: "work" })), {
         executionId: launch,
       })
@@ -526,7 +532,8 @@ describe("vibest.sock", () => {
 
       yield* withHeaders(
         raw["server.hook"]["hook.ready"]({
-          payload: { harness: "claude", harnessSessionId: "s1" },
+          params: { harness: "claude" },
+          payload: { harnessSessionId: "s1" },
         }),
         sessionHeaders({
           sessionId: launch.sessionId,
@@ -632,7 +639,8 @@ describe("vibest.sock", () => {
       assert.deepInclude(fromUser, { message: "from the user", sender: { type: "user" } })
       yield* withHeaders(
         raw["server.hook"]["hook.ready"]({
-          payload: { harness: "claude", harnessSessionId: "stale" },
+          params: { harness: "claude" },
+          payload: { harnessSessionId: "stale" },
         }),
         sessionHeaders({
           sessionId: launch.sessionId,
@@ -642,7 +650,8 @@ describe("vibest.sock", () => {
       )
       yield* withHeaders(
         raw["server.hook"]["hook.ready"]({
-          payload: { harness: "claude", harnessSessionId: "s2" },
+          params: { harness: "claude" },
+          payload: { harnessSessionId: "s2" },
         }),
         sessionHeaders({
           sessionId: launch.sessionId,
@@ -652,7 +661,8 @@ describe("vibest.sock", () => {
       )
       yield* withHeaders(
         raw["server.hook"]["hook.ready"]({
-          payload: { harness: "pi", harnessSessionId: "late-pi-report" },
+          params: { harness: "pi" },
+          payload: { harnessSessionId: "late-pi-report" },
         }),
         sessionHeaders({
           sessionId: launch.sessionId,
@@ -675,7 +685,7 @@ describe("vibest.sock", () => {
       )
       const worker = (yield* sessionStore.getSession(id))!
       yield* withHeaders(
-        raw["server.hook"]["hook.ready"]({ payload: { harness: "pi", harnessSessionId: "worker-report" } }),
+        raw["server.hook"]["hook.ready"]({ params: { harness: "pi" }, payload: { harnessSessionId: "worker-report" } }),
         sessionHeaders({ sessionId: id, projectId: worker.projectId, pluginVersion: "1.2.3" }),
       )
       assert.notStrictEqual(

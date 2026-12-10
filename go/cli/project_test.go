@@ -97,11 +97,11 @@ func TestProjectCreateAddMoveAndArchiveMatchContract(t *testing.T) {
 	}
 
 	out, req := h.configCall(t, []string{"project", "create", "/tmp/combo", "--from", "/src/app"}, "200 OK",
-		`{"directory":"/tmp/combo","folders":[{"name":"app","source":"/src/app","path":"/tmp/combo/app","branch":"main","origin":null,"uncommitted":[" M a.ts","?? b.ts"]}]}`)
+		`{"directory":"/tmp/combo","folders":[{"name":"app","source":"/src/app","path":"/tmp/combo/app","branch":"main","url":null,"uncommitted":[" M a.ts","?? b.ts"]}]}`)
 	configWant(t, out, 0,
 		"{\"directory\":\"/tmp/combo\",\"folders\":[{\"name\":\"app\",\"source\":\"/src/app\",\"path\":\"/tmp/combo/app\",\"branch\":\"main\",\"uncommitted\":[\" M a.ts\",\"?? b.ts\"]}]}\n",
 		"warning: /src/app: uncommitted changes were not copied:\n   M a.ts\n  ?? b.ts\n")
-	if req.Method != "POST" || req.Route != "/api/project" || req.Body != `{"directory":"/tmp/combo","from":["/src/app"]}` {
+	if req.Method != "POST" || req.Route != "/api/project" || req.Body != `{"directory":"/tmp/combo","repositories":["/src/app"]}` {
 		t.Fatalf("create request %+v", req)
 	}
 
@@ -112,7 +112,7 @@ func TestProjectCreateAddMoveAndArchiveMatchContract(t *testing.T) {
 	}
 
 	out, req = h.configCall(t, []string{"project", "move", "old-repo"}, "200 OK",
-		`{"projectId":"prj_12345678","directory":"/new","from":"/old","repaired":[],"manual":["git worktree repair /ext"]}`)
+		`{"projectId":"prj_12345678","from":"/old","to":"/new","repaired":[],"manual":["git worktree repair /ext"]}`)
 	if out.Code != 0 || out.Stderr != "a worktree of yours still names the old place; to repair it, run: git worktree repair /ext\n" {
 		t.Fatalf("move %+v", out)
 	}
@@ -121,7 +121,7 @@ func TestProjectCreateAddMoveAndArchiveMatchContract(t *testing.T) {
 	}
 
 	out, req = h.configCall(t, []string{"project", "archive", "prj_12345678", "--force"}, "200 OK",
-		`{"id":"prj_12345678","archivedSessions":[],"keptWorktrees":["/wt/dirty"],"pausedAutomations":[]}`)
+		`{"projectId":"prj_12345678","archivedSessionIds":[],"keptWorktrees":["/wt/dirty"],"pausedAutomationIds":[]}`)
 	if out.Code != 0 || out.Stderr != "kept /wt/dirty: it has changes; remove it yourself once you no longer need them\n" {
 		t.Fatalf("archive %+v", out)
 	}
@@ -173,7 +173,7 @@ func TestProjectLsEnforcesUserOnlyAndPrintsTheList(t *testing.T) {
 	list := `{"data":[{"id":"prj_1","directory":"/tmp/repo","archivedAt":null}],"cursor":{}}`
 	out, req := h.mockOne(t, []string{"project", "ls", "--all"}, "200 OK", list)
 	configWant(t, out, 0, list+"\n", "")
-	if req.Route != "/api/project?all=true" {
+	if req.Route != "/api/project?archived=true" {
 		t.Fatalf("route %q", req.Route)
 	}
 	if h.sentinelRan() {

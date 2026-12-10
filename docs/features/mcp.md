@@ -77,7 +77,7 @@ Servers advertising `io.modelcontextprotocol/skills` expose `skills/list` (`vibe
 paginated up to 20 pages) returning progressive skill frontmatter (`uri`, `frontmatter`, `resources` with optional
 `digest` and `size`). `vibest mcp read <server> <uri>` invokes `resources/read` and, whenever a `skill://` resource
 carries a `sha256:<64-hex>` digest in `skills/list`, verifies the SHA-256 hash of the returned content using
-constant-time comparison and fails closed (`McpToolCallError`) on mismatch. Both `vibest mcp call` and `vibest mcp read`
+constant-time comparison and fails closed (`McpToolCallFailed`) on mismatch. Both `vibest mcp call` and `vibest mcp read`
 guard output size (2,000 lines or 50 KiB, or the caller's `maxBytes`), as `vibest mcp exec` does for CodeMode values and
 logs: vibestd writes the full result to the calling session's project scratchpad (an automation
 uses the project of the session that created it), or to `~/.vibest/tool-output` for a call with no session, and a bounded

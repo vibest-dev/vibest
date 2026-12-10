@@ -217,7 +217,7 @@ type savedMachine struct {
 }
 
 type connectedMachine struct {
-	State   string  `json:"state"`
+	Status  string  `json:"status"`
 	Why     *string `json:"why"`
 	Version *string `json:"version"`
 }
@@ -250,8 +250,8 @@ func machineUpgrade(m *Matches) int {
 		if err := client.PostEmptyJSON("/api/machine/"+sock.EncodeURIComponent(name)+"/connect", &now); err != nil {
 			return 1, err
 		}
-		if now.State != "connected" {
-			return 1, bridgeError("MachineUpgradeFailed: vibest " + Version + " is installed on " + name + ", which is " + now.State + ": " + valueOr(now.Why, "no reason given"))
+		if now.Status != "connected" {
+			return 1, bridgeError("MachineUpgradeFailed: vibest " + Version + " is installed on " + name + ", which is " + now.Status + ": " + valueOr(now.Why, "no reason given"))
 		}
 		WriteStdoutLine(name + " now runs vibest " + valueOr(now.Version, Version) + "; connected")
 		return 0, nil
@@ -283,12 +283,12 @@ func machineLogin(m *Matches) int {
 		if err := client.PostEmptyJSON("/api/machine/"+sock.EncodeURIComponent(name)+"/connect", &now); err != nil {
 			return 1, err
 		}
-		line := "logged in to " + name + ": " + now.State
-		if now.State != "connected" {
+		line := "logged in to " + name + ": " + now.Status
+		if now.Status != "connected" {
 			line += " (" + valueOr(now.Why, "no reason given") + ")"
 		}
 		WriteStdoutLine(line)
-		if now.State != "connected" {
+		if now.Status != "connected" {
 			return 1, nil
 		}
 		return 0, nil

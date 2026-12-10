@@ -10,7 +10,7 @@ import {
   type WatchedState,
 } from "./vibest-model.ts"
 
-const harnessOf = (info: HarnessInfo): VibestHarness => ({ id: info.id, availability: info.status.type })
+const harnessOf = (info: HarnessInfo): VibestHarness => ({ id: info.harnessId, availability: info.status.type })
 
 const listOn = (state: WatchedState, machine: string): HarnessList | undefined =>
   state.harnesses.find((list) => list.machine === machine)

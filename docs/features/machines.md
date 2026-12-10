@@ -49,7 +49,7 @@ when it needs an update (another generation, or vibest missing there), `MachineU
 finds it, so one installed with bun or npm, which put their folder on `PATH` in the shell's rc file, is found; a login
 shell whose rc files never finish is given up after 8 s.
 
-A saved machine is in one of five states, as in herdr-core, each with `since` and, when it is not connected, `why`:
+A saved machine is in one of five states, as in herdr-core, each with `statusChangedAt` and, when it is not connected, `why`:
 `connecting`, `connected`, `needs_login` (ssh refused the key: a password or a code is needed), `needs_update` (B
 speaks another generation, or vibest is missing there) and `unreachable` (anything else, a different vibestd behind the target included, which
 `why` names). A keeps trying every machine: at once after a line that was up drops, then at 250 ms doubling to 30 s,

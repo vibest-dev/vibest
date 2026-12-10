@@ -51,7 +51,7 @@ import {
 } from "../world.ts"
 
 interface Taken {
-  ids: Array<number>
+  messageIds: Array<number>
   content: string
   detail: Array<unknown>
 }
@@ -455,7 +455,7 @@ const checks: ReadonlyArray<Check> = [
         await w.ok(["send", a, "--", ask("cmcurl")], { cwd: c.repo })
 
         let taken: Taken = {
-          ids: [],
+          messageIds: [],
           content: "",
           detail: [],
         }
@@ -468,12 +468,12 @@ const checks: ReadonlyArray<Check> = [
 
             if (r.status === 200) taken = r.body as typeof taken
 
-            return taken.ids.length > 0
+            return taken.messageIds.length > 0
           },
           180_000,
         )
         expect(taken.content.includes("done-cmcurl"), `the taken text: ${taken.content}`)
-        const id = taken.ids[0]!
+        const id = taken.messageIds[0]!
         expect(status(id) === "delivering", `after the take the row is ${status(id)}`)
         const again = await curl(w, "/api/inbox/take", who)
         expect(again.status === 204, `a second take answered ${again.status}: ${JSON.stringify(again.body)}`)

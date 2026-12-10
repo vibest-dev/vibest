@@ -43,10 +43,10 @@ func harnessModels(m *Matches) int {
 		if row.Status.Available == nil {
 			continue
 		}
-		entry := sock.NewObject().Set("harness", row.Id)
+		entry := sock.NewObject().Set("harness", row.HarnessId)
 		listed = append(listed, entry)
 		wg.Go(func() {
-			models, err := modelsOf(client, row.Id, provider)
+			models, err := modelsOf(client, row.HarnessId, provider)
 			if err != nil {
 				entry.Set("error", err.Error())
 				return

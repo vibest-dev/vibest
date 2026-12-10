@@ -8,6 +8,7 @@ import { nodeImportStyle } from "./imports/node-import-style.mjs"
 import { packageImports } from "./imports/package-imports.mjs"
 import { actorName } from "./naming/actor-name.mjs"
 import { actorOf } from "./naming/actor-of.mjs"
+import { errorTag } from "./naming/error-tag.mjs"
 import { headerName } from "./naming/header-name.mjs"
 import { idSuffix } from "./naming/id-suffix.mjs"
 import { notFoundTag } from "./naming/not-found-tag.mjs"
@@ -34,6 +35,7 @@ export default {
     "core-no-node": coreNoNode,
     "id-suffix": idSuffix,
     "not-found-tag": notFoundTag,
+    "error-tag": errorTag,
     "path-verb": pathVerb,
     "header-name": headerName,
     "actor-name": actorName,

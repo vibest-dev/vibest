@@ -1,7 +1,7 @@
 import { Harness as PluginHarness, type Launch } from "@vibest/plugin/effect"
 import { launchLine, SHELL_HANDOFF } from "@vibest/plugin/effect/launch"
 import { Layout, VibestCommand } from "@vibest/schema/layout"
-import { LaunchFailed, HarnessUnavailable, type HarnessId } from "@vibest/schema/session"
+import { SessionLaunchFailed, HarnessUnavailable, type HarnessId } from "@vibest/schema/session"
 import { Effect, FileSystem } from "effect"
 
 import { cliEnv, Harness } from "../harness.ts"
@@ -195,5 +195,5 @@ export const openInParentWorkspace = Effect.fn("Launch.openInParentWorkspace")(f
       ...(input.near !== undefined && { near: input.near }),
       ...(target !== undefined && { target }),
     })
-    .pipe(Effect.mapError((e) => new LaunchFailed({ message: e.message })))
+    .pipe(Effect.mapError((e) => new SessionLaunchFailed({ message: e.message })))
 })

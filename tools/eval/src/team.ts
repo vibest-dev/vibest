@@ -20,7 +20,7 @@ export const parseSessionPage = Schema.decodeUnknownSync(Schema.fromJsonString(S
 const AutomationPage = Schema.Struct({
   data: Schema.Array(
     Schema.Struct({
-      id: Automation.Info.fields.id,
+      automationId: Automation.Info.fields.automationId,
       action: Automation.Info.fields.action,
       trigger: Automation.Info.fields.trigger,
       status: Automation.Info.fields.status,

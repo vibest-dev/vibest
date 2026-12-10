@@ -1,10 +1,10 @@
-import { InvalidRequestError } from "@vibest/schema/error"
+import { InvalidRequest } from "@vibest/schema/error"
 import {
   Integration,
   IntegrationAttemptNotFound,
   IntegrationMethodNotFound,
   IntegrationNotFound,
-  ServiceUnavailableError,
+  ServiceUnavailable,
 } from "@vibest/schema/provider"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
@@ -19,7 +19,7 @@ const attemptParams = { integrationId: Integration.ID, attemptId: Integration.At
 const endpoints = HttpApiGroup.make("server.integration").add(
   HttpApiEndpoint.get("integration.list", "/api/integration", {
     success: Page("IntegrationPage", Integration.Info),
-    error: [Forbidden, InvalidRequestError, ServiceUnavailableError],
+    error: [Forbidden, InvalidRequest, ServiceUnavailable],
   }).pipe(
     described("List integrations", "agent", {
       description: "Retrieve available integrations and their authentication methods.",
@@ -29,16 +29,16 @@ const endpoints = HttpApiGroup.make("server.integration").add(
     params: { integrationId: Integration.ID },
     payload: Schema.Struct({ key: Schema.String, label: Schema.optional(Schema.String) }),
     success: HttpApiSchema.NoContent,
-    error: [Forbidden, IntegrationNotFound, InvalidRequestError, ServiceUnavailableError],
+    error: [Forbidden, IntegrationNotFound, InvalidRequest, ServiceUnavailable],
   }).pipe(
     described("Connect with key", "user", {
       description: "Run a key authentication method and store the resulting credential.",
     }),
   ),
-  HttpApiEndpoint.post("integration.oauthConnect", "/api/integration/:integrationId/connect/oauth", {
+  HttpApiEndpoint.post("integration.connectOAuth", "/api/integration/:integrationId/connect/oauth", {
     params: { integrationId: Integration.ID },
     success: Integration.Attempt,
-    error: [Forbidden, IntegrationNotFound, IntegrationMethodNotFound, InvalidRequestError, ServiceUnavailableError],
+    error: [Forbidden, IntegrationNotFound, IntegrationMethodNotFound, InvalidRequest, ServiceUnavailable],
   }).pipe(
     described("Begin OAuth connection", "user", {
       description: "Start an OAuth attempt and return the authorization details.",
@@ -58,7 +58,7 @@ const endpoints = HttpApiGroup.make("server.integration").add(
       params: attemptParams,
       payload: Schema.Struct({ code: Schema.optional(Schema.String) }),
       success: HttpApiSchema.NoContent,
-      error: [Forbidden, IntegrationAttemptNotFound, InvalidRequestError],
+      error: [Forbidden, IntegrationAttemptNotFound, InvalidRequest],
     },
   ).pipe(
     described("Complete OAuth connection", "user", {

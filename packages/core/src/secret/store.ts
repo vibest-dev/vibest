@@ -1,5 +1,5 @@
 import { Layout } from "@vibest/schema/layout"
-import { Credential, ServiceUnavailableError } from "@vibest/schema/provider"
+import { Credential, ServiceUnavailable } from "@vibest/schema/provider"
 import { Entry as SecretEntry } from "@vibest/schema/secret"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, FileSystem, Layer, Option, Path, Ref, Schema, Semaphore } from "effect"
@@ -28,11 +28,11 @@ const decodeEnvelope = Schema.decodeUnknownEffect(Schema.fromJsonString(SealedFi
 const decodeDocument = Schema.decodeUnknownEffect(Schema.fromJsonString(Document))
 
 export interface Interface {
-  readonly read: Effect.Effect<Document, ServiceUnavailableError>
+  readonly read: Effect.Effect<Document, ServiceUnavailable>
   readonly snapshot: () => Document
   readonly update: <A, E>(
     change: (document: Document) => Effect.Effect<readonly [Document, A], E>,
-  ) => Effect.Effect<A, E | ServiceUnavailableError>
+  ) => Effect.Effect<A, E | ServiceUnavailable>
 }
 
 export class Service extends Context.Service<Service, Interface>()("vibest/SecretStore") {}
@@ -44,7 +44,7 @@ export const make = Effect.gen(function* () {
   const file = layout.secrets
 
   const unavailable = (cause: { readonly message: string }) =>
-    new ServiceUnavailableError({
+    new ServiceUnavailable({
       message: `Saved secrets are unavailable: ${cause.message}. Restore ${layout.secretKey} or ${KEY_ENV}, or remove ${file} and sign in again.`,
       service: "secrets",
     })

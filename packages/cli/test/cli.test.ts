@@ -47,10 +47,10 @@ describe("vibest CLI without vibestd", () => {
         const sendMatch = /^\/api\/session\/([^/]+)\/send$/.exec(url.pathname)
 
         if (req.method === "POST" && sendMatch !== null) {
-          const body = JSON.parse((await readBody(req)) || "{}") as { request?: string }
+          const body = JSON.parse((await readBody(req)) || "{}") as { requestId?: string }
           sends.push({
             id: decodeURIComponent(sendMatch[1]!),
-            ...(body.request !== undefined && { request: body.request }),
+            ...(body.requestId !== undefined && { request: body.requestId }),
           })
           const out = answer(sends.length)
 
@@ -154,8 +154,7 @@ describe("vibest run links and vibest session link/unlink", () => {
           return replyJson(res, {
             sessionId: runId,
             harness: params.harness ?? "pi",
-            decidedBy: {},
-            trace: [],
+            routing: { decisions: {}, trace: [] },
           })
         }
 
@@ -291,8 +290,8 @@ describe("bare vibest --detach and non-TTY session.claim", () => {
             hasRoot: false,
             place:
               body.detach === true
-                ? { in: "launch", runtime: body.runtime ?? "hc" }
-                : { in: "terminal", runtime: body.runtime ?? "hc", terminal: { address: "t1" } },
+                ? { type: "launch", runtime: body.runtime ?? "hc" }
+                : { type: "terminal", runtime: body.runtime ?? "hc", terminal: { address: "t1" } },
             running: null,
           })
         }
@@ -360,7 +359,7 @@ describe("bare vibest --detach and non-TTY session.claim", () => {
         const d = yield* entryServer()
         const r = yield* d.run([], { HC_TERMINAL_ID: "t1", HC_TERMINAL_SOCKET: "/tmp/hc.sock" })
         assert.notStrictEqual(r.code, 0, r.stdout)
-        assert.include(r.stderr, "LaunchFailed")
+        assert.include(r.stderr, "SessionLaunchFailed")
         assert.include(r.stderr, "interactive TTY")
         assert.include(r.stderr, "--detach")
         assert.lengthOf(d.claims, 0)

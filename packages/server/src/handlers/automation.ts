@@ -25,18 +25,18 @@ export const AutomationHandler = HttpApiBuilder.group(VibestApi, "server.automat
         const caller = CallerChecks.callingSession(yield* Caller)
         const info = yield* automation.get(id)
 
-        if (caller === undefined || info.sessionId === caller.sessionId) return info.id
+        if (caller === undefined || info.sessionId === caller.sessionId) return info.automationId
 
         const creator = info.sessionId === undefined ? undefined : yield* sessionStore.getSession(info.sessionId)
         const reachable = creator !== undefined && !archived(creator)
 
-        if (!reachable && info.projectId === caller.projectId) return info.id
+        if (!reachable && info.projectId === caller.projectId) return info.automationId
 
         return yield* new Forbidden({
           method,
           message: !reachable
-            ? `${method} ${info.id}: the automation belongs to project ${info.projectId}; only its sessions or the user change it`
-            : `${method} ${info.id}: only the session that created it (${creator.id}) or the user changes this automation; ask that session`,
+            ? `${method} ${info.automationId}: the automation belongs to project ${info.projectId}; only its sessions or the user change it`
+            : `${method} ${info.automationId}: only the session that created it (${creator.id}) or the user changes this automation; ask that session`,
         })
       })
 
@@ -84,7 +84,7 @@ export const AutomationHandler = HttpApiBuilder.group(VibestApi, "server.automat
             page,
           })
 
-          return pageReply(pageOf(rows, page.limit, (info) => [info.createdAt, info.id]))
+          return pageReply(pageOf(rows, page.limit, (info) => [info.createdAt, info.automationId]))
         }),
       )
       .handle("automation.get", ({ params }) => automation.get(params.automationId))

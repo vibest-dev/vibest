@@ -1,8 +1,6 @@
 import fs from "node:fs/promises"
 import path from "node:path"
 
-import { Predicate } from "effect"
-
 import { commandOf } from "../../../tools/reap.ts"
 import type { Check } from "../check.ts"
 import { ask, delegatingModel, type Message, piDir, sendOrReply, text, toolCall } from "../fake-model.ts"
@@ -11,7 +9,7 @@ import { alive, binary, dbAt, expect, fail, needs, row, until, vibestdWatchEvent
 import { configurePlugins } from "../world/plugins.ts"
 import { fakeSsh, sh, sshChildren } from "./fake-ssh.ts"
 
-type Machine = { name: string; id: string; state: string; why?: string }
+type Machine = { name: string; machineId: string; status: string; why?: string }
 
 type Listed = {
   sessionId: string
@@ -43,7 +41,7 @@ const plausible = (load: MachineLoad | undefined) =>
   load.executions.working >= 0
 
 type MachineView = {
-  runtimes?: Array<{ kind: string; status: string; here: { visible: boolean; as?: string; note?: string } }>
+  runtimes?: Array<{ runtime: string; status: string; here: { visible: boolean; as?: string; note?: string } }>
 }
 
 export const subModel = () => {
@@ -327,7 +325,8 @@ export const setup = async (
     )
   }
 
-  const machineState = async () => (JSON.parse(await okA(["machine", "ls"])) as { data: Array<Machine> }).data[0]?.state
+  const machineState = async () =>
+    (JSON.parse(await okA(["machine", "ls"])) as { data: Array<Machine> }).data[0]?.status
 
   const cut = async () => {
     const pids = await sshChildren(w.root)
@@ -426,11 +425,11 @@ const checks: ReadonlyArray<Check> = [
           async () => {
             m = (JSON.parse(await s!.okA(["machine", "ls"])) as { data: Array<Machine> }).data[0]
 
-            return m?.state === "connected"
+            return m?.status === "connected"
           },
           30_000,
         )
-        expect(m?.state === "connected" && m.id === b.id, `machine ls: ${JSON.stringify(m)}`)
+        expect(m?.status === "connected" && m.machineId === b.id, `machine ls: ${JSON.stringify(m)}`)
         const loaded = (JSON.parse(await s.okA(["machine", "ls"])) as { data: Array<{ load?: MachineLoad }> }).data[0]
         expect(plausible(loaded?.load), `M10 mb load: ${JSON.stringify(loaded)}`)
         const remote = s.bDb<{ id: string; n: number }>("SELECT id, (SELECT count(*) FROM remote) AS n FROM remote")
@@ -636,8 +635,8 @@ const checks: ReadonlyArray<Check> = [
         await until(
           "mb not connected in A's ls",
           async () =>
-            (JSON.parse(await s!.okA(["ls"])) as { machines: Array<{ name: string; state: string }> }).machines.some(
-              (m) => m.name === "mb" && m.state !== "connected",
+            (JSON.parse(await s!.okA(["ls"])) as { machines: Array<{ name: string; status: string }> }).machines.some(
+              (m) => m.name === "mb" && m.status !== "connected",
             ),
           30_000,
         )
@@ -725,11 +724,11 @@ const checks: ReadonlyArray<Check> = [
 
         type Entry = HarnessInfo
 
-        const names = (list: Array<Entry>) => list.map((e) => e.id)
+        const names = (list: Array<Entry>) => list.map((e) => e.harnessId)
         const local = (JSON.parse(await s.okA(["harness", "ls"])) as { data: Array<Entry> }).data
         expect(!names(local).includes("grok"), `A lists grok: ${names(local)}`)
         const remote = (JSON.parse(await s.okA(["harness", "ls", "--machine", "mb"])) as { data: Array<Entry> }).data
-        const grok = remote.find((e) => e.id === "grok")
+        const grok = remote.find((e) => e.harnessId === "grok")
         expect(
           grok !== undefined && Object.keys(grok).sort().join() === Object.keys(local[0]!).sort().join(),
           `B's list: ${JSON.stringify(remote)}`,
@@ -749,7 +748,7 @@ const checks: ReadonlyArray<Check> = [
           "A's watch stream relays mb's grok row",
           async () =>
             watch.events.some(
-              (e) => e.machine === "mb" && e.harness?.id === "grok" && Predicate.isTagged(e, "Harness"),
+              (e) => e.machine === "mb" && e.harness?.harnessId === "grok" && e.type === "harness.updated",
             ),
           30_000,
         )
@@ -762,7 +761,7 @@ const checks: ReadonlyArray<Check> = [
         await until(
           "mb not connected",
           async () =>
-            (JSON.parse(await s!.okA(["machine", "ls"])) as { data: Array<Machine> }).data[0]?.state !== "connected",
+            (JSON.parse(await s!.okA(["machine", "ls"])) as { data: Array<Machine> }).data[0]?.status !== "connected",
           60_000,
         )
 
@@ -819,7 +818,7 @@ const checks: ReadonlyArray<Check> = [
         const ssh = await fs.readFile(s.log, "utf8")
         expect(ssh.includes(`HC_SESSION=${s.bEnv.HC_SESSION} exec`), `hc's own dial is not in the ssh log: ${ssh}`)
         const machines = (JSON.parse(await s.okA(["machine", "ls"])) as { data: Array<MachineView> }).data
-        const hc = machines[0]?.runtimes?.find((r) => r.kind === "hc")
+        const hc = machines[0]?.runtimes?.find((r) => r.runtime === "hc")
         expect(
           hc?.status === "online" && hc.here.visible && hc.here.as === "mb",
           `machine ls: ${JSON.stringify(machines)}`,

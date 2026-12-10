@@ -26,12 +26,12 @@ const checks: ReadonlyArray<Check> = [
         const repository = await fs.realpath(w.repository)
 
         const projects = (
-          JSON.parse(await w.ok(["project", "ls"])) as { data: ReadonlyArray<{ id: string; directory: string }> }
+          JSON.parse(await w.ok(["project", "ls"])) as { data: ReadonlyArray<{ projectId: string; directory: string }> }
         ).data
 
         const project = projects.find((p) => p.directory === repository || p.directory === w.repository)
         expect(project !== undefined, `the project of ${w.repository}: ${JSON.stringify(projects)}`)
-        const scratchpad = `/${project!.id}/scratchpad`
+        const scratchpad = `/${project!.projectId}/scratchpad`
 
         for (const args of [
           ["mcp", "call", "echo", "big", "{}"],
@@ -74,7 +74,7 @@ const checks: ReadonlyArray<Check> = [
         )
         await writeConfig(w, {
           providers: localProvider(decisions.url),
-          codemode: { vibest: ["project.info", "experimental.generate.decisions"] },
+          codemode: { vibest: ["project.current", "experimental.generate.decisions"] },
         })
 
         await w.stopServer()
@@ -90,7 +90,7 @@ const checks: ReadonlyArray<Check> = [
     id: "CM8",
     title: "vibest doctor reports a codemode.vibest key CodeMode does not offer, with the valid keys",
     run: async (w) => {
-      await writeConfig(w, { codemode: { vibest: ["project.info", "generate.decisions"] } })
+      await writeConfig(w, { codemode: { vibest: ["project.current", "generate.decisions"] } })
       await w.ok(["server", "start"])
       const report = await w.ok(["doctor"])
 

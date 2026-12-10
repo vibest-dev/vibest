@@ -280,7 +280,9 @@ export const focusOf = (
   const asked = attention.flatMap((ask): FocusItem[] => {
     const session = all.find((card) => card.session.id === ask.sessionId)?.session ?? null
 
-    return ask.resolvedAt === null ? [{ id: ask.id, title: ask.summary, detail: session?.name ?? "", session }] : []
+    return ask.resolvedAt === null
+      ? [{ id: ask.attentionId, title: ask.summary, detail: session?.name ?? "", session }]
+      : []
   })
 
   const stuck = all.flatMap((card) =>
@@ -291,7 +293,7 @@ export const focusOf = (
     issue.status === "in_review"
       ? [
           {
-            id: issue.id,
+            id: issue.issueId,
             title: `I-${issue.number} ${issue.title}`,
             detail: "In review",
             session: all.find((card) => issue.sessions.includes(card.session.id))?.session ?? null,

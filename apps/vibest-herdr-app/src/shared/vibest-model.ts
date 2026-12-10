@@ -1,6 +1,6 @@
 import type { ProjectRepository } from "@vibest/protocol/schemas"
-import type { MachineState } from "@vibest/schema/machine"
-import type { ProjectActivity } from "@vibest/schema/project"
+import type { MachineStatus } from "@vibest/schema/machine"
+import type { ProjectStatus } from "@vibest/schema/project"
 import type { AgentStatus, HarnessStatus } from "@vibest/schema/session"
 
 export const LOCAL = "local"
@@ -17,7 +17,7 @@ export const cannotWatch = (note: string): boolean => CANNOT_WATCH.has(note)
 
 export const refusalNote = (tag: string): string => (tag === "ProtocolRejected" ? MODS_OUTDATED : REFUSED)
 
-export type Activity = ProjectActivity
+export type Activity = ProjectStatus
 
 export interface VibestProject {
   readonly id: string
@@ -46,7 +46,7 @@ export interface VibestSession {
 
 export interface VibestMachine {
   readonly name: string
-  readonly state: MachineState
+  readonly state: MachineStatus
   readonly why: string
 }
 

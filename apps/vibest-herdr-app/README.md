@@ -109,9 +109,9 @@ answer is never shown. A machine whose harness list could not be read is asked a
 stream reconnected or the owner stopped first.
 
 The Agents panel reads the shown project's issues, attention items and project info (`issue.list`, `attention.list`,
-`project.info`) from vibestd's interface server, naming the project by its id, when the shown project changes,
+`project.current`) from vibestd's interface server, naming the project by its id, when the shown project changes,
 its tab opens, or a `Project` event for it arrives (issue and attention changes produce one). Reply and Dismiss go
-through `attention.reply` and `attention.resolve` the same way. Notes asks `project.info` for the project folder and
+through `attention.reply` and `attention.resolve` the same way. Notes asks `project.current` for the project folder and
 reads `<folder>/notes.md` with herdr, on this machine or on the machine the project is on. Issues, attention and an
 artifact still say they are not available for a project on another machine. The panel reads issues only for a project
 this machine's live `Watch` lists (`mayRead` in

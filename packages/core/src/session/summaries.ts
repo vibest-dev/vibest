@@ -34,7 +34,7 @@ export const make = Effect.gen(function* () {
         projectId: row.projectId,
         agent: row.agent,
         title: row.title,
-        parentId: row.parentId,
+        parentSessionId: row.parentId,
         to,
         status: row.status,
         lastActiveAt: row.lastActive,

@@ -39,7 +39,7 @@ export const protocolMismatch = (
       : `this agent runs ${callerVersion ? `vibest ${callerVersion}` : "an older vibest"} (protocol ${caller ?? "none"}), vibestd runs ${version} (protocol ${server}); run ${MISMATCH_ACTION} to restart this agent on it`,
 })
 
-export const GENERATION = 9
+export const GENERATION = 10
 
 export const ProjectHeaders = Schema.Struct({ [PROJECT_HEADER]: Schema.optional(Schema.String) }).annotate({
   identifier: "ProjectHeaders",
@@ -59,9 +59,7 @@ export const peerHeaders = (machineId: string, caller: PeerCaller = {}) => ({
 
 export const TAKE_ROUTE = "/api/inbox/take"
 export const WAIT_ROUTE = "/api/inbox/wait"
-export const READY_ROUTE = "/api/hook/ready"
-
-const HOOK_KINDS = ["execution-end", "prompt", "guard"] as const
+const HOOK_KINDS = ["ready", "execution-end", "prompt", "guard"] as const
 
 export type HookKind = (typeof HOOK_KINDS)[number]
 

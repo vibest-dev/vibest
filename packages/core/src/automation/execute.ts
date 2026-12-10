@@ -91,7 +91,7 @@ export const createExecutor = ({ store, notifyPaused, codemode, sessions, resolv
       })
     }
 
-    const messageId = isCodeAction ? `aut:${info.id}:${run}:send` : `aut:${info.id}:${run}`
+    const messageId = isCodeAction ? `aut:${info.automationId}:${run}:send` : `aut:${info.automationId}:${run}`
 
     if ("sessionId" in resolved) {
       yield* sessions

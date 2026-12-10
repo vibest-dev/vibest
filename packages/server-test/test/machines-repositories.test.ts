@@ -58,7 +58,7 @@ const inboundOn = Effect.gen(function* () {
 
   const sync = (start: SessionStart) =>
     inbound
-      .run(randomId(), "aproj", undefined, { agent: "general", title: "x", start, prompt: "x", request: randomId() })
+      .run(randomId(), "aproj", undefined, { agent: "general", title: "x", start, prompt: "x", requestId: randomId() })
       .pipe(
         Effect.match({
           onFailure: (error) => ({ refused: error.message }),

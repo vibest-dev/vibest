@@ -14,10 +14,10 @@ import { until, untilVirtual } from "@vibest/testkit/fakes"
 import { Net, repoStack } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
 import { fakeHandle } from "@vibest/util/fakes/fake-handle"
-import { Effect, FileSystem, Layer, Predicate, Stream } from "effect"
+import { Effect, FileSystem, Layer, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 
-const isSnapshot = (e: WatchEvent): e is Extract<WatchEvent, { _tag: "Snapshot" }> => Predicate.isTagged(e, "Snapshot")
+const isSnapshot = (e: WatchEvent): e is Extract<WatchEvent, { type: "snapshot" }> => e.type === "snapshot"
 
 const makeSpawner = (responses: Readonly<Record<string, string>>, calls: Array<string>) =>
   Layer.succeed(
@@ -221,7 +221,7 @@ describe("machine kind across server.ping, watch snapshot, machine.list, and pee
 
       const listed = yield* until(
         a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
-        (rows) => rows.some((row) => row.name === "racknerd" && row.state === "connected"),
+        (rows) => rows.some((row) => row.name === "racknerd" && row.status === "connected"),
       )
 
       assert.strictEqual(listed.find((row) => row.name === "racknerd")?.kind, "cloud")
@@ -244,7 +244,7 @@ describe("machine kind across server.ping, watch snapshot, machine.list, and pee
           return (
             first !== undefined &&
             isSnapshot(first) &&
-            first.machines.some((m) => m.name === "racknerd" && m.state === "connected" && m.kind === "cloud")
+            first.machines.some((m) => m.name === "racknerd" && m.status === "connected" && m.kind === "cloud")
           )
         },
       )
@@ -262,7 +262,7 @@ describe("machine kind across server.ping, watch snapshot, machine.list, and pee
 
       const unreachable = yield* until(
         a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
-        (rows) => rows.find((row) => row.name === "racknerd")?.state === "unreachable",
+        (rows) => rows.find((row) => row.name === "racknerd")?.status === "unreachable",
       )
 
       assert.strictEqual(unreachable.find((row) => row.name === "racknerd")?.kind, "cloud")

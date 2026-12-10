@@ -24,7 +24,7 @@ export const ResolveReason = Schema.Literals([
 export type ResolveReason = typeof ResolveReason.Type
 
 export const Info = Schema.Struct({
-  id: ID,
+  attentionId: ID,
   projectId: ProjectId,
   sessionId: Schema.NullOr(SessionId),
   issueId: Schema.NullOr(Issue.ID),
@@ -48,7 +48,7 @@ export const OpenInput = Schema.Struct({
 export type OpenInput = typeof OpenInput.Type
 
 export const ResolveInput = Schema.Struct({
-  id: Schema.optionalKey(
+  attentionId: Schema.optionalKey(
     Schema.String.annotate({
       description: "An attention item id (att_…), or a unique prefix of one",
     }),
@@ -64,10 +64,10 @@ export type ResolveInput = typeof ResolveInput.Type
 
 export class AttentionNotFound extends GuidedError<AttentionNotFound>()(
   "AttentionNotFound",
-  { ref: Schema.String },
+  { attentionId: Schema.String },
   404,
   (e) => ({
-    message: `no attention item ${e.ref} in this project`,
+    message: `no attention item ${e.attentionId} in this project`,
     action: "Run `vibest attention ls` and use a listed id.",
   }),
 ) {}

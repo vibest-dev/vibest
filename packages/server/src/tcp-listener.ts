@@ -1,6 +1,6 @@
 import { App } from "@vibest/core/app"
 import { VibestApi } from "@vibest/protocol/api"
-import { Forbidden, ProtocolRejected, ServerStopping, UnauthorizedError } from "@vibest/protocol/errors"
+import { Forbidden, ProtocolRejected, ServerStopping, Unauthorized } from "@vibest/protocol/errors"
 import {
   Caller,
   CallerMiddleware,
@@ -133,7 +133,7 @@ const listener = Layer.unwrap(
           const provided = bearerToken(Option.getOrUndefined(Headers.get(request.headers, AUTHORIZATION_HEADER)))
 
           if (!tokenMatches(expectedToken, provided))
-            return HttpServerResponse.jsonUnsafe(new UnauthorizedError({ message: "invalid bearer token" }), {
+            return HttpServerResponse.jsonUnsafe(new Unauthorized({ message: "invalid bearer token" }), {
               status: 401,
               headers: { "www-authenticate": "Bearer" },
             })

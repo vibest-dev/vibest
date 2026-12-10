@@ -19,14 +19,14 @@ describe("which refusal offers to archive live sessions", () => {
   })
 
   it("asks only when an unforced refusal names live sessions", () => {
-    expect(archiveOffer(false, refused("live-sessions"))).toBe("confirm")
+    expect(archiveOffer(false, refused("live_sessions"))).toBe("confirm")
   })
 
   it("reports a failed session archive, a missing reason, an unrecognised reason, and a forced refusal", () => {
-    expect(archiveOffer(false, refused("session-archive-failed"))).toBe("failure")
+    expect(archiveOffer(false, refused("session_archive_failed"))).toBe("failure")
     expect(archiveOffer(false, refused())).toBe("failure")
     expect(archiveOffer(false, refused("later"))).toBe("failure")
-    expect(archiveOffer(true, refused("live-sessions"))).toBe("failure")
+    expect(archiveOffer(true, refused("live_sessions"))).toBe("failure")
     expect(archiveOffer(false, { tag: "ProjectNotFound" })).toBe("failure")
   })
 })

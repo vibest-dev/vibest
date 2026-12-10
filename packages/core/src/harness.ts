@@ -1,5 +1,5 @@
 import type { HarnessOption, Harness as PluginHarness } from "@vibest/plugin/effect"
-import { InvalidRequestError } from "@vibest/schema/error"
+import { InvalidRequest } from "@vibest/schema/error"
 import { EmbeddedAssets, Layout, VibestCommand } from "@vibest/schema/layout"
 import { firstVersion, isOutdated } from "@vibest/schema/semver"
 import type { HarnessInfo, HarnessListing, HarnessModel, HarnessSetup, HarnessStatus } from "@vibest/schema/session"
@@ -480,7 +480,7 @@ const infoOf = Effect.fn("Harness.infoOf")(function* (definition: HarnessDefinit
   const installed = yield* harness.version(definition.id)
 
   const info: HarnessInfo = {
-    id: definition.id,
+    harnessId: definition.id,
     binary: definition.binary,
     ...(installed !== undefined && { version: installed }),
     ...(definition.version !== undefined && { minVersion: definition.version.min }),
@@ -499,7 +499,7 @@ const found = (id: string) =>
       ? Effect.fail(
           new HarnessNotFound({
             harness: id,
-            harnesses: harnesses.all.map((loaded) => loaded.id),
+            known: harnesses.all.map((loaded) => loaded.id),
             message: unprovided(id, harnesses.all).message,
           }),
         )
@@ -517,7 +517,7 @@ export const harnessGet = Effect.fn("Harness.harnessGet")(function* (id: string)
 export const harnessModels = Effect.fn("Harness.harnessModels")(function* (id: string, provider: string | null) {
   const providerError = (yield* found(id)).checkProvider?.(provider)
 
-  if (providerError) return yield* new InvalidRequestError({ message: providerError, kind: "Query", field: "provider" })
+  if (providerError) return yield* new InvalidRequest({ message: providerError, kind: "Query", field: "provider" })
   yield* startable(id, provider)
   const { models, failure, listedAt } = yield* Effect.flatMap(Service, (harness) => harness.models(id, provider))
 
@@ -534,7 +534,7 @@ export const harnessModels = Effect.fn("Harness.harnessModels")(function* (id: s
   }
 
   return models.map((m): HarnessModel => ({
-    id: m.model,
+    modelId: m.model,
     name: m.name,
     default: m.default,
     ...(m.provider !== null && { provider: m.provider }),
@@ -582,8 +582,8 @@ export const pendingSetups = Effect.fn("Harness.pendingSetups")(function* (only:
 export const startableOptions = Effect.map(harnessList, (rows) =>
   rows.map((r): HarnessOption =>
     r.status.type === "available"
-      ? { harness: r.id, available: true }
-      : { harness: r.id, available: false, reason: r.status.message },
+      ? { harness: r.harnessId, available: true }
+      : { harness: r.harnessId, available: false, reason: r.status.message },
   ),
 )
 
@@ -593,7 +593,7 @@ export const warmUp = Effect.gen(function* () {
 
   yield* Effect.forEach(
     rows.filter((r) => r.status.type === "available"),
-    (r) => harness.models(r.id, null),
+    (r) => harness.models(r.harnessId, null),
     { concurrency: 2, discard: true },
   )
 })

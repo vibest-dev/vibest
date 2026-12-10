@@ -89,7 +89,7 @@ describe("observed execution end", () => {
       const taken = (yield* inbox.take(id, row.process?.id))!
       yield* integration.executionEnd(who, executionComplete("Late unkeyed background note"))
       assert.isUndefined(yield* sessionStore.openExecution(id))
-      const accepted = yield* integration.prompt(who, acceptedBody({ messageIds: taken.ids }))
+      const accepted = yield* integration.prompt(who, acceptedBody({ messageIds: taken.messageIds }))
       assert.deepStrictEqual(accepted, { executionId: first + 1 })
       yield* integration.executionEnd(who, executionComplete("Real Turn 2 answer", first + 1))
       assert.strictEqual(yield* replyOf(id), "Real Turn 2 answer")
@@ -117,7 +117,7 @@ describe("observed execution end", () => {
       const typed = (yield* sessionStore.openExecution(id))!
       yield* integration.executionEnd(who, executionComplete("TYPED-ANSWER"))
       assert.isUndefined(yield* sessionStore.openExecution(id))
-      const batch = (yield* integration.prompt(who, acceptedBody({ messageIds: taken.ids })))!.executionId
+      const batch = (yield* integration.prompt(who, acceptedBody({ messageIds: taken.messageIds })))!.executionId
       assert.isAbove(batch, typed)
       yield* integration.executionEnd(who, executionComplete("BATCH-ANSWER", batch))
       assert.deepStrictEqual(yield* repliesSince(id, typed), [
@@ -139,11 +139,11 @@ describe("observed execution end", () => {
       yield* integration.executionEnd(who, executionComplete("Turn 1 answer", (yield* sessionStore.openExecution(id))!))
       yield* inboxStore.insertSend(id, "BATCH")
       const taken = (yield* inbox.take(id, row.process?.id))!
-      yield* integration.prompt(who, acceptedBody({ messageIds: taken.ids, refused: true }))
+      yield* integration.prompt(who, acceptedBody({ messageIds: taken.messageIds, refused: true }))
       yield* integration.prompt(who, typedBody("an unrelated question"))
       const typed = (yield* sessionStore.openExecution(id))!
       yield* integration.executionEnd(who, executionComplete("UNRELATED-ANSWER"))
-      const batch = (yield* integration.prompt(who, acceptedBody({ messageIds: taken.ids })))!.executionId
+      const batch = (yield* integration.prompt(who, acceptedBody({ messageIds: taken.messageIds })))!.executionId
       yield* integration.executionEnd(who, executionComplete("BATCH-ANSWER", batch))
       assert.deepStrictEqual(yield* repliesSince(id, typed), [
         { id: typed, outcome: "succeeded", reply: "UNRELATED-ANSWER" },

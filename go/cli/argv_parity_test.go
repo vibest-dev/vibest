@@ -46,26 +46,26 @@ var parityRoutes = []route{
 	{"POST", "/api/session/*/archive", `null`},
 	{"POST", "/api/session/link", `{"edges":[{"from":{"sessionId":"ses_1","machine":null},"to":{"sessionId":"ses_2","machine":"mini"}}]}`},
 	{"POST", "/api/session/unlink", `{"edges":[{"from":{"sessionId":"ses_1","machine":null},"to":{"sessionId":"ses_2","machine":"mini"}}]}`},
-	{"GET", "/api/issue", `{"data":[{"id":"iss_1","number":1,"ref":"I-1","title":"Ship","status":"todo","sessions":[],"artifacts":[],"createdAt":1,"updatedAt":2}],"cursor":{}}`},
-	{"GET", "/api/issue/*", `{"id":"iss_1","number":1,"ref":"I-1","title":"Ship","status":"todo","sessions":[{"sessionId":"ses_1","title":"Build"}],"artifacts":[],"createdAt":1,"updatedAt":2}`},
-	{"POST", "/api/issue", `{"id":"iss_1","number":1,"ref":"I-1","title":"Ship","status":"todo","sessions":[],"artifacts":[],"createdAt":1,"updatedAt":2}`},
-	{"PATCH", "/api/issue/*", `{"id":"iss_1","number":1,"ref":"I-1","title":"Ship","status":"todo","sessions":[],"artifacts":[],"createdAt":1,"updatedAt":2}`},
-	{"GET", "/api/attention", `{"data":[{"id":"att_1","number":1,"summary":"Decide","status":"open","sessionId":"ses_1","createdAt":1,"updatedAt":2}],"cursor":{}}`},
-	{"POST", "/api/attention/resolve", `[{"id":"att_1","number":1,"summary":"Decide","status":"open","sessionId":"ses_1","createdAt":1,"updatedAt":2}]`},
-	{"POST", "/api/attention/*/reply", `{"id":"att_1","number":1,"summary":"Decide","status":"open","sessionId":"ses_1","createdAt":1,"updatedAt":2}`},
-	{"POST", "/api/attention", `{"id":"att_1","number":1,"summary":"Decide","status":"open","sessionId":"ses_1","createdAt":1,"updatedAt":2}`},
-	{"GET", "/api/automation", `{"data":[{"id":"aut_1","name":"nightly","status":"active","trigger":{"_tag":"Every","every":"1h"},"action":{"_tag":"Prompt","prompt":"p"},"sessionId":"ses_1","createdAt":1,"updatedAt":2}],"cursor":{}}`},
-	{"GET", "/api/automation/*", `{"id":"aut_1","name":"nightly","status":"active","trigger":{"_tag":"Every","every":"1h"},"action":{"_tag":"Prompt","prompt":"p"},"sessionId":"ses_1","createdAt":1,"updatedAt":2}`},
+	{"GET", "/api/issue", `{"data":[{"issueId":"iss_1","number":1,"ref":"I-1","title":"Ship","status":"todo","sessions":[],"artifacts":[],"createdAt":1,"updatedAt":2}],"cursor":{}}`},
+	{"GET", "/api/issue/*", `{"issueId":"iss_1","number":1,"ref":"I-1","title":"Ship","status":"todo","sessions":[{"sessionId":"ses_1","title":"Build"}],"artifacts":[],"createdAt":1,"updatedAt":2}`},
+	{"POST", "/api/issue", `{"issueId":"iss_1","number":1,"ref":"I-1","title":"Ship","status":"todo","sessions":[],"artifacts":[],"createdAt":1,"updatedAt":2}`},
+	{"PATCH", "/api/issue/*", `{"issueId":"iss_1","number":1,"ref":"I-1","title":"Ship","status":"todo","sessions":[],"artifacts":[],"createdAt":1,"updatedAt":2}`},
+	{"GET", "/api/attention", `{"data":[{"attentionId":"att_1","number":1,"summary":"Decide","status":"open","sessionId":"ses_1","createdAt":1,"updatedAt":2}],"cursor":{}}`},
+	{"POST", "/api/attention/resolve", `{"data":[{"attentionId":"att_1","number":1,"summary":"Decide","status":"open","sessionId":"ses_1","createdAt":1,"updatedAt":2}],"cursor":{}}`},
+	{"POST", "/api/attention/*/reply", `{"attentionId":"att_1","number":1,"summary":"Decide","status":"open","sessionId":"ses_1","createdAt":1,"updatedAt":2}`},
+	{"POST", "/api/attention", `{"attentionId":"att_1","number":1,"summary":"Decide","status":"open","sessionId":"ses_1","createdAt":1,"updatedAt":2}`},
+	{"GET", "/api/automation", `{"data":[{"automationId":"aut_1","name":"nightly","status":"active","trigger":{"_tag":"Every","every":"1h"},"action":{"_tag":"Prompt","prompt":"p"},"sessionId":"ses_1","createdAt":1,"updatedAt":2}],"cursor":{}}`},
+	{"GET", "/api/automation/*", `{"automationId":"aut_1","name":"nightly","status":"active","trigger":{"_tag":"Every","every":"1h"},"action":{"_tag":"Prompt","prompt":"p"},"sessionId":"ses_1","createdAt":1,"updatedAt":2}`},
 	{"POST", "/api/automation/*/run-now", `{"executionId":"exe_1"}`},
-	{"POST", "/api/automation/*/*", `{"id":"aut_1","name":"nightly","status":"active","trigger":{"_tag":"Every","every":"1h"},"action":{"_tag":"Prompt","prompt":"p"},"sessionId":"ses_1","createdAt":1,"updatedAt":2}`},
-	{"POST", "/api/automation", `{"id":"aut_1","name":"nightly","status":"active","trigger":{"_tag":"Every","every":"1h"},"action":{"_tag":"Prompt","prompt":"p"},"sessionId":"ses_1","createdAt":1,"updatedAt":2}`},
-	{"PATCH", "/api/automation/*", `{"id":"aut_1","name":"nightly","status":"active","trigger":{"_tag":"Every","every":"1h"},"action":{"_tag":"Prompt","prompt":"p"},"sessionId":"ses_1","createdAt":1,"updatedAt":2}`},
+	{"POST", "/api/automation/*/*", `{"automationId":"aut_1","name":"nightly","status":"active","trigger":{"_tag":"Every","every":"1h"},"action":{"_tag":"Prompt","prompt":"p"},"sessionId":"ses_1","createdAt":1,"updatedAt":2}`},
+	{"POST", "/api/automation", `{"automationId":"aut_1","name":"nightly","status":"active","trigger":{"_tag":"Every","every":"1h"},"action":{"_tag":"Prompt","prompt":"p"},"sessionId":"ses_1","createdAt":1,"updatedAt":2}`},
+	{"PATCH", "/api/automation/*", `{"automationId":"aut_1","name":"nightly","status":"active","trigger":{"_tag":"Every","every":"1h"},"action":{"_tag":"Prompt","prompt":"p"},"sessionId":"ses_1","createdAt":1,"updatedAt":2}`},
 	{"DELETE", "/api/automation/*", `null`},
 	{"GET", "/api/project", `{"projects":[{"id":"prj_1","name":"shop","directory":"/tmp/shop","repositories":[]}]}`},
 	{"GET", "/api/harness", `{"harnesses":[{"name":"pi","binary":"/bin/pi","available":true,"model":null}]}`},
 	{"GET", "/api/harness/*/models", `{"models":[{"provider":"p","id":"m"}]}`},
 	{"GET", "/api/agent", `{"agents":[{"name":"general","description":"d"}]}`},
-	{"GET", "/api/machine", `{"machines":[{"name":"mini","target":"mini.local","state":"connected","id":"m1"}]}`},
+	{"GET", "/api/machine", `{"machines":[{"name":"mini","target":"mini.local","status":"connected","id":"m1"}]}`},
 	{"GET", "/api/mcp", `{"data":[{"name":"fs","description":null,"status":{"state":"connected","error":null}}],"cursor":{}}`},
 	{"GET", "/api/mcp/tool", `{"data":[{"server":"fs","name":"read","description":"r","inputSchema":null}],"cursor":{}}`},
 	{"GET", "/api/mcp/server/fs/skill", `{"data":[{"name":"s","frontmatter":{"description":null},"resources":[{"uri":"u","mimeType":null}]}],"cursor":{}}`},
@@ -248,10 +248,10 @@ func normalizeBody(body string) string {
 	if json.Unmarshal([]byte(body), &object) != nil || object == nil {
 		return body
 	}
-	id, _ := object["request"].(string)
+	id, _ := object["requestId"].(string)
 	uuid := len(id) == 36
 	if uuid {
-		object["request"] = "<uuid>"
+		object["requestId"] = "<uuid>"
 	}
 	hostEnv := false
 	if env, ok := object["callerEnv"].(map[string]any); ok {

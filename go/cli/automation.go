@@ -120,7 +120,7 @@ func buildCreateInput(opts automationCreateOptions, file *codeFile) (api.Automat
 			action.Code.Args = args
 		}
 	}
-	return api.AutomationCreateInput{Name: opts.name, Trigger: trigger, Action: action, SessionId: optional(opts.sessionID), Expires: opts.expires}, nil
+	return api.AutomationCreateInput{Name: opts.name, Trigger: trigger, Action: action, SessionId: optional(opts.sessionID), ExpiresAt: opts.expires}, nil
 }
 
 func passesCreateWireSchema(payload api.AutomationCreateInput) bool {

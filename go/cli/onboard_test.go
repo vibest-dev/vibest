@@ -210,7 +210,7 @@ ln -s herdr-core "$HC_INSTALL_DIR/hc"
 			if _, err := os.Stat(started); err == nil {
 				status = "online"
 			}
-			return 200, `[{"kind":"hc","status":"` + status + `","name":"hc","checks":[]}]`
+			return 200, `{"data":[{"runtime":"hc","status":"` + status + `","name":"hc","checks":[]}],"cursor":{}}`
 		}
 		return 404, "{}"
 	})
@@ -240,7 +240,7 @@ func TestChooseRuntimeDeclineMultiPickReuseAndNonInteractive(t *testing.T) {
 	dir := testkit.TempDir(t)
 	offline := startOnboardServer(t, dir, func(_, path, _ string) (int, string) {
 		if path == "/api/runtime/doctor" {
-			return 200, `[{"kind":"hc","status":"offline","name":"hc","checks":[]}]`
+			return 200, `{"data":[{"runtime":"hc","status":"offline","name":"hc","checks":[]}],"cursor":{}}`
 		}
 		return 404, "{}"
 	})
@@ -256,7 +256,7 @@ func TestChooseRuntimeDeclineMultiPickReuseAndNonInteractive(t *testing.T) {
 	multiDir := testkit.TempDir(t)
 	multi := startOnboardServer(t, multiDir, func(_, path, _ string) (int, string) {
 		if path == "/api/runtime/doctor" {
-			return 200, `[{"kind":"herdr","status":"online","name":"herdr","checks":[]},{"kind":"rex","status":"online","name":"rex","checks":[]},{"kind":"hc","status":"online","name":"hc","checks":[]}]`
+			return 200, `{"data":[{"runtime":"herdr","status":"online","name":"herdr","checks":[]},{"runtime":"rex","status":"online","name":"rex","checks":[]},{"runtime":"hc","status":"online","name":"hc","checks":[]}],"cursor":{}}`
 		}
 		return 404, "{}"
 	})
@@ -284,16 +284,18 @@ func TestOnboardRefusesNonInteractiveAndSavesRuntimeAndHarness(t *testing.T) {
 	socket := startOnboardServer(t, dir, func(method, path, body string) (int, string) {
 		switch {
 		case method == "POST" && path == "/api/runtime/doctor":
-			return 200, `[{"kind":"hc","status":"online","name":"hc","checks":[]}]`
-		case method == "GET" && strings.HasPrefix(path, "/api/harness/setup"):
+			return 200, `{"data":[{"runtime":"hc","status":"online","name":"hc","checks":[]}],"cursor":{}}`
+		case method == "GET" && strings.HasSuffix(path, "/setup") && path != "/api/harness/claude/setup":
+			return 200, `{"data":[],"cursor":{}}`
+		case method == "GET" && path == "/api/harness/claude/setup":
 			return 200, `{"data":[{"harness":"agy","description":"Register the plugin","file":"/h/.gemini/config/plugins.json","before":"{\"entries\":[]}","after":"{\"entries\":[{\"path\":\"/p\"}]}"}],"cursor":{}}`
-		case method == "POST" && path == "/api/harness/setup":
+		case method == "POST" && path == "/api/harness/agy/setup":
 			mu.Lock()
 			installed = append(installed, body)
 			mu.Unlock()
 			return 204, ""
 		case method == "GET" && path == "/api/harness":
-			return 200, `{"data":[{"id":"claude","binary":"claude","status":{"type":"available"},"listing":{"type":"pending"}},{"id":"pi","binary":"pi","status":{"type":"available"},"listing":{"type":"pending"}}],"cursor":{}}`
+			return 200, `{"data":[{"harnessId":"claude","binary":"claude","status":{"type":"available"},"listing":{"type":"pending"}},{"harnessId":"pi","binary":"pi","status":{"type":"available"},"listing":{"type":"pending"}}],"cursor":{}}`
 		}
 		return 404, "{}"
 	})

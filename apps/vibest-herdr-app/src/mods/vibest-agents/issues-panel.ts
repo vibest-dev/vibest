@@ -56,7 +56,7 @@ const issueCard = (t: Theme, issue: VibestIssue, group: ProjectGroup | undefined
   const hasLinks = issue.sessions.length > 0 || issue.artifacts.length > 0
   const closed = isClosedIssue(issue.status)
 
-  return card(t, v_flex().id(`issue-${issue.id}`).flex_none(), "raised")
+  return card(t, v_flex().id(`issue-${issue.issueId}`).flex_none(), "raised")
     .gap(CARD_PART_GAP)
     .child(
       h_flex()
@@ -87,7 +87,7 @@ const issueCard = (t: Theme, issue: VibestIssue, group: ProjectGroup | undefined
 
               return chipButton(
                 t,
-                `issue-ses-${issue.id}-${idx}`,
+                `issue-ses-${issue.issueId}-${idx}`,
                 info.label,
                 "terminal",
                 info.session?.terminal ? () => showSession(info.session!, group) : null,
@@ -100,7 +100,7 @@ const issueCard = (t: Theme, issue: VibestIssue, group: ProjectGroup | undefined
 
               return chipButton(
                 t,
-                `issue-art-${issue.id}-${idx}`,
+                `issue-art-${issue.issueId}-${idx}`,
                 rel ?? ref,
                 "file-text",
                 rel === null ? null : () => ui.openArtifact(rel),
@@ -237,7 +237,7 @@ export const issuesBody = (
   const issues = bundle?.issues ?? []
   const attention = bundle?.attention ?? []
   const groups = groupIssues(issues)
-  const issuesById = new Map(issues.map((issue) => [issue.id, issue]))
+  const issuesById = new Map(issues.map((issue) => [issue.issueId, issue]))
   const loading = bundle ? bundle.loading && bundle.loadedAt === 0 : true
   const note = bundle?.failure ? FAILURES[bundle.failure] : ""
 

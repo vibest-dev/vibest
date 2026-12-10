@@ -14,11 +14,11 @@ import {
 import { PluginsNotActive, SessionRefused } from "@vibest/schema/plugin"
 import { ProjectNotFound } from "@vibest/schema/project"
 import {
-  AllocationFailed,
+  ExecutionAllocationFailed,
   AmbiguousSession,
   HandoffRefused,
   HarnessUnavailable,
-  LaunchFailed,
+  SessionLaunchFailed,
   NoCallingSession,
   NoHarnessChosen,
   NoRuntime,
@@ -47,6 +47,7 @@ import {
   HandoffSuccess,
   LaunchPayload,
   LaunchSuccess,
+  SeenBody,
   SendBody,
   RunPayload,
   RunSuccess,
@@ -73,7 +74,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
     headers: ProjectHeaders,
     query: Schema.Struct({
       stopped: Schema.optional(BooleanFromQuery),
-      all: Schema.optional(BooleanFromQuery),
+      allProjects: Schema.optional(BooleanFromQuery),
       issueId: Schema.optional(Schema.String),
       ...PageQuery,
     }),
@@ -96,7 +97,8 @@ const endpoints = HttpApiGroup.make("server.session").add(
             help: "Include sessions that are not running, archived ones too",
             default: false,
           },
-          all: {
+          allProjects: {
+            name: "all",
             short: "a",
             help: "Every project's sessions, not only this one",
           },
@@ -167,7 +169,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
       NoProject,
       NoCommit,
       PromptTooLarge,
-      AllocationFailed,
+      ExecutionAllocationFailed,
       HarnessUnavailable,
       NotInRepository,
       ProjectNotFound,
@@ -196,7 +198,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
       Forbidden,
       ProjectNotFound,
       SessionNotFound,
-      LaunchFailed,
+      SessionLaunchFailed,
       NoRuntime,
       SessionRefused,
       PluginsNotActive,
@@ -215,7 +217,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
       Forbidden,
       ProjectNotFound,
       SessionNotFound,
-      LaunchFailed,
+      SessionLaunchFailed,
       AgentNotFound,
       RuntimeUnreachable,
       RuntimeIncompatible,
@@ -239,7 +241,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
       RuntimeIncompatible,
       HarnessUnavailable,
       NoRuntime,
-      LaunchFailed,
+      SessionLaunchFailed,
       AgentNotFound,
     ],
   })
@@ -313,13 +315,13 @@ const endpoints = HttpApiGroup.make("server.session").add(
     success: HandoffSuccess,
     error: [
       ...PROCESS_ERRORS,
-      AllocationFailed,
+      ExecutionAllocationFailed,
       HandoffRefused,
       HarnessUnavailable,
       NoHarnessChosen,
       SessionRefused,
       PluginsNotActive,
-      LaunchFailed,
+      SessionLaunchFailed,
     ],
   })
     .middleware(AdmissionMiddleware)
@@ -384,7 +386,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
     .pipe(described("Unlink sessions", "agent")),
   HttpApiEndpoint.post("session.seen", "/api/session/:sessionId/seen", {
     params: Schema.Struct({ sessionId: Schema.String }),
-    payload: Schema.Struct({ finished: Schema.Number }),
+    payload: SeenBody,
     success: HttpApiSchema.NoContent,
     error: [Forbidden, SessionNotFound, RuntimeUnreachable],
   })

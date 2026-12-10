@@ -1,7 +1,7 @@
 # HttpApi, Transport, and Naming
 
-1. **Single Contract and Transport**: one `HttpApi.make("server")` (`effect/http-api`) in `@vibest/protocol` (OpenAPI spec at `packages/protocol/openapi.json`, regenerated via `pnpm --filter @vibest/protocol contract`, which also writes the Go client), served on `~/.vibest/vibest.sock` (`0600`) for all local CLI commands, `@vibest/client`, harness integrations (`claude`, `pi`, `agy`, `grok`), and `vibest connect` SSH tunnels, plus vibestd's TCP listener: the same API on a `127.0.0.1:<port>` authenticated by `authorization: Bearer <token>` for clients that can only speak HTTP over TCP, such as the herdr-app mods (`Origin` rejected with `403`; every endpoint served with the `Tcp` caller, so an endpoint that needs a session, a project or another vibestd refuses it by itself; `issue.list`, `issue.get`, `attention.list`, `attention.resolve`, `project.info`, `attention.reply` and `project.move` take the project as an optional `directory`, which only a user caller may give). Zero second Unix socket and zero custom JSON-RPC / NDJSON-RPC server. Clients are generated from the contract, never written by hand.
-2. **One-Domain-One-File Decomposition**: `packages/protocol/src/groups/<domain>.ts` pairs 1:1 with `packages/server/src/handlers/<domain>.ts`. The groups: `server`, `project`, `session`, `inbox`, `hook`, `worktree`, `agent`, `harness`, `runtime`, `plugin`, `mcp`, `codemode`, `automation`, `integration`, `credential`, `secret`, `generate`, `issue`, `attention`, `subscription`, `machine`, `remote`, `event`, `watch`, `debug`.
+1. **Single Contract and Transport**: one `HttpApi.make("server")` (`effect/http-api`) in `@vibest/protocol` (OpenAPI spec at `packages/protocol/openapi.json`, regenerated via `pnpm --filter @vibest/protocol contract`, which also writes the Go client), served on `~/.vibest/vibest.sock` (`0600`) for all local CLI commands, `@vibest/client`, harness integrations (`claude`, `pi`, `agy`, `grok`), and `vibest connect` SSH tunnels, plus vibestd's TCP listener: the same API on a `127.0.0.1:<port>` authenticated by `authorization: Bearer <token>` for clients that can only speak HTTP over TCP, such as the herdr-app mods (`Origin` rejected with `403`; every endpoint served with the `Tcp` caller, so an endpoint that needs a session, a project or another vibestd refuses it by itself; `issue.list`, `issue.get`, `attention.list`, `attention.resolve`, `project.current`, `attention.reply` and `project.move` take the project as an optional `directory`, which only a user caller may give). Zero second Unix socket and zero custom JSON-RPC / NDJSON-RPC server. Clients are generated from the contract, never written by hand.
+2. **One-Domain-One-File Decomposition**: `packages/protocol/src/groups/<domain>.ts` pairs 1:1 with `packages/server/src/handlers/<domain>.ts`. The groups: `server`, `project`, `session`, `inbox`, `hook`, `worktree`, `agent`, `harness`, `runtime`, `plugin`, `mcp`, `codemode`, `automation`, `integration`, `credential`, `secret`, `generate`, `issue`, `attention`, `usage`, `machine`, `remote`, `event`, `watch`, `debug`.
 3. **Naming Convention**:
    - Group `server.<domain>` (singular lowercase noun), endpoint `<domain>.<action>` (camelCase action, as OpenCode;
      `experimental.<domain>.<action>` under `/api/experimental/`), never versioned.
@@ -23,19 +23,59 @@
    | execution start           | `allocated`                                                                                                                                                                                                                                        | the `execution` column is `allocated_at`                                                                                                               |
    | good end of an execution  | `succeeded`                                                                                                                                                                                                                                        | outcomes: `succeeded`, `failed`, `interrupted`, `lost`, `not_started`                                                                                  |
    | who acted                 | `actor`: the user, session, plugin or vibest itself that did the action; a session is `{ type: "session", sessionId, agent?, title?, machine? }`; its columns are `actor_<field>` (`actor_session_id`)                                             | never `by`, `from`, `performedBy` or `<verb>By`, never `type: "agent"`; an inbox message keeps `sender` (`sender_<field>` columns) with the same value |
-   | session origin            | `origin` `{ remoteId, projectId, sessionId }`: the machine, project and session a session was started for                                                                                                                                          | columns `origin_remote_id`, `origin_project_id`, `origin_session_id`                                                                                   |
+   | session origin            | `origin` `{ machineId, projectId, sessionId }`: the machine, project and session a session was started for                                                                                                                                         | columns `origin_remote_id`, `origin_project_id`, `origin_session_id`                                                                                   |
    | session status            | `status` (the terminal observation) and `execution` (`{ executionId, outcome, summary, endedAt }`, `outcome` null while it runs)                                                                                                                   | the human state strings (`running`, `idle`, `waiting for a slot`, `stopped`, `archived`) are CLI presentation, derived by the CLI                      |
    | path parameter            | named after its entity: `{sessionId}`, `{projectId}`, `{automationId}`, `{issueId}`, `{attentionId}`, `{integrationId}`, `{attemptId}`, `{credentialId}`; a resource named by its name: `{harness}`, `{machine}`, `{secret}`, `{server}`, `{tool}` | the segment before it is its collection (`/session/{sessionId}`, `/hook/{harness}`)                                                                    |
    | list result               | `{ data, cursor }` (`Page` in `packages/protocol/src/page.ts`), extra fields beside them when a list needs them (`session.list` `machines`, `agent.list` `invalid`)                                                                                | every read of many items, paginated or not; never a bare array, never `{ data }` alone                                                                 |
    | single result             | the resource itself, bare                                                                                                                                                                                                                          | never wrapped in `{ data }`                                                                                                                            |
    | not found                 | `<Entity>NotFound` with status 404                                                                                                                                                                                                                 | never `NoSuch*`, `Unknown*` or `*NotFoundError`                                                                                                        |
 
+   The naming rules, each guarded by `packages/protocol/test/openapi-patterns.test.ts` (contract) or the `naming` group of
+   `tools/oxlint` (source) where a tool can check it:
+
+   - **R1 Machine.** A machine is `machine` (its name) and `machineId` (its id) in bodies, events, columns and the plugin
+     API. `remote` is not a field name; it stays only as OpenCode's MCP literal `type: "remote"` and as the group
+     `remote`, which names the calls between machines.
+   - **R2 One field, one concept.** A field keeps one meaning across groups: `project` never names a path, `home` is only
+     `VIBEST_HOME`, `from` is an edge source (or the old value of a change), `identity` is the normalized git remote of a
+     repository, `origin` is only a session's origin, a note's text is `message`, shortened content is `truncated`.
+   - **R3 A resource's own id** is `<entity>Id` everywhere, the resource object included (`ProjectRow.projectId`,
+     `IssueInfo.issueId`); a resource named by its name carries it under the entity (`harness`, `machine`, `agent`,
+     `plugin`, `secret`, `server`). `id` is never a field.
+   - **R4 Status.** A lifecycle enum is `status`; never `state` or `activity`.
+   - **R5 Discriminator.** A union body is discriminated by `type`; `_tag` is only an error's tag.
+   - **R6 Time and quantity.** An instant is `<event>At` in epoch milliseconds, input too; a duration is `<name>Ms` as a
+     number, or a string that carries its unit; a count is `<noun>Count`.
+   - **R7 Filters.** A boolean filter names what it adds (`archived`, `resolved`, `allProjects`); `all` only acts on
+     every item (`attention.resolve`).
+   - **R8 No abbreviations.** `query` not `q`, `directory` not `dir` or `cwd` (`workingDirectory` for a process's),
+     `timeZone` not `tz`; a folder is `directory` in bodies and `_DIR` in the environment.
+   - **R9 Error tags and fields.** No `Error` suffix, except `InvalidRequestError`, frozen on `server.ping` and
+     `server.stop` (protocol-versioning rule 4). Shapes: `<Entity>NotFound`, `Invalid<Entity>`, `No<Entity>`,
+     `<Entity><Action>Failed`, `<Entity><Action>Refused`, `<Entity>Unavailable`. A not-found error carries the missing
+     entity under its path-parameter name and the valid choices as `known`. `reason` says why something is refused or
+     unavailable; `error` is only a failure.
+   - **R10 Enum values** are snake_case; PascalCase only for `_tag`.
+   - **R11 Event types** are lowercase words separated by dots, `<aggregate>.<subject>.<past participle>`; the watch
+     stream uses the same grammar.
+   - **R12 Create verbs.** `create` when vibest makes the thing, `add` when it registers something that exists elsewhere
+     (machine, MCP server, project folder), `set` for PUT by name, `open` and `resolve` only for attention items; a
+     read of the caller's own resource is `current`, never `info`.
+   - **R13 CLI follows the contract.** A flag is the kebab-case of the contract field it fills; a CLI command name that
+     differs from its operation says why in its help; positionals are lowercase; every list prints `{ data, cursor }`;
+     JSON keeps contract objects whole.
+   - **R14 Plugin hooks** are named `<subject>.<phase>` (`start.before`, `machine.connect.after`).
+   - **R15 Environment.** An id variable ends `_ID`, a folder `_DIR` (`VIBEST_HOME` excepted), an executable `_PATH`;
+     booleans are positive and read `1`/`0` through one parser.
+   - **R16 Files.** A file's extension says its format; every `~/.vibest` name is declared in `Layout`.
+
    Exception for the stable calls: `server.ping` and `server.stop` are frozen ([protocol-versioning.md](protocol-versioning.md)
    4), so `server.stop` keeps the error list it had at protocol 35, with `NoSuchSession` (`{ id, message }`) under that
    name, through its own `StableCallerMiddleware`. The naming lint and the protocol test allow `NoSuchSession` there only.
 
-   Exceptions, following OpenCode: three bodies are `@opencode/schema`'s own and keep its `ID` casing: `Model.Ref`
-   (`providerID`), `Credential.Summary` (`integrationID`) and `Integration.Attempt` (`attemptID`). Stored facts keep the
+   Exceptions, following OpenCode: the bodies of `@opencode/schema` (`Model`, `Credential`, `Connection`, `Integration`,
+   `Form`, `Generate`) are OpenCode's own and keep its names, `id` and `ID` casing included: `Model.Ref` (`providerID`),
+   `Credential.Summary` (`integrationID`) and `Integration.Attempt` (`attemptID`). Stored facts keep the
    field names they were written with (`session.created` and `session.renamed` carry `name`; the execution end fact
    carries `conversation` and `execution`); the projector maps them to the columns above.
 

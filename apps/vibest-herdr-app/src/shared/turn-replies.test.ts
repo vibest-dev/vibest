@@ -16,9 +16,9 @@ import {
 const durable = { aggregateId: "ses_1", seq: 1, version: 1 }
 
 const ended = (id: string, created: number, reply: string | undefined, type = "session.execution.succeeded") => ({
-  id,
+  eventId: id,
   type,
-  created,
+  createdAt: created,
   durable,
   data: { sessionId: "ses_1", executionId: 1, reply },
 })
@@ -34,7 +34,7 @@ describe("turn replies", () => {
     expect(turnReplyOf(ended("e3", 12, undefined))).toBeNull()
     expect(turnReplyOf(ended("e4", 13, "   "))).toBeNull()
     expect(
-      turnReplyOf({ id: "e5", type: "session.inbox.enqueued", created: 14, durable, data: { reply: "no" } }),
+      turnReplyOf({ eventId: "e5", type: "session.inbox.enqueued", createdAt: 14, durable, data: { reply: "no" } }),
     ).toBeNull()
   })
 

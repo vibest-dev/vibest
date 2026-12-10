@@ -81,7 +81,7 @@ const host = (env: Record<string, string> = SESSION, launch?: number) => {
         requests.push(request)
 
         const a =
-          launch !== undefined && url.endsWith("/api/hook/ready")
+          launch !== undefined && url.endsWith("/api/hook/claude/ready")
             ? { status: 200, body: { executionId: launch } }
             : await state.answer(request)
 
@@ -177,7 +177,7 @@ const batch = (
   content: string,
 ) => ({
   status: 200,
-  body: { ids: [execution], content, detail },
+  body: { messageIds: [execution], content, detail },
 })
 
 const ownSubmit = { kind: "plugin", name: "vibest" }
@@ -207,7 +207,10 @@ describe("Claude plugin interrupt", () => {
       (r.url.endsWith("/wait")
         ? {
             status: 200,
-            body: state.interrupt === undefined ? { ready: false } : { ready: false, interrupt: state.interrupt },
+            body:
+              state.interrupt === undefined
+                ? { ready: false }
+                : { ready: false, interruptExecutionId: state.interrupt },
           }
         : r.url.endsWith("/hook/claude/prompt") && typed.length > 0
           ? { status: 200, body: { executionId: typed.shift()! } }
@@ -276,7 +279,11 @@ describe("Claude plugin requests", () => {
     await h.executionComplete({ reason: "answer", answer: "sub", agentId: "a1" })
     await h.prompt("next", { kind: "composer" })
     await settle()
-    assert.deepStrictEqual(h.paths(), ["/api/hook/ready", "/api/hook/claude/execution-end", "/api/hook/claude/prompt"])
+    assert.deepStrictEqual(h.paths(), [
+      "/api/hook/claude/ready",
+      "/api/hook/claude/execution-end",
+      "/api/hook/claude/prompt",
+    ])
     const reported = h.requests.filter((r) => !r.url.endsWith("/wait"))
     assert.deepStrictEqual(reported[1]!.body, {
       type: "execution.end",
@@ -408,7 +415,7 @@ describe("Claude plugin launch execution", () => {
     let readies = 0
 
     h.state.answer = (r) =>
-      r.url.endsWith("/api/hook/ready")
+      r.url.endsWith("/api/hook/claude/ready")
         ? ++readies === 1
           ? new Error("ECONNREFUSED")
           : { status: 200, body: { executionId: 7 } }
@@ -418,16 +425,20 @@ describe("Claude plugin launch execution", () => {
     await h.prompt("initial launch argv prompt", { kind: "composer" })
     await h.executionComplete({ reason: "answer", answer: "turn 1 answer" })
     await settle()
-    assert.deepStrictEqual(h.paths(), ["/api/hook/ready"], "nothing is reported before the ready is answered")
+    assert.deepStrictEqual(h.paths(), ["/api/hook/claude/ready"], "nothing is reported before the ready is answered")
     await h.fire(1000)
     await settle()
     assert.deepStrictEqual(h.paths(), [
-      "/api/hook/ready",
-      "/api/hook/ready",
+      "/api/hook/claude/ready",
+      "/api/hook/claude/ready",
       "/api/hook/claude/prompt",
       "/api/hook/claude/execution-end",
     ])
-    const reported = h.requests.filter((r) => r.url.includes("/api/hook/claude/")).map((r) => r.body)
+
+    const reported = h.requests
+      .filter((r) => r.url.includes("/api/hook/claude/") && !r.url.endsWith("/ready"))
+      .map((r) => r.body)
+
     assert.deepStrictEqual(reported, [
       { type: "accepted", executionId: 7 },
       { type: "execution.end", reply: "turn 1 answer", executionId: 7 },
@@ -606,7 +617,11 @@ describe("Claude plugin inbox", () => {
     await h.prompt("next", { kind: "composer" })
     await h.tick()
     await h.tick()
-    const hooks = h.requests.filter((r) => r.url.includes("/api/hook/claude/")).map((r) => r.url.split("/").at(-1))
+
+    const hooks = h.requests
+      .filter((r) => r.url.includes("/api/hook/claude/") && !r.url.endsWith("/ready"))
+      .map((r) => r.url.split("/").at(-1))
+
     assert.deepStrictEqual(hooks, ["execution-end", "execution-end", "prompt"])
   })
 

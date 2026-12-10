@@ -174,7 +174,7 @@ export const EventPosition = Schema.Struct({
 export type EventPosition = typeof EventPosition.Type
 
 export const Info = Schema.Struct({
-  id: ID,
+  automationId: ID,
   name: Schema.NonEmptyString,
   projectId: Schema.String,
   sessionId: optional(SessionId),
@@ -203,7 +203,7 @@ export const CreateInput = Schema.Struct({
   trigger: Trigger,
   action: Action,
   sessionId: optional(SessionId),
-  expires: optional(Schema.String),
+  expiresAt: optional(Schema.String),
 }).annotate({ identifier: "AutomationCreateInput" })
 
 export type CreateInput = typeof CreateInput.Type
@@ -235,7 +235,7 @@ export class AutomationNotFound extends GuidedError<AutomationNotFound>()(
 ) {}
 
 export class InvalidError extends GuidedError<InvalidError>()(
-  "AutomationInvalidError",
+  "InvalidAutomation",
   {
     message: Schema.String,
   },

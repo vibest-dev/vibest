@@ -349,11 +349,11 @@ const checks: ReadonlyArray<Check> = [
         const issues = await vibestdAs(w, user, "GET", "/api/issue")
         expect(issues.status === 200 && shown(issues).includes("fix the login on mb"), `issue.list: ${shown(issues)}`)
         const info = await vibestdAs(w, user, "GET", "/api/project/current")
-        expect(info.status === 200 && shown(info).includes(project), `project.info: ${shown(info)}`)
+        expect(info.status === 200 && shown(info).includes(project), `project.current: ${shown(info)}`)
         const listed = await vibestdAs(w, user, "GET", "/api/attention")
 
-        const item = (listed.body as { data?: Array<{ id: string; sessionId: string | null }> }).data?.find((each) =>
-          JSON.stringify(each).includes("pick a or b"),
+        const item = (listed.body as { data?: Array<{ attentionId: string; sessionId: string | null }> }).data?.find(
+          (each) => JSON.stringify(each).includes("pick a or b"),
         )
 
         expect(item !== undefined && item.sessionId === id, `attention.list: ${shown(listed)}`)
@@ -366,7 +366,7 @@ const checks: ReadonlyArray<Check> = [
           [MACHINE_HEADER]: "mb",
         }
 
-        const reply = `/api/attention/${item!.id}/reply`
+        const reply = `/api/attention/${item!.attentionId}/reply`
         const refused = await vibestdAs(w, asSession, "POST", reply, { message: "from a session" })
         expect(
           refused.status === 403 && shown(refused).includes("only the user runs attention.reply"),
@@ -385,7 +385,7 @@ const checks: ReadonlyArray<Check> = [
         await until("the reply reaches the session on mb", () => delivered() === 1, 60_000)
 
         const seen = await vibestdAs(w, user, "POST", `/api/session/${encodeURIComponent(id)}/seen`, {
-          finished: Date.now(),
+          finishedTurns: Date.now(),
         })
 
         expect(seen.status === 204, `session.seen: ${shown(seen)}`)

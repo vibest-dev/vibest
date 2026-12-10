@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest"
 import { type RefusalBody, refusalFrom } from "./refusal.ts"
 
 const tag = "ProjectArchiveRefused"
-const live = { type: "live-sessions", sessionIds: ["ses_live"] }
-const failed = { type: "session-archive-failed", sessionId: "ses_held" }
+const live = { type: "live_sessions", sessionIds: ["ses_live"] }
+const failed = { type: "session_archive_failed", sessionId: "ses_held" }
 
 const body = (message: string, reason?: RefusalBody["reason"]): RefusalBody => ({ _tag: tag, message, reason })
 

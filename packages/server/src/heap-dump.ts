@@ -1,5 +1,5 @@
 import { PlatformNode } from "@vibest/core/effect/platform"
-import { HeapSnapshotExists, HeapSnapshotUnwritable, InvalidRequestError } from "@vibest/protocol/errors"
+import { HeapSnapshotExists, HeapSnapshotUnwritable, InvalidRequest } from "@vibest/protocol/errors"
 import { messageOf } from "@vibest/schema/error"
 import { Layout } from "@vibest/schema/layout"
 import { LayerNode } from "@vibest/util/layer-node"
@@ -12,7 +12,7 @@ export class Snapshot extends Context.Service<Snapshot, () => Uint8Array>()("vib
 
 export const snapshotNode = LayerNode.unbound(Snapshot)
 
-export type Failure = InvalidRequestError | HeapSnapshotExists | HeapSnapshotUnwritable
+export type Failure = InvalidRequest | HeapSnapshotExists | HeapSnapshotUnwritable
 
 export interface Interface {
   readonly write: (file: string | undefined) => Effect.Effect<{ readonly path: string }, Failure>
@@ -54,7 +54,7 @@ export const make = Effect.gen(function* () {
   const target = Effect.fn("HeapDump.target")(function* (file: string | undefined) {
     if (file !== undefined) {
       if (!path.isAbsolute(file))
-        return yield* new InvalidRequestError({ message: `${file} is not an absolute path`, field: "path" })
+        return yield* new InvalidRequest({ message: `${file} is not an absolute path`, field: "path" })
 
       return file
     }

@@ -32,7 +32,7 @@ func transformAgentList(value any) (any, bool) {
 		if !ok {
 			return nil, false
 		}
-		stripNullFields(entry, "id")
+		stripNullFields(entry, "agentId")
 	}
 	return value, true
 }
