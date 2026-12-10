@@ -49,7 +49,7 @@ when it needs an update (another generation, or vibest missing there), `MachineU
 finds it, so one installed with bun or npm, which put their folder on `PATH` in the shell's rc file, is found; a login
 shell whose rc files never finish is given up after 8 s.
 
-A saved machine is in one of five states, as in herdr-core, each with `statusChangedAt` and, when it is not connected, `why`:
+A saved machine is in one of five states, as in herdr-core, with `why` when it is not connected:
 `connecting`, `connected`, `needs_login` (ssh refused the key: a password or a code is needed), `needs_update` (B
 speaks another generation, or vibest is missing there) and `unreachable` (anything else, a different vibestd behind the target included, which
 `why` names). A keeps trying every machine: at once after a line that was up drops, then at 250 ms doubling to 30 s,
@@ -119,7 +119,7 @@ next `vibest ls`; `vibest machine rm` removes them.
 
 ## M10. How loaded a machine is
 
-`vibest status` gives this machine's load, and `vibest machine ls` gives each added machine's under `load`: usable cores, the share of CPU in use over a 200 ms sample, total memory and the memory the OS can hand out without swapping (on macOS free, inactive and speculative pages, not free alone; on Linux MemAvailable; a cgroup cap counts on Linux), and how many executions are working on that machine. Another machine is asked of that machine's vibestd, which measures itself. A machine that cannot be read has no `load` and says why in `loadError`; it never shows as idle. `vibest status` leaves `load` out when this vibestd cannot read it or does not answer within a second. On Linux the reading is what the tightest limit from vibestd's own cgroup up to the root and its CPU affinity allow, with reclaimable page cache counted as available. Nothing is stored and nothing is read on a timer; a reading is reused for 5 seconds.
+`vibest status` gives this machine's load, and `vibest api machine.load --machine <name>` gives an added machine's: usable cores, the share of CPU in use over a 200 ms sample, total memory and the memory the OS can hand out without swapping (on macOS free, inactive and speculative pages, not free alone; on Linux MemAvailable; a cgroup cap counts on Linux), and how many executions are working on that machine. Another machine is asked of that machine's vibestd, which measures itself. A machine that cannot be read fails the call saying why (`MachineUnavailable` or `MachineIncompatible`); it never shows as idle. `vibest status` leaves `load` out when this vibestd cannot read it or does not answer within a second. On Linux the reading is what the tightest limit from vibestd's own cgroup up to the root and its CPU affinity allow, with reclaimable page cache counted as available. Nothing is stored and nothing is read on a timer; a reading is reused for 5 seconds.
 
 ## M7. B's herdr sessions on A
 

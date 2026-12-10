@@ -4040,6 +4040,46 @@ func (v *IssueUpdateInput) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type MachineAddInput struct {
+	Name   string `json:"name"`
+	Target string `json:"target"`
+}
+
+func (v MachineAddInput) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *MachineAddInput) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type MachineAddedNotesItem struct {
+	Plugin  *string `json:"plugin,omitzero"`
+	Message string  `json:"message"`
+	Fix     *string `json:"fix,omitzero"`
+}
+
+func (v MachineAddedNotesItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *MachineAddedNotesItem) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type MachineAdded struct {
+	Machine MachineInfo             `json:"machine"`
+	Notes   []MachineAddedNotesItem `json:"notes"`
+}
+
+func (v MachineAdded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *MachineAdded) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type MachineAlreadyAddedEncoded struct {
 	Tag       string         `json:"_tag"`
 	Message   *string        `json:"message,omitzero"`
@@ -4072,6 +4112,20 @@ func (v *MachineFailedEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type MachineHelloInput struct {
+	MachineId string `json:"machineId"`
+	Name      string `json:"name"`
+	CallsMe   string `json:"callsMe"`
+}
+
+func (v MachineHelloInput) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *MachineHelloInput) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type MachineIncompatibleEncoded struct {
 	Tag      string         `json:"_tag"`
 	Message  string         `json:"message"`
@@ -4085,6 +4139,76 @@ func (v MachineIncompatibleEncoded) MarshalJSON() ([]byte, error) {
 }
 
 func (v *MachineIncompatibleEncoded) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type MachineInfoStatus string
+
+const MachineInfoStatusConnecting MachineInfoStatus = "connecting"
+const MachineInfoStatusConnected MachineInfoStatus = "connected"
+const MachineInfoStatusNeedsLogin MachineInfoStatus = "needs_login"
+const MachineInfoStatusNeedsUpdate MachineInfoStatus = "needs_update"
+const MachineInfoStatusUnreachable MachineInfoStatus = "unreachable"
+
+func (v MachineInfoStatus) serdeEnum() serdeEnum {
+	return serdeEnum{name: "MachineInfoStatus", variants: []string{"connecting", "connected", "needs_login", "needs_update", "unreachable"}}
+}
+
+func (v *MachineInfoStatus) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type MachineInfoKind string
+
+const MachineInfoKindServer MachineInfoKind = "server"
+const MachineInfoKindCloud MachineInfoKind = "cloud"
+const MachineInfoKindLinux MachineInfoKind = "linux"
+const MachineInfoKindDesktop MachineInfoKind = "desktop"
+const MachineInfoKindLaptop MachineInfoKind = "laptop"
+const MachineInfoKindMacMini MachineInfoKind = "mac-mini"
+const MachineInfoKindMacStudio MachineInfoKind = "mac-studio"
+
+func (v MachineInfoKind) serdeEnum() serdeEnum {
+	return serdeEnum{name: "MachineInfoKind", variants: []string{"server", "cloud", "linux", "desktop", "laptop", "mac-mini", "mac-studio"}}
+}
+
+func (v *MachineInfoKind) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type MachineInfoNotesItem struct {
+	Plugin  *string `json:"plugin,omitzero"`
+	Message string  `json:"message"`
+	Fix     *string `json:"fix,omitzero"`
+	At      Float   `json:"at"`
+}
+
+func (v MachineInfoNotesItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *MachineInfoNotesItem) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type MachineInfo struct {
+	Name      string                 `json:"name"`
+	MachineId string                 `json:"machineId"`
+	Target    string                 `json:"target"`
+	Status    MachineInfoStatus      `json:"status"`
+	Why       *string                `json:"why,omitzero"`
+	Kind      *MachineInfoKind       `json:"kind,omitzero"`
+	Version   *string                `json:"version,omitzero"`
+	Runtimes  []RuntimeStatus        `json:"runtimes,omitzero"`
+	Here      []MachineShown         `json:"here,omitzero"`
+	Notes     []MachineInfoNotesItem `json:"notes,omitzero"`
+}
+
+func (v MachineInfo) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *MachineInfo) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -4105,125 +4229,9 @@ func (v *MachineNotFoundEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type MachinePageDataItemStatus string
-
-const MachinePageDataItemStatusConnecting MachinePageDataItemStatus = "connecting"
-const MachinePageDataItemStatusConnected MachinePageDataItemStatus = "connected"
-const MachinePageDataItemStatusNeedsLogin MachinePageDataItemStatus = "needs_login"
-const MachinePageDataItemStatusNeedsUpdate MachinePageDataItemStatus = "needs_update"
-const MachinePageDataItemStatusUnreachable MachinePageDataItemStatus = "unreachable"
-
-func (v MachinePageDataItemStatus) serdeEnum() serdeEnum {
-	return serdeEnum{name: "MachinePageDataItemStatus", variants: []string{"connecting", "connected", "needs_login", "needs_update", "unreachable"}}
-}
-
-func (v *MachinePageDataItemStatus) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type MachinePageDataItemKind string
-
-const MachinePageDataItemKindServer MachinePageDataItemKind = "server"
-const MachinePageDataItemKindCloud MachinePageDataItemKind = "cloud"
-const MachinePageDataItemKindLinux MachinePageDataItemKind = "linux"
-const MachinePageDataItemKindDesktop MachinePageDataItemKind = "desktop"
-const MachinePageDataItemKindLaptop MachinePageDataItemKind = "laptop"
-const MachinePageDataItemKindMacMini MachinePageDataItemKind = "mac-mini"
-const MachinePageDataItemKindMacStudio MachinePageDataItemKind = "mac-studio"
-
-func (v MachinePageDataItemKind) serdeEnum() serdeEnum {
-	return serdeEnum{name: "MachinePageDataItemKind", variants: []string{"server", "cloud", "linux", "desktop", "laptop", "mac-mini", "mac-studio"}}
-}
-
-func (v *MachinePageDataItemKind) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type MachinePageDataItemRuntimesItemStatus string
-
-const MachinePageDataItemRuntimesItemStatusOnline MachinePageDataItemRuntimesItemStatus = "online"
-const MachinePageDataItemRuntimesItemStatusOffline MachinePageDataItemRuntimesItemStatus = "offline"
-const MachinePageDataItemRuntimesItemStatusBlocked MachinePageDataItemRuntimesItemStatus = "blocked"
-
-func (v MachinePageDataItemRuntimesItemStatus) serdeEnum() serdeEnum {
-	return serdeEnum{name: "MachinePageDataItemRuntimesItemStatus", variants: []string{"online", "offline", "blocked"}}
-}
-
-func (v *MachinePageDataItemRuntimesItemStatus) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type MachinePageDataItemRuntimesItemHere struct {
-	Visible bool    `json:"visible"`
-	As      *string `json:"as,omitzero"`
-	Note    *string `json:"note,omitzero"`
-}
-
-func (v MachinePageDataItemRuntimesItemHere) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *MachinePageDataItemRuntimesItemHere) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type MachinePageDataItemRuntimesItem struct {
-	Runtime string                                `json:"runtime"`
-	Status  MachinePageDataItemRuntimesItemStatus `json:"status"`
-	Reason  *string                               `json:"reason,omitzero"`
-	Here    MachinePageDataItemRuntimesItemHere   `json:"here"`
-}
-
-func (v MachinePageDataItemRuntimesItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *MachinePageDataItemRuntimesItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type MachinePageDataItemNotesItem struct {
-	Plugin  *string `json:"plugin,omitzero"`
-	Message string  `json:"message"`
-	Fix     *string `json:"fix,omitzero"`
-	At      Float   `json:"at"`
-}
-
-func (v MachinePageDataItemNotesItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *MachinePageDataItemNotesItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type MachinePageDataItem struct {
-	Name            string                            `json:"name"`
-	Target          string                            `json:"target"`
-	MachineId       string                            `json:"machineId"`
-	Status          MachinePageDataItemStatus         `json:"status"`
-	StatusChangedAt Float                             `json:"statusChangedAt"`
-	Why             *string                           `json:"why,omitzero"`
-	ConnectedAt     Float                             `json:"connectedAt"`
-	Vibestd         *string                           `json:"vibestd,omitzero"`
-	Version         *string                           `json:"version,omitzero"`
-	Kind            *MachinePageDataItemKind          `json:"kind,omitzero"`
-	Runtimes        []MachinePageDataItemRuntimesItem `json:"runtimes,omitzero"`
-	RuntimesAt      *Float                            `json:"runtimesAt,omitzero"`
-	Notes           []MachinePageDataItemNotesItem    `json:"notes,omitzero"`
-}
-
-func (v MachinePageDataItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *MachinePageDataItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type MachinePage struct {
-	Data   []MachinePageDataItem `json:"data"`
-	Cursor PageCursor            `json:"cursor"`
+	Data   []MachineInfo `json:"data"`
+	Cursor PageCursor    `json:"cursor"`
 }
 
 func (v MachinePage) MarshalJSON() ([]byte, error) {
@@ -4231,6 +4239,82 @@ func (v MachinePage) MarshalJSON() ([]byte, error) {
 }
 
 func (v *MachinePage) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type MachineRemovedNotesItem struct {
+	Plugin  *string `json:"plugin,omitzero"`
+	Message string  `json:"message"`
+	Fix     *string `json:"fix,omitzero"`
+}
+
+func (v MachineRemovedNotesItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *MachineRemovedNotesItem) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type MachineRemoved struct {
+	Machine string                    `json:"machine"`
+	Notes   []MachineRemovedNotesItem `json:"notes"`
+}
+
+func (v MachineRemoved) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *MachineRemoved) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type MachineReportKind string
+
+const MachineReportKindServer MachineReportKind = "server"
+const MachineReportKindCloud MachineReportKind = "cloud"
+const MachineReportKindLinux MachineReportKind = "linux"
+const MachineReportKindDesktop MachineReportKind = "desktop"
+const MachineReportKindLaptop MachineReportKind = "laptop"
+const MachineReportKindMacMini MachineReportKind = "mac-mini"
+const MachineReportKindMacStudio MachineReportKind = "mac-studio"
+
+func (v MachineReportKind) serdeEnum() serdeEnum {
+	return serdeEnum{name: "MachineReportKind", variants: []string{"server", "cloud", "linux", "desktop", "laptop", "mac-mini", "mac-studio"}}
+}
+
+func (v *MachineReportKind) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type MachineReport struct {
+	MachineId string             `json:"machineId"`
+	Name      string             `json:"name"`
+	Version   string             `json:"version"`
+	Kind      *MachineReportKind `json:"kind,omitzero"`
+	Runtimes  []RuntimeStatus    `json:"runtimes,omitzero"`
+}
+
+func (v MachineReport) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *MachineReport) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type MachineShown struct {
+	Runtime string  `json:"runtime"`
+	Visible bool    `json:"visible"`
+	As      *string `json:"as,omitzero"`
+	Note    *string `json:"note,omitzero"`
+}
+
+func (v MachineShown) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *MachineShown) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -5796,10 +5880,25 @@ func (v *RuntimeIncompatibleEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type RuntimeStatusStatus string
+
+const RuntimeStatusStatusOnline RuntimeStatusStatus = "online"
+const RuntimeStatusStatusOffline RuntimeStatusStatus = "offline"
+const RuntimeStatusStatusBlocked RuntimeStatusStatus = "blocked"
+
+func (v RuntimeStatusStatus) serdeEnum() serdeEnum {
+	return serdeEnum{name: "RuntimeStatusStatus", variants: []string{"online", "offline", "blocked"}}
+}
+
+func (v *RuntimeStatusStatus) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type RuntimeStatus struct {
-	Kind   string  `json:"kind"`
-	Status string  `json:"status"`
-	Reason *string `json:"reason,omitzero"`
+	Runtime string              `json:"runtime"`
+	Status  RuntimeStatusStatus `json:"status"`
+	Reason  *string             `json:"reason,omitzero"`
+	Link    map[string]string   `json:"link,omitzero"`
 }
 
 func (v RuntimeStatus) MarshalJSON() ([]byte, error) {
@@ -6010,7 +6109,7 @@ type ServerInfo struct {
 	Protocol     *Float                 `json:"protocol,omitzero"`
 	Version      string                 `json:"version"`
 	MachineKind  *ServerInfoMachineKind `json:"machineKind,omitzero"`
-	Runtimes     []RuntimeStatus        `json:"runtimes,omitzero"`
+	Runtimes     []ServerRuntime        `json:"runtimes,omitzero"`
 	Update       *ServerUpdate          `json:"update,omitzero"`
 	Pid          *Float                 `json:"pid,omitzero"`
 	Instance     *string                `json:"instance,omitzero"`
@@ -6041,6 +6140,20 @@ func (v ServerRequestCount) MarshalJSON() ([]byte, error) {
 }
 
 func (v *ServerRequestCount) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type ServerRuntime struct {
+	Kind   string  `json:"kind"`
+	Status string  `json:"status"`
+	Reason *string `json:"reason,omitzero"`
+}
+
+func (v ServerRuntime) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *ServerRuntime) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -6354,60 +6467,10 @@ func (v *SessionPageDataItem) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type SessionPageMachinesItemStatus string
-
-const SessionPageMachinesItemStatusConnecting SessionPageMachinesItemStatus = "connecting"
-const SessionPageMachinesItemStatusConnected SessionPageMachinesItemStatus = "connected"
-const SessionPageMachinesItemStatusNeedsLogin SessionPageMachinesItemStatus = "needs_login"
-const SessionPageMachinesItemStatusNeedsUpdate SessionPageMachinesItemStatus = "needs_update"
-const SessionPageMachinesItemStatusUnreachable SessionPageMachinesItemStatus = "unreachable"
-
-func (v SessionPageMachinesItemStatus) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SessionPageMachinesItemStatus", variants: []string{"connecting", "connected", "needs_login", "needs_update", "unreachable"}}
-}
-
-func (v *SessionPageMachinesItemStatus) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type SessionPageMachinesItemKind string
-
-const SessionPageMachinesItemKindServer SessionPageMachinesItemKind = "server"
-const SessionPageMachinesItemKindCloud SessionPageMachinesItemKind = "cloud"
-const SessionPageMachinesItemKindLinux SessionPageMachinesItemKind = "linux"
-const SessionPageMachinesItemKindDesktop SessionPageMachinesItemKind = "desktop"
-const SessionPageMachinesItemKindLaptop SessionPageMachinesItemKind = "laptop"
-const SessionPageMachinesItemKindMacMini SessionPageMachinesItemKind = "mac-mini"
-const SessionPageMachinesItemKindMacStudio SessionPageMachinesItemKind = "mac-studio"
-
-func (v SessionPageMachinesItemKind) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SessionPageMachinesItemKind", variants: []string{"server", "cloud", "linux", "desktop", "laptop", "mac-mini", "mac-studio"}}
-}
-
-func (v *SessionPageMachinesItemKind) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type SessionPageMachinesItem struct {
-	Name            string                        `json:"name"`
-	Status          SessionPageMachinesItemStatus `json:"status"`
-	StatusChangedAt Float                         `json:"statusChangedAt"`
-	Why             *string                       `json:"why,omitzero"`
-	Kind            *SessionPageMachinesItemKind  `json:"kind,omitzero"`
-}
-
-func (v SessionPageMachinesItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *SessionPageMachinesItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionPage struct {
-	Data     []SessionPageDataItem     `json:"data"`
-	Cursor   PageCursor                `json:"cursor"`
-	Machines []SessionPageMachinesItem `json:"machines"`
+	Data     []SessionPageDataItem `json:"data"`
+	Cursor   PageCursor            `json:"cursor"`
+	Machines []MachineInfo         `json:"machines"`
 }
 
 func (v SessionPage) MarshalJSON() ([]byte, error) {
@@ -7049,67 +7112,9 @@ type IssueUpdateResponse = IssueInfo
 
 type MachineListResponse = MachinePage
 
-type MachineAddRequest struct {
-	Name   string `json:"name"`
-	Target string `json:"target"`
-}
+type MachineAddRequest = MachineAddInput
 
-func (v MachineAddRequest) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *MachineAddRequest) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type MachineAddResponseKind string
-
-const MachineAddResponseKindServer MachineAddResponseKind = "server"
-const MachineAddResponseKindCloud MachineAddResponseKind = "cloud"
-const MachineAddResponseKindLinux MachineAddResponseKind = "linux"
-const MachineAddResponseKindDesktop MachineAddResponseKind = "desktop"
-const MachineAddResponseKindLaptop MachineAddResponseKind = "laptop"
-const MachineAddResponseKindMacMini MachineAddResponseKind = "mac-mini"
-const MachineAddResponseKindMacStudio MachineAddResponseKind = "mac-studio"
-
-func (v MachineAddResponseKind) serdeEnum() serdeEnum {
-	return serdeEnum{name: "MachineAddResponseKind", variants: []string{"server", "cloud", "linux", "desktop", "laptop", "mac-mini", "mac-studio"}}
-}
-
-func (v *MachineAddResponseKind) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type MachineAddResponseNotesItem struct {
-	Plugin  *string `json:"plugin,omitzero"`
-	Message string  `json:"message"`
-	Fix     *string `json:"fix,omitzero"`
-}
-
-func (v MachineAddResponseNotesItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *MachineAddResponseNotesItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type MachineAddResponse struct {
-	Name      string                        `json:"name"`
-	MachineId string                        `json:"machineId"`
-	Vibestd   string                        `json:"vibestd"`
-	Version   string                        `json:"version"`
-	Kind      *MachineAddResponseKind       `json:"kind,omitzero"`
-	Notes     []MachineAddResponseNotesItem `json:"notes"`
-}
-
-func (v MachineAddResponse) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *MachineAddResponse) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
+type MachineAddResponse = MachineAdded
 
 type MachineLoadQuery struct {
 	Machine *string `json:"machine,omitzero"`
@@ -7176,147 +7181,9 @@ func (v *MachineLoadResponse) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type MachineRemoveResponseNotesItem struct {
-	Plugin  *string `json:"plugin,omitzero"`
-	Message string  `json:"message"`
-	Fix     *string `json:"fix,omitzero"`
-}
+type MachineRemoveResponse = MachineRemoved
 
-func (v MachineRemoveResponseNotesItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *MachineRemoveResponseNotesItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type MachineRemoveResponse struct {
-	Notes []MachineRemoveResponseNotesItem `json:"notes"`
-}
-
-func (v MachineRemoveResponse) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *MachineRemoveResponse) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type MachineConnectResponseStatus string
-
-const MachineConnectResponseStatusConnecting MachineConnectResponseStatus = "connecting"
-const MachineConnectResponseStatusConnected MachineConnectResponseStatus = "connected"
-const MachineConnectResponseStatusNeedsLogin MachineConnectResponseStatus = "needs_login"
-const MachineConnectResponseStatusNeedsUpdate MachineConnectResponseStatus = "needs_update"
-const MachineConnectResponseStatusUnreachable MachineConnectResponseStatus = "unreachable"
-
-func (v MachineConnectResponseStatus) serdeEnum() serdeEnum {
-	return serdeEnum{name: "MachineConnectResponseStatus", variants: []string{"connecting", "connected", "needs_login", "needs_update", "unreachable"}}
-}
-
-func (v *MachineConnectResponseStatus) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type MachineConnectResponseKind string
-
-const MachineConnectResponseKindServer MachineConnectResponseKind = "server"
-const MachineConnectResponseKindCloud MachineConnectResponseKind = "cloud"
-const MachineConnectResponseKindLinux MachineConnectResponseKind = "linux"
-const MachineConnectResponseKindDesktop MachineConnectResponseKind = "desktop"
-const MachineConnectResponseKindLaptop MachineConnectResponseKind = "laptop"
-const MachineConnectResponseKindMacMini MachineConnectResponseKind = "mac-mini"
-const MachineConnectResponseKindMacStudio MachineConnectResponseKind = "mac-studio"
-
-func (v MachineConnectResponseKind) serdeEnum() serdeEnum {
-	return serdeEnum{name: "MachineConnectResponseKind", variants: []string{"server", "cloud", "linux", "desktop", "laptop", "mac-mini", "mac-studio"}}
-}
-
-func (v *MachineConnectResponseKind) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type MachineConnectResponseRuntimesItemStatus string
-
-const MachineConnectResponseRuntimesItemStatusOnline MachineConnectResponseRuntimesItemStatus = "online"
-const MachineConnectResponseRuntimesItemStatusOffline MachineConnectResponseRuntimesItemStatus = "offline"
-const MachineConnectResponseRuntimesItemStatusBlocked MachineConnectResponseRuntimesItemStatus = "blocked"
-
-func (v MachineConnectResponseRuntimesItemStatus) serdeEnum() serdeEnum {
-	return serdeEnum{name: "MachineConnectResponseRuntimesItemStatus", variants: []string{"online", "offline", "blocked"}}
-}
-
-func (v *MachineConnectResponseRuntimesItemStatus) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type MachineConnectResponseRuntimesItemHere struct {
-	Visible bool    `json:"visible"`
-	As      *string `json:"as,omitzero"`
-	Note    *string `json:"note,omitzero"`
-}
-
-func (v MachineConnectResponseRuntimesItemHere) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *MachineConnectResponseRuntimesItemHere) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type MachineConnectResponseRuntimesItem struct {
-	Runtime string                                   `json:"runtime"`
-	Status  MachineConnectResponseRuntimesItemStatus `json:"status"`
-	Reason  *string                                  `json:"reason,omitzero"`
-	Here    MachineConnectResponseRuntimesItemHere   `json:"here"`
-}
-
-func (v MachineConnectResponseRuntimesItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *MachineConnectResponseRuntimesItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type MachineConnectResponseNotesItem struct {
-	Plugin  *string `json:"plugin,omitzero"`
-	Message string  `json:"message"`
-	Fix     *string `json:"fix,omitzero"`
-	At      Float   `json:"at"`
-}
-
-func (v MachineConnectResponseNotesItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *MachineConnectResponseNotesItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type MachineConnectResponse struct {
-	Name            string                               `json:"name"`
-	Target          string                               `json:"target"`
-	MachineId       string                               `json:"machineId"`
-	Status          MachineConnectResponseStatus         `json:"status"`
-	StatusChangedAt Float                                `json:"statusChangedAt"`
-	Why             *string                              `json:"why,omitzero"`
-	ConnectedAt     Float                                `json:"connectedAt"`
-	Vibestd         *string                              `json:"vibestd,omitzero"`
-	Version         *string                              `json:"version,omitzero"`
-	Kind            *MachineConnectResponseKind          `json:"kind,omitzero"`
-	Runtimes        []MachineConnectResponseRuntimesItem `json:"runtimes,omitzero"`
-	RuntimesAt      *Float                               `json:"runtimesAt,omitzero"`
-	Notes           []MachineConnectResponseNotesItem    `json:"notes,omitzero"`
-}
-
-func (v MachineConnectResponse) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *MachineConnectResponse) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
+type MachineConnectResponse = MachineInfo
 
 type McpListResponse = McpServerPage
 
@@ -7521,82 +7388,9 @@ func (v *RemoteAckRequest) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type RemoteHelloRequest struct {
-	MachineId string `json:"machineId"`
-	Name      string `json:"name"`
-	CallsMe   string `json:"callsMe"`
-}
+type RemoteHelloRequest = MachineHelloInput
 
-func (v RemoteHelloRequest) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *RemoteHelloRequest) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type RemoteHelloResponseKind string
-
-const RemoteHelloResponseKindServer RemoteHelloResponseKind = "server"
-const RemoteHelloResponseKindCloud RemoteHelloResponseKind = "cloud"
-const RemoteHelloResponseKindLinux RemoteHelloResponseKind = "linux"
-const RemoteHelloResponseKindDesktop RemoteHelloResponseKind = "desktop"
-const RemoteHelloResponseKindLaptop RemoteHelloResponseKind = "laptop"
-const RemoteHelloResponseKindMacMini RemoteHelloResponseKind = "mac-mini"
-const RemoteHelloResponseKindMacStudio RemoteHelloResponseKind = "mac-studio"
-
-func (v RemoteHelloResponseKind) serdeEnum() serdeEnum {
-	return serdeEnum{name: "RemoteHelloResponseKind", variants: []string{"server", "cloud", "linux", "desktop", "laptop", "mac-mini", "mac-studio"}}
-}
-
-func (v *RemoteHelloResponseKind) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type RemoteHelloResponseRuntimesItemStatus string
-
-const RemoteHelloResponseRuntimesItemStatusOnline RemoteHelloResponseRuntimesItemStatus = "online"
-const RemoteHelloResponseRuntimesItemStatusOffline RemoteHelloResponseRuntimesItemStatus = "offline"
-const RemoteHelloResponseRuntimesItemStatusBlocked RemoteHelloResponseRuntimesItemStatus = "blocked"
-
-func (v RemoteHelloResponseRuntimesItemStatus) serdeEnum() serdeEnum {
-	return serdeEnum{name: "RemoteHelloResponseRuntimesItemStatus", variants: []string{"online", "offline", "blocked"}}
-}
-
-func (v *RemoteHelloResponseRuntimesItemStatus) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type RemoteHelloResponseRuntimesItem struct {
-	Runtime string                                `json:"runtime"`
-	Status  RemoteHelloResponseRuntimesItemStatus `json:"status"`
-	Reason  *string                               `json:"reason,omitzero"`
-	Link    map[string]string                     `json:"link,omitzero"`
-}
-
-func (v RemoteHelloResponseRuntimesItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *RemoteHelloResponseRuntimesItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type RemoteHelloResponse struct {
-	MachineId string                            `json:"machineId"`
-	Name      string                            `json:"name"`
-	Version   string                            `json:"version"`
-	Kind      *RemoteHelloResponseKind          `json:"kind,omitzero"`
-	Runtimes  []RemoteHelloResponseRuntimesItem `json:"runtimes,omitzero"`
-}
-
-func (v RemoteHelloResponse) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *RemoteHelloResponse) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
+type RemoteHelloResponse = MachineReport
 
 type RemoteLinkRequestEdgesItem struct {
 	From      string  `json:"from"`
@@ -9251,56 +9045,6 @@ func (v *WatchSubscribeEventSnapshotSessionsItem) UnmarshalJSON(data []byte) err
 	return serdeUnmarshal(data, v)
 }
 
-type WatchSubscribeEventSnapshotMachinesItemStatus string
-
-const WatchSubscribeEventSnapshotMachinesItemStatusConnecting WatchSubscribeEventSnapshotMachinesItemStatus = "connecting"
-const WatchSubscribeEventSnapshotMachinesItemStatusConnected WatchSubscribeEventSnapshotMachinesItemStatus = "connected"
-const WatchSubscribeEventSnapshotMachinesItemStatusNeedsLogin WatchSubscribeEventSnapshotMachinesItemStatus = "needs_login"
-const WatchSubscribeEventSnapshotMachinesItemStatusNeedsUpdate WatchSubscribeEventSnapshotMachinesItemStatus = "needs_update"
-const WatchSubscribeEventSnapshotMachinesItemStatusUnreachable WatchSubscribeEventSnapshotMachinesItemStatus = "unreachable"
-
-func (v WatchSubscribeEventSnapshotMachinesItemStatus) serdeEnum() serdeEnum {
-	return serdeEnum{name: "WatchSubscribeEventSnapshotMachinesItemStatus", variants: []string{"connecting", "connected", "needs_login", "needs_update", "unreachable"}}
-}
-
-func (v *WatchSubscribeEventSnapshotMachinesItemStatus) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type WatchSubscribeEventSnapshotMachinesItemKind string
-
-const WatchSubscribeEventSnapshotMachinesItemKindServer WatchSubscribeEventSnapshotMachinesItemKind = "server"
-const WatchSubscribeEventSnapshotMachinesItemKindCloud WatchSubscribeEventSnapshotMachinesItemKind = "cloud"
-const WatchSubscribeEventSnapshotMachinesItemKindLinux WatchSubscribeEventSnapshotMachinesItemKind = "linux"
-const WatchSubscribeEventSnapshotMachinesItemKindDesktop WatchSubscribeEventSnapshotMachinesItemKind = "desktop"
-const WatchSubscribeEventSnapshotMachinesItemKindLaptop WatchSubscribeEventSnapshotMachinesItemKind = "laptop"
-const WatchSubscribeEventSnapshotMachinesItemKindMacMini WatchSubscribeEventSnapshotMachinesItemKind = "mac-mini"
-const WatchSubscribeEventSnapshotMachinesItemKindMacStudio WatchSubscribeEventSnapshotMachinesItemKind = "mac-studio"
-
-func (v WatchSubscribeEventSnapshotMachinesItemKind) serdeEnum() serdeEnum {
-	return serdeEnum{name: "WatchSubscribeEventSnapshotMachinesItemKind", variants: []string{"server", "cloud", "linux", "desktop", "laptop", "mac-mini", "mac-studio"}}
-}
-
-func (v *WatchSubscribeEventSnapshotMachinesItemKind) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type WatchSubscribeEventSnapshotMachinesItem struct {
-	Name            string                                        `json:"name"`
-	Status          WatchSubscribeEventSnapshotMachinesItemStatus `json:"status"`
-	StatusChangedAt Float                                         `json:"statusChangedAt"`
-	Why             *string                                       `json:"why,omitzero"`
-	Kind            *WatchSubscribeEventSnapshotMachinesItemKind  `json:"kind,omitzero"`
-}
-
-func (v WatchSubscribeEventSnapshotMachinesItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *WatchSubscribeEventSnapshotMachinesItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type WatchSubscribeEventSnapshotMachineKind string
 
 const WatchSubscribeEventSnapshotMachineKindServer WatchSubscribeEventSnapshotMachineKind = "server"
@@ -9528,60 +9272,10 @@ func (v *WatchSubscribeEventSessionUpdatedSession) UnmarshalJSON(data []byte) er
 	return serdeUnmarshal(data, v)
 }
 
-type WatchSubscribeEventMachineUpdatedMachineStatus string
-
-const WatchSubscribeEventMachineUpdatedMachineStatusConnecting WatchSubscribeEventMachineUpdatedMachineStatus = "connecting"
-const WatchSubscribeEventMachineUpdatedMachineStatusConnected WatchSubscribeEventMachineUpdatedMachineStatus = "connected"
-const WatchSubscribeEventMachineUpdatedMachineStatusNeedsLogin WatchSubscribeEventMachineUpdatedMachineStatus = "needs_login"
-const WatchSubscribeEventMachineUpdatedMachineStatusNeedsUpdate WatchSubscribeEventMachineUpdatedMachineStatus = "needs_update"
-const WatchSubscribeEventMachineUpdatedMachineStatusUnreachable WatchSubscribeEventMachineUpdatedMachineStatus = "unreachable"
-
-func (v WatchSubscribeEventMachineUpdatedMachineStatus) serdeEnum() serdeEnum {
-	return serdeEnum{name: "WatchSubscribeEventMachineUpdatedMachineStatus", variants: []string{"connecting", "connected", "needs_login", "needs_update", "unreachable"}}
-}
-
-func (v *WatchSubscribeEventMachineUpdatedMachineStatus) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type WatchSubscribeEventMachineUpdatedMachineKind string
-
-const WatchSubscribeEventMachineUpdatedMachineKindServer WatchSubscribeEventMachineUpdatedMachineKind = "server"
-const WatchSubscribeEventMachineUpdatedMachineKindCloud WatchSubscribeEventMachineUpdatedMachineKind = "cloud"
-const WatchSubscribeEventMachineUpdatedMachineKindLinux WatchSubscribeEventMachineUpdatedMachineKind = "linux"
-const WatchSubscribeEventMachineUpdatedMachineKindDesktop WatchSubscribeEventMachineUpdatedMachineKind = "desktop"
-const WatchSubscribeEventMachineUpdatedMachineKindLaptop WatchSubscribeEventMachineUpdatedMachineKind = "laptop"
-const WatchSubscribeEventMachineUpdatedMachineKindMacMini WatchSubscribeEventMachineUpdatedMachineKind = "mac-mini"
-const WatchSubscribeEventMachineUpdatedMachineKindMacStudio WatchSubscribeEventMachineUpdatedMachineKind = "mac-studio"
-
-func (v WatchSubscribeEventMachineUpdatedMachineKind) serdeEnum() serdeEnum {
-	return serdeEnum{name: "WatchSubscribeEventMachineUpdatedMachineKind", variants: []string{"server", "cloud", "linux", "desktop", "laptop", "mac-mini", "mac-studio"}}
-}
-
-func (v *WatchSubscribeEventMachineUpdatedMachineKind) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type WatchSubscribeEventMachineUpdatedMachine struct {
-	Name            string                                         `json:"name"`
-	Status          WatchSubscribeEventMachineUpdatedMachineStatus `json:"status"`
-	StatusChangedAt Float                                          `json:"statusChangedAt"`
-	Why             *string                                        `json:"why,omitzero"`
-	Kind            *WatchSubscribeEventMachineUpdatedMachineKind  `json:"kind,omitzero"`
-}
-
-func (v WatchSubscribeEventMachineUpdatedMachine) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *WatchSubscribeEventMachineUpdatedMachine) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type WatchSubscribeEventSnapshot struct {
 	Projects    []ProjectInfo                             `json:"projects"`
 	Sessions    []WatchSubscribeEventSnapshotSessionsItem `json:"sessions"`
-	Machines    []WatchSubscribeEventSnapshotMachinesItem `json:"machines"`
+	Machines    []MachineInfo                             `json:"machines"`
 	MachineKind *WatchSubscribeEventSnapshotMachineKind   `json:"machineKind,omitzero"`
 }
 
@@ -9645,7 +9339,7 @@ func (v *WatchSubscribeEventSessionEnded) UnmarshalJSON(data []byte) error {
 }
 
 type WatchSubscribeEventMachineUpdated struct {
-	Machine WatchSubscribeEventMachineUpdatedMachine `json:"machine"`
+	Machine MachineInfo `json:"machine"`
 }
 
 func (v WatchSubscribeEventMachineUpdated) MarshalJSON() ([]byte, error) {

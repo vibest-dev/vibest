@@ -41,7 +41,8 @@ const plausible = (load: MachineLoad | undefined) =>
   load.executions.working >= 0
 
 type MachineView = {
-  runtimes?: Array<{ runtime: string; status: string; here: { visible: boolean; as?: string; note?: string } }>
+  runtimes?: Array<{ runtime: string; status: string }>
+  here?: Array<{ runtime: string; visible: boolean; as?: string; note?: string }>
 }
 
 export const subModel = () => {
@@ -430,8 +431,8 @@ const checks: ReadonlyArray<Check> = [
           30_000,
         )
         expect(m?.status === "connected" && m.machineId === b.id, `machine ls: ${JSON.stringify(m)}`)
-        const loaded = (JSON.parse(await s.okA(["machine", "ls"])) as { data: Array<{ load?: MachineLoad }> }).data[0]
-        expect(plausible(loaded?.load), `M10 mb load: ${JSON.stringify(loaded)}`)
+        const loaded = JSON.parse(await s.okA(["api", "machine.load", "--machine", "mb"])) as MachineLoad
+        expect(plausible(loaded), `M10 mb load: ${JSON.stringify(loaded)}`)
         const remote = s.bDb<{ id: string; n: number }>("SELECT id, (SELECT count(*) FROM remote) AS n FROM remote")
         expect(remote?.n === 1 && remote.id === a.id, `B's remote rows: ${JSON.stringify(remote)}`)
         const again = await s.onA(["machine", "add", "mb-again", "b-host"])
@@ -765,13 +766,10 @@ const checks: ReadonlyArray<Check> = [
           60_000,
         )
 
-        const lost = (
-          JSON.parse(await s.okA(["machine", "ls"])) as { data: Array<{ load?: unknown; loadError?: string }> }
-        ).data[0]
-
+        const lost = await s.onA(["api", "machine.load", "--machine", "mb"])
         expect(
-          lost?.load === undefined && lost?.loadError?.includes("mb") === true,
-          `M10 mb down reads as a load: ${JSON.stringify(lost)}`,
+          lost.code !== 0 && lost.stdout.trim() === "" && lost.stderr.includes("mb"),
+          `M10 mb down reads as a load: ${lost.stdout}${lost.stderr}`,
         )
         const down = await s.onA(["harness", "ls", "--machine", "mb"])
         expect(
@@ -819,8 +817,9 @@ const checks: ReadonlyArray<Check> = [
         expect(ssh.includes(`HC_SESSION=${s.bEnv.HC_SESSION} exec`), `hc's own dial is not in the ssh log: ${ssh}`)
         const machines = (JSON.parse(await s.okA(["machine", "ls"])) as { data: Array<MachineView> }).data
         const hc = machines[0]?.runtimes?.find((r) => r.runtime === "hc")
+        const hcHere = machines[0]?.here?.find((r) => r.runtime === "hc")
         expect(
-          hc?.status === "online" && hc.here.visible && hc.here.as === "mb",
+          hc?.status === "online" && hcHere?.visible === true && hcHere.as === "mb",
           `machine ls: ${JSON.stringify(machines)}`,
         )
 
