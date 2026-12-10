@@ -89,14 +89,14 @@ export interface HarnessOption {
 }
 
 interface SessionContext {
-  readonly project: string
+  readonly directory: string
   readonly parentSessionId: string | undefined
   readonly harnesses: ReadonlyArray<HarnessOption>
   readonly subscriptions: ReadonlyArray<Subscription>
 }
 
 export interface SessionAgent {
-  readonly project: string
+  readonly directory: string
   readonly parentSessionId: string | undefined
   readonly prompt: string
   readonly files: ReadonlyArray<string>
@@ -140,7 +140,7 @@ export interface SessionToolExecuteBefore {
   readonly session: {
     readonly sessionId: string
     readonly agent: string
-    readonly project: string
+    readonly projectId: string
     readonly projectDir: string
     readonly directory: string
   }

@@ -409,8 +409,8 @@ export const fromPool = (deps: PoolDeps): Effect.Effect<Runtime> =>
         const workspaceId =
           nearPane !== undefined
             ? nearPane.workspace_id
-            : ((yield* groupWorkspace(h, input.project)) ??
-              (yield* failWith(h.call("workspace.create", { cwd: input.project, focus: false, label: "project" })))
+            : ((yield* groupWorkspace(h, input.directory)) ??
+              (yield* failWith(h.call("workspace.create", { cwd: input.directory, focus: false, label: "project" })))
                 .workspace.workspace_id)
 
         const split = input.split === true && nearPane !== undefined

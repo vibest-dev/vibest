@@ -161,7 +161,7 @@ const make = Effect.gen(function* () {
     readonly runtime: string | undefined
   }) =>
     Effect.gen(function* () {
-      const facts = { project: input.root, parentSessionId: undefined, prompt: "", files: [] }
+      const facts = { directory: input.root, parentSessionId: undefined, prompt: "", files: [] }
       const agent = input.agent ?? (yield* plugins.agent(facts))
 
       const decision = yield* plugins.start({

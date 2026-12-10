@@ -377,7 +377,7 @@ export const make = Effect.gen(function* () {
     target: string | undefined,
     session: SessionRow,
     input: {
-      readonly project: string
+      readonly directory: string
       readonly cwd: string
       readonly launch: (process: number | undefined) => Launch
       readonly near?: Terminal | undefined
@@ -402,7 +402,7 @@ export const make = Effect.gen(function* () {
     const launch = input.launch(started)
 
     const opening = h.open({
-      project: input.project,
+      directory: input.directory,
       cwd: input.cwd,
       launch,
       label: session.title.slice(0, 60),
@@ -478,7 +478,7 @@ export const make = Effect.gen(function* () {
       const terminal = yield* plan.starting(
         undoOnFailure(
           openTerminal(h, now.target, session, {
-            project: root,
+            directory: root,
             cwd,
             launch: plan.launch,
             beforeStart: plan.beforeStart,
@@ -501,7 +501,7 @@ export const make = Effect.gen(function* () {
       const plan = yield* launching(session)
 
       const terminal = yield* openTerminal(h, undefined, session, {
-        project: root,
+        directory: root,
         cwd,
         launch: plan.launch,
         candidate: process,

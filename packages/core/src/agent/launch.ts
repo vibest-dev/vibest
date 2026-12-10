@@ -193,7 +193,7 @@ export const openInParentWorkspace = Effect.fn("Launch.openInParentWorkspace")(f
 ) {
   return yield* h
     .open({
-      project: input.root,
+      directory: input.root,
       cwd: input.cwd ?? input.root,
       launch: {
         argv: SHELL_HANDOFF,

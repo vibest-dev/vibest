@@ -88,7 +88,7 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
         const task = (yield* sessionStore.sessionRecord(id, Number.MAX_SAFE_INTEGER)).task
 
         const decision = yield* plugins.start({
-          project: root,
+          directory: root,
           agent: session.agent,
           parentSessionId: session.parentId ?? undefined,
           prompt: secrets.redact(task === undefined ? "" : unwrapped(task)),

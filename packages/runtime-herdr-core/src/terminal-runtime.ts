@@ -135,7 +135,7 @@ export const terminalName = (input: VibestPlugin.Runtime.OpenInput<HcTerminal>, 
     session !== undefined
       ? slug(input.label) || slug(input.launch.env["VIBEST_HARNESS"] ?? "") || "agent"
       : slug(
-          input.project
+          input.directory
             .replace(/[\\/]+$/, "")
             .split(/[\\/]/)
             .at(-1) ?? "",

@@ -317,7 +317,7 @@ export const make = Effect.gen(function* () {
 
       const issues = boundIssue && [{ ref: `I-${boundIssue.number}`, title: boundIssue.title }]
       const prompt = secrets.redact(input.prompt)
-      const facts = { project: root, parentSessionId: input.parentSessionId, prompt, files, issues }
+      const facts = { directory: root, parentSessionId: input.parentSessionId, prompt, files, issues }
 
       const agent = input.agent ?? (yield* plugins.agent(facts))
 

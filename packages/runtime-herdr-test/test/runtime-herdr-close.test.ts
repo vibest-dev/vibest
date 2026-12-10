@@ -29,7 +29,7 @@ describe.skipIf(!herdrOnPath)("runtime-herdr", () => {
 
           const open = (cwd: string) =>
             runtime
-              .open({ project: cwd, cwd, launch: { argv: ["/bin/sh"], env: {} }, label: "close test" })
+              .open({ directory: cwd, cwd, launch: { argv: ["/bin/sh"], env: {} }, label: "close test" })
               .pipe(Effect.provide(env))
 
           return Effect.gen(function* () {

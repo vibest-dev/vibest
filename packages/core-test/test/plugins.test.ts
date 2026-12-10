@@ -124,7 +124,7 @@ describe("plugins: start hook", () => {
       plugins: [
         hook("route", (e) =>
           Effect.sync(() => {
-            assert.strictEqual(e.project.endsWith("/sub"), false)
+            assert.strictEqual(e.directory.endsWith("/sub"), false)
 
             if (e.prompt.startsWith("research:"))
               Object.assign(e, { harness: "claude", model: "claude-haiku-5-5", prompt: `${e.prompt} Cite sources.` })
@@ -579,7 +579,7 @@ describe("plugins: tool.execute.before hook", () => {
     session: {
       sessionId: "s1",
       agent: "general",
-      project: "p1",
+      projectId: "p1",
       projectDir: "/tmp/projects/p1",
       directory: "/tmp/work",
     },

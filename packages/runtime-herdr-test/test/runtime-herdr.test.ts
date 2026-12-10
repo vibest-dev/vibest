@@ -242,7 +242,7 @@ describe("open with stale near", () => {
       })
 
       const opened = yield* runtime.open({
-        project: "/work/demo",
+        directory: "/work/demo",
         cwd: "/work/demo",
         launch: { argv: [], env: {} },
         label: "fresh",
@@ -303,7 +303,7 @@ describe("open with stale near", () => {
       })
 
       const opened = yield* runtime.open({
-        project: "/work/demo",
+        directory: "/work/demo",
         cwd: "/work/demo",
         launch: { argv: [], env: {} },
         label: "fresh",

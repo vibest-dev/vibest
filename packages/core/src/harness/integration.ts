@@ -144,7 +144,7 @@ const make = Effect.gen(function* () {
         {
           sessionId: row.id,
           agent: row.agent,
-          project: row.projectId,
+          projectId: row.projectId,
           projectDir: layout.project(row.projectId),
           directory: row.directory,
         },

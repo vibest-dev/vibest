@@ -145,7 +145,7 @@ describe("Guard.check and tool.execute.before hooks", () => {
   const session = {
     sessionId: "abcd1234-abcd-4abc-8abc-abcd1234abcd",
     agent: "general",
-    project: "proj-1",
+    projectId: "proj-1",
     projectDir: "/tmp/projects/proj-1",
     directory: "/work",
   }

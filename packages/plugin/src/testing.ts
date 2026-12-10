@@ -95,7 +95,7 @@ export const runtimeContract = (
     yield* that("events", first?.type === "reset", `began with ${JSON.stringify(first)} instead of a reset event`)
 
     const terminal = yield* runtime.open({
-      project: options.cwd,
+      directory: options.cwd,
       cwd: options.cwd,
       launch: { argv: ["/bin/sh"], env: { VBT_CONTRACT: marker } },
       label: `vibest contract ${marker}`,
@@ -185,7 +185,7 @@ export const runtimeContract = (
     )
 
     const ended = yield* runtime.open({
-      project: options.cwd,
+      directory: options.cwd,
       cwd: options.cwd,
       launch: { argv: ["/bin/sh", "-c", "exit 3"], env: { VBT_CONTRACT: marker } },
       label: `vibest contract ${marker} exit`,

@@ -38,7 +38,7 @@ describe.skipIf(!herdrOnPath)("runtime-herdr", () => {
 
             const opened = yield* runtime
               .open({
-                project: cwd,
+                directory: cwd,
                 cwd,
                 launch: { argv: ["printf", "VBT_%s\\n", "TYPED"], env: {} },
                 label: "vibest test",
@@ -71,7 +71,7 @@ describe.skipIf(!herdrOnPath)("runtime-herdr", () => {
                 title: "task",
                 definition: "general",
                 session: "abcd1234-abcd-4abc-8abc-abcd1234abcd",
-                project: "repo",
+                directory: "repo",
                 live: "2",
               })
             const herdr = yield* (yield* HerdrPool).client(name)
@@ -114,7 +114,7 @@ describe.skipIf(!herdrOnPath)("runtime-herdr", () => {
 
             const beside = yield* runtime
               .open({
-                project: cwd,
+                directory: cwd,
                 cwd,
                 launch: { argv: ["/bin/sh"], env: { VBT_NEAR: "1" } },
                 label: "beside",
@@ -142,7 +142,7 @@ describe.skipIf(!herdrOnPath)("runtime-herdr", () => {
 
             const grouped = yield* runtime
               .open({
-                project: cwd,
+                directory: cwd,
                 cwd,
                 launch: { argv: ["/bin/sh"], env: {} },
                 label: "grouped",

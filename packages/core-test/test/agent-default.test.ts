@@ -9,7 +9,7 @@ import { agentPlugin } from "../../plugin-builtins/src/agent.ts"
 import { harnessDefaultPlugin } from "../../plugin-builtins/src/harness-default.ts"
 
 const facts = (patch: { readonly agent?: string; readonly parentSessionId?: string } = {}) => ({
-  project: "/r",
+  directory: "/r",
   parentSessionId: patch.parentSessionId,
   prompt: "",
   files: [],

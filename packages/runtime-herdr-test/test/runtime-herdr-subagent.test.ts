@@ -31,7 +31,9 @@ describe.skipIf(!herdrOnPath)("runtime-herdr", () => {
           const cwd = fs.realpathSync(os.tmpdir())
 
           const open = (argv: ReadonlyArray<string>, vars: Record<string, string> = {}) =>
-            runtime.open({ project: cwd, cwd, launch: { argv, env: vars }, label: "harness" }).pipe(Effect.provide(env))
+            runtime
+              .open({ directory: cwd, cwd, launch: { argv, env: vars }, label: "harness" })
+              .pipe(Effect.provide(env))
 
           return Effect.gen(function* () {
             const shellsPastP9 = 10

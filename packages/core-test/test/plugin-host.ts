@@ -16,7 +16,7 @@ export const candidate = (
 ): Candidate => ({ source, revision, options, plugin })
 
 export const event = {
-  project: "/r",
+  directory: "/r",
   agent: "general",
   parentSessionId: undefined,
   prompt: "p",

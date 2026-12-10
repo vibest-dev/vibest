@@ -398,7 +398,7 @@ export class FakeRuntime extends Context.Service<
           call(
             "open",
             {
-              project: input.project,
+              project: input.directory,
               cwd: input.cwd,
               argv: input.launch.argv,
               env: { ...input.launch.env },
@@ -417,16 +417,16 @@ export class FakeRuntime extends Context.Service<
 
               const grouped = Option.isSome(near)
                 ? Option.some(near.value.workspaceId)
-                : Option.filter(yield* Effect.option(workspaceAt(input.project)), (id) => id !== undefined)
+                : Option.filter(yield* Effect.option(workspaceAt(input.directory)), (id) => id !== undefined)
 
               const fresh = Option.isNone(grouped)
               let workspaceId: string
 
               if (fresh) {
                 workspaceId = `ws${yield* next()}`
-                const opened: Workspace = { path: input.project, root: input.project, open: true }
+                const opened: Workspace = { path: input.directory, root: input.directory, open: true }
                 yield* Ref.update(workspaces, (map) => HashMap.set(map, workspaceId, opened))
-                yield* addPane(`${workspaceId}:root`, workspaceId, input.project)
+                yield* addPane(`${workspaceId}:root`, workspaceId, input.directory)
               } else workspaceId = Option.getOrThrow(grouped)
               let paneId = ""
               let taken = true

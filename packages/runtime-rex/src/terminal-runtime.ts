@@ -526,7 +526,7 @@ export const make = (deps: {
                     )
                   : Effect.fail(new RuntimeApi.RuntimeError({ code: "not_found", message: "no session to open in" }))
 
-          const label = projectLabel(input.project)
+          const label = projectLabel(input.directory)
 
           const ownSession = sessionLabelled(connection, label).pipe(
             Effect.flatMap((sessionId) =>
