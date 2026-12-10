@@ -41,15 +41,7 @@ type ServerInfo = { name: string; type: string; toolCount?: number; command?: Re
 const auto = async (w: World, id: string) => JSON.parse(await w.ok(["automation", "get", id])) as Auto
 
 const created = async (w: World, args: ReadonlyArray<string>) =>
-  JSON.parse(await w.ok(["automation", "create", ...(await scripted(w, args))])) as Auto
-
-const scripted = async (w: World, args: ReadonlyArray<string>) => {
-  const at = args.indexOf("--code")
-
-  return at < 0
-    ? args
-    : [...args.slice(0, at + 1), await w.script(`${args[0]}.js`, args[at + 1]!), ...args.slice(at + 2)]
-}
+  JSON.parse(await w.ok(["automation", "create", ...args])) as Auto
 
 const runCount = (w: World, id: string) =>
   row<{ n: number }>(w, "SELECT run_count AS n FROM automation WHERE id = ?", id)?.n
@@ -150,7 +142,7 @@ const automation: ReadonlyArray<Check> = [
       expect((await auto(w, at.id)).status === "paused", "pause")
       await w.ok(["automation", "resume", at.id])
       expect((await auto(w, at.id)).status === "active", "resume")
-      await w.ok(["automation", "update", at.id, "--code", await w.script("later-2.js", "return { state: { n: 1 } }")])
+      await w.ok(["automation", "update", at.id, "--code", "return { state: { n: 1 } }"])
       expect(
         (await auto(w, at.id)).action.code?.includes("n: 1") === true,
         `updated code: ${JSON.stringify(await auto(w, at.id))}`,
@@ -201,13 +193,11 @@ const automation: ReadonlyArray<Check> = [
       const denied = await w.vibest([
         "automation",
         "create",
-        ...(await scripted(w, [
-          "denied",
-          "--every",
-          "1 hour",
-          "--code",
-          "return await tools.vibest.automation_remove({})",
-        ])),
+        "denied",
+        "--every",
+        "1 hour",
+        "--code",
+        "return await tools.vibest.automation_remove({})",
       ])
 
       expect(denied.code !== 0, `forbidden tool was created: ${denied.stdout}${denied.stderr}`)
@@ -280,7 +270,7 @@ const automation: ReadonlyArray<Check> = [
 
         const prompt = JSON.parse(
           await w.ok(
-            ["automation", "create", "ping", "--every", "1 second", "--prompt", "auto-three", "--to-session", entryId],
+            ["automation", "create", "ping", "--every", "1 second", "--prompt", "auto-three", "--to", entryId],
             {
               cwd: m.repo,
             },

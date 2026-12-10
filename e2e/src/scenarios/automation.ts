@@ -26,7 +26,7 @@ const checks: ReadonlyArray<Check> = [
         "1 hour",
         "--prompt",
         "hello",
-        "--to-session",
+        "--to",
         foreign,
       ])
 
@@ -58,16 +58,17 @@ const checks: ReadonlyArray<Check> = [
         await w.ok(["server", "start"])
         await saveKey(w, "local")
 
-        await w.entry()
+        const gate = path.join(w.root, "gate.js")
 
-        const gate = await w.script(
-          "gate.js",
+        await fs.writeFile(
+          gate,
           `const r = await ${decisionCall}; return { state: { probability: r.answers[0].probability } }`,
-          { sessionId: (await w.entryOf(w.repository))! },
         )
 
+        await w.entry()
+
         const created = JSON.parse(
-          await w.okViaEntry(["automation", "create", "decision-gate", "--at", "in 1 hour", "--code", gate]),
+          await w.okViaEntry(["automation", "create", "decision-gate", "--at", "in 1 hour", "--code-file", gate]),
         ) as { id: string }
 
         await w.ok(["automation", "run-now", created.id])
@@ -92,21 +93,23 @@ const checks: ReadonlyArray<Check> = [
       await w.ok(["server", "start"])
       await w.ok(["project", "add"])
 
-      const missing = await w.script("missing.js", "return await tools.vibest.no_such_tool({})")
-      const refused = await w.vibest(["automation", "create", "missing", "--every", "1 hour", "--code", missing])
+      const missing = path.join(w.root, "missing.js")
+      await fs.writeFile(missing, "return await tools.vibest.no_such_tool({})")
+      const refused = await w.vibest(["automation", "create", "missing", "--every", "1 hour", "--code-file", missing])
 
       expect(
         refused.code !== 0 && `${refused.stdout}${refused.stderr}`.includes("tools.vibest.no_such_tool does not exist"),
         `create with a tool that does not exist: ${refused.code} ${refused.stdout}${refused.stderr}`,
       )
 
-      const sessions = await w.script(
-        "sessions.js",
+      const sessions = path.join(w.root, "sessions.js")
+      await fs.writeFile(
+        sessions,
         "const listed = await tools.vibest.session_list()\nreturn { state: { listed: true } }",
       )
 
       const created = JSON.parse(
-        await w.ok(["automation", "create", "sessions", "--every", "1 hour", "--code", sessions]),
+        await w.ok(["automation", "create", "sessions", "--every", "1 hour", "--code-file", sessions]),
       ) as { id: string }
 
       await writeConfig(w, { codemode: { vibest: ["project.info"] } })
@@ -154,11 +157,14 @@ const checks: ReadonlyArray<Check> = [
     run: async (w) => {
       await w.entry()
       const entry = (await w.entryOf(w.repository))!
-      const broken = await w.script("broken.js", "return 42", { sessionId: entry })
-      const fixed = await w.script("fixed.js", "return { state: { repaired: true } }")
+      const broken = path.join(w.root, "broken.js")
+      const fixed = path.join(w.root, "fixed.js")
+
+      await fs.writeFile(broken, "return 42")
+      await fs.writeFile(fixed, "return { state: { repaired: true } }")
 
       const created = JSON.parse(
-        await w.okViaEntry(["automation", "create", "repairable", "--every", "1 hour", "--code", broken]),
+        await w.okViaEntry(["automation", "create", "repairable", "--every", "1 hour", "--code-file", broken]),
       ) as { id: string }
 
       await w.ok(["automation", "run-now", created.id])
@@ -183,7 +189,7 @@ const checks: ReadonlyArray<Check> = [
         `paused notice: ${text}`,
       )
 
-      const updated = JSON.parse(await w.ok(["automation", "update", created.id, "--code", fixed])) as {
+      const updated = JSON.parse(await w.ok(["automation", "update", created.id, "--code-file", fixed])) as {
         status?: string
         failures?: number
       }
@@ -203,21 +209,23 @@ const checks: ReadonlyArray<Check> = [
         `automation after the repaired run: ${JSON.stringify(ran)}`,
       )
 
-      const failing = await w.script("failing.js", 'throw new Error("not yet")')
+      const failing = path.join(w.root, "failing.js")
+
+      await fs.writeFile(failing, 'throw new Error("not yet")')
 
       const retried = JSON.parse(
-        await w.ok(["automation", "create", "retried", "--every", "1 second", "--code", failing]),
+        await w.ok(["automation", "create", "retried", "--every", "1 second", "--code-file", failing]),
       ) as { id: string }
 
       const read = async () =>
         JSON.parse(await w.ok(["automation", "get", retried.id])) as { failures?: number; runCount?: number }
 
       await until("the automation to fail once and back off", async () => (await read()).failures === 1)
-      await w.ok(["automation", "update", retried.id, "--code", fixed])
+      await w.ok(["automation", "update", retried.id, "--code-file", fixed])
       await until("the updated automation to run on its schedule", async () => ((await read()).runCount ?? 0) >= 1)
 
       const hourly = JSON.parse(
-        await w.ok(["automation", "create", "hourly", "--every", "1 hour", "--code", fixed]),
+        await w.ok(["automation", "create", "hourly", "--every", "1 hour", "--code-file", fixed]),
       ) as { id: string }
 
       const rescheduled = JSON.parse(await w.ok(["automation", "update", hourly.id, "--every", "1 second"])) as {
@@ -323,25 +331,26 @@ const checks: ReadonlyArray<Check> = [
       const p = await piProject(w, "auto10")
       const opts = { cwd: p.repo, env: p.env }
       const quote = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`
+      const broken = path.join(w.root, "auto10-broken.js")
 
       type Row = { id: string }
 
       try {
         p.model.release()
+        await fs.writeFile(broken, "return 42")
         const entry = (await w.entryOf(p.repo))!
         const creator = await p.runSub("creator")
-        const script = await w.script("auto10-broken.js", "return 42", { sessionId: creator, cwd: p.repo })
         const out = path.join(w.root, `creator-run-${nextEntryRun()}`)
 
         const create = (name: string, ...target: Array<string>) =>
-          ['"$VIBEST_CLI_PATH"', "automation", "create", name, "--every", "1 hour", "--code", script, ...target]
+          ['"$VIBEST_CLI_PATH"', "automation", "create", name, "--every", "1 hour", "--code-file", broken, ...target]
             .map((word, i) => (i === 0 ? word : quote(word)))
             .join(" ")
 
         const commands = [
-          create("to-session", "--to-session", entry),
+          create("to-session", "--to", entry),
           create("to-agent", "--to-agent", "general"),
-          create("to-archived", "--to-session", creator),
+          create("to-archived", "--to", creator),
         ].join(" && ")
 
         const command = `{ ${commands}; } > ${quote(out)} 2>&1; echo $? > ${quote(`${out}.tmp`)} && mv ${quote(`${out}.tmp`)} ${quote(`${out}.exit`)}`

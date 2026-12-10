@@ -2,7 +2,6 @@ package cli
 
 import (
 	"errors"
-	"path/filepath"
 	"strings"
 
 	"github.com/vibest-dev/vibest/go/api"
@@ -13,7 +12,7 @@ type automationCreateOptions struct {
 	name, sessionID                                string
 	at, every, cron, eventServer, event, eventArgs *string
 	timeZone, expires, prompt, code, args          *string
-	toSession, toAgent                             *string
+	to, toAgent                                    *string
 }
 
 type codeFile struct {
@@ -26,67 +25,29 @@ func automationInvalid(message string) int {
 	return 1
 }
 
-func automationTarget(toSession, toAgent *string) (*api.AutomationTarget, error) {
+func automationTarget(to, toAgent *string) (*api.AutomationTarget, error) {
 	switch {
-	case toSession != nil && toAgent != nil:
-		return nil, errors.New("Specify at most one of --to-session or --to-agent")
-	case toSession != nil:
-		return &api.AutomationTarget{AutomationTargetSession: &api.AutomationTargetSession{SessionId: *toSession}}, nil
+	case to != nil && toAgent != nil:
+		return nil, errors.New("Specify at most one of --to or --to-agent")
+	case to != nil:
+		return &api.AutomationTarget{AutomationTargetSession: &api.AutomationTargetSession{SessionId: *to}}, nil
 	case toAgent != nil:
 		return &api.AutomationTarget{AutomationTargetAgent: &api.AutomationTargetAgent{Agent: *toAgent}}, nil
 	}
 	return nil, nil
 }
 
-func readCodeFile(path, folder string) *codeFile {
+func readCodeFile(path string) *codeFile {
 	resolved, ok := resolveFromCwd(path)
 	if !ok {
 		resolved = path
 	}
-	real, err := filepath.EvalSymlinks(resolved)
-	if err != nil {
-		return &codeFile{err: errors.New("Failed to read " + path + ": " + err.Error())}
-	}
-	base, err := filepath.EvalSymlinks(folder)
-	if err != nil {
-		base = filepath.Clean(folder)
-	}
-	if rel, err := filepath.Rel(base, real); err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return &codeFile{err: errors.New(guidance("InvalidAutomation", path+" is outside "+folder+", the folder an automation script must be in", "Put the script in "+folder+" (create the folder if it does not exist) and pass that path to --code.", "caller"))}
-	}
-	content, err := readSourceFile(real)
+	content, err := readSourceFile(resolved)
 	if err != nil {
 		return &codeFile{err: errors.New("Failed to read " + path + ": " + err.Error())}
 	}
 	return &codeFile{content: content}
 }
-
-func scriptFolder(client *api.Client, sessionID, projectID string) (string, error) {
-	projects := filepath.Join(sock.VibestHome(), "projects")
-	if sessionID == "" {
-		if projectID == "" {
-			return "", errors.New(guidance("InvalidAutomation", "no project was found for this directory, so there is no project folder to read the script from", "Run the command from inside the project's repository.", "caller"))
-		}
-		return filepath.Join(projects, projectID), nil
-	}
-	var session struct {
-		ProjectId string `json:"projectId"`
-	}
-	if err := client.GetJSON("/api/session/"+sock.EncodeURIComponent(sessionID), &session); err != nil {
-		return "", err
-	}
-	return filepath.Join(projects, session.ProjectId, "sessions", sessionID), nil
-}
-
-func scriptIn(client *api.Client, sessionID, projectID, path string) *codeFile {
-	folder, err := scriptFolder(client, sessionID, projectID)
-	if err != nil {
-		return &codeFile{err: err}
-	}
-	return readCodeFile(path, folder)
-}
-
-var placeholderScript = &codeFile{content: "return null"}
 
 func countSet(flags ...bool) int {
 	count := 0
@@ -132,11 +93,11 @@ func buildCreateInput(opts automationCreateOptions, file *codeFile) (api.Automat
 	if err != nil {
 		return input, err
 	}
-	target, err := automationTarget(opts.toSession, opts.toAgent)
+	target, err := automationTarget(opts.to, opts.toAgent)
 	if err != nil {
 		return input, err
 	}
-	var code *string
+	code := opts.code
 	if file != nil {
 		if file.err != nil {
 			return input, file.err
@@ -144,7 +105,7 @@ func buildCreateInput(opts automationCreateOptions, file *codeFile) (api.Automat
 		code = &file.content
 	}
 	if (opts.prompt != nil) == (code != nil) {
-		return input, errors.New("Specify exactly one action: --prompt or --code")
+		return input, errors.New("Specify exactly one action: --prompt or --code / --code-file")
 	}
 	action := api.AutomationAction{}
 	if opts.prompt != nil {
@@ -203,11 +164,11 @@ func automationCreate(m *Matches) int {
 		at: m.Optional("at"), every: m.Optional("every"), cron: m.Optional("cron"),
 		eventServer: m.Optional("event_server"), event: m.Optional("event"), eventArgs: m.Optional("event_args"),
 		timeZone: m.Optional("time_zone"), expires: m.Optional("expires"), prompt: m.Optional("prompt"),
-		code: m.Optional("code"), args: m.Optional("args"), toSession: m.Optional("to_session"), toAgent: m.Optional("to_agent"),
+		code: m.Optional("code"), args: m.Optional("args"), to: m.Optional("to"), toAgent: m.Optional("to_agent"),
 	}
 	var file *codeFile
-	if opts.code != nil {
-		file = placeholderScript
+	if path, ok := m.Value("code_file"); ok {
+		file = readCodeFile(path)
 	}
 	payload, err := buildCreateInput(opts, file)
 	if err != nil {
@@ -220,16 +181,6 @@ func automationCreate(m *Matches) int {
 		return 1
 	}
 	return runVibestWithHeaders(caller.apiHeaders(), !caller.isSession(), func(client *api.Client, _ api.PingResult) (int, error) {
-		if opts.code != nil {
-			script := scriptIn(client, caller.SessionID, caller.ProjectID, *opts.code)
-			if script.err != nil {
-				WriteStderrLine(script.err.Error())
-				return 1, nil
-			}
-			if payload, err = buildCreateInput(opts, script); err != nil {
-				return automationInvalid(err.Error()), nil
-			}
-		}
 		var value any
 		if err := client.PostJSON(api.EndpointAutomationCreate.Path, payload, &value); err != nil {
 			return 1, err
@@ -239,7 +190,7 @@ func automationCreate(m *Matches) int {
 }
 
 type automationUpdateOptions struct {
-	at, every, cron, timeZone, prompt, code, toSession, toAgent *string
+	at, every, cron, timeZone, prompt, code, to, toAgent *string
 }
 
 func scheduleTrigger(opts automationUpdateOptions) (*api.AutomationScheduleTrigger, error) {
@@ -264,27 +215,30 @@ func scheduleTrigger(opts automationUpdateOptions) (*api.AutomationScheduleTrigg
 
 func buildUpdateInput(opts automationUpdateOptions, file *codeFile) (api.AutomationUpdateInput, error) {
 	var input api.AutomationUpdateInput
-	var code *string
+	code := opts.code
 	if file != nil {
+		if opts.code != nil {
+			return input, errors.New("Specify at most one of --code or --code-file")
+		}
 		if file.err != nil {
 			return input, file.err
 		}
 		code = &file.content
 	}
 	if code != nil && opts.prompt != nil {
-		return input, errors.New("Specify at most one of --prompt or --code")
+		return input, errors.New("Specify at most one of --prompt or --code / --code-file")
 	}
 	trigger, err := scheduleTrigger(opts)
 	if err != nil {
 		return input, err
 	}
-	target, err := automationTarget(opts.toSession, opts.toAgent)
+	target, err := automationTarget(opts.to, opts.toAgent)
 	if err != nil {
 		return input, err
 	}
 	input = api.AutomationUpdateInput{Trigger: trigger, Code: code, Prompt: opts.prompt, To: target}
 	if trigger == nil && code == nil && opts.prompt == nil && target == nil {
-		return input, errors.New("Nothing to change: give --at, --every, --cron, --prompt, --code, --to-session or --to-agent")
+		return input, errors.New("Nothing to change: give --at, --every, --cron, --prompt, --code, --code-file, --to or --to-agent")
 	}
 	return input, nil
 }
@@ -292,11 +246,11 @@ func buildUpdateInput(opts automationUpdateOptions, file *codeFile) (api.Automat
 func automationUpdate(m *Matches) int {
 	opts := automationUpdateOptions{
 		at: m.Optional("at"), every: m.Optional("every"), cron: m.Optional("cron"), timeZone: m.Optional("time_zone"),
-		prompt: m.Optional("prompt"), code: m.Optional("code"), toSession: m.Optional("to_session"), toAgent: m.Optional("to_agent"),
+		prompt: m.Optional("prompt"), code: m.Optional("code"), to: m.Optional("to"), toAgent: m.Optional("to_agent"),
 	}
 	var file *codeFile
-	if opts.code != nil {
-		file = placeholderScript
+	if path, ok := m.Value("code_file"); ok {
+		file = readCodeFile(path)
 	}
 	payload, err := buildUpdateInput(opts, file)
 	if err != nil {
@@ -304,28 +258,7 @@ func automationUpdate(m *Matches) int {
 	}
 	id, _ := m.Value("id")
 	route := "/api/automation/" + sock.EncodeURIComponent(id)
-	sessionID, _ := sock.AgentSessionFromEnv()
 	return runVibest(func(client *api.Client, _ api.PingResult) (int, error) {
-		if opts.code != nil {
-			projectID := ""
-			if sessionID == "" {
-				var automation struct {
-					ProjectId string `json:"projectId"`
-				}
-				if err := client.GetJSON(route, &automation); err != nil {
-					return 1, err
-				}
-				projectID = automation.ProjectId
-			}
-			script := scriptIn(client, sessionID, projectID, *opts.code)
-			if script.err != nil {
-				WriteStderrLine(script.err.Error())
-				return 1, nil
-			}
-			if payload, err = buildUpdateInput(opts, script); err != nil {
-				return automationInvalid(err.Error()), nil
-			}
-		}
 		var value any
 		if err := client.PatchJSON(route, payload, &value); err != nil {
 			return 1, err

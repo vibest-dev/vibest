@@ -1,9 +1,6 @@
 package cli
 
 import (
-	"os"
-	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/vibest-dev/vibest/go/sock"
@@ -18,18 +15,14 @@ func TestBuildCreateInputValidatesTriggersTargetsAndActions(t *testing.T) {
 		{func(*automationCreateOptions) {}, "Specify exactly one trigger: --at, --every, --cron, or --event-server + --event"},
 		{func(o *automationCreateOptions) { o.eventServer = new("gh") }, "Event trigger requires both --event-server and --event"},
 		{func(o *automationCreateOptions) {
-			o.every, o.toSession, o.toAgent = new("5m"), new("ses_1"), new("general")
-		}, "Specify at most one of --to-session or --to-agent"},
-		{func(o *automationCreateOptions) { o.every, o.code = new("5m"), new("gate.js") }, "Specify exactly one action: --prompt or --code"},
+			o.every, o.to, o.toAgent = new("5m"), new("ses_1"), new("general")
+		}, "Specify at most one of --to or --to-agent"},
+		{func(o *automationCreateOptions) { o.every, o.code = new("5m"), new("return null;") }, "Specify exactly one action: --prompt or --code / --code-file"},
 	}
 	for _, c := range refusals {
 		opts := base
 		c.change(&opts)
-		file := (*codeFile)(nil)
-		if opts.code != nil {
-			file = placeholderScript
-		}
-		if _, err := buildCreateInput(opts, file); err == nil || err.Error() != c.want {
+		if _, err := buildCreateInput(opts, nil); err == nil || err.Error() != c.want {
 			t.Errorf("got %v, want %q", err, c.want)
 		}
 	}
@@ -38,8 +31,8 @@ func TestBuildCreateInputValidatesTriggersTargetsAndActions(t *testing.T) {
 	valid.prompt = nil
 	valid.sessionID = "ses_9"
 	valid.eventServer, valid.event, valid.eventArgs = new("gh"), new("push"), new(`{"repo":"a/b"}`)
-	valid.code, valid.args, valid.toAgent, valid.expires = new("gate.js"), new("[1,2]"), new("general"), new("in 1 hour")
-	built, err := buildCreateInput(valid, &codeFile{content: "return { send: { prompt: 'hi' } };"})
+	valid.code, valid.args, valid.toAgent, valid.expires = new("return { send: { prompt: 'hi' } };"), new("[1,2]"), new("general"), new("in 1 hour")
+	built, err := buildCreateInput(valid, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,50 +76,5 @@ func TestAutomationCreatePostsTheInputAndPrintsTheAutomation(t *testing.T) {
 	}
 	if h.sentinelRan() {
 		t.Fatal("the CLI stub ran")
-	}
-}
-
-func TestAutomationScriptMustBeInsideItsFolder(t *testing.T) {
-	root, err := filepath.EvalSymlinks(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	folder := filepath.Join(root, "projects", "prj_1", "sessions", "ses_1")
-	outside := filepath.Join(root, "elsewhere.js")
-	if err := os.MkdirAll(folder, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	for path, body := range map[string]string{filepath.Join(folder, "gate.js"): "return 1", outside: "return 2"} {
-		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := os.Symlink(outside, filepath.Join(folder, "link.js")); err != nil {
-		t.Fatal(err)
-	}
-
-	if got := readCodeFile(filepath.Join(folder, "gate.js"), folder); got.err != nil || got.content != "return 1" {
-		t.Fatalf("inside: %+v", got)
-	}
-	for _, path := range []string{outside, filepath.Join(folder, "link.js"), filepath.Join(folder, "..", "..", "..", "..", "elsewhere.js")} {
-		got := readCodeFile(path, folder)
-		if got.err == nil || !strings.Contains(got.err.Error(), "Put the script in "+folder) {
-			t.Errorf("%s: %+v", path, got)
-		}
-	}
-
-	t.Setenv("VIBEST_HOME", root)
-	project, err := scriptFolder(nil, "", "prj_1")
-	if want := filepath.Join(root, "projects", "prj_1"); err != nil || project != want {
-		t.Fatalf("user folder %q %v", project, err)
-	}
-	if got := readCodeFile(filepath.Join(folder, "gate.js"), project); got.err != nil {
-		t.Fatalf("user inside the project folder: %v", got.err)
-	}
-	if got := readCodeFile(outside, project); got.err == nil {
-		t.Fatal("user outside the project folder was read")
-	}
-	if _, err := scriptFolder(nil, "", ""); err == nil {
-		t.Fatal("no project gave a folder")
 	}
 }

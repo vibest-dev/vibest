@@ -431,29 +431,6 @@ export class World {
     return (reply as { result: A }).result
   }
 
-  async script(name: string, body: string, options: { readonly sessionId?: string; readonly cwd?: string } = {}) {
-    const cwd = options.cwd ?? this.repository
-
-    const { projectId } = await this.api<{ projectId: string }>(
-      `/api/project/location?directory=${encodeURIComponent(cwd)}`,
-      cwd,
-    )
-
-    const folder = path.join(
-      this.vibestHome,
-      "projects",
-      projectId,
-      ...(options.sessionId === undefined ? [] : ["sessions", options.sessionId]),
-    )
-
-    await fsPromises.mkdir(folder, { recursive: true })
-    const file = path.join(folder, name)
-
-    await fsPromises.writeFile(file, body)
-
-    return file
-  }
-
   async activePlugins(options: Parameters<World["vibest"]>[1] = {}): Promise<ReadonlyArray<string>> {
     const doctor = await this.ok(["doctor"], { timeoutMs: 120_000, ...options })
 

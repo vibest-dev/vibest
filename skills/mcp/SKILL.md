@@ -51,16 +51,15 @@ Create scheduled or event-driven background automations:
 ```sh
 vibest automation create <name> \
   (--at '<time>' | --every '<dur>' | --cron '<expr>' | --event-server <s> --event <ev> [--event-args '<json>']) \
-  (--prompt '<text>' | --code <file>) \
-  [--args '<json>'] [--time-zone <iana>] [--expires '<time>'] [--to-session <id> | --to-agent <id>]
+  (--prompt '<text>' | --code '<js>' | --code-file <file>) \
+  [--args '<json>'] [--time-zone <iana>] [--expires '<time>'] [--to <id> | --to-agent <id>]
 ```
 
 - `--every` accepts durations such as `"30 seconds"`, `"10 minutes"`, `"2 hours"`, or shorthand like `"30s"`, `"10m"`, `"2h"`.
 
-- Running `vibest automation create` inside an agent session automatically binds your `VIBEST_SESSION_ID` as the default delivery target (override with `--to-session <id>` or `--to-agent <id>`). A `--to-session` target must be a session of the same project. A `--to-agent` target starts each run as a child of the session that created the automation, so that session must still exist: once it is archived, the automation pauses at its next run.
+- Running `vibest automation create` inside an agent session automatically binds your `VIBEST_SESSION_ID` as the default delivery target (override with `--to <id>` or `--to-agent <id>`). A `--to` target must be a session of the same project. A `--to-agent` target starts each run as a child of the session that created the automation, so that session must still exist: once it is archived, the automation pauses at its next run.
 - `--to-agent <id>` starts one new session of that agent per run, as `vibest run` does: it waits in `vibest ls` when no slot is free, and a run never starts it twice. A run whose start is refused pauses the automation, and `vibest automation get <id>` shows the reason in `lastOutput`.
-- **0-token CodeMode gate (`--code <file>`)**:
-  - The script file must be inside your own session folder under the vibest home, `<vibest home>/projects/<project>/sessions/<your session>` (create it if it does not exist), or the project folder when the user runs the command; any other path is refused before anything is sent, and the refusal names the folder. The script is read at create or update and kept with the automation.
+- **0-token CodeMode gate (`--code` / `--code-file`)**:
   - Receives `input = { state, now, runs, args, event? }` (plus `tools.*`).
   - Return nothing / `null` (or `{ state }` without `send`) to stay silent and spend **0 LLM tokens**.
   - Return `{ state?, done?, send: { prompt, to? } }` to wake the target session with a message (set `done: true` to mark the automation finished).
@@ -69,6 +68,6 @@ vibest automation create <name> \
   - `vibest automation get <id>` — inspect full details, `runCount`, `state`, and schedule.
   - `vibest automation pause <id>` / `vibest automation resume <id>` — pause or resume an automation.
   - `vibest automation run-now <id>` — trigger an immediate run and return its result.
-  - `vibest automation update <id> [--at|--every|--cron <when> [--time-zone <zone>]] [--code <file>|--prompt <text>] [--to-session <id>|--to-agent <name>]` — change an automation in place; only the given fields change, and the id and history stay. A new script is checked like at create, and once it passes the failure count is cleared and a paused automation resumes.
+  - `vibest automation update <id> [--at|--every|--cron <when> [--time-zone <zone>]] [--code-file <file>|--code <js>|--prompt <text>] [--to <id>|--to-agent <name>]` — change an automation in place; only the given fields change, and the id and history stay. A new script is checked like at create, and once it passes the failure count is cleared and a paused automation resumes.
   - `vibest automation remove <id>` — delete an automation.
-- Your code automations are yours to keep working. A script is checked against the tools CodeMode offers now when you create it; one that does not fit is refused with the errors. When one of them is paused (its script stopped fitting after an update, it returned an invalid result, or it kept failing), you get a message naming it, why, and the commands to repair it: read the current tools with `vibest mcp types`, fix the script, and run `vibest automation update <id> --code <file>` without waiting to be asked. The message goes to one party only: the session that created the automation; if that session is archived, the automation's target instead (a `--to-session` target gets the message, a `--to-agent` target is started with it as its task); if neither can take it, the user's attention queue. So when you receive such a message as a target, the repair is yours.
+- Your code automations are yours to keep working. A script is checked against the tools CodeMode offers now when you create it; one that does not fit is refused with the errors. When one of them is paused (its script stopped fitting after an update, it returned an invalid result, or it kept failing), you get a message naming it, why, and the commands to repair it: read the current tools with `vibest mcp types`, fix the script, and run `vibest automation update <id> --code-file <file>` without waiting to be asked. The message goes to one party only: the session that created the automation; if that session is archived, the automation's target instead (a `--to` target gets the message, a `--to-agent` target is started with it as its task); if neither can take it, the user's attention queue. So when you receive such a message as a target, the repair is yours.
