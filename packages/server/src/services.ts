@@ -5,6 +5,7 @@ import { CodeMode } from "@vibest/core/codemode"
 import { Database } from "@vibest/core/database/database"
 import { Admission } from "@vibest/core/dispatch/admission"
 import { Dispatch } from "@vibest/core/dispatch/dispatch"
+import { Route } from "@vibest/core/dispatch/route"
 import { Harness } from "@vibest/core/harness"
 import { Integration } from "@vibest/core/harness/integration"
 import { Harnesses } from "@vibest/core/harness/registry"
@@ -14,6 +15,7 @@ import { Inbox } from "@vibest/core/inbox"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { Integrations } from "@vibest/core/integration/integration"
 import { IssueStore } from "@vibest/core/issue/store"
+import { Edges } from "@vibest/core/machine/edges"
 import { Inbound } from "@vibest/core/machine/inbound"
 import { Machines } from "@vibest/core/machine/machines"
 import { Remote } from "@vibest/core/machine/remote"
@@ -101,6 +103,8 @@ export const services = LayerNode.group([
   Machines.node,
   Relay.node,
   Remote.node,
+  Edges.node,
+  Route.node,
   Listing.node,
   EventFeed.node,
 ])
