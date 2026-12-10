@@ -41,7 +41,7 @@ const endpoints = HttpApiGroup.make("server.project").add(
     .middleware(UserMiddleware)
     .pipe(described("Find the project of a folder", "user")),
   HttpApiEndpoint.post("project.create", "/api/project", {
-    payload: Schema.Struct({ directory: LocalPath, from: Schema.Array(LocalPath) }),
+    payload: Schema.Struct({ directory: LocalPath, repositories: Schema.Array(LocalPath) }),
     success: ProjectCreateSuccess,
     error: [Forbidden, ProjectCreateFailed],
   })
@@ -49,11 +49,11 @@ const endpoints = HttpApiGroup.make("server.project").add(
     .middleware(AdmissionMiddleware)
     .pipe(described("Create multi-repo project", "user")),
   HttpApiEndpoint.patch("project.move", "/api/project/location", {
-    payload: Schema.Struct({ from: LocalPath, directory: LocalPath }),
+    payload: Schema.Struct({ from: LocalPath, to: LocalPath }),
     success: Schema.Struct({
       projectId: ProjectId,
-      directory: Schema.String,
       from: Schema.String,
+      to: Schema.String,
       repaired: Schema.Array(Schema.String),
       manual: Schema.Array(Schema.String),
     }),

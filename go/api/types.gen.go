@@ -6659,8 +6659,8 @@ func (v *ProjectListQuery) UnmarshalJSON(data []byte) error {
 type ProjectListResponse = ProjectPage
 
 type ProjectCreateRequest struct {
-	Directory string   `json:"directory"`
-	From      []string `json:"from"`
+	Directory    string   `json:"directory"`
+	Repositories []string `json:"repositories"`
 }
 
 func (v ProjectCreateRequest) MarshalJSON() ([]byte, error) {
@@ -6857,8 +6857,8 @@ func (v *ProjectAddResponse) UnmarshalJSON(data []byte) error {
 }
 
 type ProjectMoveRequest struct {
-	From      string `json:"from"`
-	Directory string `json:"directory"`
+	From string `json:"from"`
+	To   string `json:"to"`
 }
 
 func (v ProjectMoveRequest) MarshalJSON() ([]byte, error) {
@@ -6871,8 +6871,8 @@ func (v *ProjectMoveRequest) UnmarshalJSON(data []byte) error {
 
 type ProjectMoveResponse struct {
 	ProjectId string   `json:"projectId"`
-	Directory string   `json:"directory"`
 	From      string   `json:"from"`
+	To        string   `json:"to"`
 	Repaired  []string `json:"repaired"`
 	Manual    []string `json:"manual"`
 }

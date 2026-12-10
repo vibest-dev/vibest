@@ -101,7 +101,7 @@ func projectCreate(m *Matches) int {
 			return 1
 		}
 	}
-	payload := api.ProjectCreateRequest{Directory: target, From: from}
+	payload := api.ProjectCreateRequest{Directory: target, Repositories: from}
 	return runVibest(func(client *api.Client, _ api.PingResult) (int, error) {
 		var created api.ProjectCreateResponse
 		if err := client.WithTimeout(projectCreateTimeout).PostJSON(api.EndpointProjectCreate.Path, payload, &created); err != nil {
@@ -209,7 +209,7 @@ func projectMove(m *Matches) int {
 	}
 	return runVibest(func(client *api.Client, _ api.PingResult) (int, error) {
 		var moved api.ProjectMoveResponse
-		if err := client.PatchJSON(api.EndpointProjectMove.Path, api.ProjectMoveRequest{From: from, Directory: here}, &moved); err != nil {
+		if err := client.PatchJSON(api.EndpointProjectMove.Path, api.ProjectMoveRequest{From: from, To: here}, &moved); err != nil {
 			return 1, err
 		}
 		for _, command := range moved.Manual {

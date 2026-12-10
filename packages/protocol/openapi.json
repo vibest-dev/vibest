@@ -1047,10 +1047,10 @@
                         "type": "string",
                         "pattern": "^prj_"
                       },
-                      "directory": {
+                      "from": {
                         "type": "string"
                       },
-                      "from": {
+                      "to": {
                         "type": "string"
                       },
                       "repaired": {
@@ -1068,8 +1068,8 @@
                     },
                     "required": [
                       "projectId",
-                      "directory",
                       "from",
+                      "to",
                       "repaired",
                       "manual"
                     ],
@@ -1177,14 +1177,14 @@
                       "type": "string",
                       "format": "local-path"
                     },
-                    "directory": {
+                    "to": {
                       "type": "string",
                       "format": "local-path"
                     }
                   },
                   "required": [
                     "from",
-                    "directory"
+                    "to"
                   ],
                   "additionalProperties": false
                 }
@@ -1370,7 +1370,7 @@
                       "type": "string",
                       "format": "local-path"
                     },
-                    "from": {
+                    "repositories": {
                       "type": "array",
                       "items": {
                         "type": "string",
@@ -1380,7 +1380,7 @@
                   },
                   "required": [
                     "directory",
-                    "from"
+                    "repositories"
                   ],
                   "additionalProperties": false
                 }

@@ -101,7 +101,7 @@ func TestProjectCreateAddMoveAndArchiveMatchContract(t *testing.T) {
 	configWant(t, out, 0,
 		"{\"directory\":\"/tmp/combo\",\"folders\":[{\"name\":\"app\",\"source\":\"/src/app\",\"path\":\"/tmp/combo/app\",\"branch\":\"main\",\"uncommitted\":[\" M a.ts\",\"?? b.ts\"]}]}\n",
 		"warning: /src/app: uncommitted changes were not copied:\n   M a.ts\n  ?? b.ts\n")
-	if req.Method != "POST" || req.Route != "/api/project" || req.Body != `{"directory":"/tmp/combo","from":["/src/app"]}` {
+	if req.Method != "POST" || req.Route != "/api/project" || req.Body != `{"directory":"/tmp/combo","repositories":["/src/app"]}` {
 		t.Fatalf("create request %+v", req)
 	}
 
@@ -112,7 +112,7 @@ func TestProjectCreateAddMoveAndArchiveMatchContract(t *testing.T) {
 	}
 
 	out, req = h.configCall(t, []string{"project", "move", "old-repo"}, "200 OK",
-		`{"projectId":"prj_12345678","directory":"/new","from":"/old","repaired":[],"manual":["git worktree repair /ext"]}`)
+		`{"projectId":"prj_12345678","from":"/old","to":"/new","repaired":[],"manual":["git worktree repair /ext"]}`)
 	if out.Code != 0 || out.Stderr != "a worktree of yours still names the old place; to repair it, run: git worktree repair /ext\n" {
 		t.Fatalf("move %+v", out)
 	}

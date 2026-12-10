@@ -69,14 +69,14 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
           return { projectId: opened.id, directory: opened.directory }
         }),
       )
-      .handle("project.move", ({ payload: { from, directory } }) =>
+      .handle("project.move", ({ payload: { from, to } }) =>
         Effect.gen(function* () {
-          const moved = yield* withProjectPlatform(moveProjectHere(projectStore, yield* atProject(directory), from))
+          const moved = yield* withProjectPlatform(moveProjectHere(projectStore, yield* atProject(to), from))
 
           return {
             projectId: moved.id,
-            directory: moved.directory,
             from: moved.from,
+            to: moved.directory,
             repaired: moved.repaired,
             manual: moved.manual,
           }
@@ -100,9 +100,9 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
           return pageReply(yield* projectStore.pageProjects(query.archived === true, page))
         }),
       )
-      .handle("project.create", ({ payload: { directory, from } }) =>
+      .handle("project.create", ({ payload: { directory, repositories } }) =>
         Effect.gen(function* () {
-          const created = yield* withProjectPlatform(createProject(directory, from))
+          const created = yield* withProjectPlatform(createProject(directory, repositories))
 
           return {
             directory: created.directory,

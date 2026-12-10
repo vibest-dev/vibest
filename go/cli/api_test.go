@@ -165,8 +165,8 @@ func TestApiResolvesLocalPathsAgainstTheCallerDirectoryAndSendsMachine(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := call("api", "project.create", "--directory", "combo", "--from", "app", "--from", "/abs/sdk")
-	want := `{"directory":"` + filepath.Join(here, "combo") + `","from":["` + filepath.Join(here, "app") + `","/abs/sdk"]}`
+	got := call("api", "project.create", "--directory", "combo", "--repositories", "app", "--repositories", "/abs/sdk")
+	want := `{"directory":"` + filepath.Join(here, "combo") + `","repositories":["` + filepath.Join(here, "app") + `","/abs/sdk"]}`
 	if !sameJSON(t, got[1], want) || got[2] != "" {
 		t.Errorf("local: %q", got)
 	}
