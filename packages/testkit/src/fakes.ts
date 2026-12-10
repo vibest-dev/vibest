@@ -168,7 +168,16 @@ const run = (
   }).pipe(Effect.scoped, Effect.orDie)
 
 export const runVibest = (cwd: string, env: Record<string, string>, args: ReadonlyArray<string>, stdin = "") =>
-  run(cwd, env, vibestBin, args, stdin, false)
+  Effect.gen(function* () {
+    if (!(yield* (yield* FileSystem.FileSystem).exists(vibestBin).pipe(Effect.orDie)))
+      return yield* Effect.die(
+        new Error(
+          `${vibestBin} is not built: run the test through turbo (pnpm turbo run test --filter=@vibest/cli), which builds it first`,
+        ),
+      )
+
+    return yield* run(cwd, env, vibestBin, args, stdin, false)
+  })
 
 export const runVibestd = (cwd: string, env: Record<string, string>) =>
   run(cwd, env, process.execPath, [mainTs], "", true)
