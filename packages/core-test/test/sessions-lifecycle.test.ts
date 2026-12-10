@@ -2,6 +2,7 @@ import { assert, describe } from "@effect/vitest"
 import { archived, exitedAt, executionStateOf } from "@vibest/core/database/rows"
 import { SessionStore } from "@vibest/core/session/store"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
+import { Layout } from "@vibest/schema/layout"
 import { makeRepository } from "@vibest/testkit/session"
 import {
   runWorking,
@@ -173,10 +174,9 @@ describe.concurrent("Session", () => {
   )
 
   test(
-    "sessions of the same project share one VIBEST_SCRATCHPAD_DIR that exists on disk and survives archive",
+    "sessions of the same project share one scratchpad that exists on disk and survives archive",
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
-      const herdr = yield* FakeRuntime
       const repo = yield* makeRepository
       const a = yield* idleSession(repo)
       const b = yield* idleSession(repo)
@@ -184,15 +184,9 @@ describe.concurrent("Session", () => {
       const rowB = (yield* b.sessionStore.getSession(b.id))!
       assert.strictEqual(rowA.projectId, rowB.projectId)
 
-      const opens = yield* herdr.callsTo("open")
-      const openA = opens.find((call) => call.env?.VIBEST_SESSION_ID === a.id)
-      const openB = opens.find((call) => call.env?.VIBEST_SESSION_ID === b.id)
-      const scratchA = openA?.env?.VIBEST_SCRATCHPAD_DIR
-      const scratchB = openB?.env?.VIBEST_SCRATCHPAD_DIR
-      assert.isDefined(scratchA)
-      assert.strictEqual(scratchA, scratchB)
-      assert.isTrue(scratchA!.endsWith(`/${rowA.projectId}/scratchpad`))
-      assert.isTrue(yield* fs.exists(scratchA!))
+      const scratchA = (yield* Layout).scratchpadDir(rowA.projectId)
+      assert.isTrue(scratchA.endsWith(`/${rowA.projectId}/scratchpad`))
+      assert.isTrue(yield* fs.exists(scratchA))
 
       const handoff = `${scratchA}/handoff.md`
       yield* fs.writeFileString(handoff, "shared notes")

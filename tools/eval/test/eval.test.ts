@@ -1,9 +1,13 @@
+import fs from "node:fs/promises"
+import os from "node:os"
+import path from "node:path"
+
 import { assert, describe, it } from "@effect/vitest"
 import { AutomationGroup } from "@vibest/protocol/groups/automation"
 import { SessionGroup } from "@vibest/protocol/groups/session"
 import { SchemaAST } from "effect"
 
-import { graderEnv, isolationDeny, seatbeltCommand, seatbeltProfile } from "../src/isolate.ts"
+import { graderEnv, isolationDeny, isolationProfile, seatbeltCommand, seatbeltProfile } from "../src/isolate.ts"
 import { parsePiTranscript, parseRequestCounts, redactSecrets } from "../src/metrics.ts"
 import {
   checksForRun,
@@ -308,5 +312,43 @@ describe("@vibest/eval zero-hint real user stories", () => {
       ]).kind,
       "timeout",
     )
+  })
+})
+
+describe("isolate stories on the sandbox path", () => {
+  const fakeVibest = async (script: string) => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "vibest-eval-caller-"))
+    const cli = path.join(dir, "vibest")
+    await fs.writeFile(cli, `#!/bin/sh\n${script}\n`, { mode: 0o755 })
+
+    return cli
+  }
+
+  const world = { PATH: process.env.PATH, HOME: process.env.HOME }
+
+  it("denies the calling session's project folder and scratchpad though the world env carries no VIBEST_ key", async () => {
+    const project = "prj_evalcaller0001"
+    const folder = path.join(os.tmpdir(), "vibest-eval-projects", project)
+    const cli = await fakeVibest(`printf '{"directory":"%s"}' "${folder}"`)
+    const profile = await isolationProfile(world, { ...world, VIBEST_SESSION_ID: "ses_caller", VIBEST_CLI_PATH: cli })
+    const scratchpad = path.join(os.tmpdir(), `vibest-${os.userInfo().uid}`, project, "scratchpad")
+
+    assert.include(profile, `(deny file-read* (subpath "${path.resolve(scratchpad)}"))`)
+    assert.include(profile, `(deny file-read* (subpath "${path.resolve(folder)}"))`)
+  })
+
+  it("fails the story with the reason when the calling session is known but project.info fails", async () => {
+    const cli = await fakeVibest("echo 'vibestd is not running' >&2; exit 1")
+
+    const refused = await isolationProfile(world, {
+      ...world,
+      VIBEST_SESSION_ID: "ses_caller",
+      VIBEST_CLI_PATH: cli,
+    }).then(
+      () => undefined,
+      (error: Error) => error.message,
+    )
+
+    assert.match(refused ?? "", /project\.info exited 1: vibestd is not running/)
   })
 })
