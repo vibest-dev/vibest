@@ -16,8 +16,8 @@ import { Harnesses } from "../harness/registry.ts"
 import { Subscriptions } from "../harness/subscriptions.ts"
 import { Runtimes } from "../runtime/registry.ts"
 import { Archive } from "../session/archive.ts"
+import { Infos } from "../session/infos.ts"
 import { Sends } from "../session/sends.ts"
-import { Summaries } from "../session/summaries.ts"
 import { Hooks } from "./hooks.ts"
 
 type Short = keyof VibestPlugin.SessionHooks
@@ -59,7 +59,7 @@ export const factsFor = (bus: Bus.Interface, plugin: string): VibestPlugin.Event
 }
 
 const sessionsFor = (
-  summaries: Summaries.Interface,
+  infos: Infos.Interface,
   sends: Sends.Interface,
   archive: Archive.Interface,
   handoffPort: HandoffPort.Interface,
@@ -67,9 +67,10 @@ const sessionsFor = (
   plugin: string,
 ): VibestPlugin.SessionDomain => ({
   hook,
-  list: summaries.list,
-  get: summaries.get,
-  sentIn: summaries.sentIn,
+  list: () => infos.list(),
+  get: (id) => infos.get(id).pipe(Effect.catchTag("SessionNotFound", () => Effect.succeed(undefined))),
+  status: (id) => infos.status(id).pipe(Effect.catchTag("SessionNotFound", () => Effect.succeed(undefined))),
+  sentIn: infos.sentIn,
   send: (input) =>
     sends.relay(input.to, input.text, { type: "plugin", plugin }, input.request).pipe(
       Effect.asVoid,
@@ -101,7 +102,7 @@ export const make = Effect.gen(function* () {
   const harnesses = yield* Harnesses.Service
   const agents = yield* Agents.Service
   const bus = yield* Bus.Service
-  const summaries = yield* Summaries.Service
+  const infos = yield* Infos.Service
   const sends = yield* Sends.Service
   const archive = yield* Archive.Service
   const handoffPort = yield* HandoffPort.Service
@@ -154,7 +155,7 @@ export const make = Effect.gen(function* () {
       harness: { transform: harnesses.transform },
       subscription: { report: (input) => subscriptions.report(input) },
       event: { subscribe: factsFor(bus, plugin) },
-      session: sessionsFor(summaries, sends, archive, handoffPort, hook, plugin),
+      session: sessionsFor(infos, sends, archive, handoffPort, hook, plugin),
     }
   }
 })

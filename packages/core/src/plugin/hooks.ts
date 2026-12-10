@@ -11,8 +11,8 @@ export interface Events {
   readonly "session.agent.choose": VibestPlugin.SessionAgent
   readonly "session.start.before": VibestPlugin.SessionStartBefore
   readonly "session.tool.execute.before": VibestPlugin.SessionToolExecuteBefore
-  readonly "machine.connect.after": VibestPlugin.MachineEvent
-  readonly "machine.remove.after": VibestPlugin.MachineEvent
+  readonly "machine.connect.after": VibestPlugin.Machine.Info
+  readonly "machine.remove.after": VibestPlugin.Machine.Info
 }
 
 export interface Results extends Record<keyof Events, unknown> {

@@ -35,10 +35,10 @@ import { Service, type StartInput, type MachineHook, type PluginNote, type RunDe
 import { type AnyPlugin, type Candidate, keyOf, openSources, PluginLoader, pluginLoaderNode } from "./plugin/sources.ts"
 import { supervise } from "./plugin/supervisor.ts"
 import { logFailure } from "./reactor.ts"
-import { machinesListing, Runtimes } from "./runtime/registry.ts"
+import { Runtimes } from "./runtime/registry.ts"
 import { Archive } from "./session/archive.ts"
+import { Infos } from "./session/infos.ts"
 import { Sends } from "./session/sends.ts"
-import { Summaries } from "./session/summaries.ts"
 
 export * as Plugins from "./plugin.ts"
 
@@ -210,7 +210,6 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
     )
 
     const subscriptions = yield* Subscriptions.Service
-    const runtimes = yield* Runtimes.Service
     const hooks = yield* Hooks.Service
     const agents = yield* Agents.Service
     const contextFor = yield* PluginHost.make
@@ -455,12 +454,10 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
 
       return yield* Effect.gen(function* () {
         const current = yield* subscriptions.list
-        const machines = yield* machinesListing(runtimes, input.machines[0]?.harnesses ?? [])
 
         const event: VibestPlugin.SessionStartBefore = {
           ...input,
           files: input.files ?? [],
-          machines,
           subscriptions: current,
         }
 
@@ -498,7 +495,7 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
 
     const machine = Effect.fn("Plugins.machine")(function* (
       short: MachineHook,
-      input: VibestPlugin.MachineEvent,
+      input: VibestPlugin.Machine.Info,
       runtime?: string,
     ) {
       const name = `machine.${short}` as const
@@ -609,7 +606,7 @@ export const node = LayerNode.make({
     Archive.node,
     HandoffPort.node,
     Subscriptions.node,
-    Summaries.node,
+    Infos.node,
     PlatformNode.digest,
     PlatformNode.fileSystem,
     PlatformNode.layout,

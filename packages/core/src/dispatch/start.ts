@@ -15,7 +15,7 @@ import {
   listProjectRepositories,
   type PinnedFolder,
 } from "../project/create.ts"
-import { machinesListing as machines, Runtimes } from "../runtime/registry.ts"
+import { Runtimes } from "../runtime/registry.ts"
 import { SessionStore } from "../session/store.ts"
 import {
   addWorktree,
@@ -83,18 +83,14 @@ export const make = Effect.gen(function* () {
       Effect.provideService(Git.Service, git),
     )
 
-  const machinesListing = machines(
-    runtimes,
-    harnesses.all.map((adapter) => adapter.id),
-  )
-
   const chosenRuntime = (decision: { readonly machine: string; readonly runtime: string | undefined }) =>
     Effect.gen(function* () {
       if (decision.runtime === undefined) {
-        const machines = yield* machinesListing
-
-        const list = machines[0]!.runtimes
-          .map((runtime) => `${runtime.runtime}: ${runtime.status}${runtime.reason ? ` (${runtime.reason})` : ""}`)
+        const list = (yield* runtimes.statuses)
+          .map(
+            ({ runtime, status }) =>
+              `${runtime.id}: ${status.status}${"reason" in status ? ` (${status.reason})` : ""}`,
+          )
           .join("; ")
 
         return yield* new NoRuntime({
@@ -230,5 +226,5 @@ export const make = Effect.gen(function* () {
       return cwd
     })
 
-  return { startOf, provided, machinesListing, chosenRuntime, attach, allocating, prepare }
+  return { startOf, provided, chosenRuntime, attach, allocating, prepare }
 })
