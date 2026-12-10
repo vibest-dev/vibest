@@ -1,5 +1,5 @@
 name: E2E tools
-description: The pinned herdr, hc, Pi, Claude Code, OpenCode, grok and (on macOS) Rex, on PATH and in the login shell
+description: The pinned herdr, hc, Pi, Claude Code, OpenCode, grok, Codex and (on macOS) Rex, on PATH and in the login shell
 runs:
   using: composite
   steps:
@@ -9,7 +9,7 @@ runs:
         key: e2e-tools-5-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/actions/e2e-tools/action.yml', 'go/cli/onboard.go') }}
     # Into ~/.local/bin, which the login shell puts on PATH: E2E runs the harnesses with the login environment.
     # E2E answers every harness with a fake model: no login.
-    - name: Install herdr, hc, pi, claude, opencode, grok and Rex
+    - name: Install herdr, hc, pi, claude, opencode, grok, codex and Rex
       shell: bash
       env:
         HERDR_VERSION: 0.9.5
@@ -17,6 +17,7 @@ runs:
         CLAUDE_VERSION: 2.1.337 # @anthropic-ai/claude-code
         OPENCODE_VERSION: 2.4.5 # @opencode/cli
         GROK_VERSION: 2.0.13 # the unified build
+        CODEX_VERSION: 0.175.0 # @openai/codex
         REX_DMG: https://dl.superlogical.com/public/rex-app/stable/Rex-1.0.0-2275.dmg
         REX_SHA256: 6c3919eec1b5cca825a98fcbbcc49369d9663ae091cf3ec81db4a14d40a46dbd
       run: |
@@ -56,7 +57,7 @@ runs:
         claude="$tools/npm/node_modules/$claude_package/claude"
         if [ ! -x "$claude" ]; then
           npm install --prefix "$tools/npm" --no-audit --no-fund \
-            "@earendil-works/pi-coding-agent@$PI_VERSION" "$claude_package@$CLAUDE_VERSION" "@opencode/cli@$OPENCODE_VERSION"
+            "@earendil-works/pi-coding-agent@$PI_VERSION" "$claude_package@$CLAUDE_VERSION" "@opencode/cli@$OPENCODE_VERSION" "@openai/codex@$CODEX_VERSION"
           chmod +x "$claude"
         fi
         # The binary the unified installer would fetch, checked against its pinned SHA-256 instead of run through it.
@@ -83,6 +84,7 @@ runs:
         ln -sf "$claude" "$bin/claude"
         ln -sf "$tools/npm/node_modules/.bin/opencode" "$bin/opencode"
         ln -sf "$tools/grok/grok" "$bin/grok"
+        ln -sf "$tools/npm/node_modules/.bin/codex" "$bin/codex"
         ln -sf "$(command -v node)" "$bin/node"
         echo "$bin" >> "$GITHUB_PATH"
         # vibest lists the processes working in a worktree with lsof, which the Linux image lacks.
@@ -100,4 +102,4 @@ runs:
         done
         echo 'PATH="$HOME/.local/bin:$PATH"' >> "$profile"
         env -i HOME="$HOME" PATH=/usr/bin:/bin bash -l -i -c \
-          'for b in herdr hc pi claude opencode grok node; do printf "%s: " "$b"; "$b" --version 2>&1 | head -1 || exit 1; command -v "$b" >/dev/null || exit 1; done'
+          'for b in herdr hc pi claude opencode grok codex node; do printf "%s: " "$b"; "$b" --version 2>&1 | head -1 || exit 1; command -v "$b" >/dev/null || exit 1; done'
