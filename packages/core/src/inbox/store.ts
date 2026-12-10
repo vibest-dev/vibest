@@ -83,7 +83,7 @@ export const make = Effect.gen(function* () {
               AND m.sender_session_id = ${sessionId} AND m.sender_execution_id = ${execution}
               AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = m.recipient_session_id AND s.message_id = m.id))
           + (SELECT count(*) FROM outbox
-            WHERE session_id = ${sessionId} AND kind = 'send' AND execution_id = ${execution}) AS sent`.pipe(
+            WHERE session_id = ${sessionId} AND type = 'send' AND execution_id = ${execution}) AS sent`.pipe(
         Effect.map((rows) => rows[0]?.sent ?? 0),
         Effect.orDie,
       ),
@@ -99,9 +99,9 @@ export const make = Effect.gen(function* () {
     maySend: Effect.fn("InboxStore.maySend")((sender: string, recipient: string, remoteId = "") =>
       (remoteId === ""
         ? sql`SELECT 1 FROM session_edge e JOIN session b ON b.id = e.to_session_id
-            WHERE e.from_session_id = ${sender} AND e.to_remote_id = '' AND e.to_session_id = ${recipient}`
+            WHERE e.from_session_id = ${sender} AND e.to_machine_id = '' AND e.to_session_id = ${recipient}`
         : sql`SELECT 1 FROM session_edge e
-            WHERE e.from_session_id = ${sender} AND e.to_remote_id = ${remoteId} AND e.to_session_id = ${recipient}`
+            WHERE e.from_session_id = ${sender} AND e.to_machine_id = ${remoteId} AND e.to_session_id = ${recipient}`
       ).pipe(
         Effect.map((rows) => rows.length > 0),
         Effect.orDie,

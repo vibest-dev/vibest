@@ -313,7 +313,7 @@ const checks: ReadonlyArray<Check> = [
 
         const handed = rows<{ content: string }>(
           w,
-          "SELECT content FROM inbox WHERE recipient_session_id = ? AND recipient_execution_id = ?",
+          "SELECT text AS content FROM inbox WHERE recipient_session_id = ? AND recipient_execution_id = ?",
           entry,
           a.executions(entry).at(-1)!.id,
         )

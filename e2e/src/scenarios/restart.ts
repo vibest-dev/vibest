@@ -760,7 +760,7 @@ const checks: ReadonlyArray<Check> = [
           const notices = () =>
             rows<{ content: string }>(
               w,
-              `SELECT content FROM inbox WHERE about_session_id = ? AND sender_type = 'vibest' ORDER BY id`,
+              `SELECT text AS content FROM inbox WHERE about_session_id = ? AND sender_type = 'vibest' ORDER BY id`,
               id,
             ).map((r) => r.content)
 

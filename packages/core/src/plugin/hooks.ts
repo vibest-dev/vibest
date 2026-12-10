@@ -187,7 +187,7 @@ export const dispatch = Effect.fnUntraced(function* <N extends SessionName>(
   for (const hook of hooks) {
     const draft: Events[N] = structuredClone(event)
     const ran = yield* run(name, hook, draft, scope, timeout)
-    const entry = { plugin: hook.plugin, hook: name, ms: ran.ms, changes: [] }
+    const entry = { plugin: hook.plugin, hook: name, durationMs: ran.ms, changes: [] }
 
     if (ran.outcome === "timeout") {
       trace.push({ ...entry, outcome: "timeout", error: ran.error })

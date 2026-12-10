@@ -860,7 +860,7 @@ const s4SilentProbeMonitor: StorySpec = {
       const sqliteInbox = await ctx.runShell(ctx.worldRoot, [
         "sqlite3",
         path.join(ctx.vibestHome, "vibest.db"),
-        `SELECT content FROM inbox WHERE recipient_session_id = '${ctx.sessionId}' AND sender_type != 'user' ORDER BY id DESC LIMIT 3;`,
+        `SELECT text AS content FROM inbox WHERE recipient_session_id = '${ctx.sessionId}' AND sender_type != 'user' ORDER BY id DESC LIMIT 3;`,
       ])
 
       const inboxOut = sqliteInbox.stdout.trim()

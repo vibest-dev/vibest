@@ -308,7 +308,7 @@ const automation: ReadonlyArray<Check> = [
         const pendingRow = () =>
           row<{ request: string | null }>(
             w,
-            "SELECT request_id AS request FROM inbox WHERE recipient_session_id = ? AND status = 'pending' AND instr(content, 'auto-three') > 0",
+            "SELECT request_id AS request FROM inbox WHERE recipient_session_id = ? AND status = 'pending' AND instr(text, 'auto-three') > 0",
             entryId,
           )
 
@@ -323,7 +323,7 @@ const automation: ReadonlyArray<Check> = [
 
         const pending = row<{ n: number }>(
           w,
-          "SELECT count(*) AS n FROM inbox WHERE recipient_session_id = ? AND status = 'pending' AND instr(content, 'auto-three') > 0",
+          "SELECT count(*) AS n FROM inbox WHERE recipient_session_id = ? AND status = 'pending' AND instr(text, 'auto-three') > 0",
           entryId,
         )?.n
 

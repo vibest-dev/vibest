@@ -69,7 +69,7 @@ export const HookHandler = HttpApiBuilder.group(VibestApi, "server.hook", (handl
             })
 
           if (harnessSessionId !== undefined) {
-            if (row.parentId === null && harness === row.harness)
+            if (row.parentSessionId === null && harness === row.harness)
               yield* integration.conversation(caller.sessionId, harnessSessionId, processOf(read))
 
             return {}

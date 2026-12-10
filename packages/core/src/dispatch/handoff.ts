@@ -66,7 +66,7 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
           message: session === undefined ? `no session ${id}` : `${id} was archived`,
         })
 
-      if (session.parentId === null && !(yield* sessionStore.startedByRemote(id)))
+      if (session.parentSessionId === null && !(yield* sessionStore.startedByRemote(id)))
         return yield* new HandoffRefused({
           sessionId: id,
           message: `${id} is the entry session; run bare vibest --harness in its terminal to switch it`,
@@ -96,7 +96,7 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
         const decision = yield* plugins.start({
           directory: root,
           agent: session.agent,
-          parentSessionId: session.parentId ?? undefined,
+          parentSessionId: session.parentSessionId ?? undefined,
           prompt: secrets.redact(task === undefined ? "" : unwrapped(task)),
           harness: input.harness ?? from.harness,
           provider,
@@ -152,7 +152,7 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
         )
           return yield* new HandoffRefused({ sessionId: id, message: `${id} already runs on ${carrierLabel(choice)}` })
 
-        const routing: Routing = { decidedBy: decision.decidedBy, trace: decision.trace }
+        const routing: Routing = { decisions: decision.decisions, trace: decision.trace }
 
         const carrier = {
           harness: choice.harness,
@@ -223,7 +223,7 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
               {
                 ...carrier,
                 routing,
-                ...(candidate !== undefined && { process: candidate }),
+                ...(candidate !== undefined && { processId: candidate }),
                 actor,
               },
               text,

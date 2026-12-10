@@ -43,7 +43,7 @@ const inboxOf = (w: World, id: string) =>
 const edgesOf = (w: World, id: string) =>
   rows<{ source: string; remote: string; target: string }>(
     w,
-    "SELECT from_session_id AS source, to_remote_id AS remote, to_session_id AS target FROM session_edge WHERE from_session_id = ? OR to_session_id = ? ORDER BY from_session_id, to_session_id",
+    "SELECT from_session_id AS source, to_machine_id AS remote, to_session_id AS target FROM session_edge WHERE from_session_id = ? OR to_session_id = ? ORDER BY from_session_id, to_session_id",
     id,
     id,
   )
@@ -293,7 +293,7 @@ const checks: ReadonlyArray<Check> = [
 
         const delivered = row<{ n: number }>(
           w,
-          "SELECT count(*) AS n FROM event WHERE aggregate_id = ? AND type = 'session.inbox.delivered.1' AND json_extract(data, '$.messageId') = (SELECT id FROM inbox WHERE recipient_session_id = ? AND content LIKE '%s73-pending%')",
+          "SELECT count(*) AS n FROM event WHERE aggregate_id = ? AND type = 'session.inbox.delivered.1' AND json_extract(data, '$.messageId') = (SELECT id FROM inbox WHERE recipient_session_id = ? AND text LIKE '%s73-pending%')",
           id,
           id,
         )?.n

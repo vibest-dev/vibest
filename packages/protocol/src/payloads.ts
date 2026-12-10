@@ -2,12 +2,11 @@ import { SessionActor } from "@vibest/schema/event"
 import { MachineName, ProjectId, RequestId, SessionId } from "@vibest/schema/id"
 import { LocalPath } from "@vibest/schema/local-path"
 import { MachineKind, MachineNote, RuntimeThere } from "@vibest/schema/machine"
+import { Routing } from "@vibest/schema/plugin"
 import { Delivery } from "@vibest/schema/session"
 import { SessionStart } from "@vibest/schema/session-event"
 import { SessionRef, TerminalTarget } from "@vibest/schema/terminal"
 import { Schema } from "effect"
-
-import { RoutingOnWire } from "./schemas.ts"
 
 export const Attachments = Schema.optional(
   Schema.Array(Schema.Struct({ name: Schema.String, content: Schema.Uint8ArrayFromBase64 })),
@@ -44,7 +43,7 @@ export const RunSuccess = Schema.Struct({
   harness: Schema.String,
   provider: Schema.optional(Schema.String),
   model: Schema.optional(Schema.String),
-  routing: RoutingOnWire,
+  routing: Routing,
   notes: Schema.optional(Schema.Array(MachineNote)),
 })
 

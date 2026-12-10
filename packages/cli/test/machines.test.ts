@@ -885,7 +885,7 @@ describe("another machine's vibestd runs agents here", () => {
           b.raw["server.session"]["session.archive"]({ params: { sessionId: session }, payload: {} }),
         ] as ReadonlyArray<Effect.Effect<unknown, unknown>>)
           assert.strictEqual(failureTag(yield* Effect.exit(z(call))), "SessionNotFound")
-        yield* b.db.remote.addMachine({ name: "my-workstation", target: "a-host", remoteId: a })
+        yield* b.db.remote.addMachine({ name: "my-workstation", target: "a-host", machineId: a })
         const from = { type: "session" as const, sessionId: A_ENTRY, agent: "coordinator", title: "Plan" }
         yield* x(
           b.raw["server.session"]["session.send"]({
@@ -904,7 +904,7 @@ describe("another machine's vibestd runs agents here", () => {
           Effect.flatMap(
             SqlClient.SqlClient,
             (sql) =>
-              sql<{ content: string }>`SELECT content FROM inbox i WHERE i.sender_type != 'vibest'
+              sql<{ content: string }>`SELECT text AS content FROM inbox i WHERE i.sender_type != 'vibest'
                 AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = i.recipient_session_id AND s.message_id = i.id)
                 ORDER BY i.id`,
           ),
@@ -928,7 +928,7 @@ describe("another machine's vibestd runs agents here", () => {
       const { sessionId: session } = yield* b.start(x)
       const grandchild = "ses_cccccccccccccccccccccccccc"
       yield* b.db.session.insertSession(
-        { ...peerSession, id: grandchild, name: "grand", createdAt: 1, lastActive: 1 },
+        { ...peerSession, id: grandchild, name: "grand", createdAt: 1, lastActiveAt: 1 },
         b.project,
         { parentSessionId: session },
       )

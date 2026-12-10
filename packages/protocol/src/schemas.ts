@@ -1,42 +1,11 @@
 import { Event, ExecutionOutcome, ProcessEndReason } from "@vibest/schema/event"
 import { MachineName, ProjectId, SessionId } from "@vibest/schema/id"
 import { ListedMachine, MachineKind } from "@vibest/schema/machine"
-import { Change, Routing } from "@vibest/schema/plugin"
+import { Routing } from "@vibest/schema/plugin"
 import { ProjectStatus } from "@vibest/schema/project"
 import { AgentStatus, HarnessInfo } from "@vibest/schema/session"
 import { SessionRef, Terminal } from "@vibest/schema/terminal"
 import { Schema, SchemaTransformation } from "effect"
-
-const RoutingTraceEntry = Schema.Struct({
-  plugin: Schema.String,
-  hook: Schema.String,
-  outcome: Schema.Literals(["ok", "refused", "crashed", "timeout"]),
-  durationMs: Schema.Number,
-  changes: Schema.Array(Change),
-  reason: Schema.optional(Schema.String),
-  error: Schema.optional(Schema.String),
-})
-
-const RoutingWire = Schema.Struct({
-  decisions: Schema.Record(Schema.String, Schema.String),
-  trace: Schema.Array(RoutingTraceEntry),
-})
-
-export const RoutingOnWire = RoutingWire.pipe(
-  Schema.decodeTo(
-    Routing,
-    SchemaTransformation.transform<typeof Routing.Encoded, typeof RoutingWire.Type>({
-      decode: ({ decisions, trace }) => ({
-        decidedBy: decisions,
-        trace: trace.map(({ durationMs, ...entry }) => ({ ...entry, ms: durationMs })),
-      }),
-      encode: ({ decidedBy, trace }) => ({
-        decisions: decidedBy,
-        trace: trace.map(({ ms, ...entry }) => ({ ...entry, durationMs: ms })),
-      }),
-    }),
-  ),
-)
 
 export const BooleanFromQuery = Schema.Literals(["true", "false"]).pipe(
   Schema.decodeTo(
@@ -145,7 +114,7 @@ export const SessionInfo = Schema.Struct({
   worktree: Schema.String,
   repositoryRoot: Schema.NullOr(Schema.String),
   git: Schema.NullOr(GitInfo),
-  routing: Schema.optional(RoutingOnWire),
+  routing: Schema.optional(Routing),
   createdAt: Schema.Number,
   lastActiveAt: Schema.Number,
   task: Schema.NullOr(Schema.String),

@@ -89,7 +89,7 @@ describe("session.agent.choose", () => {
 
       assert.strictEqual(entry.agent, "coordinator")
       assert.strictEqual(entry.harness, "claude")
-      assert.strictEqual(entry.decidedBy.harness, "vibest.harness-default")
+      assert.strictEqual(entry.decisions.harness, "vibest.harness-default")
       assert.strictEqual(spawned.agent, "general")
       assert.strictEqual(named.agent, "general")
     }),
@@ -104,7 +104,7 @@ describe("session.agent.choose", () => {
 
           assert.strictEqual(decision.agent, "coordinator")
           assert.strictEqual(decision.harness, "pi")
-          assert.strictEqual(decision.decidedBy.harness, "agent:coordinator")
+          assert.strictEqual(decision.decisions.harness, "agent:coordinator")
         }
       }),
   )

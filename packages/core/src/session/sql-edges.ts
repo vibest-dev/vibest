@@ -120,10 +120,10 @@ export const queryRemoteEdges = (
 ) => {
   if (!SessionPrefix.test(target)) return Effect.succeed<ReadonlyArray<{ remote: string; session: string }>>([])
 
-  return sql<{ remote: string; session: string }>`SELECT to_remote_id AS remote, to_session_id AS session
+  return sql<{ remote: string; session: string }>`SELECT to_machine_id AS remote, to_session_id AS session
     FROM session_edge
     WHERE from_session_id = ${fromSessionId}
-      ${remoteId === undefined ? sql`AND to_remote_id != ''` : sql`AND to_remote_id = ${remoteId}`}
+      ${remoteId === undefined ? sql`AND to_machine_id != ''` : sql`AND to_machine_id = ${remoteId}`}
       AND to_session_id >= ${target} AND to_session_id < ${`${target}~`}
     ORDER BY to_session_id LIMIT 11`
 }
@@ -143,20 +143,20 @@ export const sessionEdges = (sql: SqlClient.SqlClient, bus: Bus.Interface) => {
 
           const exists =
             (yield* sql`SELECT 1 FROM session_edge WHERE from_session_id = ${edge.from}
-                AND to_remote_id = ${remote} AND to_session_id = ${edge.to}`).length > 0
+                AND to_machine_id = ${remote} AND to_session_id = ${edge.to}`).length > 0
 
           if (add && !exists)
             yield* publish(SessionEvent.Linked, {
               sessionId: edge.from,
-              to: edge.to,
-              ...(remote !== "" && { remote }),
+              toSessionId: edge.to,
+              ...(remote !== "" && { toMachineId: remote }),
               ...(actor !== undefined && { actor }),
             })
           else if (!add && exists)
             yield* publish(SessionEvent.Unlinked, {
               sessionId: edge.from,
-              to: edge.to,
-              ...(remote !== "" && { remote }),
+              toSessionId: edge.to,
+              ...(remote !== "" && { toMachineId: remote }),
               ...(actor !== undefined && { actor }),
             })
 
@@ -181,20 +181,20 @@ export const sessionEdges = (sql: SqlClient.SqlClient, bus: Bus.Interface) => {
 
     sessionEdges: Effect.fn("SessionStore.sessionEdges")((ids: ReadonlyArray<string>) =>
       (ids.length === 0
-        ? Effect.succeed<ReadonlyArray<{ fromSessionId: string; toRemoteId: string; toSessionId: string }>>([])
+        ? Effect.succeed<ReadonlyArray<{ fromSessionId: string; toMachineId: string; toSessionId: string }>>([])
         : sql<{
             fromSessionId: string
-            toRemoteId: string
+            toMachineId: string
             toSessionId: string
-          }>`SELECT from_session_id, to_remote_id, to_session_id
-            FROM session_edge WHERE ${sql.in("from_session_id", ids)} ORDER BY to_remote_id, to_session_id`
+          }>`SELECT from_session_id, to_machine_id, to_session_id
+            FROM session_edge WHERE ${sql.in("from_session_id", ids)} ORDER BY to_machine_id, to_session_id`
       ).pipe(
         Effect.map((rows) => {
           const byFrom = new Map<string, Array<{ readonly id: string; readonly remote?: string }>>()
 
           for (const row of rows) {
             const target =
-              row.toRemoteId === "" ? { id: row.toSessionId } : { id: row.toSessionId, remote: row.toRemoteId }
+              row.toMachineId === "" ? { id: row.toSessionId } : { id: row.toSessionId, remote: row.toMachineId }
 
             const list = byFrom.get(row.fromSessionId)
 
@@ -211,25 +211,25 @@ export const sessionEdges = (sql: SqlClient.SqlClient, bus: Bus.Interface) => {
     linkedTargets: Effect.fn("SessionStore.linkedTargets")((id: string, exclude?: string) =>
       sql<{
         id: string
-        remoteId: string
+        machineId: string
         title: string | null
         machine: string | null
-      }>`SELECT e.to_session_id AS id, e.to_remote_id AS remote_id, s.title,
+      }>`SELECT e.to_session_id AS id, e.to_machine_id AS machine_id, s.title,
           coalesce(
-            (SELECT m.name FROM machine m WHERE m.remote_id = e.to_remote_id),
-            (SELECT r.name FROM remote r WHERE r.id = e.to_remote_id)
+            (SELECT m.name FROM machine m WHERE m.machine_id = e.to_machine_id),
+            (SELECT r.name FROM remote r WHERE r.id = e.to_machine_id)
           ) AS machine
         FROM session_edge e
-        LEFT JOIN session s ON e.to_remote_id = '' AND s.id = e.to_session_id
+        LEFT JOIN session s ON e.to_machine_id = '' AND s.id = e.to_session_id
         WHERE e.from_session_id = ${id}
-          AND (e.to_remote_id != '' OR (s.id IS NOT NULL AND s.ended_at IS NULL))
+          AND (e.to_machine_id != '' OR (s.id IS NOT NULL AND s.ended_at IS NULL))
           ${exclude === undefined ? sql`` : sql`AND e.to_session_id != ${exclude}`}
-        ORDER BY CASE WHEN e.to_remote_id = '' THEN 0 ELSE 1 END, s.created_at, s.rowid, e.to_remote_id, e.to_session_id`.pipe(
+        ORDER BY CASE WHEN e.to_machine_id = '' THEN 0 ELSE 1 END, s.created_at, s.rowid, e.to_machine_id, e.to_session_id`.pipe(
         Effect.map((rows) =>
           rows.map((row) => ({
             id: row.id,
             label:
-              row.remoteId === ""
+              row.machineId === ""
                 ? row.title
                   ? `agent ${row.title}`
                   : row.id

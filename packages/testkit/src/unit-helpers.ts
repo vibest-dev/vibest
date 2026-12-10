@@ -55,7 +55,7 @@ export const session = (
   executionState: "none",
   executionPromptedAt: 0,
   createdAt: 1,
-  lastActive: 1,
+  lastActiveAt: 1,
   ...patch,
 })
 

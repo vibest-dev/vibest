@@ -142,16 +142,16 @@ const decide = <V>(
   from: V,
   to: V,
   plugin: string,
-  decidedBy: Record<string, string>,
+  decisions: Record<string, string>,
 ): typeof Change.Type => {
   const change = {
     field,
     ...(from !== undefined && { from }),
     ...(to !== undefined && { to }),
-    ...(decidedBy[field] && { overwrote: decidedBy[field] }),
+    ...(decisions[field] && { overwrote: decisions[field] }),
   }
 
-  decidedBy[field] = plugin
+  decisions[field] = plugin
 
   return change
 }
@@ -413,7 +413,7 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
             plugin: "vibest",
             hook: name,
             outcome: "timeout",
-            ms: (yield* Clock.currentTimeMillis) - started,
+            durationMs: (yield* Clock.currentTimeMillis) - started,
             changes: [],
             error: "plugins still activating",
           })
@@ -465,15 +465,15 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
         }
 
         const launch = definitionLaunch(definition, input)
-        const decidedBy: Record<string, string> = {}
-        Object.assign(decidedBy, launch?.decidedBy)
+        const decisions: Record<string, string> = {}
+        Object.assign(decisions, launch?.decisions)
 
         Object.assign(event, launch?.choice ?? inherit)
 
         const route = (draft: VibestPlugin.SessionStartBefore, plugin: string) => {
           const fields = routed(event, draft)
           const values = Object.fromEntries(fields.map((field) => [field, structuredClone(draft[field])]))
-          const changes = fields.map((field) => decide(field, event[field], values[field], plugin, decidedBy))
+          const changes = fields.map((field) => decide(field, event[field], values[field], plugin, decisions))
           Object.assign(event, values)
 
           return changes
@@ -490,7 +490,7 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
           model: event.model,
           machine: event.machine,
           runtime: event.runtime,
-          decidedBy,
+          decisions,
           trace,
         } satisfies RunDecision
       })

@@ -150,7 +150,7 @@ export const make = Effect.gen(function* () {
 
         if (
           idleSince !== undefined &&
-          (session.lastActive > idleSince ||
+          (session.lastActiveAt > idleSince ||
             execution !== undefined ||
             busy(state) ||
             (yield* inboxStore.waitingOn(id)))

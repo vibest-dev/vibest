@@ -47,9 +47,9 @@ const present = (
     : rt.present(terminal, info).pipe(Effect.timeout(PRESENT_TIMEOUT), Effect.ignore)
 
 const routingSummaryOf = (decision: Omit<Parameters<typeof describeRun>[0], "harness">, harness: string) =>
-  Object.keys(decision.decidedBy).length === 0
+  Object.keys(decision.decisions).length === 0
     ? undefined
-    : describeRun({ harness, provider: decision.provider, model: decision.model, decidedBy: decision.decidedBy })
+    : describeRun({ harness, provider: decision.provider, model: decision.model, decisions: decision.decisions })
 
 export class SessionRunning extends Schema.TaggedError<SessionRunning>()("SessionRunning", {
   sessionId: Schema.String,
@@ -389,7 +389,7 @@ const make = Effect.gen(function* () {
                   {
                     provider: decision.provider,
                     model: decision.model,
-                    routing: { decidedBy: decision.decidedBy, trace: decision.trace },
+                    routing: { decisions: decision.decisions, trace: decision.trace },
                     projectDirectory: root,
                     agent,
                     firstInput: firstInputOf(chosen),
@@ -525,7 +525,7 @@ const make = Effect.gen(function* () {
                   {
                     provider: decision.provider,
                     model: decision.model,
-                    routing: { decidedBy: decision.decidedBy, trace: decision.trace },
+                    routing: { decisions: decision.decisions, trace: decision.trace },
                     pid: input.pid,
                     projectDirectory: directory,
                     agent,

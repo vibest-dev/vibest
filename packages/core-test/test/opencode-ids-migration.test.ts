@@ -21,6 +21,7 @@ import { Effect, Layer } from "effect"
 import { SqlClient } from "effect/sql"
 
 import { AUTOMATION_SCHEMA_BEFORE_TARGET } from "./automation-old-schema.ts"
+import { beforeStoredNames } from "./before-stored-names.ts"
 
 const replaying = () => Layer.fresh(Projectors.replay.pipe(Layer.provideMerge(memorySqlite)))
 
@@ -67,9 +68,9 @@ const seedOldLog = Effect.gen(function* () {
         SessionEvent.Created,
         {
           sessionId: LEAD,
-          project: PROJECT,
+          projectId: PROJECT,
           agent: "lead",
-          name: "lead",
+          title: "lead",
           directory: "/p",
           harness: "claude",
           runtime: "herdr",
@@ -80,44 +81,52 @@ const seedOldLog = Effect.gen(function* () {
         SessionEvent.Created,
         {
           sessionId: WORKER,
-          project: PROJECT,
+          projectId: PROJECT,
           agent: "general",
-          name: "worker",
+          title: "worker",
           directory: "/p",
           harness: "claude",
           runtime: "herdr",
-          parent: LEAD,
+          parentSessionId: LEAD,
         },
         at,
       )
-      yield* bus.publish(SessionEvent.Linked, { sessionId: LEAD, to: WORKER }, at)
-      yield* bus.publish(SessionEvent.Linked, { sessionId: LEAD, to: REMOTE_SESSION, remote: REMOTE }, at)
+      yield* bus.publish(SessionEvent.Linked, { sessionId: LEAD, toSessionId: WORKER }, at)
+      yield* bus.publish(SessionEvent.Linked, { sessionId: LEAD, toSessionId: REMOTE_SESSION, toMachineId: REMOTE }, at)
       yield* bus.publish(
         SessionEvent.InboxEnqueued,
         {
           sessionId: WORKER,
           messageId: 1,
           sender: { type: "session", sessionId: LEAD, agent: "lead" },
-          content: `from ${LEAD}`,
+          delivery: "queue",
+          text: `from ${LEAD}`,
           aboutSessionId: LEAD,
         },
         at,
       )
-      yield* bus.publish(MachineEvent.RemoteSeen, { remoteId: REMOTE, name: "mb" }, at)
+      yield* bus.publish(MachineEvent.RemoteSeen, { machineId: REMOTE, name: "mb" }, at)
       yield* bus.publish(
         MachineEvent.OutboxQueued,
         {
-          remoteId: REMOTE,
-          id: OUTBOX,
-          session: WORKER,
-          content: "done",
+          machineId: REMOTE,
+          itemId: OUTBOX,
+          sessionId: WORKER,
+          text: "done",
           actor: { type: "session", sessionId: WORKER },
         },
         at,
       )
       yield* bus.publish(
         MachineEvent.OutboxQueued,
-        { remoteId: REMOTE, id: STUCK, session: WORKER, recipient: REMOTE_SESSION, kind: "send", content: "hi" },
+        {
+          machineId: REMOTE,
+          itemId: STUCK,
+          sessionId: WORKER,
+          recipientSessionId: REMOTE_SESSION,
+          type: "send",
+          text: "hi",
+        },
         at,
       )
     }),
@@ -129,6 +138,7 @@ const seedOldLog = Effect.gen(function* () {
   yield* sql`INSERT INTO automation (id, project_id, session_id, name, trigger, tz, action, time_created, time_updated)
     VALUES (${AUTOMATION}, ${PROJECT}, ${LEAD}, 'nightly', '{"type":"every","every":"1 day"}', 'UTC',
       ${JSON.stringify({ type: "prompt", to: { sessionId: LEAD }, prompt: "go" })}, 1000, 1000)`
+  yield* beforeStoredNames
 })
 
 describe("20261129000000_opencode_ids", () => {
@@ -177,7 +187,7 @@ describe("20261129000000_opencode_ids", () => {
           { a: lead, b: worker.id },
         ])
         assert.deepStrictEqual(
-          yield* sql`SELECT sender_session_id AS sender, about_session_id AS about, sender_key AS skey, content FROM inbox`,
+          yield* sql`SELECT sender_session_id AS sender, about_session_id AS about, sender_key AS skey, text AS content FROM inbox`,
           [{ sender: lead, about: lead, skey: `/${lead}`, content: `from ${lead}` }],
         )
         assert.deepStrictEqual(

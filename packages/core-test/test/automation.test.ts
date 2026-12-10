@@ -9,27 +9,8 @@ import {
 } from "@vibest/core/automation"
 import { Bus, equalToReplay } from "@vibest/core/bus"
 import { Database } from "@vibest/core/database/database"
-import { open } from "@vibest/core/database/migration"
-import {
-  AUTOMATION_MIGRATION_ID,
-  CORE_PROJECTION_SCHEMA,
-  inspectSchema,
-  LOG_SCHEMA,
-  OPENCODE_IDS_MIGRATION_ID,
-  TASK_ATTENTION_MIGRATION_ID,
-  PROJECT_ID_MIGRATION_ID,
-  PROJECT_ARCHIVE_MIGRATION_ID,
-  ISSUE_MIGRATION_ID,
-  INBOX_STEER_MIGRATION_ID,
-  SESSION_CHOICE_MIGRATION_ID,
-  EVENT_LOG_MIGRATION_ID,
-  AUTOMATION_FOLDER_MIGRATION_ID,
-  ONE_MACHINE_MIGRATION_ID,
-  VOCABULARY_MIGRATION_ID,
-  ACTOR_MIGRATION_ID,
-  ACTOR_NAMES_MIGRATION_ID,
-  AUTOMATION_TARGET_MIGRATION_ID,
-} from "@vibest/core/database/schema.sql"
+import { migrations, open } from "@vibest/core/database/migration"
+import { CORE_PROJECTION_SCHEMA, inspectSchema, LOG_SCHEMA } from "@vibest/core/database/schema.sql"
 import { Projectors } from "@vibest/core/reactor"
 import { Automation as AutomationSchema } from "@vibest/schema/automation"
 import { randomId } from "@vibest/schema/id"
@@ -43,6 +24,7 @@ import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 
 import { makeHarness, PROJECT_ID, SESSION_ID } from "./automation-harness.ts"
+import { beforeStoredNames } from "./before-stored-names.ts"
 
 describe("Automation core", () => {
   it("parses relative, ISO offset, and zoned wall-clock times, coalesces missed every slots, and guards DST fallback", () => {
@@ -370,9 +352,9 @@ describe("Automation core", () => {
             bus.publish(ProjectEvent.Created, { projectId: PROJECT_ID, directory: "/tmp/project", repositories: [] }),
             bus.publish(SessionEvent.Created, {
               sessionId: SESSION_ID,
-              project: PROJECT_ID,
+              projectId: PROJECT_ID,
               agent: "lead",
-              name: "lead",
+              title: "lead",
               directory: "/tmp/worktree",
               harness: "claude",
               runtime: "herdr",
@@ -440,7 +422,7 @@ describe("Automation core", () => {
         assert.strictEqual(firstRequestId, `aut:${created.automationId}:1`)
 
         yield* sql`INSERT INTO inbox (
-          recipient_session_id, id, sender_type, sender_key, content, request_id, status
+          recipient_session_id, id, sender_type, sender_key, text, request_id, status
         ) VALUES (${SESSION_ID}, 1, 'vibest', 'vibest', 'Check build status', ${firstRequestId!}, 'pending')`
 
         yield* TestClock.adjust(Duration.minutes(1))
@@ -674,6 +656,7 @@ describe("Automation core", () => {
           }
 
           yield* sql`DROP INDEX session_waiting`
+          yield* beforeStoredNames
 
           for (const column of ["harness", "provider", "model", "runtime"])
             yield* sql.unsafe(`ALTER TABLE session DROP COLUMN ${column}`)
@@ -705,23 +688,7 @@ describe("Automation core", () => {
           const applied = yield* sql<{ id: string }>`SELECT id FROM migration`
           assert.deepStrictEqual(
             applied.map((row) => row.id),
-            [
-              AUTOMATION_MIGRATION_ID,
-              OPENCODE_IDS_MIGRATION_ID,
-              TASK_ATTENTION_MIGRATION_ID,
-              PROJECT_ID_MIGRATION_ID,
-              PROJECT_ARCHIVE_MIGRATION_ID,
-              ISSUE_MIGRATION_ID,
-              INBOX_STEER_MIGRATION_ID,
-              SESSION_CHOICE_MIGRATION_ID,
-              EVENT_LOG_MIGRATION_ID,
-              AUTOMATION_FOLDER_MIGRATION_ID,
-              ONE_MACHINE_MIGRATION_ID,
-              VOCABULARY_MIGRATION_ID,
-              ACTOR_MIGRATION_ID,
-              ACTOR_NAMES_MIGRATION_ID,
-              AUTOMATION_TARGET_MIGRATION_ID,
-            ],
+            migrations.map((migration) => migration.id),
           )
           assert.deepStrictEqual(
             (yield* sql<{ key: string }>`SELECT key FROM kv`).map((row) => row.key),

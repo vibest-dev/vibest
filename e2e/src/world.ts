@@ -825,7 +825,7 @@ export const expectReplied = async (w: World, sub: string) => {
     "session.created",
     "process.started",
     "session.execution.allocated",
-    "session.inbox.delivering",
+    "session.inbox.delivery.started",
     "process.updated",
     "session.execution.started",
     "session.execution.succeeded",

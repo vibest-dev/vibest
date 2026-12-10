@@ -271,7 +271,7 @@ export const make = Effect.gen(function* () {
   const run = Effect.fn("Dispatch.run")(
     function* (input: RunInput) {
       yield* migrateProjectMemory(fs, layout.project(input.projectId))
-      const senderId = input.parentSessionId ?? input.origin?.reportTo
+      const senderId = input.parentSessionId ?? input.origin?.sessionId
 
       if (senderId === undefined) return yield* new NoCallingSession({})
       const root = input.root
@@ -361,14 +361,14 @@ export const make = Effect.gen(function* () {
       }
 
       const inheritedFrom =
-        inherit !== undefined && Object.keys(decision.decidedBy).length === 0 && decision.harness === inherit.harness
+        inherit !== undefined && Object.keys(decision.decisions).length === 0 && decision.harness === inherit.harness
           ? parent?.id
           : undefined
 
       const routed = (e: HarnessUnavailable) =>
         Effect.gen(function* () {
           const origin =
-            Object.keys(decision.decidedBy).length > 0
+            Object.keys(decision.decisions).length > 0
               ? ` (routed: ${describeRun({ ...decision, harness: e.harness })})`
               : inheritedFrom === undefined
                 ? ""
@@ -391,12 +391,12 @@ export const make = Effect.gen(function* () {
 
       const senderMachine =
         input.parentSessionId === undefined && input.origin !== undefined
-          ? ((yield* remoteStore.nameForRemote(input.origin.remote)) ?? input.origin.remote)
+          ? ((yield* remoteStore.nameForRemote(input.origin.machineId)) ?? input.origin.machineId)
           : undefined
 
       const task = sessionEnvelope(senderId, decision.prompt, { machine: senderMachine, attachments: files })
 
-      const routing: Routing = { decidedBy: decision.decidedBy, trace: decision.trace }
+      const routing: Routing = { decisions: decision.decisions, trace: decision.trace }
       const now = yield* Clock.currentTimeMillis
 
       const accept = (shared: string | undefined) =>
@@ -434,7 +434,7 @@ export const make = Effect.gen(function* () {
               executionPromptedAt: 0,
               routing,
               createdAt: now,
-              lastActive: now,
+              lastActiveAt: now,
             }
 
             return yield* lock.withPermits(1)(
@@ -518,7 +518,7 @@ export const make = Effect.gen(function* () {
           provider: before.harness === "" ? provider : before.provider,
           model: before.harness === "" ? model : before.model,
           runtime: before.runtime || runtimeKind,
-          decidedBy: before.routing?.decidedBy ?? {},
+          decisions: before.routing?.decisions ?? {},
           trace: before.routing?.trace ?? [],
         }
       }

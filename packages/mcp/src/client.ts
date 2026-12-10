@@ -465,7 +465,7 @@ export const connect = Effect.fn("McpClient.connect")(function* (options: Connec
     }
 
     yield* Effect.tryPromise({
-      try: (signal) => client.connect(transport, { timeout: timeout?.startup ?? DEFAULT_STARTUP_TIMEOUT, signal }),
+      try: (signal) => client.connect(transport, { timeout: timeout?.startupMs ?? DEFAULT_STARTUP_TIMEOUT, signal }),
       catch: toError,
     }).pipe(Effect.onError(() => Effect.promise(() => transport.close()).pipe(Effect.ignore)))
 
@@ -509,7 +509,7 @@ export const connect = Effect.fn("McpClient.connect")(function* (options: Connec
         server,
         command,
         args,
-        cwd: McpStdio.resolveCwd(options.directory, resolvedConfig.cwd),
+        cwd: McpStdio.resolveCwd(options.directory, resolvedConfig.directory),
         environment: resolvedConfig.environment ?? {},
         vibestHome: options.vibestHome,
       })
@@ -555,7 +555,7 @@ export const connect = Effect.fn("McpClient.connect")(function* (options: Connec
         return initialize(transport)
       })
 
-    const deadline = (yield* Clock.currentTimeMillis) + (timeout?.startup ?? DEFAULT_STARTUP_TIMEOUT)
+    const deadline = (yield* Clock.currentTimeMillis) + (timeout?.startupMs ?? DEFAULT_STARTUP_TIMEOUT)
 
     return yield* retrying(
       "MCP connect",
@@ -597,8 +597,8 @@ export const connect = Effect.fn("McpClient.connect")(function* (options: Connec
       }),
     )
 
-    const catalog = { timeout: timeout?.catalog ?? DEFAULT_CATALOG_TIMEOUT }
-    const execution = timeout?.execution ?? DEFAULT_EXECUTION_TIMEOUT
+    const catalog = { timeout: timeout?.catalogMs ?? DEFAULT_CATALOG_TIMEOUT }
+    const execution = timeout?.executionMs ?? DEFAULT_EXECUTION_TIMEOUT
     const listed = new Map<string, SdkTool>()
 
     const request = <A>(what: string, run: (signal: AbortSignal) => Promise<A>) =>

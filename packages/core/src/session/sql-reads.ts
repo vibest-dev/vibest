@@ -13,9 +13,9 @@ export type RecordEntry =
       readonly kind: "received"
       readonly at: number
       readonly from: string
-      readonly content: string
+      readonly text: string
     }
-  | { readonly kind: "sent"; readonly at: number; readonly to: string; readonly content: string }
+  | { readonly kind: "sent"; readonly at: number; readonly to: string; readonly text: string }
   | {
       readonly kind: "execution"
       readonly at: number
@@ -137,7 +137,7 @@ export const sessionReads = (sql: SqlClient.SqlClient) => ({
   ),
 
   startedByRemote: Effect.fn("SessionStore.startedByRemote")((id: string) =>
-    sql`SELECT 1 FROM session WHERE id = ${id} AND origin_remote_id IS NOT NULL`.pipe(
+    sql`SELECT 1 FROM session WHERE id = ${id} AND origin_machine_id IS NOT NULL`.pipe(
       Effect.map((rows) => rows.length > 0),
       Effect.orDie,
     ),
@@ -164,7 +164,7 @@ export const sessionReads = (sql: SqlClient.SqlClient) => ({
 
   sessionRecord: Effect.fn("SessionStore.sessionRecord")((id: string, after: number) =>
     Effect.gen(function* () {
-      const [task] = yield* sql<{ content: string }>`SELECT i.content FROM inbox i JOIN session s
+      const [task] = yield* sql<{ text: string }>`SELECT i.text FROM inbox i JOIN session s
           ON s.id = i.recipient_session_id AND s.message_id = i.id WHERE s.id = ${id}`
 
       const received = yield* sql<{
@@ -172,15 +172,15 @@ export const sessionReads = (sql: SqlClient.SqlClient) => ({
         senderType: string
         senderSession: string | null
         senderPlugin: string | null
-        content: string
-      }>`SELECT m.enqueued_at AS at, m.sender_type, m.sender_session_id AS sender_session, m.sender_plugin, m.content
+        text: string
+      }>`SELECT m.enqueued_at AS at, m.sender_type, m.sender_session_id AS sender_session, m.sender_plugin, m.text
           FROM inbox m WHERE m.recipient_session_id = ${id} AND m.status = 'delivered'
             AND m.recipient_execution_id > ${after}
             AND m.id IS NOT (SELECT message_id FROM session WHERE id = ${id})
             AND coalesce(m.request_id, '') NOT LIKE ${`${HANDOFF_REQUEST}%`}`
 
-      const sent = yield* sql<{ at: number; to: string; content: string }>`SELECT m.enqueued_at AS at,
-          m.recipient_session_id AS "to", m.content FROM inbox m
+      const sent = yield* sql<{ at: number; to: string; text: string }>`SELECT m.enqueued_at AS at,
+          m.recipient_session_id AS "to", m.text FROM inbox m
         WHERE m.sender_type = 'session' AND m.sender_machine IS NULL AND m.sender_session_id = ${id}
           AND coalesce(m.sender_execution_id, 1) > ${after}`
 
@@ -198,23 +198,23 @@ export const sessionReads = (sql: SqlClient.SqlClient) => ({
           kind: "received" as const,
           at: r.at,
           from: actorLabel({ type: r.senderType, sessionId: r.senderSession, plugin: r.senderPlugin }),
-          content: r.content,
+          text: r.text,
         })),
         ...sent.map((r) => ({ kind: "sent" as const, ...r })),
         ...executions.map((r) => ({ kind: "execution" as const, ...r })),
       ]
 
-      return { task: task?.content, entries: entries.toSorted((a, b) => a.at - b.at) }
+      return { task: task?.text, entries: entries.toSorted((a, b) => a.at - b.at) }
     }).pipe(Effect.orDie),
   ),
 
   linksFrom: Effect.fn("SessionStore.linksFrom")((id: string) =>
-    sql<{ session: string; remote: string }>`SELECT to_session_id AS session, to_remote_id AS remote
+    sql<{ session: string; remote: string }>`SELECT to_session_id AS session, to_machine_id AS remote
         FROM session_edge WHERE from_session_id = ${id}`.pipe(Effect.orDie),
   ),
 
   originRemote: Effect.fn("SessionStore.originRemote")((id: string) =>
-    sql<{ remote: string | null }>`SELECT origin_remote_id AS remote FROM session WHERE id = ${id}`.pipe(
+    sql<{ remote: string | null }>`SELECT origin_machine_id AS remote FROM session WHERE id = ${id}`.pipe(
       Effect.map((rows) => rows[0]?.remote ?? undefined),
       Effect.orDie,
     ),
@@ -227,10 +227,10 @@ export const sessionReads = (sql: SqlClient.SqlClient) => ({
       agent: string
       directory: string
       harness: string
-      parentId: string | null
+      parentSessionId: string | null
     }>`SELECT a.id, a.project_id, a.agent, a.directory,
           coalesce(p.harness, '') AS harness,
-          a.parent_session_id AS parent_id
+          a.parent_session_id
         FROM session a
         LEFT JOIN process p ON p.session_id = a.id AND p.id = a.process_id
         WHERE a.id = ${id}`.pipe(

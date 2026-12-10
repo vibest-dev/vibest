@@ -591,7 +591,7 @@ const checks: ReadonlyArray<Check> = [
           () =>
             rows<{ status: string }>(
               w,
-              "SELECT status FROM inbox WHERE recipient_session_id = ? AND content LIKE '%vibest upgrade is done%'",
+              "SELECT status FROM inbox WHERE recipient_session_id = ? AND text LIKE '%vibest upgrade is done%'",
               sub,
             ).every((r) => r.status !== "pending"),
           30_000,
@@ -603,7 +603,7 @@ const checks: ReadonlyArray<Check> = [
               executions: executions(),
               continue: rows(
                 w,
-                "SELECT id, status FROM inbox WHERE recipient_session_id = ? AND content LIKE '%vibest upgrade is done%'",
+                "SELECT id, status FROM inbox WHERE recipient_session_id = ? AND text LIKE '%vibest upgrade is done%'",
                 sub,
               ),
             },

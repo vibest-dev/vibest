@@ -34,17 +34,17 @@ export const make = Effect.gen(function* () {
         projectId: row.projectId,
         agent: row.agent,
         title: row.title,
-        parentSessionId: row.parentId,
+        parentSessionId: row.parentSessionId,
         to,
         status: row.status,
-        lastActiveAt: row.lastActive,
+        lastActiveAt: row.lastActiveAt,
         waiting: row.openExecution !== null || (yield* inboxStore.waitingOn(row.id)),
         latest,
       }
     })
 
   const machineMap = () =>
-    remoteStore.machines.pipe(Effect.map((rows) => new Map(rows.map((row) => [row.remoteId, row.name]))))
+    remoteStore.machines.pipe(Effect.map((rows) => new Map(rows.map((row) => [row.machineId, row.name]))))
 
   return {
     list: () =>

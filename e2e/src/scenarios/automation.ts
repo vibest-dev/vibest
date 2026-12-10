@@ -172,7 +172,7 @@ const checks: ReadonlyArray<Check> = [
       const notice = () =>
         row<{ content: string }>(
           w,
-          "SELECT content FROM inbox WHERE recipient_session_id = ? AND sender_type = 'vibest' AND content LIKE ?",
+          "SELECT text AS content FROM inbox WHERE recipient_session_id = ? AND sender_type = 'vibest' AND text LIKE ?",
           entry,
           `%${created.automationId}%`,
         )
@@ -377,7 +377,7 @@ const checks: ReadonlyArray<Check> = [
         const inbox = (id: string) =>
           row<{ recipient: string; content: string }>(
             w,
-            "SELECT recipient_session_id AS recipient, content FROM inbox WHERE content LIKE ?",
+            "SELECT recipient_session_id AS recipient, text AS content FROM inbox WHERE text LIKE ?",
             `%automation update ${id}%`,
           )
 
@@ -410,8 +410,7 @@ const checks: ReadonlyArray<Check> = [
           )
 
         const told = () =>
-          row<{ n: number }>(w, "SELECT count(*) AS n FROM inbox WHERE content LIKE '%vibest automation update aut_%'")!
-            .n
+          row<{ n: number }>(w, "SELECT count(*) AS n FROM inbox WHERE text LIKE '%vibest automation update aut_%'")!.n
 
         const before = {
           told: told(),

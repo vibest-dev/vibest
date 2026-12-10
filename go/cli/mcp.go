@@ -311,7 +311,7 @@ func mcpAddPayload(server mcpAddOptions) (api.McpServerConfig, string) {
 	if len(server.args) == 0 {
 		return api.McpServerConfig{}, "Provide either --url or a local command (-- <cmd> <args...>)"
 	}
-	return api.McpServerConfig{Local: &api.McpServerConfigLocal{Command: server.args, Cwd: server.cwd, Exposure: server.exposure, IdleTimeoutMs: idle}}, ""
+	return api.McpServerConfig{Local: &api.McpServerConfigLocal{Command: server.args, Directory: server.cwd, Exposure: server.exposure, IdleTimeoutMs: idle}}, ""
 }
 
 type mcpAddOptions struct {

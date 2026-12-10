@@ -18,7 +18,7 @@ const insertTopLevel = (projectId: string, name: string, cwd: string) =>
     const id = yield* sessionStore.newSessionId
 
     yield* sessionStore.insertSession(
-      session(id, { name, terminal: null, createdAt: Date.now(), lastActive: Date.now() }),
+      session(id, { name, terminal: null, createdAt: Date.now(), lastActiveAt: Date.now() }),
       projectId,
       { cwd },
     )
@@ -52,7 +52,7 @@ describe.concurrent("Launcher project near-terminal", () => {
             terminal: { session: "session:live", block: "block:1" },
             startedAt: 100,
             createdAt: 100,
-            lastActive: 100,
+            lastActiveAt: 100,
           }),
           projectId,
           { cwd: repo },
@@ -67,7 +67,7 @@ describe.concurrent("Launcher project near-terminal", () => {
             startedAt: 200,
             exitedAt: 250,
             createdAt: 200,
-            lastActive: 250,
+            lastActiveAt: 250,
           }),
           projectId,
           { cwd: repo },
@@ -81,10 +81,10 @@ describe.concurrent("Launcher project near-terminal", () => {
             terminal: { session: "session:remote", block: "block:3" },
             startedAt: 300,
             createdAt: 300,
-            lastActive: 300,
+            lastActiveAt: 300,
           }),
           projectId,
-          { cwd: repo, origin: { remote: "remote-1", project: "remote-proj" } },
+          { cwd: repo, origin: { machineId: "remote-1", projectId: "remote-proj" } },
         )
 
         const elsewhereId = yield* sessionStore.newSessionId
@@ -95,7 +95,7 @@ describe.concurrent("Launcher project near-terminal", () => {
             terminal: { session: "session:elsewhere", block: "block:4" },
             startedAt: 400,
             createdAt: 400,
-            lastActive: 400,
+            lastActiveAt: 400,
           }),
           otherProject,
           { cwd: "/work/other" },
@@ -269,7 +269,7 @@ describe.concurrent("Launcher project near-terminal", () => {
 
       const childId = yield* sessionStore.newSessionId
       yield* sessionStore.insertSession(
-        session(childId, { name: "child", terminal: null, createdAt: Date.now(), lastActive: Date.now() }),
+        session(childId, { name: "child", terminal: null, createdAt: Date.now(), lastActiveAt: Date.now() }),
         projectId,
         { cwd: repo, parentSessionId: creator.id },
       )

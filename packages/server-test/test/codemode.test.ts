@@ -69,7 +69,7 @@ describe("vibestd /api/codemode endpoints", () => {
             payload: {
               type: "local",
               command: [process.execPath, issuesScript],
-              cwd: workDir,
+              directory: workDir,
               protocol: "legacy",
             },
           })
@@ -79,7 +79,7 @@ describe("vibestd /api/codemode endpoints", () => {
             payload: {
               type: "local",
               command: [process.execPath, notifyScript],
-              cwd: workDir,
+              directory: workDir,
               protocol: "legacy",
             },
           })
@@ -89,7 +89,7 @@ describe("vibestd /api/codemode endpoints", () => {
             payload: {
               type: "local",
               command: [process.execPath, notifyScript],
-              cwd: workDir,
+              directory: workDir,
               protocol: "legacy",
               codemode: false,
             },
@@ -173,7 +173,7 @@ describe("vibestd /api/codemode endpoints", () => {
             payload: {
               type: "local",
               command: [process.execPath, issuesScript],
-              cwd: workDir,
+              directory: workDir,
               protocol: "legacy",
             },
           })
@@ -183,7 +183,7 @@ describe("vibestd /api/codemode endpoints", () => {
             payload: {
               type: "local",
               command: [process.execPath, unusedScript],
-              cwd: workDir,
+              directory: workDir,
               protocol: "legacy",
             },
           })
@@ -278,7 +278,7 @@ const digest = ${JSON.stringify(skillDigest)}`,
           payload: {
             type: "local",
             command: [process.execPath, skillMcpScript],
-            cwd: repo,
+            directory: repo,
             protocol: "legacy",
           },
         })
@@ -370,7 +370,7 @@ const digest = ${JSON.stringify(skillDigest)}`,
             payload: {
               type: "local",
               command: [process.execPath, bigScript],
-              cwd: workDir,
+              directory: workDir,
               protocol: "legacy",
             },
           })
@@ -463,7 +463,7 @@ const digest = ${JSON.stringify(skillDigest)}`,
             payload: {
               type: "local",
               command: [process.execPath, docsScript],
-              cwd: workDir,
+              directory: workDir,
               protocol: "legacy",
             },
           })

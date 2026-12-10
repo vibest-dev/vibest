@@ -99,11 +99,11 @@ describe("plugins: start hook", () => {
 
       assert.strictEqual(s.harness, "claude")
       assert.strictEqual(s.model, "claude-haiku-5-5")
-      assert.deepStrictEqual(s.decidedBy, { harness: "route", model: "route", prompt: "route" })
+      assert.deepStrictEqual(s.decisions, { harness: "route", model: "route", prompt: "route" })
       const row = (yield* sessionStore.getSession(s.sessionId))!
       assert.strictEqual(harnessIdOf(row), "claude")
       assert.strictEqual(row.process?.model ?? null, "claude-haiku-5-5")
-      assert.deepStrictEqual(row.process?.routing?.decidedBy, {
+      assert.deepStrictEqual(row.process?.routing?.decisions, {
         harness: "route",
         model: "route",
         prompt: "route",

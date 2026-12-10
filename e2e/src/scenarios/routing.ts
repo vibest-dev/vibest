@@ -449,7 +449,7 @@ export default Plugin.define({ id: "user-${n + 1}", effect: () => Effect.void })
         const all = await factLines(second)
         expect(
           !all.some((line) =>
-            /^(process\.|session\.inbox\.delivering|machine\.connected|remote\.|terminal\.|runtime\.reset|session\.changed|project\.changed|drain\.)/.test(
+            /^(process\.|session\.inbox\.delivery\.started|machine\.connected|remote\.|terminal\.|runtime\.reset|session\.changed|project\.changed|drain\.)/.test(
               line,
             ),
           ),

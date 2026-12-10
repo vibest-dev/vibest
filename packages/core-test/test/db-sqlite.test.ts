@@ -151,7 +151,7 @@ describe("SQLite", () => {
 
       const create = Effect.gen(function* () {
         return yield* (yield* ProjectStore.Service).createProject(dir, [
-          { path: `${dir}/app`, remote: "git@example.com:a.git" },
+          { path: `${dir}/app`, url: "git@example.com:a.git" },
         ])
       }).pipe(Effect.provide(open))
 

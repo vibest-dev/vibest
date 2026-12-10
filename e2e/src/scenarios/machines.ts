@@ -164,7 +164,7 @@ export const noticesOf =
   (id: string, marker: string, machine = "mb") =>
     row<{ n: number }>(
       w,
-      "SELECT count(*) AS n FROM inbox WHERE sender_type != 'vibest' AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = inbox.recipient_session_id AND s.message_id = inbox.id) AND content LIKE ? AND content LIKE ? AND content LIKE ?",
+      "SELECT count(*) AS n FROM inbox WHERE sender_type != 'vibest' AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = inbox.recipient_session_id AND s.message_id = inbox.id) AND text LIKE ? AND text LIKE ? AND text LIKE ?",
       `%<session-id>${machine}/${local(id)}</session-id>%`,
       `%<machine>${machine}</machine>%`,
       `%done-${marker}%`,
@@ -318,7 +318,7 @@ export const setup = async (
     const sessionsOnB = () => bDb<{ n: number }>("SELECT count(*) AS n FROM session")?.n ?? 0
     const before = sessionsOnB()
     await refusedOnA(marker, ...texts)
-    const onA = row<{ n: number }>(w, "SELECT count(*) AS n FROM inbox WHERE content LIKE ?", `%done-${marker}%`)?.n
+    const onA = row<{ n: number }>(w, "SELECT count(*) AS n FROM inbox WHERE text LIKE ?", `%done-${marker}%`)?.n
     expect(
       onA === 0 && sessionsOnB() === before,
       `a refused run left ${onA} inputs on A and ${sessionsOnB() - before} sessions on B`,
@@ -475,7 +475,7 @@ const checks: ReadonlyArray<Check> = [
         await s.okA(["archive", id8])
 
         const started = s.bDb<{ remote: string | null; facts: string }>(
-          `SELECT origin_remote_id AS remote, (SELECT group_concat(type, ' ') FROM
+          `SELECT origin_machine_id AS remote, (SELECT group_concat(type, ' ') FROM
             (SELECT type FROM event WHERE aggregate_id = session.id ORDER BY seq)) AS facts
           FROM session WHERE id = ?`,
           local(id8),
@@ -483,7 +483,7 @@ const checks: ReadonlyArray<Check> = [
 
         expect(
           started?.remote === a.id &&
-            /inbox\.enqueued\.2 session\.created\.2 .*process\.started\.1 .*execution\.allocated\.1 .*execution\.started\.1 .*execution\.succeeded\.1 .*session\.archived\.2/.test(
+            /inbox\.enqueued\.3 session\.created\.3 .*process\.started\.2 .*execution\.allocated\.1 .*execution\.started\.1 .*execution\.succeeded\.1 .*session\.archived\.2/.test(
               started.facts,
             ),
           `B's session started for A: ${JSON.stringify(started)}`,
@@ -491,8 +491,8 @@ const checks: ReadonlyArray<Check> = [
 
         const outbox = () =>
           s!.bDb<{ queued: number; acked: number }>(
-            `SELECT count(*) FILTER (WHERE type = 'remote.outbox.queued.2') AS queued,
-              count(*) FILTER (WHERE type = 'remote.outbox.acked.1') AS acked FROM event`,
+            `SELECT count(*) FILTER (WHERE type = 'remote.outbox.queued.3') AS queued,
+              count(*) FILTER (WHERE type = 'remote.outbox.acked.2') AS acked FROM event`,
           )
 
         await until("B's outbox items all acked", () => {
@@ -590,7 +590,7 @@ const checks: ReadonlyArray<Check> = [
           120_000,
         )
         await Bun.sleep(3_000)
-        const queued = s.bDb<{ n: number }>("SELECT count(*) AS n FROM event WHERE type = 'remote.outbox.queued.2'")?.n
+        const queued = s.bDb<{ n: number }>("SELECT count(*) AS n FROM event WHERE type = 'remote.outbox.queued.3'")?.n
         expect(queued === 0, `${queued} remote.outbox.queued facts on B`)
         expect(s.notices(id8, "quietone") === 0, "A got a notice for an execution end")
 

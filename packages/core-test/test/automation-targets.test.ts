@@ -19,9 +19,9 @@ const twoProjects = Effect.gen(function* () {
   const session = (sessionId: string, project: string) =>
     bus.publish(SessionEvent.Created, {
       sessionId,
-      project,
+      projectId: project,
       agent: "general",
-      name: sessionId,
+      title: sessionId,
       directory: "/tmp/worktree",
       harness: "claude",
       runtime: "herdr",
@@ -229,9 +229,9 @@ describe("Automation targets", () => {
               bus.publish(ProjectEvent.Created, { projectId: PROJECT_ID, directory: "/tmp/project", repositories: [] }),
               bus.publish(SessionEvent.Created, {
                 sessionId: SESSION_ID,
-                project: PROJECT_ID,
+                projectId: PROJECT_ID,
                 agent: "lead",
-                name: "lead",
+                title: "lead",
                 directory: "/tmp/worktree",
                 harness: "claude",
                 runtime: "herdr",

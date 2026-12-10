@@ -67,7 +67,7 @@ export const loadConfiguredServers = (
 export const fingerprintFor = (config: McpSchema.ServerConfig, directory: string, credentialId?: string): string =>
   McpMetadataCache.computeFingerprint({
     config,
-    ...(config.type === "local" && { resolvedCwd: McpStdio.resolveCwd(directory, config.cwd) }),
+    ...(config.type === "local" && { resolvedCwd: McpStdio.resolveCwd(directory, config.directory) }),
     ...(credentialId !== undefined && { credentialId }),
   })
 
@@ -248,7 +248,7 @@ export const createServerEntry = (
           }
         }
 
-        const resolvedCwd = McpStdio.resolveCwd(directory, config.cwd)
+        const resolvedCwd = McpStdio.resolveCwd(directory, config.directory)
 
         return {
           key: McpPool.key({

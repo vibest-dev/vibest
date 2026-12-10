@@ -274,7 +274,11 @@ describe("Session graph links RPC", () => {
       yield* sessionStore.insertSession(draftSession(remoteSessionId), opened.projectId, {
         cwd: repo,
         task: "remote task",
-        origin: { remote: "remote-1", project: "77777777-7777-4777-8777-777777777777", reportTo: remoteCreatorId },
+        origin: {
+          machineId: "remote-1",
+          projectId: "77777777-7777-4777-8777-777777777777",
+          sessionId: remoteCreatorId,
+        },
       })
 
       const remoteRow = (yield* sessionStore.getSession(remoteSessionId))!

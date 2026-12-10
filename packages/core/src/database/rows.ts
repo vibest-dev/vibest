@@ -22,7 +22,7 @@ const NewSessionFields = {
   executionPromptedAt: Schema.Number,
   routing: Schema.optional(Routing),
   createdAt: Schema.Number,
-  lastActive: Schema.Number,
+  lastActiveAt: Schema.Number,
 }
 
 export const NewSession = Schema.Struct(NewSessionFields)
@@ -79,9 +79,9 @@ export const SessionRow = Schema.Struct({
   title: Schema.String,
   status: AgentStatus,
   createdAt: Schema.Number,
-  lastActive: Schema.Number,
+  lastActiveAt: Schema.Number,
   endedAt: Schema.NullOr(Schema.Number),
-  parentId: Schema.NullOr(Schema.String),
+  parentSessionId: Schema.NullOr(Schema.String),
   choice: SessionChoice,
   process: Schema.NullOr(SessionProcess),
   openExecution: Schema.NullOr(OpenExecution),
@@ -94,7 +94,7 @@ export const archived = (row: Pick<SessionRow, "endedAt">) => row.endedAt !== nu
 
 export const exitedAt = (row: Pick<SessionRow, "process">) => row.process?.endedAt ?? null
 
-export const isRoot = (row: Pick<SessionRow, "parentId">) => row.parentId === null
+export const isRoot = (row: Pick<SessionRow, "parentSessionId">) => row.parentSessionId === null
 
 export const sessionEnded = (row: SessionRow | undefined) =>
   row === undefined || exitedAt(row) !== null || archived(row)
@@ -150,7 +150,7 @@ export type RunBefore = {
   readonly routing: typeof Routing.Type | undefined
 }
 
-export type RepositoryRow = { readonly path: string; readonly remote: string | undefined }
+export type RepositoryRow = { readonly path: string; readonly url: string | undefined }
 
 export type ProcessStart = {
   readonly harness: string
@@ -222,9 +222,9 @@ export const sessionActorOfRow = (row: SessionActorSql): SessionActor | null =>
 export type InboxSql = ActorSql & {
   readonly id: number
   readonly sessionId: string
-  readonly content: string
+  readonly text: string
   readonly status: string
-  readonly steer: number
+  readonly delivery: "steer" | "queue"
 }
 
 export type ExecutionEnd = {
@@ -265,9 +265,9 @@ export const toInbox = (row: InboxSql) => {
     id: row.id,
     sender: actorOfRow(row),
     recipient: row.sessionId,
-    text: row.content,
+    text: row.text,
     status: row.status,
-    delivery: row.steer === 1 ? ("steer" as const) : ("queue" as const),
+    delivery: row.delivery,
   }
 }
 

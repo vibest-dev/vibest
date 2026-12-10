@@ -543,7 +543,7 @@ const checks: ReadonlyArray<Check> = [
 
           const waiting = row<{ status: string; execution: number | null }>(
             w,
-            "SELECT status, recipient_execution_id AS execution FROM inbox WHERE recipient_session_id = ? AND content LIKE '%SECOND-ASK%'",
+            "SELECT status, recipient_execution_id AS execution FROM inbox WHERE recipient_session_id = ? AND text LIKE '%SECOND-ASK%'",
             id,
           )
 
@@ -575,7 +575,7 @@ const checks: ReadonlyArray<Check> = [
 
           const delivered = rows<{ content: string; status: string; execution: number }>(
             w,
-            "SELECT content, status, recipient_execution_id AS execution FROM inbox WHERE recipient_session_id = ? AND sender_type != 'vibest' AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = inbox.recipient_session_id AND s.message_id = inbox.id) ORDER BY id",
+            "SELECT text AS content, status, recipient_execution_id AS execution FROM inbox WHERE recipient_session_id = ? AND sender_type != 'vibest' AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = inbox.recipient_session_id AND s.message_id = inbox.id) ORDER BY id",
             id,
           )
 
@@ -687,7 +687,7 @@ const checks: ReadonlyArray<Check> = [
 
           const third = row<{ status: string; execution: number | null }>(
             w,
-            "SELECT status, recipient_execution_id AS execution FROM inbox WHERE recipient_session_id = ? AND content LIKE '%THIRD-ASK%'",
+            "SELECT status, recipient_execution_id AS execution FROM inbox WHERE recipient_session_id = ? AND text LIKE '%THIRD-ASK%'",
             id,
           )
 

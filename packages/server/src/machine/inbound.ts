@@ -59,16 +59,16 @@ const outboxItem = (row: OutboxRow): OutboxItem => {
   const base = {
     itemId: row.id,
     sessionId: row.sessionId,
-    recipientSessionId: row.reportTo,
-    type: row.kind,
+    recipientSessionId: row.recipientSessionId,
+    type: row.type,
     ...(row.actor !== null && { actor: row.actor }),
   }
 
-  const { read } = new TextEncoder().encodeInto(row.content, new Uint8Array(OUTBOX_ITEM_MAX))
+  const { read } = new TextEncoder().encodeInto(row.text, new Uint8Array(OUTBOX_ITEM_MAX))
 
-  return read === row.content.length
-    ? { ...base, text: row.content }
-    : { ...base, text: row.content.slice(0, read), truncated: true }
+  return read === row.text.length
+    ? { ...base, text: row.text }
+    : { ...base, text: row.text.slice(0, read), truncated: true }
 }
 
 const make = Effect.gen(function* () {
@@ -270,7 +270,7 @@ const make = Effect.gen(function* () {
         ...(input.start.repositories === undefined && target.pairs[0]!.row.path === target.directory
           ? { commit: target.pairs[0]!.wanted.commit }
           : { folders: target.pairs.map(pinned) }),
-        origin: { remote, project, reportTo },
+        origin: { machineId: remote, projectId: project, sessionId: reportTo },
         files: input.files,
       })
       .pipe(
@@ -292,7 +292,7 @@ const make = Effect.gen(function* () {
           const subscription = yield* bus.subscribe([MachineEvent.OutboxQueued])
           const slot = yield* Queue.sliding<void>(1)
           yield* Stream.fromSubscription(subscription).pipe(
-            Stream.filter((event) => event.data.remoteId === remote),
+            Stream.filter((event) => event.data.machineId === remote),
             Stream.runForEach(() => Queue.offer(slot, undefined)),
             Effect.forkScoped,
           )

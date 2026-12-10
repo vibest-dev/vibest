@@ -16,6 +16,7 @@ import { oneMachineMigration } from "./migration/20261209000001-one-machine.ts"
 import { vocabularyMigration } from "./migration/20261209000002-vocabulary.ts"
 import { actorMigration } from "./migration/20261209000003-actor.ts"
 import { actorNamesMigration } from "./migration/20261210000000-actor-names.ts"
+import { storedNamesMigration } from "./migration/20261210000001-stored-names.ts"
 import { automationTargetMigration } from "./migration/20261210000002-automation-target.ts"
 import {
   APPEND_ONLY_TRIGGER,
@@ -47,6 +48,7 @@ export const migrations: ReadonlyArray<Migration> = [
   vocabularyMigration,
   actorMigration,
   actorNamesMigration,
+  storedNamesMigration,
   automationTargetMigration,
 ]
 
