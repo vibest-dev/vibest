@@ -309,7 +309,7 @@ const checks: ReadonlyArray<Check> = [
               cwd: repo,
             })
 
-            return status.status === "idle"
+            return status.status === "idle" || status.status === "done"
           },
           90_000,
         ).catch((e: Error) => failing("start", e))

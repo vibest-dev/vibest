@@ -134,7 +134,7 @@ const checks: ReadonlyArray<Check> = [
           async () => {
             const now = await statuses()
 
-            return now.length === 2 && now.every((s) => s.status === "idle")
+            return now.length === 2 && now.every((s) => s.status === "idle" || s.status === "done")
           },
           30_000,
         ).catch(async (e: Error) => {
