@@ -108,9 +108,14 @@ export class HeapSnapshotUnwritable extends GuidedError<HeapSnapshotUnwritable>(
   () => ({ action: "Give a path in a folder vibestd can write to." }),
 ) {}
 
-export class WatchLagged extends GuidedError<WatchLagged>()("WatchLagged", { message: Schema.String }, 503, () => ({
-  action: "Subscribe again and read the current state; events were dropped while this reader lagged.",
-})) {}
+export class EventDeliveryFailed extends GuidedError<EventDeliveryFailed>()(
+  "EventDeliveryFailed",
+  { reason: Schema.Literals(["lagged", "unreadable"]), message: Schema.String },
+  503,
+  () => ({
+    action: "Subscribe again and read the lists again after server.connected; events after the failure were not sent.",
+  }),
+) {}
 
 export class EndpointNotFound extends GuidedError<EndpointNotFound>()(
   "EndpointNotFound",

@@ -1,26 +1,11 @@
-import { exec } from "herdr"
+import type { MachineKind } from "@vibest/schema/machine"
 
 import { icon } from "./icon-button.ts"
-import { type MachineKind, machineKind, PROBE } from "./machine-kind.ts"
 import { LOCAL } from "./vibest-model.ts"
 import type { MachineKinds } from "./view-state-slots.ts"
 import { viewState } from "./view-state.ts"
 
 export const machineKinds = (): MachineKinds => viewState.machineKinds.get()
-
-export const publishKinds = (kinds: MachineKinds): void => {
-  viewState.machineKinds.set(kinds)
-}
-
-export const probeMachine = async (machine: string): Promise<MachineKind | null> => {
-  const ran = await exec(
-    "sh",
-    ["-c", PROBE],
-    machine === LOCAL ? { timeout: 10_000 } : { on: machine, timeout: 30_000 },
-  )
-
-  return ran.code === 0 ? machineKind(ran.stdout) : null
-}
 
 const ICONS: Readonly<Record<MachineKind, string>> = {
   server: "server",

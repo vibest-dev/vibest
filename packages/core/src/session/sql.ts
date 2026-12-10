@@ -652,7 +652,9 @@ export const sessionSql = (
       started: number | null
       typed: string | null
       reply: string | null
-    }>`SELECT id, process_id AS process, outcome, owner, started_at AS started, typed, reply FROM execution
+      allocated: number
+    }>`SELECT id, process_id AS process, outcome, owner, started_at AS started, typed, reply,
+        allocated_at AS allocated FROM execution
       WHERE session_id = ${sessionId} ORDER BY id`.pipe(
       Effect.map((rows) =>
         rows.map((row): ExecutionRow => ({
@@ -663,6 +665,7 @@ export const sessionSql = (
           started: row.started !== null,
           typed: row.typed,
           reply: row.reply,
+          allocatedAt: row.allocated,
         })),
       ),
     )

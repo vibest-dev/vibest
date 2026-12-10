@@ -19,15 +19,15 @@ import { HttpApiBuilder } from "effect/http-api"
 import type { ServeError } from "effect/http/HttpServerError"
 import * as NetAddress from "effect/net/NetAddress"
 
+import { EventFeed } from "./event-feed.ts"
 import { AdmissionLive, DefectLive, CallerGuardsLive, reader, RemoteCallsLive, userProject } from "./gates.ts"
 import * as Listing from "./listing.ts"
 import { Forward } from "./machine/forward.ts"
-import { RemoteWatch } from "./machine/remote-watch.ts"
+import { Relay } from "./machine/relay.ts"
 import { frameworkResponseLayer } from "./middleware/framework-response.ts"
 import { schemaErrorLayer } from "./middleware/schema-error.ts"
 import { Requests } from "./requests.ts"
 import { errorResponseLogger, handlerDeps, handlersCore } from "./server.ts"
-import { WatchFeed } from "./watch-feed.ts"
 
 const TCP_KEPT = HEADERS.filter((header) => header.tcp && header.name !== AUTHORIZATION_HEADER).map(
   (header) => header.name,
@@ -213,7 +213,7 @@ const listener = Layer.unwrap(
 )
 
 export const layer = listener.pipe(
-  Layer.provide(Layer.merge(WatchFeed.layer.pipe(Layer.provideMerge(Listing.layer)), RemoteWatch.layer)),
+  Layer.provide(Layer.merge(EventFeed.layer.pipe(Layer.provideMerge(Listing.layer)), Relay.layer)),
 )
 
 export const node = LayerNode.make({

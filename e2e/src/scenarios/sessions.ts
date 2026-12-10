@@ -66,11 +66,11 @@ const resultOf = (w: World, p: Project, id: string) =>
 
 const gitOf = async (w: World, p: Project, id: string) =>
   (
-    await w.json<{ git: ListedGit | null }>(["api", "session.status", "--session-id", id], {
+    await w.json<Record<string, { git: ListedGit | null }>>(["api", "session.status"], {
       cwd: p.repo,
       env: p.env,
     })
-  ).git
+  )[id]?.git
 
 const answered = async (w: World, p: Project, id: string, task: string) =>
   until(

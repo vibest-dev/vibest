@@ -26,6 +26,16 @@ export const DurableEnvelope = Schema.Struct({
 
 export type DurableEnvelope = typeof DurableEnvelope.Type
 
+export const Stored = Schema.Struct({
+  eventId: ID,
+  type: Schema.String,
+  createdAt: Schema.Int,
+  durable: DurableEnvelope,
+  data: Schema.Unknown,
+}).annotate({ identifier: "StoredEvent" })
+
+export type Stored = typeof Stored.Type
+
 export interface DurableMeta<Aggregate extends string = string, V extends number = number> {
   readonly aggregate: Aggregate
   readonly version: V

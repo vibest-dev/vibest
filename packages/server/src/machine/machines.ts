@@ -24,7 +24,7 @@ import {
   MachineNotFound,
 } from "@vibest/schema/machine"
 import type { Status as RuntimeStatus } from "@vibest/schema/runtime"
-import type { Terminal, TerminalTarget } from "@vibest/schema/terminal"
+import type { SessionRef, Terminal, TerminalTarget } from "@vibest/schema/terminal"
 import { KeyedMutex } from "@vibest/util/keyed-mutex"
 import { LayerNode } from "@vibest/util/layer-node"
 import {
@@ -97,6 +97,17 @@ type Entry = {
   readonly link?: Link | undefined
 }
 
+const outdated = (entry: Entry): Entry =>
+  entry.status === "connected" && entry.link !== undefined && !entry.link.offered.has("event.subscribe")
+    ? {
+        ...entry,
+        status: "needs_update",
+        why: `${entry.row.name} runs vibest ${entry.link.version}, which has no event.subscribe; ${entry.link.advice}`,
+      }
+    : entry
+
+const info = (entry: Entry): Machine.Info => MachineInfo.info(outdated(entry))
+
 const make = Effect.gen(function* () {
   const remoteStore = yield* RemoteStore.Service
   const sessionStore = yield* SessionStore.Service
@@ -125,7 +136,7 @@ const make = Effect.gen(function* () {
 
       const fired = yield* plugins.machine(
         hook,
-        { ...MachineInfo.info(entry), runtimes: there.get(row.name)?.runtimes ?? [] },
+        { ...info(entry), runtimes: there.get(row.name)?.runtimes ?? [] },
         runtime,
       )
 
@@ -225,7 +236,7 @@ const make = Effect.gen(function* () {
       yield* PubSub.publish(
         changes,
         MachineChanges.Updated({
-          machine: MachineInfo.info(entry),
+          machine: info(entry),
           link: entry.status === "connected" ? entry.link : undefined,
         }),
       )
@@ -422,7 +433,7 @@ const make = Effect.gen(function* () {
                 : `${name} is unreachable: ${entry.why ?? "the connection failed"}; vibest machine ls shows when it comes back`,
         })
 
-  const states = Effect.map(remoteStore.machines, (rows) => rows.map((row) => MachineInfo.info(entryOf(row))))
+  const states = Effect.map(remoteStore.machines, (rows) => rows.map((row) => info(entryOf(row))))
 
   const listing = Effect.flatMap(states, (rows) =>
     Effect.forEach(
@@ -494,12 +505,23 @@ const make = Effect.gen(function* () {
       })
     })
 
-  const viewSessions = <R extends { readonly sessionId: string; readonly terminal: Terminal | null }>(
+  const viewSessions = <
+    R extends {
+      readonly sessionId: string
+      readonly terminal: Terminal | null
+      readonly to: ReadonlyArray<SessionRef>
+    },
+  >(
     name: string,
     rows: ReadonlyArray<R>,
   ) =>
     Effect.map(viewTerminals(name, rows), (placed) =>
-      rows.map((row, i): R => ({ ...row, machine: name, terminal: placed[i]!.terminal })),
+      rows.map((row, i): R => ({
+        ...row,
+        machine: name,
+        terminal: placed[i]!.terminal,
+        to: row.to.map((ref) => (ref.machine === self.id ? { sessionId: ref.sessionId } : ref)),
+      })),
     )
 
   const offers = (link: Link, op: string) =>
@@ -625,7 +647,7 @@ const make = Effect.gen(function* () {
       const notes = yield* lock.withLock(name)(fire(entry, "connect.after"))
 
       return {
-        machine: MachineInfo.info(entry),
+        machine: info(entry),
         notes: [...(yield* coreNotes(name)), ...notes],
       }
     }),
@@ -661,7 +683,7 @@ const make = Effect.gen(function* () {
       const subscription = yield* PubSub.subscribe(changes)
 
       const initial = Array.from(entries.values(), (entry) => ({
-        machine: MachineInfo.info(entry),
+        machine: info(entry),
         link: entry.status === "connected" ? entry.link : undefined,
       }))
 

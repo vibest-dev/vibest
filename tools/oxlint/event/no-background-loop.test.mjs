@@ -35,4 +35,12 @@ export const i = setInterval
       oxlintFindings(forever + forever.replace("const a", "const b"), "packages/core/src/plugin/supervisor.ts"),
     ).toEqual(["2 vibest(no-background-loop)"])
   })
+
+  it("no-background-loop: the SSE response keeps one keepalive tick", () => {
+    const tick = 'export const a = Stream.tick("15 seconds")\n'
+    expect(oxlintFindings(tick, "packages/server/src/sse.ts")).toEqual([])
+    expect(oxlintFindings(tick + tick.replace("const a", "const b"), "packages/server/src/sse.ts")).toEqual([
+      "2 vibest(no-background-loop)",
+    ])
+  })
 })

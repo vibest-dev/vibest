@@ -21,6 +21,7 @@ const row = (id: number, fields: Partial<ExecutionRow> = {}): ExecutionRow => ({
   started: false,
   typed: null,
   reply: null,
+  allocatedAt: 0,
   ...fields,
 })
 
@@ -41,6 +42,17 @@ const closed = (fields: Partial<Extract<Input, { type: "closed" }>> = {}): Input
   execution: 3,
   end: { outcome: "lost", failure: { message: "no end hook" } },
   interruption: undefined,
+  ...fields,
+})
+
+const observed = (fields: Partial<Extract<Input, { type: "observed" }>> = {}): Input => ({
+  type: "observed",
+  state: "idle",
+  needsReady: false,
+  at: 100_000,
+  confirmWithin: 8_000,
+  hookGrace: 10_000,
+  idleSeen: undefined,
   ...fields,
 })
 
@@ -291,6 +303,85 @@ const cases: ReadonlyArray<Case> = [
     input: closed({ end: { outcome: "succeeded" }, interruption: { execution: 3, actor: USER } }),
     facts: [["session.execution.succeeded", { sessionId: S, executionId: 3 }, undefined]],
     verdict: { kind: "ended", execution: 3, current: true },
+  },
+  {
+    name: "an observation with no open execution keeps what was seen and arms nothing",
+    rows: [row(3, { outcome: "succeeded" })],
+    input: observed({ idleSeen: { execution: 3, at: 1 } }),
+    facts: [],
+    verdict: { kind: "watching", idleSeen: { execution: 3, at: 1 } },
+  },
+  {
+    name: "an idle session whose open execution never started nor was typed expires as not started once the confirm deadline passed",
+    rows: [row(3, { open: true, allocatedAt: 92_000 })],
+    input: observed(),
+    facts: [],
+    verdict: { kind: "expired", execution: 3, outcome: "not_started", idleSeen: undefined },
+  },
+  {
+    name: "before the confirm deadline an unstarted execution arms the miss timer for the time left",
+    rows: [row(3, { open: true, allocatedAt: 95_000 })],
+    input: observed({ idleSeen: { execution: 2, at: 1 } }),
+    facts: [],
+    verdict: { kind: "watching", idleSeen: undefined, due: { timer: "miss", after: 3_000 } },
+  },
+  {
+    name: "the confirm deadline counts from readiness when the process became ready after the execution was allocated",
+    rows: [row(3, { open: true, allocatedAt: 80_000 })],
+    process: { ...PROCESS, readyAt: 96_000 },
+    input: observed(),
+    facts: [],
+    verdict: { kind: "watching", idleSeen: undefined, due: { timer: "miss", after: 4_000 } },
+  },
+  {
+    name: "an unstarted execution on a harness that reports readiness does not expire before its process is ready",
+    rows: [row(3, { open: true })],
+    process: { ...PROCESS, readyAt: null },
+    input: observed({ needsReady: true }),
+    facts: [],
+    verdict: { kind: "watching", idleSeen: undefined },
+  },
+  {
+    name: "a working session forgets the idleness it saw and arms nothing",
+    rows: [row(3, { open: true, started: true })],
+    input: observed({ state: "working", idleSeen: { execution: 3, at: 1 } }),
+    facts: [],
+    verdict: { kind: "watching", idleSeen: undefined },
+  },
+  {
+    name: "a blocked session keeps the idleness it saw and arms nothing",
+    rows: [row(3, { open: true, started: true })],
+    input: observed({ state: "blocked", idleSeen: { execution: 3, at: 1 } }),
+    facts: [],
+    verdict: { kind: "watching", idleSeen: { execution: 3, at: 1 } },
+  },
+  {
+    name: "a started execution first seen idle arms the hook grace from now",
+    rows: [row(3, { open: true, started: true })],
+    input: observed(),
+    facts: [],
+    verdict: { kind: "watching", idleSeen: { execution: 3, at: 100_000 }, due: { timer: "grace", after: 10_000 } },
+  },
+  {
+    name: "a typed execution seen idle counts as worked and waits the hook grace",
+    rows: [row(3, { open: true, typed: "hi" })],
+    input: observed({ idleSeen: { execution: 3, at: 95_000 } }),
+    facts: [],
+    verdict: { kind: "watching", idleSeen: { execution: 3, at: 95_000 }, due: { timer: "grace", after: 5_000 } },
+  },
+  {
+    name: "idleness seen for an earlier execution starts the grace again",
+    rows: [row(3, { open: true, started: true })],
+    input: observed({ idleSeen: { execution: 2, at: 1 } }),
+    facts: [],
+    verdict: { kind: "watching", idleSeen: { execution: 3, at: 100_000 }, due: { timer: "grace", after: 10_000 } },
+  },
+  {
+    name: "a started execution idle for the whole hook grace with no end expires as lost",
+    rows: [row(3, { open: true, started: true })],
+    input: observed({ idleSeen: { execution: 3, at: 90_000 } }),
+    facts: [],
+    verdict: { kind: "expired", execution: 3, outcome: "lost", idleSeen: { execution: 3, at: 90_000 } },
   },
 ]
 
