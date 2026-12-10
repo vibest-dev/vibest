@@ -480,7 +480,7 @@ const codemode: ReadonlyArray<Check> = [
       )
       const outside = await executed(w, "return (await tools.vibest.harness_list()).data.length", ["--server", "box"])
       expect(
-        outside.parsed?.ok === false && outside.text.includes("not included in the allowed servers list"),
+        outside.parsed?.type === "failed" && outside.text.includes("not included in the allowed servers list"),
         `--server box mounts tools.vibest: ${outside.text}`,
       )
 
