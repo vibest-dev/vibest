@@ -4,7 +4,6 @@ import { open } from "@vibest/core/database/migration"
 import {
   APPEND_ONLY_TRIGGER,
   AUTOMATION_MIGRATION_ID,
-  AUTOMATION_SCHEMA,
   CORE_PROJECTION_SCHEMA,
   inspectSchema,
   LOG_SCHEMA,
@@ -20,6 +19,9 @@ import { SessionEvent } from "@vibest/schema/session-event"
 import { memorySqlite } from "@vibest/testkit/bun"
 import { Effect, Layer } from "effect"
 import { SqlClient } from "effect/sql"
+
+import { AUTOMATION_SCHEMA_BEFORE_TARGET } from "./automation-old-schema.ts"
+import { beforeStoredNames } from "./before-stored-names.ts"
 
 const replaying = () => Layer.fresh(Projectors.replay.pipe(Layer.provideMerge(memorySqlite)))
 
@@ -43,7 +45,12 @@ const seedOldLog = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient
   const bus = yield* Bus.Service
 
-  for (const statement of [...LOG_SCHEMA, OLD_PROJECT_TABLE, ...CORE_PROJECTION_SCHEMA.slice(1), ...AUTOMATION_SCHEMA])
+  for (const statement of [
+    ...LOG_SCHEMA,
+    OLD_PROJECT_TABLE,
+    ...CORE_PROJECTION_SCHEMA.slice(1),
+    ...AUTOMATION_SCHEMA_BEFORE_TARGET,
+  ])
     yield* sql.unsafe(statement)
   yield* sql`INSERT INTO kv (key, value) VALUES ('ledger', 'before-opencode-ids')`
   yield* sql`INSERT INTO migration (id, time_completed) VALUES (${AUTOMATION_MIGRATION_ID}, 1)`
@@ -61,9 +68,9 @@ const seedOldLog = Effect.gen(function* () {
         SessionEvent.Created,
         {
           sessionId: LEAD,
-          project: PROJECT,
+          projectId: PROJECT,
           agent: "lead",
-          name: "lead",
+          title: "lead",
           directory: "/p",
           harness: "claude",
           runtime: "herdr",
@@ -74,44 +81,52 @@ const seedOldLog = Effect.gen(function* () {
         SessionEvent.Created,
         {
           sessionId: WORKER,
-          project: PROJECT,
+          projectId: PROJECT,
           agent: "general",
-          name: "worker",
+          title: "worker",
           directory: "/p",
           harness: "claude",
           runtime: "herdr",
-          parent: LEAD,
+          parentSessionId: LEAD,
         },
         at,
       )
-      yield* bus.publish(SessionEvent.Linked, { sessionId: LEAD, to: WORKER }, at)
-      yield* bus.publish(SessionEvent.Linked, { sessionId: LEAD, to: REMOTE_SESSION, remote: REMOTE }, at)
+      yield* bus.publish(SessionEvent.Linked, { sessionId: LEAD, toSessionId: WORKER }, at)
+      yield* bus.publish(SessionEvent.Linked, { sessionId: LEAD, toSessionId: REMOTE_SESSION, toMachineId: REMOTE }, at)
       yield* bus.publish(
         SessionEvent.InboxEnqueued,
         {
           sessionId: WORKER,
           messageId: 1,
           sender: { type: "session", sessionId: LEAD, agent: "lead" },
-          content: `from ${LEAD}`,
+          delivery: "queue",
+          text: `from ${LEAD}`,
           aboutSessionId: LEAD,
         },
         at,
       )
-      yield* bus.publish(MachineEvent.RemoteSeen, { remoteId: REMOTE, name: "mb" }, at)
+      yield* bus.publish(MachineEvent.RemoteSeen, { machineId: REMOTE, name: "mb" }, at)
       yield* bus.publish(
         MachineEvent.OutboxQueued,
         {
-          remoteId: REMOTE,
-          id: OUTBOX,
-          session: WORKER,
-          content: "done",
+          machineId: REMOTE,
+          itemId: OUTBOX,
+          sessionId: WORKER,
+          text: "done",
           actor: { type: "session", sessionId: WORKER },
         },
         at,
       )
       yield* bus.publish(
         MachineEvent.OutboxQueued,
-        { remoteId: REMOTE, id: STUCK, session: WORKER, recipient: REMOTE_SESSION, kind: "send", content: "hi" },
+        {
+          machineId: REMOTE,
+          itemId: STUCK,
+          sessionId: WORKER,
+          recipientSessionId: REMOTE_SESSION,
+          type: "send",
+          text: "hi",
+        },
         at,
       )
     }),
@@ -123,6 +138,7 @@ const seedOldLog = Effect.gen(function* () {
   yield* sql`INSERT INTO automation (id, project_id, session_id, name, trigger, tz, action, time_created, time_updated)
     VALUES (${AUTOMATION}, ${PROJECT}, ${LEAD}, 'nightly', '{"type":"every","every":"1 day"}', 'UTC',
       ${JSON.stringify({ type: "prompt", to: { sessionId: LEAD }, prompt: "go" })}, 1000, 1000)`
+  yield* beforeStoredNames
 })
 
 describe("20261129000000_opencode_ids", () => {
@@ -171,7 +187,7 @@ describe("20261129000000_opencode_ids", () => {
           { a: lead, b: worker.id },
         ])
         assert.deepStrictEqual(
-          yield* sql`SELECT sender_session_id AS sender, about_session_id AS about, sender_key AS skey, content FROM inbox`,
+          yield* sql`SELECT sender_session_id AS sender, about_session_id AS about, sender_key AS skey, text AS content FROM inbox`,
           [{ sender: lead, about: lead, skey: `/${lead}`, content: `from ${lead}` }],
         )
         assert.deepStrictEqual(
@@ -183,16 +199,13 @@ describe("20261129000000_opencode_ids", () => {
           ],
         )
 
-        const [automation] = yield* sql<{ id: string; session: string; action: string }>`SELECT id,
-        session_id AS session, action FROM automation`
+        const [automation] = yield* sql<{ id: string; session: string; action: string; target: string }>`SELECT id,
+        actor_session_id AS session, action, target FROM automation`
 
         assert.match(automation!.id, NEW_ID("aut"))
         assert.strictEqual(automation!.session, lead)
-        assert.deepStrictEqual(JSON.parse(automation!.action), {
-          type: "prompt",
-          to: { sessionId: lead },
-          prompt: "go",
-        })
+        assert.deepStrictEqual(JSON.parse(automation!.action), { type: "prompt", prompt: "go" })
+        assert.deepStrictEqual(JSON.parse(automation!.target), { type: "send", sessionId: lead })
 
         assert.isUndefined(yield* equalToReplay(sql).pipe(Effect.provide(replaying())))
         yield* sql`INSERT INTO project (id, directory) VALUES (${"f".repeat(40)}, '/q')`

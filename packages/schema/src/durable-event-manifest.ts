@@ -83,8 +83,9 @@ export const decodeRow = (row: StoredRow): Effect.Effect<DurableEvent, InvalidDu
 
   if (definition === undefined) return Effect.fail(refuse(`${row.type} is not in the durable event manifest`))
 
-  const stored =
-    row.type === Event.versionedType(definition.type, definition.durable.version) ? undefined : definition.previous
+  const stored = definition.previous.find(
+    (previous) => Event.versionedType(previous.type ?? definition.type, previous.version) === row.type,
+  )?.schema
 
   return Effect.try({
     try: () => JSON.parse(row.data),

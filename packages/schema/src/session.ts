@@ -40,20 +40,24 @@ export const RuntimeMachine = Schema.Struct({
 
 export type RuntimeMachine = typeof RuntimeMachine.Type
 
+export const Delivery = Schema.Literals(["steer", "queue"])
+
+export type Delivery = typeof Delivery.Type
+
 export const InboxRow = Schema.Struct({
   id: Schema.Number,
   sender: Actor,
   recipient: Schema.NullOr(Schema.String),
-  message: Schema.String,
+  text: Schema.String,
   status: InboxStatus,
-  steer: Schema.optionalKey(Schema.Literal(true)),
+  delivery: Delivery,
 })
 
 export type InboxRow = typeof InboxRow.Type
 
 export const Detail = Schema.Struct({
   sender: Actor,
-  message: Schema.String,
+  text: Schema.String,
 })
 
 export type Detail = typeof Detail.Type
@@ -94,11 +98,11 @@ export const senderHead = (sender: Detail["sender"]) => {
 
 export const formatDelivery = (detail: ReadonlyArray<Detail>) =>
   detail
-    .map((entry) => `${senderHead(entry.sender)}\n${clipPreview(entry.message.trim().split("\n")[0] ?? "")}`)
+    .map((entry) => `${senderHead(entry.sender)}\n${clipPreview(entry.text.trim().split("\n")[0] ?? "")}`)
     .join("\n\n")
 
 export const Taken = Schema.Struct({
-  ids: Schema.Array(Schema.Number),
+  messageIds: Schema.Array(Schema.Number),
   content: Schema.String,
   detail: Schema.Array(Detail),
 })
@@ -114,7 +118,10 @@ export const InboxSignal = Schema.Union([
 
 export type InboxSignal = typeof InboxSignal.Type
 
-export const InboxWaited = Schema.Struct({ ready: Schema.Boolean, interrupt: Schema.optionalKey(Schema.Number) })
+export const InboxWaited = Schema.Struct({
+  ready: Schema.Boolean,
+  interruptExecutionId: Schema.optionalKey(Schema.Number),
+})
 
 export type HarnessId = string
 
@@ -173,8 +180,8 @@ export class AmbiguousSession extends GuidedError<AmbiguousSession>()(
   }),
 ) {}
 
-export class MoveRefused extends GuidedError<MoveRefused>()(
-  "MoveRefused",
+export class ProjectMoveRefused extends GuidedError<ProjectMoveRefused>()(
+  "ProjectMoveRefused",
   {
     message: Schema.String,
   },
@@ -182,8 +189,8 @@ export class MoveRefused extends GuidedError<MoveRefused>()(
   () => ({ action: "Do what the message names, then move again; nothing was moved." }),
 ) {}
 
-export class AllocationFailed extends GuidedError<AllocationFailed>()(
-  "AllocationFailed",
+export class ExecutionAllocationFailed extends GuidedError<ExecutionAllocationFailed>()(
+  "ExecutionAllocationFailed",
   {
     message: Schema.String,
   },
@@ -236,7 +243,7 @@ export class AgentNotFound extends GuidedError<AgentNotFound>()(
   "AgentNotFound",
   {
     agent: Schema.String,
-    known: Schema.Array(Schema.Struct({ id: Schema.String, description: Schema.String })),
+    known: Schema.Array(Schema.Struct({ agentId: Schema.String, description: Schema.String })),
     invalid: Schema.optional(Schema.String),
   },
   404,
@@ -247,7 +254,7 @@ export class AgentNotFound extends GuidedError<AgentNotFound>()(
           action: `Fix the definition file of ${e.agent} as the message says, or use another agent (\`vibest agent ls\`).`,
         }
       : {
-          message: `no agent definition ${e.agent}; registered: ${e.known.map((d) => `${d.id} (${d.description})`).join("; ") || "none"}`,
+          message: `no agent definition ${e.agent}; registered: ${e.known.map((d) => `${d.agentId} (${d.description})`).join("; ") || "none"}`,
           action: "Use one of the registered agents.",
         },
 ) {}
@@ -258,11 +265,11 @@ export const runnableNote = (runnable: ReadonlyArray<string>) =>
 export class NoHarnessChosen extends GuidedError<NoHarnessChosen>()(
   "NoHarnessChosen",
   {
-    runnable: Schema.Array(Schema.String),
+    known: Schema.Array(Schema.String),
   },
   422,
   (e) => ({
-    message: `no harness to inherit${runnableNote(e.runnable)}`,
+    message: `no harness to inherit${runnableNote(e.known)}`,
     action:
       "Name a harness: `vibest run <harness> -- <prompt>` for a new session, or `vibest handoff <sessionId> --harness <harness>` for a handoff.",
   }),
@@ -270,8 +277,8 @@ export class NoHarnessChosen extends GuidedError<NoHarnessChosen>()(
 
 export const NO_RUNTIME_DETECTED = "no runtime was detected in this environment"
 
-export class LaunchFailed extends GuidedError<LaunchFailed>()(
-  "LaunchFailed",
+export class SessionLaunchFailed extends GuidedError<SessionLaunchFailed>()(
+  "SessionLaunchFailed",
   {
     message: Schema.String,
   },
@@ -295,16 +302,16 @@ export const describeRun = (s: {
   harness: string
   provider?: string | undefined
   model?: string | undefined
-  decidedBy: Readonly<Record<string, string>>
+  decisions: Readonly<Record<string, string>>
 }) => {
-  const plugins = [...new Set(Object.values(s.decidedBy))]
+  const plugins = [...new Set(Object.values(s.decisions))]
   const by = plugins.length === 0 ? "" : ` (chosen by plugin ${plugins.join(", ")})`
 
   return [s.harness, s.provider, s.model].filter(Boolean).join(" / ") + by
 }
 
 export const HarnessModel = Schema.Struct({
-  id: Schema.String,
+  modelId: Schema.String,
   name: Schema.String,
   default: Schema.Boolean,
   provider: Schema.optionalKey(Schema.String),
@@ -354,7 +361,7 @@ export class HarnessUnavailable extends GuidedError<HarnessUnavailable>()(
   },
 ) {}
 
-export const HarnessListingReason = Schema.Literals(["timeout", "no-list", "failed"]).annotate({
+export const HarnessListingReason = Schema.Literals(["timeout", "no_list", "failed"]).annotate({
   identifier: "Harness.ListingReason",
 })
 
@@ -375,7 +382,7 @@ export const HarnessListing = Schema.Union([
 export type HarnessListing = typeof HarnessListing.Type
 
 export const HarnessInfo = Schema.Struct({
-  id: Schema.String,
+  harnessId: Schema.String,
   binary: Schema.String,
   version: Schema.optionalKey(Schema.String),
   minVersion: Schema.optionalKey(Schema.String),
@@ -389,13 +396,13 @@ export class HarnessNotFound extends GuidedError<HarnessNotFound>()(
   "HarnessNotFound",
   {
     harness: Schema.String,
-    harnesses: Schema.Array(Schema.String),
+    known: Schema.Array(Schema.String),
     message: Schema.String,
   },
   404,
   (e) => ({
-    action: e.harnesses.length === 0 ? addPluginHint : `Use one of: ${e.harnesses.join(", ")}.`,
-    ...(e.harnesses.length === 0 && { actionBy: "user" as const }),
+    action: e.known.length === 0 ? addPluginHint : `Use one of: ${e.known.join(", ")}.`,
+    ...(e.known.length === 0 && { actionBy: "user" as const }),
   }),
 ) {}
 
@@ -423,7 +430,7 @@ export const HarnessSetup = Schema.Struct({
 export type HarnessSetup = typeof HarnessSetup.Type
 
 export const AgentEntry = Schema.Struct({
-  id: Schema.String,
+  agentId: Schema.String,
   description: Schema.String,
   plugin: Schema.String,
   harness: Schema.optional(Schema.String),
@@ -437,17 +444,10 @@ export const AgentEntry = Schema.Struct({
 export type AgentEntry = typeof AgentEntry.Type
 
 export const InvalidAgent = Schema.Struct({
-  id: Schema.optional(Schema.String),
+  agentId: Schema.optional(Schema.String),
   source: Schema.String,
   error: Schema.String,
   plugin: Schema.String,
 })
 
 export type InvalidAgent = typeof InvalidAgent.Type
-
-export const parseExecution = (raw: string | undefined) => {
-  if (raw === undefined || !/^[1-9]\d*$/.test(raw)) return undefined
-  const parsed = Number(raw)
-
-  return Number.isSafeInteger(parsed) ? parsed : undefined
-}

@@ -1,6 +1,6 @@
 import { randomId } from "@vibest/schema/id"
-import { Layout } from "@vibest/schema/layout"
-import { AllocationFailed, NoRuntime } from "@vibest/schema/session"
+import { inside, Layout } from "@vibest/schema/layout"
+import { ExecutionAllocationFailed, NoRuntime } from "@vibest/schema/session"
 import { Effect, FileSystem, Path, Predicate, Ref } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { Hex } from "effect/encoding"
@@ -64,7 +64,7 @@ export const make = Effect.gen(function* () {
     Effect.gen(function* () {
       const { harness, provider, model, runtime } = session.choice
       const conversation = (yield* sessionStore.conversationOf(session.id, harness, provider))?.conversation
-      const resume = conversation ?? (harnesses.find(harness)?.ownSessionId === true ? randomId() : undefined)
+      const resume = conversation ?? (harnesses.find(harness)?.ownHarnessSessionId === true ? randomId() : undefined)
 
       return {
         harness,
@@ -88,16 +88,13 @@ export const make = Effect.gen(function* () {
     harnesses.all.map((adapter) => adapter.id),
   )
 
-  const chosenRuntime = (decision: {
-    readonly machine: { readonly id: string }
-    readonly runtime: string | undefined
-  }) =>
+  const chosenRuntime = (decision: { readonly machine: string; readonly runtime: string | undefined }) =>
     Effect.gen(function* () {
       if (decision.runtime === undefined) {
         const machines = yield* machinesListing
 
         const list = machines[0]!.runtimes
-          .map((runtime) => `${runtime.kind}: ${runtime.status}${runtime.reason ? ` (${runtime.reason})` : ""}`)
+          .map((runtime) => `${runtime.runtime}: ${runtime.status}${runtime.reason ? ` (${runtime.reason})` : ""}`)
           .join("; ")
 
         return yield* new NoRuntime({
@@ -135,7 +132,7 @@ export const make = Effect.gen(function* () {
               Effect.onError(() => dropAttachments),
               Effect.mapError(
                 (e) =>
-                  new AllocationFailed({
+                  new ExecutionAllocationFailed({
                     message: `cannot copy the attached files into ${filesFolder}: ${e.message}`,
                   }),
               ),
@@ -151,7 +148,7 @@ export const make = Effect.gen(function* () {
 
   const reserveWorktree = (root: string, folders: boolean) =>
     Effect.gen(function* () {
-      const refuse = (message: string) => new AllocationFailed({ message })
+      const refuse = (message: string) => new ExecutionAllocationFailed({ message })
 
       const repository = folders
         ? path.basename(root)
@@ -161,7 +158,7 @@ export const make = Effect.gen(function* () {
         return yield* refuse(
           `repository name ${JSON.stringify(repository)} cannot be a directory under worktrees (empty, unsafe, or a session id)`,
         )
-      const parentPath = path.join(layout.worktrees, repository)
+      const parentPath = inside(path, layout.worktrees, repository)
 
       if (
         yield* allocationParentBlocked(parentPath).pipe(Effect.mapError((e) => refuse(`${parentPath}: ${e.message}`)))
@@ -192,7 +189,7 @@ export const make = Effect.gen(function* () {
       )
     })
 
-  const allocating = (e: { readonly message: string }) => new AllocationFailed({ message: e.message })
+  const allocating = (e: { readonly message: string }) => new ExecutionAllocationFailed({ message: e.message })
 
   const undoUnlessOwned = <A, E, R>(
     acquire: Effect.Effect<A, E, R>,
@@ -210,7 +207,7 @@ export const make = Effect.gen(function* () {
   ) =>
     Effect.gen(function* () {
       const listed = yield* listProjectRepositories(root).pipe(
-        Effect.mapError((e) => new AllocationFailed({ message: `${root}: ${e.message}` })),
+        Effect.mapError((e) => new ExecutionAllocationFailed({ message: `${root}: ${e.message}` })),
       )
 
       const folders = pin.folders ?? listed

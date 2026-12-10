@@ -106,7 +106,7 @@ const checks: ReadonlyArray<Check> = [
         await fs.writeFile(path.join(info.memory, "unindexed.md"), "UNINDEXED_SUMMARY_P8\nUNINDEXED_BODY_P8\n")
 
         const run = async (args: ReadonlyArray<string>) =>
-          await runId(w, [...args, "--session", session, "--", "Work in the project folder."], {
+          await runId(w, [...args, "--runtime-session", session, "--", "Work in the project folder."], {
             cwd: repo,
             timeoutMs: 60_000,
           })
@@ -218,7 +218,7 @@ const checks: ReadonlyArray<Check> = [
         await w.entry({ cwd: old, session })
         const pi = `PI_CODING_AGENT_DIR=${await piDir(w, "pi-p7", model.url)}`
 
-        const id = await runId(w, ["pi", "--session", session, "--env", pi, "--", ask("p7")], {
+        const id = await runId(w, ["pi", "--runtime-session", session, "--env", pi, "--", ask("p7")], {
           cwd: old,
           timeoutMs: 90_000,
         })
@@ -326,7 +326,7 @@ const checks: ReadonlyArray<Check> = [
         ["ls", "--issue", "1"],
         ["session", "link", "ses_a", "ses_b"],
         ["session", "unlink", "ses_a", "ses_b"],
-        ["automation", "create", "p14", "--every", "1 hour", "--code", "return null"],
+        ["automation", "create", "p14", "--every", "1 hour", "--code-file", "p14.js"],
       ]
 
       for (const argv of calls) {
@@ -425,13 +425,13 @@ const checks: ReadonlyArray<Check> = [
       for (const name of ["p15-a", "p15-b"]) {
         const repo = await newRepository(w, name)
         await w.ok(["project", "add"], { cwd: repo })
-        const issue = await w.json<{ id: string }>(["issue", "create", name], { cwd: repo })
-        const own = (await w.json<{ data: Array<{ id: string }> }>(["issue", "ls"], { cwd: repo })).data
-        expect(own.map((i) => i.id).join() === issue.id, `issue ls in ${name}: ${JSON.stringify(own)}`)
-        created.push(issue.id)
+        const issue = await w.json<{ issueId: string }>(["issue", "create", name], { cwd: repo })
+        const own = (await w.json<{ data: Array<{ issueId: string }> }>(["issue", "ls"], { cwd: repo })).data
+        expect(own.map((i) => i.issueId).join() === issue.issueId, `issue ls in ${name}: ${JSON.stringify(own)}`)
+        created.push(issue.issueId)
       }
 
-      type Page = { data: Array<{ id: string }>; cursor: { next?: string } }
+      type Page = { data: Array<{ issueId: string }>; cursor: { next?: string } }
 
       const first = await w.json<Page>(["issue", "ls", "--limit", "1"], { cwd: outside })
       expect(first.data.length === 1 && first.cursor.next !== undefined, `the first page: ${JSON.stringify(first)}`)
@@ -440,7 +440,7 @@ const checks: ReadonlyArray<Check> = [
         cwd: outside,
       })
 
-      const seen = [...first.data, ...second.data].map((i) => i.id)
+      const seen = [...first.data, ...second.data].map((i) => i.issueId)
       expect(
         created.every((id) => seen.includes(id)) && new Set(seen).size === seen.length,
         `two pages outside any repository: ${JSON.stringify(seen)}, created ${created}`,
@@ -460,7 +460,7 @@ const checks: ReadonlyArray<Check> = [
     run: async (w) => {
       needs("pi", "herdr")
 
-      type Listed = Array<{ id: string; directory: string; archivedAt: number | null }>
+      type Listed = Array<{ projectId: string; directory: string; archivedAt: number | null }>
 
       const repo = await fs.realpath(await newRepository(w, "p12"))
       await w.ok(["server", "start"])
@@ -471,16 +471,20 @@ const checks: ReadonlyArray<Check> = [
       const [project] = (await w.json<{ data: Listed }>(["project", "ls"])).data.filter((p) => p.directory === repo)
       expect(project !== undefined, "project ls does not show the new project")
 
-      const archived = await w.json<{ id: string; archivedSessions: Array<string> }>(["project", "archive"], {
+      const archived = await w.json<{ projectId: string; archivedSessionIds: Array<string> }>(["project", "archive"], {
         cwd: repo,
       })
 
-      expect(archived.id === project!.id, JSON.stringify(archived))
+      expect(archived.projectId === project!.projectId, JSON.stringify(archived))
       expect(
-        !(await w.json<{ data: Listed }>(["project", "ls"])).data.some((p) => p.id === project!.id),
+        !(await w.json<{ data: Listed }>(["project", "ls"])).data.some((p) => p.projectId === project!.projectId),
         "archived project listed",
       )
-      const all = (await w.json<{ data: Listed }>(["project", "ls", "--all"])).data.find((p) => p.id === project!.id)
+
+      const all = (await w.json<{ data: Listed }>(["project", "ls", "--all"])).data.find(
+        (p) => p.projectId === project!.projectId,
+      )
+
       expect(all !== undefined && all.archivedAt !== null, `project ls --all: ${JSON.stringify(all)}`)
       expect(
         (await fs.readFile(path.join(info.memory, "kept.md"), "utf8")) === "kept across the archive\n",
@@ -491,11 +495,15 @@ const checks: ReadonlyArray<Check> = [
 
       try {
         await w.entry({ cwd: repo, session })
-        const back = (await w.json<{ data: Listed }>(["project", "ls"])).data.find((p) => p.id === project!.id)
+
+        const back = (await w.json<{ data: Listed }>(["project", "ls"])).data.find(
+          (p) => p.projectId === project!.projectId,
+        )
+
         expect(back?.archivedAt === null, `vibest in the directory did not bring it back: ${JSON.stringify(back)}`)
 
         const live = await w.entryOf(repo)
-        const refused = await vibestd(w, repo, "POST", `/api/project/${project!.id}/archive`, {})
+        const refused = await vibestd(w, repo, "POST", `/api/project/${project!.projectId}/archive`, {})
 
         const body = refused.error as {
           readonly _tag?: string
@@ -506,20 +514,20 @@ const checks: ReadonlyArray<Check> = [
         expect(
           refused.status === 409 &&
             body?._tag === "ProjectArchiveRefused" &&
-            body.reason?.type === "live-sessions" &&
+            body.reason?.type === "live_sessions" &&
             JSON.stringify(body.reason.sessionIds) === JSON.stringify([live]) &&
             (body.message ?? "").includes("live sessions"),
           `archive with a live session: ${JSON.stringify(refused)}`,
         )
 
-        const forced = await w.json<{ archivedSessions: Array<string> }>(["project", "archive", repo, "--force"], {
+        const forced = await w.json<{ archivedSessionIds: Array<string> }>(["project", "archive", repo, "--force"], {
           cwd: repo,
           timeoutMs: 60_000,
         })
 
-        expect(forced.archivedSessions.length === 1, JSON.stringify(forced))
+        expect(forced.archivedSessionIds.length === 1, JSON.stringify(forced))
         expect(
-          !(await w.json<{ data: Listed }>(["project", "ls"])).data.some((p) => p.id === project!.id),
+          !(await w.json<{ data: Listed }>(["project", "ls"])).data.some((p) => p.projectId === project!.projectId),
           "forced archive listed",
         )
       } finally {
@@ -539,16 +547,16 @@ const checks: ReadonlyArray<Check> = [
         `project add recorded ${JSON.stringify(added.directory)}, not ${JSON.stringify(repo)}`,
       )
 
-      const listed = (await w.json<{ data: Array<{ id: string; directory: string }> }>(["project", "ls"])).data.find(
-        (p) => p.id === added.projectId,
-      )
+      const listed = (
+        await w.json<{ data: Array<{ projectId: string; directory: string }> }>(["project", "ls"])
+      ).data.find((p) => p.projectId === added.projectId)
 
       expect(listed?.directory === repo, `project ls: ${JSON.stringify(listed)}`)
 
-      const created = await w.json<{ id: string }>(["issue", "create", "non-ASCII path"], { cwd: repo })
-      const issues = (await w.json<{ data: Array<{ id: string }> }>(["issue", "ls"], { cwd: repo })).data
+      const created = await w.json<{ issueId: string }>(["issue", "create", "non-ASCII path"], { cwd: repo })
+      const issues = (await w.json<{ data: Array<{ issueId: string }> }>(["issue", "ls"], { cwd: repo })).data
       expect(
-        issues.some((issue) => issue.id === created.id),
+        issues.some((issue) => issue.issueId === created.issueId),
         `issue ls in the same repository: ${JSON.stringify(issues)}`,
       )
     },

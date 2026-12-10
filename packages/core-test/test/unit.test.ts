@@ -16,15 +16,15 @@ describe("System prompt directory", () => {
     )
 
   it.effect(
-    "under TMPDIR: <TMPDIR>/vibest, made 0700; no TMPDIR: <parent>/vibest-<uid>, made 0700 and used again; a wrong mode, a symlink or another owner is refused",
+    "<TMPDIR>/vibest-<uid>, the root Layout's scratchpads use too, or <parent>/vibest-<uid> without TMPDIR: made 0700 and used again; a wrong mode, a symlink or another owner is refused",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem
-        const tmp = yield* tempDirectory("vibest-tmpdir-")
-        assert.strictEqual(yield* privateTmp(tmp, "/nowhere"), `${tmp}/vibest`)
-        assert.strictEqual((yield* fs.stat(`${tmp}/vibest`)).mode & 0o777, 0o700)
         const user = yield* UserPlatform
         const uid = user.uid!
+        const tmp = yield* tempDirectory("vibest-tmpdir-")
+        assert.strictEqual(yield* privateTmp(tmp, "/nowhere"), `${tmp}/vibest-${uid}`)
+        assert.strictEqual((yield* fs.stat(`${tmp}/vibest-${uid}`)).mode & 0o777, 0o700)
         const parent = yield* tempDirectory("vibest-fallback-")
         const dir = `${parent}/vibest-${uid}`
         assert.strictEqual(yield* privateTmp("", parent), dir)

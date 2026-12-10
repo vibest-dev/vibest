@@ -1,8 +1,11 @@
 import { type AgentMcpScope, mcpDisallowedMessage } from "@vibest/core/agent/mcp-scope"
 import { CodeMode } from "@vibest/core/codemode"
+import { readCodeFile } from "@vibest/core/codemode/code-file"
 import { ToolOutput } from "@vibest/core/tool-output"
 import { VibestApi } from "@vibest/protocol/api"
 import { Forbidden } from "@vibest/protocol/errors"
+import { Caller } from "@vibest/protocol/middleware"
+import { InvalidRequest } from "@vibest/schema/error"
 import { DIRECTORY_HEADER, PROJECT_HEADER, PROTOCOL_HEADER, SESSION_HEADER } from "@vibest/schema/headers"
 import { Effect, Option } from "effect"
 import { Headers, HttpServerRequest } from "effect/http"
@@ -58,10 +61,27 @@ export const CodeModeHandler = HttpApiBuilder.group(VibestApi, "server.codemode"
           const headers = extractCallerHeaders(request.headers)
           const allowedExternalServers = Option.isSome(scope) ? [...scope.value.allowed] : undefined
 
-          const result = yield* codemode.execute(payload, {
-            ...(headers !== undefined && { headers }),
-            ...(allowedExternalServers !== undefined && { allowedExternalServers }),
-          })
+          const { codeFile, code: inline, ...rest } = payload
+
+          if ((codeFile === undefined) === (inline === undefined))
+            return yield* new InvalidRequest({ message: "Give the code or codeFile, not both and not neither" })
+
+          const code =
+            codeFile === undefined
+              ? inline
+              : yield* readCodeFile(
+                  (yield* checks.project("codemode.execute")).id,
+                  CallerChecks.callingSession(yield* Caller)?.sessionId,
+                  codeFile,
+                )
+
+          const result = yield* codemode.execute(
+            { ...rest, code: code ?? "" },
+            {
+              ...(headers !== undefined && { headers }),
+              ...(allowedExternalServers !== undefined && { allowedExternalServers }),
+            },
+          )
 
           return yield* toolOutput.truncateExecutionResult(result, yield* agentOutput)
         }),

@@ -229,7 +229,7 @@ describe("git, the live layer: project copies", () => {
       const project = yield* createProject(directory, [app, path.join(sdk, ".")])
       assert.strictEqual(project.directory, directory)
       assert.deepStrictEqual(
-        project.folders.map((f) => [f.name, f.source, f.path, f.branch, f.origin]),
+        project.folders.map((f) => [f.name, f.source, f.path, f.branch, f.url]),
         [
           ["app", app, path.join(directory, "app"), "feature", "https://example.com/acme/app.git"],
           ["sdk", sdk, path.join(directory, "sdk"), "main", undefined],
@@ -464,7 +464,7 @@ layer(live)("git, the live layer: state, paths, included files and its worktree 
 
           const refusal = (directory: string, from: string) =>
             Effect.map(Effect.flip(move(directory, from)), (e) =>
-              Predicate.isTagged(e, "MoveRefused") ? e.message : e._tag,
+              Predicate.isTagged(e, "ProjectMoveRefused") ? e.message : e._tag,
             )
 
           const repo = path.join(dir, "a", "repo")
@@ -746,6 +746,24 @@ layer(live)("git, the live layer: state, paths, included files and its worktree 
 
         for (const f of [".claude", ".env.local", "cache"]) assert.isFalse(yield* fs.exists(`${without}/${f}`), f)
       }),
+  )
+
+  it.effect(
+    "worktree changes of one repository never run at once: 16 worktrees added, then removed, at the same time, 20 rounds",
+    () =>
+      Effect.gen(function* () {
+        const path = yield* Path.Path
+        const git = yield* Git.Service
+        const repo = yield* makeRepository
+        const parent = yield* tempDirectory("vibest-wt-race-")
+
+        for (let round = 0; round < 20; round++) {
+          const trees = Array.from({ length: 16 }, (_, i) => path.join(parent, `r${round}-${i}`))
+          yield* Effect.forEach(trees, (wt) => git.addWorktree(repo, wt), { concurrency: "unbounded" })
+          yield* Effect.forEach(trees, (wt) => git.removeWorktree(repo, wt), { concurrency: "unbounded" })
+        }
+      }),
+    60_000,
   )
 
   it.effect("copyIncluded: only what git ignores both in the main checkout and in the new worktree is copied", () =>

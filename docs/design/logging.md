@@ -28,7 +28,7 @@ request started or succeeded.
 - `WARN`: something outside vibestd failed or was refused, and vibestd went on (a plugin, an MCP server, a machine
   link, a hook that did not arrive).
 - `INFO`: the lifecycle and decision lines above. This is the default threshold.
-- `DEBUG`: detail for a person chasing one problem; off unless `VIBEST_LOG_LEVEL=debug`.
+- `DEBUG`: detail for a person chasing one problem; below the threshold, so not written.
 
 ## What never goes in
 
@@ -61,8 +61,7 @@ copies the tail from the first line boundary of the last 5 MiB to the start and 
 append descriptors on the same inode; a batch another process appends between the last read and the truncate can
 be lost.
 
-`VIBEST_LOG_LEVEL` (`debug`, `info`, `warn`, `error`) sets the threshold; `VIBEST_PRINT_LOGS=1` also prints every line
-on vibestd's standard error.
+The threshold is `INFO` and has no setting.
 
 ## Departures from OpenCode
 

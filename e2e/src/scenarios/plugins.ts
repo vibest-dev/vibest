@@ -14,7 +14,7 @@ import { expect, until, type World } from "../world.ts"
 import pluginSessions from "./plugin-sessions.ts"
 
 type Info = {
-  id: string
+  pluginId: string
   source: string
   status: "active" | "failed"
   error?: string
@@ -176,8 +176,8 @@ export default Plugin.define({ id: "a-throw", effect: () => { throw new Error("e
 
         return (
           all.some((p) => p.status === "failed" && p.source.endsWith("broken.ts")) &&
-          all.some((p) => p.id === "a-throw" && p.status === "failed" && p.error?.includes("e2e setup throw")) &&
-          all.some((p) => p.id === "steady" && p.status === "active")
+          all.some((p) => p.pluginId === "a-throw" && p.status === "failed" && p.error?.includes("e2e setup throw")) &&
+          all.some((p) => p.pluginId === "steady" && p.status === "active")
         )
       })
       await fs.rm(path.join(w.vibestHome, "plugins", "broken.ts"))
@@ -199,13 +199,17 @@ export default Plugin.define({ id: "a-throw", effect: () => { throw new Error("e
       await until("the refusing plugin active", async () => (await w.activePlugins()).includes("refuse"))
       const worktrees = path.join(w.vibestHome, "worktrees")
       const before = await fs.readdir(worktrees).catch(() => [])
-      const r = await w.viaEntry(["run", "pi", "--session", w.herdrSession, "--", "do nothing"], { timeoutMs: 60_000 })
+
+      const r = await w.viaEntry(["run", "pi", "--runtime-session", w.herdrSession, "--", "do nothing"], {
+        timeoutMs: 60_000,
+      })
+
       expect(r.code !== 0, `run exited 0: ${r.stdout}`)
       expect(r.stderr.includes("e2e says no"), `reason not shown: ${r.stderr}`)
       expect((await fs.readdir(worktrees).catch(() => [])).length === before.length, "a worktree was created")
       expect((await sessions()) === sessionsBefore, "a session row was written")
       expect(
-        (await list(w)).some((p) => p.id === "refuse" && p.refused === 1),
+        (await list(w)).some((p) => p.pluginId === "refuse" && p.refused === 1),
         "the refusal was not counted",
       )
       await fs.rm(path.join(w.vibestHome, "plugins", "refuse.ts"))
@@ -215,7 +219,7 @@ export default Plugin.define({ id: "a-throw", effect: () => { throw new Error("e
       )
       await until("the throwing plugin active", async () => (await w.activePlugins()).includes("throw"))
 
-      const thrown = await w.viaEntry(["run", "pi", "--session", w.herdrSession, "--", "do nothing"], {
+      const thrown = await w.viaEntry(["run", "pi", "--runtime-session", w.herdrSession, "--", "do nothing"], {
         timeoutMs: 60_000,
       })
 
@@ -223,7 +227,7 @@ export default Plugin.define({ id: "a-throw", effect: () => { throw new Error("e
       expect(thrown.stderr.includes("plugin throw crashed: e2e hook throw"), `crash not shown: ${thrown.stderr}`)
       expect((await fs.readdir(worktrees).catch(() => [])).length === before.length, "a worktree was created")
       expect(
-        (await list(w)).some((p) => p.id === "throw" && p.crashed === 1),
+        (await list(w)).some((p) => p.pluginId === "throw" && p.crashed === 1),
         "the crash was not counted",
       )
       await fs.rm(path.join(w.vibestHome, "plugins", "throw.ts"))
@@ -239,14 +243,16 @@ export default Plugin.define({ id: "a-throw", effect: () => { throw new Error("e
       await write(first, plugin("a"))
       await write(second, transformThrows("b", counter))
       await until("b disabled by its transform", async () =>
-        (await list(w)).some((p) => p.id === "b" && p.status === "failed" && p.error?.includes("e2e transform throw")),
+        (await list(w)).some(
+          (p) => p.pluginId === "b" && p.status === "failed" && p.error?.includes("e2e transform throw"),
+        ),
       )
       expect((await lines(counter)) === 1, `b set up ${await lines(counter)} times`)
       await write(first, plugin("a-v2"))
       await until("a reloaded", async () => (await w.activePlugins()).includes("a-v2"))
       expect((await lines(counter)) === 1, `b set up again after a changed: ${await lines(counter)} times`)
       expect(
-        (await list(w)).some((p) => p.id === "b" && p.status === "failed"),
+        (await list(w)).some((p) => p.pluginId === "b" && p.status === "failed"),
         "b no longer listed as failed",
       )
       await write(second, transformThrows("b", counter).replace("e2e transform throw", "e2e transform throw again"))
@@ -267,17 +273,17 @@ export default Plugin.define({ id: "a-throw", effect: () => { throw new Error("e
       await until("both plugins active", async () => {
         const all = await list(w)
 
-        return ["keep", "after"].every((id) => all.some((p) => p.id === id && p.status === "active"))
+        return ["keep", "after"].every((id) => all.some((p) => p.pluginId === id && p.status === "active"))
       })
       await write(source, `throw new Error("broken on purpose")\n`)
       await until("the failed revision reported beside the running one", async () =>
         (await list(w)).some(
-          (p) => p.id === "keep" && p.status === "active" && (p.error ?? "").includes("broken on purpose"),
+          (p) => p.pluginId === "keep" && p.status === "active" && (p.error ?? "").includes("broken on purpose"),
         ),
       )
       const all = await list(w)
       expect(
-        all.some((p) => p.id === "after" && p.status === "active"),
+        all.some((p) => p.pluginId === "after" && p.status === "active"),
         `after is not active: ${JSON.stringify(all)}`,
       )
       expect((await lines(keep)) === 1, `keep was set up again: ${await lines(keep)} setups`)
@@ -299,7 +305,7 @@ export default Plugin.define({ id: "a-throw", effect: () => { throw new Error("e
       await fs.rename(before, after)
       await write(path.join(w.vibestHome, "vibest.json"), JSON.stringify({ plugins: [after] }))
       await until("mover listed at the new path", async () =>
-        (await list(w)).some((p) => p.id === "mover" && p.status === "active" && p.source.startsWith(after)),
+        (await list(w)).some((p) => p.pluginId === "mover" && p.status === "active" && p.source.startsWith(after)),
       )
       expect((await setups(seen)).length === 1, `mover was set up ${(await setups(seen)).length} times`)
     },
@@ -351,9 +357,9 @@ export default Plugin.define({ id: "a-throw", effect: () => { throw new Error("e
       await write(path.join(dependency, "package.json"), JSON.stringify({ name: "e2e-dep", exports: "./index.js" }))
       await write(path.join(dependency, "index.js"), `export default "packaged"\n`)
       await until("the plugin active after the install", async () =>
-        (await list(w)).some((p) => p.id === "packaged" && p.status === "active" && p.source.endsWith("main.ts")),
+        (await list(w)).some((p) => p.pluginId === "packaged" && p.status === "active" && p.source.endsWith("main.ts")),
       )
-      expect(!(await list(w)).some((p) => p.id === "unexported"), "the folder's unexported index.ts was loaded")
+      expect(!(await list(w)).some((p) => p.pluginId === "unexported"), "the folder's unexported index.ts was loaded")
       await fs.rm(folder, { recursive: true })
 
       const outside = path.join(w.root, "outside.ts")
@@ -372,7 +378,7 @@ export default Plugin.define({ id: "a-throw", effect: () => { throw new Error("e
       await until("the dotted entry active", async () => (await w.activePlugins()).includes("dotted"))
       const all = await list(w)
       expect(
-        !all.some((p) => p.id === "escaped" || p.source.includes("escaping")),
+        !all.some((p) => p.pluginId === "escaped" || p.source.includes("escaping")),
         `an entry outside the plugin folder was listed: ${JSON.stringify(all)}`,
       )
       await fs.rm(dotted, { recursive: true })
@@ -431,7 +437,7 @@ export default Plugin.define({
         const all = await list(w)
 
         return ["vibest.guard", "tool-effect", "tool-promise"].every((id) =>
-          all.some((p) => p.id === id && p.status === "active"),
+          all.some((p) => p.pluginId === id && p.status === "active"),
         )
       })
 
@@ -488,7 +494,7 @@ export default Plugin.define({
       )
 
       const builtinHook = await guard("Shell", {
-        command: 'curl --unix-socket "$VIBEST_HOME/vibest.sock" http://vibest/api/hook/ready',
+        command: 'curl --unix-socket "$VIBEST_HOME/vibest.sock" http://vibest/api/hook/pi/ready',
       })
 
       expect(
@@ -511,24 +517,28 @@ export default Plugin.define({
       const seen = (await fs.readFile(seenLog, "utf8"))
         .trim()
         .split("\n")
-        .map((line) => JSON.parse(line) as { by: string; session: { sessionId: string; project: string }; cwd: string })
+        .map(
+          (line) => JSON.parse(line) as { by: string; session: { sessionId: string; projectId: string }; cwd: string },
+        )
 
       expect(
         seen.some(
-          (e) => e.by === "effect" && e.session.sessionId === entry.sessionId && e.session.project === entry.projectId,
+          (e) =>
+            e.by === "effect" && e.session.sessionId === entry.sessionId && e.session.projectId === entry.projectId,
         ),
         `effect plugin did not receive session context: ${JSON.stringify(seen)}`,
       )
       expect(
         seen.some(
-          (e) => e.by === "promise" && e.session.sessionId === entry.sessionId && e.session.project === entry.projectId,
+          (e) =>
+            e.by === "promise" && e.session.sessionId === entry.sessionId && e.session.projectId === entry.projectId,
         ),
         `promise plugin did not receive session context: ${JSON.stringify(seen)}`,
       )
 
       const all = await list(w)
-      const effectStats = all.find((p) => p.id === "tool-effect")
-      const promiseStats = all.find((p) => p.id === "tool-promise")
+      const effectStats = all.find((p) => p.pluginId === "tool-effect")
+      const promiseStats = all.find((p) => p.pluginId === "tool-promise")
       expect(
         effectStats !== undefined && effectStats.calls === 4 && effectStats.refused === 1,
         `effect stats: ${JSON.stringify(effectStats)}`,

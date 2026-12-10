@@ -104,7 +104,7 @@ const usable = (
 
     if (client) return client
 
-    if (entry.status.status === "needs_auth") {
+    if (entry.status.type === "needs_auth") {
       return yield* new McpSchema.AuthError({
         server,
         message: entry.status.error,
@@ -112,7 +112,7 @@ const usable = (
       })
     }
 
-    const reason = entry.status.status === "failed" ? entry.status.error : "not connected"
+    const reason = entry.status.type === "failed" ? entry.status.error : "not connected"
 
     return yield* toolCallError(server, tool)({ message: `MCP server "${server}" failed to connect: ${reason}` })
   })
@@ -136,7 +136,7 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
   const callbacks = yield* FiberSet.makeRuntime<never, void, never>()
   const locks = KeyedMutex.makeUnsafe<string>()
   const reconcileLock = Semaphore.makeUnsafe(1)
-  const configPath = path.join(layout.home, "mcp.json")
+  const configPath = layout.mcpConfig
   const heldEntries = new Map<string, ServerEntry>()
   const lastStatus = new Map<string, McpSchema.Status>()
 
@@ -252,7 +252,7 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
               Effect.andThen(
                 Effect.sync(() => {
                   if (!heldEntries.has(rawServer) && !ephemeral.config.disabled) {
-                    lastStatus.set(rawServer, { status: "idle" })
+                    lastStatus.set(rawServer, { type: "idle" })
                   }
                 }),
               ),
@@ -272,7 +272,7 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
 
     yield* Effect.all(
       Array.from(heldEntries.values()).flatMap((entry) => {
-        if (entry.status.status !== "pending" || !entry.attempt) return []
+        if (entry.status.type !== "pending" || !entry.attempt) return []
         const remaining = entry.attempt.started + STARTUP_GRACE_MS - now
 
         return remaining > 0 ? [entry.attempt.settled.await.pipe(Effect.raceFirst(Effect.sleep(remaining)))] : []
@@ -319,7 +319,7 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
               heldEntries.delete(name)
             }
 
-            lastStatus.set(name, config.disabled ? { status: "disabled" } : { status: "idle" })
+            lastStatus.set(name, config.disabled ? { type: "disabled" } : { type: "idle" })
           }).pipe(locks.withLock(name)),
         )
       }),
@@ -404,7 +404,7 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
           heldEntries.delete(rawServer)
         }
 
-        const nextStatus: McpSchema.Status = resolved.config.disabled ? { status: "disabled" } : { status: "idle" }
+        const nextStatus: McpSchema.Status = resolved.config.disabled ? { type: "disabled" } : { type: "idle" }
         yield* emitStatus(ctx, resolved.name, nextStatus)
       }).pipe(locks.withLock(rawServer)),
     )

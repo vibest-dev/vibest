@@ -124,7 +124,7 @@ func pluginFindings(loaded *api.PluginListResponse) []update.Finding {
 	var active []string
 	for _, plugin := range loaded.Data {
 		if plugin.Status == api.PluginPageDataItemStatusActive {
-			active = append(active, plugin.Id)
+			active = append(active, plugin.PluginId)
 		}
 	}
 	if len(active) > 0 {
@@ -138,40 +138,40 @@ func pluginFindings(loaded *api.PluginListResponse) []update.Finding {
 		if plugin.Error != nil {
 			reason = *plugin.Error
 		}
-		findings = append(findings, doctorProblem(plugin.Id+": "+reason, "fix or remove "+plugin.Source))
+		findings = append(findings, doctorProblem(plugin.PluginId+": "+reason, "fix or remove "+plugin.Source))
 	}
 	return findings
 }
 
 func harnessFinding(client *api.Client, row api.HarnessInfo, width int) update.Finding {
 	failed := func(text, fix string) update.Finding {
-		return doctorProblem(padRight(row.Id, width)+"  "+text, fix)
+		return doctorProblem(padRight(row.HarnessId, width)+"  "+text, fix)
 	}
 	status := row.Status
 	switch {
 	case status.Available != nil && row.Listing.Failed != nil:
-		return failed(plainHarnessProblem(row.Id, row.Listing.Failed.Message), "")
+		return failed(plainHarnessProblem(row.HarnessId, row.Listing.Failed.Message), "")
 	case status.Available != nil:
-		listed, err := modelsOf(client, row.Id, nil)
+		listed, err := modelsOf(client, row.HarnessId, nil)
 		if err != nil {
 			return failed(err.Error(), "")
 		}
 		defaultModel := "chosen by the harness"
 		for _, model := range listed.Data {
 			if model.Default {
-				defaultModel = model.Id
+				defaultModel = model.ModelId
 				break
 			}
 		}
-		return doctorOK(padRight(row.Id, width) + "  " + strconv.Itoa(len(listed.Data)) + " models, default " + defaultModel)
+		return doctorOK(padRight(row.HarnessId, width) + "  " + strconv.Itoa(len(listed.Data)) + " models, default " + defaultModel)
 	case status.Outdated != nil:
-		return failed(plainHarnessProblem(row.Id, status.Outdated.Message), strings.Join(status.Outdated.Update, " "))
+		return failed(plainHarnessProblem(row.HarnessId, status.Outdated.Message), strings.Join(status.Outdated.Update, " "))
 	case status.Missing != nil:
-		return failed(plainHarnessProblem(row.Id, status.Missing.Message), "")
+		return failed(plainHarnessProblem(row.HarnessId, status.Missing.Message), "")
 	case status.Setup != nil:
-		return failed(plainHarnessProblem(row.Id, status.Setup.Message), "")
+		return failed(plainHarnessProblem(row.HarnessId, status.Setup.Message), "")
 	}
-	return failed(plainHarnessProblem(row.Id, status.Plugin.Message), "")
+	return failed(plainHarnessProblem(row.HarnessId, status.Plugin.Message), "")
 }
 
 func checkHarnesses(client *api.Client, ping *api.PingResult, talks bool) (doctorSection, []string, int) {
@@ -196,9 +196,9 @@ func checkHarnesses(client *api.Client, ping *api.PingResult, talks bool) (docto
 		return section, usable, width
 	}
 	for _, row := range rows.Data {
-		width = max(width, utf8.RuneCountInString(row.Id))
+		width = max(width, utf8.RuneCountInString(row.HarnessId))
 		if row.Status.Available != nil {
-			usable = append(usable, row.Id)
+			usable = append(usable, row.HarnessId)
 		}
 	}
 	section.Findings = make([]update.Finding, len(rows.Data))
@@ -266,7 +266,7 @@ func queryServer(client *api.Client, usable []string) doctorReplies {
 
 func serverSections(home string, replies doctorReplies, width int) []doctorSection {
 	var sections []doctorSection
-	if replies.runtimes == nil || len(*replies.runtimes) == 0 {
+	if replies.runtimes == nil || len(replies.runtimes.Data) == 0 {
 		text := "none loaded; agents have nowhere to run"
 		if replies.runtimes == nil {
 			text = "vibestd did not list its runtimes"
@@ -274,7 +274,7 @@ func serverSections(home string, replies doctorReplies, width int) []doctorSecti
 		sections = append(sections, doctorSection{Title: "Runtimes (where agents run)", Findings: []update.Finding{doctorProblem(text, "")}})
 	}
 	if replies.runtimes != nil {
-		sections = append(sections, runtimeSections(*replies.runtimes, width)...)
+		sections = append(sections, runtimeSections(replies.runtimes.Data, width)...)
 	}
 	configPath := home + "/vibest.json"
 	if concurrency := replies.concurrency; concurrency != nil {
@@ -391,7 +391,7 @@ func doctorVerdict(findings []update.Finding) string {
 	return word + "."
 }
 
-func runtimeIsHealthy(row api.RuntimeDoctorResponseItem) bool {
+func runtimeIsHealthy(row api.RuntimeDoctorPageDataItem) bool {
 	if row.Status != "online" {
 		return false
 	}
@@ -403,7 +403,7 @@ func runtimeIsHealthy(row api.RuntimeDoctorResponseItem) bool {
 	return true
 }
 
-func runtimeSections(rows []api.RuntimeDoctorResponseItem, width int) []doctorSection {
+func runtimeSections(rows []api.RuntimeDoctorPageDataItem, width int) []doctorSection {
 	anyHealthy := false
 	for _, row := range rows {
 		anyHealthy = anyHealthy || runtimeIsHealthy(row)
@@ -423,9 +423,9 @@ func runtimeSections(rows []api.RuntimeDoctorResponseItem, width int) []doctorSe
 			findings = append(findings, update.Finding{Mark: failing, Text: row.Status + ": " + reason})
 		}
 		for _, check := range row.Checks {
-			text := check.Text
+			text := check.Message
 			if check.Subject != nil && *check.Subject != "" {
-				text = padRight(*check.Subject, width) + "  " + check.Text
+				text = padRight(*check.Subject, width) + "  " + check.Message
 			}
 			mark := failing
 			if check.Ok {
@@ -451,13 +451,13 @@ func agentDefinitionFindings(listing *api.AgentListResponse) []update.Finding {
 	}
 	ids := make([]string, len(listing.Data))
 	for i, agent := range listing.Data {
-		ids[i] = agent.Id
+		ids[i] = agent.AgentId
 	}
 	findings := []update.Finding{doctorOK(strings.Join(ids, ", "))}
 	for _, invalid := range listing.Invalid {
 		name := invalid.Source
-		if invalid.Id != nil {
-			name = *invalid.Id
+		if invalid.AgentId != nil {
+			name = *invalid.AgentId
 		}
 		findings = append(findings, doctorProblem(name+": "+invalid.Error, "fix or remove "+invalid.Source))
 	}

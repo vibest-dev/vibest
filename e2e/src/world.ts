@@ -45,8 +45,8 @@ const target = () => {
   if (method === "curl") {
     const version = path.join(
       install,
-      "share/versions",
-      fs.readFileSync(path.join(install, "share/current"), "utf8").trim(),
+      "share/vibest/versions",
+      fs.readFileSync(path.join(install, "share/vibest/current"), "utf8").trim(),
     )
 
     return {
@@ -106,7 +106,7 @@ const zshKeepingHistoryInTheWorld = async (dir: string) => {
   await fsPromises.writeFile(path.join(dir, ".zlogin"), user(".zlogin") + history)
 }
 
-const releaseStandIn = () =>
+export const releaseStandIn = () =>
   Bun.serve({
     port: 0,
     hostname: "127.0.0.1",
@@ -115,8 +115,6 @@ const releaseStandIn = () =>
 
       if (at.endsWith("/-/package/@vibest/cli/dist-tags"))
         return Response.json({ latest: buildVersion, beta: buildVersion })
-
-      if (at.endsWith("/version")) return new Response(`${buildVersion}\n`)
 
       return new Response("not found", { status: 404 })
     },
@@ -234,8 +232,6 @@ export class World {
         GIT_COMMITTER_NAME: "vibest e2e",
         GIT_COMMITTER_EMAIL: "e2e@vibest.invalid",
         npm_config_registry: `http://127.0.0.1:${this.releases.port}`,
-        VIBEST_DOWNLOAD_URL: `http://127.0.0.1:${this.releases.port}`,
-        VIBEST_NO_UPDATE_CHECK: "1",
       },
       extra,
     )
@@ -292,11 +288,11 @@ export class World {
     if (!launch || (runtimeAt >= 0 && args[runtimeAt + 1] !== "herdr")) return args
 
     const sessioned =
-      args.includes("--session") || args.includes("--split")
+      args.includes("--runtime-session") || args.includes("--split")
         ? args
         : args[0] === "run"
-          ? ["run", "--session", this.herdrSession, ...args.slice(1)]
-          : ["--session", this.herdrSession, ...args]
+          ? ["run", "--runtime-session", this.herdrSession, ...args.slice(1)]
+          : ["--runtime-session", this.herdrSession, ...args]
 
     if (sessioned.includes("--runtime")) return sessioned
 
@@ -320,6 +316,33 @@ export class World {
 
   entryOf(cwd: string, home = this.vibestHome) {
     return entrySessionId(cwd, home)
+  }
+
+  async codeFile(name: string, code: string, by: { readonly cwd?: string; readonly sessionId?: string } = {}) {
+    const cwd = by.cwd ?? this.repository
+
+    const projectId =
+      by.sessionId === undefined
+        ? row<{ id: string }>(
+            this,
+            "SELECT id FROM project WHERE directory IN (?, ?)",
+            cwd,
+            await fsPromises.realpath(cwd),
+          )?.id
+        : row<{ id: string }>(this, "SELECT project_id AS id FROM session WHERE id = ?", by.sessionId)?.id
+
+    if (projectId === undefined) throw new Error(`no project for the code file ${name} (${by.sessionId ?? cwd})`)
+    const project = path.join(this.vibestHome, "projects", projectId)
+
+    const folder =
+      by.sessionId === undefined
+        ? path.join(project, "codemode")
+        : path.join(project, "sessions", by.sessionId, "codemode")
+
+    await fsPromises.mkdir(folder, { recursive: true })
+    await fsPromises.writeFile(path.join(folder, name), code)
+
+    return name
   }
 
   async entry(options: Omit<Parameters<World["startEntry"]>[0], "harness" | "env" | "timeoutMs"> = {}) {
@@ -447,7 +470,7 @@ export class World {
   }
 
   async serverPid(): Promise<number | undefined> {
-    const text = await fsPromises.readFile(path.join(this.vibestHome, "vibestd.pid"), "utf8").catch(() => "")
+    const text = await fsPromises.readFile(path.join(this.vibestHome, "vibestd.json"), "utf8").catch(() => "")
 
     try {
       const pid = (JSON.parse(text) as { pid?: Schema.Json }).pid
@@ -526,7 +549,7 @@ export class World {
 
   private async noteServer(home: string | undefined) {
     if (home === undefined) return
-    const text = await fsPromises.readFile(path.join(home, "vibestd.pid"), "utf8").catch(() => "")
+    const text = await fsPromises.readFile(path.join(home, "vibestd.json"), "utf8").catch(() => "")
     let parsed: { pid?: Schema.Json; startedAt?: Schema.Json }
 
     try {
@@ -802,7 +825,7 @@ export const expectReplied = async (w: World, sub: string) => {
     "session.created",
     "process.started",
     "session.execution.allocated",
-    "session.inbox.delivering",
+    "session.inbox.delivery.started",
     "process.updated",
     "session.execution.started",
     "session.execution.succeeded",

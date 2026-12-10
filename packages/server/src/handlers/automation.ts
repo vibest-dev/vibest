@@ -1,5 +1,5 @@
 import { Automation } from "@vibest/core/automation"
-import { archived } from "@vibest/core/database/rows"
+import { readCodeFile } from "@vibest/core/codemode/code-file"
 import { SessionStore } from "@vibest/core/session/store"
 import { VibestApi } from "@vibest/protocol/api"
 import { Forbidden } from "@vibest/protocol/errors"
@@ -17,26 +17,24 @@ export const AutomationHandler = HttpApiBuilder.group(VibestApi, "server.automat
     const checks = yield* CallerChecks.Service
     const sessionStore = yield* SessionStore.Service
 
-    const creatorOnly = (
-      method: "automation.pause" | "automation.resume" | "automation.update" | "automation.remove",
+    const ofCallerProject = (
+      method:
+        | "automation.pause"
+        | "automation.resume"
+        | "automation.update"
+        | "automation.remove"
+        | "automation.runNow",
       id: string,
     ) =>
       Effect.gen(function* () {
         const caller = CallerChecks.callingSession(yield* Caller)
         const info = yield* automation.get(id)
 
-        if (caller === undefined || info.sessionId === caller.sessionId) return info.id
-
-        const creator = info.sessionId === undefined ? undefined : yield* sessionStore.getSession(info.sessionId)
-        const reachable = creator !== undefined && !archived(creator)
-
-        if (!reachable && info.projectId === caller.projectId) return info.id
+        if (caller === undefined || caller.projectId === info.projectId) return info
 
         return yield* new Forbidden({
           method,
-          message: !reachable
-            ? `${method} ${info.id}: the automation belongs to project ${info.projectId}; only its sessions or the user change it`
-            : `${method} ${info.id}: only the session that created it (${creator.id}) or the user changes this automation; ask that session`,
+          message: `${method} ${info.automationId}: the automation belongs to project ${info.projectId}; only a session of that project or the user changes it`,
         })
       })
 
@@ -51,8 +49,23 @@ export const AutomationHandler = HttpApiBuilder.group(VibestApi, "server.automat
               message: `session ${caller.sessionId} runs on another machine; it creates its automations there`,
             })
           const project = yield* checks.project("automation.create")
+          const actor = yield* checks.actor
 
-          if (caller === undefined) return yield* automation.create({ ...payload, projectId: project.id })
+          const action =
+            payload.action.type === "code"
+              ? {
+                  ...payload.action,
+                  code: yield* readCodeFile(project.id, caller?.sessionId, payload.action.codeFile),
+                }
+              : payload.action
+
+          if (caller === undefined)
+            return yield* automation.create({
+              ...payload,
+              action,
+              projectId: project.id,
+              actor,
+            })
 
           if (payload.trigger.type === "event") {
             yield* checks.requireMcpServer("automation.create", payload.trigger.server)
@@ -67,7 +80,8 @@ export const AutomationHandler = HttpApiBuilder.group(VibestApi, "server.automat
 
           return yield* automation.create({
             ...payload,
-            sessionId: caller.sessionId,
+            action,
+            actor,
             projectId: project.id,
           })
         }),
@@ -79,30 +93,49 @@ export const AutomationHandler = HttpApiBuilder.group(VibestApi, "server.automat
 
           const rows = yield* automation.list({
             ...(project !== undefined && { projectId: project.id }),
-            ...(query.sessionId !== undefined && { sessionId: query.sessionId }),
+            ...(query.actorSessionId !== undefined && { actorSessionId: query.actorSessionId }),
             ...(query.status !== undefined && { status: query.status }),
             page,
           })
 
-          return pageReply(pageOf(rows, page.limit, (info) => [info.createdAt, info.id]))
+          return pageReply(pageOf(rows, page.limit, (info) => [info.createdAt, info.automationId]))
         }),
       )
       .handle("automation.get", ({ params }) => automation.get(params.automationId))
       .handle("automation.pause", ({ params }) =>
-        creatorOnly("automation.pause", params.automationId).pipe(Effect.flatMap(automation.pause)),
-      )
-      .handle("automation.resume", ({ params }) =>
-        creatorOnly("automation.resume", params.automationId).pipe(Effect.flatMap(automation.resume)),
-      )
-      .handle("automation.update", ({ params, payload }) =>
-        creatorOnly("automation.update", params.automationId).pipe(
-          Effect.flatMap((id) => automation.update(id, payload)),
+        ofCallerProject("automation.pause", params.automationId).pipe(
+          Effect.flatMap((info) => automation.pause(info.automationId)),
         ),
       )
+      .handle("automation.resume", ({ params }) =>
+        ofCallerProject("automation.resume", params.automationId).pipe(
+          Effect.flatMap((info) => automation.resume(info.automationId)),
+        ),
+      )
+      .handle("automation.update", ({ params, payload }) =>
+        Effect.gen(function* () {
+          const info = yield* ofCallerProject("automation.update", params.automationId)
+          const { codeFile, ...rest } = payload
+          const caller = CallerChecks.callingSession(yield* Caller)
+
+          const code =
+            codeFile === undefined
+              ? undefined
+              : { codeFile, code: yield* readCodeFile(info.projectId, caller?.sessionId, codeFile) }
+
+          return yield* automation.update(info.automationId, { ...rest, code })
+        }),
+      )
       .handle("automation.remove", ({ params }) =>
-        creatorOnly("automation.remove", params.automationId).pipe(Effect.flatMap(automation.remove)),
+        ofCallerProject("automation.remove", params.automationId).pipe(
+          Effect.flatMap((info) => automation.remove(info.automationId)),
+        ),
       )
       .handle("automation.tick", () => automation.tick)
-      .handle("automation.runNow", ({ params }) => automation.runNow(params.automationId))
+      .handle("automation.runNow", ({ params }) =>
+        ofCallerProject("automation.runNow", params.automationId).pipe(
+          Effect.flatMap((info) => automation.runNow(info.automationId)),
+        ),
+      )
   }),
 )

@@ -1,11 +1,11 @@
 import type { Actor } from "@vibest/schema/event"
 import type { PluginsNotActive, SessionRefused } from "@vibest/schema/plugin"
 import type {
-  AllocationFailed,
+  ExecutionAllocationFailed,
   HandoffRefused,
   HarnessId,
   HarnessUnavailable,
-  LaunchFailed,
+  SessionLaunchFailed,
   NoHarnessChosen,
   NoRuntime,
   SessionNotFound,
@@ -33,7 +33,7 @@ export interface HandedOff {
 }
 
 export type HandoffError =
-  | AllocationFailed
+  | ExecutionAllocationFailed
   | SessionNotFound
   | HandoffRefused
   | SessionBusy
@@ -42,7 +42,7 @@ export type HandoffError =
   | HarnessUnavailable
   | NoHarnessChosen
   | NoRuntime
-  | LaunchFailed
+  | SessionLaunchFailed
 
 export type Handoff = (id: string, input: HandoffInput, actor: Actor) => Effect.Effect<HandedOff, HandoffError>
 

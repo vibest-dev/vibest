@@ -27,10 +27,10 @@ interface Mirror {
 }
 
 const listedFor = (machine: ListedMachine, link: Line.Link | undefined): ListedMachine =>
-  machine.state === "connected" && link !== undefined && !link.offered.has("watch.subscribe")
+  machine.status === "connected" && link !== undefined && !link.offered.has("watch.subscribe")
     ? {
         ...machine,
-        state: "needs_update",
+        status: "needs_update",
         why: `${machine.name} runs vibest ${link.version}, which has no watch.subscribe; ${link.advice}`,
       }
     : machine
@@ -54,14 +54,16 @@ const make = Effect.gen(function* () {
 
         for (const session of ended)
           yield* fanout.publish(
-            Listing.WatchEvents.SessionEnded({
+            Listing.watchEvent({
+              type: "session.ended",
               sessionId: session.sessionId,
               projectId: session.projectId,
               machine: name,
             }),
           )
 
-        for (const id of removed) yield* fanout.publish(Listing.WatchEvents.ProjectRemoved({ id, machine: name }))
+        for (const id of removed)
+          yield* fanout.publish(Listing.watchEvent({ type: "project.removed", projectId: id, machine: name }))
       }),
     )
 
@@ -80,17 +82,21 @@ const make = Effect.gen(function* () {
       .ask(name, "harness.list", (client) => client["server.harness"]["harness.list"]())
       .pipe(
         Effect.flatMap(({ data }) =>
-          Effect.forEach(data, (harness) => fanout.publish(Listing.WatchEvents.Harness({ harness, machine: name })), {
-            discard: true,
-          }),
+          Effect.forEach(
+            data,
+            (harness) => fanout.publish(Listing.watchEvent({ type: "harness.updated", harness, machine: name })),
+            {
+              discard: true,
+            },
+          ),
         ),
         Effect.catch((cause) => Effect.logWarning("remote harness rows not read", { machine: name, cause })),
       )
 
   const applyRemoteEvent = (name: string, mirror: Mirror, event: WatchEvent) =>
     Match.value(event).pipe(
-      Match.tagsExhaustive({
-        Snapshot: ({ projects, sessions }) =>
+      Match.discriminatorsExhaustive("type")({
+        snapshot: ({ projects, sessions }) =>
           Effect.gen(function* () {
             const mappedSessions = yield* shown(name, sessions)
 
@@ -99,7 +105,7 @@ const make = Effect.gen(function* () {
                 const nextProjects = new Map<string, ProjectRow>()
                 const nextSessions = new Map<string, WatchSession>()
 
-                for (const project of projects) nextProjects.set(project.id, { ...project, machine: name })
+                for (const project of projects) nextProjects.set(project.projectId, { ...project, machine: name })
 
                 for (const session of mappedSessions) nextSessions.set(session.sessionId, session)
 
@@ -112,7 +118,8 @@ const make = Effect.gen(function* () {
 
                 for (const prev of ended)
                   yield* fanout.publish(
-                    Listing.WatchEvents.SessionEnded({
+                    Listing.watchEvent({
+                      type: "session.ended",
                       sessionId: prev.sessionId,
                       projectId: prev.projectId,
                       machine: name,
@@ -120,46 +127,52 @@ const make = Effect.gen(function* () {
                   )
 
                 for (const id of removed)
-                  yield* fanout.publish(Listing.WatchEvents.ProjectRemoved({ id, machine: name }))
+                  yield* fanout.publish(Listing.watchEvent({ type: "project.removed", projectId: id, machine: name }))
 
                 for (const project of nextProjects.values())
-                  yield* fanout.publish(Listing.WatchEvents.Project({ project }))
+                  yield* fanout.publish(Listing.watchEvent({ type: "project.updated", project }))
 
                 for (const session of nextSessions.values())
-                  yield* fanout.publish(Listing.WatchEvents.Session({ session }))
+                  yield* fanout.publish(Listing.watchEvent({ type: "session.updated", session }))
               }),
             )
             yield* relayHarnesses(name)
           }),
-        Project: ({ project }) => {
+        "project.updated": ({ project }) => {
           const tagged: ProjectRow = { ...project, machine: name }
-          mirror.projects.set(tagged.id, tagged)
+          mirror.projects.set(tagged.projectId, tagged)
 
-          return fanout.publish(Listing.WatchEvents.Project({ project: tagged }))
+          return fanout.publish(Listing.watchEvent({ type: "project.updated", project: tagged }))
         },
-        ProjectRemoved: ({ id }) => {
-          mirror.projects.delete(id)
+        "project.removed": ({ projectId }) => {
+          mirror.projects.delete(projectId)
 
-          return fanout.publish(Listing.WatchEvents.ProjectRemoved({ id, machine: name }))
+          return fanout.publish(Listing.watchEvent({ type: "project.removed", projectId, machine: name }))
         },
-        Session: ({ session }) =>
+        "session.updated": ({ session }) =>
           Effect.gen(function* () {
             const [mapped] = yield* shown(name, [session])
             const tagged: WatchSession = mapped!
             mirror.sessions.set(tagged.sessionId, tagged)
 
-            return yield* fanout.publish(Listing.WatchEvents.Session({ session: tagged }))
+            return yield* fanout.publish(Listing.watchEvent({ type: "session.updated", session: tagged }))
           }),
-        SessionEnded: ({ sessionId, projectId }) => {
+        "session.ended": ({ sessionId, projectId }) => {
           mirror.sessions.delete(address(name, sessionId))
 
           return fanout.publish(
-            Listing.WatchEvents.SessionEnded({ sessionId: address(name, sessionId), projectId, machine: name }),
+            Listing.watchEvent({
+              type: "session.ended",
+              sessionId: address(name, sessionId),
+              projectId,
+              machine: name,
+            }),
           )
         },
-        Machine: () => Effect.void,
-        MachineRemoved: () => Effect.void,
-        Harness: ({ harness }) => fanout.publish(Listing.WatchEvents.Harness({ harness, machine: name })),
+        "machine.updated": () => Effect.void,
+        "machine.removed": () => Effect.void,
+        "harness.updated": ({ harness }) =>
+          fanout.publish(Listing.watchEvent({ type: "harness.updated", harness, machine: name })),
       }),
     )
 
@@ -183,7 +196,7 @@ const make = Effect.gen(function* () {
       const shown = listedFor(rawMachine, link)
       const existing = mirrors.get(shown.name)
 
-      if (existing !== undefined && shown.since < existing.machine.since) return
+      if (existing !== undefined && shown.statusChangedAt < existing.machine.statusChangedAt) return
 
       const mirror: Mirror = existing ?? {
         machine: shown,
@@ -193,28 +206,28 @@ const make = Effect.gen(function* () {
       }
 
       const sameConnected =
-        shown.state === "connected" &&
+        shown.status === "connected" &&
         link !== undefined &&
         mirror.link === link &&
-        mirror.machine.state === "connected"
+        mirror.machine.status === "connected"
 
       mirror.machine = shown
       mirrors.set(shown.name, mirror)
 
-      if (shown.state === "connected" && link !== undefined) {
+      if (shown.status === "connected" && link !== undefined) {
         if (!sameConnected) {
           mirror.link = link
           yield* FiberMap.run(fibers, shown.name, watchRemote(shown.name, mirror, link), { startImmediately: true })
         }
 
-        yield* fanout.publish(Listing.WatchEvents.Machine({ machine: shown }))
+        yield* fanout.publish(Listing.watchEvent({ type: "machine.updated", machine: shown }))
 
         return
       }
 
       mirror.link = undefined
       yield* FiberMap.remove(fibers, shown.name)
-      yield* fanout.publish(Listing.WatchEvents.Machine({ machine: shown }))
+      yield* fanout.publish(Listing.watchEvent({ type: "machine.updated", machine: shown }))
     })
 
   const removeMachine = (name: string) =>
@@ -227,7 +240,7 @@ const make = Effect.gen(function* () {
         mirrors.delete(name)
       }
 
-      yield* fanout.publish(Listing.WatchEvents.MachineRemoved({ name }))
+      yield* fanout.publish(Listing.watchEvent({ type: "machine.removed", machine: name }))
     })
 
   const watched = yield* machines.watchStates

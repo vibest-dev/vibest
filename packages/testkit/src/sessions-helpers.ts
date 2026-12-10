@@ -17,7 +17,7 @@ import { SqlClient } from "effect/sql"
 import { sessionFrom, type TestOptions, type TestServices } from "./session.ts"
 
 export const harnessArgv = (argv: ReadonlyArray<string>) =>
-  argv[0] === "sh" && argv[1] === "-c" && argv[2]?.includes("VIBEST_CLI") ? argv.slice(4) : argv
+  argv[0] === "sh" && argv[1] === "-c" && argv[2]?.includes("VIBEST_CLI_PATH") ? argv.slice(4) : argv
 
 export const harnessOf = (argv: ReadonlyArray<string>) => harnessArgv(argv)[0]
 
@@ -75,13 +75,6 @@ export const runInput = (repo: string, harness: HarnessId = "pi") =>
     } as const
   })
 
-export const claudeEnd = (reason: string) => ({
-  hook_event_name: "ExecutionComplete",
-  session_id: "c1",
-  reason,
-  last_assistant_message: "",
-})
-
 export const runWorking = (repo: string, harness: HarnessId = "pi") =>
   Effect.gen(function* () {
     const sessions = yield* Session.Service
@@ -107,7 +100,7 @@ export const idleSession = (repo: string) =>
     const w = yield* runWorking(repo, "pi")
     yield* herdr.endExecution(w.id)
     const open = yield* w.sessionStore.openExecution(w.id)
-    yield* writeEnd(w.id, "pi", { text: "status: completed", ...(open !== undefined && { execution: open }) })
+    yield* writeEnd(w.id, "pi", { reply: "status: completed", ...(open !== undefined && { executionId: open }) })
     yield* w.sessions.check(w.id)
     yield* settled
 
@@ -157,14 +150,14 @@ export const sqlNotices = (sessionId: string) =>
 
     const rows = yield* sql<{
       message: string
-    }>`SELECT m.content AS message FROM inbox m WHERE m.sender_type = 'vibest' AND m.about_session_id = ${sessionId} ORDER BY m.id`.pipe(
+    }>`SELECT m.text AS message FROM inbox m WHERE m.sender_type = 'vibest' AND m.about_session_id = ${sessionId} ORDER BY m.id`.pipe(
       Effect.orDie,
     )
 
     return rows.map((r) => unwrapped(r.message))
   })
 
-export const limited = { window: "5h", percent: 100, status: "limited" as const, resetTime: null }
+export const limited = { window: "5h", percent: 100, status: "limited" as const, resetAt: null }
 
 export const readyCandidates = Effect.gen(function* () {
   const fake = yield* FakeRuntime
@@ -174,7 +167,7 @@ export const readyCandidates = Effect.gen(function* () {
   const pids = yield* Ref.make(70_000)
   yield* Ref.set(fake.onStarted, (session, launch) =>
     Effect.gen(function* () {
-      const reporter = Number(launch?.env.VIBEST_PROCESS)
+      const reporter = Number(launch?.env.VIBEST_PROCESS_ID)
 
       if (!Number.isInteger(reporter) || reporter === (yield* sessionStore.getSession(session))?.process?.id)
         return yield* first(session, launch)

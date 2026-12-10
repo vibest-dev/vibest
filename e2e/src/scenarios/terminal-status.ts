@@ -393,7 +393,7 @@ const checks: ReadonlyArray<Check> = [
 
         const notices = rows<{ c: string }>(
           w,
-          "SELECT content AS c FROM inbox WHERE about_session_id = ? AND sender_type = 'vibest'",
+          "SELECT text AS c FROM inbox WHERE about_session_id = ? AND sender_type = 'vibest'",
           claude,
         )
 

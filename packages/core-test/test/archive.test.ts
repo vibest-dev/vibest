@@ -71,7 +71,7 @@ const workingSession = Effect.gen(function* () {
 const idleSession = Effect.gen(function* () {
   const w = yield* workingSession
   const { id, sessions, herdr } = w
-  yield* writeEnd(id, "pi", { text: "status: completed" })
+  yield* writeEnd(id, "pi", { reply: "status: completed" })
   yield* herdr.endExecution(id)
   yield* sessions.check(id)
 
@@ -166,7 +166,7 @@ describe.concurrent("vibest archive: process proof", () => {
       const worktreeDeletedOutsideVibest = (w: Effect.Success<typeof workingSession>) =>
         Effect.gen(function* () {
           yield* fs.remove(w.worktree, { recursive: true })
-          yield* writeEnd(w.id, "pi", { text: `result of ${w.id}` })
+          yield* writeEnd(w.id, "pi", { reply: `result of ${w.id}` })
           yield* w.herdr.endExecution(w.id)
           yield* w.sessions.check(w.id)
           yield* fs.writeFileString(w.rules, `rules of ${w.id}`)
@@ -646,6 +646,29 @@ describe.concurrent("Processes", () => {
         assert.doesNotThrow(() => process.kill(zombie, 0), "kill 0 alone reports the zombie as alive")
         assert.strictEqual(Platform.liveness(zombie), "exited")
         assert.strictEqual(Platform.liveness(Number(parent.pid)), "alive")
+      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
+
+  it.live.skipIf(process.platform !== "linux")(
+    "a process whose first thread has ended while its other threads run is alive: Linux shows its pid as a zombie, as it does while a multithreaded program (the Go vibest) execs the harness",
+    () =>
+      Effect.gen(function* () {
+        const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+        const fs = yield* FileSystem.FileSystem
+
+        const child = yield* spawner.spawn(
+          ChildProcess.make(process.execPath, [
+            "-e",
+            'require("bun:ffi").dlopen("libc.so.6", { pthread_exit: { args: ["ptr"] } }).symbols.pthread_exit(null)',
+          ]),
+        )
+
+        yield* Effect.addFinalizer(() => child.kill({ killSignal: "SIGKILL" }).pipe(Effect.ignore))
+        const pid = Number(child.pid)
+        yield* until(fs.readFileString(`/proc/${pid}/stat`), (stat) =>
+          stat.slice(stat.lastIndexOf(")") + 2).startsWith("Z"),
+        )
+        assert.strictEqual(Platform.liveness(pid), "alive")
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 

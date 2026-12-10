@@ -1,5 +1,5 @@
 import { type Actor } from "@vibest/schema/event"
-import { type InboxStatus } from "@vibest/schema/session"
+import { type Delivery, type InboxStatus } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Clock, Context, Effect, Layer } from "effect"
 
@@ -35,7 +35,7 @@ export const make = Effect.gen(function* () {
   const now = Clock.currentTimeMillis
 
   const sendOnce = Effect.fn("InboxStore.sendOnce")(
-    (recipient: string, message: string, sender: Actor = { type: "user" }, request?: string, steer?: boolean) =>
+    (recipient: string, text: string, sender: Actor = { type: "user" }, request?: string, delivery?: Delivery) =>
       tx(
         Effect.gen(function* () {
           const before = request === undefined ? undefined : yield* queuedFrom(sql, sender, request)
@@ -44,7 +44,7 @@ export const make = Effect.gen(function* () {
 
           if (!(yield* isLiveSession(sql, recipient))) return undefined
 
-          return { row: yield* queueSend(sql, publish, recipient, sender, message, request, steer), queued: true }
+          return { row: yield* queueSend(sql, publish, recipient, sender, text, request, delivery), queued: true }
         }),
       ).pipe(Effect.orDie),
   )
@@ -68,8 +68,8 @@ export const make = Effect.gen(function* () {
     sendOnce,
 
     insertSend: Effect.fn("InboxStore.insertSend")(
-      (recipient: string, message: string, sender: Actor = { type: "user" }, request?: string, steer?: boolean) =>
-        sendOnce(recipient, message, sender, request, steer).pipe(Effect.map((sent) => sent?.row)),
+      (recipient: string, text: string, sender: Actor = { type: "user" }, request?: string, delivery?: Delivery) =>
+        sendOnce(recipient, text, sender, request, delivery).pipe(Effect.map((sent) => sent?.row)),
     ),
 
     insertNoticeTo: Effect.fn("InboxStore.insertNoticeTo")((recipient: string, message: string) =>
@@ -83,7 +83,7 @@ export const make = Effect.gen(function* () {
               AND m.sender_session_id = ${sessionId} AND m.sender_execution_id = ${execution}
               AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = m.recipient_session_id AND s.message_id = m.id))
           + (SELECT count(*) FROM outbox
-            WHERE session_id = ${sessionId} AND kind = 'send' AND execution_id = ${execution}) AS sent`.pipe(
+            WHERE session_id = ${sessionId} AND type = 'send' AND execution_id = ${execution}) AS sent`.pipe(
         Effect.map((rows) => rows[0]?.sent ?? 0),
         Effect.orDie,
       ),
@@ -99,9 +99,9 @@ export const make = Effect.gen(function* () {
     maySend: Effect.fn("InboxStore.maySend")((sender: string, recipient: string, remoteId = "") =>
       (remoteId === ""
         ? sql`SELECT 1 FROM session_edge e JOIN session b ON b.id = e.to_session_id
-            WHERE e.from_session_id = ${sender} AND e.to_remote_id = '' AND e.to_session_id = ${recipient}`
+            WHERE e.from_session_id = ${sender} AND e.to_machine_id = '' AND e.to_session_id = ${recipient}`
         : sql`SELECT 1 FROM session_edge e
-            WHERE e.from_session_id = ${sender} AND e.to_remote_id = ${remoteId} AND e.to_session_id = ${recipient}`
+            WHERE e.from_session_id = ${sender} AND e.to_machine_id = ${remoteId} AND e.to_session_id = ${recipient}`
       ).pipe(
         Effect.map((rows) => rows.length > 0),
         Effect.orDie,

@@ -6,9 +6,9 @@ it counts as working.
 
 ## D1. Status without a server
 
-`vibest status` when no vibestd runs prints this client and says vibestd is not running; `vibest server status` says it
-is not running and names its socket and log file. Neither starts anything. Once vibestd runs, `vibest server status`
-gives its pid and version as well.
+`vibest status` when no vibestd runs prints this client and says vibestd is not running; `vibest server status` says
+`"status": "stopped"` and names its socket and log file. Neither starts anything. Once vibestd runs, `vibest server status`
+says `"status": "running"` and gives its pid and version as well: the `server` object of `vibest status`.
 
 ## D2. Starting the server
 
@@ -42,14 +42,14 @@ operation that has not finished refuses the restart and names itself.
 
 ## D8. Update with work in flight
 
-`vibest update` while an agent is mid-execution replaces vibestd without cutting the execution off: the agent's execution keeps
+`vibest upgrade` while an agent is mid-execution replaces vibestd without cutting the execution off: the agent's execution keeps
 running and its reply arrives, also when it ends before an agent on an old integration is restarted (U21), and an agent on an old integration is restarted and continues its execution. The
 stop waits for unfinished vibestd operations and deliveries; if they do not settle, it refuses and names each
 blocker.
 
 ## D9. Update from the registry
 
-`vibest update` from npm's registry finds a newer published release, asks before installing it, and after the
+`vibest upgrade` from npm's registry finds a newer published release, asks before installing it, and after the
 confirmation the running vibestd is replaced by the new version.
 
 ## D11. Stopping is bounded
@@ -69,8 +69,8 @@ vibestd writes `vibestd.log` in the vibest home itself, one logfmt line per entr
 `vibest server stop` stops vibestd the way a restart does, without starting another: agents keep running in their
 terminals and queued messages stay for the next vibestd. It may refuse while vibestd's own work is still finishing, and
 names it. With no vibestd running it says so and exits 0. Only the user runs it. A vibestd from before protocol 29, which does
-not answer `server.ping`, is stopped by SIGTERM to the pid it recorded in `vibestd.pid`, once `ps` shows that pid runs
-vibest; `vibest server restart` and `vibest update` replace it the same way.
+not answer `server.ping`, is stopped by SIGTERM to the pid it recorded in `vibestd.json`, once `ps` shows that pid runs
+vibest; `vibest server restart` and `vibest upgrade` replace it the same way.
 
 ## D14. Request counts
 

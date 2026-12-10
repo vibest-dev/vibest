@@ -9,7 +9,7 @@ import { agentPlugin } from "../../plugin-builtins/src/agent.ts"
 import { harnessDefaultPlugin } from "../../plugin-builtins/src/harness-default.ts"
 
 const facts = (patch: { readonly agent?: string; readonly parentSessionId?: string } = {}) => ({
-  project: "/r",
+  directory: "/r",
   parentSessionId: patch.parentSessionId,
   prompt: "",
   files: [],
@@ -59,7 +59,7 @@ const started = (
           harness: undefined,
           provider: undefined,
           model: undefined,
-          machine: { id: "local" },
+          machine: "local",
           runtime: undefined,
           parentRuntime: undefined,
           machines: [],
@@ -80,7 +80,7 @@ const started = (
     Effect.scoped,
   )
 
-describe("session.agent", () => {
+describe("session.agent.choose", () => {
   it.effect("an entry with no agent named is coordinator, and a spawned session is general", () =>
     Effect.gen(function* () {
       const entry = yield* started(facts())
@@ -89,7 +89,7 @@ describe("session.agent", () => {
 
       assert.strictEqual(entry.agent, "coordinator")
       assert.strictEqual(entry.harness, "claude")
-      assert.strictEqual(entry.decidedBy.harness, "vibest.harness-default")
+      assert.strictEqual(entry.decisions.harness, "vibest.harness-default")
       assert.strictEqual(spawned.agent, "general")
       assert.strictEqual(named.agent, "general")
     }),
@@ -104,7 +104,7 @@ describe("session.agent", () => {
 
           assert.strictEqual(decision.agent, "coordinator")
           assert.strictEqual(decision.harness, "pi")
-          assert.strictEqual(decision.decidedBy.harness, "agent:coordinator")
+          assert.strictEqual(decision.decisions.harness, "agent:coordinator")
         }
       }),
   )

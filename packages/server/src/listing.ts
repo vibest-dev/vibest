@@ -22,11 +22,11 @@ import {
 import { type Paged, type PageRequest, pageOf } from "@vibest/schema/page"
 import { canonicalTarget, type Terminal, type TerminalTarget } from "@vibest/schema/terminal"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Context, Data, Effect, Layer, Predicate } from "effect"
+import { Context, Effect, Layer, Predicate } from "effect"
 
 import { ListScope } from "./machine/remote.ts"
 
-export const WatchEvents = Data.taggedEnum<WatchEvent>()
+export const watchEvent = (event: WatchEvent): WatchEvent => event
 
 const LS_TASK = 500
 
@@ -76,7 +76,7 @@ export const toInfo = (
   git: session.git ?? null,
   ...(session.process?.routing && { routing: session.process.routing }),
   createdAt: session.createdAt,
-  lastActive: session.lastActive,
+  lastActiveAt: session.lastActiveAt,
   task: brief?.task ?? null,
   execution: executionOf(session),
 })
@@ -190,7 +190,7 @@ export const sessionListing = (deps: {
       const ids = infos.map((info) => info.sessionId)
       const parents = yield* sessionStore.sessionParents(ids)
       const edges = yield* sessionStore.sessionEdges(ids)
-      const machineByRemote = new Map((yield* remoteStore.machines).map((row) => [row.remoteId, row.name]))
+      const machineByRemote = new Map((yield* remoteStore.machines).map((row) => [row.machineId, row.name]))
 
       return yield* Effect.forEach(
         infos,
@@ -198,8 +198,8 @@ export const sessionListing = (deps: {
           Effect.map(seenAt(info.terminal), (seen): WatchSession => ({
             ...info,
             status: unseenDone(info.status, seen),
-            parentId: parents.get(info.sessionId) ?? null,
-            finished: seen?.finished ?? null,
+            parentSessionId: parents.get(info.sessionId) ?? null,
+            finishedTurns: seen?.finishedTurns ?? null,
             to: resolveEdgeRefs(edges.get(info.sessionId) ?? [], machineByRemote),
           })),
         { concurrency: "unbounded" },
@@ -211,10 +211,10 @@ export const sessionListing = (deps: {
       Effect.forEach(
         rows,
         (row) =>
-          Effect.map(resolveRepositories(row.id, row.directory, true), (repositories): ProjectRow => ({
+          Effect.map(resolveRepositories(row.projectId, row.directory, true), (repositories): ProjectRow => ({
             ...row,
-            activity: projectActivity(
-              sessions.flatMap((s) => (s.projectId === row.id && s.exitedAt === null ? [s.status] : [])),
+            status: projectActivity(
+              sessions.flatMap((s) => (s.projectId === row.projectId && s.exitedAt === null ? [s.status] : [])),
             ),
             repositories,
           })),
@@ -236,7 +236,7 @@ export const sessionListing = (deps: {
       const identity = yield* sessionStore.sessionIdentity(id)
 
       if (identity === undefined) return []
-      const ended = WatchEvents.SessionEnded({ sessionId: id, projectId: identity.projectId })
+      const ended = watchEvent({ type: "session.ended", sessionId: id, projectId: identity.projectId })
       const row = yield* sessionStore.getSession(id)
 
       if (row === undefined || archived(row)) return [ended]
@@ -254,25 +254,25 @@ export const sessionListing = (deps: {
       if (info === undefined) return [ended]
       const [session] = yield* watched([info])
 
-      return [WatchEvents.Session({ session: session! })]
+      return [watchEvent({ type: "session.updated", session: session! })]
     })
 
   const watchProject = (id: string) =>
     Effect.gen(function* () {
       const [row] = yield* projectStore.watchProjects(id)
 
-      if (row === undefined) return [WatchEvents.ProjectRemoved({ id })]
+      if (row === undefined) return [watchEvent({ type: "project.removed", projectId: id })]
       const activity = projectActivity(yield* projectStatuses(id))
-      const repositories = yield* resolveRepositories(row.id, row.directory, false)
+      const repositories = yield* resolveRepositories(row.projectId, row.directory, false)
 
-      return [WatchEvents.Project({ project: { ...row, activity, repositories } })]
+      return [watchEvent({ type: "project.updated", project: { ...row, status: activity, repositories } })]
     })
 
   const watchHarness = (id: string) =>
     harnessGet(id).pipe(
       Effect.provideService(Harness.Service, harness),
       Effect.provideService(Harnesses.Service, harnesses),
-      Effect.map((info) => [WatchEvents.Harness({ harness: info })]),
+      Effect.map((info) => [watchEvent({ type: "harness.updated", harness: info })]),
       Effect.catchTag("HarnessNotFound", () => Effect.succeed([])),
     )
 

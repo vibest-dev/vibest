@@ -40,7 +40,7 @@ export const piProject = async (w: World, name: string) => {
   )
 
   const runSub = async (task: string, ...flags: Array<string>) =>
-    await runId(w, ["pi", "--session", session, "--env", pi, ...flags, "--", ask(task)], {
+    await runId(w, ["pi", "--runtime-session", session, "--env", pi, ...flags, "--", ask(task)], {
       cwd: repo,
       env,
       timeoutMs: 90_000,
@@ -73,14 +73,14 @@ export const piProject = async (w: World, name: string) => {
 
   const sendRow = (id: string, message: string) =>
     q<{ id: number; status: string }>(
-      "SELECT id, status FROM inbox WHERE recipient_session_id = ? AND sender_type != 'vibest' AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = inbox.recipient_session_id AND s.message_id = inbox.id) AND content = ? ORDER BY id DESC LIMIT 1",
+      "SELECT id, status FROM inbox WHERE recipient_session_id = ? AND sender_type != 'vibest' AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = inbox.recipient_session_id AND s.message_id = inbox.id) AND text = ? ORDER BY id DESC LIMIT 1",
       id,
       message,
     )
 
   const notices = (id: string, text: string) =>
     q<{ n: number }>(
-      "SELECT count(*) AS n FROM inbox WHERE about_session_id = ? AND sender_type = 'vibest' AND instr(content, ?) > 0",
+      "SELECT count(*) AS n FROM inbox WHERE about_session_id = ? AND sender_type = 'vibest' AND instr(text, ?) > 0",
       id,
       text,
     )?.n ?? 0
@@ -335,7 +335,7 @@ const checks: ReadonlyArray<Check> = [
 
         const copies = row<{ n: number }>(
           w,
-          "SELECT count(*) AS n FROM inbox WHERE recipient_session_id = ? AND sender_type != 'vibest' AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = inbox.recipient_session_id AND s.message_id = inbox.id) AND content = ?",
+          "SELECT count(*) AS n FROM inbox WHERE recipient_session_id = ? AND sender_type != 'vibest' AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = inbox.recipient_session_id AND s.message_id = inbox.id) AND text = ?",
           sub,
           message,
         )
@@ -424,7 +424,7 @@ const checks: ReadonlyArray<Check> = [
         const text =
           row<{ c: string }>(
             w,
-            "SELECT content AS c FROM inbox WHERE about_session_id = ? AND sender_type = 'vibest'",
+            "SELECT text AS c FROM inbox WHERE about_session_id = ? AND sender_type = 'vibest'",
             sub,
           )?.c ?? ""
 
@@ -622,8 +622,8 @@ const checks: ReadonlyArray<Check> = [
 
         const send = async () => {
           const reply = await vibestd(w, p.repo, "POST", `/api/session/${sub}/send`, {
-            message,
-            request: "6f1c2a3e-8b7d-4c5a-9e10-2d3f4a5b6c7d",
+            text: message,
+            requestId: "6f1c2a3e-8b7d-4c5a-9e10-2d3f4a5b6c7d",
           })
 
           if ("error" in reply) throw new Error(`/api/session/${sub}/send: ${JSON.stringify(reply.error)}`)

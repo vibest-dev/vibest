@@ -101,7 +101,8 @@ const info = (slot: Slot): PluginInfo => {
   const shown = slot.running?.candidate ?? candidate
 
   return {
-    id: slot.running?.candidate.plugin.id ?? ("error" in candidate.plugin ? candidate.source : candidate.plugin.id),
+    pluginId:
+      slot.running?.candidate.plugin.id ?? ("error" in candidate.plugin ? candidate.source : candidate.plugin.id),
     source: candidate.source,
     revision: shown.revision,
     loadedAt: slot.loadedAt,
@@ -141,16 +142,16 @@ const decide = <V>(
   from: V,
   to: V,
   plugin: string,
-  decidedBy: Record<string, string>,
+  decisions: Record<string, string>,
 ): typeof Change.Type => {
   const change = {
     field,
     ...(from !== undefined && { from }),
     ...(to !== undefined && { to }),
-    ...(decidedBy[field] && { overwrote: decidedBy[field] }),
+    ...(decisions[field] && { overwrote: decisions[field] }),
   }
 
-  decidedBy[field] = plugin
+  decisions[field] = plugin
 
   return change
 }
@@ -412,7 +413,7 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
             plugin: "vibest",
             hook: name,
             outcome: "timeout",
-            ms: (yield* Clock.currentTimeMillis) - started,
+            durationMs: (yield* Clock.currentTimeMillis) - started,
             changes: [],
             error: "plugins still activating",
           })
@@ -423,7 +424,7 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
       })
 
     const agent = Effect.fn("Plugins.agent")(function* (input: Omit<VibestPlugin.SessionAgent, "agent">) {
-      const entries = yield* admit("session.agent")
+      const entries = yield* admit("session.agent.choose")
       const event: VibestPlugin.SessionAgent = { ...input, agent: undefined }
 
       const choose = (draft: VibestPlugin.SessionAgent) => {
@@ -432,7 +433,7 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
         return []
       }
 
-      const stopped = yield* Hooks.dispatch("session.agent", entries, event, choose, [], root, timeout)
+      const stopped = yield* Hooks.dispatch("session.agent.choose", entries, event, choose, [], root, timeout)
 
       if (stopped !== undefined) return yield* refusal(stopped)
 
@@ -464,15 +465,15 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
         }
 
         const launch = definitionLaunch(definition, input)
-        const decidedBy: Record<string, string> = {}
-        Object.assign(decidedBy, launch?.decidedBy)
+        const decisions: Record<string, string> = {}
+        Object.assign(decisions, launch?.decisions)
 
         Object.assign(event, launch?.choice ?? inherit)
 
         const route = (draft: VibestPlugin.SessionStartBefore, plugin: string) => {
           const fields = routed(event, draft)
           const values = Object.fromEntries(fields.map((field) => [field, structuredClone(draft[field])]))
-          const changes = fields.map((field) => decide(field, event[field], values[field], plugin, decidedBy))
+          const changes = fields.map((field) => decide(field, event[field], values[field], plugin, decisions))
           Object.assign(event, values)
 
           return changes
@@ -489,7 +490,7 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
           model: event.model,
           machine: event.machine,
           runtime: event.runtime,
-          decidedBy,
+          decisions,
           trace,
         } satisfies RunDecision
       })

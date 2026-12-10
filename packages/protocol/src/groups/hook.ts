@@ -7,13 +7,13 @@ import { Forbidden } from "../errors.ts"
 import { AdmissionMiddleware, AgentMiddleware, CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
 
 const endpoints = HttpApiGroup.make("server.hook").add(
-  HttpApiEndpoint.post("hook.ready", "/api/hook/ready", {
+  HttpApiEndpoint.post("hook.ready", "/api/hook/:harness/ready", {
+    params: Schema.Struct({ harness: Schema.String }),
     payload: Schema.Struct({
       pid: Schema.optional(Schema.Int),
-      harness: Schema.optional(Schema.String),
       harnessSessionId: Schema.optional(Schema.String),
     }),
-    success: Schema.Struct({ process: Schema.optional(Schema.Number) }),
+    success: Schema.Struct({ processId: Schema.optional(Schema.Number), executionId: Schema.optional(Schema.Number) }),
     error: [Forbidden, SessionNotFound],
   })
     .middleware(AgentMiddleware)

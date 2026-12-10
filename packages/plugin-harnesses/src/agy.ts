@@ -127,16 +127,16 @@ const SESSION_SETTINGS = JSON.stringify({ allowNonWorkspaceAccess: true })
 export const agySetup: Harness.Setup = {
   description:
     "Register vibest's agy plugin with agy. Its hooks report a vibest session's work to vibestd and act only inside vibest sessions; its skills are listed in every agy session",
-  file: ({ home }) => `${home}/.gemini/config/plugins.json`,
+  file: ({ userHome }) => `${userHome}/.gemini/config/plugins.json`,
   edit: (current, { pluginDir: path }) => {
     const legacy = `${path}/.agents/plugins`
     const config = current === undefined ? {} : record(parseJson(current))
 
-    if (config === undefined) return { problem: "it is not a JSON object; fix it, then run vibest harness setup agy" }
+    if (config === undefined) return { reason: "it is not a JSON object; fix it, then run vibest harness setup agy" }
     const entries = config.entries ?? []
 
     if (!Array.isArray(entries))
-      return { problem: "its entries is not a list; fix it, then run vibest harness setup agy" }
+      return { reason: "its entries is not a list; fix it, then run vibest harness setup agy" }
 
     const paths = entries.map((entry) => record(entry)?.path)
 
@@ -158,7 +158,7 @@ const agyDefinition: Harness.HarnessDefinition = {
   id: "agy",
   binary: "agy",
   delivery: "typed",
-  ownSessionId: false,
+  ownHarnessSessionId: false,
   systemPromptInPrompt: true,
   interrupt: { keys: ["esc"] },
   promptArgs: ["--prompt-interactive"],
@@ -177,7 +177,7 @@ const agyDefinition: Harness.HarnessDefinition = {
   ],
   models: { args: () => ["--output-format", "json", "models"], answer: agyModels },
   harnessSessionIdOf: agyConversation,
-  userPrompt: (event) => (event.hookEventName === "PreInvocation" ? { activity: true } : undefined),
+  prompt: (event) => (event.hookEventName === "PreInvocation" ? { activity: true } : undefined),
   executionEnd: agyExecutionEnd,
   guardCall: agyGuardCall,
   guardAnswer: (reason) => (reason ? { decision: "deny", reason } : { decision: "allow" }),

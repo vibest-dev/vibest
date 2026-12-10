@@ -1,7 +1,6 @@
 import { App } from "@vibest/core/app"
-import { PluginLoader, pluginLoaderNode } from "@vibest/core/plugin"
 import { VibestApi } from "@vibest/protocol/api"
-import { Forbidden, ProtocolRejected, ServerStopping, UnauthorizedError } from "@vibest/protocol/errors"
+import { Forbidden, ProtocolRejected, ServerStopping, Unauthorized } from "@vibest/protocol/errors"
 import {
   Caller,
   CallerMiddleware,
@@ -11,10 +10,9 @@ import {
 } from "@vibest/protocol/middleware"
 import { protocolMismatch } from "@vibest/protocol/protocol"
 import { AUTHORIZATION_HEADER, bearerToken, HEADERS, PROTOCOL_HEADER } from "@vibest/schema/headers"
-import { Layout } from "@vibest/schema/layout"
 import { PROTOCOL } from "@vibest/schema/version"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Config, Context, Data, Effect, FileSystem, Layer, Option, Schema } from "effect"
+import { Context, Data, Effect, Layer, Option, Schema } from "effect"
 import { Hex } from "effect/encoding"
 import { Etag, Headers, HttpPlatform, HttpRouter, HttpServer, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
@@ -44,13 +42,8 @@ export const Endpoint = Schema.Struct({
 
 export type Endpoint = typeof Endpoint.Type
 
-export class Service extends Context.Service<Service, Option.Option<Endpoint>>()("vibest/TcpListener") {}
+export class Service extends Context.Service<Service, Endpoint>()("vibest/TcpListener") {}
 
-const ConfigFile = Schema.Struct({
-  tcpListener: Schema.optional(Schema.Boolean),
-})
-
-const decodeConfig = Schema.decodeUnknownOption(ConfigFile)
 const Callers = Data.taggedEnum<CallerIdentity>()
 
 declare const crypto: { readonly getRandomValues: (bytes: Uint8Array) => Uint8Array }
@@ -72,36 +65,6 @@ const tokenMatches = (expected: Uint8Array, candidate: string | undefined): bool
 
   return diff === 0
 }
-
-const isDisabledEnv = (value: string) => {
-  const normalized = value.trim().toLowerCase()
-
-  return normalized === "0" || normalized === "false"
-}
-
-const enabled = Effect.gen(function* () {
-  const env = yield* Config.option(Config.String("VIBEST_TCP_LISTENER")).pipe(Effect.orElseSucceed(() => Option.none()))
-
-  if (Option.isSome(env) && isDisabledEnv(env.value)) return false
-
-  const layout = yield* Layout
-  const fs = yield* FileSystem.FileSystem
-  const loader = yield* PluginLoader
-
-  const text = yield* fs.readFileString(layout.config).pipe(Effect.option)
-
-  if (Option.isNone(text)) return true
-
-  const parsed = yield* Effect.try(() => loader.parseJsonc(text.value)).pipe(Effect.option)
-
-  if (Option.isNone(parsed)) return true
-
-  const decoded = decodeConfig(parsed.value)
-
-  if (Option.isSome(decoded) && decoded.value.tcpListener === false) return false
-
-  return true
-})
 
 export const ProtocolMiddlewareLive = Layer.effect(
   ProtocolMiddleware,
@@ -143,10 +106,6 @@ export const listenerLayer = LayerNode.unbound(ListenerLayer)
 
 const listener = Layer.unwrap(
   Effect.gen(function* () {
-    if (!(yield* enabled)) {
-      return Layer.succeed(Service, Option.none())
-    }
-
     const listen = yield* ListenerLayer
     const token = randomHex(32)
     const expectedToken = textEncoder.encode(token)
@@ -174,7 +133,7 @@ const listener = Layer.unwrap(
           const provided = bearerToken(Option.getOrUndefined(Headers.get(request.headers, AUTHORIZATION_HEADER)))
 
           if (!tokenMatches(expectedToken, provided))
-            return HttpServerResponse.jsonUnsafe(new UnauthorizedError({ message: "invalid bearer token" }), {
+            return HttpServerResponse.jsonUnsafe(new Unauthorized({ message: "invalid bearer token" }), {
               status: 401,
               headers: { "www-authenticate": "Bearer" },
             })
@@ -228,12 +187,12 @@ const listener = Layer.unwrap(
 
         const port = server.address.port
 
-        return Option.some({
+        return {
           url: `http://127.0.0.1:${port}`,
           port,
           token,
           protocol: PROTOCOL,
-        })
+        }
       }),
     )
 
@@ -260,5 +219,5 @@ export const layer = listener.pipe(
 export const node = LayerNode.make({
   service: Service,
   layer: listener,
-  deps: [...handlerDeps, pluginLoaderNode, listenerLayer],
+  deps: [...handlerDeps, listenerLayer],
 })

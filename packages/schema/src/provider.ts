@@ -27,7 +27,7 @@ export class IntegrationNotFound extends GuidedError<IntegrationNotFound>()(
   "IntegrationNotFound",
   { integrationId: Schema.String, message: Schema.String },
   404,
-  () => ({ action: "Run `vibest auth list` and use a listed integration." }),
+  () => ({ action: "Run `vibest auth ls` and use a listed integration." }),
 ) {}
 
 export class IntegrationAttemptNotFound extends GuidedError<IntegrationAttemptNotFound>()(
@@ -44,11 +44,11 @@ export class IntegrationMethodNotFound extends GuidedError<IntegrationMethodNotF
   "IntegrationMethodNotFound",
   { integrationId: Schema.String, methodId: Schema.String, message: Schema.String },
   404,
-  () => ({ action: "Run `vibest auth list` and choose a sign-in method the integration offers.", actionBy: "user" }),
+  () => ({ action: "Run `vibest auth ls` and choose a sign-in method the integration offers.", actionBy: "user" }),
 ) {}
 
-export class ServiceUnavailableError extends GuidedError<ServiceUnavailableError>()(
-  "ServiceUnavailableError",
+export class ServiceUnavailable extends GuidedError<ServiceUnavailable>()(
+  "ServiceUnavailable",
   { message: Schema.String, service: Schema.optional(Schema.String) },
   503,
   () => ({ action: "Retry once the service answers; nothing was done." }),
@@ -61,8 +61,8 @@ export class ModelNotFound extends GuidedError<ModelNotFound>()(
   () => ({ action: "Run `vibest harness models <harness>` and use a listed model id." }),
 ) {}
 
-export class UnsupportedModelError extends GuidedError<UnsupportedModelError>()(
-  "UnsupportedModelError",
+export class ModelUnsupported extends GuidedError<ModelUnsupported>()(
+  "ModelUnsupported",
   { providerId: Schema.String, modelId: Schema.String, capability: Schema.String, message: Schema.String },
   422,
   (e) => ({ action: `Choose a model that supports ${e.capability} (\`vibest harness models <harness>\`).` }),
@@ -77,8 +77,8 @@ export const ProviderFailure = Schema.Literals([
   "provider",
 ])
 
-export class ProviderRequestError extends GuidedError<ProviderRequestError>()(
-  "ProviderRequestError",
+export class ProviderRequestFailed extends GuidedError<ProviderRequestFailed>()(
+  "ProviderRequestFailed",
   {
     providerId: Schema.String,
     reason: ProviderFailure,

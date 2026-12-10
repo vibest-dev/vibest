@@ -6,7 +6,7 @@ import path from "node:path"
 import { assert, describe, it } from "@effect/vitest"
 import { connect, HttpConnector } from "@vibest/client/client"
 import { Layout } from "@vibest/schema/layout"
-import { makeRepository } from "@vibest/testkit/fakes"
+import { makeRepository, writeCodeFile } from "@vibest/testkit/fakes"
 import { asCli, servedOnTestLayer } from "@vibest/testkit/rpc-helpers"
 import { fakeMcpScript } from "@vibest/util/fakes/fake-mcp"
 import { Effect } from "effect"
@@ -69,7 +69,7 @@ describe("vibestd /api/codemode endpoints", () => {
             payload: {
               type: "local",
               command: [process.execPath, issuesScript],
-              cwd: workDir,
+              directory: workDir,
               protocol: "legacy",
             },
           })
@@ -79,7 +79,7 @@ describe("vibestd /api/codemode endpoints", () => {
             payload: {
               type: "local",
               command: [process.execPath, notifyScript],
-              cwd: workDir,
+              directory: workDir,
               protocol: "legacy",
             },
           })
@@ -89,7 +89,7 @@ describe("vibestd /api/codemode endpoints", () => {
             payload: {
               type: "local",
               command: [process.execPath, notifyScript],
-              cwd: workDir,
+              directory: workDir,
               protocol: "legacy",
               codemode: false,
             },
@@ -109,6 +109,7 @@ describe("vibestd /api/codemode endpoints", () => {
           assert.notInclude(decls.declarations, "hidden")
 
           const execResult = yield* client["server.codemode"]["codemode.execute"]({
+            headers: {},
             payload: {
               code: `
                 const open = await tools.issues.list_issues({ state: "open" });
@@ -129,6 +130,7 @@ describe("vibestd /api/codemode endpoints", () => {
           }
 
           const hiddenResult = yield* client["server.codemode"]["codemode.execute"]({
+            headers: {},
             payload: {
               code: 'return await tools.hidden.summarize({ title: "secret" });',
             },
@@ -171,7 +173,7 @@ describe("vibestd /api/codemode endpoints", () => {
             payload: {
               type: "local",
               command: [process.execPath, issuesScript],
-              cwd: workDir,
+              directory: workDir,
               protocol: "legacy",
             },
           })
@@ -181,12 +183,13 @@ describe("vibestd /api/codemode endpoints", () => {
             payload: {
               type: "local",
               command: [process.execPath, unusedScript],
-              cwd: workDir,
+              directory: workDir,
               protocol: "legacy",
             },
           })
 
           const execResult = yield* client["server.codemode"]["codemode.execute"]({
+            headers: {},
             payload: {
               code: 'const open = await tools.issues.list_issues({ state: "open" }); return open.length;',
             },
@@ -275,7 +278,7 @@ const digest = ${JSON.stringify(skillDigest)}`,
           payload: {
             type: "local",
             command: [process.execPath, skillMcpScript],
-            cwd: repo,
+            directory: repo,
             protocol: "legacy",
           },
         })
@@ -291,6 +294,7 @@ const digest = ${JSON.stringify(skillDigest)}`,
         assert.include(vibestDecls.declarations, "mcp_read")
 
         const execResult = yield* cli["server.codemode"]["codemode.execute"]({
+          headers: {},
           payload: {
             bindings: { targetId: claimed.sessionId, repoDir: repo },
             code: `
@@ -366,12 +370,13 @@ const digest = ${JSON.stringify(skillDigest)}`,
             payload: {
               type: "local",
               command: [process.execPath, bigScript],
-              cwd: workDir,
+              directory: workDir,
               protocol: "legacy",
             },
           })
 
           const cmRes = yield* client["server.codemode"]["codemode.execute"]({
+            headers: {},
             payload: {
               code: `
                 const all = await tools.big.dump_items({});
@@ -399,6 +404,7 @@ const digest = ${JSON.stringify(skillDigest)}`,
           assert.strictEqual(parsedSaved.length, 1500)
 
           const unfilteredCm = yield* client["server.codemode"]["codemode.execute"]({
+            headers: {},
             payload: {
               code: "return await tools.big.dump_items({});",
             },
@@ -457,12 +463,13 @@ const digest = ${JSON.stringify(skillDigest)}`,
             payload: {
               type: "local",
               command: [process.execPath, docsScript],
-              cwd: workDir,
+              directory: workDir,
               protocol: "legacy",
             },
           })
 
           const hyphenRes = yield* client["server.codemode"]["codemode.execute"]({
+            headers: {},
             payload: {
               servers: ["docs-mcp"],
               code: 'const open = await tools.docs_mcp.list_issues({ state: "open" }); return open.length;',
@@ -476,6 +483,7 @@ const digest = ${JSON.stringify(skillDigest)}`,
           }
 
           const deniedExternal = yield* client["server.codemode"]["codemode.execute"]({
+            headers: {},
             payload: {
               servers: ["vibest"],
               code: 'return await tools.docs_mcp.list_issues({ state: "open" });',
@@ -489,6 +497,7 @@ const digest = ${JSON.stringify(skillDigest)}`,
           }
 
           const allowedBuiltin = yield* client["server.codemode"]["codemode.execute"]({
+            headers: {},
             payload: {
               servers: ["vibest"],
               code: "const servers = await tools.vibest.mcp_list({}); return servers.data.map((s) => s.name);",
@@ -505,5 +514,40 @@ const digest = ${JSON.stringify(skillDigest)}`,
         }
       }).pipe(Effect.provide(servedOnTestLayer())),
     30_000,
+  )
+
+  it.effect(
+    "runs a code file of the project's codemode folder by name, and refuses a missing one naming the folder",
+    () =>
+      Effect.gen(function* () {
+        const layout = yield* Layout
+        const repo = yield* makeRepository
+        const client = yield* asCli(yield* connect(layout.socket), repo)
+        const { projectId } = yield* client["server.project"]["project.add"]({ payload: { directory: repo } })
+        yield* writeCodeFile(projectId, undefined, "one.js", "return 1;")
+
+        const ran = yield* client["server.codemode"]["codemode.execute"]({
+          headers: {},
+          payload: { codeFile: "one.js" },
+        })
+
+        assert.deepStrictEqual(ran.ok && ran.value, 1)
+
+        const missing = yield* Effect.flip(
+          client["server.codemode"]["codemode.execute"]({ headers: {}, payload: { codeFile: "two.js" } }),
+        )
+
+        assert.strictEqual(missing._tag, "CodeFileNotFound")
+        assert.include(missing.message, layout.codemodeFolder(projectId))
+
+        const both = yield* Effect.flip(
+          client["server.codemode"]["codemode.execute"]({
+            headers: {},
+            payload: { code: "return 1;", codeFile: "one.js" },
+          }),
+        )
+
+        assert.strictEqual(both._tag, "InvalidRequest")
+      }).pipe(Effect.provide(servedOnTestLayer())),
   )
 })

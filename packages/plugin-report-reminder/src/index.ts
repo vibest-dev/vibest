@@ -9,20 +9,20 @@ export default Plugin.define({
     const remind = (session: PluginSession, execution: number) =>
       ctx.session
         .send({
-          to: session.parentId!,
-          message: `${session.title} (${session.sessionId}) completed execution ${execution} without sending a message.`,
+          to: session.parentSessionId!,
+          text: `${session.title} (${session.sessionId}) completed execution ${execution} without sending a message.`,
           request: `${ID}:${session.sessionId}:${execution}`,
         })
         .pipe(Effect.catch((e) => Effect.logWarning(`${ID}: ${e.message}`)))
 
     const sentNothing = (session: PluginSession) =>
-      session.parentId !== null && session.latest?.outcome === "succeeded" && session.latest.sent === 0
+      session.parentSessionId !== null && session.latest?.outcome === "succeeded" && session.latest.sentCount === 0
 
     const ended = (sessionId: string, execution: number) =>
       Effect.gen(function* () {
         const session = yield* ctx.session.get(sessionId)
 
-        if (session === undefined || session.parentId === null) return
+        if (session === undefined || session.parentSessionId === null) return
 
         if ((yield* ctx.session.sentIn(sessionId, execution)) === 0) yield* remind(session, execution)
       })

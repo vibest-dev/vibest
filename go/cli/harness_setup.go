@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/vibest-dev/vibest/go/api"
+	"github.com/vibest-dev/vibest/go/sock"
 )
 
 func showPlan(plan api.HarnessSetupPageDataItem, ui Ui) {
@@ -23,12 +24,40 @@ func showPlan(plan api.HarnessSetupPageDataItem, ui Ui) {
 	ui.WriteStdout(strings.Join(append(lines, lineDiff(before, plan.After)...), "\n"))
 }
 
+func harnessSetupPath(harness string) string {
+	return strings.ReplaceAll(api.EndpointHarnessSetup.Path, "{harness}", sock.EncodeURIComponent(harness))
+}
+
+func installedHarnesses(client *api.Client, only *string) ([]string, error) {
+	if only != nil {
+		return []string{*only}, nil
+	}
+	var rows api.HarnessListResponse
+	if err := client.GetJSON(api.EndpointHarnessList.Path, &rows); err != nil {
+		return nil, err
+	}
+	var ids []string
+	for _, row := range rows.Data {
+		if row.Status.Missing == nil {
+			ids = append(ids, row.HarnessId)
+		}
+	}
+	return ids, nil
+}
+
 func setupHarnesses(client *api.Client, ui Ui, only *string) (int, error) {
-	var page api.HarnessSetupResponse
-	if err := client.GetJSONQuery(api.EndpointHarnessSetup.Path, api.HarnessSetupQuery{Harness: only}, &page); err != nil {
+	ids, err := installedHarnesses(client, only)
+	if err != nil {
 		return 0, err
 	}
-	plans := page.Data
+	var plans []api.HarnessSetupPageDataItem
+	for _, id := range ids {
+		var page api.HarnessSetupResponse
+		if err := client.GetJSON(harnessSetupPath(id), &page); err != nil {
+			return 0, err
+		}
+		plans = append(plans, page.Data...)
+	}
 	if len(plans) > 0 && !ui.IsInteractive() {
 		names := make([]string, len(plans))
 		for i, plan := range plans {
@@ -42,7 +71,7 @@ func setupHarnesses(client *api.Client, ui Ui, only *string) (int, error) {
 			ui.WriteStdout(plan.File + " is unchanged; " + plan.Harness + " stays unavailable until you run vibest harness setup " + plan.Harness + ".")
 			continue
 		}
-		if err := client.PostNoContent(api.EndpointHarnessInstall.Path, api.HarnessInstallRequest{Harness: plan.Harness, Reviewed: plan.Before}); err != nil {
+		if err := client.PostNoContent(harnessSetupPath(plan.Harness), api.HarnessInstallRequest{Reviewed: plan.Before}); err != nil {
 			return 0, err
 		}
 		ui.WriteStdout(plan.Harness + " is set up.")

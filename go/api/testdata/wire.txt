@@ -1,8 +1,7 @@
 =====
 GET /api/server/ping HTTP/1.1
-vibest-protocol: 38
+vibest-protocol: 44
 vibest-session-id: ses_1
-vibest-project-id: prj_1
 vibest-directory: /tmp/a b
 accept: */*
 host: vibest
@@ -10,9 +9,8 @@ host: vibest
 
 =====
 GET /api/g HTTP/1.1
-vibest-protocol: 38
+vibest-protocol: 44
 vibest-session-id: ses_1
-vibest-project-id: prj_1
 vibest-directory: /tmp/a b
 accept: */*
 host: vibest
@@ -20,9 +18,8 @@ host: vibest
 
 =====
 GET /api/q?a=x+y&n=1&b=true&arr=%5B1%2C%22a%22%5D HTTP/1.1
-vibest-protocol: 38
+vibest-protocol: 44
 vibest-session-id: ses_1
-vibest-project-id: prj_1
 vibest-directory: /tmp/a b
 accept: */*
 host: vibest
@@ -30,9 +27,8 @@ host: vibest
 
 =====
 POST /api/p HTTP/1.1
-vibest-protocol: 38
+vibest-protocol: 44
 vibest-session-id: ses_1
-vibest-project-id: prj_1
 vibest-directory: /tmp/a b
 content-type: application/json
 accept: */*
@@ -42,9 +38,8 @@ content-length: 7
 {"k":1}
 =====
 POST /api/pe HTTP/1.1
-vibest-protocol: 38
+vibest-protocol: 44
 vibest-session-id: ses_1
-vibest-project-id: prj_1
 vibest-directory: /tmp/a b
 accept: */*
 host: vibest
@@ -52,9 +47,8 @@ host: vibest
 
 =====
 PUT /api/put HTTP/1.1
-vibest-protocol: 38
+vibest-protocol: 44
 vibest-session-id: ses_1
-vibest-project-id: prj_1
 vibest-directory: /tmp/a b
 content-type: application/json
 accept: */*
@@ -64,9 +58,8 @@ content-length: 2
 {}
 =====
 PATCH /api/patch HTTP/1.1
-vibest-protocol: 38
+vibest-protocol: 44
 vibest-session-id: ses_1
-vibest-project-id: prj_1
 vibest-directory: /tmp/a b
 content-type: application/json
 accept: */*
@@ -76,9 +69,8 @@ content-length: 2
 []
 =====
 DELETE /api/del HTTP/1.1
-vibest-protocol: 38
+vibest-protocol: 44
 vibest-session-id: ses_1
-vibest-project-id: prj_1
 vibest-directory: /tmp/a b
 accept: */*
 host: vibest
@@ -86,9 +78,8 @@ host: vibest
 
 =====
 POST /api/call?x=a%26b%3Dc%2F%C3%A9 HTTP/1.1
-vibest-protocol: 38
+vibest-protocol: 44
 vibest-session-id: ses_1
-vibest-project-id: prj_1
 vibest-directory: /tmp/a b
 accept: */*
 host: vibest
@@ -96,9 +87,8 @@ host: vibest
 
 =====
 GET /api/call2?pre=1 HTTP/1.1
-vibest-protocol: 38
+vibest-protocol: 44
 vibest-session-id: ses_1
-vibest-project-id: prj_1
 vibest-directory: /tmp/a b
 accept: */*
 host: vibest
@@ -106,9 +96,8 @@ host: vibest
 
 =====
 POST /api/call3 HTTP/1.1
-vibest-protocol: 38
+vibest-protocol: 44
 vibest-session-id: ses_1
-vibest-project-id: prj_1
 vibest-directory: /tmp/a b
 content-type: application/json
 accept: */*
@@ -118,9 +107,8 @@ content-length: 7
 {"a":1}
 =====
 GET /api/sse HTTP/1.1
-vibest-protocol: 38
+vibest-protocol: 44
 vibest-session-id: ses_1
-vibest-project-id: prj_1
 vibest-directory: /tmp/a b
 accept: text/event-stream
 host: vibest
@@ -128,9 +116,8 @@ host: vibest
 
 =====
 POST /api/psse HTTP/1.1
-vibest-protocol: 38
+vibest-protocol: 44
 vibest-session-id: ses_1
-vibest-project-id: prj_1
 vibest-directory: /tmp/a b
 accept: text/event-stream
 content-type: application/json

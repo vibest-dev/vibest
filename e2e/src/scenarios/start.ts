@@ -86,7 +86,7 @@ const move = (harness: "claude" | "pi"): Check => ({
           w,
           `SELECT p.session_id AS session, p.pid, p.ready_at AS ready, p.harness_session_id AS conversation, p.terminal
             FROM process p JOIN session s ON s.id = p.session_id
-            WHERE s.parent_session_id IS NULL AND s.origin_remote_id IS NULL AND s.ended_at IS NULL AND p.ended_at IS NULL
+            WHERE s.parent_session_id IS NULL AND s.origin_machine_id IS NULL AND s.ended_at IS NULL AND p.ended_at IS NULL
             ORDER BY p.id DESC LIMIT 1`,
         )
 

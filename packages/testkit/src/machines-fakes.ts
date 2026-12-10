@@ -245,7 +245,7 @@ export const fakeRuns =
                   id,
                   name: input.name,
                   createdAt: at,
-                  lastActive: at,
+                  lastActiveAt: at,
                   runtime: input.runtime ?? peerSession.runtime,
                   terminal: t === "" ? null : { id: t },
                 },
@@ -275,7 +275,7 @@ export const fakeRuns =
           provider: undefined,
           model: undefined,
           runtime: input.runtime ?? peerSession.runtime,
-          decidedBy: {},
+          decisions: {},
           trace: [],
         }
       }),
@@ -307,7 +307,7 @@ export const repoStack = (net?: Net, options: TestOptions = {}, remote = REMOTE)
 
     const directory = yield* tempDirectory("vibest-b-checkout-")
     yield* (yield* run(FakeGit)).repository(directory, { ...REPOSITORY, origin: remote })
-    const project = yield* db.project.createProject(directory, [{ path: directory, remote }])
+    const project = yield* db.project.createProject(directory, [{ path: directory, url: remote }])
     const raw = yield* connect(layout.socket)
     const cli = <A, E>(effect: Effect.Effect<A, E>) => withHeaders(effect, cliHeaders())
 
@@ -315,7 +315,7 @@ export const repoStack = (net?: Net, options: TestOptions = {}, remote = REMOTE)
       Effect.gen(function* () {
         yield* withHeaders(
           raw["server.remote"]["remote.hello"]({
-            payload: { id: remote, name: `a-${remote.slice(0, 4)}`, callsMe: "mb" },
+            payload: { machineId: remote, name: `a-${remote.slice(0, 4)}`, callsMe: "mb" },
           }),
           peerHeaders(remote),
         )
@@ -341,7 +341,7 @@ export const repoStack = (net?: Net, options: TestOptions = {}, remote = REMOTE)
             title: "do it",
             start: { repository: REMOTE, commit: COMMIT },
             prompt: "do it",
-            request,
+            requestId: request,
           },
         }),
       )
@@ -380,7 +380,7 @@ export const twoMachines = (options: { readonly a?: TestOptions; readonly b?: Te
     yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }))
     yield* until(
       a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
-      (rows) => rows[0]?.state === "connected",
+      (rows) => rows[0]?.status === "connected",
     )
 
     return { net, a, b, entryId, asEntry }
@@ -410,16 +410,16 @@ export const inboxOf = (recipient: string) =>
       sql<{
         content: string
         senderType: string
-      }>`SELECT content, sender_type FROM inbox WHERE recipient_session_id = ${recipient} ORDER BY id`,
+      }>`SELECT text AS content, sender_type FROM inbox WHERE recipient_session_id = ${recipient} ORDER BY id`,
   )
 
 export const outboxRows = Effect.flatMap(
   SqlClient.SqlClient,
   (sql) =>
     sql<{
-      remoteId: string
+      machineId: string
       sessionId: string
-    }>`SELECT o.remote_id, o.session_id FROM outbox o LEFT JOIN session s ON s.id = o.session_id
+    }>`SELECT o.machine_id, o.session_id FROM outbox o LEFT JOIN session s ON s.id = o.session_id
         WHERE o.acked_at IS NULL AND s.ended_at IS NULL ORDER BY o.created_at`,
 )
 

@@ -17,19 +17,16 @@ export class ProtocolRejected extends GuidedError<ProtocolRejected>()(
   },
   409,
   (e) => ({
-    action: `Ask the user to run \`vibest update\`, which restarts vibestd and the agents on one version; ${e.method} was not run.`,
+    action: `Ask the user to run \`vibest upgrade\`, which restarts vibestd and the agents on one version; ${e.method} was not run.`,
     actionBy: "user",
   }),
 ) {}
 
-export { InvalidRequestError } from "@vibest/schema/error"
+export { InvalidRequest } from "@vibest/schema/error"
 
-export class UnauthorizedError extends GuidedError<UnauthorizedError>()(
-  "UnauthorizedError",
-  { message: Schema.String },
-  401,
-  () => ({ action: "Send the vibest-token vibestd wrote at its last start; read it again after vibestd restarts." }),
-) {}
+export class Unauthorized extends GuidedError<Unauthorized>()("Unauthorized", { message: Schema.String }, 401, () => ({
+  action: "Send the vibest-token vibestd wrote at its last start; read it again after vibestd restarts.",
+})) {}
 
 export class InvalidCaller extends GuidedError<InvalidCaller>()(
   "InvalidCaller",
@@ -135,8 +132,8 @@ export class UnsupportedMediaType extends GuidedError<UnsupportedMediaType>()(
   }),
 ) {}
 
-export class UnknownError extends GuidedError<UnknownError>()(
-  "UnknownError",
+export class Unknown extends GuidedError<Unknown>()(
+  "Unknown",
   {
     message: Schema.String,
     ref: Schema.optional(Schema.String),

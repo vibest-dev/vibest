@@ -30,6 +30,7 @@
     "vibest/core-no-node": "error",
     "vibest/id-suffix": "error",
     "vibest/not-found-tag": "error",
+    "vibest/error-tag": "error",
     "vibest/path-verb": "error",
     "vibest/header-name": "error",
     "vibest/actor-name": "error",

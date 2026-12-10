@@ -25,9 +25,9 @@ export type Info = typeof Info.Type
 
 export class SecretNotFound extends GuidedError<SecretNotFound>()(
   "SecretNotFound",
-  { name: Schema.String, message: Schema.String },
+  { secret: Schema.String, message: Schema.String },
   404,
   (e) => ({
-    action: `Run \`vibest secret list\` for the names; if ${e.name} should exist, ask the user to set it.`,
+    action: `Run \`vibest secret ls\` for the names; if ${e.secret} should exist, ask the user to set it.`,
   }),
 ) {}

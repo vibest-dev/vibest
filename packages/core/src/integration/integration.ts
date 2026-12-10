@@ -1,11 +1,11 @@
-import { InvalidRequestError, messageOf } from "@vibest/schema/error"
+import { InvalidRequest, messageOf } from "@vibest/schema/error"
 import {
   Credential as Schemas,
   Integration,
   IntegrationAttemptNotFound,
   IntegrationMethodNotFound,
   IntegrationNotFound,
-  type ServiceUnavailableError,
+  type ServiceUnavailable,
 } from "@vibest/schema/provider"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Cause, Clock, Config, Context, Duration, Effect, Exit, Fiber, Layer, Option, Scope } from "effect"
@@ -30,7 +30,7 @@ export interface Definition {
   readonly authorize?: Effect.Effect<OAuthAuthorization, unknown, Scope.Scope> | undefined
 }
 
-type ListError = InvalidRequestError | ServiceUnavailableError
+type ListError = InvalidRequest | ServiceUnavailable
 
 export type Source = Effect.Effect<ReadonlyArray<Definition>, ListError>
 
@@ -43,7 +43,7 @@ export interface Interface {
     integrationId: string,
     key: string,
     label: string | undefined,
-  ) => Effect.Effect<void, IntegrationNotFound | InvalidRequestError | ListError>
+  ) => Effect.Effect<void, IntegrationNotFound | InvalidRequest | ListError>
   readonly oauth: {
     readonly connect: (
       integrationId: string,
@@ -51,7 +51,7 @@ export interface Interface {
     readonly status: (input: AttemptRef) => Effect.Effect<Integration.AttemptStatus, IntegrationAttemptNotFound>
     readonly complete: (
       input: AttemptRef & { readonly code: string | undefined },
-    ) => Effect.Effect<void, IntegrationAttemptNotFound | InvalidRequestError>
+    ) => Effect.Effect<void, IntegrationAttemptNotFound | InvalidRequest>
     readonly cancel: (input: AttemptRef) => Effect.Effect<void>
   }
 }
@@ -169,7 +169,7 @@ export const make = Effect.gen(function* () {
     const definition = yield* find(integrationId)
 
     if (!definition.methods.some((method) => method.type === "key"))
-      return yield* new InvalidRequestError({ message: `${definition.name} has no API key sign-in` })
+      return yield* new InvalidRequest({ message: `${definition.name} has no API key sign-in` })
 
     yield* label === undefined
       ? save(definition, { type: "key", key })
@@ -225,7 +225,7 @@ export const make = Effect.gen(function* () {
     const authorization = yield* definition.authorize.pipe(
       Scope.provide(attemptScope),
       Effect.tapError(() => Scope.close(attemptScope, Exit.void)),
-      Effect.mapError((cause) => new InvalidRequestError({ message: messageOf(cause) })),
+      Effect.mapError((cause) => new InvalidRequest({ message: messageOf(cause) })),
     )
 
     const attemptId = Integration.AttemptID.create()
@@ -281,11 +281,11 @@ export const make = Effect.gen(function* () {
     if (attempt.status !== "pending") return
 
     if (input.code === undefined)
-      return yield* new InvalidRequestError({ message: "Paste the redirect URL from the browser", field: "code" })
+      return yield* new InvalidRequest({ message: "Paste the redirect URL from the browser", field: "code" })
 
     yield* attempt.authorization
       .submit(input.code)
-      .pipe(Effect.mapError((cause) => new InvalidRequestError({ message: messageOf(cause), field: "code" })))
+      .pipe(Effect.mapError((cause) => new InvalidRequest({ message: messageOf(cause), field: "code" })))
   })
 
   const cancel = Effect.fn("Integrations.oauth.cancel")(function* (input: AttemptRef) {

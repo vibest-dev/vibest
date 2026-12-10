@@ -13,13 +13,13 @@ const openProject = (repo: string) =>
   Effect.gen(function* () {
     const cli = yield* asCli(yield* client, repo)
 
-    return { cli, ...(yield* cli["server.project"]["project.open"]({ payload: { directory: repo } })) }
+    return { cli, ...(yield* cli["server.project"]["project.add"]({ payload: { directory: repo } })) }
   })
 
 const listed = (cli: Effect.Success<ReturnType<typeof openProject>>["cli"], archived: boolean) =>
   cli["server.project"]
-    ["project.list"]({ query: { all: archived } })
-    .pipe(Effect.map((rows) => rows.data.map((row) => [row.id, row.archivedAt === null])))
+    ["project.list"]({ query: { archived } })
+    .pipe(Effect.map((rows) => rows.data.map((row) => [row.projectId, row.archivedAt === null])))
 
 const failureMessage = <A, E extends { readonly message: string }>(exit: Exit.Exit<A, E>) =>
   Exit.isFailure(exit) ? Option.map(Cause.findErrorOption(exit.cause), (e) => e.message) : Option.none()
@@ -44,19 +44,16 @@ describe("project archive", () => {
       })
 
       assert.deepStrictEqual(archived, {
-        id: projectId,
-        archivedSessions: [],
+        projectId,
+        archivedSessionIds: [],
         keptWorktrees: [],
-        pausedAutomations: [],
+        pausedAutomationIds: [],
       })
       assert.deepStrictEqual(yield* listed(cli, false), [])
       assert.deepStrictEqual(yield* listed(cli, true), [[projectId, false]])
       assert.strictEqual(yield* fs.readFileString(`${folder}/notes.md`), "kept\n")
 
-      assert.strictEqual(
-        (yield* cli["server.project"]["project.open"]({ payload: { directory } })).projectId,
-        projectId,
-      )
+      assert.strictEqual((yield* cli["server.project"]["project.add"]({ payload: { directory } })).projectId, projectId)
       assert.deepStrictEqual(yield* listed(cli, false), [[projectId, true]])
 
       yield* cli["server.project"]["project.archive"]({ params: { projectId: projectId.slice(0, 12) }, payload: {} })
@@ -80,7 +77,7 @@ describe("project archive", () => {
         payload: {
           name: "a",
           trigger: { type: "every", every: "5 minutes" },
-          action: { type: "code", code: "return 1;" },
+          action: { type: "prompt", prompt: "check in" },
         },
       })
 
@@ -99,12 +96,12 @@ describe("project archive", () => {
       yield* sessionStore.endProcess(childId, "stopped")
 
       const result = yield* cli["server.project"]["project.archive"]({ params: { projectId: projectId }, payload: {} })
-      assert.strictEqual(result.id, projectId)
-      assert.deepStrictEqual([...result.archivedSessions].sort(), [entryId, childId].sort())
+      assert.strictEqual(result.projectId, projectId)
+      assert.deepStrictEqual([...result.archivedSessionIds].sort(), [entryId, childId].sort())
       assert.isTrue(result.keptWorktrees.includes(childWorktree))
       assert.isTrue(yield* fs.exists(childWorktree))
-      assert.deepStrictEqual(result.pausedAutomations, [automation.id])
-      assert.strictEqual((yield* (yield* AutomationService.Service).get(automation.id)).status, "paused")
+      assert.deepStrictEqual(result.pausedAutomationIds, [automation.automationId])
+      assert.strictEqual((yield* (yield* AutomationService.Service).get(automation.automationId)).status, "paused")
       assert.deepStrictEqual(yield* listed(cli, false), [])
       assert.deepStrictEqual(yield* listed(cli, true), [[projectId, false]])
       assert.isTrue(archived((yield* sessionStore.getSession(entryId))!))
@@ -126,7 +123,7 @@ describe("project archive", () => {
         payload: {
           name: "a",
           trigger: { type: "every", every: "5 minutes" },
-          action: { type: "code", code: "return 1;" },
+          action: { type: "prompt", prompt: "check in" },
         },
       })
 
@@ -149,7 +146,7 @@ describe("project archive", () => {
       assert.strictEqual(error?._tag, "ProjectArchiveRefused")
 
       if (error?._tag === "ProjectArchiveRefused")
-        assert.deepStrictEqual(error.reason, { type: "live-sessions", sessionIds: [entryId] })
+        assert.deepStrictEqual(error.reason, { type: "live_sessions", sessionIds: [entryId] })
       assert.deepStrictEqual(yield* listed(cli, false), [[projectId, true]])
       assert.isFalse(archived((yield* sessionStore.getSession(exitedChildId))!))
 
@@ -158,9 +155,9 @@ describe("project archive", () => {
         payload: { force: true },
       })
 
-      assert.deepStrictEqual([...forced.archivedSessions].sort(), [entryId, exitedChildId].sort())
-      assert.deepStrictEqual(forced.pausedAutomations, [automation.id])
-      assert.strictEqual((yield* (yield* AutomationService.Service).get(automation.id)).status, "paused")
+      assert.deepStrictEqual([...forced.archivedSessionIds].sort(), [entryId, exitedChildId].sort())
+      assert.deepStrictEqual(forced.pausedAutomationIds, [automation.automationId])
+      assert.strictEqual((yield* (yield* AutomationService.Service).get(automation.automationId)).status, "paused")
       assert.deepStrictEqual(yield* listed(cli, false), [])
     }),
   )
@@ -184,7 +181,7 @@ describe("project archive", () => {
       assert.strictEqual(error?._tag, "ProjectArchiveRefused")
 
       if (error?._tag === "ProjectArchiveRefused") {
-        assert.deepStrictEqual(error.reason, { type: "session-archive-failed", sessionId: entryId })
+        assert.deepStrictEqual(error.reason, { type: "session_archive_failed", sessionId: entryId })
         assert.isTrue(error.message.includes(entryId), error.message)
       }
 
@@ -237,7 +234,7 @@ describe("project archive", () => {
         (yield* cli["server.issue"]["issue.list"]({ headers: {}, query: {} })).data.map((issue) => issue.title),
         ["kept"],
       )
-      assert.isTrue((yield* cli["server.project"]["project.info"]({ headers: {} })).directory.endsWith(projectId))
+      assert.isTrue((yield* cli["server.project"]["project.current"]({ headers: {} })).directory.endsWith(projectId))
       assert.deepStrictEqual(yield* listed(cli, true), [[projectId, false]])
 
       yield* cli["server.session"]["session.claim"]({

@@ -1,6 +1,15 @@
 import net from "net"
 
-import type { LaunchPayload, LaunchSuccess, SendBody } from "@vibest/protocol/payloads"
+import type {
+  AttentionReplyBody,
+  LaunchPayload,
+  LaunchSuccess,
+  MachineAddBody,
+  ProjectAddBody,
+  ProjectArchiveBody,
+  SeenBody,
+  SendBody,
+} from "@vibest/protocol/payloads"
 import type { StoredEvent } from "@vibest/protocol/schemas"
 import type { Attention } from "@vibest/schema/attention"
 import { MACHINE_HEADER, PROJECT_HEADER } from "@vibest/schema/headers"
@@ -32,34 +41,10 @@ const vibestHome = async (): Promise<string> => {
 }
 
 const server = async (): Promise<Server | null> => {
-  const text = await readTextFile(`${await vibestHome()}/vibestd.pid`)
+  const home = await vibestHome()
+  const text = (await readTextFile(`${home}/vibestd.json`)) ?? (await readTextFile(`${home}/vibestd.pid`))
 
   return text === null || text.trim() === "" ? null : (JSON.parse(text).http ?? null)
-}
-
-interface SeenParams {
-  readonly finished: number
-}
-
-interface ReplyAttentionParams {
-  readonly message: string
-}
-
-interface ResolveAttentionParams {
-  readonly id: string
-}
-
-interface ArchiveProjectParams {
-  readonly force?: boolean
-}
-
-interface OpenProjectParams {
-  readonly directory: string
-}
-
-interface AddMachineParams {
-  readonly name: string
-  readonly target: string
 }
 
 interface OpenedProject {
@@ -67,14 +52,14 @@ interface OpenedProject {
 }
 
 type CallBody =
-  | LaunchPayload
-  | SeenParams
-  | ReplyAttentionParams
-  | ResolveAttentionParams
-  | ArchiveProjectParams
-  | OpenProjectParams
-  | AddMachineParams
-  | SendBody
+  | typeof LaunchPayload.Encoded
+  | typeof SendBody.Encoded
+  | typeof SeenBody.Encoded
+  | typeof ProjectArchiveBody.Encoded
+  | typeof ProjectAddBody.Encoded
+  | typeof MachineAddBody.Encoded
+  | typeof AttentionReplyBody.Encoded
+  | typeof Attention.ResolveInput.Encoded
 
 export type VibestIssueStatus = Issue.Status
 
@@ -126,12 +111,14 @@ const call = async <T>(
 export const launch = async (projectId: string, params: LaunchPayload, machine: string): Promise<string | null> =>
   (await call<typeof LaunchSuccess.Type>("POST", "/api/session/launch", params, machine, projectId))?.sessionId ?? null
 
-export const sendMessage = async (id: string, message: string): Promise<void> => {
-  await call<object>("POST", `/api/session/${encodeURIComponent(id)}/send`, { message })
+export const sendMessage = async (id: string, text: string): Promise<void> => {
+  await call<object>("POST", `/api/session/${encodeURIComponent(id)}/send`, {
+    text,
+  } satisfies typeof SendBody.Encoded)
 }
 
 export const markSeen = async (id: string, finished: number): Promise<void> => {
-  await call<object>("POST", `/api/session/${id}/seen`, { finished })
+  await call<object>("POST", `/api/session/${id}/seen`, { finishedTurns: finished } satisfies typeof SeenBody.Encoded)
 }
 
 const harnessInfos = async (machine: string): Promise<readonly HarnessInfo[]> => {
@@ -139,24 +126,37 @@ const harnessInfos = async (machine: string): Promise<readonly HarnessInfo[]> =>
 }
 
 export const archiveProject = async (projectId: string, machine: string, force = false): Promise<void> => {
-  const body: ArchiveProjectParams = force ? { force: true } : {}
+  const body: typeof ProjectArchiveBody.Encoded = force ? { force: true } : {}
 
   await call<object>("POST", `/api/project/${encodeURIComponent(projectId)}/archive`, body, machine)
 }
 
 export const addProject = async (directory: string): Promise<string | null> =>
-  (await call<OpenedProject>("POST", "/api/project/location", { directory }))?.projectId ?? null
+  (await call<OpenedProject>("POST", "/api/project/location", { directory } satisfies typeof ProjectAddBody.Encoded))
+    ?.projectId ?? null
 
 export const addMachine = async (name: string, target: string): Promise<void> => {
-  await call<object>("POST", "/api/machine", { name, target })
+  await call<object>("POST", "/api/machine", { name, target } satisfies typeof MachineAddBody.Encoded)
 }
 
 export const replyAttention = async (projectId: string, ref: string, message: string): Promise<void> => {
-  await call<VibestAttention>("POST", `/api/attention/${encodeURIComponent(ref)}/reply`, { message }, LOCAL, projectId)
+  await call<VibestAttention>(
+    "POST",
+    `/api/attention/${encodeURIComponent(ref)}/reply`,
+    { message } satisfies typeof AttentionReplyBody.Encoded,
+    LOCAL,
+    projectId,
+  )
 }
 
 export const resolveAttention = async (projectId: string, id: string): Promise<void> => {
-  await call<VibestAttention[]>("POST", "/api/attention/resolve", { id }, LOCAL, projectId)
+  await call<{ readonly data: VibestAttention[] }>(
+    "POST",
+    "/api/attention/resolve",
+    { attentionId: id } satisfies typeof Attention.ResolveInput.Encoded,
+    LOCAL,
+    projectId,
+  )
 }
 
 export interface ProjectSnapshot {

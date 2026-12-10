@@ -29,13 +29,13 @@ func readTextInput(raw, what string) (string, bool) {
 	if raw == "-" {
 		data, err := io.ReadAll(os.Stdin)
 		if err != nil {
-			WriteStderrLine("InputError: " + sock.OSErrorText(err))
+			WriteStderrLine("StdinReadFailed: " + sock.OSErrorText(err))
 			return "", false
 		}
 		text = lossyString(data)
 	}
 	if isEmptyInput(text) {
-		WriteStderrLine(guidance("EmptyInput", "the "+what+" is empty", "Give the "+what+"; nothing was sent.", "caller"))
+		WriteStderrLine(guidance("InvalidInput", "the "+what+" is empty", "Give the "+what+"; nothing was sent.", "caller"))
 		return "", false
 	}
 	return text, true

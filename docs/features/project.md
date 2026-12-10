@@ -1,13 +1,13 @@
 # Projects
 
-Each repository (or directory of repositories) is a Project, with a `prj_` id (`VIBEST_PROJECT_ID`) and its own folder of knowledge (`VIBEST_PROJECT_DIR`, `~/.vibest/projects/<project-id>`; vibestd moves a folder named by an older project id there once when it upgrades the database):
+Each repository (or directory of repositories) is a Project, with a `prj_` id and its own folder of knowledge (`~/.vibest/projects/<project-id>`, named in every session's facts; vibestd moves a folder named by an older project id there once when it upgrades the database):
 `preferences.md`, `notes.md` (the single living status brief of the Project), `memory/`, and `artifacts/` (reserved strictly for human-facing deliverables: agreed
 `pipeline` plans, UI mockups, diagrams, acceptance reports, explicit user-requested reports). When vibestd starts, and again
 when a session starts in a Project, a folder still named `memories/` is folded into `memory/` and removed (P8). If
 `memory/` is not there yet, `memories/` is renamed. If both are present, each file under `memories/` moves to the same
 path in `memory/` when that path is free; an identical file is dropped; a file that differs is kept beside the existing
 one as `<name>.from-memories-<UTC timestamp><ext>`, and that name is logged. `memories/` does not remain. Each Project also gets a
-shared temporary scratchpad (`VIBEST_SCRATCHPAD_DIR`, under `<os.tmpdir()>/vibest-<uid>/<project-id>/scratchpad`,
+shared temporary scratchpad (under `<os.tmpdir()>/vibest-<uid>/<project-id>/scratchpad`, also named in the session facts,
 left in OS temp after `vibest archive` so parent agents and users can still inspect it) for temporary agent-to-agent
 handoffs, `--file` briefs, review notes, repro scripts, and scratch files. Each capability below says what it is and
 when it counts as working.
@@ -24,7 +24,7 @@ or when the old directory still exists. An agent may not run it.
 
 A Pi entry session, a Pi subagent and a Claude subagent each write and read the Project's artifacts with their own file
 tools, without a permission prompt. Every Claude session also has all of Bash pre-approved (a rule the user sets to ask
-for Bash still asks). Custom path boundaries (such as refusing writes outside `VIBEST_PROJECT_DIR`) can be enforced by a user `session.tool.execute.before` plugin (G21). Every session's system prompt carries
+for Bash still asks). Custom path boundaries (such as refusing writes outside the project folder) can be enforced by a user `session.tool.execute.before` plugin (G21). Every session's system prompt carries
 `preferences.md` and the curated memory index `memory/MEMORY.md` (capped at 100 lines and 8,000 bytes on a line
 boundary, with a warning when truncated to compact under 70 lines; bootstrapped once newest-first up to 70 lines and
 5,600 bytes when `MEMORY.md` is missing and `memory/` holds `.md` files), while topic file bodies in
@@ -46,7 +46,7 @@ session is on no issue. `vibest issue get <n>` lists the issue's sessions the wa
 the issues it is on and its state. An artifact is `artifacts/<path>` or an http(s) URL: an absolute path or one that leaves
 `artifacts/` is refused.
 The local interface, which acts for the user and has no repository of its own, names the Project by its id
-(`vibest-project-id`) to list its issues, get one or read its info (`project.info`); without an id `issue.list` lists
+(`vibest-project-id`) to list its issues, get one or read its info (`project.current`); without an id `issue.list` lists
 every Project's issues and `issue.get` takes only an issue id (P15). None of these records a Project: from a
 repository that is no Project the CLI answers `ProjectNotFound` (P14).
 
@@ -79,13 +79,13 @@ that is no Project it answers `ProjectNotFound` and records nothing, and the CLI
 
 vibest works in a repository whose path has non-ASCII characters (Chinese, accented letters, emoji): `vibest project
 add` records that exact path, and commands run there find the same Project. A path travels only to find or open a
-Project (`project.locate`, `project.open`); every other call names the Project by its id. vibestd reads each header
+Project (`project.locate`, `project.add`); every other call names the Project by its id. vibestd reads each header
 value as UTF-8, whichever client sent it.
 
 ## P14. Only opening registers a Project
 
 A folder becomes a Project only when the user opens it: bare `vibest` there (`session.attach` and `session.claim`),
-`vibest project add` (`project.open`) or the local interface's Add project; `vibest project create` and `vibest
+`vibest project add` (`project.add`) or the local interface's Add project; `vibest project create` and `vibest
 project clone` make a new one. Every other call finds a recorded Project or answers `ProjectNotFound`, whose message
 tells the person to run `vibest` in that folder, and records nothing. From a git repository that is no Project this
 holds for `vibest issue create|update|ls|get`, `vibest attention open|reply|resolve|ls`, `vibest ls --issue`,

@@ -1,11 +1,18 @@
 import { assert, describe, it } from "@effect/vitest"
 import { equalToReplay } from "@vibest/core/bus"
 import { open } from "@vibest/core/database/migration"
-import { ACTOR_NAMES_MIGRATION_ID, CORE_PROJECTION_SCHEMA, inspectSchema } from "@vibest/core/database/schema.sql"
+import {
+  ACTOR_NAMES_MIGRATION_ID,
+  CORE_PROJECTION_SCHEMA,
+  inspectSchema,
+  STORED_NAMES_MIGRATION_ID,
+} from "@vibest/core/database/schema.sql"
 import { Projectors } from "@vibest/core/reactor"
 import { memorySqlite } from "@vibest/testkit/bun"
 import { Effect, Layer } from "effect"
 import { SqlClient } from "effect/sql"
+
+import { beforeStoredNames, inboxBeforeStoredNames } from "./before-stored-names.ts"
 
 const replaying = () => Layer.fresh(Projectors.replay.pipe(Layer.provideMerge(memorySqlite)))
 
@@ -59,7 +66,8 @@ const oldEvents = [
 const seedBeforeActorNames = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient
   yield* open()
-  yield* sql`DELETE FROM migration WHERE id = ${ACTOR_NAMES_MIGRATION_ID}`
+  yield* sql`DELETE FROM migration WHERE id IN (${ACTOR_NAMES_MIGRATION_ID}, ${STORED_NAMES_MIGRATION_ID})`
+  yield* beforeStoredNames
 
   for (const [from, to] of [
     ["origin_remote_id", "origin_remote"],
@@ -78,13 +86,13 @@ const seedBeforeActorNames = Effect.gen(function* () {
   yield* sql`DROP TABLE inbox`
 
   for (const statement of CORE_PROJECTION_SCHEMA.filter((s) => /^CREATE TABLE inbox |ON inbox \(/.test(s)))
-    yield* sql.unsafe(statement.replace("('session', 'plugin'", "('agent', 'plugin'"))
+    yield* sql.unsafe(inboxBeforeStoredNames(statement.replace("('session', 'plugin'", "('agent', 'plugin'")))
 
   for (const [index, [aggregate, type, data]] of oldEvents.entries()) {
     yield* sql`INSERT INTO event_sequence (aggregate_id, seq) VALUES (${aggregate}, 1)
       ON CONFLICT(aggregate_id) DO UPDATE SET seq = seq + 1`
     yield* sql`INSERT INTO event (id, aggregate_id, seq, created, type, data)
-      VALUES (${`evt_${index}`}, ${aggregate}, (SELECT seq FROM event_sequence WHERE aggregate_id = ${aggregate}), 1000,
+      VALUES (${`evt_${String(index).padStart(12, "0")}EEEEEEEEEEEEEE`}, ${aggregate}, (SELECT seq FROM event_sequence WHERE aggregate_id = ${aggregate}), 1000,
         ${type}, ${JSON.stringify(data)})`
   }
 
@@ -114,10 +122,10 @@ describe("20261210000000_actor_names", () => {
 
         assert.strictEqual(yield* inspectSchema(), "ready")
         assert.deepStrictEqual(
-          yield* sql`SELECT id, origin_remote_id, origin_project_id, origin_session_id FROM session ORDER BY id`,
+          yield* sql`SELECT id, origin_machine_id, origin_project_id, origin_session_id FROM session ORDER BY id`,
           [
-            { id: HOSTED, originRemoteId: REMOTE, originProjectId: OTHER, originSessionId: AWAY },
-            { id: LEAD, originRemoteId: null, originProjectId: null, originSessionId: null },
+            { id: HOSTED, originMachineId: REMOTE, originProjectId: OTHER, originSessionId: AWAY },
+            { id: LEAD, originMachineId: null, originProjectId: null, originSessionId: null },
           ],
         )
         assert.deepStrictEqual(

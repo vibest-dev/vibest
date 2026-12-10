@@ -4,7 +4,7 @@ import type { Actor } from "@vibest/schema/event"
 import type { Issue } from "@vibest/schema/issue"
 import type { SessionRefused, PluginsNotActive } from "@vibest/schema/plugin"
 import {
-  AllocationFailed,
+  ExecutionAllocationFailed,
   type AmbiguousSession,
   NoCallingSession,
   NoHarnessChosen,
@@ -14,6 +14,7 @@ import {
   SessionBusy,
   type AgentNotFound,
   HarnessUnavailable,
+  type Delivery as SendDelivery,
 } from "@vibest/schema/session"
 import { canonicalTarget } from "@vibest/schema/terminal"
 import { KeyedMutex } from "@vibest/util/keyed-mutex"
@@ -44,8 +45,8 @@ import { Git, type GitState } from "./worktree/git.ts"
 export * as Session from "./session.ts"
 
 export {
-  AllocationFailed,
-  LaunchFailed,
+  ExecutionAllocationFailed,
+  SessionLaunchFailed,
   NoCallingSession,
   NoHarnessChosen,
   NoRuntime,
@@ -106,7 +107,7 @@ export interface Interface {
     input: RunInput,
   ) => Effect.Effect<
     Accepted,
-    | AllocationFailed
+    | ExecutionAllocationFailed
     | HarnessUnavailable
     | NoCallingSession
     | AgentNotFound
@@ -123,17 +124,17 @@ export interface Interface {
   readonly handoff: Handoff
   readonly send: (
     id: string,
-    message: string,
+    text: string,
     sender?: Actor,
     request?: string,
-    steer?: boolean,
+    delivery?: SendDelivery,
   ) => Effect.Effect<boolean, SessionNotFound>
   readonly admit: (
     sender: { readonly sessionId: string; readonly projectId: string },
     input: string,
-    message: string,
+    text: string,
     request?: string,
-    steer?: boolean,
+    delivery?: SendDelivery,
   ) => Effect.Effect<
     { readonly sessionId: string; readonly queued?: boolean },
     SessionNotFound | AmbiguousSession | SendRefused

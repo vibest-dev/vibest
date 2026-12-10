@@ -71,12 +71,12 @@ const sessionsFor = (
   get: summaries.get,
   sentIn: summaries.sentIn,
   send: (input) =>
-    sends.relay(input.to, input.message, { type: "plugin", plugin }, input.request).pipe(
+    sends.relay(input.to, input.text, { type: "plugin", plugin }, input.request).pipe(
       Effect.asVoid,
       Effect.mapError((e) => new VibestPlugin.SessionSendFailed({ message: e.message })),
     ),
   stop: (id, options) =>
-    archive.stop(id, { type: "plugin", plugin }, options?.idleSince).pipe(
+    archive.stop(id, { type: "plugin", plugin }, options?.idleSinceAt).pipe(
       Effect.map((out) => out.stopped),
       Effect.mapError((e) => new VibestPlugin.SessionStopFailed({ message: e.message })),
     ),
@@ -114,7 +114,7 @@ export const make = Effect.gen(function* () {
     ) => hooks.register(name, { plugin, activation, stats, runtime, callback })
 
     const sessionRegistrations: SessionRegistrations = {
-      agent: (callback) => register("session.agent", callback),
+      "agent.choose": (callback) => register("session.agent.choose", callback),
       "start.before": (callback) => register("session.start.before", callback),
       "tool.execute.before": (callback) => register("session.tool.execute.before", callback),
     }
@@ -136,10 +136,10 @@ export const make = Effect.gen(function* () {
     }
 
     const machine: VibestPlugin.MachineDomain["hook"] = (name, callback, options) => {
-      if (name !== "connect" && name !== "remove")
+      if (name !== "connect.after" && name !== "remove.after")
         return Effect.die(
           new Error(
-            `unsupported hook ${JSON.stringify(`machine.${String(name)}`)}; supported: machine.connect, machine.remove`,
+            `unsupported hook ${JSON.stringify(`machine.${String(name)}`)}; supported: machine.connect.after, machine.remove.after`,
           ),
         )
 

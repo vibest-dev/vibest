@@ -38,7 +38,7 @@ export const TraceEntry = Schema.Struct({
   plugin: Schema.String,
   hook: Schema.String,
   outcome: Schema.Literals(["ok", "refused", "crashed", "timeout"]),
-  ms: Schema.Number,
+  durationMs: Schema.Number,
   changes: Schema.Array(Change),
   reason: Schema.optional(Schema.String),
   error: Schema.optional(Schema.String),
@@ -47,14 +47,19 @@ export const TraceEntry = Schema.Struct({
 export type TraceEntry = typeof TraceEntry.Type
 
 export const Routing = Schema.Struct({
-  decidedBy: Schema.Record(Schema.String, Schema.String),
+  decisions: Schema.Record(Schema.String, Schema.String),
   trace: Schema.Array(TraceEntry),
 })
 
 export type Routing = typeof Routing.Type
 
+export const StoredRouting = Schema.Struct({
+  decisions: Routing.fields.decisions,
+  trace: Schema.Array(TraceEntry.pipe(Schema.encodeKeys({ durationMs: "ms" }))),
+}).pipe(Schema.encodeKeys({ decisions: "decidedBy" }))
+
 export const PluginInfo = Schema.Struct({
-  id: Schema.String,
+  pluginId: Schema.String,
   source: Schema.String,
   revision: Schema.String,
   loadedAt: Schema.Number,

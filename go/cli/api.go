@@ -151,7 +151,7 @@ func operationCommand(op *Operation) *Command {
 		cmd.Args = append(cmd.Args, arg)
 	}
 	if op.Machine {
-		cmd.Args = append(cmd.Args, &Arg{ID: "machine", Long: "machine", Help: "Send the call to another machine (vibest api machine.list); its paths stay as given", ValueName: "MACHINE", Validate: nonEmpty})
+		cmd.Args = append(cmd.Args, &Arg{ID: "machine", Long: "machine", Help: "Send the call to another machine (vibest api machine.list); its paths stay as given", ValueName: "machine", Validate: nonEmpty})
 	}
 	cmd.Args = append(cmd.Args, &Arg{ID: "data", Long: "data", Help: "A JSON object of fields, for nested values; the flags override its keys. @path reads a file, - reads stdin", ValueName: "json"})
 	return cmd
@@ -279,13 +279,13 @@ func argumentText(raw, what string) (string, error) {
 	case raw == "-":
 		data, err := readStdinText()
 		if err != nil {
-			return "", errors.New(guidance("InputError", "cannot read "+what+" from stdin: "+err.Error(), "Pipe the "+what+" in, or pass it inline or as @file; nothing was sent.", "caller"))
+			return "", errors.New(guidance("StdinReadFailed", "cannot read "+what+" from stdin: "+err.Error(), "Pipe the "+what+" in, or pass it inline or as @file; nothing was sent.", "caller"))
 		}
 		return data, nil
 	case strings.HasPrefix(raw, "@"):
 		data, err := readTextFile(raw[1:])
 		if err != nil {
-			return "", errors.New(guidance("InputError", "cannot read "+what+" from "+raw[1:]+": "+err.Error(), "Give a readable file after @, or pass the "+what+" inline; nothing was sent.", "caller"))
+			return "", errors.New(guidance("FileReadFailed", "cannot read "+what+" from "+raw[1:]+": "+err.Error(), "Give a readable file after @, or pass the "+what+" inline; nothing was sent.", "caller"))
 		}
 		return data, nil
 	}

@@ -26,7 +26,7 @@ export interface Outdated {
 export const AFTER_WAIT = Duration.seconds(10)
 
 export const CONTINUE =
-  "vibest update is done and restarted this agent; do not run it again, continue the interrupted work."
+  "vibest upgrade is done and restarted this agent; do not run it again, continue the interrupted work."
 
 export const continueText = (version: string) => `${CONTINUE} vibest is now ${version}.`
 

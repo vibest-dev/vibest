@@ -55,28 +55,28 @@ describe("AttentionStore", () => {
         const again = yield* attention.open(
           project,
           ASKER,
-          { summary: "pick a name: a or b", issue: "I-1" },
+          { summary: "pick a name: a or b", issueId: "I-1" },
           agent(ASKER),
         )
 
-        assert.strictEqual(again.id, first.id)
-        assert.deepStrictEqual([again.summary, again.issueId], ["pick a name: a or b", issue.id])
+        assert.strictEqual(again.attentionId, first.attentionId)
+        assert.deepStrictEqual([again.summary, again.issueId], ["pick a name: a or b", issue.issueId])
         assert.strictEqual(
           (yield* Effect.flip(attention.open(project, ASKER, { summary: " " }, agent(ASKER))))._tag,
           "InvalidAttention",
         )
         assert.strictEqual(
-          (yield* Effect.flip(attention.open(project, ASKER, { summary: "x", issue: "I-9" }, agent(ASKER))))._tag,
+          (yield* Effect.flip(attention.open(project, ASKER, { summary: "x", issueId: "I-9" }, agent(ASKER))))._tag,
           "InvalidAttention",
         )
 
         yield* inbox.insertSend(ASKER, "call it b")
-        assert.isNotNull((yield* attention.get(project, first.id)).resolvedAt)
+        assert.isNotNull((yield* attention.get(project, first.attentionId)).resolvedAt)
 
         const blocked = yield* attention.open(
           project,
           BUILDER,
-          { summary: "review the plan", issue: "1" },
+          { summary: "review the plan", issueId: "1" },
           agent(BUILDER),
         )
 
@@ -84,30 +84,30 @@ describe("AttentionStore", () => {
         const mine = yield* attention.open(project, undefined, { summary: "a note for me" }, { type: "user" })
 
         assert.deepStrictEqual(
-          (yield* attention.list(project, false)).map((item) => item.id),
-          [mine.id, leaving.id, blocked.id],
+          (yield* attention.list(project, false)).map((item) => item.attentionId),
+          [mine.attentionId, leaving.attentionId, blocked.attentionId],
         )
 
         yield* issues.update(project, "I-1", { status: "done" }, agent(LEAD))
-        assert.isNotNull((yield* attention.get(project, blocked.id)).resolvedAt)
+        assert.isNotNull((yield* attention.get(project, blocked.attentionId)).resolvedAt)
 
         yield* sessions.archive(LEAVER)
-        assert.isNotNull((yield* attention.get(project, leaving.id)).resolvedAt)
+        assert.isNotNull((yield* attention.get(project, leaving.attentionId)).resolvedAt)
 
         assert.strictEqual(
           (yield* Effect.flip(attention.resolve(project, {}, { type: "user" })))._tag,
           "InvalidAttention",
         )
         assert.deepStrictEqual(
-          (yield* attention.resolve(project, { all: true }, { type: "user" })).map((item) => item.id),
-          [mine.id],
+          (yield* attention.resolve(project, { all: true }, { type: "user" })).map((item) => item.attentionId),
+          [mine.attentionId],
         )
         assert.deepStrictEqual(yield* attention.list(project, false), [])
         assert.strictEqual((yield* attention.list(project, true)).length, 4)
 
         yield* sessions.insertSession(session(ORPHAN), project, { parentSessionId: LEAD })
         yield* sessions.archive(LEAD)
-        yield* inbox.insertInbox({ sessionId: ORPHAN, message: "ORPHAN hit its usage limit" })
+        yield* inbox.insertInbox({ sessionId: ORPHAN, text: "ORPHAN hit its usage limit" })
 
         const [orphaned] = yield* attention.list(project, false)
 
@@ -127,7 +127,7 @@ describe("AttentionStore", () => {
 
       yield* sessions.startObserved(ASKER, "yes, approved", 1)
 
-      assert.isNotNull((yield* attention.get(project, asked.id)).resolvedAt)
+      assert.isNotNull((yield* attention.get(project, asked.attentionId)).resolvedAt)
       assert.isUndefined(yield* equalToReplay(yield* SqlClient.SqlClient).pipe(Effect.provide(replaying())))
     }).pipe(Effect.provide(memory())),
   )
@@ -144,7 +144,7 @@ describe("AttentionStore", () => {
       yield* sessions.startExecution(ASKER, 1)
       yield* sessions.startObserved(ASKER, "a message from another agent", 2)
 
-      assert.isNull((yield* attention.get(project, asked.id)).resolvedAt)
+      assert.isNull((yield* attention.get(project, asked.attentionId)).resolvedAt)
     }).pipe(Effect.provide(memory())),
   )
 
@@ -160,19 +160,22 @@ describe("AttentionStore", () => {
       const mine = yield* attention.open(project, ASKER, { summary: "a or b?" }, agent(ASKER))
       const theirs = yield* attention.open(project, BUILDER, { summary: "merge?" }, agent(BUILDER))
 
-      const refused = (input: { readonly id?: string; readonly all?: boolean }) =>
+      const refused = (input: { readonly attentionId?: string; readonly all?: boolean }) =>
         Effect.flip(attention.resolve(project, input, agent(ASKER))).pipe(Effect.map((e) => e.message))
 
       assert.strictEqual(yield* refused({ all: true }), "--all is only for the user; pass your attention id")
       assert.strictEqual(yield* refused({}), "pass your attention id")
-      assert.strictEqual(yield* refused({ id: theirs.id }), `${theirs.id} belongs to another session`)
-      assert.isNull((yield* attention.get(project, theirs.id)).resolvedAt)
+      assert.strictEqual(
+        yield* refused({ attentionId: theirs.attentionId }),
+        `${theirs.attentionId} belongs to another session`,
+      )
+      assert.isNull((yield* attention.get(project, theirs.attentionId)).resolvedAt)
 
-      yield* attention.resolve(project, { id: mine.id }, agent(ASKER))
+      yield* attention.resolve(project, { attentionId: mine.attentionId }, agent(ASKER))
 
-      assert.isNotNull((yield* attention.get(project, mine.id)).resolvedAt)
+      assert.isNotNull((yield* attention.get(project, mine.attentionId)).resolvedAt)
       assert.deepStrictEqual(
-        (yield* attention.resolve(project, { id: theirs.id }, { type: "user" })).map(
+        (yield* attention.resolve(project, { attentionId: theirs.attentionId }, { type: "user" })).map(
           (item) => item.resolvedAt !== null,
         ),
         [true],
@@ -191,11 +194,11 @@ describe("AttentionStore", () => {
       const asked = yield* attention.open(project, ORPHAN, { summary: "which DB: pg or sqlite?" }, agent(ORPHAN))
       yield* sessions.archive(LEAD)
 
-      yield* inbox.insertInbox({ sessionId: ORPHAN, message: "ORPHAN hit its usage limit" })
-      yield* inbox.insertInbox({ sessionId: ORPHAN, message: "ORPHAN hit its usage limit" })
+      yield* inbox.insertInbox({ sessionId: ORPHAN, text: "ORPHAN hit its usage limit" })
+      yield* inbox.insertInbox({ sessionId: ORPHAN, text: "ORPHAN hit its usage limit" })
 
       assert.strictEqual(
-        (yield* attention.get(project, asked.id)).summary,
+        (yield* attention.get(project, asked.attentionId)).summary,
         "which DB: pg or sqlite?\n\nORPHAN hit its usage limit",
       )
     }).pipe(Effect.provide(memory())),

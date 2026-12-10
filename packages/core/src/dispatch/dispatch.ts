@@ -3,7 +3,7 @@ import { sessionLabel } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import { ProcessEvent } from "@vibest/schema/process-event"
 import {
-  AllocationFailed,
+  ExecutionAllocationFailed,
   describeRun,
   NoCallingSession,
   NoHarnessChosen,
@@ -200,7 +200,7 @@ export const make = Effect.gen(function* () {
     session.process !== null &&
     session.process.placedAt !== null &&
     session.process.harness === session.choice.harness &&
-    harnesses.find(session.choice.harness)?.ownSessionId !== true
+    harnesses.find(session.choice.harness)?.ownHarnessSessionId !== true
 
   const admitWaiting = (now?: { readonly id: string; readonly routing: Routing; readonly start: StartNow }) =>
     Effect.gen(function* () {
@@ -271,7 +271,7 @@ export const make = Effect.gen(function* () {
   const run = Effect.fn("Dispatch.run")(
     function* (input: RunInput) {
       yield* migrateProjectMemory(fs, layout.project(input.projectId))
-      const senderId = input.parentSessionId ?? input.origin?.reportTo
+      const senderId = input.parentSessionId ?? input.origin?.sessionId
 
       if (senderId === undefined) return yield* new NoCallingSession({})
       const root = input.root
@@ -317,7 +317,7 @@ export const make = Effect.gen(function* () {
 
       const issues = boundIssue && [{ ref: `I-${boundIssue.number}`, title: boundIssue.title }]
       const prompt = secrets.redact(input.prompt)
-      const facts = { project: root, parentSessionId: input.parentSessionId, prompt, files, issues }
+      const facts = { directory: root, parentSessionId: input.parentSessionId, prompt, files, issues }
 
       const agent = input.agent ?? (yield* plugins.agent(facts))
 
@@ -332,7 +332,7 @@ export const make = Effect.gen(function* () {
             Effect.provideService(Harness.Service, harness),
             Effect.provideService(Harnesses.Service, harnesses),
           ),
-          machine: { id: input.machine.id },
+          machine: input.machine.id,
           runtime: input.runtime ?? (splitFrom === undefined ? undefined : runtimeOf(splitFrom)),
           parentRuntime,
           machines: yield* machinesListing,
@@ -345,12 +345,12 @@ export const make = Effect.gen(function* () {
       const runnableHere = harnessList.pipe(
         Effect.provideService(Harness.Service, harness),
         Effect.provideService(Harnesses.Service, harnesses),
-        Effect.map((rows) => rows.filter((row) => row.status.type === "available").map((row) => row.id)),
+        Effect.map((rows) => rows.filter((row) => row.status.type === "available").map((row) => row.harnessId)),
       )
 
-      if (decision.harness === undefined) return yield* new NoHarnessChosen({ runnable: yield* runnableHere })
+      if (decision.harness === undefined) return yield* new NoHarnessChosen({ known: yield* runnableHere })
       const rt = yield* chosenRuntime(decision)
-      const target = input.machine.id === decision.machine.id ? input.machine.target : undefined
+      const target = input.machine.id === decision.machine ? input.machine.target : undefined
       const runtimeKind = rt.id
 
       if (splitFrom !== undefined) {
@@ -361,14 +361,14 @@ export const make = Effect.gen(function* () {
       }
 
       const inheritedFrom =
-        inherit !== undefined && Object.keys(decision.decidedBy).length === 0 && decision.harness === inherit.harness
+        inherit !== undefined && Object.keys(decision.decisions).length === 0 && decision.harness === inherit.harness
           ? parent?.id
           : undefined
 
       const routed = (e: HarnessUnavailable) =>
         Effect.gen(function* () {
           const origin =
-            Object.keys(decision.decidedBy).length > 0
+            Object.keys(decision.decisions).length > 0
               ? ` (routed: ${describeRun({ ...decision, harness: e.harness })})`
               : inheritedFrom === undefined
                 ? ""
@@ -391,12 +391,12 @@ export const make = Effect.gen(function* () {
 
       const senderMachine =
         input.parentSessionId === undefined && input.origin !== undefined
-          ? ((yield* remoteStore.nameForRemote(input.origin.remote)) ?? input.origin.remote)
+          ? ((yield* remoteStore.nameForRemote(input.origin.machineId)) ?? input.origin.machineId)
           : undefined
 
       const task = sessionEnvelope(senderId, decision.prompt, { machine: senderMachine, attachments: files })
 
-      const routing: Routing = { decidedBy: decision.decidedBy, trace: decision.trace }
+      const routing: Routing = { decisions: decision.decisions, trace: decision.trace }
       const now = yield* Clock.currentTimeMillis
 
       const accept = (shared: string | undefined) =>
@@ -412,7 +412,7 @@ export const make = Effect.gen(function* () {
             if (
               shared !== undefined &&
               !(yield* listProjectRepositories(root).pipe(
-                Effect.mapError((e) => new AllocationFailed({ message: `${root}: ${e.message}` })),
+                Effect.mapError((e) => new ExecutionAllocationFailed({ message: `${root}: ${e.message}` })),
               ))
             )
               yield* copyIncluded(root, cwd).pipe(Effect.mapError(allocating))
@@ -434,7 +434,7 @@ export const make = Effect.gen(function* () {
               executionPromptedAt: 0,
               routing,
               createdAt: now,
-              lastActive: now,
+              lastActiveAt: now,
             }
 
             return yield* lock.withPermits(1)(
@@ -448,7 +448,7 @@ export const make = Effect.gen(function* () {
                   if (retried !== undefined) return { before: retried }
 
                   if (input.env !== undefined && !(yield* roomNow))
-                    return yield* new AllocationFailed({
+                    return yield* new ExecutionAllocationFailed({
                       message: "no free slot; --env cannot be kept for a later start",
                     })
 
@@ -467,7 +467,7 @@ export const make = Effect.gen(function* () {
                         yield* issueStore
                           .update(
                             input.projectId,
-                            boundIssue.id,
+                            boundIssue.issueId,
                             { addSessions: [id] },
                             input.parentSessionId === undefined
                               ? { type: "vibest" }
@@ -518,7 +518,7 @@ export const make = Effect.gen(function* () {
           provider: before.harness === "" ? provider : before.provider,
           model: before.harness === "" ? model : before.model,
           runtime: before.runtime || runtimeKind,
-          decidedBy: before.routing?.decidedBy ?? {},
+          decisions: before.routing?.decisions ?? {},
           trace: before.routing?.trace ?? [],
         }
       }

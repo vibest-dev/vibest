@@ -175,6 +175,8 @@ type callAnswer struct {
 
 func paramValue(param Param, m *Matches) (any, bool, bool) {
 	switch {
+	case param.Kind == KindBool && param.Flag != "":
+		return param.Flag, m.Flag(param.Field), true
 	case param.Kind == KindBool:
 		_, given := m.Value(param.Field)
 		return m.Flag(param.Field), given, true
@@ -276,7 +278,7 @@ func (r endpointRequest) orderedBody(endpoint *Endpoint, requestID string) any {
 	}
 	body := ordered(r.body.Keys(), r.body)
 	if requestID != "" {
-		body.Set("request", requestID)
+		body.Set("requestId", requestID)
 	}
 	return ordered(endpoint.Body, body)
 }
@@ -296,12 +298,8 @@ func queued(path string, value any) (any, error) {
 		out.Set("machine", *sent.Machine)
 	}
 	out.Set("queued", true)
-	var notes []any
-	for _, note := range sent.Notes {
-		notes = append(notes, note.Message)
-	}
-	if len(notes) > 0 {
-		out.Set("notes", notes)
+	if len(sent.Notes) > 0 {
+		out.Set("notes", sent.Notes)
 	}
 	return out, nil
 }

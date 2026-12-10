@@ -48,8 +48,8 @@ describe.skipIf(!herdrOnPath)("runtime-herdr", () => {
               )
               const oldTerminal = TerminalRuntime.terminalOf(name, paneId, "vbt-gone-00000000")
 
-              if (runtime.state !== undefined)
-                assert.strictEqual((yield* Effect.flip(runtime.state(oldTerminal))).code, "not_found")
+              if (runtime.agentStatus !== undefined)
+                assert.strictEqual((yield* Effect.flip(runtime.agentStatus(oldTerminal))).code, "not_found")
               assert.strictEqual((yield* Effect.flip(runtime.close(oldTerminal))).code, "failed")
               assert.isTrue(Exit.isSuccess(yield* Effect.exit(herdr.call("pane.get", { pane_id: paneId }))))
             }).pipe(

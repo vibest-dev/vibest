@@ -46,7 +46,7 @@ export const piEntry = async (w: World, name: string, url: string) => {
 export const runSub = async (w: World, repo: string, session: string, url: string, name: string, task: string) =>
   await runId(
     w,
-    ["pi", "--session", session, "--env", `PI_CODING_AGENT_DIR=${await piDir(w, name, url)}`, "--", task],
+    ["pi", "--runtime-session", session, "--env", `PI_CODING_AGENT_DIR=${await piDir(w, name, url)}`, "--", task],
     { cwd: repo, timeoutMs: 90_000 },
   )
 
@@ -90,7 +90,7 @@ export const entryIdOf = (w: World) =>
 const sendsFrom = (w: World, sender: string, recipient: string) =>
   rows<{ id: number; status: string; execution: number | null; content: string }>(
     w,
-    "SELECT id, status, recipient_execution_id AS execution, content FROM inbox WHERE sender_session_id = ? AND recipient_session_id = ? AND sender_type != 'vibest' AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = inbox.recipient_session_id AND s.message_id = inbox.id)",
+    "SELECT id, status, recipient_execution_id AS execution, text AS content FROM inbox WHERE sender_session_id = ? AND recipient_session_id = ? AND sender_type != 'vibest' AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = inbox.recipient_session_id AND s.message_id = inbox.id)",
     sender,
     recipient,
   )
@@ -126,7 +126,7 @@ const executionErrorChecks: ReadonlyArray<Check> = [
         const notices = () =>
           rows<{ status: string; recipient: string | null; content: string }>(
             w,
-            "SELECT status, recipient_session_id AS recipient, content FROM inbox WHERE about_session_id = ? AND sender_type = 'vibest'",
+            "SELECT status, recipient_session_id AS recipient, text AS content FROM inbox WHERE about_session_id = ? AND sender_type = 'vibest'",
             id,
           )
 
@@ -180,7 +180,7 @@ const sendChecks: ReadonlyArray<Check> = [
         expect(
           countFacts(
             w,
-            "aggregate_id = ? AND type = 'session.inbox.enqueued.2' AND json_extract(data, '$.messageId') = ?",
+            "aggregate_id = ? AND type = 'session.inbox.enqueued.3' AND json_extract(data, '$.messageId') = ?",
             entryId,
             sent[0]!.id,
           ) === 1 &&
@@ -250,7 +250,7 @@ const sendChecks: ReadonlyArray<Check> = [
         expect(
           countFacts(
             w,
-            "aggregate_id = ? AND type = 'session.inbox.enqueued.2' AND json_extract(data, '$.sender.sessionId') = ?",
+            "aggregate_id = ? AND type = 'session.inbox.enqueued.3' AND json_extract(data, '$.sender.sessionId') = ?",
             siblingId,
             id,
           ) === 0,
@@ -313,7 +313,7 @@ const sendChecks: ReadonlyArray<Check> = [
           `missing a Forbidden refusal: ${written}`,
         )
         expect(
-          countFacts(w, "type = 'session.inbox.enqueued.2' AND json_extract(data, '$.sender.sessionId') = ?", id) === 0,
+          countFacts(w, "type = 'session.inbox.enqueued.3' AND json_extract(data, '$.sender.sessionId') = ?", id) === 0,
           `a session.inbox.enqueued names ${id} as sender`,
         )
       } finally {
@@ -363,7 +363,7 @@ const sendChecks: ReadonlyArray<Check> = [
         const notices = () =>
           rows<{ status: string; sender: string | null }>(
             w,
-            "SELECT status, about_session_id AS sender FROM inbox WHERE recipient_session_id = ? AND sender_type = 'vibest' AND instr(content, 'was not delivered') > 0",
+            "SELECT status, about_session_id AS sender FROM inbox WHERE recipient_session_id = ? AND sender_type = 'vibest' AND instr(text, 'was not delivered') > 0",
             entryId,
           )
 
@@ -410,15 +410,11 @@ const checks: ReadonlyArray<Check> = [
         )
 
         const seqOf = (type: string) =>
-          row<{ seq: number }>(
-            w,
-            "SELECT min(seq) AS seq FROM event WHERE aggregate_id = ? AND type = ?",
-            sub,
-            `${type}.1`,
-          )?.seq
+          row<{ seq: number }>(w, "SELECT min(seq) AS seq FROM event WHERE aggregate_id = ? AND type = ?", sub, type)
+            ?.seq
 
-        const started = seqOf("session.execution.allocated")
-        const placed = seqOf("process.updated")
+        const started = seqOf("session.execution.allocated.1")
+        const placed = seqOf("process.updated.2")
         expect(
           started !== undefined && placed !== undefined && started < placed,
           `session.execution.allocated at ${started}, process.updated at ${placed}`,
@@ -618,7 +614,7 @@ const checks: ReadonlyArray<Check> = [
         )
         expect(inboxRows(w, "? IN (sender_session_id, about_session_id)", id) === 0, `rows sent by ${id}`)
         expect(
-          countFacts(w, "type = 'session.inbox.enqueued.2' AND json_extract(data, '$.sender.sessionId') = ?", id) === 0,
+          countFacts(w, "type = 'session.inbox.enqueued.3' AND json_extract(data, '$.sender.sessionId') = ?", id) === 0,
           `a session.inbox.enqueued names ${id} as sender`,
         )
       } finally {
@@ -721,7 +717,7 @@ const checks: ReadonlyArray<Check> = [
 
         const delivered = rows<{ execution: number; content: string }>(
           w,
-          "SELECT recipient_execution_id AS execution, content FROM inbox WHERE recipient_session_id = ? AND status = 'delivered' AND sender_type != 'vibest' AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = inbox.recipient_session_id AND s.message_id = inbox.id) ORDER BY recipient_execution_id",
+          "SELECT recipient_execution_id AS execution, text AS content FROM inbox WHERE recipient_session_id = ? AND status = 'delivered' AND sender_type != 'vibest' AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = inbox.recipient_session_id AND s.message_id = inbox.id) ORDER BY recipient_execution_id",
           sub,
         )
 
@@ -755,7 +751,7 @@ const checks: ReadonlyArray<Check> = [
         expect(
           countFacts(
             w,
-            "type = 'session.inbox.enqueued.2' AND json_extract(data, '$.sessionId') = ? AND json_extract(data, '$.steer') = 1",
+            "type = 'session.inbox.enqueued.3' AND json_extract(data, '$.sessionId') = ? AND json_extract(data, '$.delivery') = 'steer'",
             sub,
           ) === 1,
           "the steer on the idle session was not a plain send",
@@ -786,7 +782,7 @@ const checks: ReadonlyArray<Check> = [
           [
             "run",
             "pi",
-            "--session",
+            "--runtime-session",
             session,
             "--model",
             "no-such-model-e2e",

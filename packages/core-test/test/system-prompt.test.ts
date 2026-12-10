@@ -84,7 +84,7 @@ describe("systemPrompt: the definition body first, then facts that name the chan
 
     assert.include(
       prompt,
-      "Configured MCP servers in this workspace: context7 (remote), team_kb (local) (inspect tools with `vibest mcp ls <server>` or `vibest mcp search <query>`; batch multi-tool calls with `vibest mcp exec`).",
+      "Configured MCP servers in this workspace: context7 (remote), team_kb (local) (inspect tools with `vibest mcp get <server>` or `vibest mcp search <query>`; batch multi-tool calls with `vibest mcp exec`).",
     )
   })
 
@@ -107,16 +107,16 @@ describe("systemPrompt: the definition body first, then facts that name the chan
         }),
       )
 
-      const servers = yield* configuredMcpServers(home)
+      const servers = yield* configuredMcpServers(path.join(home, "mcp.json"))
       assert.deepStrictEqual(servers, [
         { name: "context7", type: "remote" },
         { name: "team_db", type: "local" },
       ])
 
-      const scoped = yield* configuredMcpServers(home, ["team_db", "missing"])
+      const scoped = yield* configuredMcpServers(path.join(home, "mcp.json"), ["team_db", "missing"])
       assert.deepStrictEqual(scoped, [{ name: "team_db", type: "local" }])
 
-      const none = yield* configuredMcpServers(home, [])
+      const none = yield* configuredMcpServers(path.join(home, "mcp.json"), [])
       assert.deepStrictEqual(none, [])
     }).pipe(Effect.provide(Platform.services)),
   )

@@ -6,7 +6,7 @@ import { binary, expect, until } from "../world.ts"
 import { sh } from "./fake-ssh.ts"
 import { setup, stopVibestd, type Setup } from "./machines.ts"
 
-type Machine = { state: string; why?: string }
+type Machine = { status: string; why?: string }
 
 const checks: ReadonlyArray<Check> = [
   {
@@ -28,7 +28,7 @@ const checks: ReadonlyArray<Check> = [
         await failed(["machine", "add", "m", "bare-host"], "vibest is not installed on m")
         await failed(["machine", "add", "m", "refused-host"], "Connection refused")
         await failed(["machine", "add", "m", "self-host"], "m is this vibestd")
-        expect(JSON.parse(await s.okA(["machine", "ls"])).length === 0, "a failed add was recorded")
+        expect(JSON.parse(await s.okA(["machine", "ls"])).data.length === 0, "a failed add was recorded")
 
         await s.okA(["machine", "add", "mb", "b-host"])
 
@@ -57,10 +57,10 @@ const checks: ReadonlyArray<Check> = [
         await until(
           "mb needs_login",
           async () => {
-            const m = (JSON.parse(await s!.okA(["machine", "ls"])) as Array<Machine>)[0]
+            const m = (JSON.parse(await s!.okA(["machine", "ls"])) as { data: Array<Machine> }).data[0]
 
             return (
-              m?.state === "needs_login" && m.why === "b-host wants a login typed by a person (a password or a code)"
+              m?.status === "needs_login" && m.why === "b-host wants a login typed by a person (a password or a code)"
             )
           },
           60_000,
@@ -93,9 +93,9 @@ const checks: ReadonlyArray<Check> = [
         await until(
           "mb unreachable: a different vibestd",
           async () => {
-            const m = (JSON.parse(await s!.okA(["machine", "ls"])) as Array<Machine>)[0]
+            const m = (JSON.parse(await s!.okA(["machine", "ls"])) as { data: Array<Machine> }).data[0]
 
-            return m?.state === "unreachable" && m.why?.startsWith("a different vibestd answers there (") === true
+            return m?.status === "unreachable" && m.why?.startsWith("a different vibestd answers there (") === true
           },
           60_000,
         )

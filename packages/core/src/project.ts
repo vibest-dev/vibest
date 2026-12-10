@@ -26,7 +26,7 @@ export interface ProjectScope {
 
 export interface RecordedRepository {
   readonly path: string
-  readonly remote: string | null
+  readonly url: string | null
 }
 
 export interface RepositoryIdentityEntry {
@@ -115,7 +115,7 @@ export const layer = Layer.effect(
         recorded,
         (entry) =>
           Effect.gen(function* () {
-            const stored = entry.remote === null ? undefined : yield* identityOf(entry.remote)
+            const stored = entry.url === null ? undefined : yield* identityOf(entry.url)
 
             if (stored !== undefined) return { path: entry.path, identity: stored } satisfies RepositoryIdentityEntry
 

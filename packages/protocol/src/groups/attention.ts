@@ -9,6 +9,7 @@ import { described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
 import { AdmissionMiddleware, CallerMiddleware, ProtocolMiddleware, UserMiddleware } from "../middleware.ts"
 import { InvalidCursor, Page, PAGE_FIELDS, PageQuery } from "../page.ts"
+import { AttentionReplyBody } from "../payloads.ts"
 import { ProjectHeaders } from "../protocol.ts"
 import { BooleanFromQuery } from "../schemas.ts"
 
@@ -36,7 +37,7 @@ const endpoints = HttpApiGroup.make("server.attention").add(
         args: ["summary"],
         fields: {
           summary: "What the user needs to decide or do",
-          issue: "The issue it is about: its number (1 or I-1) or id (iss_…)",
+          issueId: { name: "issue", help: "The issue it is about: its number (1 or I-1) or id (iss_…)" },
         },
       },
     }),
@@ -44,9 +45,7 @@ const endpoints = HttpApiGroup.make("server.attention").add(
   HttpApiEndpoint.post("attention.reply", "/api/attention/:attentionId/reply", {
     params: refParam,
     headers: ProjectHeaders,
-    payload: Schema.Struct({
-      message: Schema.String.annotate({ description: "The reply text; - reads it from stdin" }),
-    }),
+    payload: AttentionReplyBody,
     success: Attention.Info,
     error: [...LOOKUP_ERRORS, Attention.InvalidAttention, SessionNotFound],
   })
@@ -67,23 +66,26 @@ const endpoints = HttpApiGroup.make("server.attention").add(
   HttpApiEndpoint.post("attention.resolve", "/api/attention/resolve", {
     headers: ProjectHeaders,
     payload: Attention.ResolveInput,
-    success: Schema.Array(Attention.Info),
+    success: Page("AttentionResolvePage", Attention.Info),
     error: [...LOOKUP_ERRORS, Attention.InvalidAttention],
   }).pipe(
     described("Resolve attention items", "agent", {
       cli: {
         command: "attention resolve",
-        output: "array",
+        output: "page",
         about:
           "Close an item without answering it (an agent withdraws its own question once it no longer needs it), or, for the user, every open item with --all",
-        args: ["id"],
-        fields: { id: ITEM_REF, all: "Every open item of this project (the user only)" },
+        args: ["attentionId"],
+        fields: { attentionId: ITEM_REF, all: "Every open item of this project (the user only)" },
       },
     }),
   ),
   HttpApiEndpoint.get("attention.list", "/api/attention", {
     headers: ProjectHeaders,
-    query: { all: Schema.optional(BooleanFromQuery).annotateKey({ description: "Resolved items too" }), ...PageQuery },
+    query: {
+      resolved: Schema.optional(BooleanFromQuery).annotateKey({ description: "Resolved items too" }),
+      ...PageQuery,
+    },
     success: Page("AttentionPage", Attention.Info),
     error: [Forbidden, ProjectNotFound, InvalidCursor],
   }).pipe(
@@ -93,7 +95,7 @@ const endpoints = HttpApiGroup.make("server.attention").add(
         output: "page",
         about:
           "This project's open items, or every project's outside a project, the most recently changed first, a page at a time: {data, cursor}; pass cursor.next as --cursor for the next page",
-        fields: { all: { help: "Resolved items too", default: false }, ...PAGE_FIELDS },
+        fields: { resolved: { name: "all", help: "Resolved items too", default: false }, ...PAGE_FIELDS },
       },
     }),
   ),

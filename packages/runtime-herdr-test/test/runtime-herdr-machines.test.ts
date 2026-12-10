@@ -78,8 +78,8 @@ const remove = noting(Mirror.remove)
 const event = (link?: Record<string, string>, extra: Partial<Noted> = {}): Noted => ({
   name: "racknerd",
   target: "b-host",
-  vibestd: "v",
-  runtimes: [{ kind: "herdr", status: "online", ...(link !== undefined && { link }) }],
+  machineId: "v",
+  runtimes: [{ runtime: "herdr", status: "online", ...(link !== undefined && { link }) }],
   notes: [],
   ...extra,
 })
@@ -202,7 +202,7 @@ describe("runtime-herdr machines: connect", () => {
   it.effect("no herdr link, an old herdr on B, or no herdr on B: a note or nothing, never an add", () =>
     Effect.gen(function* () {
       const herdr = fake()
-      const offline = event(undefined, { runtimes: [{ kind: "herdr", status: "offline", reason: "no server" }] })
+      const offline = event(undefined, { runtimes: [{ runtime: "herdr", status: "offline", reason: "no server" }] })
       yield* connect(herdr.cli, offline)
       assert.deepStrictEqual(offline.notes, [{ message: "racknerd's herdr is offline: no server" }])
       const nameless = event(undefined)
@@ -211,7 +211,7 @@ describe("runtime-herdr machines: connect", () => {
       const theirs = event({ session: "vibest", version: "0.9.4" })
       yield* connect(herdr.cli, theirs)
       assert.include(theirs.notes[0]!.message, "racknerd's herdr 0.9.4 cannot be viewed from here")
-      const none = event(undefined, { runtimes: [{ kind: "hc", status: "online" }] })
+      const none = event(undefined, { runtimes: [{ runtime: "hc", status: "online" }] })
       yield* connect(herdr.cli, none)
       assert.deepStrictEqual(none.notes, [])
       assert.strictEqual(adds(herdr.calls).length, 0)
@@ -252,7 +252,7 @@ describe("runtime-herdr machines: remove", () => {
       yield* remove(fake().cli, gone)
       assert.deepStrictEqual(gone.notes, [])
       const hcOnly = fake({}, [profile()])
-      yield* remove(hcOnly.cli, event(undefined, { runtimes: [{ kind: "hc", status: "online" }] }))
+      yield* remove(hcOnly.cli, event(undefined, { runtimes: [{ runtime: "hc", status: "online" }] }))
       assert.strictEqual(hcOnly.catalog.length, 1)
     }),
   )
@@ -269,7 +269,7 @@ describe("runtime-herdr machines: remove", () => {
 })
 
 describe("runtime-herdr machines: locate", () => {
-  const peer = { id: "racknerd", target: "b-host", link: { session: "vibest" } }
+  const peer = { machine: "racknerd", target: "b-host", link: { session: "vibest" } }
   const there: HerdrTerminal = { session: "vibest", pane: "w1:p3", name: agentName(SESSION) }
 
   it.effect(
@@ -340,8 +340,8 @@ describe("runtime-herdr machines: remote terminal targets", () => {
         runtime.close(terminal),
         runtime.focus!(terminal),
         runtime.run!(terminal, { argv: ["pi"], env: {} }),
-        runtime.state!(terminal),
-        runtime.session!(terminal),
+        runtime.agentStatus!(terminal),
+        runtime.harnessSessionId!(terminal),
         runtime.present!(terminal, { agent: "a" }),
       ]
 

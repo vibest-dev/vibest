@@ -92,7 +92,7 @@ export const key = (input: {
 export const defaultIdleTimeoutMs = (config: Mcp.ServerConfig): number => {
   if (config.idleTimeoutMs !== undefined) return config.idleTimeoutMs
 
-  if (config.type === "local" && config.cwd === undefined) return DEFAULT_WORKSPACE_IDLE_TIMEOUT_MS
+  if (config.type === "local" && config.directory === undefined) return DEFAULT_WORKSPACE_IDLE_TIMEOUT_MS
 
   return DEFAULT_GLOBAL_IDLE_TIMEOUT_MS
 }
@@ -162,7 +162,7 @@ export const make = Effect.fn("McpPool.make")(function* (options?: { readonly ba
       slot.lock.withPermit,
       Effect.onError((cause) =>
         forget.pipe(
-          Effect.andThen(Deferred.succeed(slot.outcome, { status: "failed", error: String(Cause.squash(cause)) })),
+          Effect.andThen(Deferred.succeed(slot.outcome, { type: "failed", error: String(Cause.squash(cause)) })),
         ),
       ),
     )

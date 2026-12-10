@@ -1,4 +1,4 @@
-import { shellQuote } from "@vibest/schema/layout"
+import { inside, shellQuote } from "@vibest/schema/layout"
 import { Config, Context, Data, Effect, FileSystem, Option, Path, Predicate, Random } from "effect"
 
 import type { Launch } from "./runtime.ts"
@@ -26,17 +26,10 @@ export const privateTmp = Effect.fn("privateTmp")(function* (tmpdir: string, fal
   const path = yield* Path.Path
   const unsafe = (message: string) => new SystemPromptDirUnsafe({ message })
 
-  if (tmpdir !== "") {
-    const dir = path.join(tmpdir, "vibest")
-    yield* fs.makeDirectory(dir, { recursive: true, mode: 0o700 }).pipe(Effect.mapError((e) => unsafe(e.message)))
-
-    return dir
-  }
-
   const user = yield* UserPlatform
 
-  if (user.uid === undefined) return yield* unsafe("TMPDIR is not set and this platform has no user id")
-  const dir = path.join(fallbackParent, `vibest-${user.uid}`)
+  if (user.uid === undefined) return yield* unsafe("this platform has no user id")
+  const dir = path.join(tmpdir === "" ? fallbackParent : tmpdir, `vibest-${user.uid}`)
   yield* fs
     .makeDirectory(dir, { mode: 0o700 })
     .pipe(
@@ -74,7 +67,7 @@ const promptFile = (id: string, name: string) =>
   Effect.gen(function* () {
     const path = yield* Path.Path
 
-    return path.join(yield* systemPromptRoot, id, name)
+    return inside(path, yield* systemPromptRoot, id, name)
   })
 
 export const systemPromptFile = (id: string) => promptFile(id, "system-prompt.md")
@@ -99,7 +92,7 @@ export const removeSystemPrompt = (id: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
-    yield* fs.remove(path.join(yield* systemPromptRoot, id), { recursive: true, force: true })
+    yield* fs.remove(inside(path, yield* systemPromptRoot, id), { recursive: true, force: true })
   }).pipe(Effect.ignore)
 
 export const SHELL_HANDOFF: ReadonlyArray<string> = ["sh", "-c", '"$@"; exec "${SHELL:-/bin/sh}"', "sh"]
@@ -109,30 +102,14 @@ export const isShellHandoff = (launch: Launch) =>
   launch.argv.length === SHELL_HANDOFF.length &&
   launch.argv.every((arg, i) => arg === SHELL_HANDOFF[i])
 
-const IDENTITY_ENV = [
-  "VIBEST_SESSION_ID",
-  "VIBEST_PROCESS",
-  "VIBEST_EXECUTION",
-  "VIBEST_PROJECT_ID",
-  "VIBEST_PROJECT_DIR",
-  "VIBEST_SCRATCHPAD_DIR",
-  "VIBEST_ISSUE_ID",
-  "VIBEST_HARNESS",
-  "VIBEST_RUNTIME",
-  "VIBEST_HOME",
-  "VIBEST_CLI",
-] as const
+const IDENTITY_ENV = ["VIBEST_SESSION_ID", "VIBEST_PROCESS_ID", "VIBEST_HOME", "VIBEST_CLI_PATH"] as const
 
-const UNSET_WHEN_OMITTED = ["VIBEST_EXECUTION"] as const
-
-const identityArgs = (env: Readonly<Record<string, string>>) => [
-  ...UNSET_WHEN_OMITTED.flatMap((key) => (env[key] === undefined ? ["-u", key] : [])),
-  ...IDENTITY_ENV.flatMap((key) => {
+const identityArgs = (env: Readonly<Record<string, string>>) =>
+  IDENTITY_ENV.flatMap((key) => {
     const value = env[key]
 
     return value === undefined ? [] : [`${key}=${value}`]
-  }),
-]
+  })
 
 const MESSAGE_FROM_FILE = 'm=$(cat -- "$0") || exit 1; exec "$@" "$m"'
 

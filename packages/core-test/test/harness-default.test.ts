@@ -8,14 +8,14 @@ import { makePlugins } from "../../core/src/plugin.ts"
 import { harnessDefaultPlugin } from "../../plugin-builtins/src/harness-default.ts"
 
 const event = (harness: string | undefined, claude: boolean) => ({
-  project: "/r",
+  directory: "/r",
   agent: "general",
   parentSessionId: undefined,
   prompt: "",
   harness,
   provider: undefined,
   model: undefined,
-  machine: { id: "local" },
+  machine: "local",
   runtime: undefined,
   parentRuntime: undefined,
   machines: [],

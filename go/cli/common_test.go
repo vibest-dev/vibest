@@ -113,9 +113,34 @@ func hostEnv() []string {
 	return env
 }
 
-func baseCommand(vibestHome, stub, workdir string, args ...string) invocation {
-	env := append(hostEnv(), "VIBEST_HOME="+vibestHome, "VIBEST_SERVER_EXEC="+stub)
-	return invocation{bin: vibestBin, args: args, env: env, dir: workdir}
+func installedWith(t testing.TB, vibestd string) string {
+	t.Helper()
+	dir := testkit.TempDir(t)
+	bin := filepath.Join(dir, "bin", "vibest")
+	libexec := filepath.Join(dir, "libexec", "vibestd")
+	for _, path := range []string{bin, libexec} {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Link(vibestBin, bin); err != nil {
+		data, err := os.ReadFile(vibestBin)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(bin, data, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(vibestd, libexec); err != nil {
+		t.Fatal(err)
+	}
+	return bin
+}
+
+func baseCommand(vibestHome, bin, workdir string, args ...string) invocation {
+	env := append(hostEnv(), "VIBEST_HOME="+vibestHome)
+	return invocation{bin: bin, args: args, env: env, dir: workdir}
 }
 
 func (call invocation) with(env ...string) invocation {
@@ -149,6 +174,7 @@ type harness struct {
 	workdir  string
 	sock     string
 	stub     string
+	bin      string
 	sentinel string
 }
 
@@ -178,11 +204,12 @@ func buildHarness(t testing.TB, dir, home, workdir string, passthrough bool) *ha
 		script = stubCLIScript()
 	}
 	testkit.WriteExecutable(t, h.stub, script)
+	h.bin = installedWith(t, h.stub)
 	return h
 }
 
 func (h *harness) cmd(args ...string) invocation {
-	return baseCommand(h.home, h.stub, h.workdir, args...)
+	return baseCommand(h.home, h.bin, h.workdir, args...)
 }
 
 func (h *harness) run(t testing.TB, args []string, env ...string) outcome {

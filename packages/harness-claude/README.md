@@ -26,7 +26,7 @@ vibestd's unix socket `<VIBEST_HOME>/vibest.sock`; the plugin runs no `vibest` p
   the two-line form (`Message from @General · <title> (<id>)` then the first line; a notice is `Message from Vibest`, a user send is `Message from You`) and its full text. The line is submitted with
   `$.prompt.submit` from the AbovePrompt `ui.render` hook, one batch per draw, and this module's own `prompt.submit`
   hook attaches the full text as context. This module's own `prompt.submit` hook reports the batch accepted
-  (`PromptSubmit` with `origin: "vibest"` and the row ids) before the prompt goes on, or, for a batch submitted over a
+  (`{ type: "accepted", messageIds }`, the body every vibest integration writes) before the prompt goes on, or, for a batch submitted over a
   running turn, when its own turn starts; vibestd answers the execution the batch opened, and the turn's end report
   names it. A
   `drop` (Claude refuses a plugin's submit after the person pressed Esc, until someone types) is reported with
@@ -45,9 +45,9 @@ answers with a pass. The tool arguments sent to the guard are the `tool.call` in
 (`tool`, `tool_use_id`, `consent`, `agentId`).
 
 Every request carries the session headers from `@vibest/protocol` `sessionHeaders`: protocol, `VIBEST_SESSION_ID`,
-`VIBEST_PROJECT_ID`, the current Claude session id, `VIBEST_HARNESS`, the cwd, `VIBEST_RUNTIME` and the
-plugin version. Paths carry no version; the only one is `PROTOCOL` in the `vibest-protocol` header. vibestd refuses a
-request with an unknown session (404), a missing or wrong project id (403) or another protocol (409). A 409 body holds
+the current Claude session id, the harness name `claude`, the cwd and the plugin version; vibestd takes the project from
+the session. Paths carry no version; the only one is `PROTOCOL` in the `vibest-protocol` header. vibestd refuses a
+request with an unknown session (404), a wrong project id (403) or another protocol (409). A 409 body holds
 vibestd's protocol and version, a message and the command to run (`action`); the plugin puts them on the status line
 until a request goes through again, and the guard still refuses each tool call, giving them as the reason.
 
@@ -66,7 +66,7 @@ The plugin directory holds exactly:
 - `.claude-plugin/plugin.json`, generated: `src/manifest.json` with `version` set from this `package.json`.
 - `hooks/hooks.json`: `"modules": ["./register.mjs"]` only. No command-hook map and no shell wrapper.
 - `hooks/register.mjs`, generated: a single ES module with no imports. It bundles `src/plugin.ts` with the header
-  helper it imports from `@vibest/protocol`; the build inlines the package version as `VIBEST_PLUGIN_VERSION`. Prebuilt JS is a delivery choice; Claude Code can also load TypeScript hooks modules.
+  helper it imports from `@vibest/protocol`; the build inlines the package version as `VIBEST_VERSION`. Prebuilt JS is a delivery choice; Claude Code can also load TypeScript hooks modules.
 - `README.md`, `LICENSE` and `NOTICE`.
 
 `$.plugin` has no version, so the build inlines it. Bun writes each module's path relative to the working directory

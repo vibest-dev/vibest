@@ -15,7 +15,7 @@ import { Git } from "@vibest/core/worktree/git"
 import type { ACCESS } from "@vibest/protocol/access"
 import { Forbidden } from "@vibest/protocol/errors"
 import { Caller, type CallerIdentity } from "@vibest/protocol/middleware"
-import type { Actor, SessionActor, UserActor } from "@vibest/schema/event"
+import type { SessionActor, UserActor } from "@vibest/schema/event"
 import { PROJECT_HEADER } from "@vibest/schema/headers"
 import { ProjectNotFound } from "@vibest/schema/project"
 import { AmbiguousSession } from "@vibest/schema/session"
@@ -43,7 +43,7 @@ const userActor = (c: CallerIdentity): UserActor => ({
   ...((Predicate.isTagged(c, "Cli") || Predicate.isTagged(c, "Remote")) && c.declared),
 })
 
-const projectOf = (c: CallerIdentity) => (c.projectId === "" ? undefined : c.projectId)
+export const projectOf = (c: CallerIdentity) => (c.projectId === "" ? undefined : c.projectId)
 
 export const localMatches = <E>(lookup: Result.Result<string, E | AmbiguousSession>): ReadonlyArray<string> =>
   Predicate.isTagged(lookup, "Success")
@@ -72,7 +72,7 @@ export const make = Effect.gen(function* () {
   const git = yield* Git.Service
   const remoteStore = yield* RemoteStore.Service
 
-  const actorOf = (c: CallerIdentity, forwarded?: SessionActor): Effect.Effect<Actor> =>
+  const actorOf = (c: CallerIdentity, forwarded?: SessionActor): Effect.Effect<SessionActor | UserActor> =>
     Effect.gen(function* () {
       if (Predicate.isTagged(c, "Session")) return yield* remoteStore.sessionActorOf(c.sessionId)
 
@@ -121,7 +121,7 @@ export const make = Effect.gen(function* () {
         })
       const directory = yield* projectStore.projectDirectory(id)
 
-      if (directory === undefined) return yield* new ProjectNotFound({ project: id })
+      if (directory === undefined) return yield* new ProjectNotFound({ projectId: id })
 
       return { id, directory }
     })
@@ -134,12 +134,12 @@ export const make = Effect.gen(function* () {
     input: {
       readonly callerEnv: Readonly<Record<string, string>>
       readonly runtime?: string | undefined
-      readonly runtimeSession?: string | undefined
+      readonly runtimeSessionId?: string | undefined
     },
   ) =>
     Effect.gen(function* () {
       const specs = yield* runtimes.callers
-      const at = callerTarget(specs, filterCallerEnv(specs, input.callerEnv), input.runtime, input.runtimeSession)
+      const at = callerTarget(specs, filterCallerEnv(specs, input.callerEnv), input.runtime, input.runtimeSessionId)
 
       if ("refused" in at) return yield* new Forbidden({ method, message: at.refused })
 

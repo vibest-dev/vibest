@@ -38,7 +38,7 @@ export const AgentHandler = HttpApiBuilder.group(VibestApi, "server.agent", (han
                   }
 
                   return {
-                    id,
+                    agentId: id,
                     description,
                     plugin,
                     ...(harness !== undefined && { harness }),
@@ -51,15 +51,20 @@ export const AgentHandler = HttpApiBuilder.group(VibestApi, "server.agent", (han
                 },
               ),
             }),
-            invalid: agents.invalid.map(({ id, source, error, plugin }) => ({ id, source, error, plugin })),
+            invalid: agents.invalid.map(({ id, source, error, plugin }) => ({
+              ...(id !== undefined && { agentId: id }),
+              source,
+              error,
+              plugin,
+            })),
           }
         }),
       )
       .handle("agent.outdated", () =>
         UserCaller.use(() => sessions.outdated).pipe(Effect.map((data) => pageReply({ data }))),
       )
-      .handle("agent.restart", ({ payload: { sessionIds, after } }) =>
-        UserCaller.use(() => sessions.restart(sessionIds, after)),
+      .handle("agent.restart", ({ payload: { sessionIds, afterPid } }) =>
+        UserCaller.use(() => sessions.restart(sessionIds, afterPid)),
       )
   }),
 )

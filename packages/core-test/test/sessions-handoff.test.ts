@@ -25,7 +25,7 @@ const inboxStatus = (sessionId: string, content?: string) =>
       ? sql<{ status: string }>`SELECT status FROM inbox WHERE recipient_session_id = ${sessionId} ORDER BY id`
       : sql<{
           status: string
-        }>`SELECT status FROM inbox WHERE recipient_session_id = ${sessionId} AND content = ${content}`,
+        }>`SELECT status FROM inbox WHERE recipient_session_id = ${sessionId} AND text = ${content}`,
   )
 
 test(
@@ -106,7 +106,7 @@ test(
     yield* inbox.undelivered((yield* sessionStore.getSession(entryId))!, [item!], "definite refusal")
     assert.deepStrictEqual(
       yield* sql<{ sessionId: string }>`SELECT recipient_session_id AS sessionId FROM inbox
-        WHERE sender_type = 'vibest' AND instr(content, 'definite refusal') > 0`,
+        WHERE sender_type = 'vibest' AND instr(text, 'definite refusal') > 0`,
       [{ sessionId: id }],
     )
   }),
@@ -150,7 +150,7 @@ test(
     assert.deepStrictEqual(yield* inboxStatus(entryId, "hello"), [{ status: "delivering" }])
     yield* integration.prompt(
       { id: entryId, harness: "pulling-pi" },
-      JSON.stringify({ type: "accepted", ids: taken!.ids }),
+      JSON.stringify({ type: "accepted", messageIds: taken!.messageIds }),
     )
     assert.deepStrictEqual(yield* inboxStatus(entryId, "hello"), [{ status: "delivered" }])
   }),
@@ -173,7 +173,7 @@ test(
     assert.deepStrictEqual(yield* inboxStatus(entryId, "two"), [{ status: "delivering" }])
     yield* integration.prompt(
       { id: entryId, harness: "pulling-pi" },
-      JSON.stringify({ type: "accepted", ids: taken!.ids }),
+      JSON.stringify({ type: "accepted", messageIds: taken!.messageIds }),
     )
     assert.deepStrictEqual(yield* inboxStatus(entryId, "one"), [{ status: "delivered" }])
     assert.deepStrictEqual(yield* inboxStatus(entryId, "two"), [{ status: "delivered" }])
@@ -272,9 +272,9 @@ test(
 
     assert.deepStrictEqual(dropped, [])
 
-    const notices = yield* sql<{ content: string }>`SELECT content FROM inbox
+    const notices = yield* sql<{ content: string }>`SELECT text AS content FROM inbox
       WHERE recipient_session_id = ${entryId} AND sender_type = 'vibest'
-        AND instr(content, 'was not delivered: it was archived') > 0`
+        AND instr(text, 'was not delivered: it was archived') > 0`
 
     assert.deepStrictEqual(notices, [])
   }),
@@ -291,7 +291,7 @@ test(
     const [stopped] = yield* sql<{ at: number }>`SELECT ended_at AS at FROM process WHERE session_id = ${id}
       AND end_reason = 'stopped'`
 
-    yield* sql`INSERT INTO inbox (recipient_session_id, id, sender_type, sender_key, content, status, enqueued_at)
+    yield* sql`INSERT INTO inbox (recipient_session_id, id, sender_type, sender_key, text, status, enqueued_at)
       VALUES (${id}, 99, 'user', 'user', 'before the stop', 'pending', ${stopped!.at - 1})`
     assert.deepStrictEqual(yield* sessionStore.waitQueue(id), [])
     yield* sql`DELETE FROM inbox WHERE recipient_session_id = ${id} AND id = 99`

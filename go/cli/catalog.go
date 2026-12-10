@@ -31,7 +31,7 @@ func harnessModels(m *Matches) int {
 		if err != nil {
 			return dispatchAPIError(err)
 		}
-		return writeSerializedJSON(listed.Data)
+		return writeSerializedJSON(listed)
 	}
 	var rows api.HarnessListResponse
 	if err := client.GetJSON(api.EndpointHarnessList.Path, &rows); err != nil {
@@ -43,10 +43,10 @@ func harnessModels(m *Matches) int {
 		if row.Status.Available == nil {
 			continue
 		}
-		entry := sock.NewObject().Set("harness", row.Id)
+		entry := sock.NewObject().Set("harness", row.HarnessId)
 		listed = append(listed, entry)
 		wg.Go(func() {
-			models, err := modelsOf(client, row.Id, provider)
+			models, err := modelsOf(client, row.HarnessId, provider)
 			if err != nil {
 				entry.Set("error", err.Error())
 				return
@@ -55,8 +55,6 @@ func harnessModels(m *Matches) int {
 		})
 	}
 	wg.Wait()
-	if listed == nil {
-		listed = []any{}
-	}
-	return writeSerializedJSON(listed)
+	writeJSONLine(listPage(listed))
+	return 0
 }

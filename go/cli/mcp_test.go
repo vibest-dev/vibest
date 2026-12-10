@@ -1,8 +1,6 @@
 package cli
 
 import (
-	"os"
-	"path/filepath"
 	"testing"
 
 	"github.com/vibest-dev/vibest/go/api"
@@ -28,8 +26,8 @@ func TestStripOptionalNullFieldsAcrossMcpLsPayloads(t *testing.T) {
 		raw, want string
 	}{
 		{transformServerList,
-			`{"data":[{"name":"fs","type":"local","exposure":"skill","status":{"status":"needs_auth","error":"login","requiredScope":null},"title":null,"instructions":null,"toolCount":1,"capabilities":null,"pooled":null,"codemode":true,"disabled":null,"url":null,"command":["npx"]}],"cursor":{}}`,
-			`[{"name":"fs","type":"local","exposure":"skill","status":{"status":"needs_auth","error":"login"},"toolCount":1,"codemode":true,"command":["npx"]}]`},
+			`{"data":[{"name":"fs","type":"local","exposure":"skill","status":{"type":"needs_auth","error":"login","requiredScope":null},"title":null,"instructions":null,"toolCount":1,"capabilities":null,"pooled":null,"codemode":true,"disabled":null,"url":null,"command":["npx"]}],"cursor":{}}`,
+			`{"data":[{"name":"fs","type":"local","exposure":"skill","status":{"type":"needs_auth","error":"login"},"toolCount":1,"codemode":true,"command":["npx"]}],"cursor":{}}`},
 		{transformToolInfo,
 			`{"server":"fs","name":"read","title":null,"description":"Read","signature":"read()","inputSchema":{},"outputSchema":null,"annotations":null}`,
 			`{"server":"fs","name":"read","description":"Read","signature":"read()","inputSchema":{}}`},
@@ -59,7 +57,7 @@ func TestMcpAddPayloadValidatesMutuallyExclusiveInputs(t *testing.T) {
 		t.Errorf("remote %s", got)
 	}
 	local, _ := mcpAddPayload(mcpAddOptions{args: []string{"npx", "srv"}, cwd: new("/tmp"), exposure: new(api.McpExposureModeSkill)})
-	if got, want := sock.JSON(local), `{"type":"local","command":["npx","srv"],"cwd":"/tmp","exposure":"skill"}`; got != want {
+	if got, want := sock.JSON(local), `{"type":"local","command":["npx","srv"],"directory":"/tmp","exposure":"skill"}`; got != want {
 		t.Errorf("local %s", got)
 	}
 }
@@ -105,28 +103,27 @@ func TestTransformExecAndCallPreserveExplicitNullValues(t *testing.T) {
 	}
 }
 
-func TestMcpLsModesConfigErrorsAndRemoveMatchContract(t *testing.T) {
+func TestMcpGetTypesInputErrorsAndRemoveMatchContract(t *testing.T) {
 	h := newHarness(t, false)
 	for _, c := range []struct {
 		args []string
 		want string
 	}{
-		{[]string{"mcp", "ls", "--events", "--skills"}, "McpConfigError: Specify at most one of --events, --skills, or --types\n"},
-		{[]string{"mcp", "ls", "fs", "read", "--types"}, "McpConfigError: --types cannot be combined with a <tool> argument\n"},
-		{[]string{"mcp", "ls", "--events"}, "McpConfigError: --events and --skills require a <server> argument\n"},
+		{[]string{"mcp", "get", "fs", "--events", "--skills"}, "InvalidInput: Specify at most one of --events or --skills\n"},
+		{[]string{"mcp", "get", "fs", "read", "--events"}, "InvalidInput: --events and --skills cannot be combined with a <tool> argument\n"},
 	} {
 		configWant(t, h.run(t, c.args), 1, "", c.want)
 	}
 
-	types, req := h.mockOne(t, []string{"mcp", "ls", "--types"}, "200 OK", `{"declarations":"declare const x: number;","servers":[],"toolCount":0}`)
+	types, req := h.mockOne(t, []string{"mcp", "types"}, "200 OK", `{"declarations":"declare const x: number;","servers":[],"toolCount":0}`)
 	configWant(t, types, 0, "declare const x: number;\n", "")
 	if req.Route != "/api/codemode/declarations" {
 		t.Fatalf("route %q", req.Route)
 	}
 
-	inspect, requests := h.mockScript(t, []string{"mcp", "ls", "fs"},
+	inspect, requests := h.mockScript(t, []string{"mcp", "get", "fs"},
 		ok200(`{"data":[{"server":"fs","name":"read","title":null,"description":"Read file","signature":"read()","inputSchema":{},"outputSchema":null,"annotations":null}],"cursor":{}}`),
-		reply("502 Bad Gateway", `{"_tag":"McpToolCallError","server":"fs","tool":"skills","message":"unsupported"}`),
+		reply("502 Bad Gateway", `{"_tag":"McpToolCallFailed","server":"fs","tool":"skills","message":"unsupported"}`),
 		ok200(`{"data":[{"name":"changed","description":null,"delivery":["sse"],"inputSchema":null,"payloadSchema":null}],"cursor":{}}`))
 	configWant(t, inspect, 0, `{"server":"fs","tools":[{"server":"fs","name":"read","description":"Read file","signature":"read()","inputSchema":{}}],"skills":[],"events":[{"name":"changed","delivery":["sse"]}]}`+"\n", "")
 	if len(requests) != 3 || requests[0].Route != "/api/mcp/tool?server=fs" || requests[1].Route != "/api/mcp/server/fs/skill" || requests[2].Route != "/api/mcp/server/fs/event" {
@@ -145,16 +142,16 @@ func TestMcpLsModesConfigErrorsAndRemoveMatchContract(t *testing.T) {
 
 func TestMcpOpsCommandsMatchContract(t *testing.T) {
 	h := newHarness(t, false)
-	out, req := h.configCall(t, []string{"mcp", "add", "fs", "--cwd", "/work", "--", "npx", "-y", "srv"}, "200 OK",
-		`{"name":"fs","type":"local","exposure":"skill","status":{"status":"pending"},"title":null,"toolCount":0,"command":["npx","-y","srv"]}`)
-	configWant(t, out, 0, `{"name":"fs","type":"local","exposure":"skill","status":{"status":"pending"},"toolCount":0,"command":["npx","-y","srv"]}`+"\n", "")
-	if req.Method != "PUT" || req.Route != "/api/mcp/server/fs" || req.Body != `{"type":"local","command":["npx","-y","srv"],"cwd":"/work"}` {
+	out, req := h.configCall(t, []string{"mcp", "add", "fs", "--working-directory", "/work", "--", "npx", "-y", "srv"}, "200 OK",
+		`{"name":"fs","type":"local","exposure":"skill","status":{"type":"pending"},"title":null,"toolCount":0,"command":["npx","-y","srv"]}`)
+	configWant(t, out, 0, `{"name":"fs","type":"local","exposure":"skill","status":{"type":"pending"},"toolCount":0,"command":["npx","-y","srv"]}`+"\n", "")
+	if req.Method != "PUT" || req.Route != "/api/mcp/server/fs" || req.Body != `{"type":"local","command":["npx","-y","srv"],"directory":"/work"}` {
 		t.Fatalf("add request %+v", req)
 	}
 
 	out, req = h.configCall(t, []string{"mcp", "search", "read"}, "200 OK", `{"data":[],"cursor":{}}`)
-	configWant(t, out, 0, "[]\n", "")
-	if req.Route != "/api/mcp/tool/search?q=read" {
+	configWant(t, out, 0, `{"data":[],"cursor":{}}`+"\n", "")
+	if req.Route != "/api/mcp/tool/search?query=read" {
 		t.Fatalf("search route %q", req.Route)
 	}
 
@@ -170,16 +167,12 @@ func TestMcpOpsCommandsMatchContract(t *testing.T) {
 		t.Fatalf("call %+v %+v", out, req)
 	}
 
-	script := filepath.Join(h.dir, "script.js")
-	if err := os.WriteFile(script, []byte("return input.n + 1;"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	out, req = h.configCall(t, []string{"mcp", "exec", "--file", script, "--input", `{"n":41}`, "--server", "fs", "--timeout", "5000"}, "200 OK",
+	out, req = h.configCall(t, []string{"mcp", "exec", "--code-file", "script.js", "--input", `{"n":41}`, "--server", "fs", "--timeout-ms", "5000"}, "200 OK",
 		`{"ok":true,"value":42,"logs":[],"calls":[],"storeWrites":{"set":{},"delete":[]}}`)
 	if out.Code != 0 || req.Method != "POST" || req.Route != "/api/codemode/execute" {
 		t.Fatalf("exec %+v %+v", out, req)
 	}
-	if configField(t, req.Body, "code") != "return input.n + 1;" || configJSON(t, req.Body, "bindings", "input", "n") != "41" ||
+	if configField(t, req.Body, "codeFile") != "script.js" || configJSON(t, req.Body, "bindings", "input", "n") != "41" ||
 		configJSON(t, req.Body, "servers") != `["fs"]` || configJSON(t, req.Body, "limits", "timeoutMs") != "5000" {
 		t.Fatalf("exec body %s", req.Body)
 	}

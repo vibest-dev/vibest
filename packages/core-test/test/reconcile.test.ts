@@ -47,7 +47,7 @@ describe("reconcile: a terminal whose agent has not started", () => {
           executionState: "open",
           executionPromptedAt: 1,
           createdAt: 1,
-          lastActive: 1,
+          lastActiveAt: 1,
         },
         projectId,
         { cwd: repo },

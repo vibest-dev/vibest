@@ -29,12 +29,10 @@ const capture = Plugin.define({
     ),
 })
 
-const agentEnv = (home: string, sessionId: string, projectId: string) => ({
+const agentEnv = (home: string, sessionId: string) => ({
   HOME: home,
   VIBEST_HOME: home,
-  VIBEST_AGENT: "coordinator",
   VIBEST_SESSION_ID: sessionId,
-  VIBEST_PROJECT_ID: projectId,
 })
 
 describe("vibest run --file", () => {
@@ -63,7 +61,7 @@ describe("vibest run --file", () => {
           { agent: "coordinator" },
         )
 
-        const env = agentEnv(layout.home, entry.sessionId, String(entry.projectId))
+        const env = agentEnv(layout.home, entry.sessionId)
 
         const ran = yield* runVibest(repo, env, [
           "run",
@@ -105,22 +103,21 @@ describe("vibest run --file", () => {
         const env = {
           HOME: home,
           VIBEST_HOME: home,
-          VIBEST_AGENT: "general",
           VIBEST_SESSION_ID: "abcd1234-abcd-4abc-8abc-abcd1234abcd",
         }
 
         const run = (args: ReadonlyArray<string>) => runVibest(dir, env, ["run", ...args, "--", "task"])
         const missing = yield* run(["--file", path.join(dir, "missing.md")])
         assert.strictEqual(missing.code, 1)
-        assert.match(missing.stderr, /^FileInput: cannot read --file /)
+        assert.match(missing.stderr, /^FileReadFailed: cannot read --file /)
         const folder = yield* run(["--file", dir])
         assert.strictEqual(folder.code, 1)
-        assert.match(folder.stderr, /^FileInput: --file .* is not a regular file/)
+        assert.match(folder.stderr, /^InvalidInput: --file .* is not a regular file/)
         const big = path.join(dir, "big.txt")
         yield* fs.writeFile(big, new Uint8Array(FILE_CAP + 1))
         const over = yield* run(["--file", big])
         assert.strictEqual(over.code, 1)
-        assert.match(over.stderr, /^FileInput: --file .* is larger than 10 MiB/)
+        assert.match(over.stderr, /^InvalidInput: --file .* is larger than 10 MiB/)
       }).pipe(Effect.provide(Platform.services)),
     30_000,
   )

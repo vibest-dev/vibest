@@ -15,7 +15,7 @@ import { LOCAL, MODS_OUTDATED, NOT_CONNECTED, REFUSED, type WatchedState } from 
 import { emptyState } from "./watch-state.ts"
 
 const info = (id: string, status: HarnessInfo["status"]): HarnessInfo => ({
-  id,
+  harnessId: id,
   binary: id,
   status,
   listing: { type: "pending" },

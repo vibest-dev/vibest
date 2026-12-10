@@ -3,10 +3,12 @@ import path from "node:path"
 
 import { assert, describe, it } from "@effect/vitest"
 import { connect } from "@vibest/client/client"
+import { Bus } from "@vibest/core/bus"
 import { Database } from "@vibest/core/database/database"
 import { sessionHeaders } from "@vibest/protocol/protocol"
 import { Layout } from "@vibest/schema/layout"
-import { authed, makeRepository } from "@vibest/testkit/fakes"
+import { SessionEvent } from "@vibest/schema/session-event"
+import { authed, makeRepository, writeCodeFile } from "@vibest/testkit/fakes"
 import { asCli, servedOnTestLayer } from "@vibest/testkit/rpc-helpers"
 import { fakeMcpScript } from "@vibest/util/fakes/fake-mcp"
 import { Effect, Exit } from "effect"
@@ -45,7 +47,20 @@ describe("vibestd /api/automation endpoints", () => {
           const rawClient = yield* connect(layout.socket)
           const client = yield* asCli(rawClient, workDir)
 
-          yield* client["server.project"]["project.open"]({ payload: { directory: workDir } })
+          const { projectId } = yield* client["server.project"]["project.add"]({ payload: { directory: workDir } })
+
+          yield* writeCodeFile(
+            projectId,
+            undefined,
+            "gate.js",
+            `
+              const res = await tools.counter.check_status({});
+              const seen = (input.state?.seen ?? 0) + 1;
+              if (!res.ready) return { state: { seen } };
+              return { state: { seen }, done: true };
+            `,
+          )
+          yield* writeCodeFile(projectId, undefined, "noop.js", "return null;")
 
           const ping = yield* rawClient["server.server"]["server.ping"]()
           assert.strictEqual(ping.capabilities?.automation, true)
@@ -55,7 +70,7 @@ describe("vibestd /api/automation endpoints", () => {
             payload: {
               type: "local",
               command: [process.execPath, counterScript],
-              cwd: workDir,
+              directory: workDir,
               protocol: "legacy",
             },
           })
@@ -65,35 +80,65 @@ describe("vibestd /api/automation endpoints", () => {
             payload: {
               name: "counter-gate",
               trigger: { type: "every", every: "5 minutes" },
-              action: {
-                type: "code",
-                code: `
-                  const res = await tools.counter.check_status({});
-                  const seen = (input.state?.seen ?? 0) + 1;
-                  if (!res.ready) return { state: { seen } };
-                  return { state: { seen }, done: true };
-                `,
-              },
+              action: { type: "code", codeFile: "gate.js" },
             },
           })
 
           assert.strictEqual(created.status, "active")
-          assert.isTrue(created.id.startsWith("aut_"))
+          assert.include(created.action.type === "code" ? created.action.code : "", "check_status")
+
+          const missing = yield* Effect.flip(
+            client["server.automation"]["automation.create"]({
+              headers: {},
+              payload: {
+                name: "missing",
+                trigger: { type: "every", every: "5 minutes" },
+                action: { type: "code", codeFile: "absent.js" },
+              },
+            }),
+          )
+
+          const folder = layout.codemodeFolder(projectId)
+          assert.strictEqual(missing._tag, "CodeFileNotFound")
+          assert.include(missing.message, folder)
+
+          const pathRefused = yield* Effect.exit(
+            client["server.automation"]["automation.create"]({
+              headers: {},
+              payload: {
+                name: "escape",
+                trigger: { type: "every", every: "5 minutes" },
+                action: { type: "code", codeFile: "../gate.js" },
+              },
+            }),
+          )
+
+          assert.isTrue(Exit.isFailure(pathRefused))
+          assert.isTrue(created.automationId.startsWith("aut_"))
 
           const listed = yield* client["server.automation"]["automation.list"]({ headers: {}, query: {} })
           assert.strictEqual(listed.data.length, 1)
 
-          const run1 = yield* client["server.automation"]["automation.runNow"]({ params: { automationId: created.id } })
+          const run1 = yield* client["server.automation"]["automation.runNow"]({
+            params: { automationId: created.automationId },
+          })
+
           assert.strictEqual(run1.runCount, 1)
           assert.strictEqual(run1.status, "active")
           assert.deepStrictEqual(run1.state, { seen: 1 })
 
-          const run2 = yield* client["server.automation"]["automation.runNow"]({ params: { automationId: created.id } })
+          const run2 = yield* client["server.automation"]["automation.runNow"]({
+            params: { automationId: created.automationId },
+          })
+
           assert.strictEqual(run2.runCount, 2)
           assert.strictEqual(run2.status, "active")
           assert.deepStrictEqual(run2.state, { seen: 2 })
 
-          const run3 = yield* client["server.automation"]["automation.runNow"]({ params: { automationId: created.id } })
+          const run3 = yield* client["server.automation"]["automation.runNow"]({
+            params: { automationId: created.automationId },
+          })
+
           assert.strictEqual(run3.runCount, 3)
           assert.strictEqual(run3.status, "done")
           assert.deepStrictEqual(run3.state, { seen: 3 })
@@ -102,25 +147,28 @@ describe("vibestd /api/automation endpoints", () => {
             headers: {},
             payload: {
               name: "lifecycle-auto",
-              trigger: { type: "cron", cron: "0 9 * * 1-5", tz: "UTC" },
-              action: { type: "code", code: "return null;" },
+              trigger: { type: "cron", cron: "0 9 * * 1-5", timeZone: "UTC" },
+              action: { type: "code", codeFile: "noop.js" },
             },
           })
 
-          const paused = yield* client["server.automation"]["automation.pause"]({ params: { automationId: second.id } })
+          const paused = yield* client["server.automation"]["automation.pause"]({
+            params: { automationId: second.automationId },
+          })
+
           assert.strictEqual(paused.status, "paused")
 
           const resumed = yield* client["server.automation"]["automation.resume"]({
-            params: { automationId: second.id },
+            params: { automationId: second.automationId },
           })
 
           assert.strictEqual(resumed.status, "active")
 
-          yield* client["server.automation"]["automation.remove"]({ params: { automationId: second.id } })
+          yield* client["server.automation"]["automation.remove"]({ params: { automationId: second.automationId } })
           const afterRemove = yield* client["server.automation"]["automation.list"]({ headers: {}, query: {} })
           assert.strictEqual(afterRemove.data.length, 1)
 
-          const deletedRows = yield* sql<{ id: string }>`SELECT id FROM automation WHERE id = ${second.id}`
+          const deletedRows = yield* sql<{ id: string }>`SELECT id FROM automation WHERE id = ${second.automationId}`
           assert.strictEqual(deletedRows.length, 0)
 
           const autoEvents = yield* sql<{ type: string }>`SELECT type FROM event WHERE type LIKE 'automation.%'`
@@ -160,31 +208,46 @@ describe("vibestd /api/automation endpoints", () => {
           }),
         )
 
+        const write = (name: string, code: string) => writeCodeFile(claimed.projectId, claimed.sessionId, name, code)
+        yield* write("wake.js", 'return { send: { prompt: "Wake up!" } };')
+        yield* write("bad.js", "const x = ;")
+        yield* write("forbidden.js", 'try { await tools.automation.create({ name: "loop" }); } catch {} return null;')
+        yield* write(
+          "query.js",
+          `
+            const [listed, autos] = await Promise.all([
+              tools.vibest.session_list({ stopped: true }),
+              tools.vibest.automation_list({}),
+            ]);
+            const detail = await tools.vibest.session_get({ sessionId: listed.data[0].sessionId });
+            console.log(JSON.stringify({ id: detail.sessionId, autos: autos.data.length }));
+            return { state: { id: detail.sessionId, autos: autos.data.length } };
+          `,
+        )
+
         const codeAuto = yield* sessionClient["server.automation"]["automation.create"]({
           headers: {},
           payload: {
             name: "wake-creator-code",
             trigger: { type: "every", every: "5 minutes" },
-            action: {
-              type: "code",
-              code: 'return { send: { prompt: "Wake up!" } };',
-            },
+            action: { type: "code", codeFile: "wake.js" },
           },
         })
 
-        assert.strictEqual(codeAuto.sessionId, claimed.sessionId)
+        assert.deepStrictEqual(codeAuto.actor, { type: "session", sessionId: claimed.sessionId })
         assert.strictEqual(codeAuto.projectId, claimed.projectId)
 
         const afterCode = yield* sessionClient["server.automation"]["automation.runNow"]({
-          params: { automationId: codeAuto.id },
+          params: { automationId: codeAuto.automationId },
         })
 
         assert.strictEqual(afterCode.runCount, 1)
         assert.include(afterCode.lastOutput ?? "", claimed.sessionId)
 
         const inboxAfterCode = yield* sql<{ content: string }>`
-          SELECT content FROM inbox
-          WHERE recipient_session_id = ${claimed.sessionId} AND sender_type = 'vibest'
+          SELECT text AS content FROM inbox
+          WHERE recipient_session_id = ${claimed.sessionId} AND sender_type = 'session'
+            AND sender_session_id = ${claimed.sessionId}
           ORDER BY id
         `
 
@@ -202,15 +265,16 @@ describe("vibestd /api/automation endpoints", () => {
           },
         })
 
-        assert.strictEqual(promptAuto.sessionId, claimed.sessionId)
+        assert.deepStrictEqual(promptAuto.actor, { type: "session", sessionId: claimed.sessionId })
 
         yield* sessionClient["server.automation"]["automation.runNow"]({
-          params: { automationId: promptAuto.id },
+          params: { automationId: promptAuto.automationId },
         })
 
         const inboxAfterPrompt = yield* sql<{ content: string }>`
-          SELECT content FROM inbox
-          WHERE recipient_session_id = ${claimed.sessionId} AND sender_type = 'vibest'
+          SELECT text AS content FROM inbox
+          WHERE recipient_session_id = ${claimed.sessionId} AND sender_type = 'session'
+            AND sender_session_id = ${claimed.sessionId}
           ORDER BY id
         `
 
@@ -222,7 +286,7 @@ describe("vibestd /api/automation endpoints", () => {
             payload: {
               name: "bad-syntax",
               trigger: { type: "every", every: "5 minutes" },
-              action: { type: "code", code: "const x = ;" },
+              action: { type: "code", codeFile: "bad.js" },
             },
           })
           .pipe(Effect.exit)
@@ -234,15 +298,12 @@ describe("vibestd /api/automation endpoints", () => {
           payload: {
             name: "forbidden-runtime-tool",
             trigger: { type: "every", every: "5 minutes" },
-            action: {
-              type: "code",
-              code: 'try { await tools.automation.create({ name: "loop" }); } catch {} return null;',
-            },
+            action: { type: "code", codeFile: "forbidden.js" },
           },
         })
 
         const afterForbidden = yield* sessionClient["server.automation"]["automation.runNow"]({
-          params: { automationId: forbiddenAuto.id },
+          params: { automationId: forbiddenAuto.automationId },
         })
 
         assert.strictEqual(afterForbidden.status, "paused")
@@ -253,23 +314,12 @@ describe("vibestd /api/automation endpoints", () => {
           payload: {
             name: "vibest-api-gate",
             trigger: { type: "every", every: "5 minutes" },
-            action: {
-              type: "code",
-              code: `
-                const [listed, autos] = await Promise.all([
-                  tools.vibest.session_list({ stopped: true }),
-                  tools.vibest.automation_list({}),
-                ]);
-                const detail = await tools.vibest.session_get({ sessionId: listed.data[0].sessionId });
-                console.log(JSON.stringify({ id: detail.sessionId, autos: autos.data.length }));
-                return { state: { id: detail.sessionId, autos: autos.data.length } };
-              `,
-            },
+            action: { type: "code", codeFile: "query.js" },
           },
         })
 
         const afterQuery = yield* sessionClient["server.automation"]["automation.runNow"]({
-          params: { automationId: queryAuto.id },
+          params: { automationId: queryAuto.automationId },
         })
 
         assert.strictEqual(afterQuery.runCount, 1, afterQuery.lastOutput ?? "no output")
@@ -280,56 +330,193 @@ describe("vibestd /api/automation endpoints", () => {
   )
 
   it.effect(
-    "AUTO12: only the creating session or the user pauses, resumes, updates or removes an automation",
+    "AUTO12: any session of the automation's project and the user change, run and remove it; a session of another project is refused",
     () =>
       Effect.gen(function* () {
         const layout = yield* Layout
         const repo = yield* makeRepository
+        const elsewhere = yield* makeRepository
         const rawClient = yield* connect(layout.socket)
         const cli = yield* asCli(rawClient, repo)
+        const otherCli = yield* asCli(rawClient, elsewhere)
 
-        const creator = yield* cli["server.session"]["session.claim"]({
-          headers: {},
-          payload: { agent: "coordinator", harness: "pi", fresh: false, terminal: { id: "test/auto-owner" } },
-        })
+        const claim = (client: typeof cli, id: string) =>
+          client["server.session"]["session.claim"]({
+            headers: {},
+            payload: { agent: "coordinator", harness: "pi", fresh: false, terminal: { id } },
+          })
 
-        const as = (sessionId: string) => authed(rawClient, sessionHeaders({ sessionId, projectId: creator.projectId }))
+        const creator = yield* claim(cli, "test/auto12-creator")
+        const foreign = yield* claim(otherCli, "test/auto12-foreign")
 
-        const other = yield* as(creator.sessionId)["server.session"]["session.run"]({
+        const as = (sessionId: string, projectId = creator.projectId) =>
+          authed(rawClient, sessionHeaders({ sessionId, projectId }))
+
+        const second = yield* as(creator.sessionId)["server.session"]["session.run"]({
           payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "another session" },
         })
 
-        const created = yield* as(creator.sessionId)["server.automation"]["automation.create"]({
+        const trigger = { type: "every", every: "5 minutes" } as const
+
+        const bySession = yield* as(creator.sessionId)["server.automation"]["automation.create"]({
+          headers: {},
+          payload: { name: "by-session", trigger, action: { type: "prompt", prompt: "tick" } },
+        })
+
+        const byUser = yield* cli["server.automation"]["automation.create"]({
           headers: {},
           payload: {
-            name: "owned",
-            trigger: { type: "every", every: "5 minutes" },
-            action: { type: "prompt", prompt: "tick" },
+            name: "by-user",
+            trigger,
+            action: { type: "prompt", prompt: "tock" },
+            target: { type: "send", sessionId: creator.sessionId },
           },
         })
 
-        const params = { params: { automationId: created.id } }
-        const automation = as(other.sessionId)["server.automation"]
+        const outsider = as(foreign.sessionId, foreign.projectId)["server.automation"]
+        const automation = as(second.sessionId)["server.automation"]
 
-        for (const call of [
-          automation["automation.pause"](params),
-          automation["automation.resume"](params),
-          automation["automation.update"]({ ...params, payload: { prompt: "x" } }),
-          automation["automation.remove"](params),
-        ]) {
-          const exit = yield* Effect.exit(call)
-          assert.isTrue(
-            Exit.isFailure(exit) &&
-              String(exit.cause).includes(`only the session that created it (${creator.sessionId})`),
-            String(exit),
+        for (const id of [bySession.automationId, byUser.automationId]) {
+          const params = { params: { automationId: id } }
+
+          for (const call of [
+            outsider["automation.pause"](params),
+            outsider["automation.update"]({ ...params, payload: { prompt: "x" } }),
+            outsider["automation.runNow"](params),
+            outsider["automation.remove"](params),
+          ]) {
+            const exit = yield* Effect.exit(call)
+
+            assert.isTrue(
+              Exit.isFailure(exit) && String(exit.cause).includes(`belongs to project ${creator.projectId}`),
+              String(exit),
+            )
+          }
+
+          assert.strictEqual(
+            (yield* automation["automation.update"]({ ...params, payload: { prompt: "changed" } })).action.type,
+            "prompt",
           )
+          assert.strictEqual((yield* automation["automation.pause"](params)).status, "paused")
+          assert.strictEqual((yield* automation["automation.resume"](params)).status, "active")
+          assert.strictEqual((yield* automation["automation.runNow"](params)).lastOutcome, "fired")
+          yield* automation["automation.remove"](params)
         }
 
-        assert.strictEqual((yield* cli["server.automation"]["automation.pause"](params)).status, "paused")
         assert.strictEqual(
-          (yield* as(creator.sessionId)["server.automation"]["automation.resume"](params)).status,
-          "active",
+          (yield* cli["server.automation"]["automation.list"]({ headers: {}, query: {} })).data.length,
+          0,
         )
+      }).pipe(Effect.provide(servedOnTestLayer())),
+    30_000,
+  )
+
+  it.effect(
+    "AUTO13: an automation sends only to a session of its own project, checked at create, update and delivery, and the receiver sees its creator, also once that creator is archived",
+    () =>
+      Effect.gen(function* () {
+        const layout = yield* Layout
+        const bus = yield* Bus.Service
+        const { sql } = yield* Database.Service
+        const repo = yield* makeRepository
+        const elsewhere = yield* makeRepository
+        const rawClient = yield* connect(layout.socket)
+        const cli = yield* asCli(rawClient, repo)
+        const otherCli = yield* asCli(rawClient, elsewhere)
+
+        const claim = (client: typeof cli, id: string) =>
+          client["server.session"]["session.claim"]({
+            headers: {},
+            payload: { agent: "coordinator", harness: "pi", fresh: false, terminal: { id } },
+          })
+
+        const creator = yield* claim(cli, "test/auto13-creator")
+        const foreign = yield* claim(otherCli, "test/auto13-foreign")
+        const as = (sessionId: string) => authed(rawClient, sessionHeaders({ sessionId, projectId: creator.projectId }))
+
+        const target = yield* as(creator.sessionId)["server.session"]["session.run"]({
+          payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "the target" },
+        })
+
+        const automation = as(creator.sessionId)["server.automation"]
+
+        const crossProject = yield* Effect.flip(
+          automation["automation.create"]({
+            headers: {},
+            payload: {
+              name: "cross",
+              trigger: { type: "every", every: "5 minutes" },
+              action: { type: "prompt", prompt: "from the creator" },
+              target: { type: "send", sessionId: foreign.sessionId },
+            },
+          }),
+        )
+
+        assert.strictEqual(crossProject._tag, "InvalidAutomation")
+        assert.include(crossProject.message, `${foreign.sessionId} belongs to another project`)
+
+        const created = yield* automation["automation.create"]({
+          headers: {},
+          payload: {
+            name: "same",
+            trigger: { type: "every", every: "5 minutes" },
+            action: { type: "prompt", prompt: "from the creator" },
+            target: { type: "send", sessionId: target.sessionId },
+          },
+        })
+
+        const params = { params: { automationId: created.automationId } }
+
+        const retargeted = yield* Effect.flip(
+          automation["automation.update"]({
+            ...params,
+            payload: { target: { type: "send", sessionId: foreign.sessionId } },
+          }),
+        )
+
+        assert.strictEqual(retargeted._tag, "InvalidAutomation")
+
+        const senders = () =>
+          sql<{ senderType: string; senderSessionId: string | null }>`
+            SELECT sender_type AS "senderType", sender_session_id AS "senderSessionId" FROM inbox
+            WHERE recipient_session_id = ${target.sessionId} AND text LIKE '%from the creator%'
+          `
+
+        assert.strictEqual((yield* automation["automation.runNow"](params)).lastOutcome, "fired")
+        assert.deepStrictEqual(yield* senders(), [{ senderType: "session", senderSessionId: creator.sessionId }])
+
+        yield* sql`UPDATE automation SET target = json_set(target, '$.sessionId', ${foreign.sessionId}) WHERE id = ${created.automationId}`
+
+        const paused = yield* automation["automation.runNow"](params)
+
+        assert.strictEqual(paused.status, "paused")
+        assert.include(paused.lastOutput ?? "", "belongs to another project")
+
+        const told = yield* sql<{ content: string }>`
+          SELECT text AS content FROM inbox
+          WHERE recipient_session_id = ${creator.sessionId} AND sender_type = 'vibest' AND text LIKE ${`%${created.automationId}%`}
+        `
+
+        assert.strictEqual(told.length, 1)
+
+        const foreignInbox = yield* sql<{ n: number }>`
+          SELECT count(*) AS n FROM inbox WHERE recipient_session_id = ${foreign.sessionId}
+        `
+
+        assert.strictEqual(foreignInbox[0]!.n, 0)
+
+        yield* automation["automation.update"]({
+          ...params,
+          payload: { target: { type: "send", sessionId: target.sessionId } },
+        })
+        yield* automation["automation.resume"](params)
+        yield* bus.transaction(bus.publish(SessionEvent.Archived, { sessionId: creator.sessionId }))
+
+        assert.strictEqual((yield* cli["server.automation"]["automation.runNow"](params)).lastOutcome, "fired")
+        assert.deepStrictEqual(yield* senders(), [
+          { senderType: "session", senderSessionId: creator.sessionId },
+          { senderType: "session", senderSessionId: creator.sessionId },
+        ])
       }).pipe(Effect.provide(servedOnTestLayer())),
     30_000,
   )

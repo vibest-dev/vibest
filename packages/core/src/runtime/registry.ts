@@ -19,7 +19,7 @@ export type RuntimeStatus = VibestPlugin.Runtime.RuntimeStatus
 
 export type Terminal = TerminalTarget
 
-export type AgentState = VibestPlugin.Runtime.AgentState
+export type AgentStatus = VibestPlugin.Runtime.AgentStatus
 
 export type RuntimeError = VibestPlugin.Runtime.RuntimeError
 
@@ -37,9 +37,11 @@ const publishRuntimeEvent = (
   event: RuntimeEvent,
 ): Effect.Effect<void> => {
   switch (event.type) {
-    case "state":
+    case "status":
       return Effect.flatMap(processesAt(runtime, event.terminal), (processes) =>
-        Effect.asVoid(bus.publish(TerminalState, { runtime, terminal: event.terminal, state: event.state, processes })),
+        Effect.asVoid(
+          bus.publish(TerminalState, { runtime, terminal: event.terminal, state: event.status, processes }),
+        ),
       )
     case "exited":
       return Effect.flatMap(processesAt(runtime, event.terminal), (processes) =>
@@ -206,18 +208,18 @@ export const layer = Layer.effect(Service, make)
 
 export const node = LayerNode.make({ service: Service, layer, deps: [Bus.node, terminalProcessesNode, hostEnvNode] })
 
-export type AgentSeen = AgentState | "absent"
+export type AgentSeen = AgentStatus | "absent"
 
-export const stateOf = (seen: AgentSeen): AgentState | undefined => (seen === "absent" ? undefined : seen)
+export const stateOf = (seen: AgentSeen): AgentStatus | undefined => (seen === "absent" ? undefined : seen)
 
-export const reportedWhenUnknown = (seen: AgentSeen, reported: AgentState | "done"): AgentSeen =>
+export const reportedWhenUnknown = (seen: AgentSeen, reported: AgentStatus): AgentSeen =>
   seen !== "unknown" ? seen : reported === "done" ? "idle" : reported
 
 export const agentState = Effect.fn("Runtimes.agentState")(
   (h: Runtime, terminal: Terminal): Effect.Effect<AgentSeen, RuntimeError> =>
-    h.state === undefined
+    h.agentStatus === undefined
       ? Effect.succeed("unknown")
-      : h.state(terminal).pipe(
+      : h.agentStatus(terminal).pipe(
           Effect.catchTag("RuntimeError", (error) =>
             Match.value(error.code).pipe(
               Match.when("not_found", () => Effect.succeed<AgentSeen>("absent")),
@@ -228,7 +230,7 @@ export const agentState = Effect.fn("Runtimes.agentState")(
         ),
 )
 
-export const sessionState = (h: Runtime, terminal: Terminal, reported: Effect.Effect<AgentState | "done">) =>
+export const sessionState = (h: Runtime, terminal: Terminal, reported: Effect.Effect<AgentStatus>) =>
   agentState(h, terminal).pipe(
     Effect.flatMap((seen) => Effect.map(reported, (status) => reportedWhenUnknown(seen, status))),
   )
@@ -279,7 +281,7 @@ export const runtimesHere = Effect.fn("Runtimes.runtimesHere")((runtimes: Runtim
         (runtime.link?.() ?? Effect.succeed(undefined)).pipe(
           Effect.catchCause(() => Effect.succeed(undefined)),
           Effect.map((link) => ({
-            kind: runtime.id,
+            runtime: runtime.id,
             status: status.status,
             ...("reason" in status && { reason: status.reason }),
             ...(link !== undefined && { link }),
@@ -300,7 +302,7 @@ export const machinesListing = Effect.fn("Runtimes.machinesListing")(
         {
           machine: "local",
           runtimes: rows.map(({ runtime, status }) => ({
-            kind: runtime.id,
+            runtime: runtime.id,
             status: status.status,
             ...("reason" in status && { reason: status.reason }),
           })),

@@ -19,7 +19,7 @@ import (
 
 func TestADeniedPackageManagerNamesTheSudoCommand(t *testing.T) {
 	shown := "npm install -g --prefix /usr/local @vibest/cli@0.2.0"
-	want := " It may not write there as you; install it as root with: sudo " + shown + ", then run vibest update to move vibestd and the agents onto it."
+	want := " It may not write there as you; install it as root with: sudo " + shown + ", then run vibest upgrade to move vibestd and the agents onto it."
 	if got := permissionFix(shown, "npm error code EACCES\nnpm error syscall mkdir"); got != want {
 		t.Fatalf("got %q", got)
 	}
@@ -95,7 +95,7 @@ type curlLayout struct {
 
 func installCurlLayout(t testing.TB, dir, version string) curlLayout {
 	t.Helper()
-	layout := curlLayout{share: filepath.Join(dir, "share"), binDir: filepath.Join(dir, "bin")}
+	layout := curlLayout{share: filepath.Join(dir, "share", "vibest"), binDir: filepath.Join(dir, "bin")}
 	layout.oldBin = filepath.Join(layout.share, "versions", version, "bin", "vibest")
 	data, err := os.ReadFile(vibestBin)
 	if err != nil {
@@ -108,7 +108,6 @@ func installCurlLayout(t testing.TB, dir, version string) curlLayout {
 	if err := os.Symlink(layout.oldBin, filepath.Join(layout.binDir, "vibest")); err != nil {
 		t.Fatal(err)
 	}
-	writeFile(t, filepath.Join(layout.share, "bin"), layout.binDir+"\n")
 	writeFile(t, filepath.Join(layout.share, "current"), version+"\n")
 	return layout
 }
@@ -142,8 +141,20 @@ func releaseArchive(t testing.TB, dir, name, reported string) (string, []byte, s
 	return target.ArchiveName(), data, digest
 }
 
-func curlUpdate(h *harness, bin, url string) invocation {
-	return invocation{bin: bin, args: []string{"update"}, dir: h.workdir, env: append(hostEnv(), "VIBEST_HOME="+h.home, "VIBEST_DOWNLOAD_URL="+url, "PATH=/usr/bin:/bin")}
+func releaseSource(latest string, files map[string][]byte) map[string][]byte {
+	routes := map[string][]byte{
+		"/releases/latest/download/version": []byte(latest + "\n"),
+		"/releases.atom":                    []byte("<link href=\"https://github.com/vibest-dev/vibest/releases/tag/v" + latest + "\"/>\n"),
+	}
+	for name, body := range files {
+		routes["/releases/download/v"+latest+"/"+name] = body
+	}
+	return routes
+}
+
+func curlUpdate(t testing.TB, h *harness, layout curlLayout, url string) invocation {
+	writeFile(t, filepath.Join(layout.share, "releases"), url+"/releases\n")
+	return invocation{bin: layout.oldBin, args: []string{"upgrade"}, dir: h.workdir, env: append(hostEnv(), "VIBEST_HOME="+h.home, "PATH=/usr/bin:/bin")}
 }
 
 func readTrimmed(t testing.TB, path string) string {
@@ -159,12 +170,12 @@ func TestUpdateHandlesDevCheckoutFlagConflictAndPinnedHTTPInstallFlows(t *testin
 	version := testVersion(t)
 	h := harnessWithHomeAndWorkdir(t)
 
-	conflict := h.run(t, []string{"update", "--beta", "--stable"})
-	if conflict.Code != 1 || !strings.Contains(conflict.Stderr, "UpdateError: --beta and --stable choose opposite channels; pass one") {
+	conflict := h.run(t, []string{"upgrade", "--beta", "--stable"})
+	if conflict.Code != 1 || !strings.Contains(conflict.Stderr, "InvalidInput: --beta and --stable choose opposite channels; pass one") {
 		t.Fatalf("conflict: %+v", conflict)
 	}
 
-	dev := h.run(t, []string{"update"}, "PATH=/usr/bin:/bin")
+	dev := h.run(t, []string{"upgrade"}, "PATH=/usr/bin:/bin")
 	if dev.Code != 0 || h.sentinelRan() || !strings.Contains(dev.Stdout, "was not installed by npm or install.sh; nothing to install.") {
 		t.Fatalf("dev checkout: %+v", dev)
 	}
@@ -172,18 +183,17 @@ func TestUpdateHandlesDevCheckoutFlagConflictAndPinnedHTTPInstallFlows(t *testin
 	layout := installCurlLayout(t, h.dir, version)
 	archiveName, archive, digest := releaseArchive(t, h.dir, "999", "999.0.0")
 
-	sameURL := spawnFileServer(t, map[string][]byte{"/version": []byte(version + "\n")})
-	same := curlUpdate(h, layout.oldBin, sameURL).run(t)
+	sameURL := spawnFileServer(t, releaseSource(version, nil))
+	same := curlUpdate(t, h, layout, sameURL).run(t)
 	if same.Code != 0 || same.Stdout != "Checking for a newer vibest…\nvibest "+version+" is up to date\n" {
 		t.Fatalf("up to date: %+v", same)
 	}
 
-	badURL := spawnFileServer(t, map[string][]byte{
-		"/version":        []byte("999.0.0\n"),
-		"/SHA256SUMS":     []byte(strings.Repeat("0", 64) + "  " + archiveName + "\n"),
-		"/" + archiveName: archive,
-	})
-	bad := curlUpdate(h, layout.oldBin, badURL).run(t)
+	badURL := spawnFileServer(t, releaseSource("999.0.0", map[string][]byte{
+		"SHA256SUMS": []byte(strings.Repeat("0", 64) + "  " + archiveName + "\n"),
+		archiveName:  archive,
+	}))
+	bad := curlUpdate(t, h, layout, badURL).run(t)
 	if bad.Code != 1 || !strings.Contains(bad.Stderr, "checksum mismatch") {
 		t.Fatalf("bad checksum: %+v", bad)
 	}
@@ -191,12 +201,11 @@ func TestUpdateHandlesDevCheckoutFlagConflictAndPinnedHTTPInstallFlows(t *testin
 		t.Fatal("bad checksum installed 999.0.0")
 	}
 
-	okURL := spawnFileServer(t, map[string][]byte{
-		"/version":        []byte("999.0.0\n"),
-		"/SHA256SUMS":     []byte(digest + "  " + archiveName + "\n"),
-		"/" + archiveName: archive,
-	})
-	ok := curlUpdate(h, layout.oldBin, okURL).run(t)
+	okURL := spawnFileServer(t, releaseSource("999.0.0", map[string][]byte{
+		"SHA256SUMS": []byte(digest + "  " + archiveName + "\n"),
+		archiveName:  archive,
+	}))
+	ok := curlUpdate(t, h, layout, okURL).run(t)
 	if ok.Code != 0 {
 		t.Fatalf("pinned update: %+v", ok)
 	}
@@ -223,11 +232,10 @@ func TestUpdateRefusesVersionMismatchWithoutInstalling(t *testing.T) {
 	h := harnessWithHomeAndWorkdir(t)
 	layout := installCurlLayout(t, h.dir, version)
 	archiveName, archive, digest := releaseArchive(t, h.dir, "bad", "0.0.1")
-	url := spawnFileServer(t, map[string][]byte{
-		"/version":        []byte("998.0.0\n"),
-		"/" + archiveName: archive,
-		"/SHA256SUMS":     []byte(digest + "  " + archiveName + "\n"),
-	})
+	url := spawnFileServer(t, releaseSource("998.0.0", map[string][]byte{
+		archiveName:  archive,
+		"SHA256SUMS": []byte(digest + "  " + archiveName + "\n"),
+	}))
 	ping := `{"protocol":` + sock.Protocol + `,"version":"` + version + `","pid":8888,"instance":"inst_old","command":["/old/vibest"]}`
 	spawnLifecycleRouter(t, h.sock, func(_, route string) (string, string) {
 		if route == "/api/server/ping" {
@@ -236,11 +244,11 @@ func TestUpdateRefusesVersionMismatchWithoutInstalling(t *testing.T) {
 		return "404 Not Found", "{}"
 	})
 
-	refused := curlUpdate(h, layout.oldBin, url).run(t)
+	refused := curlUpdate(t, h, layout, url).run(t)
 	if refused.Code != 1 {
 		t.Fatalf("refused: %+v", refused)
 	}
-	for _, part := range []string{"reports 0.0.1, not 998.0.0", "Nothing was installed: vibest " + version + " stays", "was not stopped and keeps working", "run vibest update again"} {
+	for _, part := range []string{"reports 0.0.1, not 998.0.0", "Nothing was installed: vibest " + version + " stays", "was not stopped and keeps working", "run vibest upgrade again"} {
 		if !strings.Contains(refused.Stderr, part) {
 			t.Fatalf("stderr lacks %q: %s", part, refused.Stderr)
 		}
@@ -256,7 +264,7 @@ func TestUpdateRefusesVersionMismatchWithoutInstalling(t *testing.T) {
 func TestUpdateReplacesRunningServerAndChecksOutdatedAgents(t *testing.T) {
 	version := testVersion(t)
 	h := harnessWithHomeAndWorkdir(t)
-	newCommand, err := filepath.EvalSymlinks(vibestBin)
+	newCommand, err := filepath.EvalSymlinks(h.bin)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -279,7 +287,7 @@ func TestUpdateReplacesRunningServerAndChecksOutdatedAgents(t *testing.T) {
 		return "404 Not Found", "{}"
 	})
 
-	out := h.run(t, []string{"update", "--yes"}, "PATH=/usr/bin:/bin")
+	out := h.run(t, []string{"upgrade", "--yes"}, "PATH=/usr/bin:/bin")
 	if out.Code != 0 || h.sentinelRan() || !stopped.Load() || !restarted.Load() {
 		t.Fatalf("update: %+v", out)
 	}
@@ -293,7 +301,7 @@ func TestUpdateReplacesRunningServerAndChecksOutdatedAgents(t *testing.T) {
 func TestUpdateRestartAgentsAfterRejectsAPidOutsideU32(t *testing.T) {
 	h := harnessWithHomeAndWorkdir(t)
 	for _, pid := range []string{"-1", "4294967296"} {
-		out := h.run(t, []string{"update", "--restart-agents-after", pid})
+		out := h.run(t, []string{"upgrade", "--restart-agents-after", pid})
 		if out != (outcome{Code: 2, Stderr: "vibest: invalid command arguments\n"}) {
 			t.Fatalf("%s: %+v", pid, out)
 		}

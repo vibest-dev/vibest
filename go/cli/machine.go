@@ -19,27 +19,27 @@ func machineCommand() *Command {
 				Name:  "add",
 				About: "Connect to a machine's vibestd over ssh and keep it",
 				Args: []*Arg{
-					{ID: "name", Help: "The name --machine uses", ValueName: "NAME", Required: true},
-					{ID: "target", Help: "An ssh target: user@host, user@host:port, or a Host from the ssh config", ValueName: "TARGET", Required: true},
+					{ID: "name", Help: "The name --machine uses", ValueName: "name", Required: true},
+					{ID: "target", Help: "An ssh target: user@host, user@host:port, or a Host from the ssh config", ValueName: "target", Required: true},
 					{ID: "install", Long: "install", Help: "When vibest is missing there or older than this one, install this version there without asking (without a terminal, add fails instead)", Action: SetTrue},
 				},
 				Run: machineAdd,
 			},
 			{
-				Name:      "update",
+				Name:      "upgrade",
 				About:     "Install this vibest's version on a machine over ssh and restart its vibestd; its agents keep running",
-				LongAbout: "Install this vibest's exact version on a machine over its saved ssh target, then restart vibestd there the way vibest update does, and reconnect. This machine sends the published release archive for that machine's platform over ssh, and that machine checks its SHA-256 against the release's before installing it. Works when the machines cannot talk to each other; a version with no published release is refused",
+				LongAbout: "Install this vibest's exact version on a machine over its saved ssh target, then restart vibestd there the way vibest upgrade does, and reconnect. This machine sends the published release archive for that machine's platform over ssh, and that machine checks its SHA-256 against the release's before installing it. Works when the machines cannot talk to each other; a version with no published release is refused",
 				Args: []*Arg{
-					{ID: "name", ValueName: "NAME", Required: true},
+					{ID: "name", ValueName: "name", Required: true},
 				},
-				Run: machineUpdate,
+				Run: machineUpgrade,
 			},
 			{
 				Name:      "login",
 				About:     "Log in to a machine from this terminal, so ssh can ask for a password or a code, then reconnect to it at once",
 				LongAbout: "Runs ssh to the machine's saved target in this terminal, so ssh can ask for a password, a code or a host key. The login stays up for 10 minutes once unused, and vibestd's connections to that machine ride it; then vibestd reconnects to the machine at once. For a machine vibest machine ls shows as needs_login",
 				Args: []*Arg{
-					{ID: "name", ValueName: "NAME", Required: true},
+					{ID: "name", ValueName: "name", Required: true},
 				},
 				Run: machineLogin,
 			},
@@ -53,7 +53,7 @@ func machineCommand() *Command {
 				About:   "Forget a machine and stop its connection. Agents there keep running; adding it again delivers their results",
 				Aliases: []string{"rm"},
 				Args: []*Arg{
-					{ID: "name", ValueName: "NAME", Required: true},
+					{ID: "name", ValueName: "name", Required: true},
 				},
 				Run: machineRemove,
 			},
@@ -207,7 +207,7 @@ func machineLs(m *Matches) int {
 		WriteStderrLine(err.Error())
 		return 1
 	}
-	writeJSONLine(machines)
+	writeJSONLine(listPage(machines))
 	return 0
 }
 
@@ -240,7 +240,7 @@ func machineRemove(m *Matches) int {
 }
 
 func machineAddedLine(added api.MachineAddResponse) string {
-	prefix := []rune(added.Id)
+	prefix := []rune(added.MachineId)
 	if len(prefix) > 8 {
 		prefix = prefix[:8]
 	}
@@ -277,7 +277,7 @@ func machineAdd(m *Matches) int {
 			if offer == "" {
 				return 1, err
 			}
-			url, urlErr := releaseURL()
+			url, releases, urlErr := releaseURL()
 			if urlErr != nil {
 				return 1, bridgeError(apiErrorLine(err) + "\n" + offer + "; " + urlErr.Error())
 			}
@@ -289,7 +289,7 @@ func machineAdd(m *Matches) int {
 					return 1, err
 				}
 			}
-			if err := installOn(target, at, url); err != nil {
+			if err := installOn(target, at, url, releases); err != nil {
 				return 1, bridgeError(err.Error())
 			}
 			if err := client.PostJSON(api.EndpointMachineAdd.Path, payload, &added); err != nil {

@@ -1,4 +1,5 @@
 import { Automation } from "@vibest/schema/automation"
+import { SessionId } from "@vibest/schema/id"
 import { Json } from "@vibest/schema/json"
 import type { PageRequest } from "@vibest/schema/page"
 import { Effect, Option, Schema } from "effect"
@@ -9,11 +10,13 @@ import { pageAfter, pageLimit } from "../database/page.ts"
 export interface AutomationRow {
   readonly id: string
   readonly projectId: string
-  readonly sessionId: string | null
+  readonly actorType: Automation.Actor["type"]
+  readonly actorSessionId: string | null
   readonly name: string
   readonly trigger: string
-  readonly tz: string
+  readonly timeZone: string
   readonly action: string
+  readonly target: string | null
   readonly status: Automation.Status
   readonly nextDueAt: number | null
   readonly expiresAt: number | null
@@ -33,11 +36,12 @@ export interface AutomationRow {
 export interface InsertAutomationRow {
   readonly id: Automation.ID
   readonly projectId: string
-  readonly sessionId: string | null
+  readonly actor: Automation.Actor
   readonly name: string
   readonly trigger: Automation.Trigger
-  readonly tz: string
-  readonly action: Automation.Action
+  readonly timeZone: string
+  readonly action: Automation.StoredAction
+  readonly target: Automation.Target | null
   readonly nextDueAt: number | null
   readonly expiresAt: number | null
   readonly eventPosition: Automation.EventPosition | null
@@ -47,8 +51,9 @@ export interface InsertAutomationRow {
 
 export interface Edit {
   readonly trigger: Automation.Trigger
-  readonly tz: string
-  readonly action: Automation.Action
+  readonly timeZone: string
+  readonly action: Automation.StoredAction
+  readonly target: Automation.Target | null
   readonly nextDueAt: number | null
   readonly failures: number
   readonly retryAt: number | null
@@ -80,7 +85,8 @@ export interface ResumePatch {
 }
 
 const decodeTrigger = Schema.decodeUnknownSync(Automation.Trigger)
-const decodeAction = Schema.decodeUnknownSync(Automation.Action)
+const decodeAction = Schema.decodeUnknownSync(Automation.StoredAction)
+const decodeTarget = Schema.decodeUnknownSync(Automation.Target)
 const decodeEventPosition = Schema.decodeUnknownOption(Automation.EventPosition)
 
 const parseOptionalJson = (raw: string | null): Schema.Json | undefined =>
@@ -97,13 +103,17 @@ export const toInfo = (row: AutomationRow): Automation.Info => {
   const eventPosition = parseEventPosition(row.eventPosition)
 
   return {
-    id: Automation.ID.make(row.id),
+    automationId: Automation.ID.make(row.id),
     name: row.name,
     projectId: row.projectId,
-    ...(row.sessionId !== null && { sessionId: row.sessionId }),
+    actor:
+      row.actorType === "session" && row.actorSessionId !== null
+        ? { type: "session", sessionId: SessionId.make(row.actorSessionId) }
+        : { type: "user" },
     trigger: decodeTrigger(JSON.parse(row.trigger)),
-    tz: row.tz,
+    timeZone: row.timeZone,
     action: decodeAction(JSON.parse(row.action)),
+    ...(row.target !== null && { target: decodeTarget(JSON.parse(row.target)) }),
     ...(row.expiresAt !== null && { expiresAt: row.expiresAt }),
     status: row.status,
     ...(row.nextDueAt !== null && { nextDueAt: row.nextDueAt }),
@@ -134,7 +144,7 @@ const settleColumns = ({ state, eventPosition, ...rest }: SettlePatch) =>
 
 export interface ListFilter {
   readonly projectId?: string | undefined
-  readonly sessionId?: string | undefined
+  readonly actorSessionId?: string | undefined
   readonly status?: Automation.Status | undefined
   readonly page?: PageRequest | undefined
 }
@@ -145,16 +155,19 @@ export const automationSql = (sql: SqlClient.SqlClient) => ({
   list: (filter: ListFilter = {}) =>
     sql<AutomationRow>`SELECT * FROM automation WHERE ${sql.and([
       ...(filter.projectId === undefined ? [] : [sql`project_id = ${filter.projectId}`]),
-      ...(filter.sessionId === undefined ? [] : [sql`session_id = ${filter.sessionId}`]),
+      ...(filter.actorSessionId === undefined ? [] : [sql`actor_session_id = ${filter.actorSessionId}`]),
       ...(filter.status === undefined ? [] : [sql`status = ${filter.status}`]),
       ...pageAfter(sql, filter.page, "time_created", "id"),
     ])} ORDER BY time_created ASC, id ASC ${pageLimit(sql, filter.page)}`,
 
-  insert: (row: InsertAutomationRow) =>
+  insert: ({ actor, ...row }: InsertAutomationRow) =>
     sql`INSERT INTO automation ${sql.insert({
       ...row,
+      actorType: actor.type,
+      actorSessionId: actor.type === "session" ? actor.sessionId : null,
       trigger: JSON.stringify(row.trigger),
       action: JSON.stringify(row.action),
+      target: row.target === null ? null : JSON.stringify(row.target),
       eventPosition: encodeNullableJson(row.eventPosition),
     })}`.pipe(Effect.asVoid),
 
@@ -186,8 +199,9 @@ export const automationSql = (sql: SqlClient.SqlClient) => ({
   edit: (id: string, patch: Edit, now: number) =>
     sql`UPDATE automation
       SET trigger = ${JSON.stringify(patch.trigger)},
-          tz = ${patch.tz},
+          time_zone = ${patch.timeZone},
           action = ${JSON.stringify(patch.action)},
+          target = ${patch.target === null ? null : JSON.stringify(patch.target)},
           next_due_at = ${patch.nextDueAt},
           failures = ${patch.failures},
           retry_at = ${patch.retryAt},

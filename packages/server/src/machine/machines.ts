@@ -12,13 +12,13 @@ import { type Runtime } from "@vibest/plugin/effect"
 import { type PeerCaller, peerHeaders } from "@vibest/protocol/protocol"
 import { address } from "@vibest/schema/id"
 import {
-  AlreadyAdded,
+  MachineAlreadyAdded,
   type ListedMachine,
   MachineFailed,
   MachineIncompatible,
   type MachineInfo,
   type MachineKind,
-  type MachineState,
+  type MachineStatus,
   MachineUnavailable,
   type OutboxItem,
   type RuntimeThere,
@@ -50,7 +50,7 @@ import { nameProblem, targetProblem } from "./ssh.ts"
 
 export * as Machines from "./machines.ts"
 
-const DOWN: ReadonlySet<MachineState> = new Set(["needs_login", "needs_update", "unreachable"])
+const DOWN: ReadonlySet<MachineStatus> = new Set(["needs_login", "needs_update", "unreachable"])
 
 const MACHINE_TIMEOUT = Duration.seconds(30)
 const LOAD_TIMEOUT = Duration.seconds(3)
@@ -92,7 +92,7 @@ export type MachineChange = Data.TaggedEnum<{
 const MachineChanges = Data.taggedEnum<MachineChange>()
 
 type Entry = {
-  readonly state: MachineState
+  readonly status: MachineStatus
   readonly since: number
   readonly why?: string | undefined
   readonly vibestd?: string | undefined
@@ -125,11 +125,16 @@ const make = Effect.gen(function* () {
     Effect.gen(function* () {
       const fired = yield* plugins.machine(
         hook,
-        { name: row.name, target: row.target, vibestd: row.remoteId, runtimes: there.get(row.name)?.runtimes ?? [] },
+        {
+          name: row.name,
+          target: row.target,
+          machineId: row.machineId,
+          runtimes: there.get(row.name)?.runtimes ?? [],
+        },
         runtime,
       )
 
-      if (hook === "connect") {
+      if (hook === "connect.after") {
         const at = yield* Clock.currentTimeMillis
         const kept = noted.get(row.name) ?? new Map()
 
@@ -149,8 +154,8 @@ const make = Effect.gen(function* () {
   const coreNotes = (name: string) =>
     Effect.map(runtimes.all, (here) =>
       (there.get(name)?.runtimes ?? [])
-        .filter((r) => !here.some((h) => h.id === r.kind && h.locate !== undefined))
-        .map((r): PluginNote => ({ message: cannotShow(name, shownKind(here, r.kind)) })),
+        .filter((r) => !here.some((h) => h.id === r.runtime && h.locate !== undefined))
+        .map((r): PluginNote => ({ message: cannotShow(name, shownKind(here, r.runtime)) })),
     )
 
   const ensure = Effect.fn("Machines.ensure")(
@@ -164,7 +169,7 @@ const make = Effect.gen(function* () {
 
           if (row === undefined || locate === undefined) return { terminals: NONE, note: cannotShow(name, label) }
           const seen = there.get(name)
-          const reported = seen?.runtimes.find((r) => r.kind === kind)
+          const reported = seen?.runtimes.find((r) => r.runtime === kind)
 
           if (reported?.link === undefined)
             return {
@@ -177,7 +182,7 @@ const make = Effect.gen(function* () {
                     : `${kind} on ${name} is ${reported.status}${reported.reason ? ` (${reported.reason})` : ""}`,
             }
 
-          const look = locate({ id: name, target: row.target, link: reported.link }, sessions).pipe(
+          const look = locate({ machine: name, target: row.target, link: reported.link }, sessions).pipe(
             Effect.catchCause((cause) =>
               Effect.succeed({
                 missing: false,
@@ -199,7 +204,7 @@ const make = Effect.gen(function* () {
             (yield* Clock.currentTimeMillis) - last.at < Duration.toMillis(REPAIR_PAUSE)
           )
             return { terminals: NONE, note: last.note }
-          const notes = yield* fire(row, "connect", kind)
+          const notes = yield* fire(row, "connect.after", kind)
           const again = yield* look
 
           if (!again.missing) {
@@ -219,16 +224,16 @@ const make = Effect.gen(function* () {
   const listedMachine = (
     name: string,
     entry: {
-      readonly state: MachineState
+      readonly status: MachineStatus
       readonly since: number
       readonly why?: string | undefined
       readonly kind?: MachineKind | undefined
     },
   ): ListedMachine => ({
     name,
-    state: entry.state,
-    since: entry.since,
-    ...(entry.why !== undefined && entry.state !== "connected" && { why: entry.why }),
+    status: entry.status,
+    statusChangedAt: entry.since,
+    ...(entry.why !== undefined && entry.status !== "connected" && { why: entry.why }),
     ...(entry.kind !== undefined && { kind: entry.kind }),
   })
 
@@ -236,54 +241,54 @@ const make = Effect.gen(function* () {
     Effect.gen(function* () {
       const before = entries.get(name)
       const now = yield* Clock.currentTimeMillis
-      const stillDown = before !== undefined && DOWN.has(before.state) && DOWN.has(entry.state)
+      const stillDown = before !== undefined && DOWN.has(before.status) && DOWN.has(entry.status)
       const updated: Entry = { ...entry, since: stillDown ? before.since : now }
       entries.set(name, updated)
 
-      if (before?.state !== entry.state || before.why !== entry.why)
-        yield* Effect.logInfo(`machine ${name}: ${entry.state}${entry.why ? ` (${entry.why})` : ""}`)
+      if (before?.status !== entry.status || before.why !== entry.why)
+        yield* Effect.logInfo(`machine ${name}: ${entry.status}${entry.why ? ` (${entry.why})` : ""}`)
 
       yield* PubSub.publish(
         changes,
         MachineChanges.Updated({
           machine: listedMachine(name, updated),
-          link: updated.state === "connected" ? updated.link : undefined,
+          link: updated.status === "connected" ? updated.link : undefined,
         }),
       )
     })
 
   const ack = (link: Link, id: string) =>
-    withHeaders(link.client["server.remote"]["remote.ack"]({ payload: { ids: [id] } }), peerHeaders(self.id))
+    withHeaders(link.client["server.remote"]["remote.ack"]({ payload: { itemIds: [id] } }), peerHeaders(self.id))
 
   const receive = (row: MachineRow, link: Link, item: OutboxItem) =>
     Effect.gen(function* () {
-      const name = (yield* remoteStore.nameForRemote(row.remoteId)) ?? row.name
+      const name = (yield* remoteStore.nameForRemote(row.machineId)) ?? row.name
       const sender = item.sessionId
-      const content = `${item.content}${item.cut ? `… (full text: vibest result ${address(name, sender)})` : ""}`
+      const text = `${item.text}${item.truncated ? `… (full text: vibest result ${address(name, sender)})` : ""}`
 
       const outcome = yield* remoteStore.receiveRemoteItem({
-        id: item.id,
-        remoteId: row.remoteId,
-        recipient: item.recipient,
-        kind: item.kind,
+        id: item.itemId,
+        machineId: row.machineId,
+        recipient: item.recipientSessionId,
+        type: item.type,
         sender,
         machine: name,
         ...(item.actor !== undefined && { actor: item.actor }),
-        content,
+        text,
       })
 
       if (outcome === "unknown")
         yield* Effect.logWarning(
-          `${name}: dropped a ${item.kind} for session ${item.recipient}, which this vibestd does not have`,
+          `${name}: dropped a ${item.type} for session ${item.recipientSessionId}, which this vibestd does not have`,
         )
 
       if (outcome === "ungranted") {
         yield* Effect.logWarning(
-          `${name}: dropped a ${item.kind} from ${sender} for session ${item.recipient}, which has no link to ${name}`,
+          `${name}: dropped a ${item.type} from ${sender} for session ${item.recipientSessionId}, which has no link to ${name}`,
         )
 
-        if (item.kind === "send") {
-          const actor = yield* remoteStore.sessionActorOf(item.recipient)
+        if (item.type === "send") {
+          const actor = yield* remoteStore.sessionActorOf(item.recipientSessionId)
 
           yield* askLink(
             link,
@@ -292,11 +297,11 @@ const make = Effect.gen(function* () {
               client["server.session"]["session.send"]({
                 params: { sessionId: sender },
                 payload: {
-                  message: `Your message to ${item.recipient} was not delivered: no link from ${sender} to ${item.recipient}; link them with vibest session link\n\n${item.content}`,
+                  text: `Your message to ${item.recipientSessionId} was not delivered: no link from ${sender} to ${item.recipientSessionId}; link them with vibest session link\n\n${item.text}`,
                   actor,
                 },
               }),
-            { projectId: yield* sessionStore.projectOfSession(item.recipient) },
+            { projectId: yield* sessionStore.projectOfSession(item.recipientSessionId) },
           ).pipe(
             Effect.catch((e) =>
               Effect.logWarning(`${name}: could not tell ${sender} that its message was not delivered: ${e.message}`),
@@ -305,7 +310,7 @@ const make = Effect.gen(function* () {
         }
       }
 
-      yield* ack(link, item.id)
+      yield* ack(link, item.itemId)
     })
 
   type First = {
@@ -319,22 +324,22 @@ const make = Effect.gen(function* () {
       if (first !== undefined) yield* Effect.addFinalizer(() => Scope.close(first.scope, Exit.void))
       const opened = first?.opened ?? (yield* open(row.name, row.target))
 
-      if (opened.hello.id !== row.remoteId)
+      if (opened.hello.machineId !== row.machineId)
         return yield* new MachineDown({
-          message: `a different vibestd answers there (${opened.hello.id.slice(0, 8)})`,
+          message: `a different vibestd answers there (${opened.hello.machineId.slice(0, 8)})`,
           stop: "different",
         })
       yield* remoteStore.machineConnected(row.name)
       yield* heard(row.name, opened.hello.runtimes)
       yield* set(row.name, {
-        state: "connected",
+        status: "connected",
         vibestd: opened.hello.name,
         version: opened.version,
         kind: opened.hello.kind,
         link: opened.link,
       })
 
-      if (first === undefined) yield* Effect.forkScoped(lock.withLock(row.name)(fire(row, "connect")))
+      if (first === undefined) yield* Effect.forkScoped(lock.withLock(row.name)(fire(row, "connect.after")))
       const link = opened.link
 
       const outbox = Stream.unwrap(
@@ -358,7 +363,7 @@ const make = Effect.gen(function* () {
       let given = first
       let backoff = RETRY_FIRST
       let logins = 0
-      yield* set(name, { state: "connecting", kind: entries.get(name)?.kind })
+      yield* set(name, { status: "connecting", kind: entries.get(name)?.kind })
 
       for (;;) {
         const row = given?.row ?? (yield* remoteStore.machineNamed(name))
@@ -371,18 +376,18 @@ const make = Effect.gen(function* () {
         if (down.held === true) {
           backoff = RETRY_FIRST
           logins = 0
-          yield* set(name, { state: "connecting", kind })
+          yield* set(name, { status: "connecting", kind })
           continue
         }
 
         if (down.stop === "login") {
-          yield* set(name, { state: "needs_login", why: down.message, kind })
+          yield* set(name, { status: "needs_login", why: down.message, kind })
           yield* Effect.sleep(LOGIN_RETRY[Math.min(logins++, LOGIN_RETRY.length - 1)]!)
           continue
         }
 
         yield* set(name, {
-          state: down.stop === "mismatch" ? "needs_update" : "unreachable",
+          status: down.stop === "mismatch" ? "needs_update" : "unreachable",
           why: down.message,
           kind: down.stop === "different" ? undefined : kind,
         })
@@ -408,8 +413,8 @@ const make = Effect.gen(function* () {
     Stream.runForEach((started) =>
       Effect.flatMap(remoteStore.machines, (rows) =>
         Effect.forEach(
-          rows.filter((row) => entries.get(row.name)?.state === "connected"),
-          (row) => Effect.forEach(started, (runtime) => lock.withLock(row.name)(fire(row, "connect", runtime))),
+          rows.filter((row) => entries.get(row.name)?.status === "connected"),
+          (row) => Effect.forEach(started, (runtime) => lock.withLock(row.name)(fire(row, "connect.after", runtime))),
           { concurrency: "unbounded", discard: true },
         ),
       ),
@@ -422,28 +427,28 @@ const make = Effect.gen(function* () {
   const failed = (message: string) => new MachineFailed({ message })
 
   const unavailable = (name: string, entry: Entry | undefined) =>
-    entry?.state === "needs_update"
+    entry?.status === "needs_update"
       ? new MachineIncompatible({ machine: name, message: entry.why ?? `${name} runs another vibest generation` })
       : new MachineUnavailable({
           machine: name,
-          state: entry?.state ?? "connecting",
+          status: entry?.status ?? "connecting",
           message:
-            entry === undefined || entry.state === "connecting"
+            entry === undefined || entry.status === "connecting"
               ? `still connecting to ${name}; try again in a moment`
-              : entry.state === "needs_login"
+              : entry.status === "needs_login"
                 ? `${name} needs a login typed by a person; in a terminal: vibest machine login ${name}`
                 : `${name} is unreachable: ${entry.why ?? "the connection failed"}; vibest machine ls shows when it comes back`,
         })
 
   const states = Effect.map(remoteStore.machines, (rows) =>
     rows.map((row) => {
-      const entry = entries.get(row.name) ?? { state: "connecting" as const, since: row.connectedAt }
-      const connected = entry.state === "connected"
+      const entry = entries.get(row.name) ?? { status: "connecting" as const, since: row.connectedAt }
+      const connected = entry.status === "connected"
 
       const info: MachineInfo = {
         ...listedMachine(row.name, entry),
         target: row.target,
-        id: row.remoteId,
+        machineId: row.machineId,
         connectedAt: row.connectedAt,
         ...(connected && entry.vibestd !== undefined && { vibestd: entry.vibestd }),
         ...(connected && entry.version !== undefined && { version: entry.version }),
@@ -463,12 +468,12 @@ const make = Effect.gen(function* () {
           const views = yield* Effect.forEach(
             seen?.runtimes ?? [],
             (r) =>
-              (info.state === "connected"
-                ? ensure(info.name, r.kind, new Map())
-                : Effect.succeed<View>({ terminals: NONE, note: `${info.name} is ${info.state}` })
+              (info.status === "connected"
+                ? ensure(info.name, r.runtime, new Map())
+                : Effect.succeed<View>({ terminals: NONE, note: `${info.name} is ${info.status}` })
               ).pipe(
                 Effect.map((view): RuntimeView => ({
-                  kind: r.kind,
+                  runtime: r.runtime,
                   status: r.status,
                   ...(r.reason !== undefined && { reason: r.reason }),
                   here: {
@@ -578,7 +583,7 @@ const make = Effect.gen(function* () {
   const settled = (name: string, changed: PubSub.Subscription<MachineChange>) =>
     Stream.fromSubscription(changed).pipe(
       Stream.filter(
-        (c) => Predicate.isTagged(c, "Updated") && c.machine.name === name && c.machine.state !== "connecting",
+        (c) => Predicate.isTagged(c, "Updated") && c.machine.name === name && c.machine.status !== "connecting",
       ),
       Stream.runHead,
       Effect.timeoutOption(MACHINE_TIMEOUT),
@@ -587,7 +592,7 @@ const make = Effect.gen(function* () {
   const dialing = (name: string) => {
     const entry = entries.get(name)
 
-    return entry === undefined || entry.state === "connecting"
+    return entry === undefined || entry.status === "connecting"
   }
 
   const link = Effect.fn("Machines.link")(function* (name: string) {
@@ -599,7 +604,7 @@ const make = Effect.gen(function* () {
       )
     const entry = entries.get(name)
 
-    if (entry?.state === "connected" && entry.link !== undefined) return entry.link
+    if (entry?.status === "connected" && entry.link !== undefined) return entry.link
 
     return yield* unavailable(name, entry)
   })
@@ -636,18 +641,18 @@ const make = Effect.gen(function* () {
               () =>
                 new MachineUnavailable({
                   machine: name,
-                  state: "needs_login",
+                  status: "needs_login",
                   message: `${e.message}; set up a key or an agent so that ssh ${target} logs in without a prompt, then add it again`,
                 }),
             ),
-            Match.orElse(() => new MachineUnavailable({ machine: name, state: "unreachable", message: e.message })),
+            Match.orElse(() => new MachineUnavailable({ machine: name, status: "unreachable", message: e.message })),
           ),
         ),
         Effect.onError(() => Scope.close(pipe, Exit.void)),
       )
 
-      const id = opened.hello.id
-      const added = id === self.id ? undefined : yield* remoteStore.addMachine({ name, target, remoteId: id })
+      const id = opened.hello.machineId
+      const added = id === self.id ? undefined : yield* remoteStore.addMachine({ name, target, machineId: id })
 
       if (added === undefined) {
         yield* Scope.close(pipe, Exit.void)
@@ -655,18 +660,18 @@ const make = Effect.gen(function* () {
         if (id === self.id) return yield* failed(`${name} is this vibestd`)
         const same = yield* remoteStore.machineWithRemote(id)
 
-        if (same !== undefined) return yield* new AlreadyAdded({ machine: same.name, id })
+        if (same !== undefined) return yield* new MachineAlreadyAdded({ machine: same.name, machineId: id })
 
         return yield* failed(alreadyNamed(name))
       }
 
       yield* start(name, { row: added, opened, scope: pipe })
       yield* heard(name, opened.hello.runtimes)
-      const notes = yield* lock.withLock(name)(fire(added, "connect"))
+      const notes = yield* lock.withLock(name)(fire(added, "connect.after"))
 
       return {
         name,
-        id,
+        machineId: id,
         vibestd: opened.hello.name,
         version: opened.version,
         ...(opened.hello.kind !== undefined && { kind: opened.hello.kind }),
@@ -690,7 +695,7 @@ const make = Effect.gen(function* () {
       if (!rows.some((row) => row.name === name))
         return yield* MachineNotFound.of({ machine: name, machines: rows.map((row) => row.name) })
 
-      if (entries.get(name)?.state !== "connected") {
+      if (entries.get(name)?.status !== "connected") {
         const changed = yield* PubSub.subscribe(changes)
         yield* lock.withLock(name)(start(name))
         yield* settled(name, changed)
@@ -704,7 +709,7 @@ const make = Effect.gen(function* () {
 
       const initial = Array.from(entries.entries(), ([name, entry]) => ({
         machine: listedMachine(name, entry),
-        link: entry.state === "connected" ? entry.link : undefined,
+        link: entry.status === "connected" ? entry.link : undefined,
       }))
 
       return { initial, changes: Stream.fromSubscription(subscription) }
@@ -721,7 +726,7 @@ const make = Effect.gen(function* () {
           machines: (yield* remoteStore.machines).map((row) => row.name),
         })
       yield* PubSub.publish(changes, MachineChanges.Removed({ name }))
-      const notes = yield* lock.withLock(name)(fire(row, "remove"))
+      const notes = yield* lock.withLock(name)(fire(row, "remove.after"))
       there.delete(name)
       noted.delete(name)
 
@@ -736,13 +741,13 @@ const make = Effect.gen(function* () {
           askLink(found, "machine.load", (client) => client["server.machine"]["machine.load"]({ query: {} })),
         ),
         Effect.catchTag("SessionNotFound", (e) =>
-          Effect.fail(new MachineUnavailable({ machine: name, state: "connected", message: e.message })),
+          Effect.fail(new MachineUnavailable({ machine: name, status: "connected", message: e.message })),
         ),
         Effect.timeoutOrElse({
           duration: LOAD_TIMEOUT,
           orElse: () =>
             Effect.fail(
-              new MachineUnavailable({ machine: name, state: "connected", message: `${name} did not answer in 3 s` }),
+              new MachineUnavailable({ machine: name, status: "connected", message: `${name} did not answer in 3 s` }),
             ),
         }),
       )

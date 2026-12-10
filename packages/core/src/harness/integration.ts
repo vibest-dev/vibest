@@ -91,9 +91,9 @@ const make = Effect.gen(function* () {
 
     if (prompt === undefined) return
 
-    if ("ids" in prompt) {
-      if (prompt.refused) return yield* sessions.typeTaken(who.id, prompt.ids)
-      const execution = yield* sessionStore.acceptClaim(who.id, prompt.ids)
+    if ("messageIds" in prompt) {
+      if (prompt.refused) return yield* sessions.typeTaken(who.id, prompt.messageIds)
+      const execution = yield* sessionStore.acceptClaim(who.id, prompt.messageIds)
 
       if (execution === undefined) return
       yield* sessionStore.setStatus(who.id, "working")
@@ -126,12 +126,17 @@ const make = Effect.gen(function* () {
     reported?: { readonly version: string; readonly protocol: number },
     reporter?: number,
   ) {
-    return yield* sessionStore.patchLive(id, {
+    const process = yield* sessionStore.patchLive(id, {
       ready: yield* Clock.currentTimeMillis,
       reporter,
       ...(pid !== undefined && { pid }),
       ...(reported !== undefined && { integration: reported }),
     })
+
+    if (process === undefined) return {}
+    const executionId = yield* sessionStore.launchExecution(id, process)
+
+    return { processId: process, ...(executionId !== undefined && { executionId }) }
   })
 
   const guard = Effect.fn("Integration.guard")(
@@ -144,7 +149,7 @@ const make = Effect.gen(function* () {
         {
           sessionId: row.id,
           agent: row.agent,
-          project: row.projectId,
+          projectId: row.projectId,
           projectDir: layout.project(row.projectId),
           directory: row.directory,
         },

@@ -151,20 +151,32 @@ const archiveSteps: Array<Step> =
       ]
     : []
 
+const releases = path.join(dir, "releases")
+const version: string = JSON.parse(fs.readFileSync(path.join(root, "packages/cli/package.json"), "utf8")).version
+
+if (curlLeg) {
+  fs.mkdirSync(path.join(releases, "latest", "download"), { recursive: true })
+  fs.writeFileSync(path.join(releases, "latest", "download", "version"), `${version}\n`)
+  fs.writeFileSync(`${releases}.atom`, `<link href="https://github.com/vibest-dev/vibest/releases/tag/v${version}"/>\n`)
+}
+
 const curlSteps: Array<Step> = curlLeg
   ? [
       ["SHA256SUMS", ["sh", "-c", "shasum -a 256 vibest-*.tar.gz > SHA256SUMS"], { cwd: release }],
       [
         "install.sh",
-        ["sh", "-c", 'curl -fsSL "$0" | sh', `file://${path.join(root, "packages/cli/install.sh")}`],
-        {
-          env: {
-            ...process.env,
-            VIBEST_DOWNLOAD_URL: `file://${release}`,
-            VIBEST_INSTALL: path.join(curl, "share"),
-            VIBEST_BIN: path.join(curl, "bin"),
-          },
-        },
+        [
+          "sh",
+          "-c",
+          'curl -fsSL "$0" | sh -s -- "$@"',
+          `file://${path.join(root, "packages/cli/install.sh")}`,
+          "--from",
+          release,
+          "--root",
+          curl,
+          "--releases",
+          `file://${releases}`,
+        ],
       ],
     ]
   : []

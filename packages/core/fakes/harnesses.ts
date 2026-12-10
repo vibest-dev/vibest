@@ -1,3 +1,4 @@
+import { Harness as PluginHarness } from "@vibest/plugin/effect"
 import { HarnessUnavailable } from "@vibest/schema/session"
 import { Effect, Layer, Predicate, type Scope } from "effect"
 
@@ -17,7 +18,7 @@ export const PI: HarnessDefinition = {
   delivery: "typed",
   id: "pi",
   binary: "pi",
-  ownSessionId: true,
+  ownHarnessSessionId: true,
   systemPromptInPrompt: false,
   interrupt: { keys: ["esc"] },
   ready: "integration",
@@ -31,30 +32,8 @@ export const PI: HarnessDefinition = {
     ...providerModel(i.provider, i.model),
   ],
   models: { args: () => [], answer: () => undefined },
-  executionEnd: (event) => {
-    if (event.type !== "agent_settled") return undefined
-    const aborted = event.aborted === true
-    const error = Predicate.isString(event.error) ? event.error : ""
-
-    return {
-      reply: Predicate.isString(event.text) ? event.text : "",
-      ...(aborted ? { interrupted: true } : error !== "" ? { failure: error } : {}),
-      ...(Predicate.isNumber(event.execution) && { executionId: event.execution }),
-    }
-  },
-  userPrompt: (event) => {
-    if (event.type === "accepted") {
-      const ids = Array.isArray(event.ids) ? event.ids.filter(Predicate.isNumber) : []
-
-      if (ids.length > 0) return { ids }
-
-      return Predicate.isNumber(event.execution) ? { executionId: event.execution } : undefined
-    }
-
-    return event.type !== "input" || !Predicate.isString(event.text) || event.text.trim() === ""
-      ? undefined
-      : { text: event.text }
-  },
+  executionEnd: PluginHarness.hookExecutionEnd,
+  prompt: PluginHarness.hookPrompt,
 }
 
 const noProvider = (harness: string) => (provider: string | null) =>
@@ -64,7 +43,7 @@ export const CLAUDE: HarnessDefinition = {
   delivery: "typed",
   id: "claude",
   binary: "claude",
-  ownSessionId: true,
+  ownHarnessSessionId: true,
   systemPromptInPrompt: false,
   interrupt: { keys: ["esc"] },
   ready: "integration",
@@ -79,38 +58,15 @@ export const CLAUDE: HarnessDefinition = {
     ...opt("--model", i.model),
   ],
   models: { args: () => [], answer: () => undefined },
-  executionEnd: (event) => {
-    if (event.hook_event_name !== "ExecutionComplete") return undefined
-    const reply = Predicate.isString(event.last_assistant_message) ? event.last_assistant_message : ""
-    const execution = Predicate.isNumber(event.execution) ? event.execution : undefined
-    const named = execution === undefined ? {} : { executionId: execution }
-
-    if (event.reason === "aborted") return { reply, interrupted: true, ...named }
-
-    if (event.reason === "answer") return { reply, ...named }
-
-    return { reply, failure: "error: the execution ended on an API error", ...named }
-  },
-  userPrompt: (event) => {
-    if (event.hook_event_name === "PromptSubmit" && event.origin === "vibest") {
-      const ids = Array.isArray(event.ids) ? event.ids.filter(Predicate.isNumber) : []
-
-      if (ids.length > 0) return { ids, ...(event.refused === true && { refused: true as const }) }
-
-      return Predicate.isNumber(event.execution) ? { executionId: event.execution } : undefined
-    }
-
-    return event.hook_event_name !== "PromptSubmit" || !Predicate.isString(event.text) || !event.text.trim()
-      ? undefined
-      : { text: event.text }
-  },
+  executionEnd: PluginHarness.hookExecutionEnd,
+  prompt: PluginHarness.hookPrompt,
 }
 
 export const AGY: HarnessDefinition = {
   delivery: "typed",
   id: "agy",
   binary: "agy",
-  ownSessionId: false,
+  ownHarnessSessionId: false,
   systemPromptInPrompt: true,
   interrupt: { keys: ["esc"] },
   ready: "runtime",
@@ -136,14 +92,14 @@ export const AGY: HarnessDefinition = {
       ...(error !== "" && { failure: error }),
     }
   },
-  userPrompt: (event) => (event.hookEventName === "PreInvocation" ? { activity: true } : undefined),
+  prompt: (event) => (event.hookEventName === "PreInvocation" ? { activity: true } : undefined),
 }
 
 export const GROK: HarnessDefinition = {
   delivery: "typed",
   id: "grok",
   binary: "grok",
-  ownSessionId: true,
+  ownHarnessSessionId: true,
   systemPromptInPrompt: true,
   interrupt: { keys: ["ctrl+c"] },
   clearKeys: ["ctrl+a", "ctrl+k"],
@@ -169,7 +125,7 @@ export const GROK: HarnessDefinition = {
       ...(conversation !== undefined && conversation !== "" && { harnessSessionId: conversation }),
     }
   },
-  userPrompt: (event) =>
+  prompt: (event) =>
     event.hook_event_name === "UserPromptSubmit" && Predicate.isString(event.prompt) && event.prompt.trim()
       ? { text: event.prompt }
       : undefined,
@@ -233,7 +189,7 @@ export const harnessLayer = (options: HarnessStandIn = {}) =>
     models: (id, provider) =>
       Effect.succeed(
         options.unusable?.includes(id)
-          ? { models: [], failure: new ListingFailed({ reason: "no-list", message: "Not logged in" }), listedAt: 0 }
+          ? { models: [], failure: new ListingFailed({ reason: "no_list", message: "Not logged in" }), listedAt: 0 }
           : {
               models: normalizeModels(id, provider, [
                 { model: "fake-model", default: true },
@@ -246,7 +202,7 @@ export const harnessLayer = (options: HarnessStandIn = {}) =>
     listing: (id) =>
       Effect.succeed(
         options.unusable?.includes(id)
-          ? { type: "failed", reason: "no-list", message: "Not logged in", listedAt: 0, retryAt: 30_000 }
+          ? { type: "failed", reason: "no_list", message: "Not logged in", listedAt: 0, retryAt: 30_000 }
           : { type: "listed", listedAt: 0 },
       ),
   })

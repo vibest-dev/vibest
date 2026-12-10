@@ -1,7 +1,7 @@
-import type { Actor } from "@vibest/schema/event"
 import type { InboxRow } from "@vibest/schema/session"
 
 import { noticeEnvelope, unwrapped } from "../session/replies.ts"
+import { actorLabel } from "../session/sql-reads.ts"
 
 export const SPILL_COUNT = 3
 
@@ -11,21 +11,10 @@ const INDEX_LIMIT = 20
 
 const LINE_LIMIT = 120
 
-export const content = (batch: ReadonlyArray<InboxRow>) => batch.map((r) => r.message).join("\n\n")
+export const content = (batch: ReadonlyArray<InboxRow>) => batch.map((r) => r.text).join("\n\n")
 
 export const spills = (batch: ReadonlyArray<InboxRow>) =>
   batch.length >= 2 && (batch.length >= SPILL_COUNT || new TextEncoder().encode(content(batch)).length > SPILL_BYTES)
-
-const actorLabel = (sender: Actor) => {
-  switch (sender.type) {
-    case "session":
-      return sender.machine === undefined ? sender.sessionId : `${sender.sessionId} on ${sender.machine}`
-    case "plugin":
-      return `plugin ${sender.plugin}`
-    default:
-      return sender.type
-  }
-}
 
 const headline = (message: string) => {
   const line = unwrapped(message)
@@ -38,7 +27,7 @@ const headline = (message: string) => {
 
 export const spillFile = (batch: ReadonlyArray<InboxRow>) =>
   `${batch
-    .map((row, index) => `## ${index + 1}. From ${actorLabel(row.sender)} (inbox #${row.id})\n\n${row.message}`)
+    .map((row, index) => `## ${index + 1}. From ${actorLabel(row.sender)} (inbox #${row.id})\n\n${row.text}`)
     .join("\n\n---\n\n")}\n`
 
 export const spillNotice = (batch: ReadonlyArray<InboxRow>, file: string) =>
@@ -47,7 +36,7 @@ export const spillNotice = (batch: ReadonlyArray<InboxRow>, file: string) =>
       `${batch.length} queued messages were written to ${file} so you can review them in one turn and decide which still matter:`,
       ...batch
         .slice(0, INDEX_LIMIT)
-        .map((row, index) => `- #${index + 1} [${actorLabel(row.sender)}] ${headline(row.message)}`),
+        .map((row, index) => `- #${index + 1} [${actorLabel(row.sender)}] ${headline(row.text)}`),
       ...(batch.length > INDEX_LIMIT ? [`... and ${batch.length - INDEX_LIMIT} more in the file`] : []),
       `Read ${file} for the full text of any message you want to act on.`,
     ].join("\n"),

@@ -266,11 +266,14 @@ const darwinZombie = (sysctl: NonNullable<typeof darwinLibc>["sysctl"], pid: num
   )
 }
 
+const STAT_NUM_THREADS_AT = 17
+
 const linuxZombie = (pid: number) => {
   try {
     const stat = fs.readFileSync(`/proc/${pid}/stat`, "utf8")
+    const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ")
 
-    return stat.slice(stat.lastIndexOf(")") + 2).startsWith("Z")
+    return fields[0] === "Z" && fields[STAT_NUM_THREADS_AT] === "1"
   } catch {
     return false
   }

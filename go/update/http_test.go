@@ -157,7 +157,7 @@ func TestEndToEndDownloadVerifyExtractAndInstall(t *testing.T) {
 	if err != nil || installed.Version != "0.2.0" {
 		t.Fatalf("installed = %+v, %v", installed, err)
 	}
-	if readFile(t, shareDir+"/current") != "0.2.0\n" || readFile(t, shareDir+"/bin") != binDir+"\n" {
+	if readFile(t, shareDir+"/current") != "0.2.0\n" {
 		t.Fatal("install records mismatch")
 	}
 	info, err := os.Stat(installed.VersionDir + "/libexec/vibestd")
@@ -166,6 +166,22 @@ func TestEndToEndDownloadVerifyExtractAndInstall(t *testing.T) {
 	}
 	if link, _ := os.Readlink(binDir + "/vibest"); link != shareDir+"/versions/0.2.0/bin/vibest" {
 		t.Fatalf("bin link = %q", link)
+	}
+}
+
+func TestResolvesAReleaseSourceOnTheFileSystem(t *testing.T) {
+	root := testkit.TempDir(t) + "/releases"
+	if err := os.MkdirAll(root+"/latest/download", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(root+"/latest/download/version", []byte("0.5.0\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	config := DefaultReleaseConfig()
+	config.ReleasesURL = "file://" + root
+	release, err := ResolveCurlRelease(BuildHTTPClient(5*time.Second), config, Stable, FindTarget("linux-x64"))
+	if err != nil || release.Version != "0.5.0" {
+		t.Fatalf("release = %+v, %v", release, err)
 	}
 }
 
@@ -284,7 +300,7 @@ func TestResolvesBetaAtomPinnedURLNpmDistTagsAndRejectsDevCheckout(t *testing.T)
 func TestNoReleaseMessages(t *testing.T) {
 	stable := &Error{Kind: KindNoRelease, Channel: Stable, URL: "u"}
 	beta := &Error{Kind: KindNoRelease, Channel: Beta, URL: "u", Found: []string{"a", "b"}}
-	if stable.Error() != "no stable vibest release yet (u: it names none); the newest beta: vibest update --beta" {
+	if stable.Error() != "no stable vibest release yet (u: it names none); the newest beta: vibest upgrade --beta" {
 		t.Fatal(stable.Error())
 	}
 	if beta.Error() != "no vibest release at u (it names a, b)" {

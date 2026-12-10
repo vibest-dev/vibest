@@ -47,8 +47,8 @@ export const stopByHand = (socket: string, pid: number | undefined) => {
   const p = pid === undefined ? "<pid>" : String(pid)
 
   return [
-    `To replace it, check that \`ps -p ${p} -o command=\` shows vibestd run by vibest (\`…/bin/vibest\` or \`…/libexec/vibestd\`)${pid === undefined ? " (its PID is in vibestd.pid next to the socket, not verified)" : ""},`,
-    `stop it yourself with \`kill -TERM ${p}\`, wait until \`vibest server status\` shows it not running on ${socket}, then run: vibest server start`,
+    `To replace it, check that \`ps -p ${p} -o command=\` shows vibestd run by vibest (\`…/bin/vibest\` or \`…/libexec/vibestd\`)${pid === undefined ? " (its PID is in vibestd.json next to the socket, not verified)" : ""},`,
+    `stop it yourself with \`kill -TERM ${p}\`, wait until \`vibest server status\` shows it stopped on ${socket}, then run: vibest server start`,
   ].join(" ")
 }
 
@@ -102,6 +102,7 @@ export type Claim =
   | {
       readonly _tag: "session"
       readonly sessionId: string
+      readonly harness: string
       readonly harnessSessionId?: string
       readonly pluginVersion?: string
       readonly process?: string
@@ -121,10 +122,8 @@ const fromEnv = Effect.gen(function* () {
     Config.option(Config.String(name)).pipe(Effect.map((v) => Option.getOrUndefined(v) || undefined))
 
   return {
-    projectId: yield* read("VIBEST_PROJECT_ID"),
-    harness: yield* read("VIBEST_HARNESS"),
-    process: yield* read("VIBEST_PROCESS"),
-    cwd: (yield* Path.Path).resolve("."),
+    process: yield* read("VIBEST_PROCESS_ID"),
+    directory: (yield* Path.Path).resolve("."),
   }
 }).pipe(
   Effect.tapCause((cause) => Effect.logDebug("session claim headers fell back to the request", cause)),
@@ -138,6 +137,7 @@ export const claimHeaders = (claim: Claim) =>
         sessionHeaders({
           ...more,
           sessionId: claim.sessionId,
+          harness: claim.harness,
           harnessSessionId: claim.harnessSessionId,
           pluginVersion: claim.pluginVersion,
           ...(claim.process !== undefined && { process: claim.process }),

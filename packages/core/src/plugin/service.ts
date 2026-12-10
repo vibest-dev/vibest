@@ -21,7 +21,7 @@ export interface RunDecision extends Routing {
   readonly harness: string | undefined
   readonly provider: string | undefined
   readonly model: string | undefined
-  readonly machine: { readonly id: string }
+  readonly machine: string
   readonly runtime: string | undefined
 }
 

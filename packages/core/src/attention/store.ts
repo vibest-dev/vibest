@@ -25,7 +25,7 @@ export const make = Effect.gen(function* () {
     ref === undefined
       ? Effect.succeed(undefined)
       : issues.resolve(projectId, ref).pipe(
-          Effect.map((issue) => issue.id),
+          Effect.map((issue) => issue.issueId),
           Effect.mapError((e) => invalid(e.message)),
         )
 
@@ -36,7 +36,7 @@ export const make = Effect.gen(function* () {
           const summary = input.summary.trim()
 
           if (summary === "") return yield* invalid("an attention item needs a summary")
-          const issueId = yield* issueOf(projectId, input.issue)
+          const issueId = yield* issueOf(projectId, input.issueId)
           yield* unarchive(sql, publish, projectId)
           const id = yield* openAttention(sql, publish, { projectId, sessionId, issueId, summary, actor })
 
@@ -55,10 +55,11 @@ export const make = Effect.gen(function* () {
     if (agent !== undefined && input.all === true)
       return yield* invalid("--all is only for the user; pass your attention id")
 
-    if (agent !== undefined && input.id === undefined) return yield* invalid("pass your attention id")
+    if (agent !== undefined && input.attentionId === undefined) return yield* invalid("pass your attention id")
 
-    if ((input.all === true) === (input.id !== undefined)) return yield* invalid("name one attention id, or pass --all")
-    const ref = input.id
+    if ((input.all === true) === (input.attentionId !== undefined))
+      return yield* invalid("name one attention id, or pass --all")
+    const ref = input.attentionId
 
     return yield* tx(
       Effect.gen(function* () {
@@ -71,17 +72,17 @@ export const make = Effect.gen(function* () {
         const item = yield* items.resolve(projectId, ref)
 
         if (agent !== undefined && item.sessionId !== agent)
-          return yield* invalid(`${item.id} belongs to another session`)
+          return yield* invalid(`${item.attentionId} belongs to another session`)
 
         yield* resolveOpenAttention(
           sql,
           publish,
-          sql`id = ${item.id}`,
+          sql`id = ${item.attentionId}`,
           agent === undefined ? "dismissed" : "withdrawn",
           actor,
         )
 
-        return [yield* items.byId(item.id)]
+        return [yield* items.byId(item.attentionId)]
       }),
     ).pipe(Effect.catchTag("SqlError", (e) => Effect.die(e)))
   })

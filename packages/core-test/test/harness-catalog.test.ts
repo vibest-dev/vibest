@@ -5,7 +5,7 @@ import path from "node:path"
 import { BunServices } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
 import type { Harness as HarnessPlugin } from "@vibest/plugin/effect"
-import { Layout } from "@vibest/schema/layout"
+import { EmbeddedAssets, Layout } from "@vibest/schema/layout"
 import { memoryBus } from "@vibest/testkit/unit-helpers"
 import { ConfigProvider, Effect, Fiber, Layer, Predicate, PubSub } from "effect"
 import { TestClock } from "effect/testing"
@@ -18,7 +18,7 @@ import { MODELS_TIMEOUT } from "../../core/src/harness/models.ts"
 const fake = (id: string): HarnessPlugin.HarnessDefinition => ({
   id,
   binary: id,
-  ownSessionId: false,
+  ownHarnessSessionId: false,
   systemPromptInPrompt: false,
   interrupt: { keys: ["esc"] },
   delivery: "typed",
@@ -54,12 +54,11 @@ const world = () => {
     Layer.provideMerge(memoryBus),
     Layer.provideMerge(harnessesLayer([fake("quick"), fake("hang"), { ...fake("old"), version: { min: "2.0.0" } }])),
     Layer.provideMerge(Layer.effect(Layout, Layout.make(path.join(root, "vibest")))),
-    Layer.provideMerge(BunServices.layer),
-    Layer.provide(
-      ConfigProvider.layer(
-        ConfigProvider.fromUnknown({ VIBEST_HARNESSES: shipped, HOME: root, PATH: `${bin}:/usr/bin:/bin` }),
-      ),
+    Layer.provideMerge(
+      Layer.succeed(EmbeddedAssets, () => ({ harnesses: shipped, skills: path.join(root, "skills") })),
     ),
+    Layer.provideMerge(BunServices.layer),
+    Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: root, PATH: `${bin}:/usr/bin:/bin` }))),
   )
 
   const probes = (id: string) =>
@@ -90,7 +89,9 @@ describe("harness availability and models", () => {
       const rows = yield* harnessList
 
       assert.deepStrictEqual(
-        rows.filter((r) => ["quick", "hang", "old"].includes(r.id)).map((r) => [r.id, r.status.type, r.listing.type]),
+        rows
+          .filter((r) => ["quick", "hang", "old"].includes(r.harnessId))
+          .map((r) => [r.harnessId, r.status.type, r.listing.type]),
         [
           ["quick", "available", "pending"],
           ["hang", "available", "pending"],
@@ -178,7 +179,7 @@ describe("harness availability and models", () => {
     const w = world()
 
     return Effect.gen(function* () {
-      const old = (yield* harnessList).find((r) => r.id === "old")
+      const old = (yield* harnessList).find((r) => r.harnessId === "old")
 
       assert.strictEqual(old?.version, "1.0.0")
       assert.strictEqual(old?.status.type, "outdated")
@@ -196,7 +197,7 @@ describe("harness availability and models", () => {
         const unknown = yield* Effect.flip(harnessModels("nosuch", null))
         assert.isTrue(
           Predicate.isTagged(unknown, "HarnessNotFound") &&
-            ["quick", "hang", "old"].every((id) => unknown.harnesses.includes(id)),
+            ["quick", "hang", "old"].every((id) => unknown.known.includes(id)),
           JSON.stringify(unknown),
         )
 

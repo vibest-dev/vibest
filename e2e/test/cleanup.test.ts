@@ -83,7 +83,7 @@ test("the sweep removes an old world with its herdr sessions, and leaves a live 
     await touch(unrelated, oldAt)
     await fs.mkdir(path.join(unrelated, "vibest"), { recursive: true })
     await fs.writeFile(
-      path.join(unrelated, "vibest", "vibestd.pid"),
+      path.join(unrelated, "vibest", "vibestd.json"),
       JSON.stringify({ pid: process.pid, socket: path.join(unrelated, "vibest", "vibest.sock") }),
     )
     await fs.utimes(unrelated, oldAt, oldAt)

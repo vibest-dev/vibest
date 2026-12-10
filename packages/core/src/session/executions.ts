@@ -1,6 +1,6 @@
 import type { Actor } from "@vibest/schema/event"
 import { sessionLabel } from "@vibest/schema/id"
-import { LaunchFailed, NotReady } from "@vibest/schema/session"
+import { SessionLaunchFailed, NotReady } from "@vibest/schema/session"
 import { canonicalTarget } from "@vibest/schema/terminal"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Clock, Context, Data, Duration, Effect, Layer, Option, Predicate, Ref, Schedule } from "effect"
@@ -14,7 +14,7 @@ import {
   agentState,
   alive,
   sessionState,
-  type AgentState,
+  type AgentStatus,
   paneTail,
   type Runtime,
   shownTail,
@@ -47,7 +47,7 @@ export const Pickup = Data.taggedEnum<Pickup>()
 export const notStartedMessage = (pickup: Pickup) =>
   Predicate.isTagged(pickup, "NotStarted") ? pickup.message : undefined
 
-export const busy = (state: AgentState) => state === "working" || state === "blocked"
+export const busy = (state: AgentStatus) => state === "working" || state === "blocked"
 
 export const busyOf = (seen: AgentSeen) => {
   const state = stateOf(seen)
@@ -104,7 +104,7 @@ export const make = Effect.gen(function* () {
                 }),
               ),
           }),
-          Effect.map((now): AgentState => (reports && !settled(now.seen) ? "idle" : (stateOf(now.seen) ?? "unknown"))),
+          Effect.map((now): AgentStatus => (reports && !settled(now.seen) ? "idle" : (stateOf(now.seen) ?? "unknown"))),
         )
       }),
   )
@@ -361,7 +361,7 @@ export const make = Effect.gen(function* () {
       Effect.andThen(paneTail(h, terminal)),
       Effect.flatMap((tail) =>
         Effect.fail(
-          new LaunchFailed({
+          new SessionLaunchFailed({
             message: `${adapter.binary} exited before it was ready${tail.trim() === "" ? "" : `: ${tail.trim()}`}`,
           }),
         ),

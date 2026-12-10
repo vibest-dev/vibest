@@ -5,21 +5,22 @@ import pkg from "../package.json" with { type: "json" }
 export const PLUGIN = "vibest"
 
 export const HOOK = `#!/bin/sh
-# @vibest/harness-agy ${pkg.version}: posts hooks to vibest.sock through "$VIBEST_CLI" harness hook.
+# @vibest/harness-agy ${pkg.version}: posts hooks to vibest.sock through "$VIBEST_CLI_PATH" harness hook.
 post() {
-  printf '%s' "$2" | "\${VIBEST_CLI:-vibest}" harness hook "$1" "${HARNESS_HEADER}: agy" "${USER_AGENT_HEADER}: vibest-agy/${pkg.version}" 2>&1
+  printf '%s' "$2" | "\${VIBEST_CLI_PATH:-\${VIBEST_CLI:-vibest}}" harness hook "$1" "${HARNESS_HEADER}: agy" "${USER_AGENT_HEADER}: vibest-agy/${pkg.version}" 2>&1
 }
 # Hooks carry no subagent marker: the first conversation this process reports is its own; agy's subagents are not.
 own_conversation() {
   conversation=$(printf '%s' "$input" | tr '\\n' ' ' | sed -n 's/.*"conversationId" *: *"\\([^"]*\\)".*/\\1/p')
   [ -n "$conversation" ] || return 1
-  seen="\${TMPDIR:-/tmp}/vibest-agy-$VIBEST_SESSION_ID-$VIBEST_PROCESS"
+  seen="\${TMPDIR:-/tmp}/vibest-$(id -u)/agy-$VIBEST_SESSION_ID-\${VIBEST_PROCESS_ID:-\${VIBEST_PROCESS:-}}"
+  mkdir -p -m 700 "\${seen%/*}"
   [ -s "$seen" ] || printf '%s' "$conversation" >"$seen"
   [ "$(cat "$seen")" = "$conversation" ]
 }
 case "\${1:-}" in
   guard)
-    if [ -z "\${VIBEST_SESSION_ID:-}" ] || [ -z "\${VIBEST_PROJECT_ID:-}" ]; then cat >/dev/null; echo '{"decision":"allow"}'; exit 0; fi
+    if [ -z "\${VIBEST_SESSION_ID:-}" ]; then cat >/dev/null; echo '{"decision":"allow"}'; exit 0; fi
     input=$(cat)
     # agy runs a tool whose hook fails or times out: a failed check answers deny itself.
     out=$(post /api/hook/agy/guard "$input")
@@ -33,14 +34,14 @@ case "\${1:-}" in
     ;;
   prompt)
     input=$(cat)
-    if [ -n "\${VIBEST_SESSION_ID:-}" ] && [ -n "\${VIBEST_PROJECT_ID:-}" ] && own_conversation; then
+    if [ -n "\${VIBEST_SESSION_ID:-}" ] && own_conversation; then
       post /api/hook/agy/prompt "$input" >/dev/null
     fi
     echo '{}'
     ;;
   stop)
     input=$(cat)
-    if [ -n "\${VIBEST_SESSION_ID:-}" ] && [ -n "\${VIBEST_PROJECT_ID:-}" ] && own_conversation; then
+    if [ -n "\${VIBEST_SESSION_ID:-}" ] && own_conversation; then
       post /api/hook/agy/execution-end "$input" >/dev/null
     fi
     echo '{"decision":"allow"}'

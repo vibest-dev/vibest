@@ -43,7 +43,7 @@ const checks: ReadonlyArray<Check> = [
         await w.entry({ cwd: repo, session, processEnv: { PI_CODING_AGENT_DIR: dir } })
         const entryId = entryIdOf(w)
 
-        const id = await runId(w, ["pi", "--session", session, "--", "Remember the word s66-word-larch."], {
+        const id = await runId(w, ["pi", "--runtime-session", session, "--", "Remember the word s66-word-larch."], {
           cwd: repo,
           timeoutMs: 90_000,
         })

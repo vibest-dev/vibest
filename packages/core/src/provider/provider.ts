@@ -1,4 +1,5 @@
-import { InvalidRequestError } from "@vibest/schema/error"
+import { ConfigFile } from "@vibest/schema/config-file"
+import { InvalidRequest } from "@vibest/schema/error"
 import { Layout } from "@vibest/schema/layout"
 import { ConfigProvider, type Integration } from "@vibest/schema/provider"
 import { LayerNode } from "@vibest/util/layer-node"
@@ -9,8 +10,9 @@ import { ModelsDev } from "./models-dev.ts"
 
 export * as Provider from "./provider.ts"
 
-const ConfigFile = Schema.Struct({ providers: Schema.optional(Schema.Record(Schema.String, ConfigProvider.Info)) })
-const decodeConfig = Schema.decodeUnknownEffect(Schema.fromJsonString(ConfigFile))
+const decodeConfig = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(Schema.Struct({ providers: ConfigFile.fields.providers })),
+)
 
 export type Configured = Readonly<Record<string, ConfigProvider.Info>>
 
@@ -21,8 +23,8 @@ export interface Entry {
 }
 
 export interface Interface {
-  readonly configured: Effect.Effect<Configured, InvalidRequestError>
-  readonly definitions: Effect.Effect<ReadonlyArray<Entry>, InvalidRequestError>
+  readonly configured: Effect.Effect<Configured, InvalidRequest>
+  readonly definitions: Effect.Effect<ReadonlyArray<Entry>, InvalidRequest>
 }
 
 export class Service extends Context.Service<Service, Interface>()("vibest/Provider") {}
@@ -72,7 +74,7 @@ export const make = Effect.gen(function* () {
     Effect.flatMap(decodeConfig),
     Effect.map((file) => file.providers ?? {}),
     Effect.mapError(
-      (issue) => new InvalidRequestError({ message: `vibest.json providers: ${issue.message}`, field: "providers" }),
+      (issue) => new InvalidRequest({ message: `vibest.json providers: ${issue.message}`, field: "providers" }),
     ),
   )
 

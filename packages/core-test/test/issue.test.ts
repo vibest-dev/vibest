@@ -54,10 +54,10 @@ describe("IssueStore", () => {
         [1, "plan", "todo", 2, 1],
       )
       assert.deepStrictEqual(second.sessions, [WORKER])
-      assert.strictEqual((yield* issues.get(project, "I-2")).id, second.id)
-      assert.strictEqual((yield* issues.get(project, "1")).id, first.id)
-      assert.strictEqual((yield* issues.get(project, first.id.slice(0, 20))).id, first.id)
-      assert.strictEqual((yield* Effect.flip(issues.get(project, away.id)))._tag, "IssueNotFound")
+      assert.strictEqual((yield* issues.get(project, "I-2")).issueId, second.issueId)
+      assert.strictEqual((yield* issues.get(project, "1")).issueId, first.issueId)
+      assert.strictEqual((yield* issues.get(project, first.issueId.slice(0, 20))).issueId, first.issueId)
+      assert.strictEqual((yield* Effect.flip(issues.get(project, away.issueId)))._tag, "IssueNotFound")
       assert.strictEqual((yield* Effect.flip(issues.get(project, "iss_")))._tag, "IssueNotFound")
 
       for (const artifact of ["/Users/me/plan.md", "artifacts/../secret", "artifacts/", "ftp://x/y", "notes.md"])

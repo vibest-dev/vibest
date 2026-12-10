@@ -162,13 +162,22 @@ const run = (
       concurrency: 3,
     })
 
-    if (env.VIBEST_HOME !== undefined) yield* noteRecorded(`${env.VIBEST_HOME}/vibestd.pid`)
+    if (env.VIBEST_HOME !== undefined) yield* noteRecorded(`${env.VIBEST_HOME}/vibestd.json`)
 
     return { stdout, stderr, code }
   }).pipe(Effect.scoped, Effect.orDie)
 
 export const runVibest = (cwd: string, env: Record<string, string>, args: ReadonlyArray<string>, stdin = "") =>
-  run(cwd, env, vibestBin, args, stdin, false)
+  Effect.gen(function* () {
+    if (!(yield* (yield* FileSystem.FileSystem).exists(vibestBin).pipe(Effect.orDie)))
+      return yield* Effect.die(
+        new Error(
+          `${vibestBin} is not built: run the test through turbo (pnpm turbo run test --filter=@vibest/cli), which builds it first`,
+        ),
+      )
+
+    return yield* run(cwd, env, vibestBin, args, stdin, false)
+  })
 
 export const runVibestd = (cwd: string, env: Record<string, string>) =>
   run(cwd, env, process.execPath, [mainTs], "", true)
@@ -342,3 +351,15 @@ export const hostReplacements = [
 ]
 
 export const testLayer = (options: TestOptions = {}) => sessionFrom({ version: VERSION, ...options })
+
+export const writeCodeFile = Effect.fn("writeCodeFile")(function* (
+  projectId: string,
+  sessionId: string | undefined,
+  codeFile: string,
+  code: string,
+) {
+  const folder = (yield* Layout).codemodeFolder(projectId, sessionId)
+  const fs = yield* FileSystem.FileSystem
+  yield* fs.makeDirectory(folder, { recursive: true })
+  yield* fs.writeFileString(`${folder}/${codeFile}`, code)
+})

@@ -44,12 +44,12 @@ const checks: ReadonlyArray<Check> = [
           ran.code !== 0 && ran.stderr.includes("it may have happened there"),
           `run --machine while the link was cut: ${ran.code} ${ran.stdout}${ran.stderr}`,
         )
-        const onA = row<{ n: number }>(w, "SELECT count(*) AS n FROM inbox WHERE content LIKE ?", "%done-slowlink%")?.n
+        const onA = row<{ n: number }>(w, "SELECT count(*) AS n FROM inbox WHERE text LIKE ?", "%done-slowlink%")?.n
         expect(onA === 0, `A wrote ${onA} inputs for the run`)
         await s.reconnect()
 
         const onB = () =>
-          s!.bDb<{ id: string }>("SELECT recipient_session_id AS id FROM inbox WHERE content LIKE ?", "%done-slowlink%")
+          s!.bDb<{ id: string }>("SELECT recipient_session_id AS id FROM inbox WHERE text LIKE ?", "%done-slowlink%")
 
         await Bun.sleep(5_000)
         const started = onB() ?? undefined
@@ -57,7 +57,7 @@ const checks: ReadonlyArray<Check> = [
         if (started !== undefined)
           await until("the first notice", () => s!.notices(started.id, "slowlink") === 1, 120_000)
         await Bun.sleep(2_000)
-        const count = s.bDb<{ n: number }>("SELECT count(*) AS n FROM inbox WHERE content LIKE ?", "%done-slowlink%")?.n
+        const count = s.bDb<{ n: number }>("SELECT count(*) AS n FROM inbox WHERE text LIKE ?", "%done-slowlink%")?.n
         expect(
           (count ?? 0) <= 1 && (started === undefined || s.notices(started.id, "slowlink") === 1),
           `${count} sessions for the run on B or a repeated notice`,
@@ -102,7 +102,7 @@ const checks: ReadonlyArray<Check> = [
 
         const written = row<{ n: number }>(
           w,
-          "SELECT count(*) AS n FROM inbox WHERE content LIKE ? OR content LIKE ?",
+          "SELECT count(*) AS n FROM inbox WHERE text LIKE ? OR text LIKE ?",
           "%done-awayrun%",
           "%done-awaysend%",
         )?.n
@@ -222,7 +222,7 @@ const checks: ReadonlyArray<Check> = [
         const pidOfB = async () =>
           (
             JSON.parse(
-              (await fs.readFile(path.join(s!.bEnv.VIBEST_HOME, "vibestd.pid"), "utf8").catch(() => "")) || "{}",
+              (await fs.readFile(path.join(s!.bEnv.VIBEST_HOME, "vibestd.json"), "utf8").catch(() => "")) || "{}",
             ) as {
               pid?: number
             }
@@ -349,11 +349,11 @@ const checks: ReadonlyArray<Check> = [
         const issues = await vibestdAs(w, user, "GET", "/api/issue")
         expect(issues.status === 200 && shown(issues).includes("fix the login on mb"), `issue.list: ${shown(issues)}`)
         const info = await vibestdAs(w, user, "GET", "/api/project/current")
-        expect(info.status === 200 && shown(info).includes(project), `project.info: ${shown(info)}`)
+        expect(info.status === 200 && shown(info).includes(project), `project.current: ${shown(info)}`)
         const listed = await vibestdAs(w, user, "GET", "/api/attention")
 
-        const item = (listed.body as { data?: Array<{ id: string; sessionId: string | null }> }).data?.find((each) =>
-          JSON.stringify(each).includes("pick a or b"),
+        const item = (listed.body as { data?: Array<{ attentionId: string; sessionId: string | null }> }).data?.find(
+          (each) => JSON.stringify(each).includes("pick a or b"),
         )
 
         expect(item !== undefined && item.sessionId === id, `attention.list: ${shown(listed)}`)
@@ -366,7 +366,7 @@ const checks: ReadonlyArray<Check> = [
           [MACHINE_HEADER]: "mb",
         }
 
-        const reply = `/api/attention/${item!.id}/reply`
+        const reply = `/api/attention/${item!.attentionId}/reply`
         const refused = await vibestdAs(w, asSession, "POST", reply, { message: "from a session" })
         expect(
           refused.status === 403 && shown(refused).includes("only the user runs attention.reply"),
@@ -377,7 +377,7 @@ const checks: ReadonlyArray<Check> = [
 
         const delivered = () =>
           s!.bDb<{ n: number }>(
-            "SELECT count(*) AS n FROM inbox WHERE recipient_session_id = ? AND content LIKE ?",
+            "SELECT count(*) AS n FROM inbox WHERE recipient_session_id = ? AND text LIKE ?",
             local(id),
             "%pick a%",
           )?.n ?? 0
@@ -385,7 +385,7 @@ const checks: ReadonlyArray<Check> = [
         await until("the reply reaches the session on mb", () => delivered() === 1, 60_000)
 
         const seen = await vibestdAs(w, user, "POST", `/api/session/${encodeURIComponent(id)}/seen`, {
-          finished: Date.now(),
+          finishedTurns: Date.now(),
         })
 
         expect(seen.status === 204, `session.seen: ${shown(seen)}`)

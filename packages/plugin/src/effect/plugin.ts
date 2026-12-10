@@ -38,7 +38,7 @@ export interface SessionDomain {
   readonly hook: Hooks<SessionHooks, SessionFailures>
   readonly list: () => Effect.Effect<ReadonlyArray<PluginSession>>
   readonly get: (id: string) => Effect.Effect<PluginSession | undefined>
-  readonly sentIn: (id: string, execution: number) => Effect.Effect<number>
+  readonly sentIn: (sessionId: string, executionId: number) => Effect.Effect<number>
   readonly send: (input: SessionSend) => Effect.Effect<void, SessionSendFailed>
   readonly stop: (id: string, options?: SessionStop) => Effect.Effect<boolean, SessionStopFailed>
   readonly handoff: (id: string, choice: SessionHandoff) => Effect.Effect<string, SessionHandoffFailed>

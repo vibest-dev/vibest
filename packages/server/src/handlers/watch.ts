@@ -40,7 +40,8 @@ export const WatchHandler = HttpApiBuilder.group(VibestApi, "server.watch", (han
             const localProjects = yield* snapshotProjects(sessionRows)
 
             if (Predicate.isTagged(caller, "Remote")) {
-              const snapshot: WatchEvent = Listing.WatchEvents.Snapshot({
+              const snapshot: WatchEvent = Listing.watchEvent({
+                type: "snapshot",
                 projects: localProjects,
                 sessions: sessionRows,
                 machines: [],
@@ -53,7 +54,8 @@ export const WatchHandler = HttpApiBuilder.group(VibestApi, "server.watch", (han
             const remoteChanges = yield* remoteWatch.subscribe
             const remote = yield* remoteWatch.snapshot
 
-            const snapshot: WatchEvent = Listing.WatchEvents.Snapshot({
+            const snapshot: WatchEvent = Listing.watchEvent({
+              type: "snapshot",
               projects: [...localProjects, ...remote.projects],
               sessions: [...sessionRows.map(addressed), ...remote.sessions],
               machines: remote.machines,
@@ -62,8 +64,8 @@ export const WatchHandler = HttpApiBuilder.group(VibestApi, "server.watch", (han
 
             const ownChanges = localChanges.pipe(
               Stream.map((event) =>
-                Predicate.isTagged(event, "Session")
-                  ? Listing.WatchEvents.Session({ session: addressed(event.session) })
+                event.type === "session.updated"
+                  ? Listing.watchEvent({ type: "session.updated", session: addressed(event.session) })
                   : event,
               ),
             )

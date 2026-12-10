@@ -10,7 +10,6 @@ export {
   launchLine,
   openInParentWorkspace,
   sessionCommand,
-  withExecution,
   withProcess,
   type Launch,
 } from "./agent/launch.ts"

@@ -6,6 +6,7 @@ export const ProjectFolder = {
   memoryIndex: "MEMORY.md",
   artifacts: "artifacts",
   sessions: "sessions",
+  codemode: "codemode",
 } as const
 
 export const projectNotesPath = (directory: string): string =>
