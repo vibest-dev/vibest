@@ -105,11 +105,14 @@ const integration = (ctx: Context, sessionId: string) =>
       const processId = yield* Ref.make(yield* envString("VIBEST_PROCESS_ID"))
       const initial = yield* Ref.make<number | undefined>(undefined)
       const launchOpen = yield* Ref.make(true)
+      const missed = yield* Ref.make(false)
       const launched = yield* Deferred.make<void>()
+      const bound = yield* Ref.make<number | undefined>(undefined)
 
       const launch = (execution: number | undefined) =>
         Effect.gen(function* () {
-          if (execution !== undefined && (yield* Ref.getAndSet(launchOpen, false))) yield* Ref.set(initial, execution)
+          if (execution !== undefined && (yield* Ref.getAndSet(launchOpen, false)))
+            yield* Ref.set((yield* Ref.get(missed)) ? bound : initial, execution)
           yield* Deferred.succeed(launched, undefined)
         })
 
@@ -117,10 +120,8 @@ const integration = (ctx: Context, sessionId: string) =>
         Effect.timeout("3 seconds"),
         Effect.ignore,
         Effect.andThen(Deferred.succeed(launched, undefined)),
-        Effect.andThen(Ref.set(launchOpen, false)),
       )
 
-      const bound = yield* Ref.make<number | undefined>(undefined)
       const busy = yield* Ref.make(false)
       const asked = yield* Ref.make<number | undefined>(undefined)
       const interrupted = yield* Ref.make<number | undefined>(undefined)
@@ -248,6 +249,7 @@ const integration = (ctx: Context, sessionId: string) =>
 
           if (Option.isSome(delivered)) {
             yield* launchDecided
+            yield* Ref.set(launchOpen, false)
             yield* Ref.set(initial, undefined)
             yield* Ref.set(bound, undefined)
             yield* bindAnswer(yield* report("hook.prompt", { type: "accepted", messageIds: delivered.value.ids }))
@@ -276,7 +278,9 @@ const integration = (ctx: Context, sessionId: string) =>
           }
 
           if (!(yield* Ref.getAndSet(busy, true))) yield* Ref.set(bound, undefined)
-          yield* bindAnswer(yield* report("hook.prompt", { type: "input", text: event.prompt.text }))
+          const typed = yield* report("hook.prompt", { type: "input", text: event.prompt.text })
+          yield* Exit.isSuccess(typed) ? Ref.set(launchOpen, false) : Ref.set(missed, true)
+          yield* bindAnswer(typed)
         })
 
       const ended = (event: ExecutionEvent) =>

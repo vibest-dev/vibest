@@ -125,9 +125,9 @@ export function register(on: On) {
   let bound: number | undefined
   let retyped: Taken | undefined
   let initialPending: number | undefined
-  let initialBoundRead = false
-  let launched: Promise<number | undefined> | undefined
-  let binding: Promise<void> | undefined
+  let launchOpen = true
+  let turnSeen = false
+  let launched: Promise<void> | undefined
   let interruptFor: number | undefined
   let abortedFor: number | undefined
 
@@ -140,36 +140,32 @@ export function register(on: On) {
     return Predicate.isNumber(execution) ? execution : undefined
   }
 
-  const announce = async (host: Host) => {
-    if (!(await identity(host).catch(() => undefined))) return undefined
-    const pid = await host.claudeCodePid().catch(() => undefined)
-    const body = pid === undefined ? {} : { pid }
+  const launch = async (host: Host, execution: number | undefined) => {
+    if (!launchOpen || execution === undefined || bound !== undefined) return
+    launchOpen = false
+    bound = execution
+    initialPending = execution
 
-    try {
-      const r = await post(host, READY_ROUTE, body, REPORT_TRY_MS)
-
-      if (r.status === 200) return learned(r.body)
-
-      if (r.status < 500) return undefined
-    } catch {}
-
-    host.after(RETRY_MS, () => void report(host, READY_ROUTE, body, learned))
-
-    return undefined
+    if (running === undefined && !turnSeen) running = LAUNCH_TURN
+    await report(host, hookRoute("claude", "prompt"), { type: "accepted", executionId: execution })
+    void abortInterrupted(host)
   }
 
-  const ensureInitialBound = async () => {
-    if (launched === undefined) return
-    binding ??= launched.then((initial) => {
-      if (initialBoundRead) return
-      initialBoundRead = true
+  const announce = (host: Host) => {
+    let tried = () => {}
+    const first = new Promise<void>((resolve) => (tried = resolve))
 
-      if (bound === undefined && initial !== undefined) {
-        bound = initial
-        initialPending = initial
-      }
+    void inOrder(async () => {
+      if (!(await identity(host).catch(() => undefined))) return tried()
+      const pid = await host.claudeCodePid().catch(() => undefined)
+      let answer: { readonly body: Json | undefined } | undefined
+      await report(host, READY_ROUTE, pid === undefined ? {} : { pid }, (body) => (answer = { body }), tried)
+
+      if (answer !== undefined) await launch(host, learned(answer.body))
+      tried()
     })
-    await binding
+
+    return first
   }
 
   const identity = async (host: Host) => {
@@ -214,7 +210,13 @@ export function register(on: On) {
     return reply
   }
 
-  const report = async <Body>(host: Host, path: string, body: Body, answered?: (body: Json | undefined) => void) => {
+  const report = async <Body>(
+    host: Host,
+    path: string,
+    body: Body,
+    answered?: (body: Json | undefined) => void,
+    missed?: () => void,
+  ) => {
     const attempt = async (n: number): Promise<void> => {
       let retry = true
 
@@ -226,6 +228,8 @@ export function register(on: On) {
       } catch {}
 
       const pause = REPORT_BACKOFF_MS[n]
+
+      if (retry) missed?.()
 
       if (!retry || pause === undefined) return
       await new Promise<void>((resolve) => host.after(pause, resolve))
@@ -329,15 +333,24 @@ export function register(on: On) {
 
   const reportTyped = (host: Host, text: string, origin: string) =>
     inOrder(() => {
+      const typed = origin === "composer" || origin === "bridge"
+      launchOpen = false
+
+      if (origin === "composer" && initialPending !== undefined) {
+        initialPending = undefined
+
+        return Promise.resolve()
+      }
+
       bound = undefined
 
-      return origin === "composer" || origin === "bridge"
+      return typed
         ? report(host, hookRoute("claude", "prompt"), { type: "input", text }, bind(host))
         : Promise.resolve()
     })
 
   const reportTaken = (host: Host, taken: Taken) => {
-    initialBoundRead = true
+    launchOpen = false
     initialPending = undefined
 
     return inOrder(() => {
@@ -387,21 +400,15 @@ export function register(on: On) {
     const host = nativeHost($)
     const ready = announce(host)
     launched ??= ready
-    await ensureInitialBound()
+    await ready
 
-    if (await identity(host).catch(() => undefined)) {
-      if (bound !== undefined)
-        void report(host, hookRoute("claude", "prompt"), { type: "accepted", executionId: bound })
-    }
-
-    if (bound !== undefined) running = LAUNCH_TURN
-
-    if (await identity(host)) void ask(host)
+    if (await identity(host).catch(() => undefined)) void ask(host)
 
     return next(e)
   })
 
   on("turn.start", async ($, e, next) => {
+    turnSeen = true
     running = e.turnId
     void abortInterrupted(nativeHost($))
     const started = queued.filter((q) => q.text.trim() !== "" && e.text.includes(q.text.trim()))
@@ -466,13 +473,13 @@ export function register(on: On) {
       )
 
       if (queued.length > 0) host.after(QUEUED_START_MS, () => forgetUnstarted(host, event.turnId))
-      await ensureInitialBound()
-      initialPending = undefined
 
       if (who) {
         void inOrder(() => {
           const executionId = bound
           bound = undefined
+          initialPending = undefined
+          launchOpen = false
 
           return report(host, hookRoute("claude", "execution-end"), {
             type: "execution.end",
@@ -521,7 +528,7 @@ export function register(on: On) {
         return next(entered)
       }
 
-      await ensureInitialBound()
+      await launched
 
       if ((event.origin.kind === "composer" || event.origin.kind === "bridge") && event.turnId !== undefined) {
         const typed = { text: event.text, origin: event.origin.kind, over: event.turnId }

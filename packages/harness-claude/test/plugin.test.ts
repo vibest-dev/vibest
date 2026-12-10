@@ -402,6 +402,39 @@ describe("Claude plugin requests", () => {
   })
 })
 
+describe("Claude plugin launch execution", () => {
+  it("a first ready that fails still binds Turn 1 when a retry answers before the turn is reported", async () => {
+    const h = host(WORKER)
+    let readies = 0
+
+    h.state.answer = (r) =>
+      r.url.endsWith("/api/hook/ready")
+        ? ++readies === 1
+          ? new Error("ECONNREFUSED")
+          : { status: 200, body: { executionId: 7 } }
+        : { status: 204 }
+
+    await h.start()
+    await h.prompt("initial launch argv prompt", { kind: "composer" })
+    await h.executionComplete({ reason: "answer", answer: "turn 1 answer" })
+    await settle()
+    assert.deepStrictEqual(h.paths(), ["/api/hook/ready"], "nothing is reported before the ready is answered")
+    await h.fire(1000)
+    await settle()
+    assert.deepStrictEqual(h.paths(), [
+      "/api/hook/ready",
+      "/api/hook/ready",
+      "/api/hook/claude/prompt",
+      "/api/hook/claude/execution-end",
+    ])
+    const reported = h.requests.filter((r) => r.url.includes("/api/hook/claude/")).map((r) => r.body)
+    assert.deepStrictEqual(reported, [
+      { type: "accepted", executionId: 7 },
+      { type: "execution.end", reply: "turn 1 answer", executionId: 7 },
+    ])
+  })
+})
+
 describe("Claude plugin inbox", () => {
   it("takes only while idle; each draw submits one batch's line; its own submit reports the accepted execution and gets the full text as context, unless the line already ends with it", async () => {
     const h = host()

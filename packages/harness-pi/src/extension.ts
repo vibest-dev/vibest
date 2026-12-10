@@ -109,13 +109,15 @@ const interruption = Effect.gen(function* () {
   const bound = yield* Ref.make<number | undefined>(undefined)
   const initialPending = yield* Ref.make<number | undefined>(undefined)
   const launchOpen = yield* Ref.make(true)
+  const missed = yield* Ref.make(false)
   const launched = yield* Deferred.make<void>()
 
   const launch = (execution: number | undefined) =>
     Effect.gen(function* () {
       if (execution !== undefined && (yield* Ref.getAndSet(launchOpen, false))) {
         yield* Ref.set(bound, execution)
-        yield* Ref.set(initialPending, execution)
+
+        if (!(yield* Ref.get(missed))) yield* Ref.set(initialPending, execution)
       }
 
       yield* Deferred.succeed(launched, undefined)
@@ -125,9 +127,11 @@ const interruption = Effect.gen(function* () {
     Effect.timeout("3 seconds"),
     Effect.ignore,
     Effect.andThen(Deferred.succeed(launched, undefined)),
-    Effect.andThen(Ref.set(launchOpen, false)),
     Effect.andThen(Ref.getAndSet(initialPending, undefined)),
   )
+
+  const reported = (exit: Exit.Exit<unknown, unknown>) =>
+    Exit.isSuccess(exit) ? Ref.set(launchOpen, false) : Ref.set(missed, true)
 
   const asked = yield* Ref.make<number | undefined>(undefined)
   const aborted = yield* Ref.make<number | undefined>(undefined)
@@ -149,7 +153,7 @@ const interruption = Effect.gen(function* () {
     if ((yield* Ref.get(asked)) === (yield* Ref.get(bound))) yield* Ref.set(asked, undefined)
   })
 
-  return { bound, initialPending, launched, launch, initial, settle, interrupt, ended }
+  return { bound, initialPending, launchOpen, launched, launch, initial, reported, settle, interrupt, ended }
 })
 
 type Interruption = Effect.Success<typeof interruption>
@@ -180,6 +184,7 @@ const session = (sessionId: string, processId: Ref.Ref<string | undefined>, inte
 
           if (Option.isNone(details)) return
           yield* interrupts.initial
+          yield* Ref.set(interrupts.launchOpen, false)
           yield* Ref.set(initialPending, undefined)
           yield* Ref.set(bound, undefined)
           const headers = yield* piHeaders(sessionId, ctx, yield* Ref.get(processId))
@@ -206,6 +211,7 @@ const session = (sessionId: string, processId: Ref.Ref<string | undefined>, inte
           yield* Ref.set(bound, undefined)
           const event = encodeJson({ type: "input", text: e.text })
           const exit = yield* prompt(headers, event)
+          yield* interrupts.reported(exit)
           const accepted = Exit.isSuccess(exit) ? decodeAccepted(exit.value) : Option.none()
 
           if (Option.isSome(accepted)) yield* Ref.set(bound, accepted.value.executionId)

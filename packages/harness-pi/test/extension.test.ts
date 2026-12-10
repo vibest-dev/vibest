@@ -337,6 +337,50 @@ describe("pi-vibest", () => {
   )
 
   it.effect(
+    "Subagent: a launch whose first ready and Turn 1 report found no vibestd binds Turn 1 when a ready retry answers before its end",
+    () =>
+      Effect.gen(function* () {
+        const sessionStore = yield* SessionStore.Service
+        const sql = yield* SqlClient.SqlClient
+        const layout = yield* Layout
+        const id = "abababab-abab-4bab-8bab-abababababab"
+        const project = yield* projectOf("r")
+        yield* sessionStore.insertSession({ id, ...idleRow("pi") }, project)
+        const launch = (yield* sessionStore.startExecution(id, 1)).execution
+
+        const s = yield* session({
+          VIBEST_SESSION_ID: id,
+          VIBEST_CLI_PATH: "vibest",
+          VIBEST_PROCESS_ID: String((yield* sessionStore.currentProcessId(id))!),
+        })
+
+        yield* s.emit("session_start", { reason: "startup" }, tuiStart)
+        yield* s.emit("input", { type: "input", text: "the launch task", source: "interactive" }, tuiStart)
+        yield* Layer.build(
+          Server.layer.pipe(Layer.provide(Platform.httpServer(layout.socket)), Layer.provide(Project.layer)),
+        )
+        yield* untilVirtual(sessionStore.readyAt(id), (at) => at !== undefined)
+        yield* TestClock.withLive(Effect.sleep("300 millis"))
+        yield* s.emit(
+          "agent_end",
+          { messages: [{ role: "assistant", content: [{ type: "text", text: "turn 1 reply" }] }] },
+          tuiStart,
+        )
+        yield* s.emit("agent_settled", { aborted: false }, tuiStart)
+        yield* until(
+          sql<{ id: number; outcome: string | null; reply: string | null }>`SELECT id, outcome, reply FROM execution
+            WHERE session_id = ${id}`.pipe(Effect.orDie),
+          (rows) => rows.length === 1 && rows[0]?.id === launch && rows[0]?.outcome === "succeeded",
+        )
+        assert.strictEqual(
+          (yield* sql<{ reply: string | null }>`SELECT reply FROM execution WHERE session_id = ${id}`)[0]?.reply,
+          "turn 1 reply",
+        )
+      }).pipe(Effect.scoped, Effect.provide(pulling())),
+    20_000,
+  )
+
+  it.effect(
     "Coordinator: a vibestd that stops ends the subscription on its side; the next vibestd's rows still arrive until the session shuts down, and none once vibestd sees the closed connection",
     () =>
       Effect.gen(function* () {
