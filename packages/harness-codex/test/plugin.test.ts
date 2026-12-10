@@ -88,6 +88,29 @@ describe("@vibest/harness-codex", () => {
     )
   })
 
+  it("binds a turn to the execution vibestd answered for its prompt and names it at that turn's end", async () => {
+    recorded.length = 0
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-codex-turns-"))
+    const env = { ...agent, TMPDIR: tmp }
+    const turn = (id: string, rest: string) => `{"hook_event_name":"${rest}","session_id":"s1","turn_id":"${id}"}`
+
+    try {
+      respond(() => ({ status: 200, body: '{"executionId":6}' }))
+      await run("prompt", env, turn("t1", "UserPromptSubmit"))
+      respond(() => ({ status: 204 }))
+      await run("stop", env, turn("t2", "Stop"))
+      await run("stop", env, turn("t1", "Stop"))
+      await run("stop", env, turn("t1", "Stop"))
+      assert.deepStrictEqual(
+        recorded.slice(1).map((r) => r.body),
+        [turn("t2", "Stop"), `{"executionId":6,${turn("t1", "Stop").slice(1)}`, turn("t1", "Stop")],
+      )
+      assert.deepStrictEqual(fs.readdirSync(tmp), [])
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true })
+    }
+  })
+
   it("is a no-op outside a vibest session", async () => {
     recorded.length = 0
     assert.deepStrictEqual(await run("guard", {}), { code: 0, stdout: "" })

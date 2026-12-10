@@ -48,7 +48,11 @@ const ownTurn = (event: Schema.JsonObject) => event.agent_id === undefined || ev
 export const codexExecutionEnd = (event: Schema.JsonObject) => {
   if (!ownTurn(event)) return undefined
   const harnessSessionId = text(event.session_id)
-  const at = { ...(harnessSessionId !== undefined && { harnessSessionId }) }
+
+  const at = {
+    ...(harnessSessionId !== undefined && { harnessSessionId }),
+    ...(Predicate.isNumber(event.executionId) && { executionId: event.executionId }),
+  }
 
   switch (event.hook_event_name) {
     case "Stop":

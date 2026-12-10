@@ -9,6 +9,8 @@ post() {
 }
 if [ -z "\${VIBEST_SESSION_ID:-}" ]; then cat >/dev/null; exit 0; fi
 input=$(cat)
+turn=$(printf '%s' "$input" | sed -n 's/.*"turn_id":"\\([^"]*\\)".*/\\1/p')
+bound="\${TMPDIR:-/tmp}/vibest-codex-\${VIBEST_SESSION_ID}-$turn"
 case "\${1:-}" in
   guard)
     out=$(post /api/hook/codex/guard "$input")
@@ -25,9 +27,18 @@ case "\${1:-}" in
     post /api/hook/codex/ready '{}' 'application/json' >/dev/null
     ;;
   prompt)
-    post /api/hook/codex/prompt "$input" >/dev/null
+    execution=$(post /api/hook/codex/prompt "$input" | sed -n 's/.*"executionId":\\([0-9][0-9]*\\).*/\\1/p')
+    if [ -n "$execution" ] && [ -n "$turn" ]; then
+      rm -f "\${TMPDIR:-/tmp}/vibest-codex-\${VIBEST_SESSION_ID}-"*
+      printf '%s' "$execution" >"$bound"
+    fi
     ;;
   stop)
+    execution=$(cat "$bound" 2>/dev/null)
+    if [ -n "$execution" ] && [ -n "$turn" ]; then
+      rm -f "$bound"
+      input="{\\"executionId\\":$execution,\${input#\\{}"
+    fi
     post /api/hook/codex/execution-end "$input" >/dev/null
     ;;
 esac

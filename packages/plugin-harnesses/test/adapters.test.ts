@@ -359,6 +359,7 @@ describe("HarnessAdapter", () => {
       interrupted: true,
       harnessSessionId: "s1",
     })
+    assert.deepStrictEqual(end({ ...stop, executionId: 6 }), { reply: "done", harnessSessionId: "s1", executionId: 6 })
     assert.isUndefined(end({ ...stop, agent_id: "a1" }))
     assert.isUndefined(end({ hook_event_name: "PostModelRequest", session_id: "s1", status: "failed" }))
     assert.deepStrictEqual(codex.prompt!({ hook_event_name: "UserPromptSubmit", session_id: "s1", prompt: "go" }), {
