@@ -62,6 +62,10 @@ export const ResolveInput = Schema.Struct({
 
 export type ResolveInput = typeof ResolveInput.Type
 
+export const ReplyInput = Schema.Struct({
+  message: Schema.String.annotate({ description: "The reply text; - reads it from stdin" }),
+}).annotate({ identifier: "AttentionReplyInput" })
+
 export class AttentionNotFound extends GuidedError<AttentionNotFound>()(
   "AttentionNotFound",
   { attentionId: Schema.String },
