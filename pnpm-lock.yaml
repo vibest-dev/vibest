@@ -1048,6 +1048,9 @@ importers:
       '@vibest/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@vibest/schema':
+        specifier: workspace:*
+        version: link:../../packages/schema
       effect:
         specifier: 4.1.7
         version: 4.1.7

@@ -9,6 +9,7 @@
   "dependencies": {
     "@effect/sql-sqlite-bun": "catalog:",
     "@vibest/core": "workspace:*",
+    "@vibest/schema": "workspace:*",
     "effect": "catalog:"
   }
 }
