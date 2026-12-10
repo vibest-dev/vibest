@@ -1,6 +1,6 @@
 {
-  "protocol": 44,
-  "generation": 14,
+  "protocol": 45,
+  "generation": 15,
   "capabilities": {
     "http": true,
     "requests": true,
@@ -147,7 +147,7 @@
     "openapi": "3.1.0",
     "info": {
       "title": "vibest HttpApi",
-      "version": "44"
+      "version": "45"
     },
     "paths": {
       "/api/project/location": {
@@ -15760,88 +15760,11 @@
           "security": [],
           "responses": {
             "200": {
-              "description": "Success",
+              "description": "MachineAdded",
               "content": {
                 "application/json": {
                   "schema": {
-                    "type": "object",
-                    "properties": {
-                      "name": {
-                        "type": "string",
-                        "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                      },
-                      "machineId": {
-                        "type": "string"
-                      },
-                      "vibestd": {
-                        "type": "string"
-                      },
-                      "version": {
-                        "type": "string"
-                      },
-                      "kind": {
-                        "anyOf": [
-                          {
-                            "type": "string",
-                            "enum": [
-                              "server",
-                              "cloud",
-                              "linux",
-                              "desktop",
-                              "laptop",
-                              "mac-mini",
-                              "mac-studio"
-                            ]
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "notes": {
-                        "type": "array",
-                        "items": {
-                          "type": "object",
-                          "properties": {
-                            "plugin": {
-                              "anyOf": [
-                                {
-                                  "type": "string"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            },
-                            "message": {
-                              "type": "string"
-                            },
-                            "fix": {
-                              "anyOf": [
-                                {
-                                  "type": "string"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            }
-                          },
-                          "required": [
-                            "message"
-                          ],
-                          "additionalProperties": false
-                        }
-                      }
-                    },
-                    "required": [
-                      "name",
-                      "machineId",
-                      "vibestd",
-                      "version",
-                      "notes"
-                    ],
-                    "additionalProperties": false
+                    "$ref": "#/components/schemas/MachineAdded"
                   }
                 }
               }
@@ -15956,21 +15879,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "name": {
-                      "type": "string",
-                      "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                    },
-                    "target": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "name",
-                    "target"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/MachineAddInput"
                 }
               }
             },
@@ -16256,270 +16165,11 @@
           "security": [],
           "responses": {
             "200": {
-              "description": "Success",
+              "description": "MachineInfo",
               "content": {
                 "application/json": {
                   "schema": {
-                    "type": "object",
-                    "properties": {
-                      "name": {
-                        "type": "string"
-                      },
-                      "target": {
-                        "type": "string"
-                      },
-                      "machineId": {
-                        "type": "string"
-                      },
-                      "status": {
-                        "type": "string",
-                        "enum": [
-                          "connecting",
-                          "connected",
-                          "needs_login",
-                          "needs_update",
-                          "unreachable"
-                        ]
-                      },
-                      "statusChangedAt": {
-                        "anyOf": [
-                          {
-                            "type": "number"
-                          },
-                          {
-                            "type": "string",
-                            "enum": [
-                              "Infinity",
-                              "-Infinity",
-                              "NaN"
-                            ]
-                          }
-                        ]
-                      },
-                      "why": {
-                        "anyOf": [
-                          {
-                            "type": "string"
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "connectedAt": {
-                        "anyOf": [
-                          {
-                            "type": "number"
-                          },
-                          {
-                            "type": "string",
-                            "enum": [
-                              "Infinity",
-                              "-Infinity",
-                              "NaN"
-                            ]
-                          }
-                        ]
-                      },
-                      "vibestd": {
-                        "anyOf": [
-                          {
-                            "type": "string"
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "version": {
-                        "anyOf": [
-                          {
-                            "type": "string"
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "kind": {
-                        "anyOf": [
-                          {
-                            "type": "string",
-                            "enum": [
-                              "server",
-                              "cloud",
-                              "linux",
-                              "desktop",
-                              "laptop",
-                              "mac-mini",
-                              "mac-studio"
-                            ]
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "runtimes": {
-                        "anyOf": [
-                          {
-                            "type": "array",
-                            "items": {
-                              "type": "object",
-                              "properties": {
-                                "runtime": {
-                                  "type": "string"
-                                },
-                                "status": {
-                                  "type": "string",
-                                  "enum": [
-                                    "online",
-                                    "offline",
-                                    "blocked"
-                                  ]
-                                },
-                                "reason": {
-                                  "anyOf": [
-                                    {
-                                      "type": "string"
-                                    },
-                                    {
-                                      "type": "null"
-                                    }
-                                  ]
-                                },
-                                "here": {
-                                  "type": "object",
-                                  "properties": {
-                                    "visible": {
-                                      "type": "boolean"
-                                    },
-                                    "as": {
-                                      "anyOf": [
-                                        {
-                                          "type": "string"
-                                        },
-                                        {
-                                          "type": "null"
-                                        }
-                                      ]
-                                    },
-                                    "note": {
-                                      "anyOf": [
-                                        {
-                                          "type": "string"
-                                        },
-                                        {
-                                          "type": "null"
-                                        }
-                                      ]
-                                    }
-                                  },
-                                  "required": [
-                                    "visible"
-                                  ],
-                                  "additionalProperties": false
-                                }
-                              },
-                              "required": [
-                                "runtime",
-                                "status",
-                                "here"
-                              ],
-                              "additionalProperties": false
-                            }
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "runtimesAt": {
-                        "anyOf": [
-                          {
-                            "type": "number"
-                          },
-                          {
-                            "type": "string",
-                            "enum": [
-                              "Infinity",
-                              "-Infinity",
-                              "NaN"
-                            ]
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "notes": {
-                        "anyOf": [
-                          {
-                            "type": "array",
-                            "items": {
-                              "type": "object",
-                              "properties": {
-                                "plugin": {
-                                  "anyOf": [
-                                    {
-                                      "type": "string"
-                                    },
-                                    {
-                                      "type": "null"
-                                    }
-                                  ]
-                                },
-                                "message": {
-                                  "type": "string"
-                                },
-                                "fix": {
-                                  "anyOf": [
-                                    {
-                                      "type": "string"
-                                    },
-                                    {
-                                      "type": "null"
-                                    }
-                                  ]
-                                },
-                                "at": {
-                                  "anyOf": [
-                                    {
-                                      "type": "number"
-                                    },
-                                    {
-                                      "type": "string",
-                                      "enum": [
-                                        "Infinity",
-                                        "-Infinity",
-                                        "NaN"
-                                      ]
-                                    }
-                                  ]
-                                }
-                              },
-                              "required": [
-                                "message",
-                                "at"
-                              ],
-                              "additionalProperties": false
-                            }
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      }
-                    },
-                    "required": [
-                      "name",
-                      "target",
-                      "machineId",
-                      "status",
-                      "statusChangedAt",
-                      "connectedAt"
-                    ],
-                    "additionalProperties": false
+                    "$ref": "#/components/schemas/MachineInfo"
                   }
                 }
               }
@@ -16625,52 +16275,11 @@
           "security": [],
           "responses": {
             "200": {
-              "description": "Success",
+              "description": "MachineRemoved",
               "content": {
                 "application/json": {
                   "schema": {
-                    "type": "object",
-                    "properties": {
-                      "notes": {
-                        "type": "array",
-                        "items": {
-                          "type": "object",
-                          "properties": {
-                            "plugin": {
-                              "anyOf": [
-                                {
-                                  "type": "string"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            },
-                            "message": {
-                              "type": "string"
-                            },
-                            "fix": {
-                              "anyOf": [
-                                {
-                                  "type": "string"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            }
-                          },
-                          "required": [
-                            "message"
-                          ],
-                          "additionalProperties": false
-                        }
-                      }
-                    },
-                    "required": [
-                      "notes"
-                    ],
-                    "additionalProperties": false
+                    "$ref": "#/components/schemas/MachineRemoved"
                   }
                 }
               }
@@ -16766,101 +16375,11 @@
           "security": [],
           "responses": {
             "200": {
-              "description": "Success",
+              "description": "MachineReport",
               "content": {
                 "application/json": {
                   "schema": {
-                    "type": "object",
-                    "properties": {
-                      "machineId": {
-                        "type": "string"
-                      },
-                      "name": {
-                        "type": "string"
-                      },
-                      "version": {
-                        "type": "string"
-                      },
-                      "kind": {
-                        "anyOf": [
-                          {
-                            "type": "string",
-                            "enum": [
-                              "server",
-                              "cloud",
-                              "linux",
-                              "desktop",
-                              "laptop",
-                              "mac-mini",
-                              "mac-studio"
-                            ]
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "runtimes": {
-                        "anyOf": [
-                          {
-                            "type": "array",
-                            "items": {
-                              "type": "object",
-                              "properties": {
-                                "runtime": {
-                                  "type": "string"
-                                },
-                                "status": {
-                                  "type": "string",
-                                  "enum": [
-                                    "online",
-                                    "offline",
-                                    "blocked"
-                                  ]
-                                },
-                                "reason": {
-                                  "anyOf": [
-                                    {
-                                      "type": "string"
-                                    },
-                                    {
-                                      "type": "null"
-                                    }
-                                  ]
-                                },
-                                "link": {
-                                  "anyOf": [
-                                    {
-                                      "type": "object",
-                                      "additionalProperties": {
-                                        "type": "string"
-                                      }
-                                    },
-                                    {
-                                      "type": "null"
-                                    }
-                                  ]
-                                }
-                              },
-                              "required": [
-                                "runtime",
-                                "status"
-                              ],
-                              "additionalProperties": false
-                            }
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      }
-                    },
-                    "required": [
-                      "machineId",
-                      "name",
-                      "version"
-                    ],
-                    "additionalProperties": false
+                    "$ref": "#/components/schemas/MachineReport"
                   }
                 }
               }
@@ -16945,24 +16464,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "machineId": {
-                      "type": "string"
-                    },
-                    "name": {
-                      "type": "string"
-                    },
-                    "callsMe": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "machineId",
-                    "name",
-                    "callsMe"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/MachineHelloInput"
                 }
               }
             },
@@ -19323,72 +18825,7 @@
                                 "machines": {
                                   "type": "array",
                                   "items": {
-                                    "type": "object",
-                                    "properties": {
-                                      "name": {
-                                        "type": "string"
-                                      },
-                                      "status": {
-                                        "type": "string",
-                                        "enum": [
-                                          "connecting",
-                                          "connected",
-                                          "needs_login",
-                                          "needs_update",
-                                          "unreachable"
-                                        ]
-                                      },
-                                      "statusChangedAt": {
-                                        "anyOf": [
-                                          {
-                                            "type": "number"
-                                          },
-                                          {
-                                            "type": "string",
-                                            "enum": [
-                                              "Infinity",
-                                              "-Infinity",
-                                              "NaN"
-                                            ]
-                                          }
-                                        ]
-                                      },
-                                      "why": {
-                                        "anyOf": [
-                                          {
-                                            "type": "string"
-                                          },
-                                          {
-                                            "type": "null"
-                                          }
-                                        ]
-                                      },
-                                      "kind": {
-                                        "anyOf": [
-                                          {
-                                            "type": "string",
-                                            "enum": [
-                                              "server",
-                                              "cloud",
-                                              "linux",
-                                              "desktop",
-                                              "laptop",
-                                              "mac-mini",
-                                              "mac-studio"
-                                            ]
-                                          },
-                                          {
-                                            "type": "null"
-                                          }
-                                        ]
-                                      }
-                                    },
-                                    "required": [
-                                      "name",
-                                      "status",
-                                      "statusChangedAt"
-                                    ],
-                                    "additionalProperties": false
+                                    "$ref": "#/components/schemas/MachineInfo"
                                   }
                                 },
                                 "machineKind": {
@@ -20197,72 +19634,7 @@
                                   ]
                                 },
                                 "machine": {
-                                  "type": "object",
-                                  "properties": {
-                                    "name": {
-                                      "type": "string"
-                                    },
-                                    "status": {
-                                      "type": "string",
-                                      "enum": [
-                                        "connecting",
-                                        "connected",
-                                        "needs_login",
-                                        "needs_update",
-                                        "unreachable"
-                                      ]
-                                    },
-                                    "statusChangedAt": {
-                                      "anyOf": [
-                                        {
-                                          "type": "number"
-                                        },
-                                        {
-                                          "type": "string",
-                                          "enum": [
-                                            "Infinity",
-                                            "-Infinity",
-                                            "NaN"
-                                          ]
-                                        }
-                                      ]
-                                    },
-                                    "why": {
-                                      "anyOf": [
-                                        {
-                                          "type": "string"
-                                        },
-                                        {
-                                          "type": "null"
-                                        }
-                                      ]
-                                    },
-                                    "kind": {
-                                      "anyOf": [
-                                        {
-                                          "type": "string",
-                                          "enum": [
-                                            "server",
-                                            "cloud",
-                                            "linux",
-                                            "desktop",
-                                            "laptop",
-                                            "mac-mini",
-                                            "mac-studio"
-                                          ]
-                                        },
-                                        {
-                                          "type": "null"
-                                        }
-                                      ]
-                                    }
-                                  },
-                                  "required": [
-                                    "name",
-                                    "status",
-                                    "statusChangedAt"
-                                  ],
-                                  "additionalProperties": false
+                                  "$ref": "#/components/schemas/MachineInfo"
                                 }
                               },
                               "required": [
@@ -22119,6 +21491,240 @@
             }
           ]
         },
+        "MachineInfo": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "machineId": {
+              "type": "string"
+            },
+            "target": {
+              "type": "string"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "connecting",
+                "connected",
+                "needs_login",
+                "needs_update",
+                "unreachable"
+              ]
+            },
+            "why": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "kind": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "server",
+                    "cloud",
+                    "linux",
+                    "desktop",
+                    "laptop",
+                    "mac-mini",
+                    "mac-studio"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "version": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "runtimes": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RuntimeStatus"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "here": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MachineShown"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "notes": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "plugin": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "message": {
+                        "type": "string"
+                      },
+                      "fix": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "at": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "Infinity",
+                              "-Infinity",
+                              "NaN"
+                            ]
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "message",
+                      "at"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "name",
+            "machineId",
+            "target",
+            "status"
+          ],
+          "additionalProperties": false
+        },
+        "MachineShown": {
+          "type": "object",
+          "properties": {
+            "runtime": {
+              "type": "string"
+            },
+            "visible": {
+              "type": "boolean"
+            },
+            "as": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "note": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "runtime",
+            "visible"
+          ],
+          "additionalProperties": false
+        },
+        "RuntimeStatus": {
+          "type": "object",
+          "properties": {
+            "runtime": {
+              "type": "string"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "online",
+                "offline",
+                "blocked"
+              ]
+            },
+            "reason": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "link": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "runtime",
+            "status"
+          ],
+          "additionalProperties": false
+        },
         "AmbiguousSessionEncoded": {
           "type": "object",
           "properties": {
@@ -22560,6 +22166,78 @@
           ],
           "additionalProperties": false
         },
+        "MachineReport": {
+          "type": "object",
+          "properties": {
+            "machineId": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "version": {
+              "type": "string"
+            },
+            "kind": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "server",
+                    "cloud",
+                    "linux",
+                    "desktop",
+                    "laptop",
+                    "mac-mini",
+                    "mac-studio"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "runtimes": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RuntimeStatus"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "machineId",
+            "name",
+            "version"
+          ],
+          "additionalProperties": false
+        },
+        "MachineHelloInput": {
+          "type": "object",
+          "properties": {
+            "machineId": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "callsMe": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "machineId",
+            "name",
+            "callsMe"
+          ],
+          "additionalProperties": false
+        },
         "MachineNotFoundEncoded": {
           "type": "object",
           "properties": {
@@ -22593,6 +22271,55 @@
             "message",
             "machine",
             "known"
+          ],
+          "additionalProperties": false
+        },
+        "MachineRemoved": {
+          "type": "object",
+          "properties": {
+            "machine": {
+              "type": "string",
+              "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
+            },
+            "notes": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "plugin": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "fix": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "message"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "machine",
+            "notes"
           ],
           "additionalProperties": false
         },
@@ -22722,49 +22449,18 @@
           ],
           "additionalProperties": false
         },
-        "MachinePage": {
+        "MachineAdded": {
           "type": "object",
           "properties": {
-            "data": {
+            "machine": {
+              "$ref": "#/components/schemas/MachineInfo"
+            },
+            "notes": {
               "type": "array",
               "items": {
                 "type": "object",
                 "properties": {
-                  "name": {
-                    "type": "string"
-                  },
-                  "target": {
-                    "type": "string"
-                  },
-                  "machineId": {
-                    "type": "string"
-                  },
-                  "status": {
-                    "type": "string",
-                    "enum": [
-                      "connecting",
-                      "connected",
-                      "needs_login",
-                      "needs_update",
-                      "unreachable"
-                    ]
-                  },
-                  "statusChangedAt": {
-                    "anyOf": [
-                      {
-                        "type": "number"
-                      },
-                      {
-                        "type": "string",
-                        "enum": [
-                          "Infinity",
-                          "-Infinity",
-                          "NaN"
-                        ]
-                      }
-                    ]
-                  },
-                  "why": {
+                  "plugin": {
                     "anyOf": [
                       {
                         "type": "string"
@@ -22774,204 +22470,13 @@
                       }
                     ]
                   },
-                  "connectedAt": {
-                    "anyOf": [
-                      {
-                        "type": "number"
-                      },
-                      {
-                        "type": "string",
-                        "enum": [
-                          "Infinity",
-                          "-Infinity",
-                          "NaN"
-                        ]
-                      }
-                    ]
+                  "message": {
+                    "type": "string"
                   },
-                  "vibestd": {
+                  "fix": {
                     "anyOf": [
                       {
                         "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "version": {
-                    "anyOf": [
-                      {
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "kind": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "enum": [
-                          "server",
-                          "cloud",
-                          "linux",
-                          "desktop",
-                          "laptop",
-                          "mac-mini",
-                          "mac-studio"
-                        ]
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "runtimes": {
-                    "anyOf": [
-                      {
-                        "type": "array",
-                        "items": {
-                          "type": "object",
-                          "properties": {
-                            "runtime": {
-                              "type": "string"
-                            },
-                            "status": {
-                              "type": "string",
-                              "enum": [
-                                "online",
-                                "offline",
-                                "blocked"
-                              ]
-                            },
-                            "reason": {
-                              "anyOf": [
-                                {
-                                  "type": "string"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            },
-                            "here": {
-                              "type": "object",
-                              "properties": {
-                                "visible": {
-                                  "type": "boolean"
-                                },
-                                "as": {
-                                  "anyOf": [
-                                    {
-                                      "type": "string"
-                                    },
-                                    {
-                                      "type": "null"
-                                    }
-                                  ]
-                                },
-                                "note": {
-                                  "anyOf": [
-                                    {
-                                      "type": "string"
-                                    },
-                                    {
-                                      "type": "null"
-                                    }
-                                  ]
-                                }
-                              },
-                              "required": [
-                                "visible"
-                              ],
-                              "additionalProperties": false
-                            }
-                          },
-                          "required": [
-                            "runtime",
-                            "status",
-                            "here"
-                          ],
-                          "additionalProperties": false
-                        }
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "runtimesAt": {
-                    "anyOf": [
-                      {
-                        "type": "number"
-                      },
-                      {
-                        "type": "string",
-                        "enum": [
-                          "Infinity",
-                          "-Infinity",
-                          "NaN"
-                        ]
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "notes": {
-                    "anyOf": [
-                      {
-                        "type": "array",
-                        "items": {
-                          "type": "object",
-                          "properties": {
-                            "plugin": {
-                              "anyOf": [
-                                {
-                                  "type": "string"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            },
-                            "message": {
-                              "type": "string"
-                            },
-                            "fix": {
-                              "anyOf": [
-                                {
-                                  "type": "string"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            },
-                            "at": {
-                              "anyOf": [
-                                {
-                                  "type": "number"
-                                },
-                                {
-                                  "type": "string",
-                                  "enum": [
-                                    "Infinity",
-                                    "-Infinity",
-                                    "NaN"
-                                  ]
-                                }
-                              ]
-                            }
-                          },
-                          "required": [
-                            "message",
-                            "at"
-                          ],
-                          "additionalProperties": false
-                        }
                       },
                       {
                         "type": "null"
@@ -22980,14 +22485,42 @@
                   }
                 },
                 "required": [
-                  "name",
-                  "target",
-                  "machineId",
-                  "status",
-                  "statusChangedAt",
-                  "connectedAt"
+                  "message"
                 ],
                 "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "machine",
+            "notes"
+          ],
+          "additionalProperties": false
+        },
+        "MachineAddInput": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
+            },
+            "target": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "target"
+          ],
+          "additionalProperties": false
+        },
+        "MachinePage": {
+          "type": "object",
+          "properties": {
+            "data": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/MachineInfo"
               }
             },
             "cursor": {
@@ -30308,72 +29841,7 @@
             "machines": {
               "type": "array",
               "items": {
-                "type": "object",
-                "properties": {
-                  "name": {
-                    "type": "string"
-                  },
-                  "status": {
-                    "type": "string",
-                    "enum": [
-                      "connecting",
-                      "connected",
-                      "needs_login",
-                      "needs_update",
-                      "unreachable"
-                    ]
-                  },
-                  "statusChangedAt": {
-                    "anyOf": [
-                      {
-                        "type": "number"
-                      },
-                      {
-                        "type": "string",
-                        "enum": [
-                          "Infinity",
-                          "-Infinity",
-                          "NaN"
-                        ]
-                      }
-                    ]
-                  },
-                  "why": {
-                    "anyOf": [
-                      {
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "kind": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "enum": [
-                          "server",
-                          "cloud",
-                          "linux",
-                          "desktop",
-                          "laptop",
-                          "mac-mini",
-                          "mac-studio"
-                        ]
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  }
-                },
-                "required": [
-                  "name",
-                  "status",
-                  "statusChangedAt"
-                ],
-                "additionalProperties": false
+                "$ref": "#/components/schemas/MachineInfo"
               }
             }
           },

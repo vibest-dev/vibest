@@ -1,7 +1,7 @@
 import { SessionActor } from "@vibest/schema/event"
 import { MachineName, ProjectId, RequestId, SessionId } from "@vibest/schema/id"
 import { LocalPath } from "@vibest/schema/local-path"
-import { MachineKind, MachineNote, RuntimeThere } from "@vibest/schema/machine"
+import { MachineNote } from "@vibest/schema/machine"
 import { Routing } from "@vibest/schema/plugin"
 import { Delivery } from "@vibest/schema/session"
 import { SessionStart } from "@vibest/schema/session-event"
@@ -123,8 +123,6 @@ export const ProjectAddBody = Schema.Struct({ directory: LocalPath })
 
 export const ProjectArchiveBody = Schema.Struct({ force: Schema.optional(Schema.Boolean) })
 
-export const MachineAddBody = Schema.Struct({ name: MachineName, target: Schema.String })
-
 export const AttentionReplyBody = Schema.Struct({
   message: Schema.String.annotate({ description: "The reply text; - reads it from stdin" }),
 })
@@ -206,14 +204,6 @@ export const ProjectCreateSuccess = Schema.Struct({
   ),
 })
 
-export const RemoteHelloSuccess = Schema.Struct({
-  machineId: Schema.String,
-  name: Schema.String,
-  version: Schema.String,
-  kind: Schema.optional(MachineKind),
-  runtimes: Schema.optional(Schema.Array(RuntimeThere)),
-})
-
 export const RemoteRun = Schema.Struct({
   agent: Schema.optional(Schema.String),
   title: Schema.String,
@@ -228,12 +218,3 @@ export const RemoteRun = Schema.Struct({
 })
 
 export type RemoteRun = typeof RemoteRun.Type
-
-export const MachineAddSuccess = Schema.Struct({
-  name: MachineName,
-  machineId: Schema.String,
-  vibestd: Schema.String,
-  version: Schema.String,
-  kind: Schema.optional(MachineKind),
-  notes: Schema.Array(MachineNote),
-})

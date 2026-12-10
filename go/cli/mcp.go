@@ -495,3 +495,18 @@ func mcpExec(m *Matches) int {
 	}
 	return runVibestWithHeaders(caller.apiHeaders(), !caller.isSession(), run)
 }
+
+func stripEachNulls(items any, keys ...string) bool {
+	list, ok := items.([]any)
+	if !ok {
+		return true
+	}
+	for _, item := range list {
+		entry, ok := item.(*sock.Object)
+		if !ok {
+			return false
+		}
+		stripNullFields(entry, keys...)
+	}
+	return true
+}

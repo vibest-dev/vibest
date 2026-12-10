@@ -88,7 +88,7 @@ describe("vibest run --machine and remote sessions", () => {
       )
       assert.isUndefined(listed.machines[0]!.why)
       assert.match(listed.machines[1]!.why ?? "", /closed|refused/)
-      assert.isNumber(listed.machines[1]!.statusChangedAt)
+      assert.strictEqual(listed.machines[1]!.target, "c-host")
       assert.lengthOf(b.runs, 1)
       assert.lengthOf(c.runs, 1)
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),

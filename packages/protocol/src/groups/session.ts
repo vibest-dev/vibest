@@ -1,7 +1,7 @@
 import { ArchiveOutcome } from "@vibest/schema/archive"
 import { Issue } from "@vibest/schema/issue"
 import {
-  ListedMachine,
+  Machine,
   MachineFailed,
   MachineIncompatible,
   MachineNote,
@@ -81,7 +81,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
     success: Schema.Struct({
       data: Schema.Array(SessionInfo),
       cursor: PageCursor,
-      machines: Schema.Array(ListedMachine),
+      machines: Schema.Array(Machine.Info),
     }).annotate({ identifier: "SessionPage" }),
     error: [Forbidden, ProjectNotFound, Issue.IssueNotFound, Issue.AmbiguousIssue, Issue.InvalidIssue, InvalidCursor],
   }).pipe(

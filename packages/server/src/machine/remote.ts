@@ -18,7 +18,7 @@ import type { RunPayload } from "@vibest/protocol/payloads"
 import type { SessionInfo } from "@vibest/protocol/schemas"
 import { address, randomId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
-import { type ListedMachine, MachineFailed, PROMPT_MAX, PromptTooLarge } from "@vibest/schema/machine"
+import { type Machine, MachineFailed, PROMPT_MAX, PromptTooLarge } from "@vibest/schema/machine"
 import { MAX_LIMIT } from "@vibest/schema/page"
 import { ProjectCloneFailed } from "@vibest/schema/project"
 import type { SessionStart } from "@vibest/schema/session-event"
@@ -56,7 +56,7 @@ const refusedOnAnotherMachine = (input: RunPayload) =>
 const LIST_BOUND = Duration.seconds(3)
 
 type Away = {
-  readonly machine: ListedMachine
+  readonly machine: Machine.Info
   readonly sessions: ReadonlyArray<SessionInfo>
   readonly end?: SessionInfo | undefined
 }
