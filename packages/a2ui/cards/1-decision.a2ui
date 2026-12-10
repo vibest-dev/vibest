@@ -1,0 +1,15 @@
+$/plan = ["b"]
+$/keepOld = true
+$/note = ""
+root = Column([
+  Text("The `orders` table has **3 foreign keys** pointing at it; changing the column type in place locks it for about 40 seconds.\n\n- **Size**: 42 million rows, 18 GB\n- **Peak writes**: about 320 a second\n- **Affected**: checkout, billing, reports"),
+  ChoicePicker(options=[{label: "A in place: 2 minutes, a 40 second lock, orders fail at peak", value: "a"}, {label: "B shadow table: 10 minutes more, no lock, writes go to both for a while", value: "b"}], value=$/plan),
+  CheckBox("Keep the old table for a week", $/keepOld),
+  Row([
+    Button(Text("Do the chosen plan"), "primary", action=Event("reply", userMessage=formatString("Migrate the orders table with plan ${/plan}; keep_old_table=${/keepOld}. Record the time it took on the issue."))),
+    Button(Text("Hold off"), action=Event("reply", userMessage="Do not migrate yet and change no table. Wait for my next message."))
+  ]),
+  Divider(),
+  TextField("Neither? Say what to do", $/note, placeholder="For example: wait for the weekend"),
+  Button(Text("Do it my way"), action=Event("reply", userMessage=formatString("Use neither plan. Do this instead: ${/note}")), checks=[?required($/note, "Write what to do first")])
+])

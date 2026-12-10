@@ -1,0 +1,9 @@
+$/comment = ""
+root = Card(Column([
+  Text("**Pull request 812 is ready for your review.** It renames `peek` to `read` on every surface; nothing else changes.\n\nCI is green and the reviewer approved."),
+  TextField("Comments", $/comment, variant="longText"),
+  Row([
+    Button(Text("Merge it"), "primary", action=Event("reply", userMessage="Approved: merge pull request 812.")),
+    Button(Text("Request changes"), action=Event("reply", userMessage=formatString("Do not merge pull request 812 yet. Change this first: ${/comment}")), checks=[?required($/comment, "Say what to change")])
+  ])
+]))
