@@ -5,10 +5,10 @@ import net from "node:net"
 import os from "node:os"
 import path from "node:path"
 
-import { note } from "../../tools/reap.ts"
+import { note, startedMs } from "../../tools/reap.ts"
 import { DAY_MS, pathsNamed, sweepTargets } from "../src/runner/cleanup.ts"
 import { alive, removeExpiredWorlds, removeWorldDir, World } from "../src/world.ts"
-import { stopHcSocketsUnder, stopRecordedServer, stopSocketsUnder } from "../src/world/teardown.ts"
+import { environmentOf, stopHcSocketsUnder, stopRecordedServer, stopSocketsUnder } from "../src/world/teardown.ts"
 
 test("a kept world and its sessions are swept only once they are a day old", () => {
   const now = 10 * DAY_MS
@@ -153,21 +153,23 @@ test("a teardown ends the world's recorded processes and those carrying its envi
 
   const recorded = Bun.spawn(["sleep", "61"], { stdout: "ignore", stderr: "ignore" })
 
-  const orphan = Number(
-    childProcess
-      .spawnSync(
-        "/bin/sh",
-        ["-c", `"$0" -e 'setTimeout(() => {}, 63_000)' >/dev/null 2>&1 & echo $!`, process.execPath],
-        {
+  const orphanOf = (command: string) =>
+    Number(
+      childProcess
+        .spawnSync("/bin/sh", ["-c", `${command} >/dev/null 2>&1 & echo $!`, process.execPath], {
           encoding: "utf8",
           env: { ...bystanderEnv, VIBEST_HOME: path.join(root, "vibest") },
-        },
-      )
-      .stdout.trim(),
-  )
+        })
+        .stdout.trim(),
+    )
+
+  const orphan = orphanOf(`"$0" -e 'setTimeout(() => {}, 63_000)'`)
+  const platformOrphan = orphanOf("sleep 64")
 
   try {
     expect(alive(orphan)).toBe(true)
+    expect(alive(platformOrphan)).toBe(true)
+    expect(await environmentOf(platformOrphan)).toEqual(process.platform === "linux" ? expect.any(Array) : undefined)
     process.env.VIBEST_REAP_FILE = reapFile
     note(recorded.pid, "sleep 61", root)
 
@@ -175,6 +177,7 @@ test("a teardown ends the world's recorded processes and those carrying its envi
 
     expect(alive(recorded.pid)).toBe(false)
     expect(alive(orphan)).toBe(false)
+    expect(alive(platformOrphan)).toBe(process.platform !== "linux")
     expect(alive(bystander.pid!)).toBe(true)
   } finally {
     if (previous === undefined) delete process.env.VIBEST_REAP_FILE
@@ -182,7 +185,7 @@ test("a teardown ends the world's recorded processes and those carrying its envi
 
     if (alive(bystander.pid!)) process.kill(-bystander.pid!, "SIGKILL")
 
-    if (alive(orphan)) process.kill(orphan, "SIGKILL")
+    for (const pid of [orphan, platformOrphan]) if (alive(pid)) process.kill(pid, "SIGKILL")
     recorded.kill()
     await fs.rm(root, { recursive: true, force: true })
     await fs.rm(path.dirname(reapFile), { recursive: true, force: true })
@@ -329,3 +332,15 @@ test("a teardown and the sweep never follow a link out of a world", async () => 
     await fs.rm(outside, { recursive: true, force: true })
   }
 }, 30_000)
+
+test("startedMs reads a process's start time whatever the locale", () => {
+  const previous = process.env.LC_ALL
+  process.env.LC_ALL = "fr_FR.UTF-8"
+
+  try {
+    expect(Math.abs(startedMs(process.pid) - performance.timeOrigin)).toBeLessThan(5_000)
+  } finally {
+    if (previous === undefined) delete process.env.LC_ALL
+    else process.env.LC_ALL = previous
+  }
+})

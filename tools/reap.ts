@@ -15,7 +15,10 @@ export const startedAt = (pid: number) =>
 export const startedMs = (pid: number) =>
   Date.parse(
     `${childProcess
-      .spawnSync("ps", ["-p", String(pid), "-o", "lstart="], { encoding: "utf8", env: { ...process.env, TZ: "UTC" } })
+      .spawnSync("ps", ["-p", String(pid), "-o", "lstart="], {
+        encoding: "utf8",
+        env: { ...process.env, TZ: "UTC", LC_ALL: "C" },
+      })
       .stdout.trim()} UTC`,
   )
 

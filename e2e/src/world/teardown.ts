@@ -255,28 +255,49 @@ const worldDirExists = (root: string) =>
 
 const worldVariables = ["VIBEST_HOME", "HC_SOCKET", "XDG_RUNTIME_DIR", "XDG_STATE_HOME", "XDG_CONFIG_HOME"]
 
-const ownProcesses = () =>
-  Bun.spawnSync(["ps", "-u", String(process.getuid?.() ?? 0), "-o", "pid="], { stdout: "pipe", stderr: "ignore" })
-    .stdout.toString()
-    .split(/\s+/)
-    .map(Number)
-    .filter((pid) => Number.isInteger(pid) && pid > 1 && pid !== process.pid)
-
-export const environmentOf = async (pid: number) => {
-  if (process.platform === "linux")
-    return (await fs.readFile(`/proc/${pid}/environ`, "utf8").catch(() => "")).split("\0")
-
-  const command = commandOf(pid).replace(/\n$/, "")
-
-  const withEnvironment = Bun.spawnSync(["ps", "-E", "-ww", "-p", String(pid), "-o", "command="], {
+const processTable = (flags: Array<string>) => {
+  const out = Bun.spawnSync(["ps", ...flags, "-ww", "-u", String(process.getuid?.() ?? 0), "-o", "pid=,command="], {
     stdout: "pipe",
     stderr: "ignore",
-  })
-    .stdout.toString()
-    .replace(/\n$/, "")
+  }).stdout.toString()
 
-  return withEnvironment.startsWith(command) ? withEnvironment.slice(command.length).trim().split(" ") : []
+  const table = new Map<number, string>()
+
+  for (const [, pid, command] of out.matchAll(/^\s*(\d+) (.*)$/gm))
+    if (Number(pid) > 1 && Number(pid) !== process.pid) table.set(Number(pid), command ?? "")
+
+  return table
 }
+
+const splitEnvironment = (text: string) => (text === "" ? undefined : text.split(/ (?=[A-Za-z_][A-Za-z0-9_]*=)/))
+
+export const environments = async (commands: Map<number, string>) => {
+  const found = new Map<number, Array<string> | undefined>()
+
+  if (process.platform === "linux") {
+    for (const pid of commands.keys())
+      found.set(
+        pid,
+        await fs.readFile(`/proc/${pid}/environ`, "utf8").then(
+          (text) => text.split("\0"),
+          () => undefined,
+        ),
+      )
+
+    return found
+  }
+
+  for (const [pid, line] of processTable(["-E"])) {
+    const command = commands.get(pid)
+
+    if (command !== undefined)
+      found.set(pid, splitEnvironment(line.startsWith(command) ? line.slice(command.length).trim() : ""))
+  }
+
+  return found
+}
+
+export const environmentOf = async (pid: number) => (await environments(processTable([]))).get(pid)
 
 export const endWorldProcesses = async (root: string) => {
   const file = process.env.VIBEST_REAP_FILE
@@ -284,19 +305,18 @@ export const endWorldProcesses = async (root: string) => {
   if (file !== undefined) await endNoted(file, root)
   const roots = [...new Set([root, await fs.realpath(root).catch(() => root)])]
   const marks = worldVariables.flatMap((name) => roots.flatMap((dir) => [`${name}=${dir}`, `${name}=${dir}/`]))
+  const commands = processTable([])
   const found: Array<{ pid: number; command: string; started: string }> = []
 
-  for (const pid of ownProcesses()) {
-    const environment = await environmentOf(pid)
-
+  for (const [pid, environment] of await environments(commands)) {
     if (
-      environment.some((entry) => marks.some((mark) => (mark.endsWith("/") ? entry.startsWith(mark) : entry === mark)))
+      environment?.some((entry) => marks.some((mark) => (mark.endsWith("/") ? entry.startsWith(mark) : entry === mark)))
     )
-      found.push({ pid, command: commandOf(pid), started: startedAt(pid) })
+      found.push({ pid, command: commands.get(pid) ?? "", started: startedAt(pid) })
   }
 
   const same = (row: (typeof found)[number]) =>
-    alive(row.pid) && commandOf(row.pid) === row.command && startedAt(row.pid) === row.started
+    alive(row.pid) && commandOf(row.pid).trim() === row.command.trim() && startedAt(row.pid) === row.started
 
   const send = (pid: number, signal: NodeJS.Signals) => {
     try {
