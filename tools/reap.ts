@@ -9,18 +9,12 @@ export const reapFile = (pid = process.pid) => path.join(os.tmpdir(), `vibest-re
 export const commandOf = (pid: number) =>
   childProcess.spawnSync("ps", ["-p", String(pid), "-o", "command="], { encoding: "utf8" }).stdout ?? ""
 
-export const startedAt = (pid: number) =>
-  childProcess.spawnSync("ps", ["-p", String(pid), "-o", "lstart="], { encoding: "utf8" }).stdout.trim()
+const psInUtc = (args: Array<string>) =>
+  childProcess.spawnSync("ps", args, { encoding: "utf8", env: { ...process.env, TZ: "UTC", LC_ALL: "C" } }).stdout
 
-export const startedMs = (pid: number) =>
-  Date.parse(
-    `${childProcess
-      .spawnSync("ps", ["-p", String(pid), "-o", "lstart="], {
-        encoding: "utf8",
-        env: { ...process.env, TZ: "UTC", LC_ALL: "C" },
-      })
-      .stdout.trim()} UTC`,
-  )
+export const startedAt = (pid: number) => psInUtc(["-p", String(pid), "-o", "lstart="]).trim()
+
+export const startedMs = (pid: number) => Date.parse(`${startedAt(pid)} UTC`)
 
 export const alive = (pid: number) => {
   try {
@@ -85,9 +79,8 @@ const stillTheSame = (row: { pid: number; marker: string; started: string }) =>
   alive(row.pid) && commandOf(row.pid).includes(row.marker) && startedAt(row.pid) === row.started
 
 const childrenOf = (parent: number, marker: string) =>
-  childProcess
-    .spawnSync("ps", ["-A", "-o", "pid=,ppid=,lstart=,command="], { encoding: "utf8" })
-    .stdout.split("\n")
+  psInUtc(["-A", "-o", "pid=,ppid=,lstart=,command="])
+    .split("\n")
     .flatMap((line) => {
       const [, pid, ppid, started, command] =
         /^\s*(\d+)\s+(\d+)\s+(\w{3} \w{3} +\d+ [\d:]+ \d{4})\s+(.*)$/.exec(line) ?? []
