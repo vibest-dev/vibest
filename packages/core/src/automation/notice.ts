@@ -25,14 +25,14 @@ const repairSteps = (id: string) =>
   [
     `- The tools its script can call now: vibest mcp types`,
     `- Its script and last output: vibest automation get ${id}`,
-    `- Replace the script with one that fits; it is checked, and the automation resumes once it passes: vibest automation update ${id} --code-file <file>`,
+    `- Replace the script with one that fits; it is checked, and the automation resumes once it passes: vibest automation update ${id} --code <file>`,
     `- Or remove it if it is no longer wanted: vibest automation remove ${id}`,
   ].join("\n")
 
 const retargetSteps = (id: string) =>
   [
     `- Its prompt, target and last output: vibest automation get ${id}`,
-    `- Give it a target it may send to, then resume it: vibest automation update ${id} --to <session> (or --to-agent <agent>), then vibest automation resume ${id}`,
+    `- Give it a target it may send to, then resume it: vibest automation update ${id} --to-session <session> (or --to-agent <agent>), then vibest automation resume ${id}`,
     `- Or remove it if it is no longer wanted: vibest automation remove ${id}`,
   ].join("\n")
 

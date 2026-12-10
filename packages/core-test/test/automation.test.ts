@@ -35,6 +35,7 @@ import { randomId } from "@vibest/schema/id"
 import { Identifier } from "@vibest/schema/identifier"
 import { Mcp as McpSchema } from "@vibest/schema/mcp"
 import { ProjectEvent } from "@vibest/schema/project-event"
+import { SessionEvent } from "@vibest/schema/session-event"
 import { memorySqlite } from "@vibest/testkit/bun"
 import { Clock, Cron, DateTime, Deferred, Duration, Effect, Exit, Fiber, Layer, Option, Queue, Result } from "effect"
 import { SqlClient } from "effect/sql"
@@ -360,6 +361,23 @@ describe("Automation core", () => {
 
       yield* Effect.gen(function* () {
         const automation = yield* Automation.Service
+
+        const bus = yield* Bus.Service
+
+        yield* bus.transaction(
+          Effect.andThen(
+            bus.publish(ProjectEvent.Created, { projectId: PROJECT_ID, directory: "/tmp/project", repositories: [] }),
+            bus.publish(SessionEvent.Created, {
+              sessionId: SESSION_ID,
+              project: PROJECT_ID,
+              agent: "lead",
+              name: "lead",
+              directory: "/tmp/worktree",
+              harness: "claude",
+              runtime: "herdr",
+            }),
+          ),
+        )
 
         const created = yield* automation.create({
           name: "edit-during-run",

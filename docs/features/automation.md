@@ -36,7 +36,7 @@ Transient failures in scheduled CodeMode runs back off by 1 minute and auto-paus
 
 ## AUTO7. HttpApi surface, server capability, and `vibest automation` CLI
 
-`vibestd` advertises `capabilities.automation: true` in `server.ping`, exposes the `server.automation` HttpApi group (`/api/automation`, `/api/automation/:id` with `GET`, `PATCH` and `DELETE`, `/pause`, `/resume`, `/run-now`, `/tick`) documented in `packages/protocol/openapi.json`, and the CLI exposes `vibest automation create|ls|get|pause|resume|update|remove|rm|run-now`. `automation create` from the user belongs to the Project its `vibest-project-id` names (the CLI finds it from the folder it runs in): a folder that is no Project answers `ProjectNotFound`, and no automation is recorded with a folder as its project (P14). An automation stores no folder: the folder an agent it starts runs in is taken from ids at run time, the creating session's recorded worktree while that session lives, otherwise the project's directory; a session that records no worktree is refused at create rather than given the project's folder. `automation ls` outside any repository lists every Project's automations, a page at a time (P15).
+`vibestd` advertises `capabilities.automation: true` in `server.ping`, exposes the `server.automation` HttpApi group (`/api/automation`, `/api/automation/:id` with `GET`, `PATCH` and `DELETE`, `/pause`, `/resume`, `/run-now`, `/tick`) documented in `packages/protocol/openapi.json`, and the CLI exposes `vibest automation create|ls|get|pause|resume|update|remove|rm|run-now`. `automation create` from the user belongs to the Project its `vibest-project-id` names (the CLI finds it from the folder it runs in): a folder that is no Project answers `ProjectNotFound`, and no automation is recorded with a folder as its project (P14). An automation stores no folder: the folder an agent it starts runs in is taken from ids at run time, the creating session's recorded worktree while that session lives, otherwise the project's directory; a session that records no worktree is refused at create rather than given the project's folder. `automation ls` outside any repository lists every Project's automations, a page at a time (P15). A code automation's script is given as a file, `--code <file>`, which the CLI reads and sends at create or update; before it sends anything the CLI checks that the path, with symlinks resolved, is inside the calling session's own folder under the vibest home (`projects/<project>/sessions/<session>`), or inside the project folder (`projects/<project>`) when the user runs it, and refuses any other path with the folder to put it in.
 
 ## AUTO8. Decision models inside a code gate
 
@@ -66,9 +66,9 @@ automation (the startup check of AUTO9, an invalid result, a failed handoff, rep
 stream) goes through one notice: a message from vibest to the creating session that names the automation (id, name,
 trigger), gives the reason (the check errors or the bounded last output), and lists the commands to repair it without
 asking: `vibest mcp types` for the tools a script can call now, `vibest automation get <id>` for the script and its
-output, `vibest automation update <id> --code-file <file>`, or `vibest automation remove <id>`. Exactly one party is told,
+output, `vibest automation update <id> --code <file>`, or `vibest automation remove <id>`. Exactly one party is told,
 once, at the moment of the pause, in this order: (1) the creating session, when it is live or resumable (not archived);
-(2) only when the creator cannot be reached, the automation's target: a target session (`--to`) that is not archived
+(2) only when the creator cannot be reached, the automation's target: a target session (`--to-session`) of the automation's project that is not archived
 receives the notice, and a target agent (`--agent`) is started the way a trigger starts it, under the project's entry
 session, with the notice as its task; (3) only when neither can take it (no creator, the target session archived or gone,
 or no entry session to start the agent under), an item in the user's attention queue of the automation's project, so the
@@ -77,8 +77,8 @@ on every failure, and a manual run of an automation that is already paused tells
 
 `vibest automation update <id>` (`PATCH /api/automation/:id`) changes an automation in place and keeps its id, name,
 creator, state and run history. It takes the fields of create that can change: a new schedule trigger (`--at`, `--every`
-or `--cron`, with `--time-zone`), which recomputes the next due time; a new script (`--code` or `--code-file`) of a code
-automation or a new prompt (`--prompt`) of a prompt automation; and a new target (`--to` or `--to-agent`). Only the
+or `--cron`, with `--time-zone`), which recomputes the next due time; a new script (`--code <file>`) of a code
+automation or a new prompt (`--prompt`) of a prompt automation; and a new target (`--to-session` or `--to-agent`). Only the
 given fields change. A new script gets the same check as create and is refused with the errors when it fails; when it
 passes, the failure count and backoff are cleared and a paused automation resumes. An event automation keeps its event
 trigger. Working means a script that fails at run pauses the automation, its creating session receives the notice; with the
@@ -110,9 +110,11 @@ An automation's target session must be a session of the automation's own project
 automation is created and when it is updated (a target in another project is refused with `AutomationInvalidError` and
 nothing is saved), and again by every delivery: a delivery that finds its target in another project, archived or gone
 pauses the automation, and AUTO10's notice goes out. That notice never goes to a session of another project, and the
-notice of a prompt automation never starts a session (it goes to the user side instead). An `--to-agent` target starts
-its session in the automation's project, under the creating session; a user-created automation has no session to start
-it under, so an agent target is refused at create there. The message carries who is behind it: the session that created
-the automation (also after that session is archived: the automation keeps running and keeps it as the named sender), or
-the user when no session did. Only vibest's own notices about an automation (paused, failed) come from vibest. Working
+notice of a prompt automation never starts a session (it goes to the user side instead). A `--to-agent` target starts
+each run as a child of the session that created the automation, in that session's worktree, so every run checks that the
+creating session still exists, is not archived and is in the automation's project; otherwise the automation pauses with
+that reason. A user-created automation has no session to start the run under, so an agent target is refused at create
+there. The message carries who is behind it: the session that created the automation (for a session target also after
+that session is archived: the automation keeps running and keeps it as the named sender), or the user when no session
+did. Only vibest's own notices about an automation (paused, failed) come from vibest. Working
 means an automation targeting a session of another project is refused at create, and none is recorded.

@@ -122,7 +122,19 @@ export const make = Effect.gen(function* () {
       if (creator === undefined)
         return yield* new Automation.InvalidError({
           message:
-            "An agent target starts a session under the session that created the automation, and a user-created automation has none; create it from a session",
+            "An agent target starts each run as a child of the session that created the automation, and a user-created automation has none; create it from a session, or give a session target",
+        })
+
+      const owner = yield* sessionStore.getSession(creator)
+
+      if (owner === undefined || archived(owner))
+        return yield* new Automation.InvalidError({
+          message: `The session that created this automation (${creator}) no longer exists; an agent target starts each run as its child`,
+        })
+
+      if ((yield* sessionStore.sessionIdentity(creator))?.projectId !== projectId)
+        return yield* new Automation.InvalidError({
+          message: `The session that created this automation (${creator}) moved to another project`,
         })
 
       return

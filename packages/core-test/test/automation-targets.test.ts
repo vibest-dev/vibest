@@ -31,6 +31,7 @@ const twoProjects = Effect.gen(function* () {
     Effect.all([
       bus.publish(ProjectEvent.Created, { projectId: PROJECT_ID, directory: "/tmp/project", repositories: [] }),
       bus.publish(ProjectEvent.Created, { projectId: ELSEWHERE, directory: "/tmp/elsewhere", repositories: [] }),
+      session(SESSION_ID, PROJECT_ID),
       session(OTHER, PROJECT_ID),
       session(FOREIGN, ELSEWHERE),
     ]),
@@ -201,7 +202,7 @@ describe("Automation targets", () => {
   )
 
   it.effect(
-    "an agent run starts in the creating session's worktree while it lives, otherwise in the project's directory",
+    "an agent run starts in the creating session's worktree, and once that session is archived the automation pauses instead of running",
     () =>
       Effect.gen(function* () {
         const harness = makeHarness()
@@ -235,11 +236,16 @@ describe("Automation targets", () => {
 
           yield* automation.runNow(created.id)
           yield* bus.transaction(bus.publish(SessionEvent.Archived, { sessionId: SESSION_ID }))
-          yield* automation.runNow(created.id)
+          const paused = yield* automation.runNow(created.id)
 
+          assert.strictEqual(paused.status, "paused")
+          assert.include(
+            paused.lastOutput ?? "",
+            `The session that created this automation (${SESSION_ID}) no longer exists`,
+          )
           assert.deepStrictEqual(
             harness.ran.map((run) => run.root),
-            ["/tmp/worktree", "/tmp/project"],
+            ["/tmp/worktree"],
           )
         }).pipe(Effect.provide(harness.layer))
       }),
