@@ -1,13 +1,13 @@
 import { Duration, Option, Schema } from "effect"
 
 import { GuidedError } from "./error.ts"
-import { SessionId } from "./id.ts"
+import { generatedId, SessionId } from "./id.ts"
 
 export * as Automation from "./automation.ts"
 
 const optional = <S extends Schema.Top>(schema: S) => Schema.optionalKey(schema)
 
-export const ID = Schema.String.check(Schema.isStartingWith("aut_")).pipe(
+export const ID = Schema.String.check(Schema.isPattern(generatedId("aut"))).pipe(
   Schema.brand("Automation.ID"),
   Schema.annotate({ identifier: "AutomationId" }),
 )

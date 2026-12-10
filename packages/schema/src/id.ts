@@ -4,15 +4,25 @@ export const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a
 
 export const RequestId = Schema.String.check(Schema.isUUID(4))
 
-export const ProjectId = Schema.String.check(Schema.isStartingWith("prj_"))
+const GENERATED = "_[0-9a-f]{12}[0-9A-Za-z]{14}"
+
+export const generatedId = (prefix: string) => new RegExp(`^${prefix}${GENERATED}$`, "u")
+
+const MACHINE_NAME = "(?!\\.\\.?(?:/|$))[A-Za-z0-9._-]+"
+
+export const MachineNamePattern = new RegExp(`^${MACHINE_NAME}$`, "u")
+
+export const ProjectId = Schema.String.check(Schema.isPattern(generatedId("prj")))
 
 export type ProjectId = typeof ProjectId.Type
 
-export const SessionId = Schema.String.check(Schema.isPattern(/^(?:[^/\s]+\/)?ses_/))
+export const SessionId = Schema.String.check(
+  Schema.isPattern(new RegExp(`^(?:${MACHINE_NAME}/)?ses${GENERATED}$`, "u")),
+)
 
 export type SessionId = typeof SessionId.Type
 
-export const MachineName = Schema.NonEmptyString
+export const MachineName = Schema.String.check(Schema.isPattern(MachineNamePattern))
 
 export type MachineName = typeof MachineName.Type
 

@@ -1,4 +1,4 @@
-import { shellQuote } from "@vibest/schema/layout"
+import { inside, shellQuote } from "@vibest/schema/layout"
 import { Config, Context, Data, Effect, FileSystem, Option, Path, Predicate, Random } from "effect"
 
 import type { Launch } from "./runtime.ts"
@@ -67,7 +67,7 @@ const promptFile = (id: string, name: string) =>
   Effect.gen(function* () {
     const path = yield* Path.Path
 
-    return path.join(yield* systemPromptRoot, id, name)
+    return inside(path, yield* systemPromptRoot, id, name)
   })
 
 export const systemPromptFile = (id: string) => promptFile(id, "system-prompt.md")
@@ -92,7 +92,7 @@ export const removeSystemPrompt = (id: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
-    yield* fs.remove(path.join(yield* systemPromptRoot, id), { recursive: true, force: true })
+    yield* fs.remove(inside(path, yield* systemPromptRoot, id), { recursive: true, force: true })
   }).pipe(Effect.ignore)
 
 export const SHELL_HANDOFF: ReadonlyArray<string> = ["sh", "-c", '"$@"; exec "${SHELL:-/bin/sh}"', "sh"]

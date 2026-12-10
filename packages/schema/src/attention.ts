@@ -1,12 +1,12 @@
 import { Schema } from "effect"
 
 import { GuidedError } from "./error.ts"
-import { ProjectId, SessionId } from "./id.ts"
+import { generatedId, ProjectId, SessionId } from "./id.ts"
 import { Issue } from "./issue.ts"
 
 export * as Attention from "./attention.ts"
 
-export const ID = Schema.String.check(Schema.isStartingWith("att_")).pipe(
+export const ID = Schema.String.check(Schema.isPattern(generatedId("att"))).pipe(
   Schema.brand("Attention.ID"),
   Schema.annotate({ identifier: "AttentionId" }),
 )

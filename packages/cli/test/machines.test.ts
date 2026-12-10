@@ -160,6 +160,7 @@ describe("machine add, ls and rm", () => {
       assert.isString(targetProblem(target), target)
     assert.isUndefined(targetProblem("root@100.88.65.47"))
     assert.isString(nameProblem("a/b"))
+    assert.isString(nameProblem(".."))
     assert.isUndefined(nameProblem("rack-nerd_1.b"))
   })
 
