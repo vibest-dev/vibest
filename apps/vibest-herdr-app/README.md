@@ -191,8 +191,8 @@ pnpm --filter vibest-herdr-app check   # herdr-app check on every dist/mods/*/ f
 ```
 
 Install builds, copies `dist/` into the herdr-app home and merges `src/keys.json` into its `keys.json`. A key
-the person already bound to an action that still exists stays theirs and is reported. A binding whose action no
-shipped mod provides takes the shipped binding, or is dropped when the shipped keys have none:
+the person already bound stays theirs and is reported, except a `vibest-<mod>.<command>` binding whose mod is not
+in `dist/mods`: that key takes the shipped binding, or is dropped when the shipped keys have none:
 
 ```sh
 pnpm --filter vibest-herdr-app setup

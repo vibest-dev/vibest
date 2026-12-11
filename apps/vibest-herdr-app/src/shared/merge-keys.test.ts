@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import { type Keys, mergeKeys } from "./merge-keys.ts"
 
-const actions = { mods: new Set(["vibest-sidebar", "vibest-topbar"]), commands: new Set(["tab.next"]) }
+const mods = new Set(["vibest-sidebar", "vibest-topbar"])
 
 const shipped: Keys = {
   "layout:vibest": {
@@ -71,24 +71,36 @@ describe("mergeKeys", () => {
     const mine = { global: { "ctrl-tab": "tab.next" }, "layout:vibest": { "ctrl-tab": "tab.next" } }
     const give = { "layout:vibest": { "ctrl-tab": "vibest-sidebar.recent", "ctrl-1": "x" } }
 
-    expect(mergeKeys(mine, give, actions)).toEqual({
+    expect(mergeKeys(mine, give, mods)).toEqual({
       keys: { global: { "ctrl-tab": "tab.next" }, "layout:vibest": { "ctrl-tab": "tab.next", "ctrl-1": "x" } },
       kept: ["layout:vibest ctrl-tab"],
     })
-    expect(mergeKeys({ global: {} }, give, actions).keys["layout:vibest"]).toEqual(give["layout:vibest"])
+    expect(mergeKeys({ global: {} }, give, mods).keys["layout:vibest"]).toEqual(give["layout:vibest"])
   })
 
   it("replaces the previous shipped keys whose mod is no longer shipped", () => {
-    expect(mergeKeys(previous, shipped, actions)).toEqual({ keys: shipped, kept: [] })
+    expect(mergeKeys(previous, shipped, mods)).toEqual({ keys: shipped, kept: [] })
   })
 
-  it("drops a binding to a missing mod when the shipped keys have none", () => {
+  it("drops a binding to a missing vibest mod when the shipped keys have none", () => {
     const mine = { "layout:vibest": { "ctrl-0": "vibest-projects.extra", "ctrl-9": "terminal" } }
     const give = { "layout:vibest": { "ctrl-9": "vibest-sidebar.project:9" } }
 
-    expect(mergeKeys(mine, give, actions)).toEqual({
+    expect(mergeKeys(mine, give, mods)).toEqual({
       keys: { "layout:vibest": { "ctrl-9": "terminal" } },
       kept: ["layout:vibest ctrl-9"],
+    })
+  })
+
+  it("keeps herdr bindings and mods vibest does not own", () => {
+    const mine = { "layout:win98": { f6: "win98.start", f7: "context.next", "ctrl-1": "unknown-mod.go" } }
+
+    expect(mergeKeys(mine, shipped, mods)).toEqual({
+      keys: {
+        "layout:win98": mine["layout:win98"],
+        "layout:vibest": shipped["layout:vibest"],
+      },
+      kept: [],
     })
   })
 })

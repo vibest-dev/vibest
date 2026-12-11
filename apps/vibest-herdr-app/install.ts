@@ -1,4 +1,3 @@
-import childProcess from "node:child_process"
 import fs from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
@@ -28,13 +27,7 @@ if (shipped === null || mine === null) {
       .map((entry) => entry.name),
   )
 
-  const listed: readonly { name: string }[] = JSON.parse(
-    childProcess.execFileSync("herdr-app", ["commands"], { encoding: "utf8" }),
-  )
-
-  const commands = new Set(listed.map((command) => command.name))
-
-  const { keys, kept } = mergeKeys(mine, shipped, { mods, commands })
+  const { keys, kept } = mergeKeys(mine, shipped, mods)
 
   if (JSON.stringify(keys) !== JSON.stringify(mine)) await fs.writeFile(userFile, `${JSON.stringify(keys, null, 2)}\n`)
 

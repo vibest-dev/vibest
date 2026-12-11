@@ -12,29 +12,20 @@ export interface MergedKeys {
   readonly kept: readonly string[]
 }
 
-export interface ActionIds {
-  readonly mods: ReadonlySet<string>
-  readonly commands: ReadonlySet<string>
-}
-
 const isCommand = (action: Action): action is KeyCommand => typeof action !== "string"
 
 const actionId = (action: Action): string => (isCommand(action) ? action.command : action)
 
-const provided = (action: Action, actions: ActionIds): boolean => {
-  const id = actionId(action)
-  const name = id.split(":")[0] ?? id
-
-  if (actions.commands.has(name) || id === "terminal" || id.startsWith("send:")) return true
-
+const missingVibestMod = (action: Action, mods: ReadonlySet<string>): boolean => {
+  const name = actionId(action).split(":")[0] ?? ""
   const dot = name.indexOf(".")
   const mod = name.slice(0, dot)
   const command = name.slice(dot + 1)
 
-  return dot > 0 && command !== "" && actions.mods.has(mod)
+  return name.startsWith("vibest-") && dot > "vibest-".length && command !== "" && !mods.has(mod)
 }
 
-export const mergeKeys = (mine: Keys, shipped: Keys, actions: ActionIds): MergedKeys => {
+export const mergeKeys = (mine: Keys, shipped: Keys, mods: ReadonlySet<string>): MergedKeys => {
   const keys: Keys = {}
   const kept: string[] = []
   const sections = [...Object.keys(mine), ...Object.keys(shipped).filter((section) => mine[section] === undefined)]
@@ -49,7 +40,7 @@ export const mergeKeys = (mine: Keys, shipped: Keys, actions: ActionIds): Merged
       const mineAction = have[key]
       const shippedAction = give[key]
 
-      if (mineAction !== undefined && provided(mineAction, actions)) {
+      if (mineAction !== undefined && !missingVibestMod(mineAction, mods)) {
         into[key] = mineAction
 
         if (shippedAction !== undefined && JSON.stringify(mineAction) !== JSON.stringify(shippedAction)) {
