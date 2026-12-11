@@ -1,31 +1,13 @@
-import { checking, setShared, shared } from "herdr"
+import { setShared, shared } from "herdr"
 
-import { isUnset, type Slot, type Stored, storedOrLegacy, VIEW } from "./view-state-slots.ts"
+import { type Slot, type Stored, VIEW } from "./view-state-slots.ts"
 
-const asked = new Set<string>()
-
-const sharedAt = (key: string): Stored => {
+const storedAt = (key: string): Stored => {
   const value = shared(key)
 
   if (Array.isArray(value)) return value.map(String)
 
   return value === null || value === undefined ? null : String(value)
-}
-
-const storedAt = (key: string): Stored => {
-  const stored = sharedAt(key)
-
-  if (!isUnset(stored) || asked.has(key)) return stored
-
-  const found = storedOrLegacy(stored, localStorage.getItem(key))
-
-  if (checking()) return found.stored
-
-  asked.add(key)
-
-  if (found.adopt) setShared(key, found.stored)
-
-  return found.stored
 }
 
 export interface Kept<T> {

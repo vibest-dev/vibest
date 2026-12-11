@@ -90,7 +90,6 @@ describe("HarnessAdapter", () => {
   describe("agy's setup registers vibest's plugin in agy's plugins.json", () => {
     const context = { userHome: "/h", pluginDir: "/h/.vibest/harnesses/agy" }
     const entry = { path: "/h/.vibest/harnesses/agy" }
-    const legacy = { path: "/h/.vibest/harnesses/agy/.agents/plugins" }
     const setup = agy.setup!
 
     const after = (current: string | undefined) => {
@@ -119,19 +118,6 @@ describe("HarnessAdapter", () => {
     it("has nothing to do once the entry is there", () => {
       const done = setup.edit(undefined, context)
       assert.isUndefined(setup.edit(done !== undefined && "after" in done ? done.after : "", context))
-    })
-
-    it("replaces the old .agents/plugins entry in place, keeping the user's other entries and keys", () => {
-      const current = JSON.stringify({ inherits: [{ path: "/shared.json" }], entries: [legacy, { path: "~/mine" }] })
-      assert.deepStrictEqual(after(current), {
-        inherits: [{ path: "/shared.json" }],
-        entries: [entry, { path: "~/mine" }],
-      })
-    })
-
-    it("drops the old .agents/plugins entry when the flat entry is already there", () => {
-      const current = JSON.stringify({ entries: [{ path: "~/mine" }, legacy, entry] })
-      assert.deepStrictEqual(after(current), { entries: [{ path: "~/mine" }, entry] })
     })
 
     it("refuses a file that is not a JSON object, or whose entries is not a list", () => {

@@ -19,6 +19,7 @@ import {
   insertInboxRow,
   linkTask,
   moveInbox,
+  pendingBefore,
   queuedFrom,
   queueSend,
   tellSender,
@@ -133,6 +134,10 @@ export const make = Effect.gen(function* () {
 
     pendingInbox: Effect.fn("InboxStore.pendingInbox")((sessionId: string) =>
       findSend(sql, sessionId, "pending").pipe(Effect.orDie),
+    ),
+
+    pendingBefore: Effect.fn("InboxStore.pendingBefore")((sessionId: string, at: number) =>
+      pendingBefore(sql, sessionId, at).pipe(Effect.orDie),
     ),
 
     inboxWithStatus: Effect.fn("InboxStore.inboxWithStatus")((sessionId: string, status: InboxStatus) =>

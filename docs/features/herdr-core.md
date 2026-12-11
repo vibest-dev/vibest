@@ -46,7 +46,10 @@ in alike: vibest closes it when its harness exits, on every runtime and for ever
 or crashed, an update restarted it, a handoff or a move to another terminal replaced it); the session stays, and the
 exit notice to its creator still carries the terminal's last lines. vibest keeps nothing of the terminal: the session
 reports no terminal, and a message sent to it later starts it in a new terminal, resuming the harness's own
-conversation where the harness can. That later run starts with what vibest resolves itself (the provider and model the
+conversation where the harness can. This holds for every session, the root session a person started included. A message
+still waiting for a session when its harness exits does not start it: it fails, as for any session, and a session that
+sent it is told it was not delivered. Messages an earlier vibest left waiting for a session that had exited fail once,
+when vibestd starts, and start nothing. That later run starts with what vibest resolves itself (the provider and model the
 session records, keys from the vault by reference) plus the runtime's own environment: `--env` and the environment of
 the shell a person typed bare `vibest` in apply to the first run only (S1). A harness still running when its ready timeout expires, without having reported
 ready, leaves no terminal behind. `vibest archive` closes the terminal of a session that is still running.

@@ -83,15 +83,8 @@ export const make = Effect.gen(function* () {
   ) {
     const cutOff = (session.process?.placedAt ?? null) === null
     const announce = !cutOff && (executionStateOf(session) === "open" || exitedAt(session) === null)
-    const root = (yield* sessionStore.creatorOf(session.id)) === undefined
 
-    if (announce && root) {
-      if (execution !== undefined && (yield* sessionStore.executionAccepted(session.id)))
-        yield* sessionStore.closeExecution(session.id, execution, "failed", {
-          failure: { message: "the harness exited" },
-        })
-      else if (execution !== undefined) yield* sessionStore.closeExecution(session.id, execution, "not_started")
-    } else if (announce) yield* announceExit(h, session, execution)
+    if (announce) yield* announceExit(h, session, execution)
 
     const ended =
       exitedAt(session) === null &&
@@ -105,7 +98,7 @@ export const make = Effect.gen(function* () {
 
     if (ended) yield* recount(runtimeOf(session), session.projectId).pipe(Effect.ignore)
 
-    if (!announce && !root) yield* inbox.dropQueue(session, "it exited; send it again to resume it")
+    if (!announce) yield* inbox.dropQueue(session, "it exited; send it again to resume it")
   })
 
   const settle = Effect.fn("Exits.settle")(function* (h: Runtime, id: string, process: number | undefined) {

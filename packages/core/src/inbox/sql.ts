@@ -39,6 +39,14 @@ export const findSend = (sql: SqlClient.SqlClient, sessionId: string, status: In
   )
 }
 
+export const pendingBefore = (sql: SqlClient.SqlClient, sessionId: string, at: number) =>
+  inboxWhere(
+    sql,
+    sql`m.recipient_session_id = ${sessionId} AND m.status = 'pending' AND m.enqueued_at < ${at}
+      AND coalesce(m.request_id, '') NOT LIKE ${`${HANDOFF_REQUEST}%`}
+      AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = m.recipient_session_id AND s.message_id = m.id)`,
+  )
+
 export const untakenTask = (sql: SqlClient.SqlClient, id: string) =>
   sql<{ id: number; text: string }>`SELECT i.id, i.text FROM inbox i
     JOIN session s ON s.id = i.recipient_session_id AND s.message_id = i.id
