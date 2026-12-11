@@ -346,8 +346,27 @@ const showMain = (terminal: string, group: ProjectGroup, s: VibestSession, cx: C
   focusWhenShown(terminal, group.label, cx)
 }
 
-const remember = (key: string): void =>
+const rememberPlace = (key: string): void => {
+  const places = viewState.recentPlaces.get()
+
+  if (places[0] !== key) viewState.recentPlaces.set([key, ...places.filter((k) => k !== key)].slice(0, RECENT_KEEP))
+}
+
+const remember = (key: string): void => {
   viewState.recentProjects.set([key, ...recentProjects().filter((k) => k !== key)].slice(0, RECENT_KEEP))
+  rememberPlace(key)
+}
+
+const shownSpace = (): string | null => spaces().find((s) => s.active && !isProjectSpace(s.id))?.id ?? null
+
+export const currentPlace = (): string | null =>
+  viewMode() === "project" ? (startRequest()?.key ?? recentProjects()[0] ?? null) : shownSpace()
+
+export const followSpace = (): void => {
+  const space = viewMode() === "space" ? shownSpace() : null
+
+  if (space !== null) rememberPlace(space)
+}
 
 const showStopped = (projectKey: string, s: VibestSession): void => {
   setStart(null)

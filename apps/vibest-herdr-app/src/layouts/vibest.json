@@ -88,11 +88,12 @@
                       "id": "terminals",
                       "type": "block",
                       "movable": false,
+                      "background": "chrome",
                       "content": {
                         "tab": "active",
                         "pane": {
-                          "gap": 4,
-                          "radius": 8,
+                          "gap": 8,
+                          "corners": { "radii": [8, 8, 8, 8], "outside": "chrome" },
                           "background": "background",
                           "border": {
                             "width": 1,
@@ -141,7 +142,7 @@
                       }
                     }
                   ],
-                  "padding": [4, 0]
+                  "padding": [8, 0]
                 }
               ],
               "resizable": false,
@@ -172,7 +173,7 @@
                 {
                   "id": "right-body",
                   "type": "row",
-                  "padding": [4, 0],
+                  "padding": [8, 0],
                   "children": [
                     {
                       "id": "right-stack",
@@ -210,7 +211,7 @@
             }
           ],
           "divider": {
-            "width": 4,
+            "width": 8,
             "color": "#00000000",
             "hover": "accent"
           }
@@ -235,16 +236,17 @@
             {
               "id": "space-body",
               "type": "row",
-              "padding": [4, 0],
+              "padding": [8, 0],
               "children": [
                 {
                   "id": "space-terminals",
                   "type": "block",
+                  "background": "chrome",
                   "content": {
                     "tab": "active",
                     "pane": {
-                      "gap": 4,
-                      "radius": 8,
+                      "gap": 8,
+                      "corners": { "radii": [8, 8, 8, 8], "outside": "chrome" },
                       "background": "background",
                       "border": {
                         "width": 1,

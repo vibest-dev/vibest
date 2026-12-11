@@ -11,6 +11,7 @@ import {
   openOverlay,
   pickFolder,
   run,
+  spaces,
 } from "herdr"
 
 import { consumeProjectArchiveAction, processContextAction } from "../../shared/context-menu.ts"
@@ -19,6 +20,7 @@ import { FAVICONS, type MarkChoice } from "../../shared/project-mark.ts"
 import {
   closeActiveTab,
   followProjects,
+  followSpace,
   newTop,
   openProject,
   processNewAction,
@@ -31,6 +33,7 @@ import {
   switchRecentTab,
   viewMode,
 } from "../../shared/session-ui.ts"
+import { switchProjects, switcherClosed, takeProjectSwitch } from "../../shared/switcher-signal.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { LOCAL } from "../../shared/vibest-model.ts"
 import { addMachine, addProject, archiveProject, SharedVibestState, VibestdError } from "../../shared/vibest-source.ts"
@@ -115,6 +118,7 @@ export default class Projects extends View implements ProjectsUi {
 
     if (checking()) return
 
+    switcherClosed(null)
     cx.spawn(async (task) => {
       for (;;) this.command(await nextCommand(), task)
     })
@@ -224,6 +228,10 @@ export default class Projects extends View implements ProjectsUi {
 
     if (name === "recent") return switchRecentTab(groups, state.sessions, cx)
 
+    if (name === "switch") return switchProjects(1)
+
+    if (name === "switch-back") return switchProjects(-1)
+
     if (name === "close-tab") return closeActiveTab(groups, state.sessions, cx)
 
     if (name === "close-pane") {
@@ -247,6 +255,18 @@ export default class Projects extends View implements ProjectsUi {
 
       if (Number.isInteger(index)) selectTabIndex(index, groups, state.sessions, cx)
     }
+  }
+
+  followSwitch(groups: readonly ProjectGroup[]): void {
+    const key = takeProjectSwitch()
+
+    if (key === null) return
+
+    const group = groups.find((g) => g.key === key)
+
+    if (group) return openProject(group, this.cx)
+
+    if (spaces().some((s) => s.id === key)) run("space.select", { id: key })
   }
 
   favicon(g: ProjectGroup): string | null {
@@ -319,6 +339,8 @@ export default class Projects extends View implements ProjectsUi {
 
     if (!checking()) {
       followProjects(groups, this.cx)
+      this.followSwitch(groups)
+      followSpace()
       this.findFavicons(groups)
       seeFinished(state.sessions, this.seenSent)
 
