@@ -1,5 +1,6 @@
-import { h_flex, v_flex } from "gpui-base"
+import { h_flex, HoverCard, v_flex } from "gpui-base"
 import { type Context, div, type Element, type Entity, image, svg } from "gpui-kit"
+import { home } from "herdr"
 
 import { actionPill } from "../../shared/card.ts"
 import { openProjectContextMenu } from "../../shared/context-menu.ts"
@@ -7,11 +8,12 @@ import { iconButton } from "../../shared/icon-button.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
 import { awayNote, type ProjectGroup } from "../../shared/project-groups.ts"
 import { chosenMark, type MarkChoice } from "../../shared/project-mark.ts"
-import { openProject, openProjectNewMenu, type Selected, statusText } from "../../shared/session-ui.ts"
+import { openProject, openProjectNewMenu, relativeTime, type Selected, statusText } from "../../shared/session-ui.ts"
 import { SMALL, TEXT } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { CLEAR, RADIUS, RADIUS_SMALL } from "../../shared/tokens.ts"
 import type { MachineLinkRow } from "./machine-links.ts"
+import { projectCard } from "./project-card.ts"
 
 export interface ProjectsUi {
   readonly hovered: string | null
@@ -33,6 +35,8 @@ const HEADER = 32
 const BOTTOM = 16
 const MARK = 20
 const MARK_WIDE = 26
+const CARD_W = 280
+const CARD_DELAY = 500
 
 export class ProjectsView {
   constructor(
@@ -92,7 +96,38 @@ export class ProjectsView {
       .child(mark.text)
   }
 
+  card(g: ProjectGroup): Element {
+    const t = this.t
+    const card = projectCard(g, home())
+    const active = relativeTime(card.lastActive, Date.now())
+
+    return v_flex()
+      .w(CARD_W)
+      .gap(8)
+      .text_size(SMALL())
+      .text_color(t.muted)
+      .child(div().text_size(TEXT()).font_medium().text_color(t.foreground).truncate().child(g.label))
+      .children(
+        card.places.map((place) =>
+          v_flex()
+            .min_w(0)
+            .child(div().text_color(t.dim).child(place.machine))
+            .child(div().truncate().child(place.folder)),
+        ),
+      )
+      .child(div().child(card.agents))
+      .when(active !== "", (el) => el.child(div().text_color(t.dim).child(`Active ${active} ago`)))
+  }
+
   group(g: ProjectGroup, index: number): Element {
+    return HoverCard.new(`card-${g.key}`)
+      .anchor("left_center")
+      .open_delay(CARD_DELAY)
+      .trigger(this.groupRow(g, index))
+      .content(this.card(g))
+  }
+
+  groupRow(g: ProjectGroup, index: number): Element {
     const t = this.t
     const ui = this.ui
     const id = `group-${g.key}`
