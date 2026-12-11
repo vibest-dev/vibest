@@ -36,6 +36,7 @@ export default class Switcher extends View implements SwitcherUi {
   width: number
   done: boolean
   shown: boolean
+  windowWasActive: boolean
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     const feed = new SharedVibestState()
@@ -57,6 +58,7 @@ export default class Switcher extends View implements SwitcherUi {
     this.width = window.viewport_size().width
     this.done = false
     this.shown = false
+    this.windowWasActive = false
 
     if (checking()) return
 
@@ -75,7 +77,10 @@ export default class Switcher extends View implements SwitcherUi {
   releaseIfUnfocused(cx: AsyncContext): void {
     if (this.done) return
 
-    if (!window.is_window_active()) {
+    const active = window.is_window_active()
+
+    if (active) this.windowWasActive = true
+    else if (this.windowWasActive) {
       this.finish(false)
 
       return
