@@ -213,7 +213,7 @@
           "divider": {
             "width": 2,
             "color": "#00000000",
-            "hover": "dim"
+            "hover": "muted"
           }
         },
         {
@@ -280,6 +280,6 @@
   "divider": {
     "width": 2,
     "color": "#00000000",
-    "hover": "dim"
+    "hover": "muted"
   }
 }
