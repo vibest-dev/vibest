@@ -282,7 +282,6 @@ describe("multi-repository isolated workspace", () => {
       const entry = yield* sessionStore.startRoot(
         yield* projectOf(root),
         "pi",
-        false,
         {
           runtime: RUNTIME,
           target: { id: "test/coord" },
@@ -345,7 +344,7 @@ describe("multi-repository isolated workspace", () => {
   )
 
   sessionTest(
-    "the entry session of a multi-repository project starts a session from inside one of its repositories",
+    "the root session of a multi-repository project starts a session from inside one of its repositories",
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path
@@ -364,7 +363,6 @@ describe("multi-repository isolated workspace", () => {
         payload: {
           agent: "coordinator",
           harness: "pi",
-          harnessSession: "continue",
           terminal: { id: "coord" },
         },
       })
@@ -411,7 +409,6 @@ describe("multi-repository isolated workspace", () => {
         payload: {
           agent: "coordinator",
           harness: "pi",
-          harnessSession: "continue",
           terminal: { id: "coord" },
         },
       })

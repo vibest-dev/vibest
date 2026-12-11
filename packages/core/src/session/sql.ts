@@ -371,10 +371,11 @@ export const sessionSql = (
       Effect.map((rows) => (rows[0] === undefined ? undefined : currentOf(rows[0]))),
     )
 
-  const latestRoot = (project: string) =>
-    sql<{ id: string }>`SELECT id FROM session
-      WHERE project_id = ${project} AND parent_session_id IS NULL AND origin_machine_id IS NULL AND ended_at IS NULL
-      ORDER BY coalesce(active_at, created_at) DESC, rowid DESC LIMIT 1`.pipe(
+  const lastOpenedRoot = (project: string) =>
+    sql<{ id: string }>`SELECT s.id FROM session s JOIN process p ON p.session_id = s.id
+      WHERE s.project_id = ${project} AND s.parent_session_id IS NULL AND s.origin_machine_id IS NULL
+        AND s.ended_at IS NULL AND p.placed_at = p.started_at
+      ORDER BY p.started_at DESC, p.rowid DESC LIMIT 1`.pipe(
       Effect.flatMap((rows) => (rows[0] === undefined ? Effect.succeed(undefined) : findSession(rows[0].id))),
     )
 
@@ -785,7 +786,7 @@ export const sessionSql = (
     selectSessions,
     findSession,
     currentProcess,
-    latestRoot,
+    lastOpenedRoot,
     workingExecutions,
     releaseExecution,
     finishExecution,

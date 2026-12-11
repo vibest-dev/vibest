@@ -226,9 +226,9 @@ describe.concurrent("Launcher project near-terminal", () => {
         agent: "coordinator",
       }
 
-      const first = yield* entry.launch(launchInput)
+      const first = yield* entry.launch({ ...launchInput, harnessSession: "new" })
 
-      const entryRow = (yield* sessionStore.latestRoot(projectId))!
+      const entryRow = (yield* sessionStore.lastOpenedRoot(projectId))!
       assert.strictEqual(entryRow.title, `Vibest/${path.basename(repo)}`)
       assert.strictEqual((yield* fake.callsTo("open")).at(-1)?.label, entryRow.title)
       yield* sessionStore.endProcess(entryRow.id, "exited")
@@ -239,7 +239,7 @@ describe.concurrent("Launcher project near-terminal", () => {
       assert.strictEqual(secondOpen?.near, first.terminal["id"])
       assert.isUndefined(secondOpen?.parent)
 
-      const secondEntryRow = (yield* sessionStore.latestRoot(projectId))!
+      const secondEntryRow = (yield* sessionStore.lastOpenedRoot(projectId))!
       yield* sessionStore.endProcess(secondEntryRow.id, "exited")
 
       yield* entry.launch({ ...launchInput, at: { id: "local", target: "explicit-session" } })

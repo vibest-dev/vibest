@@ -103,7 +103,7 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
       if (session.parentSessionId === null && !(yield* sessionStore.startedByRemote(id)))
         return yield* new HandoffRefused({
           sessionId: id,
-          message: `${id} is the entry session; run bare vibest --harness in its terminal to switch it`,
+          message: `${id} is a root session; run vibest --resume ${id} --harness <harness> to switch it`,
         })
 
       if (!(yield* sessionLive.beginHandoff(id)))

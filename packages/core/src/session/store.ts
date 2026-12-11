@@ -82,7 +82,7 @@ export const make = Effect.gen(function* () {
     selectSessions,
     findSession,
     currentProcess,
-    latestRoot,
+    lastOpenedRoot,
     workingExecutions,
     accept,
     isRoot,
@@ -310,8 +310,8 @@ export const make = Effect.gen(function* () {
 
     isRoot: Effect.fn("SessionStore.isRoot")(isRoot, Effect.orDie),
 
-    latestRoot: Effect.fn("SessionStore.latestRoot")((projectIdValue: string) =>
-      latestRoot(projectIdValue).pipe(
+    lastOpenedRoot: Effect.fn("SessionStore.lastOpenedRoot")((projectIdValue: string) =>
+      lastOpenedRoot(projectIdValue).pipe(
         Effect.map((row) =>
           row !== undefined && moving.has(row.id) && row.process !== null
             ? { ...row, process: { ...row.process, terminal: null } }
@@ -325,7 +325,6 @@ export const make = Effect.gen(function* () {
       (
         project: string,
         harness: HarnessId,
-        fresh: boolean,
         location: { readonly runtime: string; readonly target: TerminalTarget },
         start: {
           readonly provider?: string | undefined
@@ -346,11 +345,8 @@ export const make = Effect.gen(function* () {
             Effect.gen(function* () {
               yield* unarchive(sql, publish, project)
 
-              const existing = fresh
-                ? undefined
-                : start.targetSessionId !== undefined
-                  ? yield* findSession(start.targetSessionId)
-                  : yield* latestRoot(project)
+              const existing =
+                start.targetSessionId === undefined ? undefined : yield* findSession(start.targetSessionId)
 
               const creating = existing === undefined || existing.endedAt !== null
               const targetId = creating ? allocated : existing.id

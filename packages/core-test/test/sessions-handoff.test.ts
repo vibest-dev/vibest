@@ -191,7 +191,7 @@ test(
     yield* runtime.seedAgent("test/coord")
     yield* runtime.updateAgent("test/coord", (agent) => ({ ...agent, status: "working" }))
 
-    const started = yield* sessionStore.startRoot(yield* projectOf(repo), "pi", false, here, {
+    const started = yield* sessionStore.startRoot(yield* projectOf(repo), "pi", here, {
       agent: "general",
       firstInput: "bootstrap",
     })

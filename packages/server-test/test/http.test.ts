@@ -94,7 +94,6 @@ const project = Effect.gen(function* () {
   const entry = yield* sessionStore.startRoot(
     key,
     "claude",
-    false,
     {
       runtime: RUNTIME,
       target: { id: "test/coord" },

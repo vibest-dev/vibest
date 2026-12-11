@@ -8,7 +8,7 @@ import { unwrapped } from "@vibest/core/session/replies"
 import { SessionStore } from "@vibest/core/session/store"
 import * as Platform from "@vibest/platform-bun/bun"
 import {
-  entryPending,
+  rootPending,
   FakeProcesses,
   FakeRuntime,
   makeRepository,
@@ -57,7 +57,6 @@ const workingPiRoot = Effect.gen(function* () {
     payload: {
       agent: "coordinator",
       harness: "pi",
-      harnessSession: "continue",
       terminal: { id: paneId },
       runtime: TEST_HERDR,
       pid: HARNESS,
@@ -66,7 +65,7 @@ const workingPiRoot = Effect.gen(function* () {
 
   yield* sessionStore.noteConversation(started.sessionId, "conversation-1")
   const projectId = yield* projectOf(repo)
-  const root = (yield* sessionStore.latestRoot(projectId))!
+  const root = (yield* sessionStore.lastOpenedRoot(projectId))!
   const origin = { runtime: runtimeOf(root), target: terminalOf(root)!.target }
   yield* sessionStore.insertSession(
     {
@@ -122,7 +121,7 @@ const workingPiRoot = Effect.gen(function* () {
       },
     })
 
-  const pending = Effect.map(entryPending(sessionStore, inboxStore, projectId), (rows) =>
+  const pending = Effect.map(rootPending(sessionStore, inboxStore, projectId), (rows) =>
     rows.map((r) => unwrapped(r.text)),
   )
 
@@ -179,7 +178,7 @@ describe("Session.Claim move: SIGTERM to the recorded harness PID only, never a 
       assert.deepStrictEqual(yield* s.herdr.callsTo("close"), [{ terminal: s.paneId }])
       assert.deepStrictEqual(yield* s.herdr.callsTo("send"), [])
       assert.deepInclude(moved, { sessionId: s.started.sessionId, harnessSessionId: "conversation-1" })
-      const row = (yield* s.sessionStore.latestRoot(s.projectId))!
+      const row = (yield* s.sessionStore.lastOpenedRoot(s.projectId))!
       assert.strictEqual(terminalOf(row)?.target["id"], "test/p2")
       assert.strictEqual(row.process?.pid, 5151)
       assert.deepStrictEqual(yield* s.pending, ["waiting for the root session"])
@@ -195,7 +194,7 @@ describe("Session.Claim move: SIGTERM to the recorded harness PID only, never a 
         sessionId: s.started.sessionId,
         harnessSessionId: null,
       })
-      assert.strictEqual(harnessIdOf((yield* s.sessionStore.latestRoot(s.projectId))!), "claude")
+      assert.strictEqual(harnessIdOf((yield* s.sessionStore.lastOpenedRoot(s.projectId))!), "claude")
     }),
   )
 
@@ -213,7 +212,7 @@ describe("Session.Claim move: SIGTERM to the recorded harness PID only, never a 
       assert.isTrue(Exit.isFailure(result))
       assert.include(String(Cause.squash((result as Exit.Failure<unknown, unknown>).cause)), "did not exit")
       assert.deepStrictEqual(yield* s.processes.signaled, [HARNESS])
-      const row = (yield* s.sessionStore.latestRoot(s.projectId))!
+      const row = (yield* s.sessionStore.lastOpenedRoot(s.projectId))!
       assert.strictEqual(terminalOf(row)?.target["id"], s.paneId)
       assert.strictEqual(row.process?.harnessSessionId ?? null, "conversation-1")
       assert.deepStrictEqual(yield* s.pending, ["waiting for the root session"])
@@ -259,12 +258,12 @@ describe("Session.Claim move: SIGTERM to the recorded harness PID only, never a 
       yield* s.processes.setSignalIgnored(true)
       const moving = yield* Effect.forkChild(s.moveTo("test/p2"))
       yield* untilVirtual(
-        s.sessionStore.latestRoot(s.projectId),
+        s.sessionStore.lastOpenedRoot(s.projectId),
         (row) => row !== undefined && placedTerminal(row) === undefined,
       )
       yield* Fiber.interrupt(moving)
       yield* untilVirtual(
-        s.sessionStore.latestRoot(s.projectId),
+        s.sessionStore.lastOpenedRoot(s.projectId),
         (row) => row !== undefined && placedTerminal(row)?.target["id"] === s.paneId,
       )
       assert.deepStrictEqual(yield* s.processes.signaled, [HARNESS])
@@ -276,29 +275,32 @@ describe("Session.Claim move: SIGTERM to the recorded harness PID only, never a 
   )
 
   test(
-    "two first starts at once in two terminals: the project lock lets exactly one through",
+    "two reopens of an exited root session at once in two terminals: the project lock lets exactly one through",
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
+      const sessionStore = yield* SessionStore.Service
       const repo = yield* makeRepository
       const c = yield* asCli(yield* client, repo)
 
-      for (const pane of ["test/p1", "test/p2"]) yield* herdr.seedAgent(pane)
+      for (const pane of ["test/p0", "test/p1", "test/p2"]) yield* herdr.seedAgent(pane)
+
+      const claim = (terminal: string, harnessSession: "new" | "continue") =>
+        c["server.session"]["session.claim"]({
+          headers: {},
+          payload: {
+            agent: "coordinator",
+            harness: "pi",
+            harnessSession,
+            terminal: { id: terminal },
+            runtime: TEST_HERDR,
+          },
+        })
+
+      const first = yield* claim("test/p0", "new")
+      yield* sessionStore.endProcess(first.sessionId, "exited")
 
       const exits = yield* Effect.all(
-        ["test/p1", "test/p2"].map((terminal) =>
-          Effect.exit(
-            c["server.session"]["session.claim"]({
-              headers: {},
-              payload: {
-                agent: "coordinator",
-                harness: "pi",
-                harnessSession: "continue",
-                terminal: { id: terminal },
-                runtime: TEST_HERDR,
-              },
-            }),
-          ),
-        ),
+        ["test/p1", "test/p2"].map((terminal) => Effect.exit(claim(terminal, "continue"))),
         { concurrency: "unbounded" },
       )
 

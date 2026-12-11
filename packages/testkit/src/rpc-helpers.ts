@@ -43,11 +43,10 @@ export const asEntry = (raw: Effect.Success<typeof client>, repositoryRoot: stri
     const projectId = yield* projectOf(repositoryRoot)
 
     const entry =
-      (yield* sessionStore.latestRoot(projectId))?.id ??
+      (yield* sessionStore.lastOpenedRoot(projectId))?.id ??
       (yield* sessionStore.startRoot(
         projectId,
         "pi",
-        false,
         {
           runtime: "herdr",
           target: { id: "test/entry" },
@@ -67,7 +66,6 @@ export const asClaimedEntry = (repositoryRoot: string, paneId: string) =>
       payload: {
         agent: "coordinator",
         harness: "pi",
-        harnessSession: "continue",
         terminal: { id: `test/${paneId}` },
       },
     })

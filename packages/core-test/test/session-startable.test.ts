@@ -16,7 +16,7 @@ describe("SessionStore.waitQueue", () => {
 
       const root = (name: string) =>
         Effect.gen(function* () {
-          return (yield* store.startRoot(yield* projectOf(name), "pi", false, place, ENTRY)).sessionId
+          return (yield* store.startRoot(yield* projectOf(name), "pi", place, ENTRY)).sessionId
         })
 
       const queued = (id: string) => store.waitQueue(id).pipe(Effect.map((ids) => ids.includes(id)))
@@ -73,7 +73,7 @@ describe("SessionStore.waitQueue", () => {
       Effect.gen(function* () {
         const store = yield* SessionStore.Service
         const inbox = yield* InboxStore.Service
-        const id = (yield* store.startRoot(yield* projectOf("old"), "pi", false, place, ENTRY)).sessionId
+        const id = (yield* store.startRoot(yield* projectOf("old"), "pi", place, ENTRY)).sessionId
         const before = (yield* inbox.insertSend(id, "before"))!
         yield* TestClock.adjust("1 second")
         yield* store.endProcess(id, "exited")

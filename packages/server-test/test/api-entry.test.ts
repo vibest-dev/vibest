@@ -10,7 +10,7 @@ import { SqlClient } from "effect/sql"
 describe("vibest.sock", () => {
   const seenDirectory = { directory: "" }
   test(
-    "Session.Claim schedules with the project directory, not its key; with no harness it fails until a root session exists, then takes its harness",
+    "Session.Claim schedules with the project directory, not its key; a new root session with no harness fails, a reopened one keeps its harness",
     Effect.gen(function* () {
       const repo = yield* makeRepository
       const c = yield* asCli(yield* client, repo)
@@ -18,12 +18,12 @@ describe("vibest.sock", () => {
       const first = yield* Effect.flip(
         c["server.session"]["session.claim"]({
           headers: {},
-          payload: { agent: "general", runtime: "herdr", harnessSession: "continue", terminal: { id: "test/p1" } },
+          payload: { agent: "general", runtime: "herdr", terminal: { id: "test/p1" } },
         }),
       )
 
       assert.strictEqual(first._tag, "SessionLaunchFailed")
-      assert.match(first.message, /no harness to inherit/)
+      assert.match(first.message, /no harness was chosen/)
 
       const claimed = yield* c["server.session"]["session.claim"]({
         headers: {},
@@ -31,7 +31,6 @@ describe("vibest.sock", () => {
           agent: "coordinator",
           runtime: "herdr",
           harness: "claude",
-          harnessSession: "continue",
           terminal: { id: "test/p1" },
         },
       })
@@ -76,7 +75,7 @@ describe("vibest.sock", () => {
       yield* herdr.seedAgent(pane)
       yield* c["server.session"]["session.claim"]({
         headers: {},
-        payload: { agent: "coordinator", harness: "pi", harnessSession: "continue", terminal: { id: pane } },
+        payload: { agent: "coordinator", harness: "pi", terminal: { id: pane } },
       })
       const [entry] = (yield* c["server.session"]["session.list"]({ headers: {}, query: {} })).data
       assert.strictEqual(entry?.agent, "coordinator")
@@ -132,7 +131,6 @@ describe("vibest.sock", () => {
       const started = yield* sessionStore.startRoot(
         projectId,
         "pi",
-        false,
         {
           runtime: "herdr",
           target: { id: "test/main" },
@@ -161,14 +159,13 @@ describe("vibest.sock", () => {
       yield* sessionStore.startRoot(
         projectId,
         "pi",
-        false,
         {
           runtime: "herdr",
           target: { id: "test/main" },
         },
         { agent: "coordinator" },
       )
-      const before = (yield* sessionStore.latestRoot(projectId))!.id
+      const before = (yield* sessionStore.lastOpenedRoot(projectId))!.id
 
       const failed = yield* Effect.flip(
         (yield* asCli(yield* client, repo))["server.session"]["session.launch"]({
@@ -188,7 +185,7 @@ describe("vibest.sock", () => {
         Predicate.isTagged(failed, "SessionLaunchFailed") || Predicate.isTagged(failed, "SessionRefused"),
         failed._tag,
       )
-      assert.strictEqual((yield* sessionStore.latestRoot(projectId))!.id, before)
+      assert.strictEqual((yield* sessionStore.lastOpenedRoot(projectId))!.id, before)
     }),
     { missingBinary: ["agy"] },
   )
@@ -202,28 +199,30 @@ describe("vibest.sock", () => {
       const repo = yield* makeRepository
       const projectId = yield* projectOf(repo)
 
-      const launch = Effect.flatMap(
-        Effect.flatMap(client, (c) => asCli(c, repo)),
-        (c) =>
-          c["server.session"]["session.launch"]({
-            headers: {},
-            payload: {
-              agent: "coordinator",
-              callerEnv: {},
-              harness: "agy",
-              focus: false,
-              runtime: "herdr",
-            },
-          }),
-      )
+      const launch = (harnessSession: "new" | "continue") =>
+        Effect.flatMap(
+          Effect.flatMap(client, (c) => asCli(c, repo)),
+          (c) =>
+            c["server.session"]["session.launch"]({
+              headers: {},
+              payload: {
+                agent: "coordinator",
+                callerEnv: {},
+                harness: "agy",
+                harnessSession,
+                focus: false,
+                runtime: "herdr",
+              },
+            }),
+        )
 
       const held = yield* herdr.hold("run")
-      const failing = yield* Effect.forkChild(Effect.flip(launch))
+      const failing = yield* Effect.forkChild(Effect.flip(launch("new")))
       yield* held.reached
       yield* held.release("failed")
       assert.strictEqual((yield* Fiber.join(failing))._tag, "SessionLaunchFailed")
-      yield* launch
-      const id = (yield* sessionStore.latestRoot(projectId))!.id
+      yield* launch("continue")
+      const id = (yield* sessionStore.lastOpenedRoot(projectId))!.id
 
       const executions = yield* sql<{ outcome: string | null }>`SELECT outcome FROM execution
         WHERE session_id = ${id} ORDER BY id`
@@ -338,6 +337,7 @@ describe("vibest.sock", () => {
         c["server.session"]["session.launch"]({
           headers: {},
           payload: {
+            sessionId: first.sessionId,
             agent: "coordinator",
             harness: "pi",
             focus: false,
@@ -374,6 +374,7 @@ describe("vibest.sock", () => {
           payload: {
             callerEnv: {},
             runtime: "herdr",
+            harnessSession: "continue",
             agent: "general",
           },
         }),
@@ -384,7 +385,7 @@ describe("vibest.sock", () => {
       if (Predicate.isTagged(wrongAgent, "SessionLaunchFailed")) {
         assert.include(
           wrongAgent.message,
-          "this session runs as coordinator; add --fresh to start a new conversation as general",
+          "this session runs as coordinator; run vibest --agent general to start a new session as general",
         )
       }
     }),

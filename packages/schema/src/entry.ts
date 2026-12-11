@@ -8,7 +8,7 @@ export * as Entry from "./entry.ts"
 export const HarnessSession = Schema.Literals(["continue", "new", "move"]).annotate({
   identifier: "EntryHarnessSession",
   description:
-    "continue reopens the entry session and refuses when it runs in another terminal, new starts a new harness session, move continues it and moves it here from the terminal it runs in",
+    "Without sessionId, new (the default) starts a new root session and continue reopens the root session a person last opened in a terminal; with sessionId, that session is reopened. Both refuse when it runs in another terminal; move reopens it and moves it here from the terminal it runs in",
 })
 
 export type HarnessSession = typeof HarnessSession.Type
@@ -54,7 +54,6 @@ export type AttachInput = typeof AttachInput.Type
 export const Attached = Schema.Struct({
   projectId: ProjectId,
   directory: Schema.String,
-  firstStart: Schema.Boolean,
   place: Schema.Union([
     Schema.Struct({
       type: Schema.Literal("terminal"),

@@ -23,7 +23,7 @@ import { Clock, Deferred, Effect, Exit, Fiber, PubSub, Ref, Scope } from "effect
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 
-import { entryPending, projectOf } from "../../core/fakes/directory.ts"
+import { rootPending, projectOf } from "../../core/fakes/directory.ts"
 import { AGY, FIRST_IN_ARGV, PI } from "../../core/fakes/harnesses.ts"
 import { replyOf, settled, EXECUTIONS, until, untilVirtual, writeEnd, yieldToIo } from "../../core/fakes/observe.ts"
 import { KIND as RUNTIME } from "../../runtime-herdr/src/terminal-runtime.ts"
@@ -192,7 +192,6 @@ describe.concurrent("Session", () => {
       yield* sessionStore.startRoot(
         yield* projectOf(repo),
         "pi",
-        false,
         {
           runtime: RUNTIME,
           target: { id: "test/coord" },
@@ -240,7 +239,6 @@ describe.concurrent("Session", () => {
       yield* sessionStore.startRoot(
         yield* projectOf(repo),
         "pi",
-        false,
         {
           runtime: RUNTIME,
           target: { id: "test/coord" },
@@ -520,7 +518,7 @@ describe.concurrent("Session", () => {
   )
 
   test(
-    "an entry session whose harness reports its execution ends but does not pull its inbox gets a queued message typed when idle",
+    "a root session whose harness reports its execution ends but does not pull its inbox gets a queued message typed when idle",
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
       const sessions = yield* Session.Service
@@ -531,7 +529,6 @@ describe.concurrent("Session", () => {
       const { sessionId } = yield* sessionStore.startRoot(
         yield* projectOf(repo),
         "agy",
-        false,
         { runtime: RUNTIME, target: { id: "test/agy-entry" } },
         { agent: "coordinator" },
       )
@@ -849,7 +846,7 @@ describe.concurrent("Session", () => {
       yield* settled
       const prompts = (yield* herdr.callsTo("send")).length
 
-      const notices = entryPending(sessionStore, inboxStore, (yield* sessionStore.getSession(id))!.projectId).pipe(
+      const notices = rootPending(sessionStore, inboxStore, (yield* sessionStore.getSession(id))!.projectId).pipe(
         Effect.map((rows) => rows.filter((r) => r.sender.type === "vibest")),
       )
 

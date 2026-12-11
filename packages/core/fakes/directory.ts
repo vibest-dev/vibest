@@ -20,11 +20,11 @@ export const tempDirectory = (prefix: string) =>
     return yield* fs.realPath(yield* fs.makeTempDirectoryScoped({ directory: os.tmpdir(), prefix }))
   }).pipe(Effect.orDie)
 
-export const entryPending = (
+export const rootPending = (
   sessionStore: SessionStore.Interface,
   inboxStore: InboxStore.Interface,
   projectId: string,
 ) =>
-  Effect.flatMap(sessionStore.latestRoot(projectId), (entry) =>
+  Effect.flatMap(sessionStore.lastOpenedRoot(projectId), (entry) =>
     entry === undefined ? Effect.succeed([]) : inboxStore.pendingInbox(entry.id),
   )

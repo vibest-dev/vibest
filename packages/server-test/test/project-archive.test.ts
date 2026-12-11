@@ -70,7 +70,7 @@ describe("project archive", () => {
       const repo = yield* makeRepository
       const { cli, projectId } = yield* openProject(repo)
       const entry = yield* asEntry(yield* client, repo)
-      const entryId = (yield* sessionStore.latestRoot(projectId))!.id
+      const entryId = (yield* sessionStore.lastOpenedRoot(projectId))!.id
 
       const automation = yield* entry["server.automation"]["automation.create"]({
         headers: {},
@@ -116,7 +116,7 @@ describe("project archive", () => {
       const repo = yield* makeRepository
       const { cli, projectId } = yield* openProject(repo)
       const entry = yield* asEntry(yield* client, repo)
-      const entryId = (yield* sessionStore.latestRoot(projectId))!.id
+      const entryId = (yield* sessionStore.lastOpenedRoot(projectId))!.id
 
       const automation = yield* entry["server.automation"]["automation.create"]({
         headers: {},
@@ -169,7 +169,7 @@ describe("project archive", () => {
       const repo = yield* makeRepository
       const { cli, projectId } = yield* openProject(repo)
       yield* asEntry(yield* client, repo)
-      const entryId = (yield* sessionStore.latestRoot(projectId))!.id
+      const entryId = (yield* sessionStore.lastOpenedRoot(projectId))!.id
       yield* sessionStore.endProcess(entryId, "exited")
       yield* (yield* SessionLive.Service).stop(entryId)
 
@@ -201,7 +201,7 @@ describe("project archive", () => {
       const exitedRepo = yield* makeRepository
       const exited = yield* openProject(exitedRepo)
       yield* asEntry(yield* client, exitedRepo)
-      const exitedEntryId = (yield* sessionStore.latestRoot(exited.projectId))!.id
+      const exitedEntryId = (yield* sessionStore.lastOpenedRoot(exited.projectId))!.id
       yield* sessionStore.endProcess(exitedEntryId, "exited")
       const busyRepo = yield* makeRepository
       const busy = yield* openProject(busyRepo)
@@ -242,7 +242,6 @@ describe("project archive", () => {
         payload: {
           agent: "coordinator",
           harness: "pi",
-          harnessSession: "continue",
           terminal: { id: "test/archive-read" },
         },
       })

@@ -249,7 +249,7 @@ describe.skipIf(!hcOnPath)("runtime-herdr-core against an isolated herdr-core", 
   )
 
   it.live(
-    "labels an entry session's terminal for herdr-app and reports the typed program's exit",
+    "labels a root session's terminal for herdr-app and reports the typed program's exit",
     () =>
       withRuntime((runtime, hc) =>
         Effect.gen(function* () {

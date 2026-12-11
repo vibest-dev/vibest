@@ -135,7 +135,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
         command: "read",
         brief: "Print the last lines of a session's terminal",
         about:
-          "Print the last lines of a session's terminal, as plain text, read now. Look here when a result says the execution ended without a reply or did not start. Not the entry session",
+          "Print the last lines of a session's terminal, as plain text, read now. Look here when a result says the execution ended without a reply or did not start",
         args: ["sessionId"],
         fields: {
           sessionId: SESSION_ID,
@@ -196,7 +196,9 @@ const endpoints = HttpApiGroup.make("server.session").add(
     ],
   })
     .middleware(AdmissionMiddleware)
-    .pipe(described("Start a project's entry session in a new terminal pane (bare vibest)", "user")),
+    .pipe(
+      described("Start a new root session of a project, or reopen one, in a new terminal pane (bare vibest)", "user"),
+    ),
   HttpApiEndpoint.post("session.attach", "/api/session/attach", {
     headers: ProjectHeaders,
     payload: Entry.AttachInput,
@@ -213,7 +215,12 @@ const endpoints = HttpApiGroup.make("server.session").add(
     ],
   })
     .middleware(UserMiddleware)
-    .pipe(described("Find the entry session that bare vibest attaches this terminal to", "cli")),
+    .pipe(
+      described(
+        "Find where bare vibest opens a session for this terminal, and whether the session it reopens runs elsewhere",
+        "cli",
+      ),
+    ),
   HttpApiEndpoint.post("session.claim", "/api/session/claim", {
     headers: ProjectHeaders,
     payload: Entry.ClaimInput,
@@ -236,7 +243,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
   })
     .middleware(UserMiddleware)
     .middleware(AdmissionMiddleware)
-    .pipe(described("Start the entry session in the calling terminal (bare vibest)", "cli")),
+    .pipe(described("Start a new root session, or reopen one, in the calling terminal (bare vibest)", "cli")),
   HttpApiEndpoint.post("session.send", "/api/session/:sessionId/send", {
     params: Schema.Struct({ sessionId: Schema.String }),
     payload: Session.SendInput,
@@ -277,8 +284,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
         cli: {
           command: "interrupt",
           brief: "Stop a session's running execution",
-          about:
-            "Stop a session's running execution. The session stays, and that execution sends no reply. Not the entry session: end that one in its terminal",
+          about: "Stop a session's running execution. The session stays, and that execution sends no reply",
           args: ["sessionId"],
           fields: { sessionId: SESSION_ID },
         },
@@ -351,7 +357,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
           command: "archive",
           brief: "End a session for good and remove its clean worktree",
           about:
-            "End a session for good. Closes its terminal and removes a clean worktree. Keeps the record, its messages, replies and branch. Not the entry session: end that one in its terminal",
+            "End a session for good. Closes its terminal and removes a clean worktree. Keeps the record, its messages, replies and branch",
           args: ["sessionId"],
           fields: {
             sessionId: SESSION_ID,

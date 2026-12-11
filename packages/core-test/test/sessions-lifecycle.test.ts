@@ -15,7 +15,7 @@ import {
 import { Effect, Fiber, FileSystem } from "effect"
 import { TestClock } from "effect/testing"
 
-import { entryPending } from "../../core/fakes/directory.ts"
+import { rootPending } from "../../core/fakes/directory.ts"
 import { FakeGit } from "../../core/fakes/fake-git.ts"
 import { untilVirtual, writeEnd } from "../../core/fakes/observe.ts"
 
@@ -145,7 +145,7 @@ describe.concurrent("Session", () => {
           yield* sessions.check(id)
           assert.deepStrictEqual(yield* executionAndSentCounts(id), { executions: 1, sent: 0 }, id)
           assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), expected, id)
-          const pending = yield* entryPending(sessionStore, inboxStore, row.projectId)
+          const pending = yield* rootPending(sessionStore, inboxStore, row.projectId)
           assert.ok(pending.every((item) => item.text.includes("was not delivered")))
         }
       }),

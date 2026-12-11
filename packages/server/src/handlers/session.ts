@@ -236,7 +236,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
             root: project.directory,
             at,
             sessionId: input.sessionId,
-            harnessSession: input.harnessSession ?? "continue",
+            harnessSession: input.harnessSession ?? "new",
             harness: input.harness,
             provider: input.provider,
             model: input.model,
@@ -249,7 +249,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
             Effect.fail(
               new Forbidden({
                 method: "session.launch",
-                message: `session ${e.sessionId} (${e.harness}) is still running in ${e.location}; exit it there first or pass --fresh`,
+                message: `session ${e.sessionId} (${e.harness}) is still running in ${e.location}; exit it there first, or run vibest --resume ${e.sessionId} on an interactive terminal to move it here`,
               }),
             ),
           ),
@@ -257,7 +257,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
       )
       .handle(
         "session.attach",
-        ({ payload: { callerEnv, runtime, sessionId, harnessSession = "continue", detach, agent } }) =>
+        ({ payload: { callerEnv, runtime, sessionId, harnessSession = "new", detach, agent } }) =>
           Effect.gen(function* () {
             const project = yield* scope("session.attach")
             const specs = yield* runtimes.callers
@@ -278,25 +278,19 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
 
             if (agent !== undefined) yield* sessionLaunch.checkAgent(project.id, sessionId, harnessSession, agent)
 
-            const firstStart = (yield* sessionStore.latestRoot(project.id)) === undefined
+            const running = yield* sessionLaunch.running(
+              project.id,
+              place.type === "terminal" ? place.terminal : undefined,
+              sessionId,
+              harnessSession,
+            )
 
-            const running =
-              harnessSession === "new"
-                ? null
-                : yield* sessionLaunch.running(
-                    project.id,
-                    place.type === "terminal" ? place.terminal : undefined,
-                    sessionId,
-                  )
-
-            return { projectId: project.id, directory: project.directory, firstStart, place, running }
+            return { projectId: project.id, directory: project.directory, place, running }
           }),
       )
       .handle(
         "session.claim",
-        ({
-          payload: { sessionId, harness, agent, harnessSession = "continue", terminal, runtime, provider, model, pid },
-        }) =>
+        ({ payload: { sessionId, harness, agent, harnessSession = "new", terminal, runtime, provider, model, pid } }) =>
           Effect.gen(function* () {
             const { id, directory } = yield* scope("session.claim")
 
@@ -318,7 +312,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
               Effect.fail(
                 new Forbidden({
                   method: "session.claim",
-                  message: `session ${e.sessionId} (${e.harness}) is still running in ${e.location}; move it here or start a new conversation with --fresh`,
+                  message: `session ${e.sessionId} (${e.harness}) is still running in ${e.location}; move it here, or run vibest to start a new session`,
                 }),
               ),
             ),
