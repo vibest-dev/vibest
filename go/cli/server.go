@@ -65,7 +65,10 @@ func serverCommand() *Command {
 			{
 				Name:  "restart",
 				About: "Replace the running vibestd with this vibest, after you confirm. May refuse while work is still finishing. Then asks whether to restart agents still on the old version, keeping their conversations",
-				Run:   serverRestart,
+				Args: []*Arg{
+					{ID: "yes", Long: "yes", Help: "Replace vibestd and restart agents still on the old version without asking. For a shell with no terminal", Action: SetTrue},
+				},
+				Run: serverRestart,
 			},
 			{
 				Name:      "heap-dump",
@@ -160,16 +163,16 @@ func serverRestart(m *Matches) int {
 	if err != nil {
 		return exitWith(err)
 	}
-	return exitWith(restartServer(serverTarget{version: Version, command: command}))
+	return exitWith(restartServer(serverTarget{version: Version, command: command}, m.Flag("yes")))
 }
 
-func restartServer(target serverTarget) error {
+func restartServer(target serverTarget, yes bool) error {
 	home := sock.VibestHome()
 	var oldCommand []string
 	if ping, err := api.Unix(sock.SocketPathIn(home)).Ping(); err == nil {
 		oldCommand = ping.Command
 	}
-	if failed := replaceServer(target, target.command, true); failed != nil {
+	if failed := replaceServer(target, target.command, !yes); failed != nil {
 		if failed.outcome == outcomeDeclined {
 			WriteStdoutLine(leftMessage(outcomeDeclined) + ".")
 			return nil
@@ -184,7 +187,7 @@ func restartServer(target serverTarget) error {
 		}
 		return errors.New("ReplaceFailed: " + failed.message + next)
 	}
-	return restartAgents(Version, false, restartForServer, uint32(os.Getpid()))
+	return restartAgents(Version, yes, restartForServer, uint32(os.Getpid()))
 }
 
 func serverHeapDump(m *Matches) int {
@@ -413,7 +416,7 @@ func startTarget(home string, target serverTarget, startedFrom []string) *replac
 
 func confirmReplace(old api.PingResult, oldPid uint64, oldPidKnown bool, target serverTarget) *replaceFailed {
 	if !isInteractive() {
-		return &replaceFailed{outcomeUnchanged, "replacing vibestd needs a yes on a terminal; nothing was stopped"}
+		return &replaceFailed{outcomeUnchanged, "replacing vibestd needs a yes on a terminal, or --yes; nothing was stopped"}
 	}
 	quietOnly := old.Version == "" || update.CompareVersions(old.Version, firstVersionRestartableWithAgents) < 0
 	oldVersion := old.Version
@@ -568,11 +571,7 @@ func restartAgents(version string, yes bool, caller restartCaller, afterPid uint
 	if !yes {
 		lead, list := restartLead(version, caller), outdatedList(ids, working)
 		if !isInteractive() {
-			how := "vibest upgrade --yes"
-			if caller == restartForServer {
-				how = "vibest server restart in a terminal"
-			}
-			WriteStdoutLine(lead + " " + list + ". Not restarted without a terminal (" + how + " restarts them); " + agentsRefused + " until then.")
+			WriteStdoutLine(lead + " " + list + ". Not restarted without a terminal (vibest upgrade --yes restarts them); " + agentsRefused + " until then.")
 			return nil
 		}
 		target, conversation := "it", "its conversation"

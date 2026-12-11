@@ -155,16 +155,24 @@ func TestServerRestartChecksInteractiveTerminalBeforeStopping(t *testing.T) {
 	h := harnessWithHomeAndWorkdir(t)
 	testkit.WriteExecutable(t, h.stub, "#!/bin/sh\nexit 0\n")
 	ping := `{"protocol":` + sock.Protocol + `,"version":"` + testVersion(t) + `","pid":5555,"instance":"inst_1","command":["/old/bin/vibest"]}`
-	spawnLifecycleRouter(t, h.sock, func(_, route string) (string, string) {
-		if route == "/api/server/ping" {
+	spawnLifecycleRouter(t, h.sock, func(method, route string) (string, string) {
+		switch {
+		case route == "/api/server/ping":
 			return "200 OK", ping
+		case method == "POST" && route == "/api/server/stop":
+			return "409 Conflict", `{"_tag":"ServerBusy","method":"server.stop","message":"an execution is still finishing"}`
 		}
 		return "500 Internal Server Error", `{"message":"unexpected"}`
 	})
 
 	out := h.run(t, []string{"server", "restart"})
-	if out.Code != 1 || !strings.Contains(out.Stderr, "replacing vibestd needs a yes on a terminal; nothing was stopped") || !strings.Contains(out.Stdout, "running: /old/bin/vibest") {
+	if out.Code != 1 || !strings.Contains(out.Stderr, "replacing vibestd needs a yes on a terminal, or --yes; nothing was stopped") || !strings.Contains(out.Stdout, "running: /old/bin/vibest") {
 		t.Fatalf("non-tty restart: %+v", out)
+	}
+
+	refused := h.run(t, []string{"server", "restart", "--yes"})
+	if refused.Code != 1 || refused.Stderr != "ReplaceFailed: an execution is still finishing\n" {
+		t.Fatalf("non-tty restart --yes: %+v", refused)
 	}
 }
 
