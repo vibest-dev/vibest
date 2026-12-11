@@ -25,6 +25,7 @@ again and starts its vibestd again. Such a user runs `install.sh` again, from a 
 not depend on which release GitHub marks Latest (`curl -fsSL https://github.com/vibest-dev/vibest/releases/download/v0.0.2-beta.15/install.sh | sh -s -- --beta`
 installs the newest release of either channel), and then `vibest server restart`: the new vibest stops the old vibestd
 with SIGTERM at the pid it recorded in `vibestd.json`, starts its own, and offers to restart the agents on the old
-integration. An npm, pnpm or bun install of 0.0.2-beta.15 or earlier is updated by its old `vibest update`, which
+integration (U11). An npm, pnpm or bun install of 0.0.2-beta.15 or earlier is updated by its old `vibest update`, which
 installs the new package and then hands over to the new vibest's `vibest update`, a command that no longer exists; the
-user then runs `vibest upgrade` once, which replaces the old vibestd and restarts the agents on the old integration.
+user then runs `vibest upgrade` once, which replaces the old vibestd and restarts the agents on the old integration
+(U20).
