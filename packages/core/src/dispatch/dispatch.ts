@@ -1,6 +1,5 @@
 import { messageOf } from "@vibest/schema/error"
 import { sessionLabel } from "@vibest/schema/id"
-import { Layout } from "@vibest/schema/layout"
 import { ProcessEvent } from "@vibest/schema/process-event"
 import {
   ExecutionAllocationFailed,
@@ -18,7 +17,16 @@ import { LayerNode } from "@vibest/util/layer-node"
 import { Cause, Clock, Context, Effect, FileSystem, Layer, Option, Ref, Schema, Semaphore, Stream } from "effect"
 
 import { Bus } from "../bus.ts"
-import { type NewSession, type SessionRow, harnessIdOf, limitText, runtimeOf, archived } from "../database/rows.ts"
+import {
+  type NewSession,
+  type SessionRow,
+  harnessIdOf,
+  limitText,
+  localSessionOf,
+  runtimeOf,
+  archived,
+  sessionEnded,
+} from "../database/rows.ts"
 import { PlatformNode } from "../effect/platform.ts"
 import { harnessList, Harness, preflight } from "../harness.ts"
 import { Harnesses, unprovided } from "../harness/registry.ts"
@@ -28,7 +36,6 @@ import { InboxStore } from "../inbox/store.ts"
 import { IssueStore } from "../issue/store.ts"
 import { Plugins, type Routing } from "../plugin.ts"
 import { listProjectRepositories, type PinnedFolder } from "../project/create.ts"
-import { migrateProjectMemory } from "../project/memory-folder.ts"
 import { ProjectStore } from "../project/store.ts"
 import * as Reactor from "../reactor.ts"
 import type { RemoteStart } from "../remote/sql.ts"
@@ -115,7 +122,6 @@ export const make = Effect.gen(function* () {
   const plugins = yield* Plugins.Service
   const drain = yield* Drain.Service
   const fs = yield* FileSystem.FileSystem
-  const layout = yield* Layout
   const scope = yield* Effect.scope
   const locks = yield* SessionLocks.Service
   const launcher = yield* Launcher.Service
@@ -268,7 +274,6 @@ export const make = Effect.gen(function* () {
 
   const run = Effect.fn("Dispatch.run")(
     function* (input: RunInput) {
-      yield* migrateProjectMemory(fs, layout.project(input.projectId))
       const senderId = input.parentSessionId ?? input.origin?.sessionId
 
       if (senderId === undefined) return yield* new NoCallingSession({})
@@ -528,9 +533,39 @@ export const make = Effect.gen(function* () {
 
   const handoff = yield* HandoffFlow.make(start)
 
+  const failQueuedBeforeExit = Effect.gen(function* () {
+    for (const id of yield* sessionStore.waitQueue()) {
+      const session = yield* sessionStore.getSession(id)
+      const exited = session?.process?.endReason === "exited" ? session.process.endedAt : null
+
+      if (session === undefined || exited === null) continue
+      const queued = yield* inboxStore.pendingBefore(id, exited)
+
+      const told = yield* Effect.filter(queued, (row) => {
+        const sender = localSessionOf(row.sender)
+
+        return sender === undefined
+          ? Effect.succeed(false)
+          : Effect.map(sessionStore.getSession(sender), (s) => s?.process?.endedAt === null && !sessionEnded(s))
+      })
+
+      yield* inboxStore.setInboxStatus(
+        id,
+        queued.filter((row) => !told.includes(row)).map((row) => row.id),
+        "failed",
+        undefined,
+        undefined,
+        "it exited",
+      )
+
+      if (told.length > 0) yield* inbox.undelivered(session, told, "it exited")
+    }
+  })
+
   yield* Effect.forkIn(
     Effect.gen(function* () {
       yield* plugins.settled
+      yield* failQueuedBeforeExit
       yield* reactor.on([ProcessEvent.Ended, SessionEvent.InboxEnqueued], () => walk)
       yield* admission.limits.pipe(
         Stream.runForEach(() => walk),

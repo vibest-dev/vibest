@@ -7,7 +7,6 @@ import {
   harnessHeaderValue,
   parseItem,
   integrationVersion,
-  RETIRED_HEADERS,
   sessionHeaderValue,
   viaOrigin,
 } from "@vibest/schema/headers"
@@ -24,18 +23,16 @@ const STANDARD = new Set(["authorization", "user-agent", "via"])
 const NAME = /^vibest-[a-z]+(-[a-z]+)*$/
 
 describe("request headers", () => {
-  it("every header is declared once, as vibest-<words> or a standard header with its RFC meaning, never retired", () => {
+  it("every header is declared once, as vibest-<words> or a standard header with its RFC meaning", () => {
     const names = HEADERS.map((header) => header.name)
 
     assert.strictEqual(new Set(names).size, names.length)
 
-    for (const name of names) {
+    for (const name of names)
       assert.isTrue(STANDARD.has(name) || NAME.test(name), `${name} is not vibest-<words> or a standard header`)
-      assert.isFalse(RETIRED_HEADERS.includes(name), `${name} is retired`)
-    }
   })
 
-  it("the contract names only declared headers and no retired one", () => {
+  it("the contract names only declared headers", () => {
     const contract = fs.readFileSync(OPENAPI_JSON, "utf8")
     const declared = new Set(HEADERS.map((header) => header.name))
     const named = [...contract.matchAll(/"in": "header",\s*"name": "([^"]+)"|"name": "([^"]+)",\s*"in": "header"/g)]
@@ -45,8 +42,6 @@ describe("request headers", () => {
 
       assert.isTrue(declared.has(name), `${name} is not declared in headers.ts`)
     }
-
-    for (const retired of RETIRED_HEADERS) assert.notInclude(contract, `"${retired}"`)
   })
 
   it("writes and reads the session and harness items of the shared fixtures", () => {

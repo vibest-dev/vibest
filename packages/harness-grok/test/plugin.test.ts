@@ -153,27 +153,6 @@ describe("@vibest/harness-grok", () => {
     )
   })
 
-  it("in a pane started before VIBEST_PROCESS_ID, its own session is still told from a subagent's", async () => {
-    recorded.length = 0
-    respond(() => ({ status: 204 }))
-    const { VIBEST_PROCESS_ID: _, ...old } = agent
-    const env = { ...old, VIBEST_PROCESS: "9" }
-    const prompt = event("UserPromptSubmit", "old-main", { prompt: "hi" })
-
-    for (const [name, body] of [
-      ["SessionStart", event("SessionStart", "old-main", { source: "new" })],
-      ["UserPromptSubmit", event("UserPromptSubmit", "old-sub", { prompt: "sub task" })],
-      ["UserPromptSubmit", prompt],
-    ] as const)
-      assert.deepStrictEqual(await run(name, env, body), { code: 0, stdout: "" }, name)
-
-    assert.deepStrictEqual(
-      recorded.map((r) => r.path),
-      ["/api/hook/grok/ready", "/api/hook/grok/prompt"],
-    )
-    assert.isTrue(fs.existsSync(path.join(tmp, `vibest-${process.getuid!()}`, `grok-${agent.VIBEST_SESSION_ID}-9`)))
-  })
-
   it("is a no-op outside a vibest session", async () => {
     recorded.length = 0
     assert.deepStrictEqual(await run("PreToolUse", {}, "{}"), { code: 0, stdout: '{"decision":"allow"}' })

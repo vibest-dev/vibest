@@ -1,7 +1,6 @@
 import { ID } from "@vibest/schema/id"
 import { Option, Schema } from "effect"
 
-const LEGACY_SESSION_DIRECTORY = /^[0-9a-f]{8}$/
 export const ALLOCATION_LEAF = /^[0-9a-f]{4}$/
 export const ALLOCATION_NAME_ATTEMPTS = 16
 
@@ -25,5 +24,4 @@ export const safeRepositoryDirectory = (name: string) =>
   !name.includes("/") &&
   !name.includes("\\") &&
   !name.includes("\0") &&
-  !LEGACY_SESSION_DIRECTORY.test(caseFoldedWorktrees ? name.toLowerCase() : name) &&
   !ID.test(caseFoldedWorktrees ? name.toLowerCase() : name)
