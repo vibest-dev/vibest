@@ -345,30 +345,20 @@ jobs:
       fail-fast: false
       matrix:
         suite:
-          - { name: sessions-1, areas: start entry sessions, shard: 1/2 }
-          - { name: sessions-2, areas: start entry sessions, shard: 2/2 }
-          - { name: delivery-1, areas: delivery, shard: 1/2 }
-          - { name: delivery-2, areas: delivery, shard: 2/2 }
-          - { name: inbox-restart-1, areas: inbox restart, shard: 1/2 }
-          - { name: inbox-restart-2, areas: inbox restart, shard: 2/2 }
-          - { name: exits-1, areas: exits rex terminal-status, shard: 1/2 }
-          - { name: exits-2, areas: exits rex terminal-status, shard: 2/2 }
-          - { name: hc-1, areas: hc, shard: 1/2 }
-          - { name: hc-2, areas: hc, shard: 2/2 }
-          - { name: machines-1, areas: machines, shard: 1/3 }
-          - { name: machines-2, areas: machines, shard: 2/3 }
-          - { name: machines-3, areas: machines, shard: 3/3 }
-          - { name: update-1, areas: update, shard: 1/2 }
-          - { name: update-2, areas: update, shard: 2/2 }
-          - { name: agents-plugins-1, areas: agents plugins opencode, shard: 1/2 }
-          - { name: agents-plugins-2, areas: agents plugins opencode, shard: 2/2 }
-          - { name: codemode-automation-secrets-1, areas: codemode automation auth secrets, shard: 1/2 }
-          - { name: codemode-automation-secrets-2, areas: codemode automation auth secrets, shard: 2/2 }
-          - { name: harnesses-1, areas: harness integration routing agy, shard: 1/2 }
-          - { name: harnesses-2, areas: harness integration routing agy, shard: 2/2 }
-          - { name: server-project-1, areas: server project, shard: 1/3 }
-          - { name: server-project-2, areas: server project, shard: 2/3 }
-          - { name: server-project-3, areas: server project, shard: 3/3 }
+          - { name: sessions, areas: start entry sessions }
+          - { name: delivery, areas: delivery }
+          - { name: inbox-restart, areas: inbox restart }
+          - { name: exits, areas: exits rex terminal-status }
+          - { name: hc, areas: hc }
+          - { name: machines-1, areas: machines, shard: 1/2 }
+          - { name: machines-2, areas: machines, shard: 2/2 }
+          - { name: update-1, areas: update, shard: 1/3 }
+          - { name: update-2, areas: update, shard: 2/3 }
+          - { name: update-3, areas: update, shard: 3/3 }
+          - { name: agents-plugins, areas: agents plugins opencode }
+          - { name: codemode-automation-secrets, areas: codemode automation auth secrets }
+          - { name: harnesses, areas: harness integration routing agy }
+          - { name: server-project, areas: server project }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
