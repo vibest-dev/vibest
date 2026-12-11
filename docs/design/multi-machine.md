@@ -171,8 +171,8 @@ does not answer, and B needs only ssh, sh, tar and curl, not a working vibest no
    fails, U15), runs the new `bin/vibest --version`, and only then moves the version into `versions/` and swaps the
    link. herdr-core checks only the byte count and that the binary runs; the SHA-256 on B is stricter because B then
    installs exactly the published bytes even if A's copy or the transfer were damaged.
-4. A third ssh call runs the new vibest's `vibest upgrade` with the hidden `--installed-version <version>`, the argument
-   a package-manager handover already passes: it skips looking for a release and replaces B's vibestd the way a local
+4. A third ssh call runs the new vibest's `vibest upgrade` with the hidden `--installed-version <version>`, an internal
+   call between two vibests of the same version: it skips looking for a release and replaces B's vibestd the way a local
    update does (U2, U12): agents keep running, and those on the old integration restart in place only when the person
    answers yes in the terminal ssh gives them (`ssh -t`); without a terminal they keep running on the old one.
 5. A reconnects at once: `machine.connect` (`POST /api/machine/{machine}/connect`) restarts the supervisor without its

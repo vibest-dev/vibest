@@ -25,7 +25,7 @@ failed), no evidence folder exists; create `e2e/evidence/<ISO time>-features/` f
 
 For a release verification, run `pnpm verify --no-cache`: it forces every turbo task and every E2E check to run on this commit. A plain `pnpm verify` replays unchanged build, typecheck and test tasks from turbo's cache, and a replay counts as a run ([.agents/rules/turbo.md](../../rules/turbo.md)).
 
-CI runs `pnpm verify`'s curl and npm legs on each push to main and trusted same-repository pull request ([ci.yml](../../../.github/workflows/ci.yml)); a CI run on this
+CI runs `pnpm verify`'s curl and npm legs only when a release runs (release.yml) or ci.yml is started by hand (workflow_dispatch, [ci.yml](../../../.github/workflows/ci.yml)), never on a pull request or a push; such a run on this
 commit is evidence for the checks it ran on those installs.
 
 ## 3. Map script results to capabilities
