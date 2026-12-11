@@ -239,6 +239,7 @@
         {
           "id": "space-view",
           "type": "column",
+          "resizable": false,
           "background": "chrome",
           "children": [
             {
