@@ -5,7 +5,7 @@ import pkg from "../package.json" with { type: "json" }
 export const HOOK = `#!/bin/sh
 # @vibest/harness-grok ${pkg.version}: posts hooks to vibest.sock through "$VIBEST_CLI_PATH" harness hook.
 post() {
-  printf '%s' "$2" | "\${VIBEST_CLI_PATH:-\${VIBEST_CLI:-vibest}}" harness hook "$1" "${HARNESS_HEADER}: grok" "${USER_AGENT_HEADER}: vibest-grok/${pkg.version}" "content-type: \${3:-text/plain}" 2>&1
+  printf '%s' "$2" | "\${VIBEST_CLI_PATH:-vibest}" harness hook "$1" "${HARNESS_HEADER}: grok" "${USER_AGENT_HEADER}: vibest-grok/${pkg.version}" "content-type: \${3:-text/plain}" 2>&1
 }
 in_vibest() {
   [ -n "\${VIBEST_SESSION_ID:-}" ]
@@ -13,7 +13,7 @@ in_vibest() {
 session_of() {
   printf '%s' "$input" | tr '\\n' ' ' | sed -n 's/.*"sessionId" *: *"\\([^"]*\\)".*/\\1/p'
 }
-seen="\${TMPDIR:-/tmp}/vibest-$(id -u)/grok-\${VIBEST_SESSION_ID:-}-\${VIBEST_PROCESS_ID:-\${VIBEST_PROCESS:-}}"
+seen="\${TMPDIR:-/tmp}/vibest-$(id -u)/grok-\${VIBEST_SESSION_ID:-}-\${VIBEST_PROCESS_ID:-}"
 own_session() {
   session=$(session_of)
   [ -n "$session" ] || return 1
