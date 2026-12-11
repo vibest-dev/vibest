@@ -7,7 +7,7 @@ vibestd's unix socket `<VIBEST_HOME>/vibest.sock`; the plugin runs no `vibest` p
   current Claude session id. vibest maps the reason: `answer` is the result as it is; `aborted` is an interrupted
   (failed) result when the person pressed Esc, and nothing when `vibest interrupt` (or remove, archive) stopped the
   execution; `refusal` and `error` are failed results. A subagent's loop (`agentId` set) reports nothing. For the
-  entry session vibestd records only the conversation id.
+  root session vibestd records only the conversation id.
 - `prompt.submit` posts a worker's prompt with its `origin.kind` to `/api/hook/claude/prompt`; vibest keeps only what
   the person submitted (`composer`, or `bridge` for Remote Control).
 - `tool.call` posts each tool call, a subagent's included, to `/api/hook/claude/guard` and returns `{ deny }` when vibest
@@ -79,7 +79,7 @@ The generated files are ignored by Git.
 The launch side (arguments, models, resume, subscription reading) is the `claude` harness definition, added by the
 builtin plugin `vibest.harness-claude` in `packages/plugin-harnesses`; this package is only what runs inside Claude.
 
-Nothing to install. vibest starts each Claude session (and a Claude entry session) with
+Nothing to install. vibest starts each Claude session (and a Claude root session) with
 `claude --plugin-dir <@vibest/cli>/harnesses/claude`, which loads the plugin for that session only. vibest writes
 nothing into `~/.claude`. Plain `claude` sessions never load it, and in a Claude process without
 `VIBEST_SESSION_ID` every listener returns `next` and sends nothing.

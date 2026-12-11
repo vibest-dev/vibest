@@ -35,7 +35,7 @@ const refused = (code: number, tag: string) => (ran: Ran) => {
 
 const cases: ReadonlyArray<Case> = [
   {
-    name: "ls as the user lists the entry session",
+    name: "ls as the user lists the root session",
     argv: () => ["ls", "--stopped"],
     check: (ran, out, ids) => {
       ok(ran)

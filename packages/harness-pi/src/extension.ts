@@ -272,7 +272,7 @@ const reportSession = Effect.fn("reportSession")(function* (sessionId: string) {
             ? Effect.void
             : Effect.sync(() =>
                 ctx.ui.notify(
-                  `vibest: the entry session's conversation may not have been saved: ${Cause.pretty(cause)}`,
+                  `vibest: the root session's conversation may not have been saved: ${Cause.pretty(cause)}`,
                   "warning",
                 ),
               ),

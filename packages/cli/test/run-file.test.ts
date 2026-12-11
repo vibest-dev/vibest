@@ -56,7 +56,6 @@ describe("vibest run --file", () => {
         const entry = yield* sessionStore.startRoot(
           yield* projectOf(repo),
           "pi",
-          false,
           { runtime: RUNTIME, target: { id: "test/coord" } },
           { agent: "coordinator" },
         )

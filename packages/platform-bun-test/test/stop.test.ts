@@ -182,7 +182,7 @@ describe("server.stop over a real unix socket: only vibestd's own operations blo
   )
 
   test(
-    "working agents, a busy entry session, an open subscription and queued messages neither block nor change",
+    "working agents, a busy root session, an open subscription and queued messages neither block nor change",
     Effect.gen(function* () {
       const repo = yield* makeRepository
       const { sessionStore, inboxStore, herdr, c, worker } = yield* idleMainWithWorker(repo, "pi")

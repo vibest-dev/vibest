@@ -8,7 +8,7 @@ import { SessionStore } from "@vibest/core/session/store"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { makeRepository } from "@vibest/testkit/session"
 import {
-  entryOfProject,
+  rootOfProject,
   idleSession,
   nextProcess,
   sessionWorktree,
@@ -115,13 +115,13 @@ describe.concurrent("Session", () => {
   )
 
   test(
-    "an entry session whose harness the runtime no longer shows is ended by its check, which fails the messages waiting on it; a message sent after the exit starts it again; while it moves, a check leaves it",
+    "a root session whose harness the runtime no longer shows is ended by its check, which fails the messages waiting on it; a message sent after the exit starts it again; while it moves, a check leaves it",
     Effect.gen(function* () {
       const sessions = yield* Session.Service
       const sessionStore = yield* SessionStore.Service
       const inboxStore = yield* InboxStore.Service
       const repo = yield* makeRepository
-      const entryId = yield* entryOfProject(repo)
+      const entryId = yield* rootOfProject(repo)
       const address = { id: "test/coord" }
       const waiting = (yield* inboxStore.insertSend(entryId, "waiting"))!
       assert.isTrue(yield* sessionStore.detachSession(entryId, RUNTIME, address))
@@ -216,7 +216,7 @@ describe.concurrent("Session", () => {
   )
 
   test(
-    "an entry session's exit, recorded while a newer process of it started, leaves the messages queued for the newer process",
+    "a root session's exit, recorded while a newer process of it started, leaves the messages queued for the newer process",
     Effect.gen(function* () {
       const runtime = yield* FakeRuntime
       const { id, sessions, sessionStore, inboxStore, entryId, row } = yield* runWorking(yield* makeRepository)
@@ -230,10 +230,10 @@ describe.concurrent("Session", () => {
       const next = yield* sessionStore.startRoot(
         row.projectId,
         "pi",
-        false,
         { runtime: RUNTIME, target },
         {
           agent: "coordinator",
+          targetSessionId: entryId,
         },
       )
 
@@ -310,7 +310,7 @@ describe.concurrent("Session", () => {
     "an inherited harness that cannot run here fails naming whose it was, and lists the harnesses this machine can run",
     Effect.gen(function* () {
       const repo = yield* makeRepository
-      const parent = yield* entryOfProject(repo)
+      const parent = yield* rootOfProject(repo)
 
       const error = yield* Effect.flip((yield* Session.Service).run({ ...(yield* runInput(repo)), harness: undefined }))
 

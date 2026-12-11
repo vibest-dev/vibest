@@ -306,7 +306,7 @@ const automation: ReadonlyArray<Check> = [
         session = m.session
         const entryId = (await w.entryOf(m.repo))!
         await w.ok(["send", entryId, "--", ask("hold")], { cwd: m.repo })
-        await until("the entry session is busy", () => held, 60_000)
+        await until("the root session is busy", () => held, 60_000)
 
         const prompt = JSON.parse(
           await w.ok(
@@ -808,7 +808,7 @@ export default Plugin.define({
 const delivery: ReadonlyArray<Check> = [
   {
     id: "S39",
-    title: "two sends from one session that are waiting together reach the entry session as one message",
+    title: "two sends from one session that are waiting together reach the root session as one message",
     run: async (w) => {
       needs("pi", "herdr")
       let release = () => {}
@@ -848,7 +848,7 @@ const delivery: ReadonlyArray<Check> = [
         const sub = await runSub(w, m.repo, session, subModel.url, "s39-sub", "finish")
         await until("the subagent finished", async () => (await replyOf(w, sub, m.repo)).includes("done-sub"), 90_000)
         await w.ok(["send", entryId, "--", ask("hold")], { cwd: m.repo })
-        await until("the entry session is busy", () => held, 60_000)
+        await until("the root session is busy", () => held, 60_000)
         const env = { VIBEST_SESSION_ID: sub }
 
         for (const text of ["alpha-from-sub", "beta-from-sub"])

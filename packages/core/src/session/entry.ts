@@ -25,6 +25,7 @@ import { Harness, harnessList } from "../harness.ts"
 import { Harnesses } from "../harness/registry.ts"
 import { terminalPresence } from "../inbox.ts"
 import { Plugins } from "../plugin.ts"
+import { ProjectStore } from "../project/store.ts"
 import { Processes } from "../runtime/processes.ts"
 import { formatTerminal, type Runtime, Runtimes, type Terminal } from "../runtime/registry.ts"
 import { KEY_ENV } from "../secret/store.ts"
@@ -73,11 +74,12 @@ const ROOT_FIRST_INPUT =
   "The user has opened this conversation and has not given a task yet. Wait for the user's instructions."
 
 const firstStart = new SessionLaunchFailed({
-  message: "no harness to inherit: pass --harness, for example `vibest --harness claude`",
+  message: "no harness was chosen: pass --harness, for example `vibest --harness claude`",
 })
 
 const make = Effect.gen(function* () {
   const sessionStore = yield* SessionStore.Service
+  const projectStore = yield* ProjectStore.Service
   const bus = yield* Bus.Service
   const runtimes = yield* Runtimes.Service
   const plugins = yield* Plugins.Service
@@ -113,36 +115,69 @@ const make = Effect.gen(function* () {
   const firstInputOf = (harness: HarnessId) =>
     harnesses.find(harness)?.systemPromptInPrompt === true ? ROOT_FIRST_INPUT : undefined
 
-  const targetSession = (projectId: string, sessionId: string | undefined, fresh: boolean) =>
+  const notInProject = (sessionId: string) =>
+    new SessionNotFound({
+      sessionId,
+      message: `no session ${sessionId} in this project; vibest ls --stopped lists its sessions`,
+    })
+
+  const resumable = (projectId: string, sessionId: string) =>
     Effect.gen(function* () {
-      if (fresh) return undefined
+      const id = yield* sessionStore.resolveSession(sessionId).pipe(
+        Effect.catchTags({
+          AmbiguousSession: (e) =>
+            Effect.fail(
+              new SessionNotFound({
+                sessionId,
+                message: `${sessionId} matches more than one session (${e.matches.join(", ")}); give more of its id`,
+              }),
+            ),
+          SessionNotFound: () => Effect.fail(notInProject(sessionId)),
+        }),
+      )
 
-      if (sessionId === undefined) return yield* sessionStore.latestRoot(projectId)
-      const row = yield* sessionStore.getSession(sessionId)
+      const row = yield* sessionStore.getSession(id)
 
-      if (row === undefined || row.projectId !== projectId)
-        return yield* new SessionNotFound({ sessionId: sessionId, message: `no session ${sessionId}` })
+      if (row === undefined) return yield* notInProject(sessionId)
 
-      if (archived(row))
-        return yield* new SessionNotFound({ sessionId: sessionId, message: `${sessionId} was archived` })
+      if (row.projectId !== projectId) {
+        const elsewhere = yield* projectStore.projectDirectory(row.projectId)
+
+        return yield* new SessionNotFound({
+          sessionId: id,
+          message: `${id} belongs to the project in ${elsewhere ?? row.projectId}; run vibest --resume ${id} there`,
+        })
+      }
+
+      if (archived(row)) return yield* new SessionNotFound({ sessionId: id, message: `${id} was archived` })
 
       return row
     })
 
-  const rootAgent = (
-    current: { readonly agent: string } | undefined,
-    fresh: boolean,
-    requested: string | undefined,
-  ) => {
-    const isNew = current === undefined || fresh
+  const targetSession = (projectId: string, sessionId: string | undefined, harnessSession: Entry.HarnessSession) =>
+    Effect.gen(function* () {
+      if (sessionId !== undefined) return yield* resumable(projectId, sessionId)
 
-    if (!isNew && requested !== undefined && requested !== current.agent)
+      if (harnessSession === "new") return undefined
+      const last = yield* sessionStore.lastOpenedRoot(projectId)
+
+      if (last === undefined)
+        return yield* new SessionNotFound({
+          sessionId: "",
+          message: "no root session to continue in this project; run vibest to start one",
+        })
+
+      return last
+    })
+
+  const rootAgent = (current: { readonly agent: string } | undefined, requested: string | undefined) => {
+    if (current !== undefined && requested !== undefined && requested !== current.agent)
       return Effect.fail(
         new SessionLaunchFailed({
-          message: `this session runs as ${current.agent}; add --fresh to start a new conversation as ${requested}`,
+          message: `this session runs as ${current.agent}; run vibest --agent ${requested} to start a new session as ${requested}`,
         }),
       )
-    const id = isNew ? requested : current.agent
+    const id = current === undefined ? requested : current.agent
 
     return id === undefined || agents.find(id) !== undefined
       ? Effect.succeed(id)
@@ -207,9 +242,10 @@ const make = Effect.gen(function* () {
   const running = Effect.fn("SessionLaunch.running")(function* (
     projectId: string,
     terminal: TerminalTarget | undefined,
-    sessionId?: string,
+    sessionId: string | undefined,
+    harnessSession: Entry.HarnessSession,
   ) {
-    const target = yield* targetSession(projectId, sessionId, false)
+    const target = yield* targetSession(projectId, sessionId, harnessSession)
 
     return yield* runningOf(target, terminal)
   })
@@ -276,9 +312,8 @@ const make = Effect.gen(function* () {
     readonly agent: string | undefined
   }) {
     const { projectId: id, root, at } = input
-    const fresh = input.harnessSession === "new"
-    const current = yield* targetSession(id, input.sessionId, fresh)
-    const chosenAgent = yield* rootAgent(current, fresh, input.agent)
+    const current = yield* targetSession(id, input.sessionId, input.harnessSession)
+    const chosenAgent = yield* rootAgent(current, input.agent)
 
     const decision = yield* decide({
       root,
@@ -346,7 +381,7 @@ const make = Effect.gen(function* () {
           model: decision.model ?? null,
           session: projectLocked.withLock(id)(
             Effect.gen(function* () {
-              const existing = yield* targetSession(id, input.sessionId, fresh)
+              const existing = current === undefined ? undefined : yield* resumable(id, current.id)
               yield* ensureNotRunning(existing, undefined, input.harnessSession === "move")
 
               const sessionId = existing === undefined ? yield* sessionStore.newSessionId : existing.id
@@ -381,7 +416,6 @@ const make = Effect.gen(function* () {
                 .startRoot(
                   id,
                   chosen,
-                  fresh,
                   { runtime: rt.id, target: pane },
                   {
                     provider: decision.provider,
@@ -450,9 +484,8 @@ const make = Effect.gen(function* () {
     readonly agent: string | undefined
   }) {
     const { projectId, directory, terminal } = input
-    const fresh = input.harnessSession === "new"
-    const initial = yield* targetSession(projectId, input.sessionId, fresh)
-    const chosenAgent = yield* rootAgent(initial, fresh, input.agent)
+    const initial = yield* targetSession(projectId, input.sessionId, input.harnessSession)
+    const chosenAgent = yield* rootAgent(initial, input.agent)
 
     const decision = yield* decide({
       root: directory,
@@ -484,7 +517,7 @@ const make = Effect.gen(function* () {
 
     return yield* projectLocked.withLock(projectId)(
       Effect.gen(function* () {
-        const existing = yield* targetSession(projectId, input.sessionId, fresh)
+        const existing = initial === undefined ? undefined : yield* resumable(projectId, initial.id)
         yield* ensureNotRunning(existing, terminal, input.harnessSession === "move")
 
         const cwd = yield* sessionCwd(existing, directory)
@@ -516,7 +549,6 @@ const make = Effect.gen(function* () {
                 sessionStore.startRoot(
                   projectId,
                   chosenHarness,
-                  fresh,
                   { runtime: rt.id, target: terminal },
                   {
                     provider: decision.provider,
@@ -552,6 +584,7 @@ const make = Effect.gen(function* () {
 
         return {
           sessionId: claimed.sessionId,
+          directory: cwd,
           harnessSessionId: claimed.harnessSessionId,
           projectId: claimed.projectId,
           runtime: claimed.runtime,
@@ -568,9 +601,8 @@ const make = Effect.gen(function* () {
     harnessSession: Entry.HarnessSession,
     agent: string | undefined,
   ) {
-    const fresh = harnessSession === "new"
-    const current = yield* targetSession(projectId, sessionId, fresh)
-    yield* rootAgent(current, fresh, agent)
+    const current = yield* targetSession(projectId, sessionId, harnessSession)
+    yield* rootAgent(current, agent)
   })
 
   return { running, checkAgent, launch, claim }
@@ -592,6 +624,7 @@ export const node = LayerNode.make({
     Harness.node,
     Harnesses.node,
     Launcher.node,
+    ProjectStore.node,
     Plugins.node,
     Processes.node,
     Runtimes.node,

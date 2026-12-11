@@ -354,7 +354,6 @@ export const entryOn = (stack: Effect.Success<ReturnType<typeof repoStack>>) =>
     const started = yield* stack.db.session.startRoot(
       stack.project,
       "pi",
-      false,
       {
         runtime: "fake",
         target: { id: "main-pane" },

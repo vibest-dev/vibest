@@ -4,7 +4,7 @@ import { ProjectStore } from "@vibest/core/project/store"
 import { RemoteStore } from "@vibest/core/remote/store"
 import { SessionStore } from "@vibest/core/session/store"
 import { systemPrompt } from "@vibest/core/session/system-prompt"
-import { entryPending, projectOf } from "@vibest/testkit/fakes"
+import { rootPending, projectOf } from "@vibest/testkit/fakes"
 import { databaseWithSql, place, session } from "@vibest/testkit/unit-helpers"
 import { Effect } from "effect"
 import { SqlClient } from "effect/sql"
@@ -29,7 +29,7 @@ const setup = Effect.gen(function* () {
   }
 
   const project = yield* projectOf("r")
-  const entry = yield* db.session.startRoot(project, "pi", false, place, { agent: "coordinator" })
+  const entry = yield* db.session.startRoot(project, "pi", place, { agent: "coordinator" })
   yield* db.session.insertSession(session(A), project, { cwd: "/w", task: "a", parentSessionId: entry.sessionId })
 
   return { db, project, entryId: entry.sessionId }
@@ -72,13 +72,13 @@ describe("sends from sessions", () => {
     ),
   )
 
-  it.effect("a send to the entry session waits as a pending row like a send to any session", () =>
+  it.effect("a send to the root session waits as a pending row like a send to any session", () =>
     memory(
       Effect.gen(function* () {
         const { db, project, entryId } = yield* setup
         assert.isDefined(yield* db.inbox.insertSend(entryId, "hello", { type: "session", sessionId: A }))
         assert.deepStrictEqual(
-          (yield* entryPending(db.session, db.inbox, project)).map((r) => [r.sender, r.recipient]),
+          (yield* rootPending(db.session, db.inbox, project)).map((r) => [r.sender, r.recipient]),
           [[{ type: "session", sessionId: A, agent: session(A).agent, title: session(A).name }, entryId]],
         )
       }),

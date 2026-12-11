@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { attachPlace, callerTarget, type CallerHit } from "@vibest/core/caller"
 
-describe("where the entry session runs", () => {
+describe("where the root session runs", () => {
   const hc = { id: "hc", terminal: { address: "t4", socket: "/run/hc/default.sock" } } satisfies CallerHit
   const herdr = { id: "herdr", terminal: { session: "vibest", pane: "p1" } } satisfies CallerHit
   it("no detected runtime is refused, and --runtime launches one", () => {
@@ -13,7 +13,7 @@ describe("where the entry session runs", () => {
       runtime: "herdr",
     })
   })
-  it("one detected runtime starts the entry session in that terminal", () => {
+  it("one detected runtime starts the root session in that terminal", () => {
     assert.deepStrictEqual(attachPlace({ runtime: undefined, hits: [hc] }), {
       type: "terminal",
       runtime: "hc",

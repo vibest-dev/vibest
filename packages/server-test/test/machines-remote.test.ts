@@ -197,7 +197,7 @@ describe("vibest run --machine and remote sessions", () => {
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
-  it.effect("run --machine by a session that is not the entry session reports to that session", () =>
+  it.effect("run --machine by a session that is not the root session reports to that session", () =>
     Effect.gen(function* () {
       const { a, b, asEntry } = yield* twoMachines()
 

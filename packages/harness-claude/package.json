@@ -2,7 +2,7 @@
   "name": "@vibest/harness-claude",
   "version": "0.0.2-dev",
   "private": true,
-  "description": "VIBEST for Claude Code: native execution-end reports, the tool guard, and the entry session inbox.",
+  "description": "VIBEST for Claude Code: native execution-end reports, the tool guard, and the root session inbox.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",

@@ -227,7 +227,6 @@ describe("the event stream with remote machines", () => {
             sessionStore.startRoot(
               bProject,
               "pi",
-              false,
               { runtime: "herdr", target: { id: "b/p1" } },
               { agent: "coordinator", projectDirectory: bRepo },
             ),
@@ -638,7 +637,6 @@ describe("the event stream with remote machines", () => {
             sessionStore.startRoot(
               aProject,
               "pi",
-              false,
               { runtime: "hc", target: { address: "t1pk" } },
               { agent: "coordinator", projectDirectory: aRepo },
             ),

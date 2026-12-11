@@ -338,7 +338,7 @@ describe("HarnessAdapter", () => {
     }
   })
 
-  it("an entry session with no conversation yet starts without a session id or resume flag", () => {
+  it("a root session with no conversation yet starts without a session id or resume flag", () => {
     for (const id of ["claude", "pi"] as const)
       assert.notInclude(ADAPTERS[id].launchArgs({ ...input, harnessSessionId: null }).join(" "), "session")
   })

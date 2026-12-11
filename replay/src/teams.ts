@@ -57,7 +57,7 @@ const teamState = (w: World, held: ReadonlySet<string>) => {
 }
 
 const childOf = async (w: World, entry: string) => {
-  await until("the entry session started a child", () => childrenOf(w, entry).length > 0, MODEL_WAIT)
+  await until("the root session started a child", () => childrenOf(w, entry).length > 0, MODEL_WAIT)
 
   return childrenOf(w, entry)[0]!
 }
@@ -71,7 +71,7 @@ const executionCompleted = (w: World, session: string, id: string) =>
   )?.n === 1
 
 const takenAndCompleted = async (w: World, entry: string, what: string, taken: () => string | undefined) => {
-  await until(`${what} delivered into the entry session`, () => taken() !== undefined, MODEL_WAIT)
+  await until(`${what} delivered into the root session`, () => taken() !== undefined, MODEL_WAIT)
   const execution = taken()!
   await until(
     `the entry execution that took ${what} completed`,
@@ -262,7 +262,7 @@ const checks: ReadonlyArray<Check> = [
     id: "S1-team",
     covers: ["S45"],
     title:
-      "recorded team (Pi entry, Pi child, herdr-core): the entry session dispatches one agent with vibest run; the child does the task, its result is delivered into an execution of the entry session, and that execution completes",
+      "recorded team (Pi root, Pi child, herdr-core): the root session dispatches one agent with vibest run; the child does the task, its result is delivered into an execution of the root session, and that execution completes",
     run: (w) =>
       team(
         w,
@@ -281,14 +281,14 @@ const checks: ReadonlyArray<Check> = [
     id: "S1-fanout",
     covers: ["S45", "S39"],
     title:
-      "recorded team (Pi entry, two Pi children, herdr-core): the entry session dispatches two agents at once; both results reach the entry session, each taken into an execution that completes, in the recorded order however they race",
+      "recorded team (Pi root, two Pi children, herdr-core): the root session dispatches two agents at once; both results reach the root session, each taken into an execution that completes, in the recorded order however they race",
     run: (w) =>
       team(
         w,
         "S1-fanout",
         "Start two Pi agents with vibest run, both at once: one to create the file result.txt in its own worktree containing the single word ORANGE, the other the same with the word LEMON. When both have reported, tell me in one line what they reported.",
         async (entry) => {
-          await until("the entry session started two children", () => childrenOf(w, entry).length === 2, MODEL_WAIT)
+          await until("the root session started two children", () => childrenOf(w, entry).length === 2, MODEL_WAIT)
 
           for (const child of childrenOf(w, entry))
             await takenAndCompleted(w, entry, `the result of ${child.id}`, () => deliveredFrom(w, child.id, entry))
@@ -299,7 +299,7 @@ const checks: ReadonlyArray<Check> = [
     id: "S62-pipeline",
     covers: ["S45", "S60"],
     title:
-      "recorded team (Pi entry; Claude Code planner, OpenCode builder, Pi reviewer; herdr-core): the entry session runs plan, build and review one after another on three harnesses; each member's report is taken into an execution of the entry session that completes",
+      "recorded team (Pi root; Claude Code planner, OpenCode builder, Pi reviewer; herdr-core): the root session runs plan, build and review one after another on three harnesses; each member's report is taken into an execution of the root session that completes",
     run: (w) =>
       team(
         w,
@@ -325,7 +325,7 @@ const checks: ReadonlyArray<Check> = [
     id: "S42-team",
     covers: ["S45", "S60"],
     title:
-      "recorded team (Pi entry, Pi reviewer, herdr-core): the entry session asks a reviewer agent (defined in an agent file) to review a file; the reviewer's findings are delivered into an execution of the entry session, and that execution completes",
+      "recorded team (Pi root, Pi reviewer, herdr-core): the root session asks a reviewer agent (defined in an agent file) to review a file; the reviewer's findings are delivered into an execution of the root session, and that execution completes",
     run: (w) =>
       team(
         w,
@@ -333,7 +333,7 @@ const checks: ReadonlyArray<Check> = [
         "Ask a reviewer agent (vibest run --agent reviewer) to review calc.sh in this repository for bugs. Wait for its findings, then tell me them in two lines at most.",
         async (entry) => {
           const reviewer = await childOf(w, entry)
-          expect(reviewer.agent === "reviewer", `the entry session started a ${reviewer.agent} agent, not a reviewer`)
+          expect(reviewer.agent === "reviewer", `the root session started a ${reviewer.agent} agent, not a reviewer`)
           await takenAndCompleted(w, entry, "the reviewer's findings", () => deliveredFrom(w, reviewer.id, entry))
         },
         async (repo) => {
@@ -353,7 +353,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S22-team",
     title:
-      "recorded team (Pi entry, Pi child, herdr-core): the child's harness is killed mid-execution; the entry session takes the notice into an execution, and that execution completes",
+      "recorded team (Pi root, Pi child, herdr-core): the child's harness is killed mid-execution; the root session takes the notice into an execution, and that execution completes",
     run: (w) =>
       team(
         w,

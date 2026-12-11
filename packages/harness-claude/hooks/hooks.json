@@ -1,4 +1,4 @@
 {
-  "description": "VIBEST: execution-end reports and the tool guard for VIBEST sessions; the entry session inbox module",
+  "description": "VIBEST: execution-end reports and the tool guard for VIBEST sessions; the root session inbox module",
   "modules": ["./register.mjs"]
 }

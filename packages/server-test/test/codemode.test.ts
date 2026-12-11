@@ -264,7 +264,6 @@ const digest = ${JSON.stringify(skillDigest)}`,
           payload: {
             agent: "coordinator",
             harness: "pi",
-            harnessSession: "continue",
             terminal: { id: "test/vibest-api-tools" },
           },
         })

@@ -271,7 +271,7 @@ describe("Automation targets", () => {
       }),
   )
   it.effect(
-    "a code automation whose agent target lost its creating session is told the steps that work, and following them makes it run again",
+    "a code automation whose agent target lost its creating session goes to the user's attention queue with the steps that work, and following them makes it run again",
     () =>
       Effect.gen(function* () {
         const harness = makeHarness({
@@ -305,7 +305,12 @@ describe("Automation targets", () => {
           const paused = yield* automation.runNow(created.automationId)
 
           assert.strictEqual(paused.status, "paused")
-          const notice = harness.ran[0]!.prompt
+          assert.deepStrictEqual(harness.ran, [])
+
+          const [{ summary: notice } = { summary: "" }] = yield* Effect.flatMap(
+            Database.Service,
+            ({ sql }) => sql<{ summary: string }>`SELECT summary FROM attention WHERE project_id = ${PROJECT_ID}`,
+          )
 
           assert.include(notice, `vibest automation update ${created.automationId} --send-to <session>`)
           assert.include(notice, `vibest automation resume ${created.automationId}`)

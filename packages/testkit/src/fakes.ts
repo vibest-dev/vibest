@@ -2,7 +2,7 @@ import net from "node:net"
 
 import { readPing, withHeaders as withRequestHeaders } from "@vibest/client/client"
 import { App } from "@vibest/core/app"
-import { entryPending, projectOf, tempDirectory } from "@vibest/core/fakes/directory"
+import { rootPending, projectOf, tempDirectory } from "@vibest/core/fakes/directory"
 import { FakeGit } from "@vibest/core/fakes/fake-git"
 import { FakeProcesses } from "@vibest/core/fakes/fake-processes"
 import {
@@ -46,7 +46,7 @@ export {
   HARNESSES,
   PI,
   harnessesLayer,
-  entryPending,
+  rootPending,
   projectOf,
   runtimesLayer,
   subscriptionsLayer,

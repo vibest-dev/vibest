@@ -239,7 +239,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S5",
     title:
-      "vibest result has no reply before a subagent's first execution ends and then holds its reply; vibest status names the running vibestd; vibest ls lists the entry session and the subagent with its latest reply; a worktree removed from outside leaves every session listed, that session's git status unknown and the other complete; after archive only vibest ls --stopped lists it, archived",
+      "vibest result has no reply before a subagent's first execution ends and then holds its reply; vibest status names the running vibestd; vibest ls lists the root session and the subagent with its latest reply; a worktree removed from outside leaves every session listed, that session's git status unknown and the other complete; after archive only vibest ls --stopped lists it, archived",
     run: async (w) => {
       const p = await piProject(w, "s5")
 
@@ -425,7 +425,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S9",
     title:
-      "with concurrency [{ max: 2 }] in vibest.json and the entry session running, two subagents given tasks in one entry execution: both vibest run calls return at once, the first starts and the second waits to start with no terminal (vibest ls shows it waiting for a slot with its harness and runtime) even after the first has replied, and starts once the first is archived; doctor reports the limit and a filtered rule as not supported",
+      "with concurrency [{ max: 2 }] in vibest.json and the root session running, two subagents given tasks in one entry execution: both vibest run calls return at once, the first starts and the second waits to start with no terminal (vibest ls shows it waiting for a slot with its harness and runtime) even after the first has replied, and starts once the first is archived; doctor reports the limit and a filtered rule as not supported",
     run: async (w) => {
       const p = await piProject(w, "s9")
       const quote = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`
@@ -457,7 +457,7 @@ const checks: ReadonlyArray<Check> = [
         const both = `${subagent("one")} && ${subagent("two")}`
         const command = `{ ${both}; } > ${quote(out)} 2>&1; echo $? > ${quote(`${out}.tmp`)} && mv ${quote(`${out}.tmp`)} ${quote(`${out}.exit`)}`
         await w.ok(["send", entry!, "--", entryRunMessage(run, command)], { cwd: p.repo, env: p.env })
-        await until("the entry session to run both subagents", () => exists(`${out}.exit`), 180_000)
+        await until("the root session to run both subagents", () => exists(`${out}.exit`), 180_000)
         const started = await fs.readFile(out, "utf8")
         expect((await fs.readFile(`${out}.exit`, "utf8")).trim() === "0", `the runs: ${started}`)
         const [one, two] = [...started.matchAll(/"sessionId":\s*"(ses_[0-9A-Za-z]{26})"/g)].map((m) => m[1]!)
@@ -586,7 +586,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S41",
     title:
-      "vibest run in a plain terminal is refused and leaves no worktree or pane; a session the entry session started runs vibest run and the session it starts records it as its creator",
+      "vibest run in a plain terminal is refused and leaves no worktree or pane; a session the root session started runs vibest run and the session it starts records it as its creator",
     run: async (w) => {
       const p = await piProject(w, "s41")
       const subDir = path.join(w.root, "pi-s41-sub")
@@ -631,7 +631,7 @@ const checks: ReadonlyArray<Check> = [
         expect(
           row<{ parent: string }>(w, "SELECT parent_session_id AS parent FROM session WHERE id = ?", a)?.parent ===
             entry,
-          `the first session's creator is not the entry session ${entry}`,
+          `the first session's creator is not the root session ${entry}`,
         )
       } finally {
         childModel.stop()

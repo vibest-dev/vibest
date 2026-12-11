@@ -99,7 +99,7 @@ describe("the remote caller", () => {
         client["server.session"]["session.run"]({ payload: { agent: "general", prompt: "x", callerEnv: {} } }),
         client["server.session"]["session.claim"]({
           headers: {},
-          payload: { agent: "coordinator", harnessSession: "continue", terminal: { id: "t1" } },
+          payload: { agent: "coordinator", terminal: { id: "t1" } },
         }),
         client["server.machine"]["machine.add"]({ payload: { name: "mc", target: ssh("c-host") } }),
       ] as ReadonlyArray<Effect.Effect<unknown, unknown>>)
@@ -668,7 +668,7 @@ describe("another machine's vibestd runs agents here", () => {
 
         const [task] = yield* b.run(sendersTo(ran.sessionId, "task"))
 
-        assert.include(task, { type: "session", sessionId: A_ENTRY }, "the task is from A's entry session")
+        assert.include(task, { type: "session", sessionId: A_ENTRY }, "the task is from A's root session")
         assert.property(task, "machine")
         assert.strictEqual((yield* b.start(call, request)).sessionId, ran.sessionId, "the same session")
         assert.lengthOf(

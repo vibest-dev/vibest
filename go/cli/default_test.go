@@ -51,21 +51,18 @@ func TestCallerEnvKeepsRecognisedKeysOnly(t *testing.T) {
 	}
 }
 
-func TestResolveRunningHandlesMoveNewCancelEOFAndNonInteractive(t *testing.T) {
+func TestResolveRunningHandlesMoveCancelEOFAndNonInteractive(t *testing.T) {
 	running := &api.EntryAttachedRunning{SessionId: "sess-1", Harness: "claude", Location: "herdr w1:p1", Runtime: "herdr", Terminal: map[string]string{"id": "w1:p1"}}
-	if action, err := resolveRunning(nil, newOnboardUI(false, "")); action != nil || err != nil {
-		t.Fatalf("none: %v %v", action, err)
+	if moved, err := resolveRunning(nil, newOnboardUI(false, "")); moved != nil || err != nil {
+		t.Fatalf("none: %v %v", moved, err)
 	}
-	if action, err := resolveRunning(running, newOnboardUI(true, "1\n")); err != nil || *action != (runningAction{Move: true, SessionID: "sess-1"}) {
-		t.Fatalf("move: %v %v", action, err)
-	}
-	if action, err := resolveRunning(running, newOnboardUI(true, "2\n")); err != nil || *action != (runningAction{}) {
-		t.Fatalf("new: %v %v", action, err)
+	if moved, err := resolveRunning(running, newOnboardUI(true, "1\n")); err != nil || moved == nil || *moved != "sess-1" {
+		t.Fatalf("move: %v %v", moved, err)
 	}
 	for _, c := range []struct {
 		interactive bool
 		input       string
-	}{{true, "3\n"}, {true, ""}, {false, "1\n"}} {
+	}{{true, "2\n"}, {true, ""}, {false, "1\n"}} {
 		_, err := resolveRunning(running, newOnboardUI(c.interactive, c.input))
 		if err == nil || !strings.Contains(err.Error(), "session sess-1 (claude) runs in herdr w1:p1") {
 			t.Fatalf("%+v: %v", c, err)
@@ -73,7 +70,7 @@ func TestResolveRunningHandlesMoveNewCancelEOFAndNonInteractive(t *testing.T) {
 	}
 }
 
-func TestDefaultAttachToClaimMovesSessionChdirsAndPrintsNotices(t *testing.T) {
+func TestDefaultAttachToClaimMovesSessionChdirsToItsOwnDirectoryAndPrintsNotices(t *testing.T) {
 	dir := testkit.TempDir(t)
 	type call struct{ path, body string }
 	var mu sync.Mutex
@@ -84,19 +81,19 @@ func TestDefaultAttachToClaimMovesSessionChdirsAndPrintsNotices(t *testing.T) {
 		mu.Unlock()
 		switch path {
 		case "/api/session/attach":
-			return 200, `{"projectId":"prj_1","directory":"/repo/root","firstStart":false,"place":{"type":"terminal","runtime":"herdr","terminal":{"id":"p1"}},"running":{"sessionId":"ses_old","harness":"claude","location":"herdr w1:p2","runtime":"herdr","terminal":{"id":"p2"}}}`
+			return 200, `{"projectId":"prj_1","directory":"/repo/root","place":{"type":"terminal","runtime":"herdr","terminal":{"id":"p1"}},"running":{"sessionId":"ses_old","harness":"claude","location":"herdr w1:p2","runtime":"herdr","terminal":{"id":"p2"}}}`
 		case "/api/session/claim":
-			return 200, `{"sessionId":"ses_old","harnessSessionId":"h1","projectId":"prj_1","runtime":"herdr","routingSummary":"claude / opus","command":{"file":"/usr/local/bin/claude","args":["--resume","h1"],"env":{"VIBEST_SESSION_ID":"ses_old"}}}`
+			return 200, `{"sessionId":"ses_old","directory":"/worktrees/ses_old","harnessSessionId":"h1","projectId":"prj_1","runtime":"herdr","routingSummary":"claude / opus","command":{"file":"/usr/local/bin/claude","args":["--resume","h1"],"env":{"VIBEST_SESSION_ID":"ses_old"}}}`
 		}
 		return 404, "{}"
 	})
 	ctx := entryContext{Here: "/repo/root/sub", CallerEnv: map[string]string{"TERM": "xterm-256color"}, Env: onboardEnvIn(dir, "http://127.0.0.1:1"), Pid: 9999}
 	ui := newOnboardUI(true, "1\n")
-	outcome, err := runDefaultWith(onboardClient(socket), samplePing("99.0.0"), entryArgs{}, ui, ctx)
+	outcome, err := runDefaultWith(onboardClient(socket), samplePing("99.0.0"), entryArgs{Resume: new("ses_o")}, ui, ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := entryOutcome{Exec: true, File: "/usr/local/bin/claude", Args: []string{"--resume", "h1"}, Env: map[string]string{"VIBEST_SESSION_ID": "ses_old"}, Chdir: "/repo/root"}
+	want := entryOutcome{Exec: true, File: "/usr/local/bin/claude", Args: []string{"--resume", "h1"}, Env: map[string]string{"VIBEST_SESSION_ID": "ses_old"}, Chdir: "/worktrees/ses_old"}
 	if !reflect.DeepEqual(outcome, want) {
 		t.Fatalf("%+v", outcome)
 	}
@@ -106,8 +103,17 @@ func TestDefaultAttachToClaimMovesSessionChdirsAndPrintsNotices(t *testing.T) {
 	if !anyLine(ui.stderr, func(line string) bool { return line == "session: claude / opus" }) {
 		t.Fatalf("no routing: %q", ui.stderr)
 	}
+	if !anyLine(ui.stdout, func(line string) bool { return line == "session ses_old" }) {
+		t.Fatalf("no session id: %q", ui.stdout)
+	}
 	if len(seen) != 2 || seen[0].path != "/api/session/attach" || seen[1].path != "/api/session/claim" {
 		t.Fatalf("%+v", seen)
+	}
+	attach := parsedBody(t, seen[0].body)
+	for key, want := range map[string]string{"sessionId": "ses_o", "harnessSession": "continue"} {
+		if value, _ := attach.Get(key); value != want {
+			t.Fatalf("attach %s = %v", key, sock.JSON(value))
+		}
 	}
 	claim := parsedBody(t, seen[1].body)
 	for key, want := range map[string]string{"sessionId": "ses_old", "harnessSession": `"move"`, "pid": "9999"} {
@@ -130,7 +136,7 @@ func TestDefaultAttachToLaunchHandlesDetachAndHCAttachCommand(t *testing.T) {
 	socket := startOnboardServer(t, dir, func(_, path, _ string) (int, string) {
 		switch path {
 		case "/api/session/attach":
-			return 200, `{"projectId":"prj_1","directory":"/repo/root","firstStart":true,"place":{"type":"launch","runtime":"hc"},"running":null}`
+			return 200, `{"projectId":"prj_1","directory":"/repo/root","place":{"type":"launch","runtime":"hc"},"running":null}`
 		case "/api/session/launch":
 			return 200, `{"sessionId":"ses_new","projectId":"prj_1","runtime":"hc","terminal":{"id":"t1"},"location":"hc t1","attach":["env","HC_SOCKET=/s.sock","hc","attach","t1"],"routingSummary":"claude"}`
 		}
@@ -169,7 +175,7 @@ func TestDefaultNoRuntimeDetectedFallsBackToChooseRuntimeAndHarness(t *testing.T
 			if !ok {
 				return 500, `{"_tag":"SessionLaunchFailed","message":"` + noRuntimeDetected + `"}`
 			}
-			return 200, `{"projectId":"prj_1","directory":"/repo/root","firstStart":true,"place":{"type":"launch","runtime":` + sock.JSON(runtime) + `},"running":null}`
+			return 200, `{"projectId":"prj_1","directory":"/repo/root","place":{"type":"launch","runtime":` + sock.JSON(runtime) + `},"running":null}`
 		case method == "POST" && path == "/api/runtime/doctor":
 			return 200, `{"data":[{"runtime":"hc","status":"online","name":"hc","checks":[]},{"runtime":"rex","status":"online","name":"rex","checks":[]}],"cursor":{}}`
 		case method == "GET" && path == "/api/harness":
@@ -215,7 +221,7 @@ func TestDefaultRefusalsAndBinaryExecutionWithoutCLIFallback(t *testing.T) {
 			version, _ := packageVersion()
 			return 200, `{"protocol":` + sock.Protocol + `,"version":"` + version + `"}`
 		case method == "POST" && path == "/api/session/attach":
-			return 200, `{"projectId":"prj_1","directory":"/repo/root","firstStart":true,"place":{"type":"terminal","runtime":"herdr","terminal":{"id":"p1"}},"running":null}`
+			return 200, `{"projectId":"prj_1","directory":"/repo/root","place":{"type":"terminal","runtime":"herdr","terminal":{"id":"p1"}},"running":null}`
 		}
 		return 404, "{}"
 	})
@@ -224,6 +230,14 @@ func TestDefaultRefusalsAndBinaryExecutionWithoutCLIFallback(t *testing.T) {
 	_, err := runDefaultWith(onboardClient(socket), samplePing(""), entryArgs{Session: new("work")}, newOnboardUI(true, ""), ctx)
 	if err == nil || !strings.Contains(err.Error(), "--runtime-session work names a runtime's session") {
 		t.Fatalf("session: %v", err)
+	}
+	_, err = runDefaultWith(onboardClient(socket), samplePing(""), entryArgs{Resume: new("ses_a"), Continue: true}, newOnboardUI(true, ""), ctx)
+	if err == nil || !strings.Contains(err.Error(), "--continue and --resume both name the session to reopen") {
+		t.Fatalf("both: %v", err)
+	}
+	_, err = runDefaultWith(onboardClient(socket), samplePing(""), entryArgs{Resume: new(" ")}, newOnboardUI(true, ""), ctx)
+	if err == nil || !strings.Contains(err.Error(), "--resume needs a session id") {
+		t.Fatalf("empty: %v", err)
 	}
 	_, err = runDefaultWith(onboardClient(socket), samplePing(""), entryArgs{}, newOnboardUI(false, ""), ctx)
 	if err == nil || !strings.Contains(err.Error(), "taking over this herdr terminal requires an interactive TTY") {

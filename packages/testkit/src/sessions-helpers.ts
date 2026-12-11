@@ -38,18 +38,17 @@ export const nextProcess = (id: string) =>
     })
   })
 
-export const entryOfProject = (repo: string) =>
+export const rootOfProject = (repo: string) =>
   Effect.gen(function* () {
     const sessionStore = yield* SessionStore.Service
     const projectId = yield* projectOf(repo)
-    const found = yield* sessionStore.latestRoot(projectId)
+    const found = yield* sessionStore.lastOpenedRoot(projectId)
 
     if (found !== undefined) return found.id
 
     return (yield* sessionStore.startRoot(
       projectId,
       PULLING_PI.id,
-      false,
       {
         runtime: RUNTIME,
         target: { id: "test/coord" },
@@ -60,7 +59,7 @@ export const entryOfProject = (repo: string) =>
 
 export const runInput = (repo: string, harness: HarnessId = "pi") =>
   Effect.gen(function* () {
-    const parentSessionId = yield* entryOfProject(repo)
+    const parentSessionId = yield* rootOfProject(repo)
 
     return {
       machine: { id: "local" },
@@ -91,7 +90,7 @@ export const runWorking = (repo: string, harness: HarnessId = "pi") =>
     yield* settled
     const row = (yield* sessionStore.getSession(id))!
 
-    return { id, row, sessions, sessionStore, inboxStore, entryId: yield* entryOfProject(repo) }
+    return { id, row, sessions, sessionStore, inboxStore, entryId: yield* rootOfProject(repo) }
   })
 
 export const idleSession = (repo: string) =>

@@ -54,7 +54,6 @@ export interface Deps {
   readonly sessions: Session.Interface
   readonly attention: AttentionStore.Interface
   readonly projectOf: (info: Automation.Info) => Effect.Effect<Project, ProjectNotFound>
-  readonly entryOf: (projectId: string) => Effect.Effect<string | undefined>
   readonly projectOfSession: (sessionId: string) => Effect.Effect<string | undefined>
 }
 
@@ -64,7 +63,7 @@ export interface Project {
 }
 
 export const make =
-  ({ sessions, attention, projectOf, entryOf, projectOfSession }: Deps) =>
+  ({ sessions, attention, projectOf, projectOfSession }: Deps) =>
   (info: Automation.Info, reason: string, at: number, cause: Cause = "run"): Effect.Effect<void> => {
     const text = pausedText(info, reason, cause)
 
@@ -91,49 +90,17 @@ export const make =
         Effect.catchTag("SessionNotFound", () => otherwise),
       )
 
-    const startAgent = (agent: string) =>
-      Effect.gen(function* () {
-        const project = yield* projectOf(info)
-        const entry = yield* entryOf(project.id)
-
-        if (entry === undefined) return yield* askUser
-
-        yield* sessions.run({
-          machine: { id: "local" },
-          root: project.directory,
-          projectId: project.id,
-          name: info.name,
-          prompt: forTarget,
-          agent,
-          parentSessionId: entry,
-          request,
-        })
-      }).pipe(
-        Effect.asVoid,
-        Effect.tapError((error) =>
-          Effect.logWarning("automation paused notice: the target agent did not start", {
-            "automation.id": info.automationId,
-            cause: error,
-          }),
-        ),
-        Effect.catch(() => askUser),
-      )
-
     const target = info.target
     const creator = Automation.actorSessionId(info.actor)
 
     const activateTarget =
-      target === undefined
-        ? askUser
-        : target.type === "send"
-          ? projectOfSession(target.sessionId).pipe(
-              Effect.flatMap((projectId) =>
-                projectId === info.projectId ? tellSession(target.sessionId, forTarget, askUser) : askUser,
-              ),
-            )
-          : info.action.type === "code"
-            ? startAgent(target.agent)
-            : askUser
+      target?.type === "send"
+        ? projectOfSession(target.sessionId).pipe(
+            Effect.flatMap((projectId) =>
+              projectId === info.projectId ? tellSession(target.sessionId, forTarget, askUser) : askUser,
+            ),
+          )
+        : askUser
 
     const tell = creator === undefined ? activateTarget : tellSession(creator, text, activateTarget)
 

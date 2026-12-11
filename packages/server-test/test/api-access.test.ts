@@ -98,7 +98,7 @@ describe("vibest.sock access and endpoint coverage", () => {
           "session.claim",
           c["server.session"]["session.claim"]({
             headers: {},
-            payload: { agent: "coordinator", harness: "pi", harnessSession: "continue", terminal: { id: "test/p1" } },
+            payload: { agent: "coordinator", harness: "pi", terminal: { id: "test/p1" } },
           }),
         ],
         ["project.create", c["server.project"]["project.create"]({ payload: { directory: "x", repositories: ["y"] } })],
@@ -329,7 +329,7 @@ describe("vibest.sock access and endpoint coverage", () => {
           endpoint.identifier,
         )
 
-      const entryBefore = yield* sessionStore.latestRoot((yield* sessionStore.getSession(id))!.projectId)
+      const entryBefore = yield* sessionStore.lastOpenedRoot((yield* sessionStore.getSession(id))!.projectId)
 
       const entryCalls: ReadonlyArray<Effect.Effect<unknown, { readonly _tag: string }>> = [
         w["server.session"]["session.claim"]({
@@ -345,7 +345,7 @@ describe("vibest.sock access and endpoint coverage", () => {
 
       for (const call of entryCalls) assert.strictEqual(failureTag(yield* Effect.exit(call)), "Forbidden")
       assert.deepStrictEqual(
-        yield* sessionStore.latestRoot((yield* sessionStore.getSession(id))!.projectId),
+        yield* sessionStore.lastOpenedRoot((yield* sessionStore.getSession(id))!.projectId),
         entryBefore,
       )
 

@@ -10,7 +10,7 @@ it.effect("a session row's open execution is the newest one and its last executi
     const sessionStore = yield* SessionStore.Service
     const project = yield* projectOf("r")
     const child = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
-    const parent = (yield* sessionStore.startRoot(project, "pi", false, place, { agent: "coordinator" })).sessionId
+    const parent = (yield* sessionStore.startRoot(project, "pi", place, { agent: "coordinator" })).sessionId
     yield* sessionStore.insertSession(session(child, { terminal: null }), project, {
       parentSessionId: parent,
     })
@@ -61,12 +61,12 @@ it.effect("processesAt binds the live processes at that runtime and terminal", (
   }).pipe(Effect.provide(database(":memory:"))),
 )
 
-it.effect("reopening a Claude entry session with Pi stores Pi as its choice", () =>
+it.effect("reopening a Claude root session with Pi stores Pi as its choice", () =>
   Effect.gen(function* () {
     const sessionStore = yield* SessionStore.Service
     const project = yield* projectOf("r")
-    const { sessionId } = yield* sessionStore.startRoot(project, "claude", false, place, { agent: "coordinator" })
-    yield* sessionStore.startRoot(project, "pi", false, place, { agent: "coordinator" })
+    const { sessionId } = yield* sessionStore.startRoot(project, "claude", place, { agent: "coordinator" })
+    yield* sessionStore.startRoot(project, "pi", place, { agent: "coordinator", targetSessionId: sessionId })
     const row = (yield* sessionStore.getSession(sessionId))!
     assert.deepStrictEqual([row.choice.harness, row.process?.harness], ["pi", "pi"])
   }).pipe(Effect.provide(database(":memory:"))),

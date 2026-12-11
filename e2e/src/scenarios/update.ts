@@ -353,7 +353,7 @@ const olderAgents = async (w: World, tag: string, link: string, given: Record<st
 
     for (const [name, row, now, pane] of [
       ["subagent", before.sub, () => read("s.id = ?", sub), panes.sub],
-      ["entry session", before.entry, entryRow, panes.entry],
+      ["root session", before.entry, entryRow, panes.entry],
     ] as const) {
       await until(
         `the ${name} restarted on this integration`,

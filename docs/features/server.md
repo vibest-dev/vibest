@@ -79,7 +79,7 @@ names it. With no vibestd running it says so and exits 0. Only the user runs it.
 
 ## D15. Memory does not grow with use
 
-vibestd's memory does not grow with use. After a full collection, with an entry session and sessions started, sent
+vibestd's memory does not grow with use. After a full collection, with a root session and sessions started, sent
 messages and archived cycle after cycle, from the second cycle on its live objects, its JavaScript heap and its memory
 outside that heap stay level. Memory outside the heap is the footprint less the heap's capacity, read once the allocator
 has returned the pages the collection freed: a full collection every half second until two footprints agree within

@@ -301,7 +301,7 @@ describe("vibest.sock", () => {
       const herdr = yield* FakeRuntime
       const repo = yield* makeRepository
       const spawner = yield* asEntry(raw, repo)
-      const parent = (yield* sessionStore.latestRoot(yield* projectOf(repo)))!.id
+      const parent = (yield* sessionStore.lastOpenedRoot(yield* projectOf(repo)))!.id
       yield* Ref.set(herdr.onStarted, () => Effect.void)
 
       const { sessionId: id } = yield* spawner["server.session"]["session.run"]({
@@ -442,7 +442,6 @@ describe("vibest.sock", () => {
           payload: {
             agent: "coordinator",
             harness: "claude",
-            harnessSession: "continue",
             terminal: { id: "test/p1" },
           },
         })
@@ -474,23 +473,23 @@ describe("vibest.sock", () => {
   )
 
   test(
-    "every entry session launch names its own process, so a new conversation in the same entry session is told apart",
+    "every root session launch names its own process, so a new conversation in the same root session is told apart",
     Effect.gen(function* () {
       const sessionStore = yield* SessionStore.Service
       const c = yield* asCli(yield* client, yield* makeRepository)
 
-      const enter = (harness: "pi" | "claude") =>
+      const enter = (harness: "pi" | "claude", harnessSession: "new" | "continue") =>
         c["server.session"]["session.claim"]({
           headers: {},
-          payload: { agent: "coordinator", harness, harnessSession: "continue", terminal: { id: "test/p1" } },
+          payload: { agent: "coordinator", harness, harnessSession, terminal: { id: "test/p1" } },
         })
 
-      const first = yield* enter("pi")
+      const first = yield* enter("pi", "new")
       assert.strictEqual(
         first.command.env.VIBEST_PROCESS_ID,
         String(yield* sessionStore.currentProcessId(first.sessionId)),
       )
-      const second = yield* enter("claude")
+      const second = yield* enter("claude", "continue")
       assert.strictEqual(second.sessionId, first.sessionId)
       assert.strictEqual(
         second.command.env.VIBEST_PROCESS_ID,
@@ -697,7 +696,7 @@ describe("vibest.sock", () => {
   )
 
   test(
-    "an entry session manages only the sessions it started, and another project's reads them but does not list them; the command line (the user) manages any",
+    "a root session manages only the sessions it started, and another project's reads them but does not list them; the command line (the user) manages any",
     Effect.gen(function* () {
       const sessionStore = yield* SessionStore.Service
       const inboxStore = yield* InboxStore.Service
@@ -766,7 +765,7 @@ describe("vibest.sock", () => {
       assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "open")
       yield* a["server.session"]["session.send"]({
         params: { sessionId: id },
-        payload: { text: "from its own entry session" },
+        payload: { text: "from its own root session" },
       })
       const user = yield* asCli(yield* client, repo)
       yield* user["server.session"]["session.send"]({
@@ -775,7 +774,7 @@ describe("vibest.sock", () => {
       })
       assert.deepStrictEqual(
         (yield* inboxStore.pendingInbox(id)).map((r) => unwrapped(r.text)),
-        ["from its own entry session", "from the user"],
+        ["from its own root session", "from the user"],
       )
       assert.strictEqual(
         failureTag(
