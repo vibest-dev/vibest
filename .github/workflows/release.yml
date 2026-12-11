@@ -4,7 +4,7 @@ name: Release
 # main never carries a release version; its package.json files hold the development version 0.0.2-dev, and the tag
 # v<version> is the only record of a release. The owner starts this workflow on main from the Actions page, or
 #   gh workflow run release.yml -R vibest-dev/vibest --ref main [-f commit=<sha>] [-f bump=beta|patch|minor|major]
-#     [-f version=<exact version>] [-f release_notes=<markdown>]
+#     [-f version=<exact version>] [-f release_notes=<markdown>] [-f provenance=false]
 # commit: the known-good commit of main to release, empty for main's head; it must be an ancestor of main. Every job
 # builds, verifies, tags and publishes exactly that commit. The version comes from the tags only: bump beta (the
 # default) is the next x.y.z-beta.n after the highest tag; patch, minor and major bump the highest stable tag (with no
@@ -65,6 +65,11 @@ on:
         description: "Run every gate, then stop: no tag, no publish"
         required: true
         default: false
+        type: boolean
+      provenance:
+        description: "false publishes without a provenance attestation, for when the transparency log is down"
+        required: true
+        default: true
         type: boolean
 
 concurrency:
@@ -641,6 +646,8 @@ jobs:
       # failure can leave only some packages released. A re-run keeps each package already on npm with this exact
       # tarball (the same integrity) and fails on one published from a different tarball.
       - name: Publish
+        env:
+          PROVENANCE: ${{ inputs.provenance }}
         run: |
           # The field, empty when the package or version does not exist (E404); any other npm error fails.
           npm_view() {
@@ -661,7 +668,7 @@ jobs:
                 echo "$name@$VERSION is already on npm from this tarball; kept"
                 break
               fi
-              if npm publish "$npm_dir/$file" --provenance --tag "$DIST_TAG" --access public >"$RUNNER_TEMP/npm-publish.log" 2>&1 </dev/null; then
+              if npm publish "$npm_dir/$file" --provenance="$PROVENANCE" --tag "$DIST_TAG" --access public >"$RUNNER_TEMP/npm-publish.log" 2>&1 </dev/null; then
                 cat "$RUNNER_TEMP/npm-publish.log"
                 break
               fi
@@ -671,6 +678,10 @@ jobs:
               sleep "$pause"
             done
           done < "$npm_dir/publish-order"
+          if [ "$PROVENANCE" != true ]; then
+            echo "::warning::$VERSION is published to npm without a provenance attestation"
+            echo "Published to npm without a provenance attestation (provenance=false)" >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       # A stable release is marked Latest, so releases/latest/download moves to it; a beta is a prerelease and leaves
       # Latest alone, so Latest is always the newest stable (install.sh and `vibest update` read it for the stable

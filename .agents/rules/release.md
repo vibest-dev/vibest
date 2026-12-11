@@ -25,6 +25,9 @@
    a network error, or "cannot publish over the previously published version", which a publish that reached the
    registry but reported an error causes); every attempt first keeps a package already on npm with this tarball. Any
    other failure (authentication, a 4xx, a different tarball on npm) fails at once.
+   `-f provenance=false` publishes through trusted publishing without a provenance attestation, for when the
+   transparency log is down: npm then contacts no transparency log (an explicit `--provenance=false` turns off the
+   provenance trusted publishing adds by default), and the run summary says so. Everything else is the same.
    A release that stopped partway is finished by re-running the failed publish job of the same run
    ("Re-run failed jobs"). It keeps a tag already on that commit, each package already
    on npm with the same tarball integrity, and a published GitHub Release whose tag and assets match the checked files. Anything
