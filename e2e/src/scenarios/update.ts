@@ -231,10 +231,20 @@ const olderInstall = async (w: World, root: string) => {
   const share = path.join(root, "share", "vibest")
   const bin = path.join(root, "bin")
 
-  const installed = await w.run(root, ["sh", "-c", 'curl -fsSL "$0" | sh', `file://${release}/github/install.sh`], {
-    env: { VIBEST_DOWNLOAD_URL: `file://${release}/github`, VIBEST_INSTALL: share, VIBEST_BIN: bin },
-    timeoutMs: 120_000,
-  })
+  const installed = await w.run(
+    root,
+    [
+      "sh",
+      "-c",
+      'curl -fsSL "$0" | sh -s -- "$@"',
+      `file://${release}/github/install.sh`,
+      "--from",
+      path.join(release, "github"),
+      "--root",
+      root,
+    ],
+    { timeoutMs: 120_000 },
+  )
 
   expect(
     installed.code === 0 && out(installed).includes(`vibest ${OLDER_VERSION} installed`),
@@ -294,12 +304,22 @@ const olderAgents = async (w: World, tag: string, link: string, given: Record<st
   })
 
   const ran = await w.viaEntry(
-    ["run", "--runtime", "herdr", "pi", "--session", session, "--env", `PI_CODING_AGENT_DIR=${agentDir}`, ask("zero")],
+    [
+      "run",
+      "--runtime",
+      "herdr",
+      "pi",
+      "--runtime-session",
+      session,
+      "--env",
+      `PI_CODING_AGENT_DIR=${agentDir}`,
+      ask("zero"),
+    ],
     { cwd: repo, env, bin: link, timeoutMs: 120_000, asIs: true },
   )
 
   expect(ran.code === 0, `vibest run exited ${ran.code}: ${out(ran)}`)
-  const sub = (JSON.parse(ran.stdout) as { id: string }).id
+  const sub = (JSON.parse(ran.stdout) as { sessionId: string }).sessionId
   await until(
     "both agents report the older integration and their conversations",
     () => reported(entryRow(), OLDER_VERSION) && reported(read("s.id = ?", sub), OLDER_VERSION),
@@ -307,7 +327,7 @@ const olderAgents = async (w: World, tag: string, link: string, given: Record<st
   )
   const created = await vibest(["issue", "create", "Ship login"])
   expect(created.code === 0, `vibest issue create exited ${created.code}: ${out(created)}`)
-  const issue = (JSON.parse(created.stdout) as { id: string }).id
+  const issue = (JSON.parse(created.stdout) as { issueId: string }).issueId
   const before = { entry: entryRow()!, sub: read("s.id = ?", sub)! }
   const panes = { entry: paneOf(w, before.entry.id), sub: paneOf(w, sub) }
   const serverBefore = await w.serverPid()
@@ -445,7 +465,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "U11",
     title:
-      "an older release installed with install.sh, running vibestd and Pi agents, moves onto this build by install.sh and then vibest server restart: the restart stops the older vibestd, which does not answer server.ping, by its recorded pid, vibestd answers with this version, the agents restart in new panes on the same sessions and conversations, sessions are still listed, and so are the issues the older release made",
+      "an older release installed with install.sh, running vibestd and Pi agents, moves onto this build by install.sh and then vibest server restart: the restart asks the older vibestd to stop with server.stop, vibestd answers with this version, the agents restart in new panes on the same sessions and conversations, sessions are still listed, and so are the issues the older release made",
     run: async (w) => {
       needs("pi", "herdr")
       const model = holdsSlowMessageModel()
@@ -472,7 +492,7 @@ const checks: ReadonlyArray<Check> = [
 
         expect(
           restarted.code === 0 &&
-            said.includes("does not answer server.ping; stopping it by its recorded pid") &&
+            said.includes(`Replace vibestd ${OLDER_VERSION} `) &&
             said.includes("Restarting ") &&
             said.includes(agents.before.entry.id) &&
             said.includes(agents.before.sub.id),
