@@ -24,7 +24,7 @@ package, the E2E world code it reuses (`e2e/src`), the pinned harness versions a
   (`VIBEST_E2E_HARNESS_PATH` puts a folder of them first on the team's PATH). It runs the named checks against the real
   model and writes `replay/recordings/<id>.json`, replacing what was there. Scan the new file for hosts, users, keys and
   addresses before committing it. `pnpm replay` never records: a missing recording fails.
-- **CI.** The `replay` job runs each check on its own Linux runner on e2e-build's binary; S1-fanout replays 20 times.
+- **CI.** The `replay` job, started with ci.yml by hand (workflow_dispatch, never on a pull request or a push), runs each check on its own Linux runner on e2e-build's binary; S1-fanout replays 20 times.
   S62-pipeline was recorded on macOS (Claude Code's prompt names the platform) and runs only locally while macOS
   runners are not assigned.
 - **Evidence.** `replay/evidence/<run>/`, as E2E's.
