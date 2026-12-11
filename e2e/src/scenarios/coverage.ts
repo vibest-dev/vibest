@@ -638,7 +638,7 @@ const harness: ReadonlyArray<Check> = [
     covers: ["I16"],
     tier: "agent",
     title:
-      "grok starts with --no-leader, --trust and vibest's plugin dir, and nothing is registered in ~/.grok: its config.toml, hooks and installed plugins are as they were",
+      "grok starts with --no-leader, --trust and vibest's plugin dir, and nothing is registered in ~/.grok: its config.toml, hooks, installed plugins and skills are as they were",
     run: async (w) => {
       needs("grok", "herdr", "pi")
       await w.entry()
@@ -674,7 +674,11 @@ const harness: ReadonlyArray<Check> = [
       const removed = [...before.keys()].filter((file) => !after.has(file))
 
       const registration = [...changed, ...removed].filter(
-        (file) => file === "config.toml" || file.startsWith("hooks/") || file.startsWith("installed-plugins/"),
+        (file) =>
+          file === "config.toml" ||
+          file.startsWith("hooks/") ||
+          file.startsWith("installed-plugins/") ||
+          file.startsWith("skills/"),
       )
 
       expect(registration.length === 0, `~/.grok registration changed: ${registration.join(", ")}`)
