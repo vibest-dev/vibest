@@ -22,7 +22,10 @@ the running one is untouched.
 
 ## D4. Restart when idle
 
-`vibest server restart` with no agent working replaces vibestd: a new process answers on the same socket.
+`vibest server restart` with no agent working replaces vibestd: a new process answers on the same socket. It asks first;
+in a shell with no terminal it refuses and stops nothing, unless `--yes` is given, which replaces vibestd and restarts
+agents still on the old version without asking. A refusal of the stop itself (work still finishing) stays a refusal
+with `--yes`.
 
 ## D5. Protocol version
 
