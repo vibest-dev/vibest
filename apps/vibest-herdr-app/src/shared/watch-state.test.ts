@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import { harnessesConnected } from "./harness-list.ts"
+import { projectGroups } from "./project-groups.ts"
 import { LOCAL, type WatchedState } from "./vibest-model.ts"
 import {
   applyEvent,
@@ -19,6 +20,7 @@ import {
   repliesOf,
   RECENT_REPLIES,
   viewOf,
+  watchState,
 } from "./watch-state.ts"
 
 const NOW = 7
@@ -303,5 +305,29 @@ describe("leading", () => {
       ["child", "root"],
       ["orphan", null],
     ])
+  })
+
+  it("lets a running session lead when its parent is still listed but has exited", () => {
+    const base = ready().state
+
+    const [root, child, kept] = base.sessions.flatMap((s) => [
+      { ...s, id: "root", terminal: null },
+      { ...s, id: "child", parentId: "root" },
+      { ...s, id: "kept", parentId: "archived" },
+    ])
+
+    const sessions = [root!, child!, kept!]
+    const shown = watchState({ ...base, sessions })
+
+    expect(shown.sessions.map((s) => [s.id, s.parentId])).toEqual([
+      ["root", null],
+      ["child", null],
+      ["kept", null],
+    ])
+    expect(watchState(shown).sessions.map((s) => s.parentId)).toEqual(shown.sessions.map((s) => s.parentId))
+    expect(viewOf(published({ ...base, sessions }).view, "").sessions.map((s) => [s.id, s.parentId])).toEqual(
+      shown.sessions.map((s) => [s.id, s.parentId]),
+    )
+    expect(projectGroups(shown).flatMap((g) => g.tops.map((s) => s.id))).toEqual(["child", "kept"])
   })
 })

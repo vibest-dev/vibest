@@ -26,7 +26,7 @@ import {
 import { type HarnessList, LOCAL, type SessionReply, type VibestState } from "./vibest-model.ts"
 import { SIGNAL } from "./view-state-slots.ts"
 import { LEASE_MS, leaseStep, parseLease, type WatchLease } from "./watch-lease.ts"
-import { harnessListsOf, issuesOf, type Lists, repliesOf, viewOf } from "./watch-state.ts"
+import { harnessListsOf, issuesOf, type Lists, repliesOf, viewOf, watchState } from "./watch-state.ts"
 
 interface FeedConfig {
   readonly home?: string
@@ -272,7 +272,7 @@ export class WatchOwner {
   owning = false
 
   get state(): VibestState {
-    return this.owning ? this.feed.state : this.seen.state
+    return watchState(this.owning ? this.feed.state : this.seen.state)
   }
 
   start(cx: AsyncContext): void {
