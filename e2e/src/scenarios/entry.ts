@@ -142,6 +142,7 @@ const checks: ReadonlyArray<Check> = [
   },
   {
     id: "S84",
+    covers: ["S10"],
     title:
       "a Pi root session whose execution shows in `vibest ls` and `vibest result` and whose pane closed after it: bare `vibest` starts a new root session and conversation (another conversation reported, the earlier prompt not on screen, S10); `vibest --resume <id prefix>` reopens the first one (its new process reports that conversation, the earlier prompt on screen); `--continue` with `--resume`, an unknown id and an archived session are refused and start nothing",
     run: async (w) => {
