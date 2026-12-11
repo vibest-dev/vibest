@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -21,15 +22,19 @@ import (
 
 const loginPath = `r() { t=$(mktemp) || return; "$SHELL" "$1" env >"$t" 2>&1 & s=$!; (sleep 8; kill -9 $s) >/dev/null & w=$!; wait $s && sed -n "s/^PATH=//p" "$t" | tail -n 1; kill $w; rm -f "$t"; }; l=$(r -lic </dev/null 2>/dev/null); [ -n "$l" ] || l=$(r -lc </dev/null 2>/dev/null); PATH=$HOME/.local/bin:${l:+$l:}$PATH; export PATH; `
 
-const probeScript = loginPath + `uname -s; uname -m; sysctl -n sysctl.proc_translated 2>/dev/null || echo 0; ` +
+const pathVibests = `o=$IFS; IFS=:; for d in $PATH; do IFS=$o; p=$d/vibest; [ -f "$p" ] && [ -x "$p" ] || continue; while [ -L "$p" ]; do l=$(readlink "$p"); case $l in /*) p=$l;; *) p=${p%/*}/$l;; esac; done; printf '%s\t%s\n' "$d/vibest" "$(cd -P "${p%/*}" && pwd -P)/${p##*/}"; done`
+
+const probeMark = "vibest-probe"
+
+const probeScript = loginPath + "echo " + probeMark + `; uname -s; uname -m; sysctl -n sysctl.proc_translated 2>/dev/null || echo 0; ` +
 	`if [ -f /etc/alpine-release ] || ldd --version 2>&1 | grep -qi musl; then echo musl; else echo glibc; fi; ` +
-	`if command -v vibest >/dev/null; then vibest --version 2>/dev/null || echo broken; else echo missing; fi`
+	`if command -v vibest >/dev/null; then vibest --version 2>/dev/null || echo broken; else echo missing; fi; echo "$HOME"; ` + pathVibests
 
 const installScript = `set -e; command -v curl >/dev/null || { echo "vibest's install.sh needs curl there; nothing was changed" >&2; exit 3; }; n=$1; t=$(mktemp -d); trap 'rm -rf "$t"' EXIT; head -c "$n" > "$t/payload.tar"; ` +
 	`[ $(($(wc -c < "$t/payload.tar"))) -eq "$n" ] || { echo "the copy arrived incomplete; nothing was changed" >&2; exit 3; }; ` +
 	`tar -xf "$t/payload.tar" -C "$t"; if [ -n "$2" ]; then sh "$t/install.sh" --from "$t" --releases "$2"; else sh "$t/install.sh" --from "$t"; fi`
 
-const takeOverScript = loginPath + `exec "$HOME/.local/bin/vibest" upgrade --installed-version "$1"`
+const takeOverScript = loginPath + `exec vibest upgrade --installed-version "$1"`
 
 var portTarget = regexp.MustCompile(`^(.+):(\d+)$`)
 
@@ -64,10 +69,48 @@ func plainTarget(target string) bool {
 type there struct {
 	platform *update.PlatformTarget
 	version  string
+	home     string
+	found    []update.PathVibest
 }
 
 func (t there) missing() bool {
 	return t.version == ""
+}
+
+func (t there) packaged() (update.PathVibest, bool) {
+	if len(t.found) != 1 {
+		return update.PathVibest{}, false
+	}
+	only := t.found[0]
+	return only, update.DetectInstallMethod([]string{only.Link}, only.Real).Kind == update.InstallNpm
+}
+
+func (t there) refusal(target string) error {
+	if len(t.found) > 1 {
+		each := make([]string, len(t.found))
+		for i, entry := range t.found {
+			each[i] = entry.Link + " (remove it with: " + update.RemoveCommand(entry.Link, entry.Real) + ")"
+		}
+		return errors.New("MachineUpgradeFailed: " + target + " has " + strconv.Itoa(len(t.found)) + " vibest installs on PATH: " + strings.Join(each, ", ") + ". A machine keeps exactly one, and vibest does not choose which: remove all but one there, then run this again. Nothing was changed there")
+	}
+	if _, packaged := t.packaged(); len(t.found) == 0 || packaged {
+		return nil
+	}
+	if link, installed := t.found[0].Link, t.home+"/.local/bin/vibest"; link != installed {
+		return errors.New("MachineUpgradeFailed: vibest on " + target + " (" + link + ") is neither where install.sh puts it (" + installed + ") nor a package-manager install, so installing vibest " + Version + " would leave a second vibest beside it. Upgrade it there the way it was installed, or remove it and run this again. Nothing was changed there")
+	}
+	return nil
+}
+
+func foundVibests(lines []string) []update.PathVibest {
+	var found []update.PathVibest
+	for _, line := range lines {
+		link, real, ok := strings.Cut(line, "\t")
+		if ok && !slices.ContainsFunc(found, func(entry update.PathVibest) bool { return entry.Real == real }) {
+			found = append(found, update.PathVibest{Link: link, Real: real})
+		}
+	}
+	return found
 }
 
 func probe(target string) (there, error) {
@@ -76,22 +119,26 @@ func probe(target string) (there, error) {
 	command.Stderr = &stderr
 	out, err := command.Output()
 	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
-	if err != nil || len(lines) < 5 {
+	mark := slices.Index(lines, probeMark)
+	lines = lines[mark+1:]
+	if err != nil || mark < 0 || len(lines) < 6 {
 		return there{}, errors.New("MachineUpgradeFailed: cannot read the vibest version on " + target + " over ssh without a prompt (" + strings.TrimSpace(stderr.String()) + "), so it is not known to be older. Nothing was changed there")
 	}
-	facts := lines[len(lines)-5:]
+	facts := lines[:6]
 	platform, err := update.ResolvePlatformTarget(strings.ToLower(facts[0]), facts[1], facts[2] == "1", facts[3] == "musl")
 	if err != nil {
 		return there{}, errors.New("MachineUpgradeFailed: " + target + " runs " + facts[0] + " " + facts[1] + ", for which vibest has no build")
 	}
+	at := there{platform: platform, home: facts[5], found: foundVibests(lines[6:])}
 	if facts[4] == "missing" {
-		return there{platform: platform}, nil
+		return at, nil
 	}
 	version, ok := update.ExtractVersionFromOutput(facts[4])
 	if !ok {
 		return there{}, errors.New("MachineUpgradeFailed: cannot read the vibest version on " + target + " (vibest --version there printed " + strconv.Quote(facts[4]) + "), so it is not known to be older. Nothing was changed there")
 	}
-	return there{platform: platform, version: version}, nil
+	at.version = version
+	return at, nil
 }
 
 func ownInstall() update.InstallMethod {
@@ -180,7 +227,7 @@ func runThere(target string, person bool, stdin []byte, script string, args ...s
 	return nil
 }
 
-func installOn(target string, at there, url, releases string) error {
+func sendTo(target string, at there, url, releases string) error {
 	WriteStderrLine("Sending vibest " + Version + " (" + at.platform.ID + ") from " + url + " to " + target + "…")
 	sent, err := payload(url, at.platform)
 	if err != nil {
@@ -188,6 +235,28 @@ func installOn(target string, at there, url, releases string) error {
 	}
 	if err := runThere(target, false, sent, installScript, strconv.Itoa(len(sent)), releases); err != nil {
 		return errors.New("MachineUpgradeFailed: installing vibest " + Version + " on " + target + " " + err.Error())
+	}
+	return nil
+}
+
+func packageInstallOn(target string, at there, owned update.PathVibest) error {
+	shown := update.InstallCommandElsewhere(owned.Real, Version, at.platform).Shown()
+	WriteStderrLine("vibest on " + target + " (" + owned.Link + ") is a package-manager install, so it is upgraded the way it was installed: " + target + " fetches vibest " + Version + " from its npm registry, nothing is sent from here. Running there: " + shown + "…")
+	if err := runThere(target, false, nil, loginPath+shown); err != nil {
+		return errors.New("MachineUpgradeFailed: " + shown + " on " + target + " " + err.Error() + ". Fix that there and run this again; or, to have this machine send the release archive instead, remove that install there (" + update.RemoveCommand(owned.Link, owned.Real) + ") and run this again")
+	}
+	return nil
+}
+
+func installOn(target string, at there, url, releases string) error {
+	var err error
+	if owned, packaged := at.packaged(); packaged {
+		err = packageInstallOn(target, at, owned)
+	} else {
+		err = sendTo(target, at, url, releases)
+	}
+	if err != nil {
+		return err
 	}
 	if err := runThere(target, isInteractive(), nil, takeOverScript, Version); err != nil {
 		return errors.New("MachineUpgradeFailed: vibest " + Version + " is installed on " + target + ", but replacing its vibestd " + err.Error())
@@ -238,6 +307,9 @@ func machineUpgrade(m *Matches) int {
 		}
 		if !at.missing() && update.CompareVersions(at.version, Version) > 0 {
 			return 1, bridgeError("MachineUpgradeFailed: " + name + " runs vibest " + at.version + ", newer than this vibest " + Version + "; update this machine instead (vibest upgrade). Nothing was changed there")
+		}
+		if err := at.refusal(target); err != nil {
+			return 1, bridgeError(err.Error())
 		}
 		url, releases, err := releaseURL()
 		if err != nil {
