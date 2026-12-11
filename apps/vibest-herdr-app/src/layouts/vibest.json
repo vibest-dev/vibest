@@ -108,6 +108,7 @@
                     {
                       "id": "terminals",
                       "type": "block",
+                      "movable": false,
                       "content": {
                         "tab": "active",
                         "pane": {
