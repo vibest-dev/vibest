@@ -21,10 +21,15 @@ import (
 	"github.com/vibest-dev/vibest/go/update"
 )
 
-const (
-	reinstallLine = "curl -fsSL https://github.com/vibest-dev/vibest/releases/latest/download/install.sh | sh"
-	clearLine     = "\r\x1b[2K"
-)
+const clearLine = "\r\x1b[2K"
+
+func reinstallLine(version string) string {
+	line := "curl -fsSL https://github.com/vibest-dev/vibest/releases/download/v" + version + "/install.sh | sh"
+	if update.ChannelOf(version) == update.Beta {
+		return line + " -s -- --beta"
+	}
+	return line
+}
 
 func upgradeCommand() *Command {
 	return &Command{
@@ -300,7 +305,7 @@ func installCurl(method update.InstallMethod, platform *update.PlatformTarget, s
 	binDir := curlBinDir(shareDir)
 	versionsDir := joinPath(shareDir, "versions")
 	notWritable := func(dir, fix string, err error) error {
-		return errors.New("UpgradeFailed: vibest " + latest + " is out, but " + dir + " is not writable by you (" + sock.OSErrorText(err) + "), so vibest cannot install it there. Fix it with: " + fix + ", then run vibest upgrade again; or install vibest again where you can write: " + reinstallLine + ". Nothing was installed")
+		return errors.New("UpgradeFailed: vibest " + latest + " is out, but " + dir + " is not writable by you (" + sock.OSErrorText(err) + "), so vibest cannot install it there. Fix it with: " + fix + ", then run vibest upgrade again; or install vibest again where you can write: " + reinstallLine(latest) + ". Nothing was installed")
 	}
 	versionsOwner := shareDir
 	if _, err := os.Stat(versionsDir); err == nil {

@@ -794,6 +794,9 @@ const checks: ReadonlyArray<Check> = [
             updated.code === 1 &&
               said.includes(`${dir} is not writable by you`) &&
               said.includes(`Fix it with: ${fix}, then run vibest upgrade again`) &&
+              said.includes(
+                `install vibest again where you can write: curl -fsSL https://github.com/vibest-dev/vibest/releases/download/v${NEWER_VERSION}/install.sh | sh.`,
+              ) &&
               said.includes("Nothing was installed"),
             `vibest upgrade with ${dir} read-only exited ${updated.code}: ${said}`,
           )
