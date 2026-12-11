@@ -44,11 +44,29 @@ export default class Switcher extends View implements SwitcherUi {
     this.width = window.viewport_size().width
     this.done = false
 
-    if (!checking()) this.handle.focus()
+    if (!checking()) {
+      this.handle.focus()
+      cx.timer.after(200, (later) => this.releaseIfUnfocused(later))
+    }
   }
 
   close(): void {
-    if (!this.done) switcherClosed(null)
+    if (this.done) return
+
+    this.done = true
+    switcherClosed(null)
+  }
+
+  releaseIfUnfocused(cx: AsyncContext): void {
+    if (this.done) return
+
+    if (!window.is_window_active()) {
+      this.finish(false)
+
+      return
+    }
+
+    cx.timer.after(200, (later) => this.releaseIfUnfocused(later))
   }
 
   finish(open: boolean): void {
