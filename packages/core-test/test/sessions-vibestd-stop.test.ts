@@ -44,7 +44,6 @@ describe.concurrent("after a vibestd stop", () => {
       yield* sessionStore.startRoot(
         yield* projectOf(repo),
         "pi",
-        false,
         {
           runtime: RUNTIME,
           target: { id: "test/coord" },

@@ -75,7 +75,7 @@ const pluginSessionChecks: ReadonlyArray<Check> = [
   {
     id: "G17",
     title:
-      "a plugin's ctx.session.get and list show a subagent's parent and latest execution with how many messages it sent (0 when it only replied, 1 after one vibest send); ctx.session.send queues one message from the plugin per request, which the entry session's model sees naming the plugin, and one to an archived subagent goes to the session that started it",
+      "a plugin's ctx.session.get and list show a subagent's parent and latest execution with how many messages it sent (0 when it only replied, 1 after one vibest send); ctx.session.send queues one message from the plugin per request, which the root session's model sees naming the plugin, and one to an archived subagent goes to the session that started it",
     run: async (w) => {
       needs("pi", "herdr")
       const entryModel = recordingModel(() => reply("ok"))
@@ -95,7 +95,7 @@ const pluginSessionChecks: ReadonlyArray<Check> = [
         await fs.rename(`${file}.tmp`, file)
         await until("the probe plugin active", async () => (await w.activePlugins()).includes("session-probe"))
         const quiet = await runSub(w, m.repo, session, quietModel.url, "pi-probe-quiet", "reply only")
-        const sender = await runSub(w, m.repo, session, sending.url, "pi-probe-sender", "send to the entry session")
+        const sender = await runSub(w, m.repo, session, sending.url, "pi-probe-sender", "send to the root session")
 
         const probed = async (id: string) =>
           (await probedLines(log)).find((line) => line.id === id && line.got?.execution?.executionId === line.execution)
@@ -142,13 +142,13 @@ const pluginSessionChecks: ReadonlyArray<Check> = [
         }
 
         await until(
-          "the entry session's model saw the plugin's message",
+          "the root session's model saw the plugin's message",
           () => seen(entryModel).includes("<plugin>session-probe</plugin>"),
           60_000,
         )
         await w.ok(["archive", quiet], { cwd: m.repo, timeoutMs: 60_000 })
         await until(
-          "the message to the archived subagent reached the entry session",
+          "the message to the archived subagent reached the root session",
           () => pluginRows(w, entryId).some((r) => r.content.includes("after-archive")),
           60_000,
         )
@@ -216,11 +216,11 @@ const reminderChecks: ReadonlyArray<Check> = [
         )
 
         const quiet = await runSub(w, m.repo, session, quietModel.url, "pi-reminder-quiet", "reply only")
-        const sender = await runSub(w, m.repo, session, sending.url, "pi-reminder-sender", "send to the entry session")
+        const sender = await runSub(w, m.repo, session, sending.url, "pi-reminder-sender", "send to the root session")
         await completed(w, sender)
         await until("the quiet subagent reported", () => reminders(w, entryId, quiet).length > 0, 60_000)
         await until(
-          "the entry session's model saw the reminder",
+          "the root session's model saw the reminder",
           () => seen(entryModel).includes(`<plugin>${REMINDER}</plugin>`),
           60_000,
         )
@@ -252,7 +252,7 @@ const reminderChecks: ReadonlyArray<Check> = [
           )
         expect(
           inboxRows(w, `sender_plugin = '${REMINDER}' AND recipient_session_id <> ?`, entryId) === 0,
-          "a reminder went to a session other than the entry session",
+          "a reminder went to a session other than the root session",
         )
       } finally {
         entryModel.stop()
@@ -270,7 +270,7 @@ const idleStopChecks: ReadonlyArray<Check> = [
   {
     id: "G20",
     title:
-      "the shipped idle-stop plugin, once vibest.idle-stop is added to vibest.json with a short idleMinutes, stops a subagent idle that long, recorded as stopped by the plugin, and sends its creator one message from the plugin saying how to resume or archive it; a subagent with an open execution and the entry session keep running",
+      "the shipped idle-stop plugin, once vibest.idle-stop is added to vibest.json with a short idleMinutes, stops a subagent idle that long, recorded as stopped by the plugin, and sends its creator one message from the plugin saying how to resume or archive it; a subagent with an open execution and the root session keep running",
     run: async (w) => {
       needs("pi", "herdr")
       const entryModel = recordingModel(() => reply("ok"))
@@ -317,7 +317,7 @@ const idleStopChecks: ReadonlyArray<Check> = [
           `stopped by ${JSON.stringify(by)}`,
         )
         await until(
-          "the entry session's model saw the idle-stop message",
+          "the root session's model saw the idle-stop message",
           () => seen(entryModel).includes(`<plugin>${IDLE_STOP}</plugin>`) && seen(entryModel).includes(quiet),
           60_000,
         )
@@ -332,7 +332,7 @@ const idleStopChecks: ReadonlyArray<Check> = [
           `messages about ${quiet}: ${JSON.stringify(told)}`,
         )
         expect(processOf(busy)?.reason === null, `the busy subagent's process ended ${processOf(busy)?.reason}`)
-        expect(processOf(entryId)?.reason === null, `the entry session's process ended ${processOf(entryId)?.reason}`)
+        expect(processOf(entryId)?.reason === null, `the root session's process ended ${processOf(entryId)?.reason}`)
       } finally {
         entryModel.stop()
         quietModel.stop()

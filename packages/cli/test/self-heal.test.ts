@@ -156,7 +156,7 @@ layer(Platform.services)("server stop and ping socket handling", (it) => {
 
           const cli = yield* runVibest(layout.home, env, ["server", "restart"])
           assert.notStrictEqual(cli.code, 0)
-          assert.include(cli.stderr, "needs a yes on a terminal; nothing was stopped")
+          assert.include(cli.stderr, "needs a yes on a terminal, or --yes; nothing was stopped")
 
           const raw = yield* connect(layout.socket)
 

@@ -22,7 +22,10 @@ the running one is untouched.
 
 ## D4. Restart when idle
 
-`vibest server restart` with no agent working replaces vibestd: a new process answers on the same socket.
+`vibest server restart` with no agent working replaces vibestd: a new process answers on the same socket. It asks first;
+in a shell with no terminal it refuses and stops nothing, unless `--yes` is given, which replaces vibestd and restarts
+agents still on the old version without asking. A refusal of the stop itself (work still finishing) stays a refusal
+with `--yes`.
 
 ## D5. Protocol version
 
@@ -68,9 +71,7 @@ vibestd writes `vibestd.log` in the vibest home itself, one logfmt line per entr
 
 `vibest server stop` stops vibestd the way a restart does, without starting another: agents keep running in their
 terminals and queued messages stay for the next vibestd. It may refuse while vibestd's own work is still finishing, and
-names it. With no vibestd running it says so and exits 0. Only the user runs it. A vibestd from before protocol 29, which does
-not answer `server.ping`, is stopped by SIGTERM to the pid it recorded in `vibestd.json`, once `ps` shows that pid runs
-vibest; `vibest server restart` and `vibest upgrade` replace it the same way.
+names it. With no vibestd running it says so and exits 0. Only the user runs it.
 
 ## D14. Request counts
 
@@ -78,7 +79,7 @@ vibest; `vibest server restart` and `vibest upgrade` replace it the same way.
 
 ## D15. Memory does not grow with use
 
-vibestd's memory does not grow with use. After a full collection, with an entry session and sessions started, sent
+vibestd's memory does not grow with use. After a full collection, with a root session and sessions started, sent
 messages and archived cycle after cycle, from the second cycle on its live objects, its JavaScript heap and its memory
 outside that heap stay level. Memory outside the heap is the footprint less the heap's capacity, read once the allocator
 has returned the pages the collection freed: a full collection every half second until two footprints agree within

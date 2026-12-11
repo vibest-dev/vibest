@@ -43,6 +43,18 @@ const listSlot = (key: string): Slot<readonly string[]> => ({
   serialize: (value) => value,
 })
 
+export const switchChoice = (
+  key: string,
+  projectKeys: readonly string[],
+  spaceIds: readonly string[],
+): "project" | "space" | null => {
+  if (projectKeys.includes(key)) return "project"
+
+  if (spaceIds.includes(key)) return "space"
+
+  return null
+}
+
 const noKinds: MachineKinds = {}
 const noMarks: ProjectMarks = {}
 const noFiles: readonly PanelFile[] = []

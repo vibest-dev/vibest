@@ -281,6 +281,11 @@ export const showTabs = (): void => {
   showStart(null)
 }
 
+export const selectSpace = (id: string): void => {
+  showTabs()
+  run("space.select", { id })
+}
+
 export const chooseMachine = (machine: string): void => {
   const request = startRequest()
 
@@ -294,7 +299,7 @@ export const startTop = async (request: StartRequest, harness: string): Promise<
 
   const sessionId = await launch(
     place.projectId,
-    { harness, runtime: "hc", focus: false, harnessSession: request.fresh ? "new" : "continue" },
+    { harness, runtime: "hc", focus: false, harnessSession: "new" },
     place.machine,
   )
 

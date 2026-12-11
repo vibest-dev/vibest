@@ -164,7 +164,6 @@ export const make = Effect.gen(function* () {
     sessions,
     attention,
     projectOf: (info) => projectOfAutomation(info),
-    entryOf: (projectId) => sessionStore.latestRoot(projectId).pipe(Effect.map((entry) => entry?.id)),
     projectOfSession: (sessionId) =>
       sessionStore.sessionIdentity(sessionId).pipe(Effect.map((identity) => identity?.projectId)),
   })

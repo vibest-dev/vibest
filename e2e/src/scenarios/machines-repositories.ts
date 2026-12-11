@@ -5,8 +5,10 @@ import pkg from "../../../packages/cli/package.json" with { type: "json" }
 import { GENERATION } from "../../../packages/protocol/src/protocol.ts"
 import type { Check } from "../check.ts"
 import { ask } from "../fake-model.ts"
-import { alive, binary, buildVersion, expect, until, type World } from "../world.ts"
+import { alive, binary, buildVersion, expect, packs, Skip, until, type World } from "../world.ts"
+import { installers, packageRegistry } from "../world/package-managers.ts"
 import { buildPackagedVibest } from "../world/packaged.ts"
+import { OLDER_VERSION, olderRelease } from "../world/release-build.ts"
 import { fakeSsh, sh } from "./fake-ssh.ts"
 import { recordedVibestd, setup, stopVibestd, type Setup } from "./machines.ts"
 import { downloadPath, installSh, releaseRoutes, serve, sha256, thisInstall, workDir } from "./update.ts"
@@ -35,6 +37,23 @@ const twoRepositories = async (w: World) => {
 
   return { combo, shop, admin }
 }
+
+const withoutVibests = async (pathEnv: string) =>
+  (
+    await Promise.all(
+      pathEnv
+        .split(":")
+        .filter(Boolean)
+        .map((dir) =>
+          fs.access(path.join(dir, "vibest")).then(
+            () => [],
+            () => [dir],
+          ),
+        ),
+    )
+  )
+    .flat()
+    .join(":")
 
 const VERSION_LITERAL = `"${pkg.version}"`
 
@@ -196,7 +215,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M21",
     title:
-      "updating B from A: machine add to a B on an older vibest fails without a terminal naming --install and records nothing; add --install installs this release there through its install.sh, replaces B's vibestd and adds B connected; once B runs the older vibest again, a version with no published release is refused and changes nothing on B, and machine upgrade mb brings B back to this version with machine ls showing it connected when the command returns; machine upgrade refuses and changes nothing when B runs a newer vibest or its version cannot be read",
+      "updating B from A: machine add to a B on an older vibest fails without a terminal naming --install and records nothing; add --install installs this release there through its install.sh, replaces B's vibestd and adds B connected; once B runs the older vibest again, a version with no published release is refused and changes nothing on B, and machine upgrade mb brings B back to this version with machine ls showing it connected when the command returns; machine upgrade refuses and changes nothing when B runs a newer vibest, its version cannot be read, B has two vibest installs on PATH, or B's one vibest is neither install.sh's nor a package manager's",
     run: async (w) => {
       let s: Setup | undefined
       let release: ReturnType<typeof serve> | undefined
@@ -216,8 +235,10 @@ const checks: ReadonlyArray<Check> = [
         const binB = path.join(s.b, ".local", "bin")
         const link = path.join(binB, "vibest")
         const home = s.bEnv.VIBEST_HOME
+        const spare = path.join(s.b, "spare")
         await fs.mkdir(binB, { recursive: true })
-        const bEnv = { ...s.bEnv, HOME: s.b, PATH: `${binB}:${s.bEnv.PATH}` }
+        await fs.mkdir(spare)
+        const bEnv = { ...s.bEnv, HOME: s.b, PATH: `${binB}:${spare}:${await withoutVibests(s.bEnv.PATH)}` }
 
         const exports = Object.entries(bEnv)
           .flatMap(([k, v]) => (v === undefined ? [] : [`${k}=${sh(v)}`]))
@@ -273,10 +294,6 @@ const checks: ReadonlyArray<Check> = [
         expect((await fs.readlink(link)) === thisOnB, `${link} links ${await fs.readlink(link)}`)
         const replaced = await vibestdOnB()
         expect(replaced !== older && alive(replaced) && !alive(older), `B's vibestd ${older} -> ${replaced}`)
-        expect(
-          !(await Bun.file(path.join(home, "vibestd.pid")).exists()),
-          "the new vibestd on B left the older vibestd's vibestd.pid",
-        )
         const first = (await listed())[0]
         expect(first?.status === "connected" && first.version === buildVersion, `after add: ${JSON.stringify(first)}`)
 
@@ -322,6 +339,39 @@ const checks: ReadonlyArray<Check> = [
           expect((await fs.readlink(link)) === bin, `machine upgrade replaced ${bin} on B`)
         }
 
+        await runsOlder()
+        const second = path.join(spare, "vibest")
+        await fs.symlink(newerBin, second)
+        const two = await onA(["machine", "upgrade", "mb"])
+        expect(
+          two.code !== 0 &&
+            two.stderr.includes("b-host has 2 vibest installs on PATH") &&
+            two.stderr.includes(`rm ${link}`) &&
+            two.stderr.includes(`rm ${second}`) &&
+            two.stderr.includes("Nothing was changed there"),
+          `machine upgrade to a B with two installs: ${two.code} ${two.stderr}${two.stdout}`,
+        )
+        expect((await fs.readlink(link)) === olderBin, "machine upgrade changed B's link beside a second install")
+
+        await fs.rm(link)
+        await fs.rm(second)
+        await fs.symlink(olderBin, second)
+        const elsewhere = await onA(["machine", "upgrade", "mb"])
+        expect(
+          elsewhere.code !== 0 &&
+            elsewhere.stderr.includes(`vibest on b-host (${second})`) &&
+            elsewhere.stderr.includes("would leave a second vibest beside it") &&
+            elsewhere.stderr.includes("Nothing was changed there"),
+          `machine upgrade to a vibest outside install.sh's place: ${elsewhere.code} ${elsewhere.stderr}${elsewhere.stdout}`,
+        )
+        expect(
+          await fs.lstat(link).then(
+            () => false,
+            () => true,
+          ),
+          `machine upgrade installed ${link} beside ${second}`,
+        )
+
         const agent = await w.run(w.repository, [binary, "machine", "upgrade", "mb"], {
           env: { ...s.aEnv, VIBEST_SESSION_ID: crypto.randomUUID() },
         })
@@ -331,6 +381,89 @@ const checks: ReadonlyArray<Check> = [
           `agent ran machine upgrade: ${agent.stderr}`,
         )
       } finally {
+        release?.stop()
+        await s?.stop()
+      }
+    },
+  },
+  {
+    id: "M21-bun",
+    title:
+      "a B whose one vibest bun installed, at an older release, is upgraded the way it was installed: machine add --install from A has B's bun install this version from B's registry, saying so, the vibest on B's PATH reports this version, nothing is installed in B's ~/.local, and B is added connected on this version",
+    run: async (w) => {
+      if (packs === undefined) throw new Skip("needs this build's npm tarballs (pnpm verify)")
+      let s: Setup | undefined
+      let release: ReturnType<typeof serve> | undefined
+      let registry: Awaited<ReturnType<typeof packageRegistry>> | undefined
+
+      try {
+        registry = await packageRegistry([path.join(await olderRelease(), "npm"), packs], buildVersion)
+        const routes = new Map<string, () => Response>()
+        release = serve(routes)
+        const root = await workDir(w, "m21-bun")
+        const installA = await thisInstall(w, root, `${release.url}/releases`)
+
+        for (const [at, route] of releaseRoutes(buildVersion, installA.tarball, await sha256(installA.tarball)))
+          routes.set(at, route)
+        s = await setup(w, { aServerBinary: installA.link })
+        await stopVibestd(s.bEnv.VIBEST_HOME)
+        const bun = await installers.bun(w, await workDir(w, "m21-bun-b"), registry.url, OLDER_VERSION)
+        await fs.symlink(process.execPath, path.join(path.dirname(bun.link), "bun"))
+
+        const bEnv = {
+          ...s.bEnv,
+          ...bun.env,
+          HOME: s.b,
+          PATH: `${path.dirname(bun.link)}:${await withoutVibests(s.bEnv.PATH)}`,
+        }
+
+        const exports = Object.entries(bEnv)
+          .flatMap(([k, v]) => (v === undefined ? [] : [`${k}=${sh(v)}`]))
+          .join(" ")
+
+        await fs.writeFile(
+          path.join(w.root, "bin", "ssh"),
+          fakeSsh(w.root, exports, path.join(w.root, "empty-zdotdir")),
+          { mode: 0o755 },
+        )
+
+        const versionOnB = async () => (await w.run(s!.b, [bun.link, "--version"], { env: bEnv })).stdout.trim()
+        expect((await versionOnB()) === `vibest v${OLDER_VERSION}`, `B's bun install runs ${await versionOnB()}`)
+
+        const added = await w.run(w.repository, [installA.link, "machine", "add", "mb", "b-host", "--install"], {
+          env: s.aEnv,
+          timeoutMs: 300_000,
+        })
+
+        expect(
+          added.code === 0 &&
+            added.stdout.includes(`vibest ${buildVersion}; connected`) &&
+            added.stderr.includes("is a package-manager install") &&
+            added.stderr.includes(`bun add -g @vibest/cli@${buildVersion}`),
+          `machine add --install to a bun install: ${added.code} ${added.stderr}${added.stdout}`,
+        )
+        expect((await versionOnB()) === `vibest v${buildVersion}`, `B's bun install runs ${await versionOnB()}`)
+
+        const localNames = await fs.readdir(path.join(s.b, ".local"), { recursive: true }).then(
+          (found) => found.map(String),
+          () => [],
+        )
+
+        expect(
+          !localNames.some((name) => name === "bin/vibest" || name.startsWith("share/vibest")),
+          `machine add --install put an install.sh vibest beside B's bun install (${localNames.join(", ") || "none"})`,
+        )
+
+        const listed = JSON.parse(
+          (await w.run(w.repository, [installA.link, "machine", "ls"], { env: s.aEnv })).stdout,
+        ) as { data: Array<{ status: string; version?: string }> }
+
+        expect(
+          listed.data[0]?.status === "connected" && listed.data[0].version === buildVersion,
+          `after add: ${JSON.stringify(listed.data)}`,
+        )
+      } finally {
+        await registry?.stop()
         release?.stop()
         await s?.stop()
       }

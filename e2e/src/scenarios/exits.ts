@@ -28,7 +28,7 @@ export const piProject = async (w: World, name: string) => {
   const q = <A>(sql: string, ...args: Array<string | number>) => row<A>(w, sql, ...args)
   const directory = await fs.realpath(repo)
   await until(
-    "the entry session's conversation",
+    "the root session's conversation",
     () =>
       q<{ c: string | null }>(
         `SELECT s.harness_session_id AS c FROM ${SESSIONS} s JOIN project p ON p.id = s.project_id

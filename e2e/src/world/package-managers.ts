@@ -89,7 +89,7 @@ const execPrefix = async (w: World) => {
   return path.dirname(path.dirname(node.stdout.trim()))
 }
 
-type Installer = (w: World, root: string, registry: string) => Promise<Installed>
+type Installer = (w: World, root: string, registry: string, version?: string) => Promise<Installed>
 
 export const runnerDir = (tool: string) => path.dirname(Bun.which(tool)!)
 
@@ -156,7 +156,7 @@ export const installers = {
 
     return { link: path.join(home, "bin", "vibest"), env }
   },
-  bun: async (w, root, registry) => {
+  bun: async (w, root, registry, version = buildVersion) => {
     const home = path.join(root, "bun")
 
     const env = {
@@ -171,8 +171,8 @@ export const installers = {
       "bun",
       "add",
       "-g",
-      `@vibest/cli@${buildVersion}`,
-      `@vibest/cli-${detectPlatformTarget()}@${buildVersion}`,
+      `@vibest/cli@${version}`,
+      `@vibest/cli-${detectPlatformTarget()}@${version}`,
     ])
 
     return { link: path.join(home, "bin", "vibest"), env }

@@ -20,9 +20,9 @@ the one it installs. The download has no total time limit. An install either
 links the new version, a complete copy that runs, or leaves the old install as it was; a directory of the new version
 left by an earlier attempt is replaced by the copy just downloaded.
 
-## U2. Updating with a Pi entry session mid-execution
+## U2. Updating with a Pi root session mid-execution
 
-`vibest upgrade` replaces vibestd with the new version and restarts an old Pi entry session that is mid-execution, in its own
+`vibest upgrade` replaces vibestd with the new version and restarts an old Pi root session that is mid-execution, in its own
 terminal: its harness process ends, the open execution ends interrupted, and vibest queues a message telling it to
 continue (`vibest upgrade is done and restarted this agent; …`), which resumes the same session and conversation with a new harness process, in a new terminal (the old one closed with its harness, S68); the next
 execution takes that message and continues the work, and messages still arrive.
@@ -36,7 +36,7 @@ Database schema changes are applied atomically in one SQLite transaction when th
 
 ## U4. A session does not update vibest
 
-`vibest upgrade` run by a session, the entry session included, is refused as the user's command; nothing is installed or
+`vibest upgrade` run by a session, the root session included, is refused as the user's command; nothing is installed or
 restarted and the session keeps running.
 
 ## U5. A usage limit fails the execution
@@ -56,12 +56,12 @@ pane on the same conversation, with a new harness process and the new integratio
 ## U11. An older release moves onto this version by install.sh
 
 An older release, installed with `install.sh`, with vibestd and Pi agents running, moves onto this version by
-`install.sh` of this version and then `vibest server restart`: the older vibestd does not answer `server.ping`, so the
-restart stops it by the pid it recorded and starts this version's; vibestd answers with the new version, the entry
+`install.sh` of this version and then `vibest server restart`: the restart asks the older vibestd to stop with
+`server.stop` and starts this version's; vibestd answers with the new version, the entry
 session and the subagent restart in new panes with their session and conversation and a new harness process,
 sessions are still listed, and so are the issues the older release made. The older release is the last release a
-user updates from: its published GitHub release assets and npm tarballs, installed with its own install.sh or npm. Its own `vibest update` cannot move onto this version (docs/design/distribution.md, Updating from
-0.0.2-beta.15 and earlier).
+user updates from: its published GitHub release assets and npm tarballs, installed with its own install.sh or npm. A release older than
+0.0.2-beta.17 is not updated from: such a machine installs 0.0.2-beta.17 once, then updates.
 
 The checks that need a release newer than this one (U14 to U19) use a build of this checkout labelled 99.0.0. The
 older release (`OLDER_VERSION` in `e2e/src/world/release-build.ts`) moves to each new release once
@@ -76,7 +76,7 @@ it is published.
 ## U12. This vibest replaces an older release's vibestd
 
 One `vibest upgrade` run by this vibest, while vibestd is an older release installed with `install.sh` whose link already runs this vibest (as an update leaves it), replaces that
-vibestd and restarts the agents on the old integration: the entry session and the subagent keep their session and
+vibestd and restarts the agents on the old integration: the root session and the subagent keep their session and
 conversation, with a new harness process in a new pane, and the new vibestd is no child of a vibest process.
 
 ## U14. A download that fails installs nothing

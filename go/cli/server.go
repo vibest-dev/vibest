@@ -1,17 +1,13 @@
 package cli
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/vibest-dev/vibest/go/api"
@@ -20,14 +16,14 @@ import (
 )
 
 const (
-	versionProbeTimeout               = 15 * time.Second
-	firstVersionRestartableWithAgents = "0.0.1-beta.10"
-	stopReplyTimeout                  = 55 * time.Second
-	stopObserveTimeout                = 15 * time.Second
-	observePollInterval               = 100 * time.Millisecond
-	startPollInterval                 = 200 * time.Millisecond
-	heapDumpTimeout                   = 300 * time.Second
-	agentsRefused                     = "their calls to vibestd will be refused with a message that names vibest upgrade"
+	versionProbeTimeout = 15 * time.Second
+	updateFloor         = "0.0.2-beta.17"
+	stopReplyTimeout    = 55 * time.Second
+	stopObserveTimeout  = 15 * time.Second
+	observePollInterval = 100 * time.Millisecond
+	startPollInterval   = 200 * time.Millisecond
+	heapDumpTimeout     = 300 * time.Second
+	agentsRefused       = "their calls to vibestd will be refused with a message that names vibest upgrade"
 )
 
 var stopRefusalTags = []string{
@@ -65,7 +61,10 @@ func serverCommand() *Command {
 			{
 				Name:  "restart",
 				About: "Replace the running vibestd with this vibest, after you confirm. May refuse while work is still finishing. Then asks whether to restart agents still on the old version, keeping their conversations",
-				Run:   serverRestart,
+				Args: []*Arg{
+					{ID: "yes", Long: "yes", Help: "Replace vibestd and restart agents still on the old version without asking. For a shell with no terminal", Action: SetTrue},
+				},
+				Run: serverRestart,
 			},
 			{
 				Name:      "heap-dump",
@@ -115,16 +114,10 @@ func stopServer() error {
 	client := api.Unix(socket)
 	ping, err := client.Ping()
 	if err != nil {
-		older, recorded := unansweringServer(sock.VibestHome(), err)
-		if !recorded {
-			WriteStdoutLine("vibestd is not running on " + socket)
-			return nil
+		if older := olderThanFloor(socket, err); older != nil {
+			return older
 		}
-		pid, _ := pingPid(older)
-		if !stopByPid(pid, stopObserveTimeout) {
-			return errors.New(described(older) + " does not answer on " + socket + " and still runs " + formatDuration(stopObserveTimeout) + " after SIGTERM; see vibest server status")
-		}
-		WriteStdoutLine("vibestd stopped on " + socket)
+		WriteStdoutLine("vibestd is not running on " + socket)
 		return nil
 	}
 	if ping.Instance == nil {
@@ -160,16 +153,16 @@ func serverRestart(m *Matches) int {
 	if err != nil {
 		return exitWith(err)
 	}
-	return exitWith(restartServer(serverTarget{version: Version, command: command}))
+	return exitWith(restartServer(serverTarget{version: Version, command: command}, m.Flag("yes")))
 }
 
-func restartServer(target serverTarget) error {
+func restartServer(target serverTarget, yes bool) error {
 	home := sock.VibestHome()
 	var oldCommand []string
 	if ping, err := api.Unix(sock.SocketPathIn(home)).Ping(); err == nil {
 		oldCommand = ping.Command
 	}
-	if failed := replaceServer(target, target.command, true); failed != nil {
+	if failed := replaceServer(target, target.command, !yes); failed != nil {
 		if failed.outcome == outcomeDeclined {
 			WriteStdoutLine(leftMessage(outcomeDeclined) + ".")
 			return nil
@@ -184,7 +177,7 @@ func restartServer(target serverTarget) error {
 		}
 		return errors.New("ReplaceFailed: " + failed.message + next)
 	}
-	return restartAgents(Version, false, restartForServer, uint32(os.Getpid()))
+	return restartAgents(Version, yes, restartForServer, uint32(os.Getpid()))
 }
 
 func serverHeapDump(m *Matches) int {
@@ -318,21 +311,30 @@ func isTargetPing(ping, old api.PingResult, target serverTarget) bool {
 		ping.Version == target.version && sameCommand(ping.Command, target.command)
 }
 
+func olderThanFloor(socket string, err error) error {
+	apiErr, ok := asAPIError(err)
+	if !ok {
+		return nil
+	}
+	status, answered := apiErr.StatusCode()
+	if !answered || status != 404 {
+		return nil
+	}
+	return errors.New("the vibestd on " + socket + " is older than " + updateFloor + ", the oldest release this vibest updates from; nothing was stopped. Install " + updateFloor + " once (" + reinstallLine(updateFloor) + "), run vibest server restart with it, then run vibest upgrade")
+}
+
 func replaceServer(target serverTarget, startedFrom []string, confirm bool) *replaceFailed {
 	home := sock.VibestHome()
 	socket := sock.SocketPathIn(home)
 	client := api.Unix(socket)
 	old, err := client.Ping()
-	recorded := false
 	if err != nil {
-		if old, recorded = unansweringServer(home, err); !recorded {
-			return &replaceFailed{outcomeUnchanged, "no vibestd answers on " + socket + " (not running, or not reachable); nothing was stopped. To start one: vibest server start"}
+		if older := olderThanFloor(socket, err); older != nil {
+			return &replaceFailed{outcomeUnchanged, older.Error()}
 		}
+		return &replaceFailed{outcomeUnchanged, "no vibestd answers on " + socket + " (not running, or not reachable); nothing was stopped. To start one: vibest server start"}
 	}
 	oldPid, oldPidKnown := pingPid(old)
-	if !recorded && (old.Instance == nil || old.Protocol == nil) {
-		return &replaceFailed{outcomeUnchanged, described(old) + " cannot be asked to stop by this vibest (it predates server.stop). " + stopByHand(socket, oldPid, oldPidKnown)}
-	}
 	oldInstance := valueOr(old.Instance, "")
 	if reported := probeVersionDisplay(target.command); reported != target.version {
 		return &replaceFailed{outcomeUnchanged, "`" + quotedArgv(target.command) + " --version` reports " + reported + ", not " + target.version + "; vibestd was not stopped"}
@@ -349,20 +351,14 @@ func replaceServer(target serverTarget, startedFrom []string, confirm bool) *rep
 			return failed
 		}
 	}
-	answering, stopped := false, true
-	if recorded {
-		WriteStdoutLine(described(old) + " does not answer server.ping; stopping it by its recorded pid.")
-		stopped = stopByPid(oldPid, stopObserveTimeout)
-	} else {
-		note, failed := sendStopRequest(client, oldInstance, stopReplyTimeout)
-		if failed != nil {
-			return failed
-		}
-		if note != "" {
-			WriteStdoutLine(note)
-		}
-		answering, stopped = waitForOldStop(client, oldInstance, stopObserveTimeout)
+	note, failed := sendStopRequest(client, oldInstance, stopReplyTimeout)
+	if failed != nil {
+		return failed
 	}
+	if note != "" {
+		WriteStdoutLine(note)
+	}
+	answering, stopped := waitForOldStop(client, oldInstance, stopObserveTimeout)
 	if !stopped {
 		return &replaceFailed{outcomeUnknown, "vibestd instance " + oldInstance + " still answers " + formatDuration(stopObserveTimeout) + " after its Stop was sent; it was not stopped, or is still stopping. Stop was not sent again and nothing else was done; see vibest server status"}
 	}
@@ -413,9 +409,8 @@ func startTarget(home string, target serverTarget, startedFrom []string) *replac
 
 func confirmReplace(old api.PingResult, oldPid uint64, oldPidKnown bool, target serverTarget) *replaceFailed {
 	if !isInteractive() {
-		return &replaceFailed{outcomeUnchanged, "replacing vibestd needs a yes on a terminal; nothing was stopped"}
+		return &replaceFailed{outcomeUnchanged, "replacing vibestd needs a yes on a terminal, or --yes; nothing was stopped"}
 	}
-	quietOnly := old.Version == "" || update.CompareVersions(old.Version, firstVersionRestartableWithAgents) < 0
 	oldVersion := old.Version
 	if oldVersion == "" {
 		oldVersion = "unknown"
@@ -424,11 +419,7 @@ func confirmReplace(old api.PingResult, oldPid uint64, oldPidKnown bool, target 
 	if oldPidKnown {
 		oldPidText = strconv.FormatUint(oldPid, 10)
 	}
-	tail := " Agents keep running. [y/N]: "
-	if quietOnly {
-		tail = " This old vibestd refuses while any agent is open. [y/N]: "
-	}
-	question := "Replace vibestd " + oldVersion + " (pid " + oldPidText + ") with " + target.version + "?" + tail
+	question := "Replace vibestd " + oldVersion + " (pid " + oldPidText + ") with " + target.version + "? Agents keep running. [y/N]: "
 	if !askYesNo(question, defaultPromptTimeout, false) {
 		return &replaceFailed{outcomeDeclined, "not confirmed; nothing was stopped"}
 	}
@@ -462,17 +453,8 @@ func classifyStopReply(err error, replyTimeout time.Duration) (string, *replaceF
 	return "The reply to Stop was lost or could not be read (" + tag + "); watching vibestd instead.", nil
 }
 
-func currentDirLossy() string {
-	cwd, err := syscall.Getwd()
-	if err != nil {
-		return "."
-	}
-	return lossyString([]byte(cwd))
-}
-
 func sendStopRequest(client *api.Client, oldInstance string, replyTimeout time.Duration) (string, *replaceFailed) {
-	headers := api.StopHeaders(currentDirLossy())
-	stopClient := client.WithHeaders(headers).WithTimeout(replyTimeout)
+	stopClient := client.WithTimeout(replyTimeout)
 	var reply api.ServerStopResponse
 	err := stopClient.PostJSON(api.EndpointServerStop.Path, api.ServerStopRequest{Instance: oldInstance}, &reply)
 	return classifyStopReply(err, replyTimeout)
@@ -568,11 +550,7 @@ func restartAgents(version string, yes bool, caller restartCaller, afterPid uint
 	if !yes {
 		lead, list := restartLead(version, caller), outdatedList(ids, working)
 		if !isInteractive() {
-			how := "vibest upgrade --yes"
-			if caller == restartForServer {
-				how = "vibest server restart in a terminal"
-			}
-			WriteStdoutLine(lead + " " + list + ". Not restarted without a terminal (" + how + " restarts them); " + agentsRefused + " until then.")
+			WriteStdoutLine(lead + " " + list + ". Not restarted without a terminal (vibest upgrade --yes restarts them); " + agentsRefused + " until then.")
 			return nil
 		}
 		target, conversation := "it", "its conversation"
@@ -614,47 +592,4 @@ func outdatedList(ids, working []string) string {
 		noun, verb = "agent", "runs"
 	}
 	return fmt.Sprintf("%d %s still %s the old integration (%s%s)", len(ids), noun, verb, strings.Join(ids, ", "), busy)
-}
-
-func unansweringServer(home string, pingErr error) (api.PingResult, bool) {
-	var apiErr *api.ApiError
-	if !errors.As(pingErr, &apiErr) {
-		return api.PingResult{}, false
-	}
-	if status, ok := apiErr.StatusCode(); !ok || status != 404 {
-		return api.PingResult{}, false
-	}
-	data, err := sock.ReadServerInfo(home)
-	if err != nil {
-		return api.PingResult{}, false
-	}
-	var recorded struct {
-		Pid     float64 `json:"pid"`
-		Version string  `json:"version"`
-	}
-	if json.Unmarshal(data, &recorded) != nil || recorded.Pid < 1 || recorded.Pid != math.Trunc(recorded.Pid) {
-		return api.PingResult{}, false
-	}
-	pid := strconv.FormatFloat(recorded.Pid, 'f', 0, 64)
-	out, err := exec.Command("ps", "-p", pid, "-o", "command=").Output()
-	fields := strings.Fields(string(out))
-	if err != nil || len(fields) == 0 || (filepath.Base(fields[0]) != "vibest" && filepath.Base(fields[0]) != "vibestd") {
-		return api.PingResult{}, false
-	}
-	return api.PingResult{Version: recorded.Version, Pid: new(api.Float(recorded.Pid))}, true
-}
-
-func stopByPid(pid uint64, timeout time.Duration) bool {
-	if syscall.Kill(int(pid), syscall.SIGTERM) != nil {
-		return true
-	}
-	deadline := time.Now().Add(timeout)
-	for syscall.Kill(int(pid), 0) == nil {
-		now := time.Now()
-		if !now.Before(deadline) {
-			return false
-		}
-		time.Sleep(min(observePollInterval, deadline.Sub(now)))
-	}
-	return true
 }

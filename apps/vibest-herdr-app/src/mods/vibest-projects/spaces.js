@@ -31,7 +31,7 @@ import {
   machineIcon,
 } from "../../shared/machine-icons.ts"
 import { isProjectSpace } from "../../shared/project-space.ts"
-import { showTabs, viewMode } from "../../shared/session-ui.ts"
+import { selectSpace, showTabs, viewMode } from "../../shared/session-ui.ts"
 import { SMALL, TEXT } from "../../shared/text-size.ts"
 import { CLEAR, RADIUS, RADIUS_SMALL } from "../../shared/tokens.ts"
 import { viewState } from "../../shared/view-state.ts"
@@ -808,7 +808,7 @@ export default class Spaces {
         if (from !== null && over === w.id && from !== w.id) {
           const index = spaces().findIndex((s) => s.id === w.id)
           if (index !== -1) run("space.move", { id: from, index: index + 1 })
-        } else if (from === w.id) (showTabs(), run("space.select", { id: w.id }))
+        } else if (from === w.id) selectSpace(w.id)
         cx.notify()
       })
       .on_mouse_down("right", () => this.menu(w))
@@ -854,7 +854,7 @@ export default class Spaces {
         .when(w.active && inSpaces(), (el) => el.bg(t.selected))
         .when(!w.active || !inSpaces(), (el) => el.hover((s) => s.bg(t.hover)))
         .cursor_pointer()
-        .on_click(() => (showTabs(), run("space.select", { id: w.id })))
+        .on_click(() => selectSpace(w.id))
         .child(
           div()
             .text_color(w.active && inSpaces() ? t.foreground : t.muted)

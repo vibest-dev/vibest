@@ -239,7 +239,6 @@ describe("vibestd /api/mcp endpoints", () => {
           const session = yield* (yield* SessionStore.Service).startRoot(
             projectId,
             "pi",
-            false,
             { runtime: "herdr", target: { id: "test/mcp-dir" } },
             { agent: "coordinator", projectDirectory: project },
           )

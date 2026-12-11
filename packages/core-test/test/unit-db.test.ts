@@ -38,39 +38,43 @@ const complete = (
 
 describe("Db", () => {
   it.effect(
-    "one entry session per project; fresh starts a new one and ends the old one; a harness switch clears the conversation; a conversation report names an existing session",
+    "each start without a target is a new root session and ends what ran in that terminal; a target reopens it; a harness switch clears the conversation; a conversation report names an existing session",
     () =>
       Effect.gen(function* () {
         const db = yield* stores
 
-        const first = yield* db.session.startRoot(yield* projectOf("r"), "pi", false, place, ENTRY)
+        const reopen = (id: string) => ({ ...ENTRY, targetSessionId: id })
+        const first = yield* db.session.startRoot(yield* projectOf("r"), "pi", place, ENTRY)
         assert.isNull(first.harnessSessionId)
         yield* db.session.noteConversation(first.sessionId, "s1")
-        const again = yield* db.session.startRoot(yield* projectOf("r"), "pi", false, place, ENTRY)
+        const again = yield* db.session.startRoot(yield* projectOf("r"), "pi", place, reopen(first.sessionId))
         assert.strictEqual(again.sessionId, first.sessionId)
         assert.strictEqual(again.harnessSessionId, "s1")
         yield* db.session.noteConversation("0e0e0000-0e0e-40e0-80e0-0e0e00000e0e", "x")
         assert.strictEqual(
-          (yield* db.session.startRoot(yield* projectOf("r"), "pi", false, place, ENTRY)).harnessSessionId,
+          (yield* db.session.startRoot(yield* projectOf("r"), "pi", place, reopen(first.sessionId))).harnessSessionId,
           "s1",
         )
-        const renewed = yield* db.session.startRoot(yield* projectOf("r"), "pi", true, place, ENTRY)
+        const renewed = yield* db.session.startRoot(yield* projectOf("r"), "pi", place, ENTRY)
         assert.notStrictEqual(renewed.sessionId, first.sessionId)
         assert.isNull(renewed.harnessSessionId)
         yield* db.session.noteConversation(renewed.sessionId, "s4")
         assert.isNull(
-          (yield* db.session.startRoot(yield* projectOf("r"), "claude", false, place, ENTRY)).harnessSessionId,
+          (yield* db.session.startRoot(yield* projectOf("r"), "claude", place, reopen(renewed.sessionId)))
+            .harnessSessionId,
         )
         yield* db.session.noteConversation(renewed.sessionId, "c1")
         assert.strictEqual(
-          (yield* db.session.startRoot(yield* projectOf("r"), "pi", false, place, ENTRY)).sessionId,
+          (yield* db.session.startRoot(yield* projectOf("r"), "pi", place, reopen(renewed.sessionId))).sessionId,
           renewed.sessionId,
         )
-        assert.isNull((yield* db.session.startRoot(yield* projectOf("r"), "pi", false, place, ENTRY)).harnessSessionId)
+        assert.isNull(
+          (yield* db.session.startRoot(yield* projectOf("r"), "pi", place, reopen(renewed.sessionId))).harnessSessionId,
+        )
         yield* db.session.noteConversation(renewed.sessionId, "s6")
         yield* db.session.noteConversation(renewed.sessionId, "s7")
         assert.strictEqual(
-          (yield* db.session.startRoot(yield* projectOf("r"), "pi", false, place, ENTRY)).harnessSessionId,
+          (yield* db.session.startRoot(yield* projectOf("r"), "pi", place, reopen(renewed.sessionId))).harnessSessionId,
           "s7",
         )
         const sql = yield* SqlClient.SqlClient
@@ -87,7 +91,7 @@ describe("Db", () => {
           ORDER BY ended_at, id`
 
         assert.strictEqual(ends.at(-1)?.reason, "exited")
-        assert.strictEqual((yield* db.session.latestRoot(yield* projectOf("r")))?.id, renewed.sessionId)
+        assert.strictEqual((yield* db.session.lastOpenedRoot(yield* projectOf("r")))?.id, renewed.sessionId)
       }).pipe(Effect.provide(databaseWithBusAndSql(":memory:"))),
   )
 
@@ -280,7 +284,7 @@ describe("Db", () => {
       Effect.gen(function* () {
         const db = yield* stores
         const id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
-        const parent = yield* db.session.startRoot(yield* projectOf("r"), "pi", false, place, ENTRY)
+        const parent = yield* db.session.startRoot(yield* projectOf("r"), "pi", place, ENTRY)
         yield* db.session.insertSession(session(id), yield* projectOf("r"), {
           cwd: "/w",
           parentSessionId: parent.sessionId,
@@ -504,7 +508,7 @@ describe("Db", () => {
           yield* sql<{ status: string }>`SELECT status FROM inbox WHERE transfer_id = ${disposed}`,
           [{ status: "dropped" }],
         )
-        yield* db.session.startRoot(project, "pi", false, place, ENTRY)
+        yield* db.session.startRoot(project, "pi", place, ENTRY)
         assert.strictEqual(yield* db.remote.receiveRemoteItem(item(disposed)), "duplicate")
         assert.deepStrictEqual(
           yield* sql<{ status: string }>`SELECT status FROM inbox WHERE transfer_id = ${disposed}`,
@@ -639,7 +643,7 @@ describe("Db", () => {
           assert.isUndefined(
             yield* db.inbox.insertInbox({ sessionId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", text: "m" }),
           )
-          const entry = yield* db.session.startRoot(yield* projectOf("r"), "pi", false, place, ENTRY)
+          const entry = yield* db.session.startRoot(yield* projectOf("r"), "pi", place, ENTRY)
           yield* db.session.insertSession(session("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"), yield* projectOf("r"), {
             parentSessionId: entry.sessionId,
           })
@@ -671,9 +675,9 @@ describe("Db", () => {
         const db = yield* stores
 
         const project = yield* projectOf("r")
-        const first = yield* db.session.startRoot(project, "claude", false, place, ENTRY)
+        const first = yield* db.session.startRoot(project, "claude", place, ENTRY)
         const old = (yield* db.session.getSession(first.sessionId))!.process!.id
-        yield* db.session.startRoot(project, "claude", false, place, ENTRY)
+        yield* db.session.startRoot(project, "claude", place, { ...ENTRY, targetSessionId: first.sessionId })
         assert.isFalse(yield* db.session.endProcess(first.sessionId, "exited", old))
         assert.isNull((yield* db.session.getSession(first.sessionId))!.process!.endedAt)
       }),
@@ -681,14 +685,14 @@ describe("Db", () => {
   )
 
   it.effect(
-    "a subagent resumes once the harness has taken an input or an execution of it has ended; the entry session resumes a conversation the harness reported",
+    "a subagent resumes once the harness has taken an input or an execution of it has ended; the root session resumes a conversation the harness reported",
     () =>
       memory(
         Effect.gen(function* () {
           const db = yield* stores
 
           const project = yield* projectOf("r")
-          const entry = yield* db.session.startRoot(project, "claude", false, place, ENTRY)
+          const entry = yield* db.session.startRoot(project, "claude", place, ENTRY)
           const id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
           yield* db.session.insertSession(session(id, { harnessId: "claude", harnessSessionId: "pre" }), project, {
             parentSessionId: entry.sessionId,
@@ -708,7 +712,8 @@ describe("Db", () => {
           yield* db.session.noteConversation(entry.sessionId, "c1")
           assert.isTrue(yield* db.session.canResumeConversation(entry.sessionId, "c1"))
           assert.strictEqual(
-            (yield* db.session.startRoot(project, "claude", false, place, ENTRY)).harnessSessionId,
+            (yield* db.session.startRoot(project, "claude", place, { ...ENTRY, targetSessionId: entry.sessionId }))
+              .harnessSessionId,
             "c1",
           )
         }),

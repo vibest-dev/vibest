@@ -149,7 +149,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "I11",
     title:
-      "another vibest first on PATH, also after the login shell's rc files (an older install, as fnm puts it): a Pi entry session, a Pi subagent and a Claude subagent reach this build's vibestd through their integrations, each subagent's plain `vibest send` from its prompt reaches its creator, and the other vibest never runs",
+      "another vibest first on PATH, also after the login shell's rc files (an older install, as fnm puts it): a Pi root session, a Pi subagent and a Claude subagent reach this build's vibestd through their integrations, each subagent's plain `vibest send` from its prompt reaches its creator, and the other vibest never runs",
     run: async (w) => {
       needs("pi", "claude", "herdr")
       const other = path.join(w.root, "other-vibest")
@@ -216,9 +216,9 @@ const checks: ReadonlyArray<Check> = [
           await w.json<{ data: Array<{ sessionId: string; agent: string }> }>(["ls"]).then((l) => l.data)
         ).find((e) => e.agent === "coordinator")
 
-        expect(entry !== undefined, "no entry session")
+        expect(entry !== undefined, "no root session")
         await until(
-          "the Pi entry session's ready report",
+          "the Pi root session's ready report",
           () =>
             row<{ c: string | null }>(
               w,

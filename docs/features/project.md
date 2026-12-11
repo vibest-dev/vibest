@@ -2,11 +2,7 @@
 
 Each repository (or directory of repositories) is a Project, with a `prj_` id and its own folder of knowledge (`~/.vibest/projects/<project-id>`, named in every session's facts; vibestd moves a folder named by an older project id there once when it upgrades the database):
 `preferences.md`, `notes.md` (the single living status brief of the Project), `memory/`, and `artifacts/` (reserved strictly for human-facing deliverables: agreed
-`pipeline` plans, UI mockups, diagrams, acceptance reports, explicit user-requested reports). When vibestd starts, and again
-when a session starts in a Project, a folder still named `memories/` is folded into `memory/` and removed (P8). If
-`memory/` is not there yet, `memories/` is renamed. If both are present, each file under `memories/` moves to the same
-path in `memory/` when that path is free; an identical file is dropped; a file that differs is kept beside the existing
-one as `<name>.from-memories-<UTC timestamp><ext>`, and that name is logged. `memories/` does not remain. Each Project also gets a
+`pipeline` plans, UI mockups, diagrams, acceptance reports, explicit user-requested reports). Each Project also gets a
 shared temporary scratchpad (under `<os.tmpdir()>/vibest-<uid>/<project-id>/scratchpad`, also named in the session facts,
 left in OS temp after `vibest archive` so parent agents and users can still inspect it) for temporary agent-to-agent
 handoffs, `--file` briefs, review notes, repro scripts, and scratch files. Each capability below says what it is and
@@ -22,7 +18,7 @@ or when the old directory still exists. An agent may not run it.
 
 ## P8. Agents use the Project folder and receive the curated memory index
 
-A Pi entry session, a Pi subagent and a Claude subagent each write and read the Project's artifacts with their own file
+A Pi root session, a Pi subagent and a Claude subagent each write and read the Project's artifacts with their own file
 tools, without a permission prompt. Every Claude session also has all of Bash pre-approved (a rule the user sets to ask
 for Bash still asks). Custom path boundaries (such as refusing writes outside the project folder) can be enforced by a user `session.tool.execute.before` plugin (G21). Every session's system prompt carries
 `preferences.md` and the curated memory index `memory/MEMORY.md` (capped at 100 lines and 8,000 bytes on a line

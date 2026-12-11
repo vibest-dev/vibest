@@ -80,7 +80,6 @@ describe("reconcile: a terminal whose agent has not started", () => {
       const claimed = yield* sessionStore.startRoot(
         projectId,
         "pi",
-        false,
         { runtime: TEST_HERDR, target: { id: pane } },
         { agent: "coordinator", pid: 77_001, projectDirectory: repo },
       )
@@ -113,7 +112,6 @@ describe("reconcile: a terminal whose agent has not started", () => {
       const claimed = yield* sessionStore.startRoot(
         projectId,
         "pi",
-        false,
         { runtime: TEST_HERDR, target: { id: pane } },
         { agent: "coordinator", pid: 77_002, projectDirectory: repo },
       )

@@ -105,3 +105,16 @@ export const switcherCards = (
   recent: readonly string[],
   replies: readonly SessionReply[],
 ): SwitcherCard[] => switchOrder([...groups.map((g) => switcherCard(g, replies)), ...spaces.map(spaceCard)], recent)
+
+export const releaseAction = (
+  control: boolean,
+  windowActive: boolean,
+  seenActive: boolean,
+  leftWindow: boolean,
+): "commit" | "dismiss" | "hold" => {
+  if (leftWindow || (seenActive && !windowActive)) return "dismiss"
+
+  if (windowActive && !control) return "commit"
+
+  return "hold"
+}

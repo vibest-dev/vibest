@@ -47,8 +47,8 @@ Claude starts without a settings file; vibest's plugin guards each tool call ins
 ## I11. Another vibest first on PATH
 
 When another `vibest` comes first on PATH, even when the pane's login shell puts it first again (as fnm does), the
-integrations still reach the vibest that started them: a Pi entry session reports ready, Pi and Claude subagents deliver
-their messages, an entry session restarts, and the other vibest never runs. A plain `vibest` an agent types reaches the
+integrations still reach the vibest that started them: a Pi root session reports ready, Pi and Claude subagents deliver
+their messages, a root session restarts, and the other vibest never runs. A plain `vibest` an agent types reaches the
 same vibest: every session starts with `VIBEST_CLI_PATH` set to it and its directory first on PATH.
 
 ## I15. Built-in skills over the CLI

@@ -99,11 +99,7 @@ export const subModel = () => {
   }
 }
 
-export const recordedVibestd = (home: string) =>
-  fs
-    .readFile(path.join(home, "vibestd.json"), "utf8")
-    .catch(() => fs.readFile(path.join(home, "vibestd.pid"), "utf8"))
-    .catch(() => "")
+export const recordedVibestd = (home: string) => fs.readFile(path.join(home, "vibestd.json"), "utf8").catch(() => "")
 
 export const stopVibestd = async (home: string) => {
   const text = await recordedVibestd(home)
@@ -406,7 +402,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M1",
     title:
-      "machine add over a fake ssh records B's id, B records A as a remote, a second name for the same B is refused; vibest run --machine without --runtime finds B's checkout cloned with another URL form (A's remote an ssh alias) and starts it on B in the runtime of A's entry session and prints mb/<B's id>, A keeps no row of it, A's ls lists it once with its machine, A's entry session gets one message with <session-id> and <machine>mb</machine>, B's outbox empties; send, result and read reach B by the address (B's id alone is not found on A) and archive ends it on B; run --machine --file copies the file into B's project folder, the session on B gets a task naming A in <machine> and the copy in <attachment> and reads it there and archive removes it",
+      "machine add over a fake ssh records B's id, B records A as a remote, a second name for the same B is refused; vibest run --machine without --runtime finds B's checkout cloned with another URL form (A's remote an ssh alias) and starts it on B in the runtime of A's root session and prints mb/<B's id>, A keeps no row of it, A's ls lists it once with its machine, A's root session gets one message with <session-id> and <machine>mb</machine>, B's outbox empties; send, result and read reach B by the address (B's id alone is not found on A) and archive ends it on B; run --machine --file copies the file into B's project folder, the session on B gets a task naming A in <machine> and the copy in <attachment> and reads it there and archive removes it",
     run: async (w) => {
       let s: Setup | undefined
 
@@ -440,13 +436,13 @@ const checks: ReadonlyArray<Check> = [
         const bRows = (JSON.parse(await s.okB(["ls"])) as { data: Array<Listed> }).data
         expect(
           bRows.some((r) => r.sessionId === local(id8) && r.runtime === "hc"),
-          `B's ls (no --runtime: A sends its entry session's hc): ${JSON.stringify(bRows)}`,
+          `B's ls (no --runtime: A sends its root session's hc): ${JSON.stringify(bRows)}`,
         )
         const onA = row<{ n: number }>(w, "SELECT count(*) AS n FROM session WHERE id = ?", local(id8))?.n
         expect(onA === 0, `A keeps ${onA} rows of the session on mb`)
         await until("the message on A", () => s!.notices(id8, "mone") === 1, 120_000)
         await until(
-          "A's entry session saw it",
+          "A's root session saw it",
           () =>
             s!.main.seen.some(
               (m) =>
@@ -574,7 +570,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M8",
     title:
-      "an execution that ends on B without a send queues nothing in B's outbox and gives A's entry session no notice; vibest result on A returns the execution's reply",
+      "an execution that ends on B without a send queues nothing in B's outbox and gives A's root session no notice; vibest result on A returns the execution's reply",
     run: async (w) => {
       let s: Setup | undefined
 
@@ -715,7 +711,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M9",
     title:
-      "harness ls --machine: A removes the builtin grok plugin and B keeps it; A's harness ls has no grok, --machine mb lists grok with the same shape, A's event stream relays mb's server.connected tagged machine mb once mb connects, A's entry session gets the same list, and after B stops the call fails saying mb is not connected",
+      "harness ls --machine: A removes the builtin grok plugin and B keeps it; A's harness ls has no grok, --machine mb lists grok with the same shape, A's event stream relays mb's server.connected tagged machine mb once mb connects, A's root session gets the same list, and after B stops the call fails saying mb is not connected",
     run: async (w) => {
       let s: Setup | undefined
 
@@ -744,7 +740,7 @@ const checks: ReadonlyArray<Check> = [
 
         expect(
           names(fromAgent).join() === names(remote).join(),
-          `the entry session's list: ${JSON.stringify(fromAgent)}`,
+          `the root session's list: ${JSON.stringify(fromAgent)}`,
         )
         await until(
           "A's event stream relays mb's server.connected",

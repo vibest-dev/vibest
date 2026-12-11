@@ -25,7 +25,6 @@ import {
   until,
   untilVirtual,
   projectOf,
-  entryPending,
 } from "@vibest/testkit/fakes"
 import { asCli, test as rpcTest } from "@vibest/testkit/rpc-helpers"
 import { ConfigProvider, Effect, Exit, FileSystem, Layer, Path, type Schema, Scope } from "effect"
@@ -220,7 +219,6 @@ describe("pi-vibest", () => {
         const coord = yield* sessionStore.startRoot(
           yield* projectOf("r"),
           "pi",
-          false,
           {
             runtime: "herdr",
             target: { id: "w1:p8" },
@@ -395,7 +393,6 @@ describe("pi-vibest", () => {
         const coord = yield* sessionStore.startRoot(
           yield* projectOf("r"),
           "pi",
-          false,
           {
             runtime: "herdr",
             target: { id: "w1:p8" },
@@ -440,7 +437,7 @@ describe("pi-vibest", () => {
         yield* TestClock.withLive(Effect.sleep("3 seconds"))
         assert.deepStrictEqual(yield* contents, [noticeEnvelope("first"), noticeEnvelope("second")])
         assert.deepStrictEqual(
-          (yield* entryPending(sessionStore, inboxStore, yield* projectOf("r"))).map((r) => r.text),
+          (yield* inboxStore.pendingInbox(coord.sessionId)).map((r) => r.text),
           [noticeEnvelope("after shutdown")],
         )
       }).pipe(Effect.scoped, Effect.provide(pulling())),
@@ -494,7 +491,6 @@ describe("pi-vibest", () => {
       const coord = yield* sessionStore.startRoot(
         yield* projectOf("r"),
         "pi",
-        true,
         {
           runtime: "herdr",
           target: { id: "w1:p7" },
@@ -563,7 +559,7 @@ describe("pi-vibest", () => {
         ],
       )
       assert.notDeepEqual(idsOf(s.messages[0]!.message), idsOf(s.messages[1]!.message))
-      assert.deepStrictEqual(yield* entryPending(sessionStore, inboxStore, yield* projectOf("r")), [])
+      assert.deepStrictEqual(yield* inboxStore.pendingInbox(coord.sessionId), [])
     }),
   )
 
@@ -578,7 +574,6 @@ describe("pi-vibest", () => {
       const coord = yield* sessionStore.startRoot(
         yield* projectOf("r"),
         "pi",
-        true,
         {
           runtime: "herdr",
           target: { id: "w1:p7" },
@@ -755,7 +750,6 @@ describe("pi-vibest", () => {
         payload: {
           agent: "coordinator",
           harness: "pi",
-          harnessSession: "continue",
           terminal: { id: "test/p1" },
         },
       })
@@ -837,7 +831,6 @@ describe("pi-vibest", () => {
         payload: {
           agent: "coordinator",
           harness: "pi",
-          harnessSession: "continue",
           terminal: { id: "test/p1" },
         },
       })
@@ -891,7 +884,7 @@ describe("pi-vibest", () => {
         Effect.sync(() => notes.length === 1),
         Boolean,
       )
-      assert.match(notes[0]!, /^vibest: the entry session's conversation may not have been saved/)
+      assert.match(notes[0]!, /^vibest: the root session's conversation may not have been saved/)
       first.released = true
 
       for (const chunk of first.held) first.upstream!.write(chunk)
@@ -936,7 +929,7 @@ describe("pi-vibest", () => {
           )
         }
 
-        assert.match(notes[0]!, /^vibest: the entry session's conversation may not have been saved/)
+        assert.match(notes[0]!, /^vibest: the root session's conversation may not have been saved/)
       }
     }),
     30000,

@@ -28,6 +28,7 @@ import {
   type Selected,
   selected,
   selectTabIndex,
+  selectSpace,
   showTabs,
   startRequest,
   switchRecentTab,
@@ -37,6 +38,7 @@ import { switchProjects, switcherClosed, takeProjectSwitch } from "../../shared/
 import { themeColors } from "../../shared/theme-colors.ts"
 import { LOCAL } from "../../shared/vibest-model.ts"
 import { addMachine, addProject, archiveProject, SharedVibestState, VibestdError } from "../../shared/vibest-source.ts"
+import { switchChoice } from "../../shared/view-state-slots.ts"
 import { viewState } from "../../shared/view-state.ts"
 import { archiveFailure, archiveOffer } from "./archive-failure.ts"
 import {
@@ -262,11 +264,21 @@ export default class Projects extends View implements ProjectsUi {
 
     if (key === null) return
 
-    const group = groups.find((g) => g.key === key)
+    const choice = switchChoice(
+      key,
+      groups.map((g) => g.key),
+      spaces().map((s) => s.id),
+    )
 
-    if (group) return openProject(group, this.cx)
+    if (choice === "project") {
+      const group = groups.find((g) => g.key === key)
 
-    if (spaces().some((s) => s.id === key)) run("space.select", { id: key })
+      if (group) openProject(group, this.cx)
+
+      return
+    }
+
+    if (choice === "space") selectSpace(key)
   }
 
   favicon(g: ProjectGroup): string | null {

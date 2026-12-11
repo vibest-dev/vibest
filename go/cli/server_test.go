@@ -144,6 +144,31 @@ func TestServerStartAndRestartEnforceUserOnlyAndHandleRunningAndStoppedStates(t 
 		t.Fatalf("restart when stopped: %+v", stopped)
 	}
 
+	router := spawnLifecycleRouter(t, h.sock, func(_, _ string) (string, string) { return "404 Not Found", "{}" })
+	older := h.run(t, []string{"server", "restart"})
+	router.stop()
+	_ = os.Remove(h.sock)
+	sentence := strings.TrimPrefix(strings.TrimSuffix(older.Stderr, "\n"), "ReplaceFailed: ")
+	if older.Code != 1 || !strings.HasPrefix(older.Stderr, "ReplaceFailed: ") || !strings.Contains(sentence, "is older than 0.0.2-beta.17") || !strings.Contains(sentence, "v0.0.2-beta.17/install.sh | sh -s -- --beta") {
+		t.Fatalf("restart over a vibestd before the update floor: %+v", older)
+	}
+
+	router = spawnLifecycleRouter(t, h.sock, func(_, _ string) (string, string) { return "404 Not Found", "{}" })
+	stopOlder := h.run(t, []string{"server", "stop"})
+	router.stop()
+	_ = os.Remove(h.sock)
+	if stopOlder.Code != 1 || stopOlder.Stderr != sentence+"\n" {
+		t.Fatalf("stop over a vibestd before the update floor: %+v", stopOlder)
+	}
+
+	router = spawnLifecycleRouter(t, h.sock, func(_, _ string) (string, string) { return "404 Not Found", "{}" })
+	upgradeOlder := h.run(t, []string{"upgrade"}, "PATH=/usr/bin:/bin")
+	router.stop()
+	_ = os.Remove(h.sock)
+	if upgradeOlder.Code != 1 || upgradeOlder.Stderr != sentence+"\n" || strings.Contains(upgradeOlder.Stdout, "vibestd replaced") || strings.Contains(upgradeOlder.Stdout, "up to date") {
+		t.Fatalf("upgrade over a vibestd before the update floor: %+v", upgradeOlder)
+	}
+
 	ping := `{"protocol":` + sock.Protocol + `,"version":"` + testVersion(t) + `","pid":4242,"instance":"inst_ok"}`
 	out, request := h.mockOne(t, []string{"server", "start"}, "200 OK", ping)
 	if out.Code != 0 || h.sentinelRan() || request.Route != "/api/server/ping" || out.Stdout != "vibestd is running on "+h.sock+"\n" {
@@ -155,16 +180,24 @@ func TestServerRestartChecksInteractiveTerminalBeforeStopping(t *testing.T) {
 	h := harnessWithHomeAndWorkdir(t)
 	testkit.WriteExecutable(t, h.stub, "#!/bin/sh\nexit 0\n")
 	ping := `{"protocol":` + sock.Protocol + `,"version":"` + testVersion(t) + `","pid":5555,"instance":"inst_1","command":["/old/bin/vibest"]}`
-	spawnLifecycleRouter(t, h.sock, func(_, route string) (string, string) {
-		if route == "/api/server/ping" {
+	spawnLifecycleRouter(t, h.sock, func(method, route string) (string, string) {
+		switch {
+		case route == "/api/server/ping":
 			return "200 OK", ping
+		case method == "POST" && route == "/api/server/stop":
+			return "409 Conflict", `{"_tag":"ServerBusy","method":"server.stop","message":"an execution is still finishing"}`
 		}
 		return "500 Internal Server Error", `{"message":"unexpected"}`
 	})
 
 	out := h.run(t, []string{"server", "restart"})
-	if out.Code != 1 || !strings.Contains(out.Stderr, "replacing vibestd needs a yes on a terminal; nothing was stopped") || !strings.Contains(out.Stdout, "running: /old/bin/vibest") {
+	if out.Code != 1 || !strings.Contains(out.Stderr, "replacing vibestd needs a yes on a terminal, or --yes; nothing was stopped") || !strings.Contains(out.Stdout, "running: /old/bin/vibest") {
 		t.Fatalf("non-tty restart: %+v", out)
+	}
+
+	refused := h.run(t, []string{"server", "restart", "--yes"})
+	if refused.Code != 1 || refused.Stderr != "ReplaceFailed: an execution is still finishing\n" {
+		t.Fatalf("non-tty restart --yes: %+v", refused)
 	}
 }
 

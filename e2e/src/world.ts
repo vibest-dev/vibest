@@ -382,7 +382,7 @@ export class World {
       await this.ensureHerdr(options.session ?? this.herdrSession, this.env(options.processEnv))
     await this.startEntry({ ...options, harness: "pi", env: { PI_CODING_AGENT_DIR: dir }, timeoutMs: 90_000 })
     const cwd = options.cwd ?? this.repository
-    await until("the entry session", async () => (await this.entryOf(cwd)) !== undefined, 90_000)
+    await until("the root session", async () => (await this.entryOf(cwd)) !== undefined, 90_000)
   }
 
   async viaEntry(
@@ -398,7 +398,7 @@ export class World {
     const cwd = options.cwd ?? this.repository
     let entry: string | undefined
     await until(
-      `the entry session in ${cwd} to run vibest ${args.join(" ")}`,
+      `the root session in ${cwd} to run vibest ${args.join(" ")}`,
       async () => (entry = await this.entryOf(cwd, options.env?.VIBEST_HOME)) !== undefined,
       60_000,
     )
@@ -424,7 +424,7 @@ export class World {
     const sent = await vibest(["send", entry!, "--", entryRunMessage(run, command)])
     expect(sent.code === 0, `vibest send to the entry exited ${sent.code}: ${sent.stderr}${sent.stdout}`)
     await until(
-      `the entry session to run vibest ${args.join(" ")}`,
+      `the root session to run vibest ${args.join(" ")}`,
       () => publishedStatus(`${out}.exit`) !== undefined,
       (options.timeoutMs ?? 60_000) + 60_000,
     )
@@ -697,7 +697,7 @@ export class World {
     }
 
     const entryHome = input.env?.VIBEST_HOME ?? input.processEnv?.VIBEST_HOME ?? this.vibestHome
-    await until("the entry session", async () => (await this.entryOf(cwd, entryHome)) !== undefined, timeoutMs)
+    await until("the root session", async () => (await this.entryOf(cwd, entryHome)) !== undefined, timeoutMs)
     await this.noteServer(this.vibestHome)
 
     if (input.env?.VIBEST_HOME !== undefined) await this.noteServer(input.env.VIBEST_HOME)
@@ -888,7 +888,7 @@ const waitForEntryInLs = async <A extends { agent: string }>(
 ) => {
   let entry: A | undefined
   await until(
-    "the entry session in vibest ls",
+    "the root session in vibest ls",
     async () => {
       entry = (await w.json<{ data: Array<A> }>(["ls"], { cwd })).data.find((e) => e.agent === "coordinator")
 

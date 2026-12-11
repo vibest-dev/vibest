@@ -29,7 +29,6 @@ const entryAsked = Effect.gen(function* () {
   const entry = yield* sessionStore.startRoot(
     yield* projectOf(repo),
     "pulling-pi",
-    false,
     {
       runtime: RUNTIME,
       target: { id: "test/coord" },
@@ -358,7 +357,6 @@ describe.concurrent("an idle session takes its next batch", () => {
       const entry = yield* sessionStore.startRoot(
         yield* projectOf(repo),
         "pulling-pi",
-        false,
         { runtime: RUNTIME, target: { id: "test/coord" } },
         { agent: "coordinator" },
       )

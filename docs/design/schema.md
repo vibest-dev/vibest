@@ -56,8 +56,7 @@ appending facts.
   (descending, so the newest sorts first), events `evt_`, automations `aut_`, projects `prj_`, issues `iss_` and attention items `att_` (ascending). People and JSON see the
   full session id; every command that takes one takes it or a unique prefix that starts with `ses_`. The herdr agent
   of a session is `s-` and its id (herdr names are at most 32 characters). A project is still found by its directory,
-  not by OpenCode's grouping by git remote. Migration `20261129000000_opencode_ids` rewrote older UUID session, event
-  and automation ids in place; migration `20261130000000_project_id` rewrote UUID and SHA-1 project ids the same way.
+  not by OpenCode's grouping by git remote.
 
 ## Projects
 
@@ -70,8 +69,7 @@ with no project is a new project, always. A checkout that moved is moved only by
 `vibest project move <old-directory>`, run inside it: the project recorded at the old directory (which must no longer
 exist, with no project recorded here) continues here (`ProjectMoved`: its id kept, its session directories rewritten,
 vibest's own worktrees repaired; for the user's worktrees it prints `git worktree repair`). Its
-folder is `projects/<project id>/` under `VIBEST_HOME` (preferences.md, notes.md, memory/, artifacts/). On start, and again
-when a session starts, vibestd folds a leftover `memories/` into `memory/` and removes it: a rename when `memory/` is absent, otherwise each file moves to the same path, an identical file is dropped, and a differing file is kept beside the existing one as `<name>.from-memories-<UTC timestamp><ext>`. `vibest ls` and the other
+folder is `projects/<project id>/` under `VIBEST_HOME` (preferences.md, notes.md, memory/, artifacts/). `vibest ls` and the other
 read-only lookups never create one.
 
 vibest's own worktrees are repaired before the move is recorded: a stop in between leaves the project where it was, so
@@ -128,18 +126,15 @@ triggers: the projectors keep the read model whole, and one live process and one
 unique indexes, so a fact that would break them fails its transaction.
 
 The session's `harness`, `provider`, `model`, `runtime` and `machine` are its current choice, projected from
-`session.created`: what the session runs, even before its first process. Migration `20261204000000_session_choice`
-added them, filling each `session.created` from the session's latest `process.started` (`harness` and `runtime` stay
-`''` for a session that never started) with `machine` `''`, and rewrote the process end reason `move` to `handoff`.
+`session.created`: what the session runs, even before its first process.
 
 ## Issues and attention
 
-Both are project facts (aggregate: the project id), added by migration `20261129000001_task_attention`
-under the name task and renamed to issue by `20261203000000_issue`.
+Both are project facts (aggregate: the project id).
 `project.issue.created` takes the next number in the project; `project.issue.updated` carries only the fields that
 changed. Issues sort by number; there is no manual order. An attention item is opened by
 `project.attention.opened`; every open is its own item, so a session may have several open. The opened event
-carries the item's `ui` (`{ type: "a2ui", source }`, from version 3; earlier versions decode with none), projected into `ui_type` and `ui_source` (migration `20261210000004_attention_ui`); the
+carries the item's `ui` (`{ type: "a2ui", source }`, from version 3; earlier versions decode with none), projected into `ui_type` and `ui_source`; the
 source is never compiled again from the log, and `resolved` clears both columns. `project.attention.resolved` closes an item with a reason, in the same transaction as its cause: `replied` (the
 user sends its session a message, `vibest attention resolve <id> <message>` included, or types into its terminal), `issue_closed` (its issue becomes done or
 canceled), `session_archived`, `withdrawn` (its own agent resolves it; an agent cannot resolve another session's item or pass `--all`) or `dismissed` (the user resolves it). A notice
@@ -154,8 +149,7 @@ An inbox row is text for one recipient session (`recipient_session_id`); its id 
 its `session.inbox.enqueued` fact, so a row is named by both. A session's original delegation is the message
 named by `session.message_id`, written in the same transaction as `session.created`; `result` and `vibest ls` follow
 that, not the earliest row. A notice is from `vibest` and may name `about_session_id`. Anything else is an ordinary
-message. `delivery` is `steer` only when `vibest send --steer` queued the row while an execution was open (migration
-`20261204000000_inbox_steer`); a pending steered row is delivered alone and before every other pending row except a
+message. `delivery` is `steer` only when `vibest send --steer` queued the row while an execution was open; a pending steered row is delivered alone and before every other pending row except a
 handoff notice (`request_id` `handoff:…`, taken first so the next carrier gets the handoff input), newest steered row first.
 
 - The `session.inbox.enqueued` `sender` is one tagged value: `{type: "session", sessionId, agent?, title?, machine?}` (`machine` set
@@ -279,19 +273,29 @@ manifest round-trips.
 `packages/core/src/database/migration.ts` and `packages/core/src/database/schema.sql.ts` open the file, as OpenCode does:
 
 1. `inspectSchema` reads the file on a read-only connection before it is opened writable. A wrong `application_id`, a
-   non-empty file with an older pre-v2 layout (missing `kv`, `event_sequence`, or `event.aggregate_id`), or one missing
-   objects it needs is refused (`SchemaMismatch`) without changing its bytes; the message gives the way out, moving it
-   aside with its `-wal` and `-shm` files while vibestd is stopped. A file whose `migration` table records an id unknown
-   to this vibest is refused with "was migrated by a newer vibest (migration …): run vibest upgrade".
-2. An empty file gets the current schema in one write transaction that checks again under the write lock (so of two
-   empty opens at once one installs and the other sees it), with every built-in migration marked applied and a fresh
-   `kv.event_log` UUID.
+   non-empty file with an older pre-v2 layout (missing `kv`, `event_sequence`, or `event.aggregate_id`), or one whose
+   known migrations are all applied but which is missing an object of the current schema, is refused (`SchemaMismatch`)
+   without changing its bytes; the message gives the way out, moving it aside with its `-wal` and `-shm` files while
+   vibestd is stopped. An object a pending migration adds is not required yet. A file whose `migration` table records an id unknown
+   to this vibest is refused with "was migrated by a newer vibest (migration …): run vibest upgrade". A file whose
+   `migration` table lacks one of the baseline ids was last opened by a vibest older than 0.0.2-beta.17, which this
+   vibest cannot upgrade: it is refused, its bytes unchanged, with the way out (install 0.0.2-beta.17, start it once,
+   then update again) and never the advice to move it aside.
+2. An empty file gets the baseline, the whole current schema (`LOG_SCHEMA`, `PROJECTION_SCHEMA` and
+   `AUTOMATION_SCHEMA` in `schema.sql.ts`), in one write transaction that checks again under the write lock (so of two
+   empty opens at once one installs and the other sees it), with every baseline id and every later migration marked
+   applied and a fresh `kv.event_log` UUID. The baseline is the shape of 0.0.2-beta.17; its ids
+   (`BASELINE_MIGRATIONS`) are the 18 migrations that release recorded, kept as a frozen list because 0.0.2-beta.17
+   refuses a file with an id it does not know and a rolled-back update opens the file with it again.
 3. On reopen when all migrations are already applied, opening is O(1) — no drop-and-replay occurs. When pending
    migrations exist, one write transaction runs each unapplied migration in `migrations` in order with the
-   `event_no_update` trigger lifted (`event_no_delete` stays), records its id in `migration`, and restores the trigger. Any failure rolls all of it
-   back, trigger included.
-4. An incremental migration is a module `packages/core/src/database/migration/<timestamp>_<name>.ts` with an `id` and an
-   `up(tx)`, added to `migrations`. It modifies SQLite tables incrementally (`ALTER TABLE`, `CREATE TABLE`, `CREATE INDEX`,
+   `event_no_update` trigger lifted (`event_no_delete` stays), records its id in `migration`, restores the trigger, and
+   checks the objects of the current schema. Any failure, a missing object included, rolls all of it back, trigger
+   included. A baseline database is therefore not refused for an object its pending migration creates.
+4. A change of shape after the baseline is an incremental migration: a module
+   `packages/core/src/database/migration/<timestamp>-<name>.ts` with an `id` (`<timestamp>_<name>`) and an
+   `up(tx)`, added to `migrations` in `migration.ts`, with the same change made in `schema.sql.ts` so that an empty file
+   gets it directly. It modifies SQLite tables incrementally (`ALTER TABLE`, `CREATE TABLE`, `CREATE INDEX`,
    backfills) and imports only `effect`, never the event schema (an oxlint rule on the folder). There are no down
    migrations and `user_version` is not read.
 5. `journal_mode = WAL` writes the header, so it is set only after the file is accepted: a refused file keeps its

@@ -336,7 +336,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S64",
     title:
-      "vibest --agent opens a project's entry session as that agent on its harness; naming another agent without --fresh is refused and changes nothing; bare vibest reopens it as the same agent",
+      "vibest --agent starts a root session as that agent on its harness; vibest --resume <id> naming another agent is refused and changes nothing; vibest --continue reopens it as the same agent",
     run: async (w) => {
       needs("pi", "herdr")
       const { model, dir } = await fakePi(w, "lead")
@@ -353,13 +353,13 @@ const checks: ReadonlyArray<Check> = [
         await w.startEntry({ extra: ["--agent", "lead"], env, timeoutMs: 90_000 })
         let lead: Entry | undefined
         await until(
-          "the entry session as lead",
+          "the root session as lead",
           async () => (lead = (await sessions(w)).find((e) => e.agent === "lead")) !== undefined,
           60_000,
         )
         expect(
           lead!.harness === "pi" && lead!.provider === "first" && lead!.routing?.decisions.harness === "agent:lead",
-          `entry session: ${JSON.stringify(lead)}`,
+          `root session: ${JSON.stringify(lead)}`,
         )
 
         const processes = () =>
@@ -369,23 +369,28 @@ const checks: ReadonlyArray<Check> = [
             lead!.sessionId,
           )
 
-        await until("the entry session ready", () => processes().some((p) => p.readyAt !== null), 60_000)
-        const other = await w.vibest(["--detach", "--agent", "general"], { env, timeoutMs: 60_000 })
+        await until("the root session ready", () => processes().some((p) => p.readyAt !== null), 60_000)
+
+        const other = await w.vibest(["--detach", "--resume", lead!.sessionId, "--agent", "general"], {
+          env,
+          timeoutMs: 60_000,
+        })
+
         expect(
-          other.code !== 0 && /add --fresh/.test(other.stderr + other.stdout),
-          `--agent general without --fresh: ${other.code} ${other.stderr}${other.stdout}`,
+          other.code !== 0 && /run vibest --agent general to start a new session/.test(other.stderr + other.stdout),
+          `--resume with --agent general: ${other.code} ${other.stderr}${other.stdout}`,
         )
         expect(processes().length === 1, "the refused start started a process")
         const socket = w.herdrSocket(w.herdrSession)
         await herdr(socket, "pane.close", { pane_id: lead!.terminal!.target.pane! })
-        await until("the entry session's exit recorded", () => processes().some((p) => p.endedAt !== null), 30_000)
-        const again = await w.vibest(["--detach"], { env, timeoutMs: 60_000 })
-        expect(again.code === 0, `bare vibest: ${again.code} ${again.stderr}${again.stdout}`)
+        await until("the root session's exit recorded", () => processes().some((p) => p.endedAt !== null), 30_000)
+        const again = await w.vibest(["--detach", "--continue"], { env, timeoutMs: 60_000 })
+        expect(again.code === 0, `vibest --continue: ${again.code} ${again.stderr}${again.stdout}`)
         await until("a second start", () => processes().length === 2, 30_000)
         const reopened = (await sessions(w)).filter((e) => e.agent === "lead" || e.agent === "coordinator")
         expect(
           reopened.length === 1 && reopened[0]!.sessionId === lead!.sessionId && reopened[0]!.agent === "lead",
-          `after bare vibest: ${JSON.stringify(reopened)}`,
+          `after vibest --continue: ${JSON.stringify(reopened)}`,
         )
       } finally {
         model.stop()

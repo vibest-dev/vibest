@@ -109,7 +109,7 @@ vibest ships the plugin `vibest.report-reminder`, not loaded by default; writing
 `plugins` of `~/.vibest/vibest.json` turns it on. Then, when a subagent's execution completes without the subagent
 sending a message, the session that started it receives one message from the plugin ("Message from Vibest ·
 vibest.report-reminder") naming the subagent and the execution. A subagent that sent a
-message during the execution, an entry session, and a failed or interrupted execution get nothing. An execution that
+message during the execution, a root session, and a failed or interrupted execution get nothing. An execution that
 ended while the plugin was not loaded, or while vibestd was restarting, is reported once when it loads: the plugin
 checks each session's latest execution then. Without the plugin, nothing is sent. A message the subagent sends to a
 session it started on another machine does not count as sending: it is not a report to the session that started it.
@@ -130,7 +130,7 @@ execution open, nothing it sent or was sent still waiting. The process's end is 
 the session that started it receives one message from the plugin: "<title> (<id>) was idle for 30 minutes and was
 stopped. Send it a message with vibest send to resume it; archive it with vibest archive when you no longer need it."
 The plugin checks again at the moment it stops a session, and a session that did anything in between, or now has an
-execution open or a message waiting, keeps running and its creator hears nothing. The entry session, a session with an
+execution open or a message waiting, keeps running and its creator hears nothing. A root session, a session with an
 open execution, and a session started from another machine (its creator is not on this machine) keep running. The
 plugin keeps no state of its own: it reads each session's last activity, so a vibestd restart changes nothing.
 

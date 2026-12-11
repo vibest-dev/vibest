@@ -266,7 +266,7 @@ const checks: ReadonlyArray<Check> = [
         )
 
         const entry = await w.entryOf(repo)
-        expect(entry !== undefined, "no entry session")
+        expect(entry !== undefined, "no root session")
         const queued = "queued-at-exit"
 
         const statusOf = (marker: string) =>
@@ -359,7 +359,7 @@ const checks: ReadonlyArray<Check> = [
           .catch((e: Error) => failing("entry", e))
         let entry: string | undefined
         await until(
-          "the typed entry session ready",
+          "the typed root session ready",
           async () => {
             entry = await w.entryOf(repo)
 

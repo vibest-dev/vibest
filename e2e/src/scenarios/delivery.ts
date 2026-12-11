@@ -111,7 +111,7 @@ const executionErrorChecks: ReadonlyArray<Check> = [
   {
     id: "S50",
     title:
-      "an execution that ends in an error fails with its failure and sends the creator one notice carrying it, typed into the entry session once",
+      "an execution that ends in an error fails with its failure and sends the creator one notice carrying it, typed into the root session once",
     run: async (w) => {
       needs("pi", "herdr")
       const entryModel = recordingModel(() => reply("ok"))
@@ -132,7 +132,7 @@ const executionErrorChecks: ReadonlyArray<Check> = [
 
         await until("the execution failed", () => lastExecution(w, id)?.status === "failed", 120_000)
         await until(
-          "the notice typed into the entry session",
+          "the notice typed into the root session",
           () => notices().some((n) => n.status === "delivered"),
           60_000,
         )
@@ -147,7 +147,7 @@ const executionErrorChecks: ReadonlyArray<Check> = [
             notices()[0]!.content.includes("model exploded"),
           `notices from ${id}: ${JSON.stringify(notices())}`,
         )
-        await until("the entry session's model saw it", () => seen(entryModel).includes("model exploded"), 60_000)
+        await until("the root session's model saw it", () => seen(entryModel).includes("model exploded"), 60_000)
       } finally {
         entryModel.stop()
         broken.stop()
@@ -161,7 +161,7 @@ const sendChecks: ReadonlyArray<Check> = [
   {
     id: "S45",
     title:
-      "a Pi subagent's vibest send to the Pi entry session is one send row from the subagent to the entry session, delivered, with one session.inbox.enqueued and one session.inbox.delivered, and the entry session's model request holds <vibest-agent-message> with the subagent's id",
+      "a Pi subagent's vibest send to the Pi root session is one send row from the subagent to the root session, delivered, with one session.inbox.enqueued and one session.inbox.delivered, and the root session's model request holds <vibest-agent-message> with the subagent's id",
     run: async (w) => {
       needs("pi", "herdr")
       const entryModel = recordingModel(() => reply("ok"))
@@ -173,10 +173,10 @@ const sendChecks: ReadonlyArray<Check> = [
         const m = await piEntry(w, "send-main", entryModel.url)
         session = m.session
         entryId = entryIdOf(w)
-        const id = await runSub(w, m.repo, session, sub.url, "pi-send-main-sub", "send to the entry session")
+        const id = await runSub(w, m.repo, session, sub.url, "pi-send-main-sub", "send to the root session")
         await until("the send delivered", () => sendsFrom(w, id, entryId).some((r) => r.status === "delivered"), 60_000)
         const sent = sendsFrom(w, id, entryId)
-        expect(sent.length === 1, `${sent.length} sends from ${id} to the entry session: ${JSON.stringify(sent)}`)
+        expect(sent.length === 1, `${sent.length} sends from ${id} to the root session: ${JSON.stringify(sent)}`)
         expect(
           countFacts(
             w,
@@ -192,11 +192,11 @@ const sendChecks: ReadonlyArray<Check> = [
             ) === 1,
           `the send ${sent[0]!.id} has not exactly one session.inbox.enqueued and one session.inbox.delivered`,
         )
-        await until("the entry session's model saw the send", () => seen(entryModel).includes("hello-main"), 60_000)
+        await until("the root session's model saw the send", () => seen(entryModel).includes("hello-main"), 60_000)
         expect(
           seen(entryModel).includes("<vibest-agent-message>") &&
             seen(entryModel).includes(`<session-id>${id}</session-id>`),
-          `the entry session's model saw ${seen(entryModel)}`,
+          `the root session's model saw ${seen(entryModel)}`,
         )
       } finally {
         entryModel.stop()
@@ -329,7 +329,7 @@ const sendChecks: ReadonlyArray<Check> = [
   {
     id: "S48",
     title:
-      "when a subagent's pane is killed before the entry session's vibest send reaches it, the row ends failed and one notice row goes to the sender (session_id = the sender), which is typed into the sender and seen by its model",
+      "when a subagent's pane is killed before the root session's vibest send reaches it, the row ends failed and one notice row goes to the sender (session_id = the sender), which is typed into the sender and seen by its model",
     run: async (w) => {
       needs("pi", "herdr")
       let target = ""
@@ -505,7 +505,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S70",
     title:
-      "three sends from the entry session and three from the user to a busy Pi subagent: the entry session's three are delivered in one execution and the user's three in another, each prompt one <vibest-message> naming a scratchpad file that holds its three in full",
+      "three sends from the root session and three from the user to a busy Pi subagent: the root session's three are delivered in one execution and the user's three in another, each prompt one <vibest-message> naming a scratchpad file that holds its three in full",
     run: async (w) => {
       needs("pi", "herdr")
       const entryModel = heldModel()
@@ -569,7 +569,7 @@ const checks: ReadonlyArray<Check> = [
 
         expect(
           sendsFrom(sub, "session")[0]?.execution !== sendsFrom(sub, "user")[0]?.execution,
-          "the user's sends share an execution with the entry session's",
+          "the user's sends share an execution with the root session's",
         )
 
         await expectSpilled("first", tasks)
@@ -588,7 +588,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S3",
     title:
-      "an execution end sends nothing: a Pi subagent ends its execution without sending; the execution completes with its reply, no inbox row has the subagent as sender, no session.inbox.enqueued names it as sender, and the entry session's model gets no request after the subagent went idle",
+      "an execution end sends nothing: a Pi subagent ends its execution without sending; the execution completes with its reply, no inbox row has the subagent as sender, no session.inbox.enqueued names it as sender, and the root session's model gets no request after the subagent went idle",
     run: async (w) => {
       needs("pi", "herdr")
       const entryModel = recordingModel(() => reply("ok"))
@@ -602,7 +602,7 @@ const checks: ReadonlyArray<Check> = [
         await until("the subagent's answer", async () => (await replyOf(w, id, m.repo)).includes("done-s3"), 60_000)
         await expectReplied(w, id)
         await until(
-          "the entry session's setup tool result to reach its model",
+          "the root session's setup tool result to reach its model",
           () => entryModel.requests.some((r) => r.some(isEntryRunResult)),
           60_000,
         )
@@ -610,7 +610,7 @@ const checks: ReadonlyArray<Check> = [
         await Bun.sleep(5_000)
         expect(
           entryModel.requests.length === asked,
-          `the entry session's model got ${entryModel.requests.length - asked} more requests`,
+          `the root session's model got ${entryModel.requests.length - asked} more requests`,
         )
         expect(inboxRows(w, "? IN (sender_session_id, about_session_id)", id) === 0, `rows sent by ${id}`)
         expect(

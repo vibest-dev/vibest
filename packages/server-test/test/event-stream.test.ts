@@ -40,7 +40,6 @@ const withEntry = Effect.gen(function* () {
   const started = yield* sessionStore.startRoot(
     project,
     "pi",
-    false,
     { runtime: "herdr", target: { id: "w1:p8" } },
     { agent: "coordinator", projectDirectory: repo },
   )
@@ -79,7 +78,7 @@ const isSnapshot = (e: WatchEvent): e is Of<"server.connected"> => e.type === "s
 
 describe("the event stream", () => {
   test(
-    "server.connected carries only the stream id, then each change follows as it commits: subagents name their entry session",
+    "server.connected carries only the stream id, then each change follows as it commits: subagents name their root session",
     Effect.gen(function* () {
       const { repo, project, entryId, entryClient } = yield* withEntry
       const { next, c } = yield* watching(repo)
@@ -366,7 +365,7 @@ describe("the event stream", () => {
   )
 
   test(
-    "the event stream is the user's: an entry session is refused",
+    "the event stream is the user's: a root session is refused",
     Effect.gen(function* () {
       const { entryClient } = yield* withEntry
 

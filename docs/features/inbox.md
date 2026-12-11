@@ -1,6 +1,6 @@
 # Delivery
 
-Messages between the entry session and its sessions: tasks and sends. An execution end sends nothing; an agent sends when it
+Messages between a root session and its sessions: tasks and sends. An execution end sends nothing; an agent sends when it
 decides to, and the reply of an execution is read with `vibest result`. Each capability below says what it is and when it
 counts as working.
 
@@ -12,7 +12,7 @@ delivered, together as one prompt in one execution.
 ## S3. An execution end sends nothing
 
 When a session's execution ends without the session sending anything, nothing is sent to anyone: the execution completes with its
-reply, no message has the session as sender, and the entry session's model gets no request.
+reply, no message has the session as sender, and the root session's model gets no request.
 
 ## S4. Send after an interrupt
 
@@ -70,23 +70,23 @@ failure, and the two are different. An inbound transfer id is one receipt: a rep
 outbound row carries the same id. `vibest result` and the task line follow the message recorded with the session, not `sent` and not the
 earliest inbox row.
 
-## S11. Claude entry session inbox
+## S11. Claude root session inbox
 
-A Claude entry session takes its messages from vibestd when it is idle, one batch at a time; the batch opens an execution when Claude starts it
+A Claude root session takes its messages from vibestd when it is idle, one batch at a time; the batch opens an execution when Claude starts it
 and is recorded as that execution's input; a message from a session still arrives as `Message from @General · <title> (<id>)` plus its first line, with its context after the
-conversation is cleared, and after the entry session is stopped and resumed in the same pane.
+conversation is cleared, and after the root session is stopped and resumed in the same pane.
 
-## S12. Pi entry session inbox and its screen
+## S12. Pi root session inbox and its screen
 
-A Pi entry session takes each message from a session when it is idle, in an execution of its own, also after a server restart.
+A Pi root session takes each message from a session when it is idle, in an execution of its own, also after a server restart.
 
 ## S13. Status changes reach vibestd at once
 
 A change in an agent's terminal status reaches vibestd without waiting for a timer.
 
-## S15. Claude entry session across sessions and restarts
+## S15. Claude root session across sessions and restarts
 
-A Claude entry session with two sessions gets each one's messages matched to it; a message that arrives mid-execution still
+A Claude root session with two sessions gets each one's messages matched to it; a message that arrives mid-execution still
 arrives once the execution it interrupted ends; delivery continues after `vibest server restart`.
 
 ## S18. A long first execution keeps its terminal
@@ -105,7 +105,7 @@ A send repeated with the same request id gets the same answer and makes one mess
 
 ## S39. Sends from one session merge
 
-Two sends from the same session that are waiting together reach the entry session as one message.
+Two sends from the same session that are waiting together reach the root session as one message.
 
 ## S70. A backlog reaches a session once, in one file
 
@@ -116,10 +116,10 @@ one file in the Project scratchpad, and the session gets one short vibest messag
 message; every message is in the file in full, and all of them are delivered in that one execution. A single message is
 delivered as it is. When the file cannot be written, the messages are delivered inline instead.
 
-## S45. A session sends to the entry session
+## S45. A session sends to a root session
 
-`vibest send` from a session to the entry session of its project queues one message from that session; the entry session gets
-it as an `<vibest-agent-message>` naming the session by id, once, whichever way its harness takes messages (a Claude entry session polls for it, a Pi entry session is pushed it).
+`vibest send` from a session to a root session of its project queues one message from that session; the root session gets
+it as an `<vibest-agent-message>` naming the session by id, once, whichever way its harness takes messages (a Claude root session polls for it, a Pi root session is pushed it).
 
 ## S46. A session cannot send to an unlinked sibling
 
@@ -139,7 +139,7 @@ is told so in a notice that holds the message.
 ## S50. An execution that ends in an error tells its creator
 
 When a session's execution ends in an error, the execution is `failed` with its failure, and the session's creator gets exactly one
-notice that carries the failure, typed into the entry session once.
+notice that carries the failure, typed into the root session once.
 
 ## S56. A first task arrives whole in the launch argv
 

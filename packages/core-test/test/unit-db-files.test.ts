@@ -4,8 +4,14 @@ import url from "node:url"
 import { assert, describe, it } from "@effect/vitest"
 import { Bus } from "@vibest/core/bus"
 import { Database } from "@vibest/core/database/database"
-import { type Migration, migrations, open } from "@vibest/core/database/migration"
-import { APPLICATION_ID } from "@vibest/core/database/schema.sql"
+import { type Migration, open } from "@vibest/core/database/migration"
+import {
+  APPLICATION_ID,
+  AUTOMATION_SCHEMA,
+  BASELINE_MIGRATIONS,
+  LOG_SCHEMA,
+  PROJECTION_SCHEMA,
+} from "@vibest/core/database/schema.sql"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { ProjectStore } from "@vibest/core/project/store"
 import { Projectors } from "@vibest/core/reactor"
@@ -21,7 +27,7 @@ import { Cause, Effect, Exit, FileSystem, Layer, Path } from "effect"
 import { SqlClient } from "effect/sql"
 
 const ENTRY = { agent: "coordinator" } as const
-const builtIn = migrations.map((migration) => migration.id)
+const builtIn = [...BASELINE_MIGRATIONS]
 
 describe("Db", () => {
   const fileAt = (dir: string, name: string) => Path.Path.pipe(Effect.map((path) => path.join(dir, name)))
@@ -93,7 +99,13 @@ describe("Db", () => {
           assert.isTrue(
             yield* db.session.insertSession(session("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"), yield* projectOf("r")),
           )
-          assert.match((yield* db.session.startRoot(yield* projectOf("r"), "pi", false, place, ENTRY)).sessionId, ID)
+          assert.match(
+            (yield* db.session.startRoot(yield* projectOf("r"), "pi", place, {
+              ...ENTRY,
+              targetSessionId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            })).sessionId,
+            ID,
+          )
         }).pipe(Effect.provide(database(file)))
         assert.strictEqual((yield* header(file)).applicationId, APPLICATION_ID)
         assert.deepStrictEqual(
@@ -102,7 +114,7 @@ describe("Db", () => {
 
             return (yield* sql<{ id: string }>`SELECT id FROM migration ORDER BY id`).map((row) => row.id)
           }).pipe(Effect.provide(Platform.sqlite(file))),
-          migrations.map((migration) => migration.id),
+          builtIn,
         )
       }
     }).pipe(Effect.provide(Platform.services)),
@@ -115,9 +127,9 @@ describe("Db", () => {
 
       const ids = yield* Effect.gen(function* () {
         const db = { session: yield* SessionStore.Service }
-        const reported = yield* db.session.startRoot(yield* projectOf("known"), "pi", false, place, ENTRY)
+        const reported = yield* db.session.startRoot(yield* projectOf("known"), "pi", place, ENTRY)
         yield* db.session.noteConversation(reported.sessionId, "conv-known")
-        const quiet = yield* db.session.startRoot(yield* projectOf("unknown"), "pi", false, quietPlace, ENTRY)
+        const quiet = yield* db.session.startRoot(yield* projectOf("unknown"), "pi", quietPlace, ENTRY)
 
         return { reported: reported.sessionId, quiet: quiet.sessionId }
       }).pipe(Effect.provide(database(file)))
@@ -194,6 +206,33 @@ describe("Db", () => {
         ids: [...builtIn, "20270101000000_a", "20270102000000_b"],
         marks: ["later_a", "later_b"],
       })
+    }).pipe(Effect.provide(Platform.services)),
+  )
+
+  it.effect("a migration that adds an index to the schema runs on a baseline database", () =>
+    Effect.gen(function* () {
+      const file = yield* fileAt(yield* tempDirectory("vibest-migrate-index-"), "vibest.db")
+      yield* Effect.void.pipe(Effect.provide(database(file)))
+      const index = "CREATE INDEX project_archive_lookup ON project (archived_at)"
+      const schema = [...LOG_SCHEMA, ...PROJECTION_SCHEMA, ...AUTOMATION_SCHEMA, index]
+      const id = "20270101000000_project_archive_lookup"
+      const ran: Array<string> = []
+
+      const step: Migration = {
+        id,
+        up: (tx) => tx.unsafe(index).pipe(Effect.tap(() => Effect.sync(() => ran.push(id)))),
+      }
+
+      yield* open([step], schema).pipe(Effect.provide(runner(file, [step])))
+      yield* open([step], schema).pipe(Effect.provide(runner(file, [step])))
+      assert.deepStrictEqual(ran, [step.id])
+      assert.deepStrictEqual(
+        yield* Effect.flatMap(
+          SqlClient.SqlClient,
+          (sql) => sql<{ name: string }>`SELECT name FROM sqlite_master WHERE name = 'project_archive_lookup'`,
+        ).pipe(Effect.provide(Platform.sqlite(file, knownOf([step])))),
+        [{ name: "project_archive_lookup" }],
+      )
     }).pipe(Effect.provide(Platform.services)),
   )
 
@@ -328,6 +367,26 @@ describe("Db", () => {
           `${newer} was migrated by a newer vibest (migration 20990101000000_future_feature): run vibest upgrade`,
         )
         assert.deepStrictEqual(yield* fs.readFile(newer), newerBytes)
+      }).pipe(Effect.provide(Platform.services)),
+  )
+
+  it.effect(
+    "a database last opened before 0.0.2-beta.17 (a baseline migration not applied) is refused with the way through 0.0.2-beta.17, never moving it aside, and keeps its bytes",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const file = yield* fileAt(yield* tempDirectory("vibest-schema-before-baseline-"), "vibest.db")
+        yield* Effect.void.pipe(Effect.provide(database(file)))
+        yield* writeSql(file, ["DELETE FROM migration WHERE id >= '20261209000000_automation_folder'"])
+        const before = yield* fs.readFile(file)
+        const said = yield* refusal(file)
+        assert.include(
+          said,
+          `${file} was last opened by a vibest older than 0.0.2-beta.17 (migration 20261209000000_automation_folder is not applied)`,
+        )
+        assert.include(said, "Install vibest 0.0.2-beta.17, start it once (vibest server start), then update again")
+        assert.notInclude(said, "move it aside")
+        assert.deepStrictEqual(yield* fs.readFile(file), before)
       }).pipe(Effect.provide(Platform.services)),
   )
 

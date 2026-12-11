@@ -16,7 +16,7 @@ import { switcherClosed, switcherSteps } from "../../shared/switcher-signal.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { SharedVibestState } from "../../shared/vibest-source.ts"
 import { viewState } from "../../shared/view-state.ts"
-import { firstPick, stepPick, type SwitcherCard, switcherCards } from "./switcher-cards.ts"
+import { firstPick, releaseAction, stepPick, type SwitcherCard, switcherCards } from "./switcher-cards.ts"
 import { type SwitcherUi, switcherView } from "./view.ts"
 
 interface SwitcherProps {
@@ -36,6 +36,8 @@ export default class Switcher extends View implements SwitcherUi {
   width: number
   done: boolean
   shown: boolean
+  windowWasActive: boolean
+  leftWindow: boolean
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     const feed = new SharedVibestState()
@@ -57,15 +59,41 @@ export default class Switcher extends View implements SwitcherUi {
     this.width = window.viewport_size().width
     this.done = false
     this.shown = false
+    this.windowWasActive = false
+    this.leftWindow = false
 
     if (checking()) return
 
     this.handle.focus()
     cx.timer.after(SHOW_AFTER_MS, (later) => this.show(later))
+    cx.timer.after(32, (later) => this.releaseIfUnfocused(later))
   }
 
   close(): void {
-    if (!this.done) switcherClosed(null)
+    if (this.done) return
+
+    this.done = true
+    switcherClosed(null)
+  }
+
+  releaseIfUnfocused(cx: AsyncContext): void {
+    if (this.done) return
+
+    this.apply(true)
+
+    if (!this.done) cx.timer.after(32, (later) => this.releaseIfUnfocused(later))
+  }
+
+  apply(control: boolean): void {
+    const active = window.is_window_active()
+    const action = releaseAction(control, active, this.windowWasActive, this.leftWindow)
+
+    if (active) this.windowWasActive = true
+
+    if (action === "dismiss") {
+      this.leftWindow = true
+      this.finish(false)
+    } else if (action === "commit") this.finish(true)
   }
 
   finish(open: boolean): void {
@@ -102,8 +130,8 @@ export default class Switcher extends View implements SwitcherUi {
     if (e.key === "tab") this.step(e.modifiers.shift ? -1 : 1, cx)
   }
 
-  modifiers(held: Modifiers): void {
-    if (!held.control) this.finish(true)
+  release(held: Modifiers): void {
+    this.apply(held.control)
   }
 
   resize(width: number, cx: Context): void {

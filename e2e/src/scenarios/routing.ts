@@ -75,7 +75,7 @@ const resultOf = (w: World, id: string, marker: string) =>
 const entrySession = async (w: World) => {
   let entry: Entry | undefined
   await until(
-    "the entry session in vibest ls",
+    "the root session in vibest ls",
     async () => {
       entry = (await sessions(w)).find((e) => e.agent === "coordinator")
 
@@ -198,7 +198,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "H5",
     title:
-      "`vibest run` without a harness takes the harness, provider and model of the entry session that runs it; a named harness drops provider and model",
+      "`vibest run` without a harness takes the harness, provider and model of the root session that runs it; a named harness drops provider and model",
     run: async (w) => {
       needs("pi", "herdr")
       const { model, dir } = await fakePi(w, "inherit")
@@ -214,7 +214,7 @@ const checks: ReadonlyArray<Check> = [
         const entryRow = await entrySession(w)
         expect(
           entryRow.harness === "pi" && entryRow.provider === "second" && entryRow.model === "m2",
-          `entry session: ${JSON.stringify(entryRow)}`,
+          `root session: ${JSON.stringify(entryRow)}`,
         )
         const inherited = await entry(w, await runId(w, ["--", ask("frommain")]))
         expect(
@@ -234,7 +234,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "H6",
     title:
-      "`vibest` without `--harness`: a project's first start with the default deliberately removed (`-vibest.harness-default`) fails asking for it; with the default back, a Pi entry session that exits is restarted on Pi (the default does not override reuse)",
+      "`vibest` without `--harness`: a project's first start with the default deliberately removed (`-vibest.harness-default`) fails asking for it; with the default back, a Pi root session that exits is reopened with `vibest --continue` on Pi (the default does not override reuse)",
     run: async (w) => {
       needs("pi", "herdr")
       const { model, dir } = await fakePi(w, "reuse")
@@ -244,7 +244,7 @@ const checks: ReadonlyArray<Check> = [
         await withoutDefaultHarness(w)
         const first = await w.vibest(["--detach"], { timeoutMs: 60_000 })
         expect(
-          first.code !== 0 && /no harness to inherit: pass --harness/.test(first.stderr + first.stdout),
+          first.code !== 0 && /no harness was chosen: pass --harness/.test(first.stderr + first.stdout),
           `first start without --harness: ${first.code} ${first.stderr}${first.stdout}`,
         )
         await withDefaultHarness(w)
@@ -258,11 +258,16 @@ const checks: ReadonlyArray<Check> = [
             entryRow.sessionId,
           )
 
-        await until("the entry session ready", () => processes().some((p) => p.readyAt !== null), 60_000)
+        await until("the root session ready", () => processes().some((p) => p.readyAt !== null), 60_000)
         const socket = w.herdrSocket(w.herdrSession)
         await herdr(socket, "pane.close", { pane_id: entryRow.terminal!.target.pane! })
-        await until("the entry session's exit recorded", () => processes().some((p) => p.endedAt !== null), 30_000)
-        const again = await w.vibest(["--detach"], { env: { PI_CODING_AGENT_DIR: dir }, timeoutMs: 60_000 })
+        await until("the root session's exit recorded", () => processes().some((p) => p.endedAt !== null), 30_000)
+
+        const again = await w.vibest(["--detach", "--continue"], {
+          env: { PI_CODING_AGENT_DIR: dir },
+          timeoutMs: 60_000,
+        })
+
         expect(again.code === 0, `restart without --harness: ${again.code} ${again.stderr}${again.stdout}`)
         await until("a second start", () => processes().length === 2, 30_000)
         const started = processes()[1]!
@@ -276,7 +281,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "H7",
     title:
-      "the default harness is Claude: a project's first bare `vibest` without --harness starts its entry session on Claude; a user plugin that picks Pi wins over the default; when Claude cannot start it fails `no harness to inherit`",
+      "the default harness is Claude: a project's first bare `vibest` without --harness starts its root session on Claude; a user plugin that picks Pi wins over the default; when Claude cannot start it fails `no harness was chosen`",
     run: async (w) => {
       needs("claude", "pi", "herdr")
       const anthropic = fakeAnthropic(() => "ok")
@@ -288,7 +293,7 @@ const checks: ReadonlyArray<Check> = [
         await w.startEntry({ session, cwd: repo, env, timeoutMs: 120_000 })
         let main: Entry | undefined
         await until(
-          `the entry session of ${name}`,
+          `the root session of ${name}`,
           async () => (main = (await sessions(w, repo)).find((e) => e.agent === "coordinator")) !== undefined,
           60_000,
         )
@@ -328,7 +333,7 @@ const checks: ReadonlyArray<Check> = [
         const repo = await project(w, "dflt-none")
         const refused = await w.vibest(["--detach"], { cwd: repo, timeoutMs: 60_000 })
         expect(
-          refused.code !== 0 && /no harness to inherit/.test(refused.stderr + refused.stdout),
+          refused.code !== 0 && /no harness was chosen/.test(refused.stderr + refused.stdout),
           `claude unavailable: ${refused.code} ${refused.stderr}${refused.stdout}`,
         )
       } finally {

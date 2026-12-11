@@ -41,7 +41,7 @@ try {
   await meter.sample("started, nothing loaded", { snapshot: snap("start") })
   const work = await workload(w, meter)
   await settle(w, work.repo)
-  await meter.sample("entry session")
+  await meter.sample("root session")
 
   await w.ok(["harness", "ls"], { cwd: work.repo, timeoutMs: 120_000 })
   await meter.sample("harness ls (model cache)")

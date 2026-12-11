@@ -6,7 +6,7 @@ import { detectPlatformTarget } from "@vibest/cli/platform-target"
 
 import { checkout } from "../world.ts"
 
-export const OLDER_VERSION = "0.0.2-beta.15"
+export const OLDER_VERSION = "0.0.2-beta.17"
 export const NEWER_VERSION = "99.0.0"
 
 const buildEnv = () =>
