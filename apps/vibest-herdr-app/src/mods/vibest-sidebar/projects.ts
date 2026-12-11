@@ -1,19 +1,5 @@
-import { ScrollHandle } from "gpui-base"
-import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
-import {
-  appHome,
-  checking,
-  exec,
-  focused,
-  hc,
-  machines,
-  nextCommand,
-  notify,
-  openOverlay,
-  pickFolder,
-  run,
-  spaces,
-} from "herdr"
+import { type AsyncContext, type Context } from "gpui-kit"
+import { appHome, checking, exec, focused, hc, machines, notify, openOverlay, pickFolder, run } from "herdr"
 
 import { consumeProjectArchiveAction, processContextAction } from "../../shared/context-menu.ts"
 import { type ProjectGroup, projectGroups } from "../../shared/project-groups.ts"
@@ -29,17 +15,13 @@ import {
   type Selected,
   selected,
   selectTabIndex,
-  selectSpace,
   showTabs,
   startRequest,
   switchRecentTab,
   viewMode,
 } from "../../shared/session-ui.ts"
-import { switchProjects, switcherClosed, takeProjectSwitch } from "../../shared/switcher-signal.ts"
-import { themeColors } from "../../shared/theme-colors.ts"
 import { LOCAL } from "../../shared/vibest-model.ts"
 import { addMachine, addProject, archiveProject, SharedVibestState, VibestdError } from "../../shared/vibest-source.ts"
-import { switchChoice } from "../../shared/view-state-slots.ts"
 import { viewState } from "../../shared/view-state.ts"
 import { archiveFailure, archiveOffer } from "./archive-failure.ts"
 import {
@@ -51,9 +33,7 @@ import {
   refusedAttempt,
   sshTarget,
 } from "./machine-links.ts"
-import { sidebarRevealIndex } from "./sidebar-reveal.ts"
-import Spaces from "./spaces.js"
-import { type ProjectsUi, ProjectsView } from "./view.ts"
+import type { ProjectsUi } from "./projects-view.ts"
 
 const HINT_MS = 2000
 const ICONS = "cache/vibest-icons"
@@ -88,15 +68,12 @@ const herdrMachineNames = (): (string | null)[] => machines().map((m) => m.name)
 const localDirectory = (g: ProjectGroup): string | null =>
   g.members.find((m) => m.machine === LOCAL)?.project.directory ?? null
 
-export default class Projects extends View implements ProjectsUi {
+export class Projects implements ProjectsUi {
   hovered: string | null
   hints: boolean
   ctrlAt: number | null
   selected: Selected | null
   feed: SharedVibestState
-  spaces: Spaces
-  scroll: ScrollHandle
-  revealedAt: number
   cx: AsyncContext
   marks: Record<string, MarkChoice>
   favicons: Map<string, string | null>
@@ -106,7 +83,7 @@ export default class Projects extends View implements ProjectsUi {
   connectAttempts: ConnectAttempts = new Map()
   copiedLogin: string | null = null
 
-  init(_props: Record<string, never>, cx: AsyncContext): void {
+  init(cx: AsyncContext): void {
     this.hovered = null
     this.hints = false
     this.ctrlAt = null
@@ -118,18 +95,7 @@ export default class Projects extends View implements ProjectsUi {
     this.connectAttempts = new Map()
     this.copiedLogin = null
     this.feed = new SharedVibestState()
-    this.spaces = new Spaces()
-    this.spaces.init(undefined, cx)
-    this.scroll = ScrollHandle.new()
-    this.revealedAt = -1
     this.cx = cx
-
-    if (checking()) return
-
-    switcherClosed(null)
-    cx.spawn(async (task) => {
-      for (;;) this.command(await nextCommand(), task)
-    })
   }
 
   addProject(): void {
@@ -203,7 +169,7 @@ export default class Projects extends View implements ProjectsUi {
             props: {
               title: `Archive ${group.label}?`,
               detail: "It still has live sessions. Archive them too?",
-              command: { name: "vibest-projects.confirm-archive" },
+              command: { name: "vibest-sidebar.confirm-archive" },
             },
           })
         } else {
@@ -236,10 +202,6 @@ export default class Projects extends View implements ProjectsUi {
 
     if (name === "recent") return switchRecentTab(groups, state.sessions, cx)
 
-    if (name === "switch") return switchProjects(1)
-
-    if (name === "switch-back") return switchProjects(-1)
-
     if (name === "close-tab") return closeActiveTab(groups, state.sessions, cx)
 
     if (name === "close-pane") {
@@ -263,28 +225,6 @@ export default class Projects extends View implements ProjectsUi {
 
       if (Number.isInteger(index)) selectTabIndex(index, groups, state.sessions, cx)
     }
-  }
-
-  followSwitch(groups: readonly ProjectGroup[]): void {
-    const key = takeProjectSwitch()
-
-    if (key === null) return
-
-    const choice = switchChoice(
-      key,
-      groups.map((g) => g.key),
-      spaces().map((s) => s.id),
-    )
-
-    if (choice === "project") {
-      const group = groups.find((g) => g.key === key)
-
-      if (group) openProject(group, this.cx)
-
-      return
-    }
-
-    if (choice === "space") selectSpace(key)
   }
 
   favicon(g: ProjectGroup): string | null {
@@ -345,7 +285,7 @@ export default class Projects extends View implements ProjectsUi {
     })
   }
 
-  render(): Element {
+  sync(onSwitch: (groups: readonly ProjectGroup[]) => void) {
     const state = this.feed.state
     const groups = projectGroups(state)
 
@@ -357,7 +297,7 @@ export default class Projects extends View implements ProjectsUi {
 
     if (!checking()) {
       followProjects(groups, this.cx)
-      this.followSwitch(groups)
+      onSwitch(groups)
       followSpace()
       this.findFavicons(groups)
       seeFinished(state.sessions, this.seenSent)
@@ -380,30 +320,9 @@ export default class Projects extends View implements ProjectsUi {
     }
 
     const linkRows = machineLinkRows(links, this.connectAttempts)
-    const spaceList = this.spaces.render()
     const chosen = this.selected
     const projectIndex = chosen === null ? -1 : groups.findIndex((g) => g.key === chosen.group.key)
 
-    const revealIndex = sidebarRevealIndex(
-      groups.length,
-      linkRows.length,
-      projectIndex,
-      viewMode() === "space" ? spaceList.activeAt : -1,
-    )
-
-    if (revealIndex !== this.revealedAt) {
-      this.revealedAt = revealIndex
-
-      if (revealIndex >= 0) this.scroll.scroll_to_item(revealIndex)
-    }
-
-    return new ProjectsView(themeColors(), this).render(
-      groups,
-      linkRows,
-      state.note,
-      spaceList,
-      this.scroll,
-      revealIndex,
-    )
+    return { groups, linkRows, note: state.note, projectIndex }
   }
 }

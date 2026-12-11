@@ -47,8 +47,8 @@ fonts, sizes, theme, colors and appearance. The vibest themes are optional; pick
 root (row, padding 0 4)
 ├─ sidebar (column, 256 px, 208 to 480 px)
 │  ├─ sidebar-header   vibest-sidebar-header: the sidebar toggle beside the traffic lights
-│  ├─ sidebar-lists    vibest-projects: one scrolling list, the projects merged by repository, then the herdr
-│  │                   spaces for quick terminals
+│  ├─ sidebar-lists    vibest-sidebar: one scrolling list. Projects (merged by repository) and Spaces
+│  │                   (herdr spaces for quick terminals) are two parts of it
 │  └─ sidebar-footer   vibest-sidebar-footer: settings
 └─ workspace (stack: one view shows)
    ├─ project-view (row)   a project's conversations
@@ -93,8 +93,9 @@ padding, not dividers. Dragging resizes within each node's `min` and `max`, and 
   no cycles. `mod-folders.test.ts` checks these rules, and that every mod folder has an `index.ts` and a `mod.json`.
 - In a mod, `index.ts` reads herdr or vibest and keeps the view's state, the data modules turn what was read into
   plain values and import nothing from gpui (their tests sit beside them), and `view.ts` draws.
-- `src/mods/vibest-projects/spaces.js` is a plain JavaScript fork of herdr-app 0.1.17's shipped `spaces` mod and is not
-  linted; porting it to TypeScript is open work.
+- `src/mods/vibest-sidebar/spaces.js` is a plain JavaScript fork of herdr-app 0.1.17's shipped `spaces` mod and is not
+  linted; porting it to TypeScript is open work. In that mod, projects live in `projects.ts` and `projects-view.ts`,
+  spaces in `spaces.js`, and `sidebar.ts` composes the two into the one scrolling list.
 
 Types come from herdr-app 0.1.18's own `herdr.d.ts` and `gpui-kit.d.ts`, vendored unchanged in
 `types/herdr-app-0.1.18/`; `tsconfig.json` maps `herdr` to the first. The types of what vibestd sends and takes
@@ -189,8 +190,9 @@ pnpm --filter vibest-herdr-app test    # the tests beside the code, and the mod 
 pnpm --filter vibest-herdr-app check   # herdr-app check on every dist/mods/*/ folder
 ```
 
-Install builds, copies `dist/` into the herdr-app home and merges `src/keys.json` into its `keys.json` (new
-sections and keys only; a key the person already bound stays theirs and is reported):
+Install builds, copies `dist/` into the herdr-app home and merges `src/keys.json` into its `keys.json`. A key
+the person already bound stays theirs and is reported, except a `vibest-<mod>.<command>` binding whose mod is not
+in `dist/mods`: that key takes the shipped binding, or is dropped when the shipped keys have none:
 
 ```sh
 pnpm --filter vibest-herdr-app setup
@@ -201,6 +203,6 @@ In the vibest layout, holding `ctrl` and pressing `tab` opens the project switch
 one per project, most recently opened first, with the previous project picked. `tab` and `shift-tab` move the pick
 while `ctrl` stays held; releasing `ctrl` (or `enter`, or a click) opens the picked project, and `escape` closes it
 with no change. A card shows the project's name, how many sessions need you, work or wait, the newest session, and the
-first lines of the newest reply. The switcher hands the pick to `vibest-projects` through the shared values
+first lines of the newest reply. The switcher hands the pick to `vibest-sidebar` through the shared values
 `vibest.switcher-open`, `vibest.switcher-steps` and `vibest.project-switch` (`switcher-signal.ts`). `ctrl-shift-l`
 switches back to another layout; deleting the copied files removes it.

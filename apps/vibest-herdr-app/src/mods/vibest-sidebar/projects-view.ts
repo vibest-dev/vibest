@@ -1,4 +1,4 @@
-import { h_flex, type ScrollHandle, v_flex } from "gpui-base"
+import { h_flex, v_flex } from "gpui-base"
 import { type Context, div, type Element, image, svg } from "gpui-kit"
 import { home } from "herdr"
 
@@ -15,7 +15,6 @@ import { CLEAR, RADIUS, RADIUS_SMALL } from "../../shared/tokens.ts"
 import { LOCAL } from "../../shared/vibest-model.ts"
 import type { MachineLinkRow } from "./machine-links.ts"
 import { projectCard } from "./project-card.ts"
-import type { SpaceList } from "./spaces.js"
 
 export interface ProjectsUi {
   readonly hovered: string | null
@@ -34,7 +33,6 @@ export interface ProjectsUi {
 const ROW = 32
 const LINK_ROW = 44
 const HEADER = 32
-const BOTTOM = 16
 const MARK = 20
 const MARK_WIDE = 26
 
@@ -221,14 +219,7 @@ export class ProjectsView {
       )
   }
 
-  render(
-    groups: readonly ProjectGroup[],
-    links: readonly MachineLinkRow[],
-    note: string,
-    spaces: SpaceList,
-    scroll: ScrollHandle,
-    revealIndex: number,
-  ): Element {
+  section(groups: readonly ProjectGroup[], links: readonly MachineLinkRow[], note: string) {
     const t = this.t
 
     const projectRows =
@@ -236,40 +227,21 @@ export class ProjectsView {
         ? [div().mx(4).px(8).pt(8).text_size(TEXT()).text_color(t.muted).child("No vibest projects yet.")]
         : groups.map((g, i) => this.group(g, i))
 
-    return v_flex()
-      .id("sidebar-lists")
-      .size_full()
-      .min_h(0)
-      .bg(t.chrome)
-      .gap(4)
-      .pb(BOTTOM)
-      .overflow_y_scrollbar()
-      .track_scroll(scroll)
-      .on_size_change((_size, cx) => {
-        if (revealIndex >= 0) {
-          scroll.scroll_to_item(revealIndex)
-          cx.notify()
-        }
-      })
-      .on_mouse_up("left", (_e, cx) => spaces.clearPress(cx))
-      .on_window_mouse_move((e, cx) => this.ui.watchCtrl(e.modifiers.control, cx))
-      .child(
-        h_flex()
-          .h(HEADER)
-          .pl(12)
-          .pr(8)
-          .flex_none()
-          .items_center()
-          .text_size(SMALL())
-          .text_color(t.dim)
-          .gap(8)
-          .child(div().flex_none().child("Projects"))
-          .child(div().flex_1().min_w(0).truncate().text_right().child(note))
-          .child(iconButton(t, "project-new", "plus", () => this.ui.addProject())),
-      )
-      .children(projectRows)
-      .children(links.map((row) => this.link(row)))
-      .child(spaces.header)
-      .children(spaces.items)
+    return {
+      header: h_flex()
+        .h(HEADER)
+        .pl(12)
+        .pr(8)
+        .flex_none()
+        .items_center()
+        .text_size(SMALL())
+        .text_color(t.dim)
+        .gap(8)
+        .child(div().flex_none().child("Projects"))
+        .child(div().flex_1().min_w(0).truncate().text_right().child(note))
+        .child(iconButton(t, "project-new", "plus", () => this.ui.addProject())),
+      projectRows,
+      links: links.map((row) => this.link(row)),
+    }
   }
 }

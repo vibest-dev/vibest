@@ -187,7 +187,7 @@
   ],
   "ignorePatterns": [
     "apps/vibest-herdr-app/types",
-    "apps/vibest-herdr-app/src/mods/vibest-projects/spaces.js",
+    "apps/vibest-herdr-app/src/mods/vibest-sidebar/spaces.js",
     "dist",
     "node_modules",
     ".cache",

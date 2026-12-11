@@ -21,7 +21,13 @@ console.log(`installed ${dist} into ${home}`)
 if (shipped === null || mine === null) {
   console.log(`no ${userFile} yet: open herdr-app once, then run this again to add vibest's keys`)
 } else {
-  const { keys, kept } = mergeKeys(mine, shipped)
+  const mods = new Set(
+    (await fs.readdir(path.join(dist, "mods"), { withFileTypes: true }))
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name),
+  )
+
+  const { keys, kept } = mergeKeys(mine, shipped, mods)
 
   if (JSON.stringify(keys) !== JSON.stringify(mine)) await fs.writeFile(userFile, `${JSON.stringify(keys, null, 2)}\n`)
 
