@@ -198,5 +198,10 @@ pnpm --filter vibest-herdr-app setup
 herdr-app do layout.switch --name vibest
 ```
 
-In the vibest layout, `ctrl-tab` switches between the two most recently opened projects. `ctrl-shift-l` switches back
-to another layout; deleting the copied files removes it.
+In the vibest layout, holding `ctrl` and pressing `tab` opens the project switcher (`vibest-switcher`): a row of cards,
+one per project, most recently opened first, with the previous project picked. `tab` and `shift-tab` move the pick
+while `ctrl` stays held; releasing `ctrl` (or `enter`, or a click) opens the picked project, and `escape` closes it
+with no change. A card shows the project's name, how many sessions need you, work or wait, the newest session, and the
+first lines of the newest reply. The switcher hands the pick to `vibest-projects` through the shared values
+`vibest.switcher-open`, `vibest.switcher-steps` and `vibest.project-switch` (`switcher-signal.ts`). `ctrl-shift-l`
+switches back to another layout; deleting the copied files removes it.

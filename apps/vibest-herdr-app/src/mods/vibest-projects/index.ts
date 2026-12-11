@@ -31,6 +31,7 @@ import {
   switchRecentTab,
   viewMode,
 } from "../../shared/session-ui.ts"
+import { switchProjects, switcherClosed, takeProjectSwitch } from "../../shared/switcher-signal.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { LOCAL } from "../../shared/vibest-model.ts"
 import { addMachine, addProject, archiveProject, SharedVibestState, VibestdError } from "../../shared/vibest-source.ts"
@@ -111,6 +112,7 @@ export default class Projects extends View implements ProjectsUi {
 
     if (checking()) return
 
+    switcherClosed(null)
     cx.spawn(async (task) => {
       for (;;) this.command(await nextCommand(), task)
     })
@@ -220,6 +222,10 @@ export default class Projects extends View implements ProjectsUi {
 
     if (name === "recent") return switchRecentTab(groups, state.sessions, cx)
 
+    if (name === "switch") return switchProjects(1, viewMode() === "project")
+
+    if (name === "switch-back") return switchProjects(-1, viewMode() === "project")
+
     if (name === "close-tab") return closeActiveTab(groups, state.sessions, cx)
 
     if (name === "close-pane") {
@@ -243,6 +249,13 @@ export default class Projects extends View implements ProjectsUi {
 
       if (Number.isInteger(index)) selectTabIndex(index, groups, state.sessions, cx)
     }
+  }
+
+  followSwitch(groups: readonly ProjectGroup[]): void {
+    const key = takeProjectSwitch()
+    const group = key === null ? undefined : groups.find((g) => g.key === key)
+
+    if (group) openProject(group, this.cx)
   }
 
   favicon(g: ProjectGroup): string | null {
@@ -315,6 +328,7 @@ export default class Projects extends View implements ProjectsUi {
 
     if (!checking()) {
       followProjects(groups, this.cx)
+      this.followSwitch(groups)
       this.findFavicons(groups)
       seeFinished(state.sessions, this.seenSent)
 

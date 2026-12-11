@@ -122,6 +122,9 @@ export const SIGNAL = {
   quoteAction: "vibest.quote-action",
   watchLease: "vibest.watch-lease",
   projectArchiveAction: "vibest.project-archive-action",
+  projectSwitch: "vibest.project-switch",
+  switcherOpen: "vibest.switcher-open",
+  switcherSteps: "vibest.switcher-steps",
 } as const
 
 export interface Adoption {
