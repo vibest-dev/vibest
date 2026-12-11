@@ -56,12 +56,11 @@ pane on the same conversation, with a new harness process and the new integratio
 ## U11. An older release moves onto this version by install.sh
 
 An older release, installed with `install.sh`, with vibestd and Pi agents running, moves onto this version by
-`install.sh` of this version and then `vibest server restart`: the older vibestd does not answer `server.ping`, so the
-restart stops it by the pid it recorded and starts this version's; vibestd answers with the new version, the entry
+`install.sh` of this version and then `vibest server restart`: the restart asks the older vibestd to stop and starts
+this version's; vibestd answers with the new version, the entry
 session and the subagent restart in new panes with their session and conversation and a new harness process,
 sessions are still listed, and so are the issues the older release made. The older release is the last release a
-user updates from: its published GitHub release assets and npm tarballs, installed with its own install.sh or npm. Its own `vibest update` cannot move onto this version (docs/design/distribution.md, Updating from
-0.0.2-beta.15 and earlier).
+user updates from: its published GitHub release assets and npm tarballs, installed with its own install.sh or npm. It is 0.0.2-beta.17, the oldest release whose database this version opens.
 
 The checks that need a release newer than this one (U14 to U19) use a build of this checkout labelled 99.0.0. The
 older release (`OLDER_VERSION` in `e2e/src/world/release-build.ts`) moves to each new release once
