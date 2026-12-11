@@ -1,7 +1,7 @@
 # Builtin skills
 
 Agent Skills (`<name>/SKILL.md`, `name` and `description` frontmatter) for vibest sessions: `core` (what vibest is, the command map, and which skill to read), `delegate` (dispatch with `vibest run`, track with `vibest ls`, read `vibest result`, follow up with `vibest send`), `pipeline` (plan, implement, review, pull request), `attention` (ask the person through the attention queue and write the ui they answer with; generated from `packages/a2ui` by its `codegen` task), and `mcp` (inspect/call MCP servers, run Psychoscript CodeMode via `vibest mcp exec`, handle `ToolOutput` spills, and manage `vibest automation` automations).
-A subagent's result reaches the entry session only when the subagent sends it with `vibest send`; otherwise it is read with `vibest result`. The user stays in the loop and may step into any pane.
+A subagent's result reaches its root session only when the subagent sends it with `vibest send`; otherwise it is read with `vibest result`. The user stays in the loop and may step into any pane.
 
 Each harness integration's `skills` links here. `packages/cli/script/build-harnesses.ts` copies the skills into each
 harness's `harnesses/` bundle (none for Grok, whose sessions read them through `vibest skill`), `packages/cli/script/build.ts`

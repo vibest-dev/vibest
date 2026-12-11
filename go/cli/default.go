@@ -18,24 +18,26 @@ const noRuntimeDetected = "no runtime was detected in this environment"
 func defaultCommand() *Command {
 	return &Command{
 		Name:      "vibest",
-		About:     "In a project directory, open its entry session in this terminal. --fresh starts a new conversation",
+		About:     "In a project directory, start a new root session in this terminal and print its id. --continue reopens the root session you last opened; --resume <id> reopens that session",
 		AfterHelp: "PATHS\n  Home      ~/.vibest (override with VIBEST_HOME)\n  Config    ~/.vibest/vibest.json\n  Logs      ~/.vibest/vibestd.log\n\nFOR AI AGENTS\n  Skills matching this vibest ship inside it. SKIP if the relevant vibest skill is already in your context.\n  Otherwise read a skill instead of guessing flags:\n  vibest skill ls                    List built-in skills\n  vibest skill get core              Core workflow guide (routes to delegate, pipeline, mcp)\n  vibest skill get <name>            Load a skill",
 		Args: []*Arg{
-			{ID: "fresh", Long: "fresh", Help: "Start a new conversation instead of reopening the current one", Action: SetTrue},
-			{ID: "harness", Long: "harness", Help: "The harness for the entry session. Leave it out to keep the current one. On a project's first start, leave it out to use Claude when Claude can start", ValueName: "harness"},
+			{ID: "resume", Long: "resume", Help: "Reopen this session (an id or unique prefix from vibest ls --stopped) in this terminal instead of starting a new one", ValueName: "id"},
+			{ID: "continue", Long: "continue", Help: "Reopen the root session of this project you last opened in a terminal, instead of starting a new one", Action: SetTrue},
+			{ID: "harness", Long: "harness", Help: "The harness for the session. Leave it out to keep a reopened session's harness; a new session uses defaultHarness, else Claude when Claude can start", ValueName: "harness"},
 			{ID: "provider", Long: "provider", Help: "The provider for --model. Used only when you pass it; leaving it out does not keep the previous one", ValueName: "provider"},
-			{ID: "model", Long: "model", Help: "The model for the entry session. Used only when you pass it. Leaving it out, including with --fresh, does not keep the previous model", ValueName: "model"},
-			{ID: "agent", Long: "agent", Help: "The agent definition a new entry conversation runs as (see vibest agent ls). Leave it out for the default. A conversation keeps the agent it started with: naming another needs --fresh", ValueName: "agent"},
+			{ID: "model", Long: "model", Help: "The model for the session. Used only when you pass it; leaving it out does not keep the previous model", ValueName: "model"},
+			{ID: "agent", Long: "agent", Help: "The agent definition a new session runs as (see vibest agent ls). Leave it out for the default. A reopened session keeps the agent it started with", ValueName: "agent"},
 			{ID: "runtime_session", Long: "runtime-session", Help: "The runtime's session to use, instead of the one this terminal is in. Bare vibest refuses it inside a runtime's terminal", ValueName: "runtime-session"},
-			{ID: "detach", Long: "detach", Short: 'd', Help: "Open the entry session in a new background pane without attaching to it", Action: SetTrue},
-			{ID: "runtime", Long: "runtime", Help: "The terminal runtime the entry session runs in. Overrides what this terminal's environment detects; required when none is detected", ValueName: "runtime"},
+			{ID: "detach", Long: "detach", Short: 'd', Help: "Open the session in a new background pane without attaching to it", Action: SetTrue},
+			{ID: "runtime", Long: "runtime", Help: "The terminal runtime the session runs in. Overrides what this terminal's environment detects; required when none is detected", ValueName: "runtime"},
 		},
 		Run: defaultEntry,
 	}
 }
 
 type entryArgs struct {
-	Fresh    bool
+	Resume   *string
+	Continue bool
 	Harness  *string
 	Provider *string
 	Model    *string
@@ -61,14 +63,10 @@ type entryContext struct {
 	Pid                  uint32
 }
 
-type runningAction struct {
-	Move      bool
-	SessionID string
-}
-
 func defaultEntry(m *Matches) int {
 	cmd := entryArgs{
-		Fresh:    m.Flag("fresh"),
+		Resume:   m.Optional("resume"),
+		Continue: m.Flag("continue"),
 		Harness:  m.Optional("harness"),
 		Provider: m.Optional("provider"),
 		Model:    m.Optional("model"),
@@ -131,30 +129,24 @@ func recognisedCallerEnv(key string) bool {
 	return false
 }
 
-func resolveRunning(running *api.EntryAttachedRunning, ui Ui) (*runningAction, error) {
+func resolveRunning(running *api.EntryAttachedRunning, ui Ui) (*string, error) {
 	if running == nil {
 		return nil, nil
 	}
 	whereRunning := "session " + running.SessionId + " (" + running.Harness + ") runs in " + running.Location
 	if !ui.IsInteractive() {
-		return nil, errors.New(launchFailed("not starting: " + whereRunning + ". Exit it there first, pass --fresh to start a parallel conversation, or run vibest on an interactive terminal to move it here"))
+		return nil, errors.New(launchFailed("not starting: " + whereRunning + ". Exit it there first, or run vibest --resume " + running.SessionId + " on an interactive terminal to move it here"))
 	}
-	choices := []string{"Move it to this terminal", "Start a new parallel conversation", "Cancel"}
+	choices := []string{"Move it to this terminal", "Cancel"}
 	prompt := "Session " + running.SessionId + " (" + running.Harness + ") runs in " + running.Location + "."
-	switch picked, ok := ui.AskChoice(prompt, choices); {
-	case ok && picked == 0:
-		return &runningAction{Move: true, SessionID: running.SessionId}, nil
-	case ok && picked == 1:
-		return &runningAction{}, nil
+	if picked, ok := ui.AskChoice(prompt, choices); ok && picked == 0 {
+		return new(running.SessionId), nil
 	}
 	return nil, errors.New(launchFailed("not starting: " + whereRunning))
 }
 
 func sendAttach(client *api.Client, cmd entryArgs, callerEnv map[string]string, runtime *string) (api.SessionAttachResponse, error) {
-	request := api.EntryAttachInput{CallerEnv: callerEnv, Runtime: runtime, Agent: cmd.Agent}
-	if cmd.Fresh {
-		request.HarnessSession = new(api.EntryHarnessSessionNew)
-	}
+	request := api.EntryAttachInput{CallerEnv: callerEnv, Runtime: runtime, Agent: cmd.Agent, SessionId: cmd.Resume, HarnessSession: new(cmd.harnessSession())}
 	if cmd.Detach {
 		request.Detach = new(true)
 	}
@@ -171,7 +163,27 @@ func isNoRuntimeDetected(err error) (string, bool) {
 	return apiErr.Tagged.Message, true
 }
 
+func (cmd entryArgs) harnessSession() api.EntryHarnessSession {
+	if cmd.Resume != nil || cmd.Continue {
+		return api.EntryHarnessSessionContinue
+	}
+	return api.EntryHarnessSessionNew
+}
+
+func checkReopen(cmd entryArgs) error {
+	if cmd.Resume != nil && cmd.Continue {
+		return errors.New(launchFailed("--continue and --resume both name the session to reopen: run vibest --continue for the root session you last opened, or vibest --resume <id> for another"))
+	}
+	if cmd.Resume != nil && strings.TrimSpace(*cmd.Resume) == "" {
+		return errors.New(launchFailed("--resume needs a session id: run vibest --resume <id> with an id or unique prefix from vibest ls --stopped"))
+	}
+	return nil
+}
+
 func runDefaultWith(client *api.Client, ping api.PingResult, cmd entryArgs, ui Ui, ctx entryContext) (entryOutcome, error) {
+	if err := checkReopen(cmd); err != nil {
+		return entryOutcome{}, err
+	}
 	latest := ""
 	if ping.Update != nil && ping.Update.Latest != nil {
 		latest = *ping.Update.Latest
@@ -208,13 +220,13 @@ func runDefaultWith(client *api.Client, ping api.PingResult, cmd entryArgs, ui U
 			return entryOutcome{}, errors.New(launchFailed("--runtime-session " + *cmd.Session + " names a runtime's session; inside this " + terminal.Runtime + " terminal its own session is used. Run vibest outside it, or drop --runtime-session"))
 		}
 		if !ui.IsInteractive() {
-			return entryOutcome{}, errors.New(launchFailed("taking over this " + terminal.Runtime + " terminal requires an interactive TTY; pass --detach to start the entry session in a new background pane"))
+			return entryOutcome{}, errors.New(launchFailed("taking over this " + terminal.Runtime + " terminal requires an interactive TTY; pass --detach to open the session in a new background pane"))
 		}
 	}
+	harnessSession := cmd.harnessSession()
 	chosenHarness := cmd.Harness
-	if cmd.Harness == nil && cmd.Agent == nil && onboarded {
-		_, savedHarness := savedSettingIn(ctx.Env.Home, "defaultHarness")
-		if !savedHarness && (cmd.Fresh || placed.FirstStart) {
+	if cmd.Harness == nil && cmd.Agent == nil && onboarded && harnessSession == api.EntryHarnessSessionNew {
+		if _, savedHarness := savedSettingIn(ctx.Env.Home, "defaultHarness"); !savedHarness {
 			picked, err := chooseHarness(client, ui, ctx.Env, false)
 			if err != nil {
 				return entryOutcome{}, err
@@ -222,31 +234,23 @@ func runDefaultWith(client *api.Client, ping api.PingResult, cmd entryArgs, ui U
 			chosenHarness = optional(picked)
 		}
 	}
-	harnessSession := api.EntryHarnessSessionContinue
-	var moveSessionID *string
-	if cmd.Fresh {
-		harnessSession = api.EntryHarnessSessionNew
-	} else {
-		action, err := resolveRunning(placed.Running, ui)
-		if err != nil {
-			return entryOutcome{}, err
-		}
-		switch {
-		case action != nil && action.Move:
-			harnessSession, moveSessionID = api.EntryHarnessSessionMove, new(action.SessionID)
-		case action != nil:
-			harnessSession = api.EntryHarnessSessionNew
-		}
+	sessionID := cmd.Resume
+	moved, err := resolveRunning(placed.Running, ui)
+	if err != nil {
+		return entryOutcome{}, err
+	}
+	if moved != nil {
+		harnessSession, sessionID = api.EntryHarnessSessionMove, moved
 	}
 	if launch := placed.Place.Launch; launch != nil {
-		return launchEntry(client, cmd, ui, ctx, launch.Runtime, chosenHarness, harnessSession, moveSessionID)
+		return launchEntry(client, cmd, ui, ctx, launch.Runtime, chosenHarness, harnessSession, sessionID)
 	}
-	return claimEntry(client, cmd, ui, ctx, placed, chosenHarness, harnessSession, moveSessionID)
+	return claimEntry(client, cmd, ui, ctx, placed, chosenHarness, harnessSession, sessionID)
 }
 
-func launchEntry(client *api.Client, cmd entryArgs, ui Ui, ctx entryContext, runtime string, harness *string, harnessSession api.EntryHarnessSession, moveSessionID *string) (entryOutcome, error) {
+func launchEntry(client *api.Client, cmd entryArgs, ui Ui, ctx entryContext, runtime string, harness *string, harnessSession api.EntryHarnessSession, sessionID *string) (entryOutcome, error) {
 	request := api.EntryLaunchInput{
-		SessionId:        moveSessionID,
+		SessionId:        sessionID,
 		HarnessSession:   new(harnessSession),
 		Harness:          harness,
 		Provider:         cmd.Provider,
@@ -272,14 +276,14 @@ func launchEntry(client *api.Client, cmd entryArgs, ui Ui, ctx entryContext, run
 	return entryOutcome{Exec: true, File: resolved[0], Args: resolved[1:], Env: map[string]string{}}, nil
 }
 
-func claimEntry(client *api.Client, cmd entryArgs, ui Ui, ctx entryContext, placed api.SessionAttachResponse, harness *string, harnessSession api.EntryHarnessSession, moveSessionID *string) (entryOutcome, error) {
+func claimEntry(client *api.Client, cmd entryArgs, ui Ui, ctx entryContext, placed api.SessionAttachResponse, harness *string, harnessSession api.EntryHarnessSession, sessionID *string) (entryOutcome, error) {
 	terminal := placed.Place.Terminal
 	chdir := ""
 	if filepath.Clean(ctx.Here) != filepath.Clean(placed.Directory) {
 		chdir = placed.Directory
 	}
 	request := api.EntryClaimInput{
-		SessionId:      moveSessionID,
+		SessionId:      sessionID,
 		Harness:        harness,
 		Agent:          cmd.Agent,
 		HarnessSession: new(harnessSession),
@@ -296,6 +300,7 @@ func claimEntry(client *api.Client, cmd entryArgs, ui Ui, ctx entryContext, plac
 	if started.RoutingSummary != nil {
 		ui.WriteStderr("session: " + *started.RoutingSummary)
 	}
+	ui.WriteStdout("session " + started.SessionId)
 	return entryOutcome{Exec: true, File: started.Command.File, Args: started.Command.Args, Env: started.Command.Env, Chdir: chdir}, nil
 }
 
