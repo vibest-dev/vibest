@@ -31,6 +31,8 @@ name: Release
 # Recovery: a release that stopped partway is finished by re-running the failed publish job of the same run (its
 # artifacts are kept 90 days). It keeps what is already done when it is exactly what this run would do, and fails on
 # anything else. A new run builds new bytes: it refuses a version that is already tagged.
+# This is the only E2E gate: a pull request or a push to main runs ci.yml's check alone, and ci.yml's E2E jobs start only
+# by hand (workflow_dispatch).
 # dry_run runs every gate on any branch and stops: nothing is tagged or published.
 # Only the owner starts it; anyone else's run is skipped. Every job checks it: the owner both started the run (actor)
 # and started this attempt (triggering_actor, which differs on a rerun), since rerunning one job reuses the others'

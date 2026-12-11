@@ -49,7 +49,7 @@
    would also rewrite the unreleased `tools/bench` and `e2e`.
 9. The gate is `pnpm verify` as it is: the workflow runs its stages (`--stage`, `--leg`, areas) in parallel jobs and
    replaces no part of it with other commands. Every stage, every leg and every area must run: a new area goes into
-   a suite of the matrix (ci.yml runs the same suites on each trusted same-repository pull request, e2e/test/suites.test.ts). A part the runner cannot run fails the run; fix the runner or verify, never narrow the gate.
+   a suite of the matrix (ci.yml runs the same suites when started by hand, e2e/test/suites.test.ts). A part the runner cannot run fails the run; fix the runner or verify, never narrow the gate.
 
 ## Owner checklist
 
