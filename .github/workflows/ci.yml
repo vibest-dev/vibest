@@ -32,10 +32,13 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  check:
-    # Linux runs the workspace build, including the darwin-arm64 cross-compile and the linux-x64 glibc package, and the
-    # suite. The host binary is an ELF.
-    # This job does not execute the macOS binary or an installed linux package.
+  # Linux runs the workspace build, including the darwin-arm64 cross-compile and the linux-x64 glibc package, and the
+  # suite. The host binary is an ELF. These jobs do not execute the macOS binary or an installed linux package.
+  # The turbo graph of build, typecheck, lint and test is split by package over parallel runners, so a cold run is
+  # bounded by its slowest part, not by the sum: the longest test packages each get a runner, and the first part runs
+  # every other package. Together the parts name every package exactly once.
+  check-part:
+    name: check · ${{ matrix.part.name }}
     if: >-
       github.event_name != 'pull_request' ||
       (
@@ -45,8 +48,16 @@ jobs:
     # GitHub-hosted: free for this public repository, and a fresh VM each run.
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part:
+          - name: workspace
+            filter: --filter=!// --filter=!@vibest/core-test --filter=!@vibest/server-test --filter=!@vibest/platform-bun-test
+          - { name: core-test, filter: --filter=@vibest/core-test }
+          - { name: root-server, filter: --filter=// --filter=@vibest/server-test --filter=@vibest/platform-bun-test }
     # Turborepo's Remote Cache (Vercel), shared across runs, branches and pull requests. Only the jobs and steps that run
-    # turbo get the token: check, e2e-build and e2e · rex's build step, never a step that runs harness binaries. RUNNER_OS
+    # turbo get the token: the check parts, e2e-build and e2e · rex's build step, never a step that runs harness binaries. RUNNER_OS
     # and RUNNER_ARCH are in every hash (turbo.json globalEnv), so Linux and macOS never replay each other's results.
     # Without the token (a fork's pull request) turbo says "Remote caching disabled" and uses its local cache only.
     env:
@@ -56,7 +67,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-          fetch-depth: 0
+          fetch-depth: ${{ matrix.part.name == 'workspace' && 0 || 1 }}
       - uses: ./.github/actions/setup
 
       - name: Confirm Linux x86_64
@@ -64,11 +75,32 @@ jobs:
           test "$(uname -s)" = Linux
           test "$(uname -m)" = x86_64
 
-      - run: pnpm run format:check
-      - run: bun packages/protocol/script/compat.ts
-      # build, typecheck (with lint) and test as one graph, so a cold run overlaps them instead of running them in turn.
-      - run: pnpm exec turbo run build typecheck lint lint:root test test:oxlint
-      - run: pnpm exec turbo run pack:npm --filter=@vibest/plugin --filter=@vibest/cli
+      - if: matrix.part.name == 'workspace'
+        run: pnpm run format:check
+      # The contract diff against the merge base with main: the full history above.
+      - if: matrix.part.name == 'workspace'
+        run: bun packages/protocol/script/compat.ts
+      - run: pnpm exec turbo run build typecheck lint lint:root test test:oxlint ${{ matrix.part.filter }}
+      - if: matrix.part.name == 'workspace'
+        run: pnpm exec turbo run pack:npm --filter=@vibest/plugin --filter=@vibest/cli
+
+  # The one status the "CI required on main" ruleset requires: every part passed. Skipped, as the parts are, for a pull
+  # request from someone not trusted.
+  check:
+    needs: check-part
+    if: >-
+      always() &&
+      (
+        github.event_name != 'pull_request' ||
+        (
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          contains(fromJSON(vars.TRUSTED_PR_AUTHORS || '[]'), github.event.pull_request.user.login)
+        )
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: test "${{ needs.check-part.result }}" = success
 
   e2e-build:
     if: github.event_name == 'workflow_dispatch'
