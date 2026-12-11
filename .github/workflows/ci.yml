@@ -35,8 +35,9 @@ jobs:
   # Linux runs the workspace build, including the darwin-arm64 cross-compile and the linux-x64 glibc package, and the
   # suite. The host binary is an ELF. These jobs do not execute the macOS binary or an installed linux package.
   # The turbo graph of build, typecheck, lint and test is split by package over parallel runners, so a cold run is
-  # bounded by its slowest part, not by the sum: the longest test packages each get a runner, and the first part runs
-  # every other package. Together the parts name every package exactly once.
+  # bounded by its slowest part, not by the sum: the longest test packages get runners of their own (the root's oxlint
+  # rule tests alone, as they time out beside other suites), and the first part runs every other package. Together the
+  # parts name every package exactly once.
   check-part:
     name: check · ${{ matrix.part.name }}
     if: >-
@@ -54,8 +55,10 @@ jobs:
         part:
           - name: workspace
             filter: --filter=!// --filter=!@vibest/core-test --filter=!@vibest/server-test --filter=!@vibest/platform-bun-test
-          - { name: core-test, filter: --filter=@vibest/core-test }
-          - { name: root-server, filter: --filter=// --filter=@vibest/server-test --filter=@vibest/platform-bun-test }
+            history: 0
+          - { name: core-test, filter: --filter=@vibest/core-test, history: 1 }
+          - { name: server, filter: --filter=@vibest/server-test --filter=@vibest/platform-bun-test, history: 1 }
+          - { name: root, filter: --filter=//, history: 1 }
     # Turborepo's Remote Cache (Vercel), shared across runs, branches and pull requests. Only the jobs and steps that run
     # turbo get the token: the check parts, e2e-build and e2e · rex's build step, never a step that runs harness binaries. RUNNER_OS
     # and RUNNER_ARCH are in every hash (turbo.json globalEnv), so Linux and macOS never replay each other's results.
@@ -67,7 +70,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-          fetch-depth: ${{ matrix.part.name == 'workspace' && 0 || 1 }}
+          fetch-depth: ${{ matrix.part.history }}
       - uses: ./.github/actions/setup
 
       - name: Confirm Linux x86_64
