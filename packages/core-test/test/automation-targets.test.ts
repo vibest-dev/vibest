@@ -55,7 +55,7 @@ describe("Automation targets", () => {
               missing,
               executeCode: () =>
                 Effect.succeed({
-                  type: "succeeded",
+                  outcome: "succeeded",
                   value: 42,
                   logs: [],
                   calls: [],
@@ -278,7 +278,7 @@ describe("Automation targets", () => {
           missing: [SESSION_ID],
           executeCode: () =>
             Effect.succeed({
-              type: "succeeded",
+              outcome: "succeeded",
               value: { send: { prompt: "from the gate" } },
               logs: [],
               calls: [],

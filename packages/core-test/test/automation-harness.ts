@@ -91,7 +91,7 @@ export const makeHarness = (options: HarnessOptions = {}) => {
       options.executeCode
         ? options.executeCode(request, executeOptions)
         : Effect.succeed({
-            type: "succeeded",
+            outcome: "succeeded",
             value: null,
             logs: [],
             calls: [],

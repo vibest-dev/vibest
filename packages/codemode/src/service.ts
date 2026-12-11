@@ -356,7 +356,7 @@ const execute = Effect.fn("CodeModeRuntime.execute")(function* (
 
   if (policyViolation !== undefined) {
     return {
-      type: "failed",
+      outcome: "failed",
       error: { kind: "tool_denied", name: "ForbiddenTool", message: policyViolation },
       logs,
       calls,
@@ -365,7 +365,7 @@ const execute = Effect.fn("CodeModeRuntime.execute")(function* (
 
   if (toolLimitViolation !== undefined) {
     return {
-      type: "failed",
+      outcome: "failed",
       error: { kind: "tool_limit", name: "ToolCallLimit", message: toolLimitViolation },
       logs,
       calls,
@@ -374,7 +374,7 @@ const execute = Effect.fn("CodeModeRuntime.execute")(function* (
 
   if (!rawResult.ok) {
     return {
-      type: "failed",
+      outcome: "failed",
       error: mapDiagnostic(rawResult.error),
       logs,
       calls,
@@ -397,7 +397,7 @@ const execute = Effect.fn("CodeModeRuntime.execute")(function* (
 
   if (Option.isNone(decodedValue)) {
     return {
-      type: "failed",
+      outcome: "failed",
       error: { kind: "sandbox_error", message: "Sandbox return value is not valid JSON" },
       logs,
       calls,
@@ -405,7 +405,7 @@ const execute = Effect.fn("CodeModeRuntime.execute")(function* (
   }
 
   return {
-    type: "succeeded",
+    outcome: "succeeded",
     ...(decodedValue.value !== undefined && { value: decodedValue.value }),
     logs,
     calls,

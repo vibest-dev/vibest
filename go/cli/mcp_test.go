@@ -95,7 +95,7 @@ func TestParseCallTargetHandlesDottedAndPositionalForms(t *testing.T) {
 }
 
 func TestTransformExecAndCallPreserveExplicitNullValues(t *testing.T) {
-	if got, want := configTransformed(t, transformExecResult, `{"ok":true,"value":null,"logs":[],"calls":[],"storeWrites":{"set":{},"delete":[]},"truncated":null,"outputFile":null}`), `{"ok":true,"value":null,"logs":[],"calls":[],"storeWrites":{"set":{},"delete":[]}}`; got != want {
+	if got, want := configTransformed(t, transformExecResult, `{"outcome":"succeeded","value":null,"logs":[],"calls":[],"storeWrites":{"set":{},"delete":[]},"truncated":null,"outputFile":null}`), `{"outcome":"succeeded","value":null,"logs":[],"calls":[],"storeWrites":{"set":{},"delete":[]}}`; got != want {
 		t.Errorf("exec %s", got)
 	}
 	if got, want := configTransformed(t, transformCallResult, `{"isError":false,"structured":null,"content":[{"type":"media","data":"AA==","mimeType":"image/png","uri":null}],"truncated":null,"outputFile":null}`), `{"isError":false,"structured":null,"content":[{"type":"media","data":"AA==","mimeType":"image/png"}]}`; got != want {
@@ -168,7 +168,7 @@ func TestMcpOpsCommandsMatchContract(t *testing.T) {
 	}
 
 	out, req = h.configCall(t, []string{"mcp", "exec", "--code-file", "script.js", "--input", `{"n":41}`, "--server", "fs", "--timeout-ms", "5000"}, "200 OK",
-		`{"ok":true,"value":42,"logs":[],"calls":[],"storeWrites":{"set":{},"delete":[]}}`)
+		`{"outcome":"succeeded","value":42,"logs":[],"calls":[],"storeWrites":{"set":{},"delete":[]}}`)
 	if out.Code != 0 || req.Method != "POST" || req.Route != "/api/codemode/execute" {
 		t.Fatalf("exec %+v %+v", out, req)
 	}

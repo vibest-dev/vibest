@@ -525,6 +525,7 @@ describe("naming rules R1 to R12", () => {
 
   const isNumber = (schema: JsonSchema) => types(schema).some((type) => type === "number" || type === "integer")
   const enumOf = (schema: JsonSchema | undefined): ReadonlyArray<unknown> => resolve(schema)?.enum ?? []
+  const OUTCOMES = new Set<unknown>(["succeeded", "failed", "interrupted", "lost", "not_started"])
   const where = ({ where }: { readonly where: string }) => where
 
   const refuse = (found: ReadonlyArray<string>, rule: string) =>
@@ -576,7 +577,7 @@ describe("naming rules R1 to R12", () => {
     )
   })
 
-  it("R5: a union body is discriminated by type; _tag is only an error's tag", () => {
+  it("R5: a union body is discriminated by type, or by outcome when it is how something ended; _tag is only an error's tag", () => {
     const discriminators = ({ members }: Union) =>
       Object.keys(members[0]?.properties ?? {}).filter((key) =>
         members.every((member) => {
@@ -598,6 +599,10 @@ describe("naming rules R1 to R12", () => {
               union.members.every((member) => member.properties !== undefined) &&
               found.length > 0 &&
               !found.includes("type") &&
+              !(
+                found.includes("outcome") &&
+                union.members.every((member) => OUTCOMES.has(enumOf(member.properties?.outcome)[0]))
+              ) &&
               !(union.error && found.includes("_tag"))
             )
           },

@@ -243,9 +243,9 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
             },
           })
 
-          assert.strictEqual(cmOk.type, "succeeded")
+          assert.strictEqual(cmOk.outcome, "succeeded")
 
-          if (cmOk.type === "succeeded") {
+          if (cmOk.outcome === "succeeded") {
             assert.deepStrictEqual(cmOk.value, { ping: { from: "alpha" }, visible: ["alpha", "off-srv"] })
           }
 
@@ -256,9 +256,9 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
             },
           })
 
-          assert.strictEqual(cmDeniedBeta.type, "failed")
+          assert.strictEqual(cmDeniedBeta.outcome, "failed")
 
-          if (cmDeniedBeta.type === "failed") {
+          if (cmDeniedBeta.outcome === "failed") {
             assert.include(cmDeniedBeta.error.message, "not included in the allowed servers list")
           }
 
@@ -340,9 +340,9 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
             },
           })
 
-          assert.strictEqual(noMcpCm.type, "succeeded")
+          assert.strictEqual(noMcpCm.outcome, "succeeded")
 
-          if (noMcpCm.type === "succeeded") assert.strictEqual(noMcpCm.value, 0)
+          if (noMcpCm.outcome === "succeeded") assert.strictEqual(noMcpCm.value, 0)
 
           const noMcpCmDenied = yield* noMcpSession["server.codemode"]["codemode.execute"]({
             headers: {},
@@ -351,7 +351,7 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
             },
           })
 
-          assert.strictEqual(noMcpCmDenied.type, "failed")
+          assert.strictEqual(noMcpCmDenied.outcome, "failed")
         } finally {
           fs.rmSync(workDir, { recursive: true, force: true })
         }

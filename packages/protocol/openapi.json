@@ -25734,7 +25734,7 @@
         "CodeModeExecutionFailure": {
           "type": "object",
           "properties": {
-            "type": {
+            "outcome": {
               "type": "string",
               "enum": [
                 "failed"
@@ -25777,7 +25777,7 @@
             }
           },
           "required": [
-            "type",
+            "outcome",
             "error",
             "logs",
             "calls"
@@ -25884,7 +25884,7 @@
         "CodeModeExecutionSuccess": {
           "type": "object",
           "properties": {
-            "type": {
+            "outcome": {
               "type": "string",
               "enum": [
                 "succeeded"
@@ -25935,7 +25935,7 @@
             }
           },
           "required": [
-            "type",
+            "outcome",
             "logs",
             "calls",
             "storeWrites"
