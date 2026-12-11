@@ -10,8 +10,9 @@ curl -fsSL https://github.com/vibest-dev/vibest/releases/download/v0.0.2-beta.15
 
 This installs the newest release, beta or stable, into `~/.local/share/vibest` and links `~/.local/bin/vibest`; no Node
 needed.
-On a musl system, vibestd needs the C++ runtime (libstdc++ and libgcc; on Alpine: `apk add libstdc++ libgcc`). install.sh
-and `vibest upgrade` start the new vibestd once before installing it, and install nothing when it cannot start.
+On a musl system, vibestd needs the C++ runtime (libstdc++ and libgcc; on Alpine: `apk add libstdc++ libgcc`). `vibest
+upgrade`, and install.sh from 0.0.2-beta.16 on, start the new vibestd once before installing it, and install nothing
+when it cannot start.
 `sh` instead of `sh -s -- --beta` installs the newest stable release only, and nothing while there is none. Or with npm:
 
 ```sh
