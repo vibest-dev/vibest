@@ -255,6 +255,9 @@ importers:
 
   apps/vibest-herdr-app:
     dependencies:
+      '@vibest/a2ui':
+        specifier: workspace:*
+        version: link:../../packages/a2ui
       '@vibest/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
