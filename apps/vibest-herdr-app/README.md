@@ -47,8 +47,8 @@ fonts, sizes, theme, colors and appearance. The vibest themes are optional; pick
 root (row, padding 0 4)
 ├─ sidebar (column, 256 px, 208 to 480 px)
 │  ├─ sidebar-header   vibest-sidebar-header: the sidebar toggle beside the traffic lights
-│  ├─ sidebar-lists    vibest-sidebar: one scrolling list, the projects merged by repository, then the herdr
-│  │                   spaces for quick terminals
+│  ├─ sidebar-lists    vibest-sidebar: one scrolling list. Projects (merged by repository) and Spaces
+│  │                   (herdr spaces for quick terminals) are two parts of it
 │  └─ sidebar-footer   vibest-sidebar-footer: settings
 └─ workspace (stack: one view shows)
    ├─ project-view (row)   a project's conversations
@@ -94,7 +94,8 @@ padding, not dividers. Dragging resizes within each node's `min` and `max`, and 
 - In a mod, `index.ts` reads herdr or vibest and keeps the view's state, the data modules turn what was read into
   plain values and import nothing from gpui (their tests sit beside them), and `view.ts` draws.
 - `src/mods/vibest-sidebar/spaces.js` is a plain JavaScript fork of herdr-app 0.1.17's shipped `spaces` mod and is not
-  linted; porting it to TypeScript is open work.
+  linted; porting it to TypeScript is open work. In that mod, projects live in `projects.ts` and `projects-view.ts`,
+  spaces in `spaces.js`, and `sidebar.ts` composes the two into the one scrolling list.
 
 Types come from herdr-app 0.1.18's own `herdr.d.ts` and `gpui-kit.d.ts`, vendored unchanged in
 `types/herdr-app-0.1.18/`; `tsconfig.json` maps `herdr` to the first. The types of what vibestd sends and takes
