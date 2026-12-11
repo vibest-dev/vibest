@@ -61,7 +61,7 @@ describe("resolveActiveFocus and resolveFocusedVibestSession", () => {
     const session = makeSession()
     const group = makeGroup(session)
     const panes: PaneInfo[] = []
-    const allSpaces = [makeSpace("vibest-sidebar", false), makeSpace("sp-new", true)]
+    const allSpaces = [makeSpace("vibest-projects", false), makeSpace("sp-new", true)]
     const rawFocus = makeFocus({ agent: "t18p" })
     const live = resolveActiveFocus(rawFocus, allSpaces)
 
@@ -73,10 +73,10 @@ describe("resolveActiveFocus and resolveFocusedVibestSession", () => {
     const session = makeSession()
     const group = makeGroup(session)
     const panes: PaneInfo[] = []
-    const allSpaces = [makeSpace("vibest-sidebar", false), makeSpace("sp-new", true)]
+    const allSpaces = [makeSpace("vibest-projects", false), makeSpace("sp-new", true)]
 
     const rawFocus = makeFocus({
-      space: "vibest-sidebar",
+      space: "vibest-projects",
       tab: "vibest-ses_1",
       pane: "p-old",
       terminal: "t18p",
@@ -93,10 +93,10 @@ describe("resolveActiveFocus and resolveFocusedVibestSession", () => {
     const session = makeSession()
     const group = makeGroup(session)
     const panes: PaneInfo[] = []
-    const allSpaces = [makeSpace("vibest-sidebar", true), makeSpace("sp-other", false)]
+    const allSpaces = [makeSpace("vibest-projects", true), makeSpace("sp-other", false)]
 
     const rawFocus = makeFocus({
-      space: "vibest-sidebar",
+      space: "vibest-projects",
       tab: "vibest-ses_1",
       pane: "p-old",
       terminal: "t18p",
