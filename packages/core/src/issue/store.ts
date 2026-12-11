@@ -7,9 +7,9 @@ import { ProjectEvent } from "@vibest/schema/project-event"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Clock, Context, Effect, Layer } from "effect"
 
-import { resolveOpenAttention } from "../attention/sql.ts"
 import { Bus } from "../bus.ts"
 import { Database } from "../database/database.ts"
+import { endUnanswered } from "../inbox/sql.ts"
 import { unarchive } from "../project/sql.ts"
 import { Projectors } from "../reactor.ts"
 import { SessionStore } from "../session/store.ts"
@@ -128,12 +128,12 @@ export const make = Effect.gen(function* () {
           }
 
           if (Object.keys(changes).length === 0) return current
-          yield* publish(ProjectEvent.IssueUpdated, { projectId, issueId: current.id, ...changes, actor })
+          yield* publish(ProjectEvent.IssueUpdated, { projectId, issueId: current.issueId, ...changes, actor })
 
           if (changes.status !== undefined && Issue.CLOSED.has(changes.status))
-            yield* resolveOpenAttention(sql, publish, sql`issue_id = ${current.id}`, "issue_closed", actor)
+            yield* endUnanswered(sql, publish, sql`issue_id = ${current.issueId}`, "issue_closed", actor)
 
-          return yield* issues.byId(current.id)
+          return yield* issues.byId(current.issueId)
         }),
       ).pipe(Effect.catchTag("SqlError", (e) => Effect.die(e))),
   )

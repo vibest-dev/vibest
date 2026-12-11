@@ -24,7 +24,6 @@ import type { CommandResult, EvalCliOptions, StoryRunReport, StorySpec } from ".
 const isJsonObject = Schema.is(Schema.JsonObject)
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../..")
 const VIBEST_BIN = path.join(REPO_ROOT, "packages/cli/dist/vibest")
-const HARNESSES_DIR = path.join(REPO_ROOT, "packages/cli/dist/harnesses")
 
 const shSingle = (s: string): string => `'${s.replaceAll("'", `'\\''`)}'`
 
@@ -172,7 +171,7 @@ const teardownWorld = async (
   hcSocket: string,
   env: NodeJS.ProcessEnv,
 ): Promise<void> => {
-  const pidText = await fsPromises.readFile(path.join(vibestHome, "vibestd.pid"), "utf8").catch(() => "")
+  const pidText = await fsPromises.readFile(path.join(vibestHome, "vibestd.json"), "utf8").catch(() => "")
 
   if (pidText) {
     try {
@@ -260,14 +259,12 @@ export const runStoryEval = async (story: StorySpec, opts: EvalCliOptions): Prom
     const base: NodeJS.ProcessEnv = {
       ...cleanedHost,
       VIBEST_HOME: vibestHome,
-      VIBEST_HARNESSES: HARNESSES_DIR,
       PI_CODING_AGENT_DIR: piDir,
       HC_SESSION: `eval-${tag}`,
       HC_SOCKET: hcSocket,
       XDG_RUNTIME_DIR: xdgDir,
       XDG_STATE_HOME: stateDir,
       ZDOTDIR: zdotDir,
-      VIBEST_NO_UPDATE_CHECK: "1",
       PATH: `${path.dirname(VIBEST_BIN)}:${process.env.PATH ?? ""}`,
       GIT_AUTHOR_NAME: "Eval Developer",
       GIT_AUTHOR_EMAIL: "dev@acme.example",
@@ -397,7 +394,10 @@ export const runStoryEval = async (story: StorySpec, opts: EvalCliOptions): Prom
       await sleep(1_500)
       const first = (await listSessions())?.[0]
 
-      if (first?.status === "idle") {
+      if (first === undefined) continue
+      const status = await runVibest(["api", "session.status"], worldRoot)
+
+      if (status.code === 0 && ["idle", "done"].includes(JSON.parse(status.stdout)[first.sessionId]?.status)) {
         sessionId = first.sessionId
         break
       }
@@ -424,7 +424,7 @@ export const runStoryEval = async (story: StorySpec, opts: EvalCliOptions): Prom
 
       if (listed === undefined) continue
 
-      for (const session of listed) worktrees.add(session.worktree)
+      for (const session of listed) worktrees.add(session.directory)
       team = listed
 
       if (worldSettled(team, sessionId)) {

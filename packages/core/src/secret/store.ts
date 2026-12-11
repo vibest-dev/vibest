@@ -1,5 +1,5 @@
 import { Layout } from "@vibest/schema/layout"
-import { Credential, ServiceUnavailableError } from "@vibest/schema/provider"
+import { Credential, ServiceUnavailable } from "@vibest/schema/provider"
 import { Entry as SecretEntry } from "@vibest/schema/secret"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, FileSystem, Layer, Option, Path, Ref, Schema, Semaphore } from "effect"
@@ -11,8 +11,6 @@ import { HostEnv, hostEnvNode } from "../runtime/registry.ts"
 
 export * as SecretStore from "./store.ts"
 
-export const FILE = "secrets.enc"
-export const KEY_FILE = "secrets.key"
 export const KEY_ENV = "VIBEST_SECRETS_KEY"
 
 const AAD = "vibest.secrets.v1"
@@ -30,11 +28,11 @@ const decodeEnvelope = Schema.decodeUnknownEffect(Schema.fromJsonString(SealedFi
 const decodeDocument = Schema.decodeUnknownEffect(Schema.fromJsonString(Document))
 
 export interface Interface {
-  readonly read: Effect.Effect<Document, ServiceUnavailableError>
+  readonly read: Effect.Effect<Document, ServiceUnavailable>
   readonly snapshot: () => Document
   readonly update: <A, E>(
     change: (document: Document) => Effect.Effect<readonly [Document, A], E>,
-  ) => Effect.Effect<A, E | ServiceUnavailableError>
+  ) => Effect.Effect<A, E | ServiceUnavailable>
 }
 
 export class Service extends Context.Service<Service, Interface>()("vibest/SecretStore") {}
@@ -43,17 +41,17 @@ export const make = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
   const layout = yield* Layout
-  const file = path.join(layout.home, FILE)
+  const file = layout.secrets
 
   const unavailable = (cause: { readonly message: string }) =>
-    new ServiceUnavailableError({
-      message: `Saved secrets are unavailable: ${cause.message}. Restore ${KEY_FILE} or ${KEY_ENV}, or remove ${file} and sign in again.`,
+    new ServiceUnavailable({
+      message: `Saved secrets are unavailable: ${cause.message}. Restore ${layout.secretKey} or ${KEY_ENV}, or remove ${file} and sign in again.`,
       service: "secrets",
     })
 
   const sealedFile = yield* SealedFile.make({
     dataFile: file,
-    keyFile: path.join(layout.home, KEY_FILE),
+    keyFile: layout.secretKey,
     keyEnv: KEY_ENV,
   })
 

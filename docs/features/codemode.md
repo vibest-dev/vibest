@@ -9,7 +9,7 @@ and when it counts as working.
 
 Scripts execute inside `psychoscript/effect`'s confined bytecode interpreter with zero network (`fetch`), filesystem,
 timers, `process`/`env`, or dynamic code evaluation (`eval`/`Function` are rejected). Wall-clock `timeoutMs` (default
-30,000 ms) terminates infinite loops (`while (true) {}`) with `ok: false, error.kind: "Timeout"`. `console.log`/`warn`/
+30,000 ms) terminates infinite loops (`while (true) {}`) with `outcome: "failed", error.kind: "timeout"`. `console.log`/`warn`/
 `error`/`info`/`debug` output is captured into `logs` and bounded to `maxOutputBytes` (default 32 KiB).
 
 ## CM2. Lazy `Host.namespace` tool dispatch and runtime policy guard
@@ -19,8 +19,8 @@ Inside the VM, `tools` is exposed as a lazy `Host.namespace` (`tools.<server>.<t
 concurrently. MCP servers are never eagerly spawned or queried up front during execution: `vibestd` checks configured
 server eligibility (`disabled`, `codemode !== false`, optional `--server` allowlist) and spawns/invokes only the
 specific server called at runtime. An optional host `allowTool(path)` policy hook runs before every tool invocation and
-fails with `error.kind: "ToolDenied"` on violation (uncatchable by script `try/catch`). Syntax errors fail with
-`error.kind: "ParseError"`, and `checkToolCalls(code, tools, servers)` checks a script without running it: it parses
+fails with `error.kind: "tool_denied"` on violation (uncatchable by script `try/catch`). Syntax errors fail with
+`error.kind: "parse_error"`, and `checkToolCalls(code, tools, servers)` checks a script without running it: it parses
 the script and reports each `tools.<server>.<tool>` of the given servers that the tools do not declare under that exact
 name, and each call whose object literal argument (or missing argument) has a name the tool does not take or lacks one it
 requires.
@@ -34,14 +34,14 @@ tool Effects.
 ## CM4. Transactional `store` / `load` state
 
 Scripts read initial state via `load(key)` and stage mutations via `store(key, value)` (deleting with
-`store(key, undefined)`). Staged writes are returned in `storeWrites` only when the script succeeds (`ok: true`); any
+`store(key, undefined)`). Staged writes are returned in `storeWrites` only when the script succeeds (`outcome: "succeeded"`); any
 thrown error, timeout, policy violation, or cancellation rolls back without emitting `storeWrites`.
 
 ## CM5. MCP <-> CodeMode bridge, unified `VibestApi` `tools.vibest.*`, HttpApi, and CLI
 
 Enabled MCP servers (`codemode !== false`, not disabled) are exposed lazily as `tools.<server>.<tool>(args)`. Built-in
 read-only `vibest` queries are derived directly from `OpenApi.fromApi(VibestApi)` under `tools.vibest.<operation>`
-(default allowlist: `project.info`, `project.search`, `session.list`, `session.get`, `session.read`, `agent.list`,
+(default allowlist: `project.current`, `project.search`, `session.list`, `session.get`, `session.read`, `agent.list`,
 `harness.list`, `harness.get`, `harness.models`, `automation.list`, `automation.get`, `mcp.list`, `mcp.skills`, `mcp.read`; configurable via
 `codemode.vibest` in `~/.vibest/vibest.json`) and dispatched through the unified `VibestApi` HTTP pipeline with the
 caller's headers so parameters, return shapes, and access control stay 100% identical to CLI and HTTP.
@@ -49,7 +49,7 @@ caller's headers so parameters, return shapes, and access control stay 100% iden
 Tool results are unwrapped cleanly (returning `structured` content or parsed JSON text when valid JSON) so scripts can
 chain `Promise.all` and filter results directly. `vibestd` advertises `capabilities.codemode: true` on `server.ping`,
 serves `POST /api/codemode/execute` and `GET /api/codemode/declarations`, and the CLI exposes `vibest mcp exec` (with
-`--file`, `--input`, `--server`, `--timeout`) and `vibest mcp ls [server] --types`. A script's MCP servers are those of
+`--file`, `--input`, `--server`, `--timeout-ms`) and `vibest mcp types [server]`. A script's MCP servers are those of
 `~/.vibest/mcp.json`, run as in MCP1; no request names a folder.
 
 ## CM6. Zero-WASM single binary and durable suspend/resume snapshots

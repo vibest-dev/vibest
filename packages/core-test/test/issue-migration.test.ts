@@ -3,6 +3,7 @@ import { equalToReplay } from "@vibest/core/bus"
 import { migrations, open } from "@vibest/core/database/migration"
 import { taskAttentionMigration } from "@vibest/core/database/migration/20261129000001-task-attention"
 import {
+  ATTENTION_UI_MIGRATION_ID,
   AUTOMATION_SCHEMA,
   CORE_PROJECTION_SCHEMA,
   inspectSchema,
@@ -54,13 +55,13 @@ const seedTaskBoard = Effect.gen(function* () {
   yield* taskAttentionMigration.up(sql)
   yield* sql`INSERT INTO kv (key, value) VALUES ('ledger', 'before-issue')`
 
-  for (const migration of migrations.filter((m) => m.id !== ISSUE_MIGRATION_ID))
+  for (const migration of migrations.filter((m) => m.id !== ISSUE_MIGRATION_ID && m.id !== ATTENTION_UI_MIGRATION_ID))
     yield* sql`INSERT INTO migration (id, time_completed) VALUES (${migration.id}, 1)`
   yield* sql`INSERT INTO event_sequence (aggregate_id, seq) VALUES (${PROJECT}, ${oldEvents.length})`
 
   for (const [index, [type, data]] of oldEvents.entries())
     yield* sql`INSERT INTO event (id, aggregate_id, seq, created, type, data)
-      VALUES (${`evt_${index}`}, ${PROJECT}, ${index + 1}, 1000, ${type}, ${JSON.stringify(data)})`
+      VALUES (${`evt_${String(index).padStart(12, "0")}EEEEEEEEEEEEEE`}, ${PROJECT}, ${index + 1}, 1000, ${type}, ${JSON.stringify(data)})`
   yield* sql`INSERT INTO project (id, directory) VALUES (${PROJECT}, '/p')`
   yield* sql`INSERT INTO task (id, project_id, number, title, status, artifacts, created_at, updated_at)
     VALUES (${OLD}, ${PROJECT}, 1, 'ship', 'done', ${JSON.stringify([ARTIFACT])}, 1000, 1000)`

@@ -6,7 +6,7 @@ import { Context, Duration, Effect, Layer, Schedule } from "effect"
 import { App } from "../app.ts"
 import { Bus } from "../bus.ts"
 import { archived, executionStateOf, exitedAt, pidOf, type SessionRow, terminalOf } from "../database/rows.ts"
-import { Harnesses } from "../harness/registry.ts"
+import { Harnesses, pulls } from "../harness/registry.ts"
 import { InboxStore } from "../inbox/store.ts"
 import { Processes } from "../runtime/processes.ts"
 import { SessionLocks } from "./locks.ts"
@@ -26,7 +26,7 @@ export interface Outdated {
 export const AFTER_WAIT = Duration.seconds(10)
 
 export const CONTINUE =
-  "vibest update is done and restarted this agent; do not run it again, continue the interrupted work."
+  "vibest upgrade is done and restarted this agent; do not run it again, continue the interrupted work."
 
 export const continueText = (version: string) => `${CONTINUE} vibest is now ${version}.`
 
@@ -53,7 +53,7 @@ export const make = Effect.gen(function* () {
     if (adapter === undefined)
       return "no loaded plugin provides its harness; load one, or quit it and start it again yourself"
 
-    if (adapter.ready !== "integration")
+    if (!pulls(adapter))
       return "its harness has no integration that reports its pid and when it is ready; quit it and start it again yourself"
 
     if (pidOf(row) === undefined) return "its harness never reported its pid; quit it and start it again yourself"
@@ -68,7 +68,7 @@ export const make = Effect.gen(function* () {
       rows
         .filter(
           (row) =>
-            harnesses.find(row.choice.harness)?.ready === "integration" &&
+            pulls(harnesses.find(row.choice.harness)) &&
             !current(row.process?.integration ?? undefined) &&
             !archived(row) &&
             exitedAt(row) === null &&

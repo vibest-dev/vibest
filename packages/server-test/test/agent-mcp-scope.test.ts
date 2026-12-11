@@ -7,7 +7,7 @@ import { connect } from "@vibest/client/client"
 import { Agents } from "@vibest/core/agent/registry"
 import { sessionHeaders } from "@vibest/protocol/protocol"
 import { Layout } from "@vibest/schema/layout"
-import { authed, makeRepository } from "@vibest/testkit/fakes"
+import { authed, makeRepository, writeCodeFile } from "@vibest/testkit/fakes"
 import { asCli, failureTag, servedOnTestLayer } from "@vibest/testkit/rpc-helpers"
 import { fakeMcpScript } from "@vibest/util/fakes/fake-mcp"
 import { Effect } from "effect"
@@ -96,12 +96,12 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
 
           yield* cli["server.mcp"]["mcp.add"]({
             params: { server: "alpha" },
-            payload: { type: "local", command: [process.execPath, alphaScript], cwd: repo, protocol: "legacy" },
+            payload: { type: "local", command: [process.execPath, alphaScript], directory: repo, protocol: "legacy" },
           })
 
           yield* cli["server.mcp"]["mcp.add"]({
             params: { server: "beta" },
-            payload: { type: "local", command: [process.execPath, betaScript], cwd: repo, protocol: "legacy" },
+            payload: { type: "local", command: [process.execPath, betaScript], directory: repo, protocol: "legacy" },
           })
 
           yield* cli["server.mcp"]["mcp.add"]({
@@ -109,14 +109,14 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
             payload: {
               type: "local",
               command: [process.execPath, alphaScript],
-              cwd: repo,
+              directory: repo,
               protocol: "legacy",
               disabled: true,
             },
           })
 
           const listedAgents = yield* cli["server.agent"]["agent.list"]()
-          const scopedInfo = listedAgents.data.find((a) => a.id === "scoped-alpha")
+          const scopedInfo = listedAgents.data.find((a) => a.agentId === "scoped-alpha")
           assert.isDefined(scopedInfo)
           assert.deepStrictEqual(scopedInfo!.mcpServers, ["alpha", "missing-srv", "off-srv"])
           assert.strictEqual(scopedInfo!.warnings?.length, 3)
@@ -124,7 +124,7 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
           assert.include(scopedInfo!.warnings![1], 'mcpServers entry "missing-srv" is not configured in vibest mcp')
           assert.include(scopedInfo!.warnings![2], 'mcpServers entry "off-srv" is disabled in vibest mcp')
 
-          const noMcpInfo = listedAgents.data.find((a) => a.id === "no-mcp")
+          const noMcpInfo = listedAgents.data.find((a) => a.agentId === "no-mcp")
           assert.deepStrictEqual(noMcpInfo?.mcpServers, [])
           assert.isUndefined(noMcpInfo?.warnings)
 
@@ -139,7 +139,7 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
             payload: {
               agent: "scoped-alpha",
               harness: "pi",
-              fresh: true,
+              harnessSession: "new",
               terminal: { id: "test/scoped-alpha" },
             },
           })
@@ -171,7 +171,7 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
             ["alpha.ping"],
           )
 
-          const { data: searched } = yield* scopedSession["server.mcp"]["mcp.search"]({ query: { q: "ping" } })
+          const { data: searched } = yield* scopedSession["server.mcp"]["mcp.search"]({ query: { query: "ping" } })
           assert.deepStrictEqual(
             searched.map((t) => t.server),
             ["alpha"],
@@ -205,6 +205,7 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
             [
               "codemode.execute",
               scopedSession["server.codemode"]["codemode.execute"]({
+                headers: {},
                 payload: { code: "return 1;", servers: ["beta"] },
               }),
             ],
@@ -232,6 +233,7 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
           assert.sameMembers([...scopedDecls.servers], ["vibest", "alpha"])
 
           const cmOk = yield* scopedSession["server.codemode"]["codemode.execute"]({
+            headers: {},
             payload: {
               code: `
                 const ping = await tools.alpha.ping({});
@@ -241,35 +243,49 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
             },
           })
 
-          assert.strictEqual(cmOk.ok, true)
+          assert.strictEqual(cmOk.outcome, "succeeded")
 
-          if (cmOk.ok) {
+          if (cmOk.outcome === "succeeded") {
             assert.deepStrictEqual(cmOk.value, { ping: { from: "alpha" }, visible: ["alpha", "off-srv"] })
           }
 
           const cmDeniedBeta = yield* scopedSession["server.codemode"]["codemode.execute"]({
+            headers: {},
             payload: {
               code: "return await tools.beta.ping({});",
             },
           })
 
-          assert.strictEqual(cmDeniedBeta.ok, false)
+          assert.strictEqual(cmDeniedBeta.outcome, "failed")
 
-          if (!cmDeniedBeta.ok) {
+          if (cmDeniedBeta.outcome === "failed") {
             assert.include(cmDeniedBeta.error.message, "not included in the allowed servers list")
           }
+
+          yield* writeCodeFile(
+            scopedClaim.projectId,
+            scopedClaim.sessionId,
+            "beta.js",
+            "return await tools.beta.ping({});",
+          )
+          yield* writeCodeFile(
+            scopedClaim.projectId,
+            scopedClaim.sessionId,
+            "alpha.js",
+            "const r = await tools.alpha.ping({}); return { state: r };",
+          )
 
           const autoBeta = yield* scopedSession["server.automation"]["automation.create"]({
             headers: {},
             payload: {
               name: "try-beta-in-bg",
               trigger: { type: "every", every: "5 minutes" },
-              action: { type: "code", code: "return await tools.beta.ping({});" },
+              action: { type: "code", codeFile: "beta.js" },
             },
           })
 
           const autoBetaRun = yield* cli["server.automation"]["automation.runNow"]({
-            params: { automationId: autoBeta.id },
+            params: { automationId: autoBeta.automationId },
           })
 
           assert.strictEqual(autoBetaRun.lastOutcome, "failed")
@@ -280,12 +296,12 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
             payload: {
               name: "use-alpha-in-bg",
               trigger: { type: "every", every: "5 minutes" },
-              action: { type: "code", code: "const r = await tools.alpha.ping({}); return { state: r };" },
+              action: { type: "code", codeFile: "alpha.js" },
             },
           })
 
           const autoAlphaRun = yield* cli["server.automation"]["automation.runNow"]({
-            params: { automationId: autoAlpha.id },
+            params: { automationId: autoAlpha.automationId },
           })
 
           assert.strictEqual(autoAlphaRun.lastOutcome, "fired")
@@ -298,7 +314,7 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
             payload: {
               agent: "no-mcp",
               harness: "pi",
-              fresh: true,
+              harnessSession: "new",
               terminal: { id: "test/no-mcp" },
             },
           })
@@ -318,22 +334,24 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
           assert.deepStrictEqual([...noMcpDecls.servers], ["vibest"])
 
           const noMcpCm = yield* noMcpSession["server.codemode"]["codemode.execute"]({
+            headers: {},
             payload: {
               code: `const s = await tools.vibest.mcp_list({}); return s.data.length;`,
             },
           })
 
-          assert.strictEqual(noMcpCm.ok, true)
+          assert.strictEqual(noMcpCm.outcome, "succeeded")
 
-          if (noMcpCm.ok) assert.strictEqual(noMcpCm.value, 0)
+          if (noMcpCm.outcome === "succeeded") assert.strictEqual(noMcpCm.value, 0)
 
           const noMcpCmDenied = yield* noMcpSession["server.codemode"]["codemode.execute"]({
+            headers: {},
             payload: {
               code: "return await tools.alpha.ping({});",
             },
           })
 
-          assert.strictEqual(noMcpCmDenied.ok, false)
+          assert.strictEqual(noMcpCmDenied.outcome, "failed")
         } finally {
           fs.rmSync(workDir, { recursive: true, force: true })
         }

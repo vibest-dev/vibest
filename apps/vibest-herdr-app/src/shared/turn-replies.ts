@@ -1,4 +1,4 @@
-import type { StoredEvent } from "@vibest/protocol/schemas"
+import type { Event } from "@vibest/schema/event"
 import type { SessionEvent } from "@vibest/schema/session-event"
 
 export interface TurnReply {
@@ -7,29 +7,28 @@ export interface TurnReply {
   readonly reply: string
 }
 
-type TurnEnded =
+type TurnEndedEvent =
   | SessionEvent.ExecutionSucceeded
   | SessionEvent.ExecutionFailed
   | SessionEvent.ExecutionInterrupted
   | SessionEvent.ExecutionUnresolved
 
-const TURN_ENDED: ReadonlySet<string> = new Set<TurnEnded["type"]>([
+type TurnEnded = Event.Stored & { readonly data: TurnEndedEvent["data"] }
+
+const TURN_ENDED: ReadonlySet<string> = new Set<TurnEndedEvent["type"]>([
   "session.execution.succeeded",
   "session.execution.failed",
   "session.execution.interrupted",
   "session.execution.unresolved",
 ])
 
-const isTurnEnded = (event: StoredEvent): event is TurnEnded => TURN_ENDED.has(event.type)
+const isTurnEnded = (event: Event.Stored): event is TurnEnded => TURN_ENDED.has(event.type)
 
-export const turnReplyOf = (event: StoredEvent): TurnReply | null => {
+export const turnReplyOf = (event: Event.Stored): TurnReply | null => {
   const reply = isTurnEnded(event) ? (event.data.reply ?? "") : ""
 
-  return reply.trim() === "" ? null : { id: event.id, created: event.created, reply }
+  return reply.trim() === "" ? null : { id: event.eventId, created: event.createdAt, reply }
 }
-
-export const repliesPath = (sessionId: string, after: number): string =>
-  `/api/event?sessionId=${encodeURIComponent(sessionId)}&follow=true${after > 0 ? `&after=${after}` : ""}`
 
 export const addTurnReply = (replies: readonly TurnReply[], next: TurnReply): TurnReply[] =>
   replies.some((r) => r.id === next.id) ? [...replies] : [...replies, next].sort((a, b) => a.created - b.created)
@@ -62,7 +61,7 @@ export class FollowedReplies {
     return run.run === this.run
   }
 
-  take(run: ReplyRun, events: readonly StoredEvent[]): boolean {
+  take(run: ReplyRun, events: readonly Event.Stored[]): boolean {
     if (!this.isLive(run)) return false
 
     const found = events.flatMap((event): TurnReply[] => {

@@ -9,7 +9,7 @@ const bytes = (s: string): Uint8Array => Buffer.from(s, "utf8")
 describe("SseResponse", () => {
   it("reads events split anywhere, including inside a multi-byte character", () => {
     const whole = bytes(
-      'HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n: keep-alive\n\ndata: {"_tag":"Project","name":"é"}\n\ndata: {"_tag":"MachineRemoved","name":"m"}\n\n',
+      'HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n: keep-alive\n\ndata: {"type":"project.updated","name":"é"}\n\ndata: {"type":"machine.removed","machine":"m"}\n\n',
     )
 
     const sse = new SseResponse()
@@ -17,21 +17,23 @@ describe("SseResponse", () => {
 
     expect(sse.status).toBe(200)
     expect(frames).toEqual(
-      JSON.parse('[{"result":[{"_tag":"Project","name":"é"}]},{"result":[{"_tag":"MachineRemoved","name":"m"}]}]'),
+      JSON.parse(
+        '[{"result":[{"type":"project.updated","name":"é"}]},{"result":[{"type":"machine.removed","machine":"m"}]}]',
+      ),
     )
   })
 
   it("turns a named failure event into an error frame", () => {
     const sse = new SseResponse()
 
-    const frames = sse.push(bytes('HTTP/1.1 200 OK\r\n\r\nevent: failure\ndata: {"_tag":"WatchLagged"}\n\n'))
+    const frames = sse.push(bytes('HTTP/1.1 200 OK\r\n\r\nevent: failure\ndata: {"_tag":"EventDeliveryFailed"}\n\n'))
 
-    expect(frames.map((f) => f.error?._tag)).toEqual(["WatchLagged"])
+    expect(frames.map((f) => f.error?._tag)).toEqual(["EventDeliveryFailed"])
   })
 
   it("keeps the kind of a refused request, and never its message", () => {
     const sse = new SseResponse()
-    const refused = '{"_tag":"ProtocolRejected","message":"vibestd is older (0.0.1); run vibest update"}'
+    const refused = '{"_tag":"ProtocolRejected","message":"vibestd is older (0.0.1); run vibest upgrade"}'
 
     expect(sse.push(bytes(`HTTP/1.1 409 Conflict\r\n\r\n${refused}`))).toEqual([])
     expect(sse.status).toBe(409)

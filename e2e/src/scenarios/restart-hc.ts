@@ -120,17 +120,18 @@ const checks: ReadonlyArray<Check> = [
 
         expect(restarted(sub), `the subagent ${sub} was not restarted: ${out}`)
 
-        const statuses = async () =>
-          (await w.json<{ data: Array<{ sessionId: string; status: string }> }>(["ls"], { cwd: repo })).data.filter(
-            (s) => s.sessionId === before.id || s.sessionId === sub,
-          )
+        const statuses = async () => {
+          const all = await w.json<Record<string, { status: string }>>(["api", "session.status"], { cwd: repo })
+
+          return [before.id, sub].flatMap((id) => (all[id] === undefined ? [] : [all[id]]))
+        }
 
         await until(
           "the entry session and the subagent idle once their restarted harnesses reported ready",
           async () => {
             const now = await statuses()
 
-            return now.length === 2 && now.every((s) => s.status === "idle")
+            return now.length === 2 && now.every((s) => s.status === "idle" || s.status === "done")
           },
           30_000,
         ).catch(async (e: Error) => {

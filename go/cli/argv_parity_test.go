@@ -22,6 +22,8 @@ import (
 
 const parityFixture = "testdata/argv_parity.jsonl"
 
+const stopLine = "STOP / HTTP/1.1"
+
 var updateParity = flag.Bool("update", false, "rewrite the expected stdout and stderr of testdata/argv_parity.jsonl with what the binary prints")
 
 type route struct {
@@ -33,39 +35,38 @@ type route struct {
 var parityRoutes = []route{
 	{"GET", "/api/server/ping", `PING`},
 	{"GET", "/api/project/location", `LOCATE`},
-	{"GET", "/api/session", `{"data":[{"sessionId":"ses_1","title":"Build","agent":"general","status":"idle","task":"do it","reply":"done","harness":"pi","machine":null}],"cursor":{},"machines":[{"name":"mini","state":"connected","id":null}]}`},
+	{"GET", "/api/session", `{"data":[{"sessionId":"ses_1","title":"Build","agent":"general","harness":"pi","task":"do it","state":"idle"}],"cursor":{},"machines":[{"name":"mini","state":"connected","id":null}]}`},
 	{"GET", "/api/session/ses_pane/read", `{"text":"one","terminal":{"machine":null,"target":{"pane":"%42"}},"view":null}`},
 	{"POST", "/api/session/ses_m/send", `{"sessionId":"ses_1","machine":"mini"}`},
 	{"GET", "/api/session/*/read", `{"text":"line one\nline two","terminal":{"machine":null,"target":{"pane":"p1","runtime":"herdr"}},"view":"tab 2"}`},
-	{"GET", "/api/session/*", `{"sessionId":"ses_1","title":"Build","agent":"general","status":"idle","task":"do it","reply":"done","harness":"pi","machine":null}`},
-	{"POST", "/api/session/run", `{"sessionId":"ses_2","harness":"pi","runtime":"herdr","machine":null,"notes":[{"message":"note"}]}`},
+	{"GET", "/api/session/*", `{"session":{"sessionId":"ses_1","title":"Build","agent":"general","harness":"pi","task":"do it","state":"idle"},"reply":{"executionId":1,"outcome":"succeeded","text":"done","failure":null,"endedAt":2}}`},
+	{"POST", "/api/session/run", `{"sessionId":"ses_2","notes":[{"message":"note"}]}`},
 	{"POST", "/api/session/*/send", `{"sessionId":"ses_1"}`},
 	{"POST", "/api/session/*/interrupt", `{"sessionId":"ses_1","message":"done"}`},
 	{"POST", "/api/session/*/stop", `{"sessionId":"ses_1","message":"done"}`},
 	{"POST", "/api/session/*/handoff", `{"sessionId":"ses_1","harness":"pi","runtime":"herdr"}`},
 	{"POST", "/api/session/*/archive", `null`},
-	{"POST", "/api/session/link", `{"edges":[{"from":{"sessionId":"ses_1","machine":null},"to":{"sessionId":"ses_2","machine":"mini"}}]}`},
-	{"POST", "/api/session/unlink", `{"edges":[{"from":{"sessionId":"ses_1","machine":null},"to":{"sessionId":"ses_2","machine":"mini"}}]}`},
-	{"GET", "/api/issue", `{"data":[{"id":"iss_1","number":1,"ref":"I-1","title":"Ship","status":"todo","sessions":[],"artifacts":[],"createdAt":1,"updatedAt":2}],"cursor":{}}`},
-	{"GET", "/api/issue/*", `{"id":"iss_1","number":1,"ref":"I-1","title":"Ship","status":"todo","sessions":[{"sessionId":"ses_1","title":"Build"}],"artifacts":[],"createdAt":1,"updatedAt":2}`},
-	{"POST", "/api/issue", `{"id":"iss_1","number":1,"ref":"I-1","title":"Ship","status":"todo","sessions":[],"artifacts":[],"createdAt":1,"updatedAt":2}`},
-	{"PATCH", "/api/issue/*", `{"id":"iss_1","number":1,"ref":"I-1","title":"Ship","status":"todo","sessions":[],"artifacts":[],"createdAt":1,"updatedAt":2}`},
-	{"GET", "/api/attention", `{"data":[{"id":"att_1","number":1,"summary":"Decide","status":"open","sessionId":"ses_1","createdAt":1,"updatedAt":2}],"cursor":{}}`},
-	{"POST", "/api/attention/resolve", `[{"id":"att_1","number":1,"summary":"Decide","status":"open","sessionId":"ses_1","createdAt":1,"updatedAt":2}]`},
-	{"POST", "/api/attention/*/reply", `{"id":"att_1","number":1,"summary":"Decide","status":"open","sessionId":"ses_1","createdAt":1,"updatedAt":2}`},
-	{"POST", "/api/attention", `{"id":"att_1","number":1,"summary":"Decide","status":"open","sessionId":"ses_1","createdAt":1,"updatedAt":2}`},
-	{"GET", "/api/automation", `{"data":[{"id":"aut_1","name":"nightly","status":"active","trigger":{"_tag":"Every","every":"1h"},"action":{"_tag":"Prompt","prompt":"p"},"sessionId":"ses_1","createdAt":1,"updatedAt":2}],"cursor":{}}`},
-	{"GET", "/api/automation/*", `{"id":"aut_1","name":"nightly","status":"active","trigger":{"_tag":"Every","every":"1h"},"action":{"_tag":"Prompt","prompt":"p"},"sessionId":"ses_1","createdAt":1,"updatedAt":2}`},
+	{"POST", "/api/session/link", `{"edges":[{"from":{"sessionId":"ses_1"},"to":{"sessionId":"ses_2","machine":"mini"}}]}`},
+	{"POST", "/api/session/unlink", `{"edges":[{"from":{"sessionId":"ses_1"},"to":{"sessionId":"ses_2","machine":"mini"}}]}`},
+	{"GET", "/api/issue", `{"data":[{"issueId":"iss_1","number":1,"ref":"I-1","title":"Ship","status":"todo","sessions":[],"artifacts":[],"createdAt":1,"updatedAt":2}],"cursor":{}}`},
+	{"GET", "/api/issue/*", `{"issueId":"iss_1","number":1,"ref":"I-1","title":"Ship","status":"todo","sessions":[{"sessionId":"ses_1","title":"Build","state":"idle"}],"artifacts":[],"createdAt":1,"updatedAt":2}`},
+	{"POST", "/api/issue", `{"issueId":"iss_1","number":1,"ref":"I-1","title":"Ship","status":"todo","sessions":[],"artifacts":[],"createdAt":1,"updatedAt":2}`},
+	{"PATCH", "/api/issue/*", `{"issueId":"iss_1","number":1,"ref":"I-1","title":"Ship","status":"todo","sessions":[],"artifacts":[],"createdAt":1,"updatedAt":2}`},
+	{"GET", "/api/attention", `{"data":[{"attentionId":"att_1","number":1,"summary":"Decide","status":"open","sessionId":"ses_1","createdAt":1,"updatedAt":2}],"cursor":{}}`},
+	{"POST", "/api/attention/resolve", `{"data":[{"attentionId":"att_1","number":1,"summary":"Decide","status":"open","sessionId":"ses_1","createdAt":1,"updatedAt":2}],"cursor":{}}`},
+	{"POST", "/api/attention", `{"attentionId":"att_1","number":1,"summary":"Decide","status":"open","sessionId":"ses_1","createdAt":1,"updatedAt":2}`},
+	{"GET", "/api/automation", `{"data":[{"automationId":"aut_1","name":"nightly","status":"active","trigger":{"_tag":"Every","every":"1h"},"action":{"_tag":"Prompt","prompt":"p"},"sessionId":"ses_1","createdAt":1,"updatedAt":2}],"cursor":{}}`},
+	{"GET", "/api/automation/*", `{"automationId":"aut_1","name":"nightly","status":"active","trigger":{"_tag":"Every","every":"1h"},"action":{"_tag":"Prompt","prompt":"p"},"sessionId":"ses_1","createdAt":1,"updatedAt":2}`},
 	{"POST", "/api/automation/*/run-now", `{"executionId":"exe_1"}`},
-	{"POST", "/api/automation/*/*", `{"id":"aut_1","name":"nightly","status":"active","trigger":{"_tag":"Every","every":"1h"},"action":{"_tag":"Prompt","prompt":"p"},"sessionId":"ses_1","createdAt":1,"updatedAt":2}`},
-	{"POST", "/api/automation", `{"id":"aut_1","name":"nightly","status":"active","trigger":{"_tag":"Every","every":"1h"},"action":{"_tag":"Prompt","prompt":"p"},"sessionId":"ses_1","createdAt":1,"updatedAt":2}`},
-	{"PATCH", "/api/automation/*", `{"id":"aut_1","name":"nightly","status":"active","trigger":{"_tag":"Every","every":"1h"},"action":{"_tag":"Prompt","prompt":"p"},"sessionId":"ses_1","createdAt":1,"updatedAt":2}`},
+	{"POST", "/api/automation/*/*", `{"automationId":"aut_1","name":"nightly","status":"active","trigger":{"_tag":"Every","every":"1h"},"action":{"_tag":"Prompt","prompt":"p"},"sessionId":"ses_1","createdAt":1,"updatedAt":2}`},
+	{"POST", "/api/automation", `{"automationId":"aut_1","name":"nightly","status":"active","trigger":{"_tag":"Every","every":"1h"},"action":{"_tag":"Prompt","prompt":"p"},"sessionId":"ses_1","createdAt":1,"updatedAt":2}`},
+	{"PATCH", "/api/automation/*", `{"automationId":"aut_1","name":"nightly","status":"active","trigger":{"_tag":"Every","every":"1h"},"action":{"_tag":"Prompt","prompt":"p"},"sessionId":"ses_1","createdAt":1,"updatedAt":2}`},
 	{"DELETE", "/api/automation/*", `null`},
 	{"GET", "/api/project", `{"projects":[{"id":"prj_1","name":"shop","directory":"/tmp/shop","repositories":[]}]}`},
 	{"GET", "/api/harness", `{"harnesses":[{"name":"pi","binary":"/bin/pi","available":true,"model":null}]}`},
 	{"GET", "/api/harness/*/models", `{"models":[{"provider":"p","id":"m"}]}`},
 	{"GET", "/api/agent", `{"agents":[{"name":"general","description":"d"}]}`},
-	{"GET", "/api/machine", `{"machines":[{"name":"mini","target":"mini.local","state":"connected","id":"m1"}]}`},
+	{"GET", "/api/machine", `{"machines":[{"name":"mini","target":"mini.local","status":"connected","id":"m1"}]}`},
 	{"GET", "/api/mcp", `{"data":[{"name":"fs","description":null,"status":{"state":"connected","error":null}}],"cursor":{}}`},
 	{"GET", "/api/mcp/tool", `{"data":[{"server":"fs","name":"read","description":"r","inputSchema":null}],"cursor":{}}`},
 	{"GET", "/api/mcp/server/fs/skill", `{"data":[{"name":"s","frontmatter":{"description":null},"resources":[{"uri":"u","mimeType":null}]}],"cursor":{}}`},
@@ -122,7 +123,7 @@ func answer(method, target, version string, reply *string) string {
 		return pingBody(version)
 	}
 	if body == "LOCATE" {
-		return `{"projectId":"prj_1","directory":"/repo"}`
+		return `{"projectId":"prj_1","directory":"/repo","archivedAt":null,"repositories":[]}`
 	}
 	if reply != nil {
 		return *reply
@@ -174,31 +175,41 @@ func serveParity(t *testing.T, socket, version string, c *parityCase) *fakeVibes
 		defer server.done.Done()
 		for {
 			conn, err := listener.Accept()
-			if err != nil {
+			if err != nil || !server.respond(conn, version, c.Reply, &failures, pingStatus, pingBody) {
 				return
 			}
-			server.respond(conn, version, c.Reply, &failures, pingStatus, pingBody)
 		}
 	}()
 	return server
 }
 
-func (s *fakeVibestd) respond(conn net.Conn, version string, reply *string, failures *int, pingStatus, pingBody string) {
+func (s *fakeVibestd) respond(conn net.Conn, version string, reply *string, failures *int, pingStatus, pingBody string) bool {
 	defer conn.Close()
 	request, _ := testkit.ReadHTTPRequest(bufio.NewReader(conn))
+	if request.Line == stopLine {
+		return false
+	}
 	s.mu.Lock()
 	s.seen = append(s.seen, [3]string{request.Method, request.Route, request.Body})
 	s.mu.Unlock()
 	if request.Route == "/api/server/ping" && *failures > 0 {
 		*failures--
 		_ = testkit.WriteJSONResponse(conn, pingStatus, pingBody)
-		return
+		return true
 	}
 	_ = testkit.WriteJSONResponse(conn, "200 OK", answer(request.Method, request.Route, version, reply))
+	return true
 }
 
-func (s *fakeVibestd) stop() [][3]string {
-	_ = s.listener.Close()
+func (s *fakeVibestd) stop(t *testing.T) [][3]string {
+	defer s.listener.Close()
+	conn, err := net.Dial("unix", s.listener.Addr().String())
+	if err != nil {
+		t.Error(err)
+		return nil
+	}
+	_, _ = io.WriteString(conn, stopLine+"\r\n\r\n")
+	_ = conn.Close()
 	s.done.Wait()
 	return s.seen
 }
@@ -217,15 +228,16 @@ func encodeURIComponent(text string) string {
 
 type normalizer struct {
 	root    string
+	bin     string
 	version string
 }
 
 func (n normalizer) apply(text string) string {
 	out := strings.ReplaceAll(text, n.version, "$VERSION")
-	if real, err := filepath.EvalSymlinks(vibestBin); err == nil {
+	if real, err := filepath.EvalSymlinks(n.bin); err == nil {
 		out = strings.ReplaceAll(out, real, "$BIN")
 	}
-	out = strings.ReplaceAll(out, vibestBin, "$BIN")
+	out = strings.ReplaceAll(out, n.bin, "$BIN")
 	real, _ := filepath.EvalSymlinks(n.root)
 	for _, dir := range []string{real, n.root} {
 		out = strings.ReplaceAll(out, encodeURIComponent(dir), "$EROOT")
@@ -247,10 +259,10 @@ func normalizeBody(body string) string {
 	if json.Unmarshal([]byte(body), &object) != nil || object == nil {
 		return body
 	}
-	id, _ := object["request"].(string)
+	id, _ := object["requestId"].(string)
 	uuid := len(id) == 36
 	if uuid {
-		object["request"] = "<uuid>"
+		object["requestId"] = "<uuid>"
 	}
 	hostEnv := false
 	if env, ok := object["callerEnv"].(map[string]any); ok {
@@ -280,13 +292,16 @@ func runParity(t *testing.T, version string, c *parityCase) parityResult {
 		}
 	}
 	server := serveParity(t, filepath.Join(home, "vibest.sock"), version, c)
-	env := []string{"PATH=/usr/bin:/bin", "HOME=" + root, "VIBEST_HOME=" + home, "VIBEST_SERVER_EXEC=/usr/bin/false", "TERM=dumb", "NO_COLOR=1"}
+	env := []string{"PATH=/usr/bin:/bin", "HOME=" + root, "VIBEST_HOME=" + home, "TERM=dumb", "NO_COLOR=1"}
 	if c.Agent {
 		env = append(env, "VIBEST_SESSION_ID=ses_caller")
 	}
-	got := invocation{bin: vibestBin, args: c.Argv, env: env, dir: repo}.run(t)
-	seen := server.stop()
-	n := normalizer{root: root, version: version}
+	failing := filepath.Join(testkit.TempDir(t), "vibestd")
+	testkit.WriteExecutable(t, failing, "#!/bin/sh\nexit 1\n")
+	bin := installedWith(t, failing)
+	got := invocation{bin: bin, args: c.Argv, env: env, dir: repo}.run(t)
+	seen := server.stop(t)
+	n := normalizer{root: root, bin: bin, version: version}
 	result := parityResult{code: got.Code, stdout: n.apply(got.Stdout), stderr: n.apply(got.Stderr), requests: []any{}}
 	for _, request := range seen {
 		result.requests = append(result.requests, []any{n.apply(request[0]), n.apply(request[1]), normalizeBody(n.apply(request[2]))})

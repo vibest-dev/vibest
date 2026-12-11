@@ -65,9 +65,11 @@ func TestSetupHarnessesAppliesTheDiffOnlyOnYesAndRefusesNonInteractive(t *testin
 	var installed []string
 	socket := setupServer(t, func(request testkit.Request) (string, string) {
 		switch {
-		case request.Method == "GET" && strings.HasPrefix(request.Route, "/api/harness/setup"):
+		case request.Method == "GET" && request.Route == "/api/harness":
+			return "200 OK", `{"data":[{"harnessId":"agy","binary":"agy","status":{"type":"setup","message":"not set up"},"listing":{"type":"pending"}}],"cursor":{}}`
+		case request.Method == "GET" && strings.HasSuffix(request.Route, "/setup"):
 			return "200 OK", `{"data":[{"harness":"agy","description":"Register the plugin","file":"/h/.gemini/config/plugins.json","before":"{\"entries\":[]}","after":"{\"entries\":[{\"path\":\"/p\"}]}"}],"cursor":{}}`
-		case request.Method == "POST" && request.Route == "/api/harness/setup":
+		case request.Method == "POST" && request.Route == "/api/harness/agy/setup":
 			mu.Lock()
 			installed = append(installed, request.Body)
 			mu.Unlock()
@@ -90,7 +92,7 @@ func TestSetupHarnessesAppliesTheDiffOnlyOnYesAndRefusesNonInteractive(t *testin
 		if len(got) != calls {
 			t.Fatalf("answer %q: %d installs", answer, len(got))
 		}
-		if calls == 1 && configJSON(t, got[0]) != `{"harness":"agy","reviewed":"{\"entries\":[]}"}` {
+		if calls == 1 && configJSON(t, got[0]) != `{"reviewed":"{\"entries\":[]}"}` {
 			t.Fatalf("install body %s", got[0])
 		}
 		shown := strings.Join(ui.stdout, "\n")
@@ -106,8 +108,7 @@ func TestSetupHarnessesAppliesTheDiffOnlyOnYesAndRefusesNonInteractive(t *testin
 
 func TestHarnessSetupRefusesAgentsAndSaysWhenNothingNeedsSetup(t *testing.T) {
 	dir := testkit.TempDir(t)
-	missing := filepath.Join(dir, "must-not-exec")
-	refused := baseCommand(dir, missing, dir, "harness", "setup").with("VIBEST_SESSION_ID=ses_blocked").run(t)
+	refused := baseCommand(dir, vibestBin, dir, "harness", "setup").with("VIBEST_SESSION_ID=ses_blocked").run(t)
 	if refused.Code != 1 || refused.Stdout != "" || !strings.Contains(refused.Stderr, "Forbidden: an agent may not run") {
 		t.Fatalf("%+v", refused)
 	}
@@ -129,13 +130,15 @@ func TestHarnessSetupRefusesAgentsAndSaysWhenNothingNeedsSetup(t *testing.T) {
 			switch {
 			case request.Route == "/api/server/ping":
 				status, body = "200 OK", `{"protocol":`+sock.Protocol+`,"version":"`+Version+`"}`
-			case strings.HasPrefix(request.Route, "/api/harness/setup"):
+			case request.Route == "/api/harness":
+				status, body = "200 OK", `{"data":[{"harnessId":"pi","binary":"pi","status":{"type":"available"},"listing":{"type":"pending"}}],"cursor":{}}`
+			case strings.HasSuffix(request.Route, "/setup"):
 				status, body = "200 OK", `{"data":[],"cursor":{}}`
 			}
 			_ = testkit.WriteJSONResponse(conn, status, body)
 			_ = conn.Close()
 		}
 	}()
-	out := baseCommand(dir, missing, dir, "harness", "setup").run(t)
+	out := baseCommand(dir, vibestBin, dir, "harness", "setup").run(t)
 	configWant(t, out, 0, "Every installed harness needs no setup.\n", "")
 }

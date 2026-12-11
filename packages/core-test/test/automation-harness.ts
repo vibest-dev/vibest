@@ -9,6 +9,7 @@ import { Secret } from "@vibest/core/secret/secret"
 import { Session } from "@vibest/core/session"
 import { Git } from "@vibest/core/worktree/git"
 import type { CodeMode as CodeModeSchema } from "@vibest/schema/codemode"
+import type { Actor } from "@vibest/schema/event"
 import { Layout } from "@vibest/schema/layout"
 import { Mcp as McpSchema } from "@vibest/schema/mcp"
 import { SessionNotFound } from "@vibest/schema/session"
@@ -19,13 +20,14 @@ import { Effect, Layer, Queue, Result, Stream } from "effect"
 
 import { FakeGit } from "../../core/fakes/fake-git.ts"
 
-export const SESSION_ID = "11111111-1111-4111-8111-111111111111"
+export const SESSION_ID = "ses_000000000001SessionLeadAAA"
 export const PROJECT_ID = "prj_000000000001ProjectAAAAAAA"
 
 interface FakeSentMessage {
   readonly id: string
   readonly message: string
   readonly request?: string | undefined
+  readonly sender?: Actor | undefined
 }
 
 interface FakeRunCall {
@@ -44,6 +46,7 @@ interface HarnessOptions {
   readonly eventQueue?: Queue.Queue<McpSchema.EventMessage>
   readonly failSend?: boolean
   readonly missing?: ReadonlyArray<string>
+  readonly failRun?: boolean
   readonly onSend?: (sent: FakeSentMessage) => Effect.Effect<void>
 }
 
@@ -88,7 +91,7 @@ export const makeHarness = (options: HarnessOptions = {}) => {
       options.executeCode
         ? options.executeCode(request, executeOptions)
         : Effect.succeed({
-            ok: true,
+            outcome: "succeeded",
             value: null,
             logs: [],
             calls: [],
@@ -100,25 +103,27 @@ export const makeHarness = (options: HarnessOptions = {}) => {
 
   const fakeSession: Session.Interface = {
     run: (input) =>
-      Effect.sync(() => {
-        ran.push({ agent: input.agent, root: input.root, prompt: input.prompt, request: input.request })
+      options.failRun
+        ? Effect.fail(new SessionNotFound({ sessionId: "", message: "the run failed" }))
+        : Effect.sync(() => {
+            ran.push({ agent: input.agent, root: input.root, prompt: input.prompt, request: input.request })
 
-        return {
-          sessionId: `child-${ran.length}`,
-          harness: "claude",
-          provider: undefined,
-          model: undefined,
-          runtime: "herdr",
-          decidedBy: {},
-          trace: [],
-          worktree: input.root,
-        }
-      }),
-    send: (id, message, _sender, request) =>
+            return {
+              sessionId: `child-${ran.length}`,
+              harness: "claude",
+              provider: undefined,
+              model: undefined,
+              runtime: "herdr",
+              decisions: {},
+              trace: [],
+              worktree: input.root,
+            }
+          }),
+    send: (id, message, sender, request) =>
       options.failSend || options.missing?.includes(id)
         ? Effect.fail(new SessionNotFound({ sessionId: id, message: `missing session ${id}` }))
         : Effect.gen(function* () {
-            const record: FakeSentMessage = { id, message, request }
+            const record: FakeSentMessage = { id, message, request, sender }
             sent.push(record)
 
             if (options.onSend) yield* options.onSend(record)
@@ -131,6 +136,9 @@ export const makeHarness = (options: HarnessOptions = {}) => {
     stop: (id) => Effect.fail(new SessionNotFound({ sessionId: id, message: "not implemented" })),
     handoff: (id) => Effect.fail(new SessionNotFound({ sessionId: id, message: "not implemented" })),
     get: (id) => Effect.fail(new SessionNotFound({ sessionId: id, message: "not implemented" })),
+    result: (id) => Effect.fail(new SessionNotFound({ sessionId: id, message: "not implemented" })),
+    status: (id) => Effect.fail(new SessionNotFound({ sessionId: id, message: "not implemented" })),
+    statuses: () => Effect.succeed({}),
     read: (id) => Effect.fail(new SessionNotFound({ sessionId: id, message: "not implemented" })),
     seen: (id) => Effect.fail(new SessionNotFound({ sessionId: id, message: "not implemented" })),
     list: () => Effect.succeed([]),

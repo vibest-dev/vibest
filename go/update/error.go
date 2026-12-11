@@ -81,7 +81,7 @@ func (e *Error) noReleaseText() string {
 		listed = "it names " + strings.Join(e.Found, ", ")
 	}
 	if e.Channel == Stable {
-		return fmt.Sprintf("no stable vibest release yet (%s: %s); the newest beta: vibest update --beta", e.URL, listed)
+		return fmt.Sprintf("no stable vibest release yet (%s: %s); the newest beta: vibest upgrade --beta", e.URL, listed)
 	}
 	return fmt.Sprintf("no vibest release at %s (%s)", e.URL, listed)
 }

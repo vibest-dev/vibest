@@ -30,20 +30,14 @@ import {
   SESSIONS,
   until,
   vibestd,
-  vibestdWatch,
+  vibestdEvents,
   type World,
 } from "../world.ts"
 import { project } from "./inbox.ts"
 
-type Entry = { sessionId: string; agent: string; status: string; execution: { outcome: string | null } | null }
+type Entry = { sessionId: string; agent: string; execution: { outcome: string | null } | null }
 
 type Sample = { at: number; end: number; status: string; outcome: string | null | undefined }
-
-type Watched = {
-  _tag: string
-  projects: Array<{ id: string; activity: string }>
-  sessions: Array<{ sessionId: string; projectId: string; status: string; finished: number | null }>
-}
 
 type HcListed = { address: string; name?: string | null; state: string }
 
@@ -65,7 +59,6 @@ export const isolatedCore = async (
 ) => {
   const dirs = {
     state: path.join(w.root, `${tag}-state`),
-    config: path.join(w.root, `${tag}-config`),
     runtime: path.join(w.root, `${tag}-runtime`),
   }
 
@@ -75,7 +68,6 @@ export const isolatedCore = async (
     HC_SESSION: tag,
     XDG_RUNTIME_DIR: dirs.runtime,
     XDG_STATE_HOME: dirs.state,
-    XDG_CONFIG_HOME: dirs.config,
     PI_CODING_AGENT_DIR: piAgentDir,
     CLAUDE_CONFIG_DIR: undefined,
     ...terminalEnv,
@@ -177,21 +169,16 @@ const checks: ReadonlyArray<Check> = [
         const samples = new Map<string, Array<Sample>>()
         let sampling = true
 
+        const events = await vibestdEvents(w, repo)
+
         const sampler = (async () => {
           while (sampling) {
             const at = Date.now()
 
-            const listed = await w
-              .json<{ data: Array<Entry> }>(["ls"], { cwd: repo })
-              .then((l) => l.data)
-              .catch(() => [] as Array<Entry>)
-
-            const end = Date.now()
-
-            for (const e of listed)
+            for (const e of events.view.statuses.values())
               samples.set(e.sessionId, [
                 ...(samples.get(e.sessionId) ?? []),
-                { at, end, status: e.status, outcome: e.execution?.outcome },
+                { at, end: at, status: e.status, outcome: events.view.sessions.get(e.sessionId)?.execution?.outcome },
               ])
             await Bun.sleep(100)
           }
@@ -211,6 +198,7 @@ const checks: ReadonlyArray<Check> = [
         )
         sampling = false
         await sampler
+        events.close()
 
         const projectId = row<{ p: string }>(w, `SELECT project_id AS p FROM ${SESSIONS} s WHERE id = ?`, entryId)?.p
         const entryAt = runtimeOf(w, entryId)
@@ -486,7 +474,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S36",
     title:
-      "herdr-core runtime: a subagent execution that ended unwatched is done in Watch, for it and its project; Session.Seen raises herdr.seen to that execution and it is idle",
+      "herdr-core runtime: a subagent execution that ended unwatched is done on the event stream; Session.Seen raises herdr.seen to that execution and it is idle",
     run: async (w) => {
       needs("pi", "hc")
       const model = delegatingModel("pi")
@@ -511,6 +499,8 @@ const checks: ReadonlyArray<Check> = [
         })
         await entryInLs<Entry>(w, repo, 60_000)
 
+        const events = await vibestdEvents(w, repo)
+
         const sub = await runId(
           w,
           ["pi", "--runtime", "hc", "--env", env, "--title", "Check seen state", "--", ask("seen")],
@@ -520,42 +510,25 @@ const checks: ReadonlyArray<Check> = [
           },
         )
 
-        let last: Watched | undefined
+        const status = () => events.view.statuses.get(sub)
 
-        const snapshot = async () => {
-          const first = (await vibestdWatch(w, repo)) as Watched | undefined
-          expect(first?._tag === "Snapshot", `Watch did not answer a Snapshot: ${JSON.stringify(first).slice(0, 400)}`)
-          last = first
-
-          return first!
-        }
-
-        const subOf = (watched: Watched) => watched.sessions.find((s) => s.sessionId === sub)
         await until(
-          "the subagent done in Watch after its execution",
-          async () => {
-            const s = subOf(await snapshot())
-
-            return s?.status === "done" && (s.finished ?? 0) >= 1
-          },
+          "the subagent done on the event stream after its execution",
+          async () => status()?.status === "done" && (status()?.finishedTurns ?? 0) >= 1,
           180_000,
         ).catch(async (e: Error) => {
-          throw new Error(`${e.message}; last Watch: ${JSON.stringify(last)}\nterminals:\n${await core.screens()}`)
+          throw new Error(`${e.message}; status: ${JSON.stringify(status())}\nterminals:\n${await core.screens()}`)
         })
-        const { finished, projectId } = subOf(last!)!
-        expect(
-          last!.projects.find((p) => p.id === projectId)?.activity === "done",
-          `the project is not done: ${JSON.stringify(last!.projects)}`,
-        )
-        const marked = await vibestd(w, repo, "POST", `/api/session/${sub}/seen`, { finished })
+
+        const finished = status()!.finishedTurns
+        const marked = await vibestd(w, repo, "POST", `/api/session/${sub}/seen`, { finishedTurns: finished })
         expect(marked.error === undefined, `Session.Seen: ${JSON.stringify(marked)}`)
-        await until(
-          "the subagent idle after Session.Seen",
-          async () => subOf(await snapshot())?.status === "idle",
-          30_000,
-        ).catch((e: Error) => {
-          throw new Error(`${e.message}; last Watch: ${JSON.stringify(last)}`)
-        })
+        await until("the subagent idle after Session.Seen", async () => status()?.status === "idle", 30_000).catch(
+          (e: Error) => {
+            throw new Error(`${e.message}; status: ${JSON.stringify(status())}`)
+          },
+        )
+        events.close()
 
         const at = runtimeOf(w, sub)
 
@@ -761,11 +734,7 @@ const checks: ReadonlyArray<Check> = [
         )
 
       const notices = (id: string) =>
-        rows<{ c: string }>(
-          w,
-          "SELECT content AS c FROM inbox WHERE about_session_id = ? AND sender_type = 'vibest'",
-          id,
-        )
+        rows<{ c: string }>(w, "SELECT text AS c FROM inbox WHERE about_session_id = ? AND sender_type = 'vibest'", id)
 
       const reply_ = async (id: string, want: string) =>
         (await w.json<{ reply: { text: string | null } | null }>(["result", id])).reply?.text?.includes(want) === true

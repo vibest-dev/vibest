@@ -10,7 +10,7 @@ import { Context, Duration, Effect, Layer, Option, Predicate, Queue, Scope, Stre
 import { Bus } from "../bus.ts"
 import { type NewInboxRow, type SessionRow, harnessIdOf, localSessionOf } from "../database/rows.ts"
 import { PlatformNode } from "../effect/platform.ts"
-import { Harnesses } from "../harness/registry.ts"
+import { Harnesses, pulls } from "../harness/registry.ts"
 import * as Reactor from "../reactor.ts"
 import { Drain } from "../runtime/drain.ts"
 import { agentState, alive, RuntimeError, type Runtime } from "../runtime/registry.ts"
@@ -52,7 +52,7 @@ export const terminalPresence = Effect.fn("Inbox.terminalPresence")(function* (
 
 export type Undelivered = ReadonlyArray<{
   readonly id: number
-  readonly message: string
+  readonly text: string
   readonly kind?: string
   readonly sender?: Actor
 }>
@@ -83,7 +83,7 @@ export const layer = Layer.effect(
     const spill = yield* Spill.Service
     const layout = yield* Layout
 
-    const pulls = (harnessId: string) => harnesses.find(harnessId)?.delivery === "pull"
+    const pullsId = (harnessId: string) => pulls(harnesses.find(harnessId))
 
     const handedOver = new Map<string, string>()
     const waiting = new Map<string, Set<Subscriber>>()
@@ -129,9 +129,12 @@ export const layer = Layer.effect(
       (event) => wake(event.data.sessionId),
     )
     yield* reactor.on([SessionEvent.InboxEnqueued], (event) => wake(event.data.sessionId))
-    yield* reactor.on([SessionEvent.InboxDelivered, SessionEvent.InboxDelivering], (event) =>
+    yield* reactor.on([SessionEvent.InboxDelivered], (event) =>
+      Effect.sync(() => handedOver.delete(event.data.sessionId)),
+    )
+    yield* reactor.on([SessionEvent.InboxDeliveryStarted], (event) =>
       Effect.sync(() => {
-        if (!("execution" in event.data) || event.data.execution !== undefined) handedOver.delete(event.data.sessionId)
+        if (event.data.executionId !== undefined) handedOver.delete(event.data.sessionId)
       }),
     )
 
@@ -182,14 +185,14 @@ export const layer = Layer.effect(
       if ((yield* drain.phase) !== "open") return undefined
       const session = yield* sessionStore.getSession(sessionId)
 
-      if (session === undefined || !pulls(harnessIdOf(session))) return undefined
+      if (session === undefined || !pullsId(harnessIdOf(session))) return undefined
       const rows = yield* drain.work(`take inbox of ${sessionId}`, inboxStore.takeInbox(sessionId, process))
 
       if (rows === undefined) return undefined
       const content = yield* render(session, rows)
       handedOver.set(sessionId, content)
 
-      return { ids: rows.map((r) => r.id), content, detail: detailOf(rows) } satisfies Taken
+      return { messageIds: rows.map((r) => r.id), content, detail: detailOf(rows) } satisfies Taken
     })
 
     const ready = (sessionId: string, process: number | undefined) =>
@@ -198,7 +201,7 @@ export const layer = Layer.effect(
         const session = yield* sessionStore.getSession(sessionId)
 
         return (
-          session !== undefined && pulls(harnessIdOf(session)) && (yield* inboxStore.inboxReady(sessionId, process))
+          session !== undefined && pullsId(harnessIdOf(session)) && (yield* inboxStore.inboxReady(sessionId, process))
         )
       })
 
@@ -231,10 +234,10 @@ export const layer = Layer.effect(
             Effect.forEach(
               [...Map.groupBy(rows, (r) => (r.sender === undefined ? null : (localSessionOf(r.sender) ?? null)))],
               ([sender, group]) => {
-                const message = `A message to ${sessionLabel(session)} was not delivered: ${reason}\n\n${group.map((r) => r.message).join("\n\n")}`
+                const message = `A message to ${sessionLabel(session)} was not delivered: ${reason}\n\n${group.map((r) => r.text).join("\n\n")}`
 
                 return sender === null
-                  ? inboxStore.insertInbox({ sessionId: session.id, message })
+                  ? inboxStore.insertInbox({ sessionId: session.id, text: message })
                   : inboxStore.insertNoticeTo(sender, message)
               },
               { discard: true },
@@ -254,11 +257,11 @@ export const layer = Layer.effect(
         if (task.length === 0) return
         yield* inboxStore.dropUnsent(session.id, reason)
 
-        const message = `A message to ${sessionLabel(session)} was not delivered: ${reason}\n\n${task.map((row) => row.message).join("\n\n")}`
+        const message = `A message to ${sessionLabel(session)} was not delivered: ${reason}\n\n${task.map((row) => row.text).join("\n\n")}`
         const sender = task[0]?.sender
         const local = sender === undefined ? undefined : localSessionOf(sender)
 
-        if (local === undefined) yield* inboxStore.insertInbox({ sessionId: session.id, message })
+        if (local === undefined) yield* inboxStore.insertInbox({ sessionId: session.id, text: message })
         else yield* inboxStore.insertNoticeTo(local, message)
       }),
     )
@@ -274,7 +277,7 @@ export const layer = Layer.effect(
 
     return Service.of({
       enqueue: inboxStore.insertInbox,
-      pulls,
+      pulls: pullsId,
       take,
       wait,
       render,

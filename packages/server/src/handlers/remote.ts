@@ -1,5 +1,7 @@
 import { App } from "@vibest/core/app"
 import { Identity } from "@vibest/core/identity"
+import { Inbound } from "@vibest/core/machine/inbound"
+import { ListScope } from "@vibest/core/machine/remote"
 import type { RemoteScope } from "@vibest/core/remote/sql"
 import { RemoteStore } from "@vibest/core/remote/store"
 import { Runtimes, runtimesHere } from "@vibest/core/runtime/registry"
@@ -10,9 +12,7 @@ import { PROJECT_HEADER } from "@vibest/schema/headers"
 import { Context, Effect, Layer, Predicate } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 
-import { Inbound } from "../machine/inbound.ts"
 import { Kind } from "../machine/kind.ts"
-import { ListScope } from "../machine/remote.ts"
 import * as CallerChecks from "./caller.ts"
 
 const notRemote = (method: string) => new Forbidden({ method, message: `${method} is for another vibestd` })
@@ -56,7 +56,8 @@ const listScope = (all: boolean | undefined) =>
   Effect.gen(function* () {
     const { c, scope } = yield* reach("session.list")
 
-    if (c === undefined) return ListScope.Remote(scope)
+    if (c === undefined)
+      return scope.project === "" && scope.session === undefined ? ListScope.All() : ListScope.Remote(scope)
 
     if (Predicate.isTagged(c, "Session")) return ListScope.Project({ id: c.projectId })
 
@@ -81,7 +82,7 @@ export const RemoteHandler = HttpApiBuilder.group(VibestApi, "server.remote", (h
     const runtimes = yield* Runtimes.Service
 
     return handlers
-      .handle("remote.hello", ({ payload: { id, name, callsMe } }) =>
+      .handle("remote.hello", ({ payload: { machineId: id, name, callsMe } }) =>
         Effect.gen(function* () {
           if ((yield* remoteOf("remote.hello")) !== id)
             return yield* new Forbidden({
@@ -91,7 +92,7 @@ export const RemoteHandler = HttpApiBuilder.group(VibestApi, "server.remote", (h
 
           if (id !== self.id) yield* remoteStore.noteRemote({ id, name, callsMe })
 
-          return { id: self.id, name: self.name, version, kind, runtimes: yield* runtimesHere(runtimes) }
+          return { machineId: self.id, name: self.name, version, kind, runtimes: yield* runtimesHere(runtimes) }
         }),
       )
       .handle("remote.run", ({ payload }) =>
@@ -102,19 +103,12 @@ export const RemoteHandler = HttpApiBuilder.group(VibestApi, "server.remote", (h
 
           const ran = yield* inbound.run(scope.remote, scope.project, scope.session, payload)
 
-          return {
-            sessionId: ran.sessionId,
-            harness: ran.harness,
-            ...(ran.provider !== undefined && { provider: ran.provider }),
-            ...(ran.model !== undefined && { model: ran.model }),
-            decidedBy: ran.decidedBy,
-            trace: ran.trace,
-          }
+          return { sessionId: ran.sessionId }
         }),
       )
       .handle("remote.outbox", () => Effect.map(remoteOf("remote.outbox"), (id) => inbound.outbox(id)))
-      .handle("remote.ack", ({ payload: { ids } }) =>
-        Effect.flatMap(remoteOf("remote.ack"), (id) => inbound.ack(id, ids)),
+      .handle("remote.ack", ({ payload: { itemIds } }) =>
+        Effect.flatMap(remoteOf("remote.ack"), (id) => inbound.ack(id, itemIds)),
       )
       .handle("remote.link", ({ payload: { edges } }) =>
         remoteOf("remote.link").pipe(Effect.andThen(inbound.link(edges))),

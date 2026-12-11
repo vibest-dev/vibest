@@ -19,9 +19,9 @@ describe("@vibest/codemode psychoscript sandbox", () => {
         bindings: { input: { name: "vibest", count: 21 } },
       })
 
-      assert.strictEqual(result.ok, true)
+      assert.strictEqual(result.outcome, "succeeded")
 
-      if (result.ok) {
+      if (result.outcome === "succeeded") {
         assert.deepStrictEqual(result.value, { greeting: "hi vibest", doubled: 42 })
         assert.deepStrictEqual(result.logs, ["hello vibest", "[warn] count: 21"])
         assert.deepStrictEqual(result.calls, [])
@@ -52,9 +52,9 @@ describe("@vibest/codemode psychoscript sandbox", () => {
         tools: [],
       })
 
-      assert.strictEqual(result.ok, true)
+      assert.strictEqual(result.outcome, "succeeded")
 
-      if (result.ok) {
+      if (result.outcome === "succeeded") {
         assert.deepStrictEqual(result.value, {
           hasFetch: false,
           hasProcess: false,
@@ -75,10 +75,10 @@ describe("@vibest/codemode psychoscript sandbox", () => {
         limits: { timeoutMs: 150 },
       })
 
-      assert.strictEqual(result.ok, false)
+      assert.strictEqual(result.outcome, "failed")
 
-      if (!result.ok) {
-        assert.strictEqual(result.error.kind, "Timeout")
+      if (result.outcome === "failed") {
+        assert.strictEqual(result.error.kind, "timeout")
       }
     }),
   )
@@ -98,9 +98,9 @@ describe("@vibest/codemode psychoscript sandbox", () => {
         state: { counter: 4, obsolete: "bye" },
       })
 
-      assert.strictEqual(okResult.ok, true)
+      assert.strictEqual(okResult.outcome, "succeeded")
 
-      if (okResult.ok) {
+      if (okResult.outcome === "succeeded") {
         assert.strictEqual(okResult.value, 5)
         assert.deepStrictEqual(okResult.storeWrites, { set: { counter: 5 }, delete: ["obsolete"] })
       }
@@ -114,10 +114,10 @@ describe("@vibest/codemode psychoscript sandbox", () => {
         state: { counter: 5 },
       })
 
-      assert.strictEqual(failResult.ok, false)
+      assert.strictEqual(failResult.outcome, "failed")
 
-      if (!failResult.ok) {
-        assert.strictEqual(failResult.error.kind, "ScriptError")
+      if (failResult.outcome === "failed") {
+        assert.strictEqual(failResult.error.kind, "script_error")
         assert.include(failResult.error.message, "boom")
         assert.isFalse("storeWrites" in failResult)
       }
@@ -139,9 +139,9 @@ describe("@vibest/codemode psychoscript sandbox", () => {
         limits: { maxLogBytes: 2048 },
       })
 
-      assert.strictEqual(result.ok, true)
+      assert.strictEqual(result.outcome, "succeeded")
 
-      if (result.ok) {
+      if (result.outcome === "succeeded") {
         const totalBytes = result.logs.reduce((sum, line) => sum + Buffer.byteLength(line, "utf8"), 0)
         assert.isAtMost(totalBytes, 2048 + 256)
       }
@@ -176,10 +176,10 @@ describe("@vibest/codemode psychoscript sandbox", () => {
         limits: { maxToolCalls: 2 },
       })
 
-      assert.strictEqual(result.ok, false)
+      assert.strictEqual(result.outcome, "failed")
 
-      if (!result.ok) {
-        assert.strictEqual(result.error.kind, "ToolLimit")
+      if (result.outcome === "failed") {
+        assert.strictEqual(result.error.kind, "tool_limit")
       }
     }),
   )
@@ -238,7 +238,7 @@ describe("@vibest/codemode psychoscript sandbox", () => {
 
       for (const code of payloads) {
         const res = yield* runtime.execute({ code, tools })
-        assert.strictEqual(res.ok, false, `expected failure for: ${code}`)
+        assert.strictEqual(res.outcome, "failed", `expected failure for: ${code}`)
       }
 
       assert.strictEqual(yield* Ref.get(spyCalls), 0)
@@ -268,9 +268,9 @@ describe("@vibest/codemode psychoscript sandbox", () => {
           callTool,
         })
 
-        assert.strictEqual(okRes.ok, true)
+        assert.strictEqual(okRes.outcome, "succeeded")
 
-        if (okRes.ok) {
+        if (okRes.outcome === "succeeded") {
           assert.deepStrictEqual(okRes.value, {
             a: { server: "github", tool: "list_issues", args: { state: "open" } },
             b: { server: "slack-prod", tool: "post-message", args: { text: "hi" } },
@@ -292,10 +292,10 @@ describe("@vibest/codemode psychoscript sandbox", () => {
               path.startsWith("automation.") ? Result.fail(`Tool "${path}" is forbidden`) : Result.succeed(undefined),
           })
 
-          assert.strictEqual(denied.ok, false, code)
+          assert.strictEqual(denied.outcome, "failed", code)
 
-          if (!denied.ok) {
-            assert.strictEqual(denied.error.kind, "ToolDenied", code)
+          if (denied.outcome === "failed") {
+            assert.strictEqual(denied.error.kind, "tool_denied", code)
             assert.include(denied.error.message, "automation.create")
           }
         }
@@ -307,10 +307,10 @@ describe("@vibest/codemode psychoscript sandbox", () => {
           tools: [],
         })
 
-        assert.strictEqual(syntaxRes.ok, false)
+        assert.strictEqual(syntaxRes.outcome, "failed")
 
-        if (!syntaxRes.ok) {
-          assert.strictEqual(syntaxRes.error.kind, "ParseError")
+        if (syntaxRes.outcome === "failed") {
+          assert.strictEqual(syntaxRes.error.kind, "parse_error")
         }
       }),
   )
@@ -379,9 +379,9 @@ describe("@vibest/codemode psychoscript sandbox", () => {
         limits: { timeoutMs: Number.NaN },
       })
 
-      assert.strictEqual(res.ok, true)
+      assert.strictEqual(res.outcome, "succeeded")
 
-      if (res.ok) {
+      if (res.outcome === "succeeded") {
         assert.deepStrictEqual(res.value, { ok: true, jsonWorks: true })
       }
     }),

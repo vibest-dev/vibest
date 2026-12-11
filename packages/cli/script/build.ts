@@ -15,6 +15,8 @@ const repoDir = path.resolve(cliDir, "../..")
 
 const GOARCH = { arm64: "arm64", x64: "amd64" } as const
 
+const ATTENTION_UI_WORKER = path.join(repoDir, "packages/platform-bun/src/attention-ui-worker.ts")
+
 export const buildGoEntrypoint = (outfile: string, target?: PlatformTarget): number => {
   const resolvedOut = path.resolve(cliDir, outfile)
   fs.mkdirSync(path.dirname(resolvedOut), { recursive: true })
@@ -149,7 +151,8 @@ const compileBinary = async (options: CompileOptions): Promise<number> => {
   if (options.jitPolicy !== undefined) compile.jitPolicy = options.jitPolicy
 
   const result = await Bun.build({
-    entrypoints: [options.entry ?? path.join(cliDir, "src/main.ts")],
+    entrypoints: [options.entry ?? path.join(cliDir, "src/main.ts"), ATTENTION_UI_WORKER],
+    naming: { entry: "[name].[ext]" },
     tsconfig: path.join(cliDir, "tsconfig.json"),
     plugins: [embeddedAssetsPlugin(options.archivePath)],
     format: "esm",

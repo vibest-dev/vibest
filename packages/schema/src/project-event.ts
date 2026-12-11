@@ -10,45 +10,50 @@ export * as ProjectEvent from "./project-event.ts"
 const Text = Schema.NonEmptyString
 const optional = <S extends Schema.Top>(schema: S) => Schema.optionalKey(schema)
 
-const Repository = Schema.Struct({ path: Text, remote: optional(Text) })
+const Repository = Schema.Struct({ path: Text, url: optional(Text) })
 const Repositories = Schema.Array(Repository)
+const StoredRepositories = Schema.Array(Repository.pipe(Schema.encodeKeys({ url: "remote" })))
 
 const Base = { projectId: Text }
 const options = { durable: { aggregate: "projectId", version: 1 } } as const
 const next = { durable: { aggregate: "projectId", version: 2 } } as const
+const third = { durable: { aggregate: "projectId", version: 3 } } as const
+
+const created = { ...Base, directory: optional(Text), repositories: Repositories }
 
 export const Created = Event.durable({
   type: "project.created",
-  ...options,
-  schema: {
-    ...Base,
-    directory: optional(Text),
-    repositories: Repositories,
-  },
+  ...next,
+  schema: created,
+  previous: [{ version: 1, schema: Schema.Struct({ ...created, repositories: StoredRepositories }) }],
 })
 
 export type Created = Event.Payload<typeof Created>
 
+const moved = { ...Base, from: Text, to: Text, repositories: Repositories }
+
 export const Moved = Event.durable({
   type: "project.moved",
-  ...options,
-  schema: {
-    ...Base,
-    from: Text,
-    to: Text,
-    repositories: Repositories,
-  },
+  ...next,
+  schema: moved,
+  previous: [{ version: 1, schema: Schema.Struct({ ...moved, repositories: StoredRepositories }) }],
 })
 
 export type Moved = Event.Payload<typeof Moved>
 
+const repositoriesChanged = { ...Base, repositories: Repositories }
+
 export const RepositoriesChanged = Event.durable({
-  type: "project.repositories_changed",
-  ...options,
-  schema: {
-    ...Base,
-    repositories: Repositories,
-  },
+  type: "project.repositories.changed",
+  ...next,
+  schema: repositoriesChanged,
+  previous: [
+    {
+      version: 1,
+      type: "project.repositories_changed",
+      schema: Schema.Struct({ ...repositoriesChanged, repositories: StoredRepositories }),
+    },
+  ],
 })
 
 export type RepositoriesChanged = Event.Payload<typeof RepositoriesChanged>
@@ -89,7 +94,7 @@ export const IssueCreated = Event.durable({
   type: "project.issue.created",
   ...next,
   schema: issueCreated,
-  previous: Schema.Struct({ ...issueCreated, actor: StoredActor }),
+  previous: [{ version: 1, schema: Schema.Struct({ ...issueCreated, actor: StoredActor }) }],
 })
 
 export type IssueCreated = Event.Payload<typeof IssueCreated>
@@ -108,7 +113,7 @@ export const IssueUpdated = Event.durable({
   type: "project.issue.updated",
   ...next,
   schema: issueUpdated,
-  previous: Schema.Struct({ ...issueUpdated, actor: StoredActor }),
+  previous: [{ version: 1, schema: Schema.Struct({ ...issueUpdated, actor: StoredActor }) }],
 })
 
 export type IssueUpdated = Event.Payload<typeof IssueUpdated>
@@ -124,9 +129,12 @@ const attentionOpened = {
 
 export const AttentionOpened = Event.durable({
   type: "project.attention.opened",
-  ...next,
-  schema: attentionOpened,
-  previous: Schema.Struct({ ...attentionOpened, actor: StoredActor }),
+  ...third,
+  schema: { ...attentionOpened, ui: optional(Attention.UI) },
+  previous: [
+    { version: 1, schema: Schema.Struct({ ...attentionOpened, actor: StoredActor }) },
+    { version: 2, schema: Schema.Struct(attentionOpened) },
+  ],
 })
 
 export type AttentionOpened = Event.Payload<typeof AttentionOpened>
@@ -143,7 +151,7 @@ export const AttentionUpdated = Event.durable({
   type: "project.attention.updated",
   ...next,
   schema: attentionUpdated,
-  previous: Schema.Struct({ ...attentionUpdated, actor: StoredActor }),
+  previous: [{ version: 1, schema: Schema.Struct({ ...attentionUpdated, actor: StoredActor }) }],
 })
 
 export type AttentionUpdated = Event.Payload<typeof AttentionUpdated>
@@ -159,7 +167,7 @@ export const AttentionResolved = Event.durable({
   type: "project.attention.resolved",
   ...next,
   schema: attentionResolved,
-  previous: Schema.Struct({ ...attentionResolved, actor: StoredActor }),
+  previous: [{ version: 1, schema: Schema.Struct({ ...attentionResolved, actor: StoredActor }) }],
 })
 
 export type AttentionResolved = Event.Payload<typeof AttentionResolved>

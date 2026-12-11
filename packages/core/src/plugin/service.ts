@@ -1,10 +1,10 @@
 import type * as VibestPlugin from "@vibest/plugin/effect"
-import type { MachineEvent } from "@vibest/plugin/effect"
 import type { SessionRefused, PluginInfo, PluginsNotActive, Routing } from "@vibest/schema/plugin"
 import type { AgentNotFound } from "@vibest/schema/session"
 import { Context, type Effect } from "effect"
 
 import type { LaunchChoice } from "../agent/launch.ts"
+import type { Hooks } from "./hooks.ts"
 
 export type MachineHook = keyof VibestPlugin.MachineHooks
 
@@ -21,7 +21,7 @@ export interface RunDecision extends Routing {
   readonly harness: string | undefined
   readonly provider: string | undefined
   readonly model: string | undefined
-  readonly machine: { readonly id: string }
+  readonly machine: string
   readonly runtime: string | undefined
 }
 
@@ -38,9 +38,18 @@ export interface Interface {
   readonly settled: Effect.Effect<boolean>
   readonly machine: (
     hook: MachineHook,
-    event: MachineEvent,
+    event: VibestPlugin.Machine.Info,
     runtime?: string,
   ) => Effect.Effect<{ readonly plugins: ReadonlyArray<string>; readonly notes: ReadonlyArray<PluginNote> }>
 }
+
+export interface Input {
+  readonly plugin: string
+  readonly activation: Hooks.Activation
+  readonly options: VibestPlugin.PluginOptions
+  readonly stats: Hooks.Stats
+}
+
+export type ContextFor = (input: Input) => VibestPlugin.Context
 
 export class Service extends Context.Service<Service, Interface>()("vibest/Plugins") {}

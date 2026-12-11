@@ -1,5 +1,5 @@
-import type { Harness } from "@vibest/plugin/effect"
-import { Predicate, Schema } from "effect"
+import { Harness } from "@vibest/plugin/effect"
+import { Schema } from "effect"
 
 import { findMessage, jsonLines, opt, withConfigured } from "./models.ts"
 
@@ -55,17 +55,14 @@ export const piModels = (lines: ReadonlyArray<string>): ReadonlyArray<Harness.Ra
 const providerModel = (provider: string | null, model: string | null) =>
   model ? [...opt("--provider", provider), "--model", model] : []
 
-const VIBEST_DELIVERY_SOURCE = "extension"
-
 export const pi: Harness.HarnessDefinition = {
   id: "pi",
   binary: "pi",
-  ownSessionId: true,
+  ownHarnessSessionId: true,
   systemPromptInPrompt: false,
   interrupt: "integration",
   delivery: "pull",
   promptArgs: ["--"],
-  ready: "integration",
   checkProvider: () => undefined,
   launchArgs: (i) => [
     ...opt("--session-id", i.harnessSessionId),
@@ -83,33 +80,7 @@ export const pi: Harness.HarnessDefinition = {
     ),
     answer: piModels,
   },
-  userPrompt: (event) => {
-    if (event.type === "accepted") {
-      const ids = Array.isArray(event.ids) ? event.ids.filter(Predicate.isNumber) : []
-
-      if (ids.length > 0) return { ids }
-
-      return Predicate.isNumber(event.execution) ? { executionId: event.execution } : undefined
-    }
-
-    if (event.source === VIBEST_DELIVERY_SOURCE || event.type !== "input") return undefined
-
-    if (!Predicate.isString(event.text) || event.text.trim() === "") return undefined
-
-    return { text: event.text }
-  },
-  executionEnd: (event) => {
-    if (event.type !== "agent_settled") return undefined
-    const aborted = event.aborted === true
-    const error = Predicate.isString(event.error) ? event.error : ""
-
-    const reply = Predicate.isString(event.text) ? event.text : ""
-
-    return {
-      reply,
-      ...(aborted ? { interrupted: true } : error !== "" ? { failure: error } : {}),
-      ...(Predicate.isNumber(event.execution) && { executionId: event.execution }),
-    }
-  },
+  prompt: Harness.hookPrompt,
+  executionEnd: Harness.hookExecutionEnd,
   guardAnswer: (reason) => (reason ? { deny: reason } : {}),
 }

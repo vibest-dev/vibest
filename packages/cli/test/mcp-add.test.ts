@@ -29,7 +29,7 @@ describe("vibest mcp add positional command arguments", () => {
                 name,
                 type: "local",
                 exposure: "skill",
-                status: { status: "idle" },
+                status: { type: "idle" },
                 toolCount: 0,
                 command: [...(payload.command ?? [])],
               })
@@ -94,7 +94,12 @@ describe("vibest mcp add positional command arguments", () => {
 
           yield* fakeVibestd(home, { automation: true }, (req, res, url) => {
             if (req.method === "GET" && url.pathname === "/api/project/location")
-              return replyJson(res, { projectId: "prj_11111111111111111111111111", directory: home })
+              return replyJson(res, {
+                projectId: "prj_11111111111111111111111111",
+                directory: home,
+                archivedAt: null,
+                repositories: [],
+              })
 
             if (req.method === "GET" && url.pathname === "/api/automation")
               return replyJson(res, { data: [], cursor: {} })

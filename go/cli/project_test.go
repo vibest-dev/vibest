@@ -97,22 +97,22 @@ func TestProjectCreateAddMoveAndArchiveMatchContract(t *testing.T) {
 	}
 
 	out, req := h.configCall(t, []string{"project", "create", "/tmp/combo", "--from", "/src/app"}, "200 OK",
-		`{"directory":"/tmp/combo","folders":[{"name":"app","source":"/src/app","path":"/tmp/combo/app","branch":"main","origin":null,"uncommitted":[" M a.ts","?? b.ts"]}]}`)
+		`{"directory":"/tmp/combo","folders":[{"name":"app","source":"/src/app","path":"/tmp/combo/app","branch":"main","url":null,"uncommitted":[" M a.ts","?? b.ts"]}]}`)
 	configWant(t, out, 0,
 		"{\"directory\":\"/tmp/combo\",\"folders\":[{\"name\":\"app\",\"source\":\"/src/app\",\"path\":\"/tmp/combo/app\",\"branch\":\"main\",\"uncommitted\":[\" M a.ts\",\"?? b.ts\"]}]}\n",
 		"warning: /src/app: uncommitted changes were not copied:\n   M a.ts\n  ?? b.ts\n")
-	if req.Method != "POST" || req.Route != "/api/project" || req.Body != `{"directory":"/tmp/combo","from":["/src/app"]}` {
+	if req.Method != "POST" || req.Route != "/api/project" || req.Body != `{"directory":"/tmp/combo","repositories":["/src/app"]}` {
 		t.Fatalf("create request %+v", req)
 	}
 
-	out, req = h.configCall(t, []string{"project", "add", "sub/repo"}, "200 OK", `{"projectId":"prj_12345678","directory":"/x"}`)
-	configWant(t, out, 0, "{\"projectId\":\"prj_12345678\",\"directory\":\"/x\"}\n", "")
+	out, req = h.configCall(t, []string{"project", "add", "sub/repo"}, "200 OK", `{"projectId":"prj_12345678","directory":"/x","archivedAt":null,"repositories":[]}`)
+	configWant(t, out, 0, `{"projectId":"prj_12345678","directory":"/x","archivedAt":null,"repositories":[]}`+"\n", "")
 	if req.Method != "POST" || req.Route != "/api/project/location" || req.Body != `{"directory":"`+canonical+`/sub/repo"}` {
 		t.Fatalf("add request %+v", req)
 	}
 
 	out, req = h.configCall(t, []string{"project", "move", "old-repo"}, "200 OK",
-		`{"projectId":"prj_12345678","directory":"/new","from":"/old","repaired":[],"manual":["git worktree repair /ext"]}`)
+		`{"projectId":"prj_12345678","from":"/old","to":"/new","repaired":[],"manual":["git worktree repair /ext"]}`)
 	if out.Code != 0 || out.Stderr != "a worktree of yours still names the old place; to repair it, run: git worktree repair /ext\n" {
 		t.Fatalf("move %+v", out)
 	}
@@ -121,7 +121,7 @@ func TestProjectCreateAddMoveAndArchiveMatchContract(t *testing.T) {
 	}
 
 	out, req = h.configCall(t, []string{"project", "archive", "prj_12345678", "--force"}, "200 OK",
-		`{"id":"prj_12345678","archivedSessions":[],"keptWorktrees":["/wt/dirty"],"pausedAutomations":[]}`)
+		`{"projectId":"prj_12345678","archivedSessionIds":[],"keptWorktrees":["/wt/dirty"],"pausedAutomationIds":[]}`)
 	if out.Code != 0 || out.Stderr != "kept /wt/dirty: it has changes; remove it yourself once you no longer need them\n" {
 		t.Fatalf("archive %+v", out)
 	}
@@ -147,7 +147,7 @@ func TestProjectCloneStreamsSSEProgressAndHandlesFailures(t *testing.T) {
 	done := cloneServer("data: {\"progress\":\"Cloning into 'repo'...\"}\n\n" +
 		"data: {\"progress\":\"Receiving objects: 100%\"}\n\n" +
 		"data: {\"projectId\":\"prj_clone1234\",\"directory\":\"/code/repo\"}\n\n")
-	out := h.run(t, []string{"project", "clone", "https://example.com/repo.git", "--machine", "mini", "--dir", "custom"})
+	out := h.run(t, []string{"project", "clone", "https://example.com/repo.git", "--machine", "mini", "--directory", "custom"})
 	seen := <-done
 	configWant(t, out, 0, "{\"projectId\":\"prj_clone1234\",\"directory\":\"/code/repo\",\"machine\":\"mini\"}\n", "Cloning into 'repo'...\nReceiving objects: 100%\n")
 	if len(seen) != 2 || seen[1].Method != "POST" || seen[1].Route != "/api/project/clone" || seen[1].Body != `{"url":"https://example.com/repo.git","directory":"custom"}` || seen[1].Headers["vibest-machine"] != "mini" {
@@ -170,10 +170,10 @@ func TestProjectLsEnforcesUserOnlyAndPrintsTheList(t *testing.T) {
 	refused := h.run(t, []string{"project", "ls"}, "VIBEST_SESSION_ID=ses_blocked")
 	configWant(t, refused, 1, "", userOnlyRefusal("project ls", "ses_blocked")+"\n")
 
-	list := `{"data":[{"id":"prj_1","directory":"/tmp/repo","archivedAt":null}],"cursor":{}}`
+	list := `{"data":[{"projectId":"prj_1","directory":"/tmp/repo","archivedAt":null,"repositories":[]}],"cursor":{}}`
 	out, req := h.mockOne(t, []string{"project", "ls", "--all"}, "200 OK", list)
 	configWant(t, out, 0, list+"\n", "")
-	if req.Route != "/api/project?all=true" {
+	if req.Route != "/api/project?archived=true" {
 		t.Fatalf("route %q", req.Route)
 	}
 	if h.sentinelRan() {

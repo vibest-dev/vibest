@@ -17,8 +17,7 @@ describe("@vibest/harness-agy", () => {
 
   const agent = {
     VIBEST_SESSION_ID: "abcd1234-abcd-4abc-8abc-abcd1234abcd",
-    VIBEST_PROJECT_ID: "11111111-1111-4111-8111-111111111111",
-    VIBEST_PROCESS: "3",
+    VIBEST_PROCESS_ID: "3",
   }
 
   const run = (event: string, payload: { readonly conversationId?: string }, env: Record<string, string> = agent) =>
@@ -32,7 +31,7 @@ describe("@vibest/harness-agy", () => {
 
       const child = childProcess.spawn("sh", ["-c", entry.command ?? entry.hooks![0]!.command], {
         cwd: root,
-        env: { PATH: process.env.PATH ?? "/usr/bin:/bin", TMPDIR: dir, VIBEST_HOME: dir, VIBEST_CLI: cli, ...env },
+        env: { PATH: process.env.PATH ?? "/usr/bin:/bin", TMPDIR: dir, VIBEST_HOME: dir, VIBEST_CLI_PATH: cli, ...env },
         stdio: ["pipe", "pipe", "pipe"],
       })
 
@@ -59,7 +58,7 @@ describe("@vibest/harness-agy", () => {
     assert.strictEqual(recorded[0]!.headers["vibest-protocol"], String(PROTOCOL))
     assert.strictEqual(recorded[0]!.headers["user-agent"], `vibest-agy/${pkg.version}`)
     assert.strictEqual(recorded[0]!.headers["vibest-session-id"], `${agent.VIBEST_SESSION_ID};process=3`)
-    assert.strictEqual(recorded[0]!.headers["vibest-project-id"], agent.VIBEST_PROJECT_ID)
+    assert.isUndefined(recorded[0]!.headers["vibest-project-id"])
     assert.strictEqual(recorded[0]!.headers["vibest-harness"], "agy")
 
     assert.deepStrictEqual(await run("SessionStart", { conversationId: "sub" }), { code: 0, stdout: "{}" })
@@ -121,7 +120,7 @@ describe("@vibest/harness-agy", () => {
     })
 
     const missing = path.join(dir, "missing-vibest")
-    const failed = JSON.parse((await run("PreToolUse", {}, { ...agent, VIBEST_CLI: missing })).stdout)
+    const failed = JSON.parse((await run("PreToolUse", {}, { ...agent, VIBEST_CLI_PATH: missing })).stdout)
     assert.strictEqual(failed.decision, "deny")
     assert.include(failed.reason, missing)
   })

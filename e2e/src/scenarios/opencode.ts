@@ -47,7 +47,7 @@ const fakeOpenCodeModel = (ran: string) => {
       return toolDone
         ? reply("OC-GUARD-DONE")
         : toolCall("call-guard", "shell", {
-            command: `curl --unix-socket "$VIBEST_HOME/vibest.sock" http://vibest/api/hook/ready > ${ran}`,
+            command: `curl --unix-socket "$VIBEST_HOME/vibest.sock" http://vibest/api/hook/opencode/ready > ${ran}`,
             description: "ask vibestd",
           })
 
@@ -315,15 +315,17 @@ const listed: Check = {
     if (!Bun.which("opencode", { PATH: w.env().PATH ?? "" })) throw new Skip("opencode is not on PATH")
     await w.ok(["server", "start"])
 
-    const entries = await w.json<Array<HarnessInfo>>(["harness", "ls"], { timeoutMs: 120_000 })
+    const entries = (await w.json<{ data: Array<HarnessInfo> }>(["harness", "ls"], { timeoutMs: 120_000 })).data
 
-    const entry = entries.find((h) => h.id === "opencode")
+    const entry = entries.find((h) => h.harnessId === "opencode")
     expect(entry?.binary === "opencode" && usable(entry) && !!entry.version, `harness ls: ${JSON.stringify(entry)}`)
 
-    const models = await w.json<Array<HarnessModel>>(["harness", "models", "opencode"], { timeoutMs: 120_000 })
+    const models = (
+      await w.json<{ data: Array<HarnessModel> }>(["harness", "models", "opencode"], { timeoutMs: 120_000 })
+    ).data
 
     expect(
-      models.some((m) => !!m.provider && m.id !== ""),
+      models.some((m) => !!m.provider && m.modelId !== ""),
       `opencode models: ${JSON.stringify(models).slice(0, 400)}`,
     )
   },

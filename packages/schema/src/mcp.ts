@@ -23,9 +23,9 @@ export const ExposureMode = Schema.Literals(["skill", "router", "direct"]).annot
 export type ExposureMode = typeof ExposureMode.Type
 
 export const TimeoutConfig = Schema.Struct({
-  startup: Schema.optional(Schema.Number),
-  catalog: Schema.optional(Schema.Number),
-  execution: Schema.optional(Schema.Number),
+  startupMs: Schema.optional(Schema.Number),
+  catalogMs: Schema.optional(Schema.Number),
+  executionMs: Schema.optional(Schema.Number),
 }).annotate({ identifier: "McpTimeoutConfig" })
 
 export type TimeoutConfig = typeof TimeoutConfig.Type
@@ -33,7 +33,7 @@ export type TimeoutConfig = typeof TimeoutConfig.Type
 export const LocalServerConfig = Schema.Struct({
   type: Schema.Literal("local"),
   command: Schema.NonEmptyArray(Schema.String),
-  cwd: Schema.optional(Schema.String),
+  directory: Schema.optional(Schema.String),
   environment: Schema.optional(Schema.Record(Schema.String, Schema.String)),
   disabled: Schema.optional(Schema.Boolean),
   exposure: Schema.optional(ExposureMode),
@@ -93,29 +93,29 @@ export const ConfigFile = Schema.Struct({
 
 export type ConfigFile = typeof ConfigFile.Type
 
-export const StatusConnected = Schema.Struct({ status: Schema.Literal("connected") }).annotate({
+export const StatusConnected = Schema.Struct({ type: Schema.Literal("connected") }).annotate({
   identifier: "McpStatusConnected",
 })
 
-export const StatusPending = Schema.Struct({ status: Schema.Literal("pending") }).annotate({
+export const StatusPending = Schema.Struct({ type: Schema.Literal("pending") }).annotate({
   identifier: "McpStatusPending",
 })
 
-export const StatusIdle = Schema.Struct({ status: Schema.Literal("idle") }).annotate({
+export const StatusIdle = Schema.Struct({ type: Schema.Literal("idle") }).annotate({
   identifier: "McpStatusIdle",
 })
 
-export const StatusDisabled = Schema.Struct({ status: Schema.Literal("disabled") }).annotate({
+export const StatusDisabled = Schema.Struct({ type: Schema.Literal("disabled") }).annotate({
   identifier: "McpStatusDisabled",
 })
 
 export const StatusFailed = Schema.Struct({
-  status: Schema.Literal("failed"),
+  type: Schema.Literal("failed"),
   error: Schema.String,
 }).annotate({ identifier: "McpStatusFailed" })
 
 export const StatusNeedsAuth = Schema.Struct({
-  status: Schema.Literal("needs_auth"),
+  type: Schema.Literal("needs_auth"),
   error: Schema.String,
   requiredScope: Schema.optional(Schema.String),
 }).annotate({ identifier: "McpStatusNeedsAuth" })
@@ -127,7 +127,9 @@ export const Status = Schema.Union([
   StatusDisabled,
   StatusFailed,
   StatusNeedsAuth,
-]).annotate({ identifier: "McpStatus" })
+])
+  .pipe(Schema.toTaggedUnion("type"))
+  .annotate({ identifier: "McpStatus" })
 
 export type Status = typeof Status.Type
 
@@ -149,7 +151,7 @@ export const ServerInfo = Schema.Struct({
   instructions: Schema.optional(Schema.String),
   toolCount: Schema.Number,
   capabilities: Schema.optional(ServerCapabilities),
-  pooled: Schema.optional(Schema.Boolean),
+  pool: Schema.optional(Schema.Boolean),
   codemode: Schema.optional(Schema.Boolean),
   disabled: Schema.optional(Schema.Boolean),
   url: Schema.optional(Schema.String),
@@ -261,6 +263,11 @@ export const CallResult = Schema.Struct({
 
 export type CallResult = typeof CallResult.Type
 
+export const CallInput = Schema.Struct({
+  arguments: Schema.optional(Schema.Record(Schema.String, Schema.Json)),
+  maxBytes: Schema.optional(Schema.Number),
+}).annotate({ identifier: "McpCallInput" })
+
 export const SkillResource = Schema.Struct({
   uri: Schema.String,
   digest: Schema.optional(Schema.String),
@@ -302,6 +309,11 @@ export const ReadResourceResult = Schema.Struct({
 
 export type ReadResourceResult = typeof ReadResourceResult.Type
 
+export const ReadInput = Schema.Struct({
+  uri: Schema.String,
+  maxBytes: Schema.optional(Schema.Number),
+}).annotate({ identifier: "McpReadInput" })
+
 export class McpServerNotFound extends GuidedError<McpServerNotFound>()(
   "McpServerNotFound",
   {
@@ -320,11 +332,11 @@ export class McpToolNotFound extends GuidedError<McpToolNotFound>()(
     message: Schema.String,
   },
   404,
-  (e) => ({ action: `Run \`vibest mcp ls ${e.server}\` and use a listed tool.` }),
+  (e) => ({ action: `Run \`vibest mcp get ${e.server}\` and use a listed tool.` }),
 ) {}
 
 export class ToolCallError extends GuidedError<ToolCallError>()(
-  "McpToolCallError",
+  "McpToolCallFailed",
   {
     server: Schema.String,
     tool: Schema.String,
@@ -332,12 +344,12 @@ export class ToolCallError extends GuidedError<ToolCallError>()(
   },
   502,
   (e) => ({
-    action: `Check the arguments against \`vibest mcp ls ${e.server} ${e.tool}\`; the tool may have run, so inspect its effect before retrying a write.`,
+    action: `Check the arguments against \`vibest mcp get ${e.server} ${e.tool}\`; the tool may have run, so inspect its effect before retrying a write.`,
   }),
 ) {}
 
 export class AuthError extends GuidedError<AuthError>()(
-  "McpAuthError",
+  "McpAuthRequired",
   {
     server: Schema.String,
     message: Schema.String,
@@ -348,7 +360,7 @@ export class AuthError extends GuidedError<AuthError>()(
 ) {}
 
 export class ConfigError extends GuidedError<ConfigError>()(
-  "McpConfigError",
+  "InvalidMcpConfig",
   {
     message: Schema.String,
   },

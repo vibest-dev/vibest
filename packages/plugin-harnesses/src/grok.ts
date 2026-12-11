@@ -65,12 +65,11 @@ export const grok: Harness.HarnessDefinition = {
   id: "grok",
   binary: "grok",
   delivery: "typed",
-  ownSessionId: true,
+  ownHarnessSessionId: true,
   systemPromptInPrompt: true,
   interrupt: { keys: ["ctrl+c"] },
   clearKeys: ["ctrl+a", "ctrl+k"],
   promptArgs: ["--"],
-  ready: "runtime",
   checkProvider: noProvider("grok"),
   launchArgs: (i) => [
     "--no-leader",
@@ -83,7 +82,7 @@ export const grok: Harness.HarnessDefinition = {
   ],
   models: { args: () => ["models"], answer: grokModels },
   harnessSessionIdOf: (event) => text(event.sessionId),
-  userPrompt: (event) =>
+  prompt: (event) =>
     event.hook_event_name === "UserPromptSubmit" && Predicate.isString(event.prompt) && event.prompt.trim()
       ? { text: event.prompt }
       : undefined,

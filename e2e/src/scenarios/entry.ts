@@ -25,7 +25,7 @@ import { dropHerdrSession, project } from "./inbox.ts"
 
 type EntryRow = { id: string; directory: string; conversation: string | null; runtime: string | null }
 
-const socketOf = (w: World, session: string) => path.join(w.home, ".config", "herdr", "sessions", session, "herdr.sock")
+const socketOf = (w: World, session: string) => w.herdrSocket(session)
 
 const screen = async (socket: string, pane: string) =>
   (
@@ -127,7 +127,7 @@ const checks: ReadonlyArray<Check> = [
         expect(entry.directory === root, `entry session directory ${entry.directory}, not ${root}`)
         const terminal = (JSON.parse(entry.runtime ?? "{}") as { id?: string }).id ?? ""
         expect(terminal.startsWith(`${w.herdrSession}/`), `entry session terminal ${terminal}`)
-        const file = path.join(w.root, "tmp", "vibest", entry.id, "system-prompt.md")
+        const file = path.join(w.root, "tmp", `vibest-${process.getuid!()}`, entry.id, "system-prompt.md")
         await until(
           "Pi lists the system prompt file in its loaded context",
           async () => (await screen(socket, pane)).replace(/\s+/g, "").includes(file),
@@ -143,7 +143,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S10-resume",
     title:
-      "a Pi entry session whose execution shows in `vibest ls` and `vibest result` and whose pane closed after it: `vibest` reopens the same session and conversation (its new process reports that conversation, the earlier prompt on screen); `vibest --new` starts a new session and conversation (another conversation reported, the earlier prompt not on screen)",
+      "a Pi entry session whose execution shows in `vibest ls` and `vibest result` and whose pane closed after it: `vibest` reopens the same session and conversation (its new process reports that conversation, the earlier prompt on screen); `vibest --fresh` starts a new session and conversation (another conversation reported, the earlier prompt not on screen)",
     run: async (w) => {
       needs("pi", "herdr")
       const model = heldModel()
@@ -205,14 +205,14 @@ const checks: ReadonlyArray<Check> = [
         )
         await exitEntry(w, socket, again.pane, one.id)
 
-        const fresh = await start(["--new"], "the --new entry session")
+        const fresh = await start(["--fresh"], "the --fresh entry session")
         const two = liveEntry(w)!
-        expect(two.id !== one.id, `--new kept session ${one.id}`)
-        const started = await readyConversation(w, "the --new entry session")
-        expect(started !== one.conversation, `--new resumed conversation ${started}`)
+        expect(two.id !== one.id, `--fresh kept session ${one.id}`)
+        const started = await readyConversation(w, "the --fresh entry session")
+        expect(started !== one.conversation, `--fresh resumed conversation ${started}`)
         const shown = await screen(socket, fresh.pane)
 
-        if (shown.includes("done-first")) fail(`--new shows the old conversation:\n${shown}`)
+        if (shown.includes("done-first")) fail(`--fresh shows the old conversation:\n${shown}`)
       } finally {
         model.stop()
         await dropHerdrSession(w, session)
@@ -335,12 +335,12 @@ const checks: ReadonlyArray<Check> = [
           `vibest exited ${plain.code}: ${plain.stdout}${plain.stderr}`,
         )
 
-        type Listed = { agent: string; harness: string; routing?: { decidedBy: Record<string, string> } }
+        type Listed = { agent: string; harness: string; routing?: { decisions: Record<string, string> } }
 
         const entry = await entryInLs<Listed>(w, repo, 60_000)
         expect(entry.harness === "pi", `entry session harness ${entry.harness}`)
         expect(
-          entry.routing?.decidedBy["harness"] === "vibest.harness-default",
+          entry.routing?.decisions["harness"] === "vibest.harness-default",
           `harness decided by ${JSON.stringify(entry.routing)}`,
         )
         expect((await core.terminals()).length > 0, "no terminal in the isolated herdr-core")

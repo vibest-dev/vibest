@@ -1,3 +1,4 @@
+import { Hook } from "@vibest/schema/hook"
 import { Accepted, HarnessUnavailable, SessionNotFound } from "@vibest/schema/session"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
@@ -7,13 +8,10 @@ import { Forbidden } from "../errors.ts"
 import { AdmissionMiddleware, AgentMiddleware, CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
 
 const endpoints = HttpApiGroup.make("server.hook").add(
-  HttpApiEndpoint.post("hook.ready", "/api/hook/ready", {
-    payload: Schema.Struct({
-      pid: Schema.optional(Schema.Int),
-      harness: Schema.optional(Schema.String),
-      harnessSessionId: Schema.optional(Schema.String),
-    }),
-    success: Schema.Struct({ process: Schema.optional(Schema.Number) }),
+  HttpApiEndpoint.post("hook.ready", "/api/hook/:harness/ready", {
+    params: Schema.Struct({ harness: Schema.String }),
+    payload: Hook.ReadyInput,
+    success: Hook.Ready,
     error: [Forbidden, SessionNotFound],
   })
     .middleware(AgentMiddleware)
@@ -22,7 +20,7 @@ const endpoints = HttpApiGroup.make("server.hook").add(
     .pipe(described("Report harness session ready", "session")),
   HttpApiEndpoint.post("hook.prompt", "/api/hook/:harness/prompt", {
     params: Schema.Struct({ harness: Schema.String }),
-    payload: Schema.String.pipe(HttpApiSchema.asText()),
+    payload: Hook.Report.pipe(HttpApiSchema.asText()),
     success: [Accepted, HttpApiSchema.NoContent],
     error: [Forbidden, HarnessUnavailable],
   })
@@ -31,7 +29,7 @@ const endpoints = HttpApiGroup.make("server.hook").add(
     .pipe(described("Report harness prompt hook", "session")),
   HttpApiEndpoint.post("hook.executionEnd", "/api/hook/:harness/execution-end", {
     params: Schema.Struct({ harness: Schema.String }),
-    payload: Schema.String.pipe(HttpApiSchema.asText()),
+    payload: Hook.Report.pipe(HttpApiSchema.asText()),
     success: HttpApiSchema.NoContent,
     error: [Forbidden, HarnessUnavailable],
   })
@@ -39,8 +37,8 @@ const endpoints = HttpApiGroup.make("server.hook").add(
     .pipe(described("Report harness execution-end hook", "session")),
   HttpApiEndpoint.post("hook.guard", "/api/hook/:harness/guard", {
     params: Schema.Struct({ harness: Schema.String }),
-    payload: Schema.String.pipe(HttpApiSchema.asText()),
-    success: Schema.Unknown,
+    payload: Hook.Report.pipe(HttpApiSchema.asText()),
+    success: Hook.GuardAnswer,
     error: [Forbidden, HarnessUnavailable],
   })
     .middleware(AgentMiddleware)

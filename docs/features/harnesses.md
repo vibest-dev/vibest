@@ -8,13 +8,13 @@ counts as working.
 `vibest harness ls` shows one entry per loaded harness (Claude, Pi, agy, grok and opencode): its id, binary, version, a
 `status` (`available`, or `missing`, `outdated`, `setup` or `plugin` with the message saying why it cannot start) and a
 `listing` (`pending` until its first model listing ends, then `listed` with `listedAt` or `failed` with `listedAt` and the
-reason). A harness whose CLI is missing says so. `status` is worked out again on every read; nothing watches the binary, the plugin files or the harness's config. The watch stream sends a `Harness` row when a listing ends (start-up, a background listing after the 5 minutes, or a replaced or removed binary), after `vibest harness setup` applies a change, and when a read sees that the binary changed (the row then shows `pending`), so the stream and the list differ for at most one read about the binary. A plugin folder that disappeared or a config edited outside vibest shows on the next read and on the next `Harness` row, not as an event of its own. A client subscribes to the watch stream first and then reads the list: the Snapshot carries no harness rows, and a client that reads first can miss a change in between. Another machine's rows come on the same stream tagged with `machine`, the way its sessions and projects do: read once each time it connects or reconnects, then each change; while it is away nothing comes (its `Machine` row says so). A client that subscribes after that machine connected reads its rows once with `vibest harness ls --machine <name>` (`GET /api/harness?machine=<name>`). `--machine <name>` lists another machine's harnesses (see
+reason). A harness whose CLI is missing says so. `status` is worked out again on every read; nothing watches the binary, the plugin files or the harness's config. The event stream sends a `harness.updated` row when a listing ends (start-up, a background listing after the 5 minutes, or a replaced or removed binary), after `vibest harness setup` applies a change, and when a read sees that the binary changed (the row then shows `pending`), so the stream and the list differ for at most one read about the binary. A plugin folder that disappeared or a config edited outside vibest shows on the next read and on the next `harness.updated` row, not as an event of its own. A client reads the list after the stream's `server.connected` and applies the rows that arrive after it. Another machine's rows come on the same stream tagged with `machine`, the way its sessions and projects do; its relayed `server.connected` (each time it connects or reconnects) is the signal to read its list with `--machine`; while it is away nothing comes (its `machine.updated` row says so). `--machine <name>` lists another machine's harnesses (see
 [machines.md](machines.md) M9). The list is the whole machine's and never waits on a harness listing its models (H23).
 
 ## H2. Listing models
 
 `vibest harness models <harness>` lists a non-empty set of models for an installed harness (`id`, `name`, `default` and
-`provider` when it has one). A harness whose listing failed is refused with `HarnessListingFailed`: the reason (`timeout`, `no-list` or `failed`), the
+`provider` when it has one). A harness whose listing failed is refused with `HarnessListingFailed`: the reason (`timeout`, `no_list` or `failed`), the
 harness's own text, and `retryAt`, when a request next lists it again; its `listing` shows the same; one that cannot start is refused with `HarnessUnavailable`. `vibest harness models` asks every
 available harness at once and prints one entry per harness: its models, or the error that refused them. vibestd lists every harness's models once when it starts, keeps a list for 5 minutes (30 seconds
 after a failure) and lists again in the background when someone asks after that; a reader gets the kept list at once.
@@ -62,7 +62,7 @@ each. Whether this machine can start one is checked only when it is asked for: a
 ## H9. Antigravity (agy)
 
 `agy` appears in `vibest harness ls` and its models in `vibest harness models`, read from the agy CLI without a model turn.
-The subscription list has no agy data: vibest runs no background usage probe for agy, because agy's print mode starts
+The usage list (`usage.list`) has no agy data: vibest runs no background usage probe for agy, because agy's print mode starts
 an interactive OAuth in the browser when it is signed out. vibest never reads agy's own config or credential files and never
 signs in.
 The definition's `binary` can be pointed at a wrapper such as `agyx` by a plugin of the user's own; nothing assumes it is
@@ -119,7 +119,7 @@ names no update command), and a session on it does not start. A version that can
 ## H16. Grok Build (grok)
 
 `grok` appears in `vibest harness ls` and its models in `vibest harness models`, read from `grok models` without a model
-turn. The subscription list has no grok data: vibest runs no background usage probe, because `grok usage` starts
+turn. The usage list (`usage.list`) has no grok data: vibest runs no background usage probe, because `grok usage` starts
 grok's background service. vibest never reads grok's own config or credential files and never signs in.
 
 ## H17. A grok session runs on its reports

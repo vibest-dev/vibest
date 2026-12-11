@@ -83,7 +83,7 @@ const idleMainWithWorker = (repo: string, harness: "pi" | "claude") =>
       payload: {
         agent: "coordinator",
         harness,
-        fresh: true,
+        harnessSession: "new",
         terminal: { id: "wC:p1" },
       },
     })
@@ -153,7 +153,7 @@ describe("server.stop over a real unix socket: only vibestd's own operations blo
               payload: {
                 agent: "coordinator",
                 harness: "claude",
-                fresh: true,
+                harnessSession: "new",
                 terminal: { id: "test/late" },
               },
             }),
@@ -190,7 +190,7 @@ describe("server.stop over a real unix socket: only vibestd's own operations blo
       const user = yield* cli(repo)
       yield* user["server.session"]["session.send"]({
         params: { sessionId: worker },
-        payload: { message: "keep the exact task" },
+        payload: { text: "keep the exact task" },
       })
       const pending = yield* inboxStore.pendingInbox(worker)
       const session = yield* sessionStore.getSession(worker)
@@ -203,7 +203,7 @@ describe("server.stop over a real unix socket: only vibestd's own operations blo
       assert.strictEqual(yield* stopOnceIdle(repo), "accepted")
       yield* Fiber.interrupt(sub)
       assert.lengthOf(pending, 1)
-      assert.strictEqual(pending[0]!.message, "keep the exact task")
+      assert.strictEqual(pending[0]!.text, "keep the exact task")
       assert.deepStrictEqual(yield* inboxStore.pendingInbox(worker), pending)
       assert.deepStrictEqual(yield* sessionStore.getSession(worker), session)
       assert.deepStrictEqual(yield* herdr.callsTo("close"), closed)
@@ -232,7 +232,7 @@ describe("server.stop over a real unix socket: only vibestd's own operations blo
           yield* Effect.exit(
             user["server.session"]["session.send"]({
               params: { sessionId: "00000000-0000-4000-8000-000000000000" },
-              payload: { message: "x" },
+              payload: { text: "x" },
             }),
           ),
         ),
@@ -301,7 +301,7 @@ describe("server.stop over a real unix socket: only vibestd's own operations blo
         )
 
       const open = (yield* (yield* SessionStore.Service).openExecution(id))!
-      const prompted = yield* piExtensionHook({ type: "accepted", execution: open })
+      const prompted = yield* piExtensionHook({ type: "accepted", executionId: open })
       assert.strictEqual(tagOf(yield* Fiber.join(prompted)), "success")
       assert.strictEqual(yield* joinAdvancingClock(stopping), "accepted")
       assert.isTrue(yield* (yield* SessionStore.Service).executionAccepted(id))
@@ -317,7 +317,7 @@ describe("server.stop over a real unix socket: only vibestd's own operations blo
       const sessions = yield* Session.Service
       const drain = yield* Drain.Service
       yield* herdr.endExecution(worker)
-      yield* writeEnd(worker, "pi", { text: "status: completed" })
+      yield* writeEnd(worker, "pi", { reply: "status: completed" })
       yield* sessions.check(worker)
       yield* until(sessionStore.getSession(worker), (w) => (w ? executionStateOf(w) : undefined) === "succeeded")
       const leave = drain.track("held short operation")
@@ -327,7 +327,7 @@ describe("server.stop over a real unix socket: only vibestd's own operations blo
       assert.isArray(yield* joinAdvancingClock(stopping))
       yield* leave
       yield* until(inboxStore.inboxWithStatus(worker, "delivering"), (rows) =>
-        rows.some((r) => r.message === "after reopen"),
+        rows.some((r) => r.text === "after reopen"),
       )
       assert.deepStrictEqual(yield* inboxStore.inboxWithStatus(worker, "failed"), [])
     }),
@@ -354,7 +354,7 @@ describe("server.stop over a real unix socket: only vibestd's own operations blo
         sessionStore.getSession(id),
         (row) => (row?.process?.placedAt ?? null) !== null && row?.status === "working",
       )
-      yield* writeEnd(id, "pi", { text: "status: completed" })
+      yield* writeEnd(id, "pi", { reply: "status: completed" })
       yield* herdr.endExecution(id)
       yield* sessions.check(id)
       const held = yield* (yield* FakeProcesses).holdCwd()
@@ -384,7 +384,7 @@ describe("server.stop over a real unix socket: only vibestd's own operations blo
       assert.isUndefined(yield* inbox.take(sessionId, undefined))
       assert.isArray(yield* joinAdvancingClock(stopping))
       yield* leave
-      assert.lengthOf((yield* inbox.take(sessionId, undefined))!.ids, 1)
+      assert.lengthOf((yield* inbox.take(sessionId, undefined))!.messageIds, 1)
     }),
     { harnesses: [{ ...CLAUDE, delivery: "pull" }, PI, AGY] },
   )
@@ -406,7 +406,7 @@ describe("server.stop over a real unix socket: only vibestd's own operations blo
           yield* Effect.exit(
             user["server.session"]["session.send"]({
               params: { sessionId: "00000000-0000-4000-8000-000000000000" },
-              payload: { message: "x" },
+              payload: { text: "x" },
             }),
           ),
         ),

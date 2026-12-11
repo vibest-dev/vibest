@@ -26,7 +26,6 @@ import machines from "./scenarios/machines.ts"
 import opencode from "./scenarios/opencode.ts"
 import plugins from "./scenarios/plugins.ts"
 import project from "./scenarios/project.ts"
-import providers from "./scenarios/providers.ts"
 import restartEntry from "./scenarios/restart-entry.ts"
 import restartHc from "./scenarios/restart-hc.ts"
 import restart from "./scenarios/restart.ts"
@@ -36,6 +35,7 @@ import secrets from "./scenarios/secrets.ts"
 import server from "./scenarios/server.ts"
 import sessions from "./scenarios/sessions.ts"
 import start from "./scenarios/start.ts"
+import steer from "./scenarios/steer.ts"
 import terminalStatus from "./scenarios/terminal-status.ts"
 import update from "./scenarios/update.ts"
 import { checkout } from "./world.ts"
@@ -57,7 +57,7 @@ const areas = {
   rex,
   opencode,
   sessions,
-  delivery: [...delivery, ...links, ...gaps.delivery],
+  delivery: [...delivery, ...steer, ...links, ...gaps.delivery],
   routing,
   entry: entrySession,
   machines: [
@@ -69,7 +69,6 @@ const areas = {
     ...gaps.machines,
   ],
   "terminal-status": terminalStatus,
-  providers,
   auth,
   secrets,
   codemode: [...codemode, ...gaps.codemode],
@@ -121,6 +120,13 @@ if (!["gate", "agent", "all"].includes(tier)) {
 
 const elsewhere = (valueOf("--elsewhere") ?? "").split(",").filter(Boolean)
 
+const [shard, shards] = (valueOf("--shard") ?? "1/1").split("/").map(Number) as [number, number]
+
+if (!(Number.isInteger(shards) && Number.isInteger(shard) && shard >= 1 && shard <= shards)) {
+  console.error("--shard takes i/n: the i-th of n parts of the selected checks, 1 <= i <= n")
+  process.exit(1)
+}
+
 const only = args.filter((a) => a !== "--strict" && a !== "--no-cache")
 const groupOf = (a: string, c: (typeof checks)[number]) => c.id.startsWith(`${a}-`)
 const named = (a: string, c: (typeof checks)[number]) => c.id === a || (c.check.covers ?? []).includes(a)
@@ -136,13 +142,15 @@ if (unknown.length) {
 
 const inTier = (c: (typeof checks)[number]) => tier === "all" || (c.check.tier ?? "gate") === tier
 
-const selected = checks.filter(
-  (c) =>
-    !elsewhere.includes(c.id) &&
-    (only.length
-      ? only.some((a) => named(a, c)) || ((only.includes(c.area) || only.some((a) => groupOf(a, c))) && inTier(c))
-      : inTier(c)),
-)
+const selected = checks
+  .filter(
+    (c) =>
+      !elsewhere.includes(c.id) &&
+      (only.length
+        ? only.some((a) => named(a, c)) || ((only.includes(c.area) || only.some((a) => groupOf(a, c))) && inTier(c))
+        : inTier(c)),
+  )
+  .filter((_, i) => i % shards === shard - 1)
 
 for (const id of elsewhere) console.log(`NOT RUN ${id}: left out with --elsewhere`)
 

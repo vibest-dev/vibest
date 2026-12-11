@@ -74,7 +74,7 @@ export type Outcome =
 
 export const run = Effect.fn("AutomationCode.run")(function* (
   codemode: CodeMode.Interface,
-  action: Automation.CodeAction,
+  action: Automation.StoredCodeAction,
   input: RunInput,
 ): Effect.fn.Return<Outcome> {
   const valid = validateCode(codemode, action.code)
@@ -87,7 +87,7 @@ export const run = Effect.fn("AutomationCode.run")(function* (
     state: input.state,
     now: input.now,
     runs: input.runs,
-    args: action.args ?? null,
+    args: action.codeArgs ?? null,
     ...(input.event !== undefined && { event: input.event }),
   }
 
@@ -123,8 +123,8 @@ export const run = Effect.fn("AutomationCode.run")(function* (
   const result = executed.value
   const output = result.logs.length > 0 ? boundedOutput(result.logs.join("\n")) : undefined
 
-  if (!result.ok) {
-    const invalid = result.error.kind === "ParseError" || result.error.kind === "ToolDenied"
+  if (result.outcome === "failed") {
+    const invalid = result.error.kind === "parse_error" || result.error.kind === "tool_denied"
 
     return {
       ok: false,

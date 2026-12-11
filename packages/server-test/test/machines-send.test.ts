@@ -1,8 +1,8 @@
 import { assert, describe, it } from "@effect/vitest"
 import { withHeaders } from "@vibest/client/unix-http"
+import { Inbound } from "@vibest/core/machine/inbound"
 import { sessionHeaders } from "@vibest/protocol/protocol"
 import { randomId } from "@vibest/schema/id"
-import { Inbound } from "@vibest/server/machine/inbound"
 import { until } from "@vibest/testkit/fakes"
 import { onB, peerSession, repoStack, twoMachines } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
@@ -32,7 +32,7 @@ describe("a Send retried with the same request across machines", () => {
       const middle = onB(ran.sessionId)
       const child = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
       yield* b.db.session.insertSession(
-        { ...peerSession, id: child, name: "child", createdAt: 1, lastActive: 1 },
+        { ...peerSession, id: child, name: "child", createdAt: 1, lastActiveAt: 1 },
         b.project,
         {
           parentSessionId: middle,
@@ -50,7 +50,7 @@ describe("a Send retried with the same request across machines", () => {
             yield* asB(from)(
               b.raw["server.session"]["session.send"]({
                 params: { sessionId: to },
-                payload: { message: request, request },
+                payload: { text: request, requestId: request },
               }),
             )
         })
@@ -107,7 +107,7 @@ describe("a Send retried with the same request across machines", () => {
           )
 
         assert.deepStrictEqual(
-          sent.map((row) => row.id),
+          sent.map((row) => row.itemId),
           ids,
         )
         assert.isAbove(reads.length, 1)

@@ -1,10 +1,12 @@
 import { AttentionStore } from "@vibest/core/attention/store"
+import { AttentionUi } from "@vibest/core/attention/ui"
 import { Automation, AutomationStore } from "@vibest/core/automation"
 import { Bus } from "@vibest/core/bus"
 import { CodeMode } from "@vibest/core/codemode"
 import { Database } from "@vibest/core/database/database"
 import { Admission } from "@vibest/core/dispatch/admission"
 import { Dispatch } from "@vibest/core/dispatch/dispatch"
+import { Route } from "@vibest/core/dispatch/route"
 import { Harness } from "@vibest/core/harness"
 import { Integration } from "@vibest/core/harness/integration"
 import { Harnesses } from "@vibest/core/harness/registry"
@@ -14,8 +16,13 @@ import { Inbox } from "@vibest/core/inbox"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { Integrations } from "@vibest/core/integration/integration"
 import { IssueStore } from "@vibest/core/issue/store"
+import { Edges } from "@vibest/core/machine/edges"
+import { Inbound } from "@vibest/core/machine/inbound"
+import { Machines } from "@vibest/core/machine/machines"
+import { Remote } from "@vibest/core/machine/remote"
 import { Mcp } from "@vibest/core/mcp"
 import { Plugins } from "@vibest/core/plugin"
+import * as PluginHost from "@vibest/core/plugin/host"
 import { Project } from "@vibest/core/project"
 import { ProjectArchive } from "@vibest/core/project/archive"
 import { RepositoryUrl } from "@vibest/core/project/repository-url"
@@ -38,18 +45,16 @@ import { SessionLive } from "@vibest/core/session/live"
 import { SessionLocks } from "@vibest/core/session/locks"
 import { Reconcile } from "@vibest/core/session/reconcile"
 import { SessionStore } from "@vibest/core/session/store"
+import { Typed } from "@vibest/core/session/typed"
 import { Update } from "@vibest/core/session/update"
 import { ToolOutput } from "@vibest/core/tool-output"
 import { Git } from "@vibest/core/worktree/git"
 import { LayerNode } from "@vibest/util/layer-node"
 
+import { EventFeed } from "./event-feed.ts"
 import * as Listing from "./listing.ts"
-import { Inbound } from "./machine/inbound.ts"
 import { Load } from "./machine/load.ts"
-import { Machines } from "./machine/machines.ts"
-import { RemoteWatch } from "./machine/remote-watch.ts"
-import { Remote } from "./machine/remote.ts"
-import { WatchFeed } from "./watch-feed.ts"
+import { Relay } from "./machine/relay.ts"
 
 export const services = LayerNode.group([
   Bus.node,
@@ -82,10 +87,12 @@ export const services = LayerNode.group([
   ProjectArchive.node,
   IssueStore.node,
   AttentionStore.node,
+  AttentionUi.node,
   RepositoryUrl.node,
   Git.node,
   SessionLocks.node,
   Executions.node,
+  Typed.node,
   Launcher.node,
   Dispatch.node,
   Archive.node,
@@ -99,8 +106,11 @@ export const services = LayerNode.group([
   SessionLaunch.node,
   Load.node,
   Machines.node,
-  RemoteWatch.node,
+  Relay.node,
   Remote.node,
+  Edges.node,
+  Route.node,
+  PluginHost.node,
   Listing.node,
-  WatchFeed.node,
+  EventFeed.node,
 ])

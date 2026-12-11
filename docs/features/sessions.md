@@ -9,8 +9,8 @@ counts as working.
 repository, detached, at its HEAD. Its options work: `--title` names it, `--provider` and `--model` choose what it runs on, `--env` reaches the harness but is
 never stored (so a run with `--env` that would have to wait for a slot is refused: `no free slot; --env cannot be kept
 for a later start`); `--env` applies to the session's first harness run only, and a later run (a resume, a
-restart after `vibest update`) starts with what vibest resolves itself (the provider and model the session records,
-keys from the vault by reference) plus the runtime's own environment, and `--session` picks the herdr session it opens in. `--worktree` and `--split` place the directory and the pane separately (S76–S79). `--file <path>` attaches a file (S57). `vibest ls` shows the title, harness, provider, model and where it runs. The started session records the session that ran
+restart after `vibest upgrade`) starts with what vibest resolves itself (the provider and model the session records,
+keys from the vault by reference) plus the runtime's own environment, and `--runtime-session` picks the herdr session it opens in. `--worktree` and `--split` place the directory and the pane separately (S76–S79). `--file <path>` attaches a file (S57). `vibest ls` shows the title, harness, provider, model and where it runs. The started session records the session that ran
 it as its creator. `vibest run` in a terminal that is not a session is refused and says to open a session with bare
 `vibest`: no worktree or pane is made. The worktree is made when the run is accepted, before its harness starts, so a
 session that waits for a slot already has it; a launch that fails keeps the worktree, and the session's next input
@@ -22,11 +22,11 @@ Neither `--worktree` nor `--split`: the session gets its own worktree, and its p
 
 ## S77. `--split` alone
 
-`vibest run --split <id>` gives the new session its own worktree and opens its pane as a split of that session's pane, when that runtime can split. On Rex the split is in the same window. hc has no split, so the run is refused and says hc has no split. Leaving `--runtime` out uses that session's runtime. Another `--runtime`, `--session`, or `--machine` is refused, and so is a session on another runtime.
+`vibest run --split <id>` gives the new session its own worktree and opens its pane as a split of that session's pane, when that runtime can split. On Rex the split is in the same window. hc has no split, so the run is refused and says hc has no split. Leaving `--runtime` out uses that session's runtime. Another `--runtime`, `--runtime-session`, or `--machine` is refused, and so is a session on another runtime.
 
 ## S78. `--worktree` alone
 
-`vibest run --worktree <id>` works in that session's directory and opens the pane the usual way. The directory goes when the last live session in it is archived. `--runtime` and `--session` still place the pane. `--machine` is refused, because the directory stays on this machine. A session that is archived, in another project, or whose directory is gone, is refused.
+`vibest run --worktree <id>` works in that session's directory and opens the pane the usual way. The directory goes when the last live session in it is archived. `--runtime` and `--runtime-session` still place the pane. `--machine` is refused, because the directory stays on this machine. A session that is archived, in another project, or whose directory is gone, is refused.
 
 ## S79. Both flags
 
@@ -38,11 +38,13 @@ Neither `--worktree` nor `--split`: the session gets its own worktree, and its p
 execution's status and reply text, kept in the execution row; an execution vibestd ended itself, lost or by an exit, has no text; a
 reply that arrives after vibestd gave up its execution as lost is recorded on that same execution, not on a later one); `vibest status` says vibestd is
 running and which process it is; `vibest ls` lists the entry session and each session with its latest reply, its agent,
-the issues it is on and its state: `waiting for a slot`, `running` (an execution is open), `idle`, `stopped` (by
-`vibest stop`, until the next message), `refused` (its start was refused) or `archived`. When one session's worktree cannot be read,
-the list still has every session: that row's `git.unknown` is the error (`git cannot read it` when the folder is gone)
-and the other rows keep their git state. After
-`vibest archive`, only `vibest ls --stopped` lists the session, as exited.
+its `state`: `waiting` (for a slot), `running` (an execution is open), `idle`, `stopped` (by
+`vibest stop`, until the next message) or `archived`, and `vibest ls --issue <n>` lists the sessions on one issue.
+`vibest result` prints `{ session, reply }`, the session as `vibest ls` lists it with its task uncut. The agent's observed
+status and the worktree's git state are read apart, with `session.status` (`vibest api session.status`, a map from session id to status,
+and the `session.status` event on the event stream): when one session's worktree cannot be read, its `git` is
+`{ type: "unknown", error }` (`git cannot read it` when the folder is gone), every session is still listed, and the others keep their git state.
+After `vibest archive`, only `vibest ls --stopped` lists the session, as `archived`.
 
 ## S6. Archiving
 
@@ -61,7 +63,7 @@ machine, across all projects and the entry sessions included; without the key th
 applies without a restart. When the limit is reached, `vibest run` still records the session and its task and returns
 at once, but its harness starts only when a running harness on this machine ends (it exits, is stopped or archived) or
 the limit is raised or removed, first come first served; meanwhile `vibest ls` and `vibest result` show its state as
-`waiting for a slot`. A send to a session whose harness has exited waits the same way. Entry sessions always open,
+`waiting`. A send to a session whose harness has exited waits the same way. Entry sessions always open,
 and their harnesses count toward the limit. Archiving a session that waits takes it out of the line at once: it never starts, not when a slot frees and not
 after vibestd restarts, its task is dropped, and the session that gave the task gets one notice that holds it; `vibest
 stop` refuses it (S66). Sessions still waiting when vibestd restarts start after it is back, in the order they were
@@ -99,7 +101,7 @@ whether the creator is the entry session or another session, and on another mach
 
 An archive, an interrupt and a link or unlink asked for by a session or by the user record who asked as `actor` in the
 event they write (`session.archived`, `session.execution.interrupted`, `session.linked` and `session.unlinked`),
-as a stop does in `process.ended` and a handoff in `session.handoff`:
+as a stop does in `process.ended` and a handoff in `session.handoff.done`:
 an agent sender with the session's id, or the user. The acting session's harness and harness session follow from that
 id: `session.harness` and the process that ran at the event's time.
 
@@ -111,7 +113,7 @@ refuses nothing.
 ## S42. Agent definitions
 
 Every session runs as an agent definition: an id, a description and a system prompt, optionally with a harness, provider, model and MCP servers;
-guard rules come from plugins, not from the definition. The agent of a new session is the one `--agent` names, else it is chosen once, by the `session.agent` hooks on the
+guard rules come from plugins, not from the definition. The agent of a new session is the one `--agent` names, else it is chosen once, by the `session.agent.choose` hooks on the
 machine that starts it: bare `vibest` opens the entry session as `coordinator` and `vibest run` starts a `general` session (builtin
 `vibest.agent`) unless `--agent` names another registered id; a run on another machine sends the chosen id, which is looked up there. An
 id that is not registered is refused with the registered ids listed (or, for an invalid file, its error), before any
@@ -122,7 +124,7 @@ interrupt, read and archive only the sessions whose nearest unarchived creator i
 
 A user defines an agent with one Markdown file, `~/.vibest/agents/<id>.md`: the file name is the id (lowercase letters,
 digits and `-`, starting with a letter, at most 32 characters), the frontmatter holds `description` (required) and
-optionally `name` (equal to the file name), `harness`, `provider`, `model` and `mcpServers`, and the text after it is the prompt.
+optionally `name` (equal to the file name; the key is `name`, as in Claude and OpenCode agent files, though it is the agent's id), `harness`, `provider`, `model` and `mcpServers`, and the text after it is the prompt.
 Each file is a whole definition: it does not take another agent's prompt.
 
 ```markdown
@@ -167,8 +169,8 @@ the file restores the builtin.
 ## S64. The entry session as another agent
 
 `vibest --agent <id>` opens a project's entry session as that agent when it starts a new conversation (none yet, or
-`--new`), on the agent's harness when no flag names one. A conversation keeps the agent it started with: bare `vibest`
-reopens it as that agent, and naming another agent without `--new` is refused and changes nothing.
+`--fresh`), on the agent's harness when no flag names one. A conversation keeps the agent it started with: bare `vibest`
+reopens it as that agent, and naming another agent without `--fresh` is refused and changes nothing.
 
 ## S65. Agents from a plugin
 
@@ -222,7 +224,7 @@ still waits to start with `<id> is not running; archive it to cancel the queued 
 execution as it was. The event log records the process's end as `stopped` and who stopped it. The entry session
 and an archived session are refused. A session on another machine is stopped the same way, by its id alone; the stop fails while that
 machine is not connected. A plugin stops a session with
-`ctx.session.stop(id)`, recorded as the plugin; with `{ idleSince }` it stops the session only if it has done nothing
+`ctx.session.stop(id)`, recorded as the plugin; with `{ idleSinceAt }` it stops the session only if it has done nothing
 since then and nothing waits for it, and answers whether it stopped it.
 
 ## S75. Per-agent MCP server scoping
@@ -243,7 +245,7 @@ preflight: an unknown harness or a model the harness does not list is refused at
 changes). For a running session it then starts the new harness beside the old one, in the session's own admission slot,
 and waits for it to be ready. If it does not start (it exits, or never becomes ready) the command exits non-zero with
 the reason, the event log ends the new process as `launch_failed` with that reason, and the old harness keeps running its
-execution untouched. Once the new harness is ready, one switch records `session.handoff` (the new choice and who asked),
+execution untouched. Once the new harness is ready, one switch records `session.handoff.done` (the new choice and who asked),
 makes it the session's process, ends the open execution as interrupted, puts the handoff input first in the inbox, and
 then ends the old harness (`handoff`). The handoff input is built only from vibest's records: the first task, the
 issues the session is on, the messages it received and sent, each execution's reply or failure, a note naming the

@@ -38,7 +38,7 @@ describe.skipIf(!herdrOnPath)("runtime-herdr", () => {
 
             const opened = yield* runtime
               .open({
-                project: cwd,
+                directory: cwd,
                 cwd,
                 launch: { argv: ["printf", "VBT_%s\\n", "TYPED"], env: {} },
                 label: "vibest test",
@@ -51,8 +51,8 @@ describe.skipIf(!herdrOnPath)("runtime-herdr", () => {
             const text = yield* waitFor(runtime.read(opened, 40), (value) => value.includes("VBT_OPENED"), "pane text")
             assert.include(text, "VBT_OPENED")
 
-            if (runtime.state !== undefined) {
-              const failed = yield* runtime.state(opened).pipe(Effect.flip, Effect.option)
+            if (runtime.agentStatus !== undefined) {
+              const failed = yield* runtime.agentStatus(opened).pipe(Effect.flip, Effect.option)
               assert.isTrue(
                 Option.isSome(failed) && Option.getOrThrow(failed).code === "not_found",
                 "open started no agent, so state finds none of this terminal's",
@@ -114,7 +114,7 @@ describe.skipIf(!herdrOnPath)("runtime-herdr", () => {
 
             const beside = yield* runtime
               .open({
-                project: cwd,
+                directory: cwd,
                 cwd,
                 launch: { argv: ["/bin/sh"], env: { VBT_NEAR: "1" } },
                 label: "beside",
@@ -142,7 +142,7 @@ describe.skipIf(!herdrOnPath)("runtime-herdr", () => {
 
             const grouped = yield* runtime
               .open({
-                project: cwd,
+                directory: cwd,
                 cwd,
                 launch: { argv: ["/bin/sh"], env: {} },
                 label: "grouped",

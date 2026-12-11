@@ -15,18 +15,18 @@ func TestTypesRoundTripLikeSerde(t *testing.T) {
 	}{
 		{"PingResult", func() any { return new(PingResult) }, `{"protocol":22,"version":"0.0.2-dev","pid":1234,"instance":"inst_1","capabilities":{"z":true,"events":true,"mcp":false},"extra":1}`, `{"protocol":22,"version":"0.0.2-dev","pid":1234,"instance":"inst_1","capabilities":{"events":true,"mcp":false,"z":true}}`},
 		{"PingResult", func() any { return new(PingResult) }, `{"protocol":1}`, ""},
-		{"StoredEvent", func() any { return new(StoredEvent) }, `{"id":"evt_1","type":"project.added","created":1700000000,"durable":{"aggregateId":"prj_1","seq":1,"version":1},"data":{"z":1,"a":[1.0,2.50,"x<>&"]}}`, `{"id":"evt_1","type":"project.added","created":1700000000,"durable":{"aggregateId":"prj_1","seq":1,"version":1},"data":{"z":1,"a":[1.0,2.50,"x<>&"]}}`},
-		{"StoredEvent", func() any { return new(StoredEvent) }, `{"id":"evt_1","type":"t","created":1,"durable":{"aggregateId":"p","seq":1,"version":1},"data":null}`, `{"id":"evt_1","type":"t","created":1,"durable":{"aggregateId":"p","seq":1,"version":1},"data":null}`},
-		{"StoredEvent", func() any { return new(StoredEvent) }, `{"id":"evt_1","type":"t","created":1,"durable":{"aggregateId":"p","seq":1,"version":1}}`, ""},
-		{"StoredEvent", func() any { return new(StoredEvent) }, `{"id":"evt_1","type":"t","created":1.5,"durable":{"aggregateId":"p","seq":1,"version":1},"data":1}`, ""},
-		{"AutomationAction", func() any { return new(AutomationAction) }, `{"to":{"sessionId":"ses_1"},"prompt":"check","type":"prompt"}`, `{"type":"prompt","prompt":"check","to":{"sessionId":"ses_1"}}`},
-		{"AutomationAction", func() any { return new(AutomationAction) }, `{"type":"code","code":"x","args":null}`, `{"type":"code","code":"x"}`},
-		{"AutomationAction", func() any { return new(AutomationAction) }, `{"type":"code","code":"x","args":{"b":1,"a":2}}`, `{"type":"code","code":"x","args":{"b":1,"a":2}}`},
+		{"StoredEvent", func() any { return new(StoredEvent) }, `{"eventId":"evt_1","type":"project.added","createdAt":1700000000,"durable":{"aggregateId":"prj_1","seq":1,"version":1},"data":{"z":1,"a":[1.0,2.50,"x<>&"]}}`, `{"eventId":"evt_1","type":"project.added","createdAt":1700000000,"durable":{"aggregateId":"prj_1","seq":1,"version":1},"data":{"z":1,"a":[1.0,2.50,"x<>&"]}}`},
+		{"StoredEvent", func() any { return new(StoredEvent) }, `{"eventId":"evt_1","type":"t","createdAt":1,"durable":{"aggregateId":"p","seq":1,"version":1},"data":null}`, `{"eventId":"evt_1","type":"t","createdAt":1,"durable":{"aggregateId":"p","seq":1,"version":1},"data":null}`},
+		{"StoredEvent", func() any { return new(StoredEvent) }, `{"eventId":"evt_1","type":"t","createdAt":1,"durable":{"aggregateId":"p","seq":1,"version":1}}`, ""},
+		{"StoredEvent", func() any { return new(StoredEvent) }, `{"eventId":"evt_1","type":"t","createdAt":1.5,"durable":{"aggregateId":"p","seq":1,"version":1},"data":1}`, ""},
+		{"AutomationAction", func() any { return new(AutomationAction) }, `{"prompt":"check","type":"prompt"}`, `{"type":"prompt","prompt":"check"}`},
+		{"AutomationAction", func() any { return new(AutomationAction) }, `{"type":"code","codeFile":"x","codeArgs":null}`, `{"type":"code","codeFile":"x"}`},
+		{"AutomationAction", func() any { return new(AutomationAction) }, `{"type":"code","codeFile":"x","codeArgs":{"b":1,"a":2}}`, `{"type":"code","codeFile":"x","codeArgs":{"b":1,"a":2}}`},
 		{"AutomationAction", func() any { return new(AutomationAction) }, `{"type":"nope"}`, ""},
 		{"AutomationAction", func() any { return new(AutomationAction) }, `{"code":"x"}`, ""},
-		{"McpStatus", func() any { return new(McpStatus) }, `{"status":"connected","extra":1}`, `{"status":"connected"}`},
-		{"McpStatus", func() any { return new(McpStatus) }, `{"error":"boom","status":"failed"}`, `{"status":"failed","error":"boom"}`},
-		{"WatchEvent", func() any { return new(WatchEvent) }, `{"_tag":"MachineRemoved","name":"mini"}`, `{"_tag":"MachineRemoved","name":"mini"}`},
+		{"McpStatus", func() any { return new(McpStatus) }, `{"type":"connected","extra":1}`, `{"type":"connected"}`},
+		{"McpStatus", func() any { return new(McpStatus) }, `{"error":"boom","type":"failed"}`, `{"type":"failed","error":"boom"}`},
+		{"EventSubscribeEvent", func() any { return new(EventSubscribeEvent) }, `{"type":"project.removed","eventId":"evt_1","createdAt":1,"machine":"mini","data":{"projectId":"prj_1"}}`, `{"type":"project.removed","eventId":"evt_1","createdAt":1,"machine":"mini","data":{"projectId":"prj_1"}}`},
 		{"FormWhen", func() any { return new(FormWhen) }, `{"key":"k","op":"eq","value":3}`, `{"key":"k","op":"eq","value":3}`},
 		{"FormWhen", func() any { return new(FormWhen) }, `{"key":"k","op":"eq","value":"s"}`, `{"key":"k","op":"eq","value":"s"}`},
 		{"FormWhen", func() any { return new(FormWhen) }, `{"key":"k","op":"eq","value":true}`, `{"key":"k","op":"eq","value":true}`},
@@ -58,11 +58,11 @@ func TestTypesRoundTripLikeSerde(t *testing.T) {
 
 func TestStoredEventFields(t *testing.T) {
 	var event StoredEvent
-	raw := `{"id":"evt_1","type":"project.added","created":1700000000,"durable":{"aggregateId":"prj_1","seq":1,"version":1},"data":{"directory":"/tmp/repo"}}`
+	raw := `{"eventId":"evt_1","type":"project.added","createdAt":1700000000,"durable":{"aggregateId":"prj_1","seq":1,"version":1},"data":{"directory":"/tmp/repo"}}`
 	if err := decodeInto([]byte(raw), &event); err != nil {
 		t.Fatal(err)
 	}
-	if event.Id != "evt_1" || event.Type != "project.added" || event.Created != 1700000000 || event.Durable.AggregateId != "prj_1" || event.Durable.Seq != 1 || event.Durable.Version != 1 {
+	if event.EventId != "evt_1" || event.Type != "project.added" || event.CreatedAt != 1700000000 || event.Durable.AggregateId != "prj_1" || event.Durable.Seq != 1 || event.Durable.Version != 1 {
 		t.Fatalf("decoded %+v", event)
 	}
 	if sock.JSON(event) != raw {
@@ -82,16 +82,16 @@ func TestPingResultFields(t *testing.T) {
 }
 
 func TestDiscriminatedUnionsBuildFromGo(t *testing.T) {
-	action := AutomationAction{Prompt: &AutomationActionPromptVariant{Prompt: "check", To: &AutomationTarget{AutomationTargetSession: &AutomationTargetSession{SessionId: "ses_1"}}}}
-	if got := sock.JSON(action); got != `{"type":"prompt","prompt":"check","to":{"sessionId":"ses_1"}}` {
+	target := AutomationTarget{Send: &AutomationTargetSendVariant{SessionId: "ses_1"}}
+	if got := sock.JSON(target); got != `{"type":"send","sessionId":"ses_1"}` {
 		t.Fatalf("got %s", got)
 	}
-	if got := sock.JSON(McpStatus{Connected: &McpStatusConnectedVariant{}}); got != `{"status":"connected"}` {
+	if got := sock.JSON(McpStatus{Connected: &McpStatusConnectedVariant{}}); got != `{"type":"connected"}` {
 		t.Fatalf("got %s", got)
 	}
-	var watch WatchEvent
-	if err := decodeInto([]byte(`{"_tag":"MachineRemoved","name":"mini"}`), &watch); err != nil || watch.MachineRemoved == nil || watch.MachineRemoved.Name != "mini" {
-		t.Fatalf("decoded %+v, %v", watch, err)
+	var event EventSubscribeEvent
+	if err := decodeInto([]byte(`{"type":"project.removed","eventId":"evt_1","createdAt":1,"machine":"mini","data":{"projectId":"prj_1"}}`), &event); err != nil || event.ProjectRemoved == nil || *event.ProjectRemoved.Machine != "mini" || event.ProjectRemoved.Data.ProjectId != "prj_1" {
+		t.Fatalf("decoded %+v, %v", event, err)
 	}
 }
 
@@ -114,7 +114,7 @@ func TestEndpointsMetadata(t *testing.T) {
 	}{
 		{"server.ping", "GET", "/api/server/ping", false},
 		{"event.subscribe", "GET", "/api/event", true},
-		{"watch.subscribe", "GET", "/api/watch", true},
+		{"experimental.session.log", "GET", "/api/experimental/session/{sessionId}/log", false},
 		{"project.clone", "POST", "/api/project/clone", true},
 	}
 	for _, c := range cases {

@@ -116,7 +116,7 @@ func TestRequestBytesOnTheWire(t *testing.T) {
 		}
 		io.WriteString(conn, "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 2\r\n\r\n{}")
 	})
-	caller := SessionHeaders("ses_1", new("prj_1"))
+	caller := SessionHeaders("ses_1")
 	caller.Directory = new("/tmp/a b")
 	client := UnixWithHeaders(path, caller)
 	var out any
@@ -169,7 +169,7 @@ func TestUnixSocketJSONPropagatesHeadersAndKeepsKeyOrder(t *testing.T) {
 	done := serve(t, listener, 3, func(conn net.Conn, request capturedRequest) {
 		switch request.method + " " + request.target {
 		case "GET /api/server/ping":
-			io.WriteString(conn, jsonResponse("200 OK", `{"protocol":38,"version":"0.0.2-dev","pid":42,"instance":"inst_a","capabilities":{"events":true}}`))
+			io.WriteString(conn, jsonResponse("200 OK", `{"protocol":51,"version":"0.0.2-dev","pid":42,"instance":"inst_a","capabilities":{"events":true}}`))
 		case "POST /api/server/stop":
 			var parsed ServerStopRequest
 			if err := decodeInto(request.body, &parsed); err != nil {
@@ -180,7 +180,7 @@ func TestUnixSocketJSONPropagatesHeadersAndKeepsKeyOrder(t *testing.T) {
 			io.WriteString(conn, jsonResponse("200 OK", `{"z":1,"a":2,"m":3}`))
 		}
 	})
-	caller := SessionHeaders("ses_123", new("prj_456"))
+	caller := SessionHeaders("ses_123")
 	caller.Directory = new("/tmp/my repo/中文")
 	client := UnixWithHeaders(path, caller)
 
@@ -209,7 +209,6 @@ func TestUnixSocketJSONPropagatesHeadersAndKeepsKeyOrder(t *testing.T) {
 	want := map[string]string{
 		sock.HeaderProtocol:  sock.Protocol,
 		sock.HeaderSessionId: "ses_123",
-		sock.HeaderProjectId: "prj_456",
 		sock.HeaderDirectory: "/tmp/my repo/中文",
 	}
 	for _, request := range captured {
@@ -226,9 +225,9 @@ func TestStructuredAPIErrorsDecodeTaggedAndPlainResponses(t *testing.T) {
 	responses := [][2]string{
 		{"404 Not Found", `{"_tag":"SessionNotFound","sessionId":"ses_missing","message":"no session ses_missing"}`},
 		{"409 Conflict", `{"_tag":"AmbiguousSession","prefix":"ses_a","matches":["ses_a1","ses_a2"],"message":"ses_a matches ses_a1, ses_a2","action":"Retry with more characters of the session id.","actionBy":"caller"}`},
-		{"409 Conflict", `{"_tag":"ProtocolRejected","protocol":21,"version":"0.2.0","message":"mismatch","action":"vibest update","method":"session.list","callerProtocol":"20"}`},
+		{"409 Conflict", `{"_tag":"ProtocolRejected","protocol":21,"version":"0.2.0","message":"mismatch","action":"vibest upgrade","method":"session.list","callerProtocol":"20"}`},
 		{"409 Conflict", `{"_tag":"ServerBusy","blockers":[{"id":"ses_1","reason":"running"}],"message":"vibestd was not stopped; still in use by:\n  ses_1: running","action":"Let the listed work finish or stop it, then stop vibestd again.","actionBy":"user"}`},
-		{"426 Upgrade Required", `{"_tag":"ProtocolRejected","protocol":21,"version":"0.2.0","message":"upgrade required","action":"vibest update","method":"session.list","callerProtocol":"20"}`},
+		{"426 Upgrade Required", `{"_tag":"ProtocolRejected","protocol":21,"version":"0.2.0","message":"upgrade required","action":"vibest upgrade","method":"session.list","callerProtocol":"20"}`},
 		{"500 Internal Server Error", `{"message":"boom"}`},
 	}
 	next := 0
@@ -244,9 +243,9 @@ func TestStructuredAPIErrorsDecodeTaggedAndPlainResponses(t *testing.T) {
 	}{
 		{404, "SessionNotFound: no session ses_missing", false},
 		{409, "AmbiguousSession: ses_a matches ses_a1, ses_a2\nNext: Retry with more characters of the session id.", false},
-		{409, "ProtocolRejected: mismatch\nNext: vibest update", true},
+		{409, "ProtocolRejected: mismatch\nNext: vibest upgrade", true},
 		{409, "ServerBusy: vibestd was not stopped; still in use by:\n  ses_1: running\nNext (the user): Let the listed work finish or stop it, then stop vibestd again.", false},
-		{426, "ProtocolRejected: upgrade required\nNext: vibest update", true},
+		{426, "ProtocolRejected: upgrade required\nNext: vibest upgrade", true},
 		{500, "boom", false},
 	}
 	for i, c := range cases {
@@ -268,12 +267,12 @@ func TestChunkedSSESkipsKeepaliveAndDecodesStoredEvents(t *testing.T) {
 		io.WriteString(conn, "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n")
 		io.WriteString(conn, chunk(": keep-alive\n\n"))
 		time.Sleep(10 * time.Millisecond)
-		first := "event: message\ndata: {\"id\":\"evt_1\",\"type\":\"project.added\",\"created\":100,\"durable\":{\"aggregateId\":\"prj_1\",\"seq\":1,\"version\":1},\"data\":{\"ok\":true}}\n\n"
+		first := "event: message\ndata: {\"eventId\":\"evt_1\",\"type\":\"project.added\",\"createdAt\":100,\"durable\":{\"aggregateId\":\"prj_1\",\"seq\":1,\"version\":1},\"data\":{\"ok\":true}}\n\n"
 		io.WriteString(conn, chunk(first[:35]))
 		time.Sleep(10 * time.Millisecond)
 		io.WriteString(conn, chunk(first[35:]))
 		io.WriteString(conn, chunk(": heartbeat\n\n"))
-		io.WriteString(conn, chunk("data: {\"id\":\"evt_2\",\"type\":\"session.created\",\"created\":200,\"durable\":{\"aggregateId\":\"ses_1\",\"seq\":2,\"version\":1},\"data\":{\"agent\":\"general\"}}\n\n"))
+		io.WriteString(conn, chunk("data: {\"eventId\":\"evt_2\",\"type\":\"session.created\",\"createdAt\":200,\"durable\":{\"aggregateId\":\"ses_1\",\"seq\":2,\"version\":1},\"data\":{\"agent\":\"general\"}}\n\n"))
 		io.WriteString(conn, chunk("event: "+EffectStreamFailureEvent+"\ndata: {\"_tag\":\"WatchLagged\",\"message\":\"consumer fell behind\"}\n\n"))
 		io.WriteString(conn, "0\r\n\r\n")
 	})
@@ -285,11 +284,11 @@ func TestChunkedSSESkipsKeepaliveAndDecodesStoredEvents(t *testing.T) {
 	if more, err := stream.Next(&first); !more || err != nil {
 		t.Fatalf("first: %v %v", more, err)
 	}
-	if first.Id != "evt_1" || first.Type != "project.added" || first.Created != 100 || first.Durable.AggregateId != "prj_1" || first.Durable.Seq != 1 || sock.JSON(first.Data) != `{"ok":true}` {
+	if first.EventId != "evt_1" || first.Type != "project.added" || first.CreatedAt != 100 || first.Durable.AggregateId != "prj_1" || first.Durable.Seq != 1 || sock.JSON(first.Data) != `{"ok":true}` {
 		t.Fatalf("first %+v", first)
 	}
 	var second StoredEvent
-	if more, err := stream.Next(&second); !more || err != nil || second.Id != "evt_2" || second.Type != "session.created" || second.Durable.Seq != 2 {
+	if more, err := stream.Next(&second); !more || err != nil || second.EventId != "evt_2" || second.Type != "session.created" || second.Durable.Seq != 2 {
 		t.Fatalf("second %+v %v %v", second, more, err)
 	}
 	var third StoredEvent
@@ -370,7 +369,7 @@ func TestDecodeErrorsReadLikeSerde(t *testing.T) {
 func TestEnsureServerReturnsAtOnceWhenRunning(t *testing.T) {
 	path, listener := listen(t)
 	serve(t, listener, 1, func(conn net.Conn, _ capturedRequest) {
-		io.WriteString(conn, jsonResponse("200 OK", `{"protocol":38,"version":"0.0.2-dev","instance":"existing_inst"}`))
+		io.WriteString(conn, jsonResponse("200 OK", `{"protocol":51,"version":"0.0.2-dev","instance":"existing_inst"}`))
 	})
 	options := ServerOptionsForCommand(filepath.Dir(path), "/nonexistent/should-not-run", "vibest", nil)
 	ping, err := EnsureServer(options)
@@ -390,7 +389,7 @@ func TestEnsureServerSpawnsDetachedWithArg0AndPolls(t *testing.T) {
 
 home = os.environ["VIBEST_HOME"]
 sock_path = os.path.join(home, "vibest.sock")
-with open(os.path.join(home, "vibestd.pid"), "w") as f:
+with open(os.path.join(home, "vibestd.json"), "w") as f:
     f.write(str(os.getpid()))
 
 time.sleep(0.15)
@@ -400,7 +399,7 @@ srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
 srv.bind(sock_path)
 srv.listen(5)
 srv.settimeout(5.0)
-body = b'{"protocol":38,"version":"0.0.2-dev","instance":"spawned_inst"}'
+body = b'{"protocol":51,"version":"0.0.2-dev","instance":"spawned_inst"}'
 resp = (
     b"HTTP/1.1 200 OK\r\n"
     b"Content-Type: application/json\r\n"
@@ -428,7 +427,7 @@ finally:
 	if err != nil || !strings.HasPrefix(strings.TrimSpace(string(psLine)), "/canonical/bin/vibest") {
 		t.Fatalf("ps line %q %v", psLine, err)
 	}
-	if pidText, err := os.ReadFile(filepath.Join(dir, "vibestd.pid")); err == nil {
+	if pidText, err := os.ReadFile(filepath.Join(dir, "vibestd.json")); err == nil {
 		if pid, err := strconv.Atoi(strings.TrimSpace(string(pidText))); err == nil {
 			_ = syscall.Kill(pid, syscall.SIGKILL)
 		}
@@ -463,31 +462,23 @@ func TestResolveVibestdPrefersOverrideThenLibexecThenSibling(t *testing.T) {
 	selfExe := filepath.Join(binDir, "vibest")
 	packaged := filepath.Join(libexecDir, "vibestd")
 	sibling := filepath.Join(binDir, "vibestd")
-	explicit := filepath.Join(dir, "override-vibestd")
-	for _, f := range []string{selfExe, sibling, explicit} {
+	for _, f := range []string{selfExe, sibling} {
 		if err := os.WriteFile(f, nil, 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if got, _ := ResolveVibestdExecFrom(selfExe, explicit); got != explicit {
-		t.Fatalf("override: %s", got)
-	}
-	if got, _ := ResolveVibestdExecFrom(selfExe, ""); got != sibling {
+	if got, _ := ResolveVibestdExecFrom(selfExe); got != sibling {
 		t.Fatalf("sibling: %s", got)
 	}
 	if err := os.WriteFile(packaged, nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := ResolveVibestdExecFrom(selfExe, ""); got != packaged {
+	if got, _ := ResolveVibestdExecFrom(selfExe); got != packaged {
 		t.Fatalf("packaged: %s", got)
-	}
-	missing := filepath.Join(dir, "missing-server")
-	if _, err := ResolveVibestdExecFrom(selfExe, missing); err == nil || err.Error() != "could not find vibestd (searched: "+missing+")" {
-		t.Fatalf("missing: %v", err)
 	}
 	os.Remove(packaged)
 	os.Remove(sibling)
-	_, err := ResolveVibestdExecFrom(selfExe, "")
+	_, err := ResolveVibestdExecFrom(selfExe)
 	if err == nil || err.Error() != "could not find vibestd (searched: "+packaged+", "+sibling+"); reinstall vibest or run pnpm build" {
 		t.Fatalf("none: %v", err)
 	}

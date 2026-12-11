@@ -268,7 +268,7 @@ describe("Db", () => {
           assert.isUndefined(yield* db.session.endObserved(id, { ...end, needsReady: true }))
           const current = (yield* db.session.getSession(id))!.process!.id
           assert.strictEqual(
-            yield* db.session.endObserved(id, { ...end, execution, needsReady: true }, current),
+            (yield* db.session.endObserved(id, { ...end, execution, needsReady: true }, current))?.status,
             "succeeded",
           )
         }),
@@ -279,8 +279,6 @@ describe("Db", () => {
     memory(
       Effect.gen(function* () {
         const db = yield* stores
-
-        const sql = yield* SqlClient.SqlClient
         const id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
         const parent = yield* db.session.startRoot(yield* projectOf("r"), "pi", false, place, ENTRY)
         yield* db.session.insertSession(session(id), yield* projectOf("r"), {
@@ -290,7 +288,6 @@ describe("Db", () => {
         yield* db.session.startObserved(id, "typed", 1)
         const execution = yield* db.session.openExecution(id)
         assert.strictEqual((yield* db.session.getSession(id))?.status, "working")
-        yield* sql`CREATE TRIGGER no_notice BEFORE INSERT ON inbox BEGIN SELECT RAISE(ABORT, 'no notice'); END`
 
         const end = {
           harness: "pi",
@@ -304,7 +301,8 @@ describe("Db", () => {
           needsReady: false,
         }
 
-        assert.isTrue(Exit.isFailure(yield* Effect.exit(db.session.endObserved(id, end))))
+        const rolledBack = Effect.andThen(db.session.endObserved(id, end), Effect.fail("rolled back"))
+        assert.isTrue(Exit.isFailure(yield* Effect.exit((yield* Bus.Service).transaction(rolledBack))))
         assert.strictEqual((yield* db.session.getSession(id))?.status, "working")
       }),
     ),
@@ -342,8 +340,8 @@ describe("Db", () => {
           task: "do it",
         })
         assert.deepStrictEqual(
-          yield* sql`SELECT content, status FROM inbox WHERE recipient_session_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'`,
-          [{ content: "do it", status: "pending" }],
+          yield* sql`SELECT text, status FROM inbox WHERE recipient_session_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'`,
+          [{ text: "do it", status: "pending" }],
         )
         assert.deepStrictEqual(yield* db.inbox.pendingInbox("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"), [])
         assert.strictEqual(
@@ -361,7 +359,7 @@ describe("Db", () => {
           id: (yield* sql<{
             id: number
           }>`SELECT id FROM inbox WHERE recipient_session_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'`)[0]!.id,
-          content: "do it",
+          text: "do it",
         })
         yield* db.inbox.linkTask("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
         assert.isUndefined(yield* db.inbox.untakenTask("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"))
@@ -431,7 +429,7 @@ describe("Db", () => {
           Effect.map(
             sql<{
               recipient: string
-            }>`SELECT recipient_session_id AS recipient FROM inbox WHERE sender_type = 'vibest' AND instr(content, ${summary}) > 0`,
+            }>`SELECT recipient_session_id AS recipient FROM inbox WHERE sender_type = 'vibest' AND instr(text, ${summary}) > 0`,
             (rows) => rows.map((row) => row.recipient),
           )
 
@@ -471,17 +469,19 @@ describe("Db", () => {
         yield* db.session.archive(ended)
 
         const remoteId = "11111111-1111-4111-8111-111111111111"
-        yield* db.session.linkSessions([{ from: ended, to: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", remote: remoteId }])
+        yield* db.session.linkSessions([
+          { from: ended, to: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", machineId: remoteId },
+        ])
 
         const item = (id: string) => ({
           id,
-          remoteId,
+          machineId: remoteId,
           recipient: ended,
-          kind: "notice" as const,
+          type: "notice" as const,
           sender: "aaaaaaaa",
           machine: "mb",
           actor: { type: "session" as const, sessionId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" },
-          content: "done on mb",
+          text: "done on mb",
         })
 
         const rows = () =>
@@ -628,7 +628,7 @@ describe("Db", () => {
           const noticeStatus = (content: string) =>
             Effect.map(
               sql<{ status: string }>`SELECT status FROM inbox
-              WHERE about_session_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' AND sender_type = 'vibest' AND content = ${noticeEnvelope(content)}`,
+              WHERE about_session_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' AND sender_type = 'vibest' AND text = ${noticeEnvelope(content)}`,
               (rows) => rows.map((row) => row.status).join(),
             )
 
@@ -637,7 +637,7 @@ describe("Db", () => {
             yield* projectOf("r"),
           )
           assert.isUndefined(
-            yield* db.inbox.insertInbox({ sessionId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", message: "m" }),
+            yield* db.inbox.insertInbox({ sessionId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", text: "m" }),
           )
           const entry = yield* db.session.startRoot(yield* projectOf("r"), "pi", false, place, ENTRY)
           yield* db.session.insertSession(session("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"), yield* projectOf("r"), {
@@ -646,7 +646,7 @@ describe("Db", () => {
 
           const row = yield* db.inbox.insertInbox({
             sessionId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-            message: "hi",
+            text: "hi",
           })
 
           assert.strictEqual(row!.status, "pending")
@@ -657,7 +657,7 @@ describe("Db", () => {
           assert.strictEqual(yield* noticeStatus("hi"), "delivered")
           yield* db.inbox.insertInbox({
             sessionId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-            message: "n",
+            text: "n",
           })
           yield* db.session.endProcess(entry.sessionId, "exited", undefined)
           assert.strictEqual(yield* noticeStatus("n"), "pending")

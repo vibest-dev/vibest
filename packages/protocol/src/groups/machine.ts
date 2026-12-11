@@ -1,11 +1,10 @@
 import { MachineName } from "@vibest/schema/id"
 import {
-  AlreadyAdded,
+  Machine,
+  MachineAlreadyAdded,
   MachineFailed,
   MachineIncompatible,
-  MachineInfo,
   MachineLoad,
-  MachineNote,
   MachineUnavailable,
   MachineNotFound,
 } from "@vibest/schema/machine"
@@ -16,19 +15,16 @@ import { described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
 import { CallerMiddleware, ProtocolMiddleware, UserMiddleware } from "../middleware.ts"
 import { Page } from "../page.ts"
-import { MachineAddSuccess } from "../payloads.ts"
 
 const endpoints = HttpApiGroup.make("server.machine").add(
   HttpApiEndpoint.get("machine.list", "/api/machine", {
-    success: Page("MachinePage", MachineInfo),
+    success: Page("MachinePage", Machine.Info),
     error: [Forbidden],
-  })
-    .middleware(UserMiddleware)
-    .pipe(described("List machines", "user", { codemode: "offered" })),
+  }).pipe(described("List machines", "open", { codemode: "offered" })),
   HttpApiEndpoint.post("machine.add", "/api/machine", {
-    payload: Schema.Struct({ name: MachineName, target: Schema.String }),
-    success: MachineAddSuccess,
-    error: [Forbidden, MachineFailed, MachineUnavailable, MachineIncompatible, AlreadyAdded],
+    payload: Machine.AddInput,
+    success: Machine.Added,
+    error: [Forbidden, MachineFailed, MachineUnavailable, MachineIncompatible, MachineAlreadyAdded],
   })
     .middleware(UserMiddleware)
     .pipe(described("Add machine", "user", { here: "link" })),
@@ -36,17 +32,17 @@ const endpoints = HttpApiGroup.make("server.machine").add(
     query: Schema.Struct({ machine: Schema.optional(MachineName) }),
     success: MachineLoad,
     error: [Forbidden, MachineNotFound, MachineUnavailable, MachineIncompatible],
-  }).pipe(described("Read machine load", "cli", { codemode: "offered" })),
+  }).pipe(described("Read machine load", "open", { codemode: "offered" })),
   HttpApiEndpoint.post("machine.connect", "/api/machine/:machine/connect", {
     params: Schema.Struct({ machine: MachineName }),
-    success: MachineInfo,
+    success: Machine.Info,
     error: [Forbidden, MachineNotFound],
   })
     .middleware(UserMiddleware)
     .pipe(described("Connect to machine now", "user", { here: "link" })),
   HttpApiEndpoint.delete("machine.remove", "/api/machine/:machine", {
     params: Schema.Struct({ machine: MachineName }),
-    success: Schema.Struct({ notes: Schema.Array(MachineNote) }),
+    success: Machine.Removed,
     error: [Forbidden, MachineNotFound],
   })
     .middleware(UserMiddleware)

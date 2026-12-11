@@ -52,7 +52,7 @@ const postUnix = (socketPath: string, path: string, headers: Record<string, stri
             method: "POST",
             path,
             headers: {
-              "content-type": path === "/api/hook/ready" ? "application/json" : "text/plain",
+              "content-type": path === "/api/hook/claude/ready" ? "application/json" : "text/plain",
               ...headers,
             },
           },
@@ -150,7 +150,7 @@ describe("vibestd's unified HTTP API", () => {
 
       const plain = yield* postUnix(
         layout.socket,
-        "/api/hook/ready",
+        "/api/hook/claude/ready",
         {
           ...sessionHeaders({ projectId: String(projectId), sessionId: worker, harness: "claude" }),
           "content-type": "text/plain",
@@ -172,9 +172,13 @@ describe("vibestd's unified HTTP API", () => {
       const first = (yield* sessionStore.currentProcessId(worker))!
 
       const ready = (process: number, pid: number, pluginVersion = VERSION) =>
-        call("/api/hook/ready", { sessionId: worker, process: String(process), pluginVersion }, JSON.stringify({ pid }))
+        call(
+          "/api/hook/claude/ready",
+          { sessionId: worker, process: String(process), pluginVersion },
+          JSON.stringify({ pid }),
+        )
 
-      assert.deepStrictEqual((yield* ready(first, 111)).body, { process: first })
+      assert.deepStrictEqual((yield* ready(first, 111)).body, { processId: first })
       yield* nextProcess(worker)
       const second = (yield* sessionStore.currentProcessId(worker))!
       assert.notStrictEqual(second, first)
@@ -183,7 +187,7 @@ describe("vibestd's unified HTTP API", () => {
       assert.deepStrictEqual(late.body, {})
       assert.isUndefined(yield* sessionStore.readyAt(worker))
       assert.isUndefined(pidOf((yield* sessionStore.getSession(worker))!))
-      assert.deepStrictEqual((yield* ready(first, 222, "0.0.2-next")).body, { process: second })
+      assert.deepStrictEqual((yield* ready(first, 222, "0.0.2-next")).body, { processId: second })
       assert.isNumber(yield* sessionStore.readyAt(worker))
       assert.deepInclude((yield* sessionStore.getSession(worker))!.process, {
         pid: 222,
@@ -193,12 +197,15 @@ describe("vibestd's unified HTTP API", () => {
   )
 
   test(
-    "Ready takes {} and a numeric pid; a malformed body or a wrong pid type is 400 InvalidRequestError and changes nothing",
+    "Ready takes {} and a numeric pid; a malformed body or a wrong pid type is 400 InvalidRequest and changes nothing",
     Effect.gen(function* () {
       const { call, worker, sessionStore } = yield* project
       yield* until(sessionStore.getSession(worker), (s) => (s ? (s.process?.placedAt ?? null) : undefined) != null)
       const process = (yield* sessionStore.currentProcessId(worker))!
-      const ready = (body: string) => call("/api/hook/ready", { sessionId: worker, process: String(process) }, body)
+
+      const ready = (body: string) =>
+        call("/api/hook/claude/ready", { sessionId: worker, process: String(process) }, body)
+
       const pid = () => Effect.map(sessionStore.getSession(worker), (session) => pidOf(session!))
       const readyAt = yield* sessionStore.readyAt(worker)
       const reportedPid = yield* pid()
@@ -210,17 +217,17 @@ describe("vibestd's unified HTTP API", () => {
 
       const badPid = yield* ready(JSON.stringify({ pid: "x" }))
       assert.strictEqual(badPid.status, 400)
-      assert.strictEqual((badPid.body as { _tag?: string })._tag, "InvalidRequestError")
+      assert.strictEqual((badPid.body as { _tag?: string })._tag, "InvalidRequest")
       assert.strictEqual(yield* sessionStore.readyAt(worker), readyAt)
       assert.strictEqual(yield* pid(), reportedPid)
 
       const empty = yield* ready("{}")
-      assert.deepStrictEqual(empty, { status: 200, body: { process } })
+      assert.deepStrictEqual(empty, { status: 200, body: { processId: process } })
       assert.isNumber(yield* sessionStore.readyAt(worker))
       assert.strictEqual(yield* pid(), reportedPid)
 
       const numbered = yield* ready(JSON.stringify({ pid: 1 }))
-      assert.deepStrictEqual(numbered, { status: 200, body: { process } })
+      assert.deepStrictEqual(numbered, { status: 200, body: { processId: process } })
       assert.strictEqual(pidOf((yield* sessionStore.getSession(worker))!), 1)
     }),
   )

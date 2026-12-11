@@ -1,8 +1,10 @@
 import { Schema, SchemaTransformation, Struct } from "effect"
 
+import { generatedId } from "./id.ts"
+
 export * as Event from "./event.ts"
 
-export const ID = Schema.String.check(Schema.isStartingWith("evt_"))
+export const ID = Schema.String.check(Schema.isPattern(generatedId("evt")))
 
 export type ID = typeof ID.Type
 
@@ -24,9 +26,25 @@ export const DurableEnvelope = Schema.Struct({
 
 export type DurableEnvelope = typeof DurableEnvelope.Type
 
+export const Stored = Schema.Struct({
+  eventId: ID,
+  type: Schema.String,
+  createdAt: Schema.Int,
+  durable: DurableEnvelope,
+  data: Schema.Unknown,
+}).annotate({ identifier: "StoredEvent" })
+
+export type Stored = typeof Stored.Type
+
 export interface DurableMeta<Aggregate extends string = string, V extends number = number> {
   readonly aggregate: Aggregate
   readonly version: V
+}
+
+export interface Previous<T = unknown> {
+  readonly version: number
+  readonly type?: string
+  readonly schema: Schema.Decoder<T>
 }
 
 export type DurableDefinition<
@@ -39,7 +57,7 @@ export type DurableDefinition<
   readonly durability: "durable"
   readonly durable: DurableMeta<Aggregate, V>
   readonly data: DataSchema
-  readonly previous: Schema.Decoder<DataSchema["Type"]> | undefined
+  readonly previous: ReadonlyArray<Previous<DataSchema["Type"]>>
 }
 
 export type EphemeralDefinition<
@@ -90,7 +108,7 @@ export const durable = <
   readonly type: Type
   readonly durable: DurableMeta<Aggregate, V>
   readonly schema: Fields
-  readonly previous?: Schema.Decoder<Schema.Struct<Fields>["Type"]>
+  readonly previous?: ReadonlyArray<Previous<Schema.Struct<Fields>["Type"]>>
 }) => {
   const data = Schema.Struct(input.schema)
 
@@ -113,7 +131,7 @@ export const durable = <
     durability: "durable" as const,
     durable: input.durable,
     data,
-    previous: input.previous,
+    previous: input.previous ?? [],
   })
 }
 
@@ -194,9 +212,11 @@ export const durableMap = <const D extends Definition>(
   for (const definition of definitions) {
     if (!isDurable(definition)) continue
     const { version } = definition.durable
-    const keys = [versionedType(definition.type, version)]
 
-    if (definition.previous !== undefined) keys.push(versionedType(definition.type, version - 1))
+    const keys = [
+      versionedType(definition.type, version),
+      ...definition.previous.map((previous) => versionedType(previous.type ?? definition.type, previous.version)),
+    ]
 
     for (const key of keys) {
       if (map.has(key)) throw new Error(`Duplicate durable event definition for ${key}`)

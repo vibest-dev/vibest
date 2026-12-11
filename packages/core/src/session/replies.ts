@@ -2,6 +2,7 @@ import type { Actor } from "@vibest/schema/event"
 import type { Detail, HarnessId } from "@vibest/schema/session"
 import { Option, Schema } from "effect"
 
+import { pulls } from "../harness/registry.ts"
 import type { HarnessDefinition } from "../plugin/domains.ts"
 
 const decodeJsonObject = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Record(Schema.String, Schema.Json)))
@@ -21,7 +22,7 @@ export const guardInputOf = (adapter: HarnessDefinition, raw: string) => {
 export const promptOf = (adapter: HarnessDefinition, raw: string) => {
   const event = jsonObject(raw)
 
-  return event && adapter.userPrompt?.(event)
+  return event && adapter.prompt?.(event)
 }
 
 export const isUsageLimitError = (error: string | undefined) => {
@@ -86,13 +87,13 @@ export const unwrapped = (rendered: string) => ENVELOPED.exec(rendered)?.[2] ?? 
 
 type Delivered = {
   readonly sender: Actor
-  readonly message: string
+  readonly text: string
 }
 
 export const detailOf = (batch: ReadonlyArray<Delivered>): ReadonlyArray<Detail> =>
   batch.map((row) => ({
     sender: row.sender,
-    message: row.sender.type === "user" ? row.message : unwrapped(row.message),
+    text: row.sender.type === "user" ? row.text : unwrapped(row.text),
   }))
 
 export type ObservedEnd = {
@@ -141,7 +142,7 @@ export const executionEndFrom = (
     failure,
     limited: isUsageLimitError(failure),
     conversation: conversation !== undefined && PLAIN_ID_NOT_A_FLAG.test(conversation) ? conversation : undefined,
-    needsReady: adapter.ready === "integration",
+    needsReady: pulls(adapter),
     ...(observed.executionId !== undefined && { execution: observed.executionId }),
   }
 }

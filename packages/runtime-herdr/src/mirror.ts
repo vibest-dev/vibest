@@ -4,7 +4,7 @@ import { Duration, Effect, Option, type Scope } from "effect"
 import { type Cli, mirrorOf, profiles, said, sameTarget } from "./machines.ts"
 import { KIND, REMOTE_SESSION } from "./terminal-runtime.ts"
 
-type Event = VibestPlugin.MachineEvent
+type Event = VibestPlugin.Machine.Info
 
 const labelFor = (name: string, session: string) => `${name}/${session}`
 
@@ -19,12 +19,12 @@ export const older = (version: string, than: string) => {
   return false
 }
 
-const herdrThere = (event: Event) => event.runtimes.find((r) => r.kind === KIND)
+const herdrThere = (event: Event) => event.runtimes?.find((r) => r.runtime === KIND)
 
 const addArgs = (event: Event, session: string) => [
   "machine",
   "add",
-  event.target,
+  event.target.destination,
   "--label",
   labelFor(event.name, session),
   "--remote-session",
@@ -65,7 +65,7 @@ export const connect = (cli: Cli, event: Event) => {
     }
 
     const rows = yield* profiles(cli)
-    const mine = mirrorOf(rows, event.target, session)
+    const mine = mirrorOf(rows, event.target.destination, session)
     const label = labelFor(event.name, session)
 
     if (mine !== undefined) {
@@ -122,16 +122,16 @@ export const remove = (cli: Cli, event: Event) => {
   return Effect.gen(function* () {
     const there = herdrThere(event)
 
-    if (there === undefined && event.runtimes.length > 0) return
+    if (there === undefined && (event.runtimes?.length ?? 0) > 0) return
     const session = there?.link?.session ?? REMOTE_SESSION
 
     const doomed = (yield* profiles(cli)).filter(
-      (row) => sameTarget(row.target, event.target) && row.session === session,
+      (row) => sameTarget(row.target, event.target.destination) && row.session === session,
     )
 
     if (doomed.length > 1) {
       notes.push({
-        message: `herdr here has ${doomed.length} machines for ${event.target} session ${session}; remove the right one`,
+        message: `herdr here has ${doomed.length} machines for ${event.target.destination} session ${session}; remove the right one`,
         fix: "herdr machine remove <profile-id>",
       })
 
@@ -157,6 +157,6 @@ export const remove = (cli: Cli, event: Event) => {
 
 export const mirror = (machine: VibestPlugin.MachineDomain, cli: Cli): Effect.Effect<void, never, Scope.Scope> =>
   Effect.gen(function* () {
-    yield* machine.hook("connect", (event) => connect(cli, event), { runtime: KIND })
-    yield* machine.hook("remove", (event) => remove(cli, event), { runtime: KIND })
+    yield* machine.hook("connect.after", (event) => connect(cli, event), { runtime: KIND })
+    yield* machine.hook("remove.after", (event) => remove(cli, event), { runtime: KIND })
   })

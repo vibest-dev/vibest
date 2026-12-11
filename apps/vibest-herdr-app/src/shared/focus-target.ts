@@ -82,7 +82,7 @@ export interface WatchedRoot {
   readonly sessionId: string
 }
 
-export interface WatchStep {
+interface WatchStep {
   readonly watched: WatchedRoot | null
   readonly exited: { readonly projectKey: string; readonly session: VibestSession } | null
 }

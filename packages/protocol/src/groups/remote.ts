@@ -1,7 +1,7 @@
-import { NoCommit, NoProject, OutboxItem, PromptTooLarge } from "@vibest/schema/machine"
+import { Machine, NoCommit, NoProject, OutboxAck, OutboxItem, PromptTooLarge } from "@vibest/schema/machine"
 import { PluginsNotActive, SessionRefused } from "@vibest/schema/plugin"
 import {
-  AllocationFailed,
+  ExecutionAllocationFailed,
   AmbiguousSession,
   HarnessUnavailable,
   NoCallingSession,
@@ -11,42 +11,31 @@ import {
   RuntimeIncompatible,
   RuntimeUnreachable,
   AgentNotFound,
+  Session,
 } from "@vibest/schema/session"
-import { Schema } from "effect"
+import { RemoteRunInput } from "@vibest/schema/session-event"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
 
 import { described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
 import { AdmissionMiddleware, CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
-import { RemoteHelloSuccess, RemoteRun, RunSuccess } from "../payloads.ts"
-
-export const RemoteEdge = Schema.Struct({
-  from: Schema.String,
-  to: Schema.String,
-  remote: Schema.optional(Schema.String),
-  incoming: Schema.optional(Schema.Boolean),
-})
-
-export type RemoteEdge = typeof RemoteEdge.Type
-
-const RemoteEdges = Schema.Array(RemoteEdge)
 
 const endpoints = HttpApiGroup.make("server.remote").add(
   HttpApiEndpoint.post("remote.hello", "/api/remote/hello", {
-    payload: Schema.Struct({ id: Schema.String, name: Schema.String, callsMe: Schema.String }),
-    success: RemoteHelloSuccess,
+    payload: Machine.HelloInput,
+    success: Machine.Report,
     error: [Forbidden],
   }).pipe(described("Handshake remote vibestd", "remote", { here: "link" })),
   HttpApiEndpoint.post("remote.run", "/api/remote/run", {
-    payload: RemoteRun,
-    success: RunSuccess,
+    payload: RemoteRunInput,
+    success: Session.Ack,
     error: [
       Forbidden,
       NoProject,
       NoCommit,
       PromptTooLarge,
       NoRuntime,
-      AllocationFailed,
+      ExecutionAllocationFailed,
       HarnessUnavailable,
       NoHarnessChosen,
       NoCallingSession,
@@ -66,20 +55,20 @@ const endpoints = HttpApiGroup.make("server.remote").add(
     error: [Forbidden],
   }).pipe(described("Stream remote outbox", "remote", { here: "link" })),
   HttpApiEndpoint.post("remote.ack", "/api/remote/ack", {
-    payload: Schema.Struct({ ids: Schema.Array(Schema.String) }),
+    payload: OutboxAck,
     success: HttpApiSchema.NoContent,
     error: [Forbidden],
   }).pipe(described("Acknowledge remote outbox items", "remote", { here: "link" })),
   HttpApiEndpoint.post("remote.link", "/api/remote/link", {
-    payload: Schema.Struct({ edges: RemoteEdges }),
-    success: Schema.Struct({ edges: RemoteEdges }),
+    payload: Session.Edges,
+    success: Session.Edges,
     error: [Forbidden, SessionNotFound, AmbiguousSession],
   })
     .middleware(AdmissionMiddleware)
     .pipe(described("Link remote sessions", "remote", { here: "link" })),
   HttpApiEndpoint.post("remote.unlink", "/api/remote/unlink", {
-    payload: Schema.Struct({ edges: RemoteEdges }),
-    success: Schema.Struct({ edges: RemoteEdges }),
+    payload: Session.Edges,
+    success: Session.Edges,
     error: [Forbidden, SessionNotFound, AmbiguousSession],
   })
     .middleware(AdmissionMiddleware)

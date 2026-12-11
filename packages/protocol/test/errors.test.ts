@@ -37,9 +37,7 @@ describe("errors", () => {
               if (!fields.includes(field)) missing.push(`${endpoint.identifier} ${status} ${tag} has no ${field}`)
           }
 
-        const boundary = STABLE_CALLS.has(endpoint.identifier)
-          ? ["InvalidRequestError"]
-          : ["InvalidRequestError", "UnknownError"]
+        const boundary = STABLE_CALLS.has(endpoint.identifier) ? ["InvalidRequestError"] : ["InvalidRequest", "Unknown"]
 
         for (const tag of boundary) if (!tags.has(tag)) missing.push(`${endpoint.identifier} does not declare ${tag}`)
       },

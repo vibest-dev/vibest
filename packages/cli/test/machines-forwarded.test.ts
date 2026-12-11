@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { randomId } from "@vibest/schema/id"
+import { writeCodeFile } from "@vibest/testkit/fakes"
 import { A_ENTRY, failureTag, repoStack } from "@vibest/testkit/machines-fakes"
 import { Effect } from "effect"
 
@@ -32,22 +33,23 @@ describe("a session forwarded from another machine gets B's rules for a session"
       const user = yield* b.as(a, b.project, "user")
       const session = yield* b.as(a, b.project)
       const elsewhere = yield* b.as(a, "aproj")
+      yield* b.run(writeCodeFile(b.project, undefined, "nightly.js", "return null;"))
 
       const create = b.raw["server.automation"]["automation.create"]({
         headers: {},
         payload: {
           name: "nightly",
           trigger: { type: "every", every: "5 minutes" },
-          action: { type: "code", code: "return null;" },
+          action: { type: "code", codeFile: "nightly.js" },
         },
       })
 
       const created = yield* user(create)
       const refused = yield* Effect.flip(session(create))
       assert.include(refused.message, `session ${A_ENTRY} runs on another machine`)
-      const pause = b.raw["server.automation"]["automation.pause"]({ params: { automationId: created.id } })
+      const pause = b.raw["server.automation"]["automation.pause"]({ params: { automationId: created.automationId } })
       assert.strictEqual(failureTag(yield* Effect.exit(elsewhere(pause))), "Forbidden")
-      assert.strictEqual((yield* user(pause)).id, created.id)
+      assert.strictEqual((yield* user(pause)).automationId, created.automationId)
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 

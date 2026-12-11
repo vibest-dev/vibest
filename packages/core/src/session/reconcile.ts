@@ -16,9 +16,10 @@ import {
   executionStartedAt,
   archived,
 } from "../database/rows.ts"
-import { Harnesses } from "../harness/registry.ts"
+import { Harnesses, pulls } from "../harness/registry.ts"
 import { Inbox } from "../inbox.ts"
 import { InboxStore } from "../inbox/store.ts"
+import { Plugins } from "../plugin.ts"
 import * as Reactor from "../reactor.ts"
 import { Processes } from "../runtime/processes.ts"
 import {
@@ -32,13 +33,14 @@ import {
 } from "../runtime/registry.ts"
 import { Archive } from "./archive.ts"
 import { Delivery } from "./delivery.ts"
-import { CONFIRM_TIMEOUT, HOOK_GRACE } from "./executions.ts"
+import { HOOK_GRACE } from "./executions.ts"
 import { Exits } from "./exits.ts"
 import { Launcher } from "./launcher.ts"
 import { SessionLive } from "./live.ts"
 import { SessionLocks } from "./locks.ts"
 import { RunCoordinator } from "./run-coordinator.ts"
 import { SessionStore } from "./store.ts"
+import { CONFIRM_TIMEOUT, confirmLeft } from "./typed.ts"
 
 export * as Reconcile from "./reconcile.ts"
 
@@ -50,6 +52,7 @@ export const make = Effect.gen(function* () {
   const sessionStore = yield* SessionStore.Service
   const inboxStore = yield* InboxStore.Service
   const runtimes = yield* Runtimes.Service
+  const plugins = yield* Plugins.Service
   const harnesses = yield* Harnesses.Service
   const inbox = yield* Inbox.Service
   const processes = yield* Processes.Service
@@ -59,7 +62,7 @@ export const make = Effect.gen(function* () {
   const { deliverQueued } = yield* Delivery.Service
   const exits = yield* Exits.Service
   const { finishArchive } = yield* Archive.Service
-  const { notice, republish, inherited } = yield* Launcher.Service
+  const { notice, closeWithNotice, republish, inherited } = yield* Launcher.Service
   const scope = yield* Effect.scope
   const reactor = yield* Reactor.make
   const { locked } = locks
@@ -131,8 +134,8 @@ export const make = Effect.gen(function* () {
 
     const adapter = yield* harnesses.get(harnessIdOf(session))
 
-    if (!adapter.ownSessionId && h.session !== undefined && terminal !== undefined) {
-      const sessionId = yield* h.session(terminal).pipe(Effect.catch(() => Effect.succeed(null)))
+    if (!adapter.ownHarnessSessionId && h.harnessSessionId !== undefined && terminal !== undefined) {
+      const sessionId = yield* h.harnessSessionId(terminal).pipe(Effect.catch(() => Effect.succeed(null)))
 
       if (sessionId !== null && sessionId !== (session.process?.harnessSessionId ?? null))
         yield* sessionStore.noteConversation(id, sessionId)
@@ -146,60 +149,56 @@ export const make = Effect.gen(function* () {
       return
     }
 
-    const worked = yield* sessionStore.executionTaken(id)
-    const idle = s === "idle"
-    const ended = idle && worked
-    const now = yield* Clock.currentTimeMillis
-    const readyAt = session.process?.readyAt ?? null
-    const awaitingReady = adapter.ready === "integration" && readyAt === null
-    const unconfirmed = Duration.toMillis(CONFIRM_TIMEOUT) - (now - Math.max(executionStartedAt(session), readyAt ?? 0))
+    const verdict = yield* sessionStore.observeExecution(id, {
+      type: "observed",
+      state: s,
+      needsReady: pulls(adapter),
+      at: yield* Clock.currentTimeMillis,
+      confirmWithin: Duration.toMillis(CONFIRM_TIMEOUT),
+      hookGrace: Duration.toMillis(HOOK_GRACE),
+      idleSeen: yield* Ref.get(r.idleSeen),
+    })
 
-    const unstarted = !worked && idle && !awaitingReady
+    if (verdict.kind !== "watching" && verdict.kind !== "expired") return
+    yield* Ref.set(r.idleSeen, verdict.idleSeen)
 
-    if (unstarted && unconfirmed <= 0) {
-      if (execution === undefined) return
-      const message = yield* notStarted(session)
+    if (verdict.kind === "expired") {
+      if (verdict.outcome === "not_started") {
+        const message = yield* notStarted(session)
 
-      if (yield* sessionStore.closeExecution(id, execution, "not_started", { failure: { message }, notice: message }))
-        yield* deliverQueued(h, { ...session, openExecution: null }, terminal)
+        if (yield* closeWithNotice(session, verdict.execution, "not_started", { message }, message))
+          yield* deliverQueued(h, { ...session, openExecution: null }, terminal)
 
-      return
-    }
-
-    if (unstarted) yield* reactor.arm(`miss:${id}`, Duration.millis(unconfirmed), checkSession(id))
-
-    if (s === "blocked") {
-      if (
-        (yield* Ref.getAndSet(r.blockedNotified, execution)) !== execution &&
-        (yield* sessionStore.creatorOf(session.id)) !== undefined
-      ) {
-        const since = new Date(yield* Clock.currentTimeMillis)
-        const hhmm = [since.getHours(), since.getMinutes()].map((n) => String(n).padStart(2, "0")).join(":")
-        yield* notice(
-          session,
-          `${sessionLabel(session)} (${harnessIdOf(session)}) is reported blocked by its terminal runtime since ${hhmm}`,
-        )
+        return
       }
 
-      return
+      const failure = `its terminal runtime reported it idle and no execution-end hook came within ${Duration.format(HOOK_GRACE)}`
+
+      return yield* closeWithNotice(
+        session,
+        verdict.execution,
+        "lost",
+        { message: failure },
+        `${sessionLabel(session)} ended its execution with an error: ${failure}`,
+      )
     }
 
-    yield* Ref.set(r.blockedNotified, undefined)
+    if (verdict.due !== undefined)
+      yield* reactor.arm(`${verdict.due.timer}:${id}`, Duration.millis(verdict.due.after), checkSession(id))
 
-    if (!ended || execution === undefined) return yield* Ref.set(r.idleSeen, undefined)
+    if (s !== "blocked") return yield* Ref.set(r.blockedNotified, undefined)
 
-    const before = yield* Ref.get(r.idleSeen)
-    const idleSince = before?.execution === execution ? before.at : now
-    yield* Ref.set(r.idleSeen, { execution, at: idleSince })
-    const grace = Duration.toMillis(HOOK_GRACE) - (now - idleSince)
-
-    if (grace > 0) return yield* reactor.arm(`grace:${id}`, Duration.millis(grace), checkSession(id))
-
-    const failure = `its terminal runtime reported it idle and no execution-end hook came within ${Duration.format(HOOK_GRACE)}`
-    yield* sessionStore.closeExecution(id, execution, "lost", {
-      failure: { message: failure },
-      notice: `${sessionLabel(session)} ended its execution with an error: ${failure}`,
-    })
+    if (
+      (yield* Ref.getAndSet(r.blockedNotified, execution)) !== execution &&
+      (yield* sessionStore.creatorOf(session.id)) !== undefined
+    ) {
+      const since = new Date(yield* Clock.currentTimeMillis)
+      const hhmm = [since.getHours(), since.getMinutes()].map((n) => String(n).padStart(2, "0")).join(":")
+      yield* notice(
+        session,
+        `${sessionLabel(session)} (${harnessIdOf(session)}) is reported blocked by its terminal runtime since ${hhmm}`,
+      )
+    }
   })
 
   const checkSession = (id: string, bound?: number): Effect.Effect<unknown, unknown> => locked(id)(check(id, bound))
@@ -294,8 +293,8 @@ export const make = Effect.gen(function* () {
     for (const id of yield* inboxStore.claimants) yield* armClaim(id)
   })
 
-  yield* reactor.on([SessionEvent.InboxDelivering], (event) =>
-    event.data.execution === undefined ? armClaim(event.data.sessionId) : Effect.void,
+  yield* reactor.on([SessionEvent.InboxDeliveryStarted], (event) =>
+    event.data.executionId === undefined ? armClaim(event.data.sessionId) : Effect.void,
   )
   yield* reactor.on(
     [
@@ -323,7 +322,7 @@ export const make = Effect.gen(function* () {
 
       if ((yield* inboxStore.pendingInbox(id)).length === 0) return
 
-      const left = Duration.toMillis(CONFIRM_TIMEOUT) - ((yield* Clock.currentTimeMillis) - executionStartedAt(session))
+      const left = confirmLeft(executionStartedAt(session), yield* Clock.currentTimeMillis)
       yield* reactor.arm(`miss:${id}`, Duration.millis(Math.max(left, 0)), checkSession(id))
     }),
   )
@@ -349,7 +348,8 @@ export const make = Effect.gen(function* () {
   )
 
   yield* Effect.forkIn(
-    endStrays.pipe(
+    plugins.settled.pipe(
+      Effect.andThen(endStrays),
       Effect.andThen(armClaims),
       Effect.andThen(republish()),
       Effect.andThen(reconcile("all")),
@@ -371,6 +371,7 @@ export const node = LayerNode.make({
   service: Service,
   layer,
   deps: [
+    Plugins.node,
     Archive.node,
     Bus.node,
     SessionStore.node,

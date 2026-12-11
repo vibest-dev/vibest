@@ -18,8 +18,18 @@ export const PageQuery = {
 
 export const PageCursor = Schema.Struct({ next: Schema.optional(Schema.String) }).annotate({ identifier: "PageCursor" })
 
-export const Page = <S extends Schema.Top>(identifier: string, item: S) =>
-  Schema.Struct({ data: Schema.Array(item), cursor: PageCursor }).annotate({ identifier })
+const paged = <S extends Schema.Top, F extends Schema.Struct.Fields>(identifier: string, item: S, fields: F) =>
+  Schema.Struct({ data: Schema.Array(item), cursor: PageCursor, ...fields }).annotate({ identifier })
+
+export function Page<S extends Schema.Top>(identifier: string, item: S): ReturnType<typeof paged<S, {}>>
+export function Page<S extends Schema.Top, const F extends Schema.Struct.Fields>(
+  identifier: string,
+  item: S,
+  fields: F,
+): ReturnType<typeof paged<S, F>>
+export function Page(identifier: string, item: Schema.Top, fields: Schema.Struct.Fields = {}) {
+  return paged(identifier, item, fields)
+}
 
 export const PAGE_FIELDS: Readonly<Record<"limit" | "cursor", CliField>> = {
   limit: { help: `At most this many items (default 50, at most ${MAX_LIMIT})`, integer: true },

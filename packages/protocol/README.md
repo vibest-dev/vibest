@@ -6,21 +6,28 @@ never edit by hand.
 - `openapi.json`: OpenAPI 3.1 specification of every endpoint, request/response schema, and error (`ProtocolRejected`,
   `InvalidCaller`, `SessionNotFound`, `ServerStopping`, etc.). Regenerate with `pnpm --filter @vibest/protocol contract`.
 - Wire: HTTP/1.1 over `~/.vibest/vibest.sock` (`0600`) and vibestd's TCP listener (`127.0.0.1:<port>` with `authorization: Bearer <token>`).
-  Streaming endpoints (`GET /api/watch`, `GET /api/event`, `GET /api/remote/outbox`, `GET /api/inbox/subscribe`,
+  Streaming endpoints (`GET /api/event`, `GET /api/remote/outbox`, `GET /api/inbox/subscribe`,
   `POST /api/project/clone`) use Server-Sent Events (`text/event-stream`).
 
-`Watch` (`cli`, capability `watch`): the first element is a `Snapshot` of every project with a directory and every
-session `List({ all: true })` answers, each with its `parentId`; after it come `Project`, `Session` and
-`SessionEnded` as they commit. A session that leaves the `List` set is `SessionEnded`; the same row may come again.
-When the client stops acknowledging, the stream fails with `WatchLagged` instead of buffering without bound; on that
-or any other end, reconnect and take the new `Snapshot` as the truth.
+`event.subscribe` (`GET /api/event`, user only): one live stream. Every item is `{ eventId, createdAt, machine?, type,
+durable?, data }`; `?types=` keeps only the named types (`server.connected` always comes). The first is
+`server.connected`, which carries only `{ stream }`, this stream's id. After it come rows as they commit
+(`project.updated`, `project.removed`, `session.updated`, `session.removed`, `session.status`, `machine.updated`,
+`harness.updated`, `issue.updated`) and the public stored facts (`durable` set). A client reads the current state from the list endpoints
+(`project.list`, `session.list`, `session.status`: every session's status in one map, `machine.list`, `harness.list`)
+once `server.connected` arrives, keeps the events that arrive while a read is in flight and applies them after its
+answer, in order, so an older row from a read never replaces a newer one from the stream. Each connected machine's events
+follow with `machine` set, starting with its own `server.connected`: the signal to read that machine's lists through the
+local vibestd with the machine header. When the client stops reading, the stream fails with `EventDeliveryFailed`
+instead of buffering without bound; on that or any other end, subscribe again and read again. One session's stored facts are read a page at a time with
+`GET /api/experimental/session/{sessionId}/log?after=<seq>`.
 
 With capability `projects`: each project has `activity` (`blocked`, `done`, `working` or `idle`), and each session
 `finished` (null: its runtime counts nothing) and may have `status` `done` (idle with a finished execution nobody looked at).
 A `Project` comes again whenever one of its sessions changes. Show these as they are. When a session's terminal is
-drawn in the focused window, send `POST /api/session/{sessionId}/seen` `{finished}` with the `finished` Watch last gave it, once per
+drawn in the focused window, send `POST /api/session/{sessionId}/seen` `{finished}` with the `finished` the stream last gave it, once per
 finished execution; vibestd writes only a mark that rises, so a stale or repeated call changes nothing, and the result comes back
-through Watch.
+on the stream.
 
 `Harnesses.List` (`open`, payload `{provider?}`): one entry per harness the loaded plugins provide, `{harness, binary, problem, models}`. `problem` is null when vibestd can
 start that harness, else the reason to show; `models` (empty with a problem) are `{provider, model, name, default}`,

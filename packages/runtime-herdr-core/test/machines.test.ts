@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { type api, HcError, type HcClient, HcTransportError } from "@vibest/herdr-core-sdk"
-import { type MachineEvent, type MachineNote, Plugin } from "@vibest/plugin/effect"
+import { type Machine, type MachineNote, Plugin } from "@vibest/plugin/effect"
 import { machineHooks } from "@vibest/plugin/testing"
 import { Effect, Queue, Stream } from "effect"
 
@@ -76,20 +76,21 @@ const fake = (rows: Array<Row>, options: { offline?: boolean; addFails?: string;
   return { hc, calls, rows, added: () => calls.filter(([m]) => m === "machine.add").length }
 }
 
-type Noted = MachineEvent & { readonly notes: Array<MachineNote> }
+type Noted = Machine.Info & { readonly noted: Array<MachineNote> }
 
 const noting = (hook: typeof Mirror.connect) => (hc: Parameters<typeof Mirror.connect>[0], event: Noted) =>
-  hook(hc, event).pipe(Effect.map((notes) => void event.notes.push(...notes)))
+  hook(hc, event).pipe(Effect.map((notes) => void event.noted.push(...notes)))
 
 const connect = noting(Mirror.connect)
 const remove = noting(Mirror.remove)
 
 const event = (link?: Record<string, string>, extra: Partial<Noted> = {}): Noted => ({
   name: "mb",
-  target: "b-host",
-  vibestd: "b-id",
-  runtimes: [{ kind: "hc", status: "online", ...(link !== undefined && { link }) }],
-  notes: [],
+  target: { type: "ssh", destination: "b-host" },
+  machineId: "b-id",
+  runtimes: [{ runtime: "hc", status: "online", ...(link !== undefined && { link }) }],
+  status: "connected",
+  noted: [],
   ...extra,
 })
 
@@ -101,13 +102,13 @@ describe("hc mirrors vibest's machines", () => {
       const busy = fake([], { addFails: "already_added" })
       const e = event(linked)
       yield* connect(busy.hc, e)
-      assert.deepStrictEqual(e.notes, [])
+      assert.deepStrictEqual(e.noted, [])
       const none = fake([])
-      yield* connect(none.hc, event(undefined, { runtimes: [{ kind: "herdr", status: "online" }] }))
-      const off = event(undefined, { runtimes: [{ kind: "hc", status: "offline", reason: "no core" }] })
+      yield* connect(none.hc, event(undefined, { runtimes: [{ runtime: "herdr", status: "online" }] }))
+      const off = event(undefined, { runtimes: [{ runtime: "hc", status: "offline", reason: "no core" }] })
       yield* connect(none.hc, off)
       assert.strictEqual(none.calls.length, 0)
-      assert.deepStrictEqual(off.notes, [{ message: "mb's hc is offline: no core" }])
+      assert.deepStrictEqual(off.noted, [{ message: "mb's hc is offline: no core" }])
     }),
   )
 
@@ -120,7 +121,7 @@ describe("hc mirrors vibest's machines", () => {
         stale.rows.map((r) => [r.name, r.id]),
         [["mb", "core-new"]],
       )
-      assert.strictEqual(e.notes[0]!.message, "hc: mb's core changed (core-old → core-new); replaced")
+      assert.strictEqual(e.noted[0]!.message, "hc: mb's core changed (core-old → core-new); replaced")
       const mine = fake([row("mb", "core-user", { target: "elsewhere" })])
       const kept = event(linked)
       yield* connect(mine.hc, kept)
@@ -128,8 +129,8 @@ describe("hc mirrors vibest's machines", () => {
         mine.rows.map((r) => r.id),
         ["core-user"],
       )
-      assert.strictEqual(kept.notes[0]!.message, "hc here has a machine mb that is another one")
-      assert.include(kept.notes[0]!.fix ?? "", "hc machine rm mb")
+      assert.strictEqual(kept.noted[0]!.message, "hc here has a machine mb that is another one")
+      assert.include(kept.noted[0]!.fix ?? "", "hc machine rm mb")
     }),
   )
 
@@ -137,21 +138,21 @@ describe("hc mirrors vibest's machines", () => {
     Effect.gen(function* () {
       const missing = event(linked)
       yield* connect(fake([], { addFails: "hc_missing" }).hc, missing)
-      assert.deepStrictEqual(missing.notes, [
+      assert.deepStrictEqual(missing.noted, [
         { message: "hc here: hc_missing", fix: "hc machine add --name mb --session main b-host" },
       ])
       const offline = event(linked)
       yield* connect(fake([], { offline: true }).hc, offline)
-      assert.strictEqual(offline.notes[0]!.fix, "hc server start")
-      assert.match(offline.notes[0]!.message, /^hc here is offline/)
+      assert.strictEqual(offline.noted[0]!.fix, "hc server start")
+      assert.match(offline.noted[0]!.message, /^hc here is offline/)
       const login = event(linked)
       yield* connect(fake([row("mb", "core-new", { state: "needs_login" })]).hc, login)
-      assert.deepStrictEqual(login.notes, [
+      assert.deepStrictEqual(login.noted, [
         { message: "hc here reaches mb as mb: needs_login", fix: "hc machine login mb" },
       ])
       const noSession = event({ core: "core-new", session: "" })
       yield* connect(fake([]).hc, noSession)
-      assert.include(noSession.notes[0]!.message, "add it by hand")
+      assert.include(noSession.noted[0]!.message, "add it by hand")
     }),
   )
 
@@ -173,13 +174,13 @@ describe("hc mirrors vibest's machines", () => {
       const several = event(undefined, { runtimes: [] })
       yield* remove(two.hc, several)
       assert.lengthOf(two.rows, 2)
-      assert.include(several.notes[0]!.message, "hc here has 2 machines for b-host")
+      assert.include(several.noted[0]!.message, "hc here has 2 machines for b-host")
       const gone = event(linked)
       yield* remove(fake([row("mb", "core-new")], { rmFails: "machine_unknown" }).hc, gone)
-      assert.deepStrictEqual(gone.notes, [])
+      assert.deepStrictEqual(gone.noted, [])
       const offline = event(linked)
       yield* remove(fake([], { offline: true }).hc, offline)
-      assert.strictEqual(offline.notes[0]!.fix, "hc machine rm mb")
+      assert.strictEqual(offline.noted[0]!.fix, "hc machine rm mb")
     }),
   )
 
@@ -187,7 +188,7 @@ describe("hc mirrors vibest's machines", () => {
 
   it.effect("locate: missing, found by core id under a renamed name, and unreachable with its why", () =>
     Effect.gen(function* () {
-      const peer = { id: "mb", target: "b-host", link: linked }
+      const peer = { machine: "mb", target: "b-host", link: linked }
       const none = yield* locate(fake([]).hc, peer, asked(["s1"]))
       assert.isTrue(none.missing)
       const found = yield* locate(fake([row("mb", "core-new")]).hc, peer, asked(["s1", "s2", "s9"]))
@@ -219,15 +220,15 @@ describe("hc mirrors vibest's machines", () => {
   it.effect("remove leaves a same-target row alone when B reported runtimes but no hc", () =>
     Effect.gen(function* () {
       const f = fake([row("mine", "core-user")])
-      const e = event(undefined, { runtimes: [{ kind: "herdr", status: "online" }] })
+      const e = event(undefined, { runtimes: [{ runtime: "herdr", status: "online" }] })
       yield* remove(f.hc, e)
       assert.deepStrictEqual(
         f.rows.map((r) => r.name),
         ["mine"],
       )
-      assert.deepStrictEqual(e.notes, [])
+      assert.deepStrictEqual(e.noted, [])
       const linkless = fake([row("mb", "core-1")])
-      yield* remove(linkless.hc, event(undefined, { runtimes: [{ kind: "hc", status: "offline" }] }))
+      yield* remove(linkless.hc, event(undefined, { runtimes: [{ runtime: "hc", status: "offline" }] }))
       assert.lengthOf(linkless.rows, 0, "an hc entry without a link still falls back to the target")
     }),
   )
@@ -241,7 +242,7 @@ describe("hc mirrors vibest's machines", () => {
         f.rows.map((r) => r.id),
         ["core-other"],
       )
-      assert.strictEqual(e.notes[0]!.message, "hc here has a machine mb that is another one")
+      assert.strictEqual(e.noted[0]!.message, "hc here has a machine mb that is another one")
     }),
   )
 
@@ -255,12 +256,17 @@ describe("hc mirrors vibest's machines", () => {
       )
 
       const { notes: _, ...b } = event(linked)
-      const { notes: __, ...c } = event({ core: "core-c", session: "main" }, { name: "mc", target: "c-host" })
-      yield* hooks.fire("connect", b)
-      yield* hooks.fire("connect", c)
+
+      const { notes: __, ...c } = event(
+        { core: "core-c", session: "main" },
+        { name: "mc", target: { type: "ssh", destination: "c-host" } },
+      )
+
+      yield* hooks.fire("connect.after", b)
+      yield* hooks.fire("connect.after", c)
       assert.strictEqual(f.added(), 2)
       f.rows.length = 0
-      yield* hooks.fire("remove", c)
+      yield* hooks.fire("remove.after", c)
       yield* Queue.offer(resets, undefined)
       yield* Effect.yieldNow
       yield* Effect.sleep("10 millis").pipe(Effect.repeat({ until: () => f.added() >= 3, times: 100 }))

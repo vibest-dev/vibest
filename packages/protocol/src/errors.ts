@@ -17,19 +17,23 @@ export class ProtocolRejected extends GuidedError<ProtocolRejected>()(
   },
   409,
   (e) => ({
-    action: `Ask the user to run \`vibest update\`, which restarts vibestd and the agents on one version; ${e.method} was not run.`,
+    action: `Ask the user to run \`vibest upgrade\`, which restarts vibestd and the agents on one version; ${e.method} was not run.`,
     actionBy: "user",
   }),
 ) {}
 
-export { InvalidRequestError } from "@vibest/schema/error"
+export {
+  EndpointNotFound,
+  EventDeliveryFailed,
+  Forbidden,
+  InvalidRequest,
+  Unknown,
+  UnsupportedMediaType,
+} from "@vibest/schema/error"
 
-export class UnauthorizedError extends GuidedError<UnauthorizedError>()(
-  "UnauthorizedError",
-  { message: Schema.String },
-  401,
-  () => ({ action: "Send the vibest-token vibestd wrote at its last start; read it again after vibestd restarts." }),
-) {}
+export class Unauthorized extends GuidedError<Unauthorized>()("Unauthorized", { message: Schema.String }, 401, () => ({
+  action: "Send the vibest-token vibestd wrote at its last start; read it again after vibestd restarts.",
+})) {}
 
 export class InvalidCaller extends GuidedError<InvalidCaller>()(
   "InvalidCaller",
@@ -41,24 +45,6 @@ export class InvalidCaller extends GuidedError<InvalidCaller>()(
   (e) => ({
     action: `Call ${e.method} through the vibest CLI or a harness integration, which send the caller headers; nothing was done.`,
   }),
-) {}
-
-const userCommand = (method: string) => (method.startsWith("vibest ") ? method : `vibest api ${method}`)
-
-export class Forbidden extends GuidedError<Forbidden>()(
-  "Forbidden",
-  {
-    method: Schema.String,
-    message: Schema.String,
-  },
-  403,
-  (e) =>
-    e.actionBy === "user"
-      ? {
-          action: `Ask the user to run \`${userCommand(e.method)}\`. If you are the user, run it as \`env -u VIBEST_SESSION_ID ${userCommand(e.method)}\`, or open a terminal that was not started from an agent.`,
-          actionBy: "user",
-        }
-      : { action: `Change the call as the message says; ${e.method} refuses it as sent and nothing was done.` },
 ) {}
 
 export class ServerStopping extends GuidedError<ServerStopping>()(
@@ -109,40 +95,4 @@ export class HeapSnapshotUnwritable extends GuidedError<HeapSnapshotUnwritable>(
   { path: Schema.String, cause: Schema.String, message: Schema.String },
   422,
   () => ({ action: "Give a path in a folder vibestd can write to." }),
-) {}
-
-export class WatchLagged extends GuidedError<WatchLagged>()("WatchLagged", { message: Schema.String }, 503, () => ({
-  action: "Subscribe again and read the current state; events were dropped while this reader lagged.",
-})) {}
-
-export class EndpointNotFound extends GuidedError<EndpointNotFound>()(
-  "EndpointNotFound",
-  { method: Schema.String, path: Schema.String },
-  404,
-  (e) => ({
-    message: `no endpoint answers ${e.method} ${e.path}`,
-    action: "Check the method and path against /openapi.json; nothing was done.",
-  }),
-) {}
-
-export class UnsupportedMediaType extends GuidedError<UnsupportedMediaType>()(
-  "UnsupportedMediaType",
-  { contentType: Schema.String },
-  415,
-  (e) => ({
-    message: `content type ${e.contentType} is not accepted by this endpoint`,
-    action: "Send the body with the content type /openapi.json declares for the endpoint; nothing was done.",
-  }),
-) {}
-
-export class UnknownError extends GuidedError<UnknownError>()(
-  "UnknownError",
-  {
-    message: Schema.String,
-    ref: Schema.optional(Schema.String),
-  },
-  500,
-  (e) => ({
-    action: `It is unknown whether the call took effect: check its target before retrying a write${e.ref === undefined ? "" : `; the vibestd log has ${e.ref}`}.`,
-  }),
 ) {}

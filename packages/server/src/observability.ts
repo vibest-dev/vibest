@@ -1,10 +1,6 @@
-import { Cause, Config, Duration, Effect, Exit, Fiber, Layer, Metric, Predicate, Queue, Stream, Tracer } from "effect"
+import { Cause, Duration, Effect, Exit, Fiber, Layer, Metric, Predicate, Queue, Stream, Tracer } from "effect"
 
 export * as Observability from "./observability.ts"
-
-export const DEFAULT_SLOW_SPAN = Duration.seconds(5)
-
-const slowSpanConfig = Config.Duration("VIBEST_SLOW_SPAN").pipe(Config.withDefault(DEFAULT_SLOW_SPAN))
 
 const spanDuration = Metric.timer("vibest_span_duration", { description: "Duration of ended Effect spans" })
 
@@ -56,30 +52,26 @@ const record = (slow: Duration.Duration) => (span: Ended) =>
       })
   })
 
-const slowSpan = slowSpanConfig.pipe(
-  Effect.catch((cause) =>
-    Effect.as(Effect.logWarning("VIBEST_SLOW_SPAN is not a duration; using the default", { cause }), DEFAULT_SLOW_SPAN),
-  ),
-)
+export const layerWith = (slow: Duration.Duration) =>
+  Layer.effect(
+    Tracer.Tracer,
+    Effect.gen(function* () {
+      const ended = yield* Queue.unbounded<Ended, Cause.Done>()
+      const recorder = yield* Stream.fromQueue(ended).pipe(Stream.runForEach(record(slow)), Effect.forkScoped)
 
-export const layer = Layer.effect(
-  Tracer.Tracer,
-  Effect.gen(function* () {
-    const slow = yield* slowSpan
-    const ended = yield* Queue.unbounded<Ended, Cause.Done>()
-    const recorder = yield* Stream.fromQueue(ended).pipe(Stream.runForEach(record(slow)), Effect.forkScoped)
+      yield* Effect.addFinalizer(() =>
+        Queue.end(ended).pipe(
+          Effect.andThen(Fiber.join(recorder)),
+          Effect.andThen(Metric.snapshot),
+          Effect.flatMap((snapshots) => Effect.log("vibestd metrics", summary(snapshots))),
+        ),
+      )
 
-    yield* Effect.addFinalizer(() =>
-      Queue.end(ended).pipe(
-        Effect.andThen(Fiber.join(recorder)),
-        Effect.andThen(Metric.snapshot),
-        Effect.flatMap((snapshots) => Effect.log("vibestd metrics", summary(snapshots))),
-      ),
-    )
+      return Tracer.make({ span: (options) => new ObservedSpan(options, ended) })
+    }),
+  )
 
-    return Tracer.make({ span: (options) => new ObservedSpan(options, ended) })
-  }),
-)
+export const layer = layerWith(Duration.seconds(5))
 
 const seriesName = (snapshot: Metric.Metric.Snapshot) =>
   snapshot.attributes === undefined

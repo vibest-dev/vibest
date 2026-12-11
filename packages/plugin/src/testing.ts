@@ -14,7 +14,7 @@ import {
   type Scope,
 } from "effect"
 
-import type { MachineEvent, MachineHooks, MachineNote, PluginOptions } from "./effect/index.ts"
+import type { Machine, MachineHooks, MachineNote, PluginOptions } from "./effect/index.ts"
 import type { Plugin } from "./effect/plugin.ts"
 import type * as Runtime from "./effect/runtime.ts"
 
@@ -95,7 +95,7 @@ export const runtimeContract = (
     yield* that("events", first?.type === "reset", `began with ${JSON.stringify(first)} instead of a reset event`)
 
     const terminal = yield* runtime.open({
-      project: options.cwd,
+      directory: options.cwd,
       cwd: options.cwd,
       launch: { argv: ["/bin/sh"], env: { VBT_CONTRACT: marker } },
       label: `vibest contract ${marker}`,
@@ -138,9 +138,9 @@ export const runtimeContract = (
       timeout,
     )
 
-    if (runtime.state !== undefined) {
+    if (runtime.agentStatus !== undefined) {
       const state = yield* runtime
-        .state(terminal)
+        .agentStatus(terminal)
         .pipe(
           Effect.catchTag("RuntimeError", (e) =>
             e.code === "not_found" ? Effect.succeed("absent" as const) : Effect.fail(e),
@@ -154,12 +154,12 @@ export const runtimeContract = (
       )
     }
 
-    if (runtime.session !== undefined) {
-      const session = yield* runtime.session(terminal)
+    if (runtime.harnessSessionId !== undefined) {
+      const harnessSessionId = yield* runtime.harnessSessionId(terminal)
       yield* that(
-        "session",
-        session === null || Predicate.isString(session),
-        `returned something other than a conversation id or null: ${JSON.stringify(session)}`,
+        "harnessSessionId",
+        harnessSessionId === null || Predicate.isString(harnessSessionId),
+        `returned something other than a harness session id or null: ${JSON.stringify(harnessSessionId)}`,
       )
     }
 
@@ -185,7 +185,7 @@ export const runtimeContract = (
     )
 
     const ended = yield* runtime.open({
-      project: options.cwd,
+      directory: options.cwd,
       cwd: options.cwd,
       launch: { argv: ["/bin/sh", "-c", "exit 3"], env: { VBT_CONTRACT: marker } },
       label: `vibest contract ${marker} exit`,
@@ -249,7 +249,7 @@ export const machineHooks = (
     readonly runtimes: ReadonlyArray<Runtime.RuntimeDefinition>
     readonly fire: (
       hook: keyof MachineHooks,
-      event: MachineEvent,
+      event: Machine.Info,
       runtime?: string,
     ) => Effect.Effect<ReadonlyArray<MachineNote>>
   },
@@ -262,7 +262,7 @@ export const machineHooks = (
     const hooks: Array<{
       readonly name: string
       readonly runtime: string | undefined
-      readonly callback: (event: MachineEvent) => Effect.Effect<ReadonlyArray<MachineNote> | void>
+      readonly callback: (event: Machine.Info) => Effect.Effect<ReadonlyArray<MachineNote> | void>
     }> = []
 
     const editor: Runtime.RuntimeEditor = {
@@ -280,7 +280,7 @@ export const machineHooks = (
       agent: { transform: () => Effect.succeed(registration) },
       machine: {
         hook: (name, callback, hookOptions) =>
-          name === "connect" || name === "remove"
+          name === "connect.after" || name === "remove.after"
             ? Effect.sync(() => {
                 hooks.push({ name, runtime: hookOptions?.runtime, callback })
 
@@ -296,6 +296,7 @@ export const machineHooks = (
         hook: () => Effect.succeed(registration),
         list: () => Effect.succeed([]),
         get: () => Effect.succeed(undefined),
+        status: () => Effect.succeed(undefined),
         sentIn: () => Effect.succeed(0),
         send: () => Effect.void,
         stop: () => Effect.succeed(false),

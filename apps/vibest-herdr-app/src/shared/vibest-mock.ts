@@ -1,4 +1,4 @@
-import { type Activity, LOCAL, type VibestProject, type VibestSession, type VibestState } from "./vibest-model.ts"
+import { LOCAL, type VibestProject, type VibestSession, type VibestState } from "./vibest-model.ts"
 
 const MIN = 60_000
 
@@ -6,13 +6,11 @@ const project = (
   id: string,
   machine: string,
   directory: string,
-  activity: Activity,
   identities: readonly (string | null)[],
 ): VibestProject => ({
   id,
   machine,
   directory,
-  activity,
   changedAt: 0,
   repositories: identities.map((identity, i) => ({
     path: identities.length > 1 ? `${directory}/r${i}` : directory,
@@ -46,19 +44,17 @@ const session = (
 
 export const mockState = (now: number): VibestState => ({
   note: "Mock data",
+  machineKind: null,
   machines: [
-    { name: "mac-mini", state: "connected", why: "" },
-    { name: "devbox", state: "unreachable", why: "devbox runs an older vibest; run vibest update there" },
+    { name: "mac-mini", state: "connected", why: "", kind: null },
+    { name: "devbox", state: "unreachable", why: "devbox runs an older vibest; run vibest upgrade there", kind: null },
   ],
   projects: [
-    project("p-vibest", LOCAL, "/Users/me/code/vibest", "working", ["github.com/acme/vibest"]),
-    project("m-vibest", "mac-mini", "/Volumes/SSD/vibest", "idle", ["github.com/acme/vibest"]),
-    project("p-fork", LOCAL, "/Users/me/forks/vibest", "idle", ["github.com/me/vibest"]),
-    project("p-shop", LOCAL, "/Users/me/work/shop", "blocked", [
-      "git.example.com/shop/web",
-      "git.example.com/shop/api",
-    ]),
-    project("p-notes", LOCAL, "/Users/me/notes", "idle", [null]),
+    project("p-vibest", LOCAL, "/Users/me/code/vibest", ["github.com/acme/vibest"]),
+    project("m-vibest", "mac-mini", "/Volumes/SSD/vibest", ["github.com/acme/vibest"]),
+    project("p-fork", LOCAL, "/Users/me/forks/vibest", ["github.com/me/vibest"]),
+    project("p-shop", LOCAL, "/Users/me/work/shop", ["git.example.com/shop/web", "git.example.com/shop/api"]),
+    project("p-notes", LOCAL, "/Users/me/notes", [null]),
   ],
   sessions: [
     session("p-vibest", LOCAL, "entry", "working", 1, now, "p-vibest-entry"),

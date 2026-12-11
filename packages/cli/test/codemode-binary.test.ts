@@ -20,7 +20,7 @@ const sleepSync = (ms: number) => {
 }
 
 const stopIsolatedServer = (vibestHome: string) => {
-  const pidFile = path.join(vibestHome, "vibestd.pid")
+  const pidFile = path.join(vibestHome, "vibestd.json")
 
   if (!fs.existsSync(pidFile)) return
   const match = /"pid"\s*:\s*(\d+)/.exec(fs.readFileSync(pidFile, "utf8"))
@@ -64,8 +64,8 @@ describe("compiled vibest binary CodeMode", () => {
       })
 
       expect(execRun.status, execRun.stderr).toBe(0)
-      const parsed = JSON.parse(execRun.stdout) as { readonly ok: boolean; readonly value: number }
-      expect(parsed.ok).toBe(true)
+      const parsed = JSON.parse(execRun.stdout) as { readonly outcome: string; readonly value: number }
+      expect(parsed.outcome).toBe("succeeded")
       expect(parsed.value).toBe(42)
     } finally {
       stopIsolatedServer(vibestHome)

@@ -4,14 +4,18 @@ import { noPayloadSql } from "./event/no-payload-sql.mjs"
 import { projectorWrites } from "./event/projector-writes.mjs"
 import { sqlBoundary } from "./event/sql-boundary.mjs"
 import { coreNoNode } from "./imports/core-no-node.mjs"
+import { machineTransport } from "./imports/machine-transport.mjs"
 import { nodeImportStyle } from "./imports/node-import-style.mjs"
 import { packageImports } from "./imports/package-imports.mjs"
 import { actorName } from "./naming/actor-name.mjs"
 import { actorOf } from "./naming/actor-of.mjs"
+import { errorTag } from "./naming/error-tag.mjs"
 import { headerName } from "./naming/header-name.mjs"
 import { idSuffix } from "./naming/id-suffix.mjs"
 import { notFoundTag } from "./naming/not-found-tag.mjs"
 import { pathVerb } from "./naming/path-verb.mjs"
+import { entityInSchema } from "./protocol/entity-in-schema.mjs"
+import { noEntityBuild } from "./protocol/no-entity-build.mjs"
 import { noComments } from "./source/no-comments.mjs"
 import { noModuleLet } from "./source/no-module-let.mjs"
 import { noRestrictedDisable } from "./source/no-restricted-disable.mjs"
@@ -32,11 +36,15 @@ export default {
     "no-src-tests": noSrcTests,
     "package-imports": packageImports,
     "core-no-node": coreNoNode,
+    "machine-transport": machineTransport,
     "id-suffix": idSuffix,
     "not-found-tag": notFoundTag,
+    "error-tag": errorTag,
     "path-verb": pathVerb,
     "header-name": headerName,
     "actor-name": actorName,
     "actor-of": actorOf,
+    "entity-in-schema": entityInSchema,
+    "no-entity-build": noEntityBuild,
   },
 }

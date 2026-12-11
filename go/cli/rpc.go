@@ -17,9 +17,9 @@ import (
 
 const (
 	pingProbeTimeout = time.Second
-	mismatchAction   = "vibest update"
+	mismatchAction   = "vibest upgrade"
 	unknownEffect    = "It is unknown whether the call took effect: check its target before retrying a write; run `vibest server status` if it keeps failing."
-	noCurrentDir     = "IoError: could not determine current directory"
+	noCurrentDir     = "CurrentDirectoryUnavailable: could not determine current directory"
 )
 
 var (
@@ -142,11 +142,11 @@ func described(ping api.PingResult) string {
 }
 
 func stopByHand(socket string, pid uint64, known bool) string {
-	pidText, unverified := "<pid>", " (its PID is in vibestd.pid next to the socket, not verified)"
+	pidText, unverified := "<pid>", " (its PID is in vibestd.json next to the socket, not verified)"
 	if known {
 		pidText, unverified = strconv.FormatUint(pid, 10), ""
 	}
-	return "To replace it, check that `ps -p " + pidText + " -o command=` shows vibestd run by vibest (`…/bin/vibest` or `…/libexec/vibestd`)" + unverified + ", stop it yourself with `kill -TERM " + pidText + "`, wait until `vibest server status` shows it not running on " + socket + ", then run: vibest server start"
+	return "To replace it, check that `ps -p " + pidText + " -o command=` shows vibestd run by vibest (`…/bin/vibest` or `…/libexec/vibestd`)" + unverified + ", stop it yourself with `kill -TERM " + pidText + "`, wait until `vibest server status` shows it stopped on " + socket + ", then run: vibest server start"
 }
 
 func formatIncompatibleServer(socket string, ping api.PingResult) string {

@@ -17,8 +17,8 @@ appending facts.
   or read-model row stores it (oxlint rule `vibest/event-reads`).
 - `event_sequence`: per-aggregate sequence counter (`aggregate_id`, `seq`) used to allocate `event.seq`.
 - Aggregates: a `session` (`sessionId`: every `session.*` and `process.*` fact, including `session.execution.*` and
-  `session.inbox.*`), a `project` (`projectId`: `project.*`), a `machine` (`name`: `machine.*`), and a `remote`
-  (`remoteId`: `remote.*`, including `remote.outbox.*`). Which aggregate field a type uses is defined by
+  `session.inbox.*`), a `project` (`projectId`: `project.*`), a `machine` (`name`: `machine.*`, the key of the
+  `machine` table), and a `remote` (`machineId`: `remote.*`, including `remote.outbox.*`). Which aggregate field a type uses is defined by
   `durable: { aggregate: "<field>", version: 1 }` on `Event.durable`.
 - `kv`: key-value metadata table (holds `event_log`, a UUID created when the file is initialized).
 - `migration`: the ids of the incremental schema migrations applied to this file.
@@ -30,9 +30,12 @@ appending facts.
 
 - Record only facts vibest alone knows and cannot read back later: decisions, events it saw, inputs, times. Read
   git, files, the runtime and the configuration when they are needed.
-- Every change except to the operational `automation` table ([AUTO4](../features/automation.md)) is a fact appended to the `event` log; the log is never updated, except by an event migration at open,
-  in the transaction that also rebuilds the read model. Only the projectors and the import
-  write the read model (oxlint rule `vibest/projector-writes`), and no query reads into a fact's payload
+- Every change except to the operational `automation` table ([AUTO4](../features/automation.md)) is a fact appended to the `event` log.
+  A stored fact is never rewritten or deleted (triggers `event_no_update` and `event_no_delete`); it keeps the version
+  it was written with and is read through that version's decoder in the definition's `previous`. The tables are the
+  working state: a migration changes them directly, and they are never rebuilt from the log, at open or by a migration.
+  `Bus.rebuild` and `equalToReplay` are test tools that check a replay of the log equals the tables. Only the
+  projectors write the read model (oxlint rule `vibest/projector-writes`), and no query reads into a fact's payload
   (oxlint rule `vibest/no-payload-sql`).
 - `--env` values are never stored: not in the database, logs or telemetry. They reach the terminal only when it
   opens. An in-place restart, a resume in the terminal the exit left, or a harness change in the same pane keeps them (the
@@ -62,7 +65,7 @@ A Project is found by realpath, never by a remote or a key. `projectRoot` of the
 or the parent directory of a multi-repository project (a plain directory whose direct children are repositories). The
 project is the one whose `directory` is that realpath, else the one with a repository at that path (a repository of
 a multi-repository project belongs to it). Not found: a new project, with an id that never changes. Two clones of one
-remote are two projects. `remote_url` is `remote.origin.url` as git prints it, refreshed on every resolve; nothing matches by it. A directory
+remote are two projects. A repository's `url` is `remote.origin.url` as git prints it, refreshed on every resolve; nothing matches by it. A directory
 with no project is a new project, always. A checkout that moved is moved only by the user's command
 `vibest project move <old-directory>`, run inside it: the project recorded at the old directory (which must no longer
 exist, with no project recorded here) continues here (`ProjectMoved`: its id kept, its session directories rewritten,
@@ -103,20 +106,20 @@ column name does not say:
   `evt_` + an ascending Identifier minted by the Bus; `seq` counts 1, 2, … within the aggregate; `type` is the
   versioned `<name>.<version>` (`session.created.1`).
 - `project.directory` is the realpath of the project root, null when imported with none known.
-  `project_repository.remote_url` is `remote.origin.url` as git prints it, not identity.
+  `project_repository.url` is `remote.origin.url` as git prints it; the repository identity is its normalized form, computed when matching and never stored.
 - `session.parent_session_id` is the session that created it (null: the user); its notices go there while it lives.
-  `origin_remote_id`, `origin_project_id` and `origin_session_id` name the vibestd, project and session (that project's entry
-  session) of a session another machine started. `ended_at` is set when it is archived or replaced by `vibest --new`.
+  `origin_machine_id`, `origin_project_id` and `origin_session_id` name the vibestd, project and session (that project's entry
+  session) of a session another machine started. `ended_at` is set when it is archived or replaced by `vibest --fresh`.
   Its latest execution is its highest execution id.
-- `session_edge` is the directed messaging graph; `to_remote_id` is `''` for a local session.
+- `session_edge` is the directed messaging graph; `to_machine_id` is `''` for a local session.
 - `process.routing` is the plugins' decision record; `terminal` is null until placed; `harness_session_id` is the one
   it resumes, then the one it reports.
 - `execution` ids are allocated per session before start evidence: `started_at` is null until then and on an end-only
   row, `typed` is input typed into the pane (none for a delivery), `outcome` null is unknown or live, `owner` 1 marks
   the session's active execution.
 - `inbox.about_session_id` is the session a notice is about; `transfer_id` the sender's item id of a cross-machine
-  transfer; `sender_execution_id` a local agent send's open execution; `steer` 1 marks a row `vibest send --steer`
-  queued while an execution was open. The `inbox_status` index is full on purpose: a
+  transfer; `sender_execution_id` a local agent send's open execution; `delivery` `steer` marks a row `vibest send --steer`
+  queued while an execution was open, `queue` every other row; `text` is the message. The `inbox_status` index is full on purpose: a
   partial `IN (...)` index is not used for `status = 'pending'`.
 - `attention.session_id` is the session that asked (its answer goes there); null is the user's own item.
 
@@ -135,12 +138,15 @@ Both are project facts (aggregate: the project id), added by migration `20261129
 under the name task and renamed to issue by `20261203000000_issue`.
 `project.issue.created` takes the next number in the project; `project.issue.updated` carries only the fields that
 changed. Issues sort by number; there is no manual order. An attention item is opened by
-`project.attention.opened`; a session has at most one open item, so opening again is `project.attention.updated` on
-it. `project.attention.resolved` closes an item with a reason, in the same transaction as its cause: `replied` (the
-user sends its session a message, `vibest attention reply` included, or types into its terminal), `issue_closed` (its issue becomes done or
+`project.attention.opened`; every open is its own item, so a session may have several open. The opened event
+carries the item's `ui` (`{ type: "a2ui", source }`, from version 3; earlier versions decode with none), projected into `ui_type` and `ui_source` (migration `20261210000004_attention_ui`); the
+source is never compiled again from the log, and `resolved` clears both columns. `project.attention.resolved` closes an item with a reason, in the same transaction as its cause: `replied` (the
+user sends its session a message, `vibest attention resolve <id> <message>` included, or types into its terminal), `issue_closed` (its issue becomes done or
 canceled), `session_archived`, `withdrawn` (its own agent resolves it; an agent cannot resolve another session's item or pass `--all`) or `dismissed` (the user resolves it). A notice
-that finds no living creator above its session opens an item for that session instead of being dropped. The watch
-project row carries `openAttentionCount`.
+that finds no living creator above its session opens an item for that session instead of being dropped, or is
+appended to that session's newest open item by `project.attention.updated` (summary only; its ui stays), the one writer
+of that event. An item of a session resolved as `dismissed` or `issue_closed` by anyone but that session queues a
+vibest notice to it in the same transaction.
 
 ## Inbox
 
@@ -148,7 +154,7 @@ An inbox row is text for one recipient session (`recipient_session_id`); its id 
 its `session.inbox.enqueued` fact, so a row is named by both. A session's original delegation is the message
 named by `session.message_id`, written in the same transaction as `session.created`; `result` and `vibest ls` follow
 that, not the earliest row. A notice is from `vibest` and may name `about_session_id`. Anything else is an ordinary
-message. `steer` is 1 only when `vibest send --steer` queued the row while an execution was open (migration
+message. `delivery` is `steer` only when `vibest send --steer` queued the row while an execution was open (migration
 `20261204000000_inbox_steer`); a pending steered row is delivered alone and before every other pending row except a
 handoff notice (`request_id` `handoff:…`, taken first so the next carrier gets the handoff input), newest steered row first.
 
@@ -180,7 +186,7 @@ the field lists, and are registered in `packages/schema/src/durable-event-manife
 public ones (`PublicEvents`), the others are internal bookkeeping and transport. Each
 durable definition carries `durable: { aggregate: "<field>", version: 1 }` (stored as `versionedType = "<name>.<version>"`)
 and a `schema`. `Bus.publish` reads `aggregate_id` from `data[def.durable.aggregate]` — every entity id
-(`projectId`, `sessionId`, `processId`, `messageId`, `remoteId`) is explicit inside `data`. A key marked optional is absent,
+(`projectId`, `sessionId`, `processId`, `messageId`, `machineId`) is explicit inside `data`. A key marked optional is absent,
 never null, and a string key that is present is never empty. Encoding and decoding refuse keys a definition does not have,
 and encoding fails when its JSON does not decode back. `Routing` and `TraceEntry` (with `Change`) from
 `packages/schema/src/plugin.ts` are part of the event contract through `process.started.routing`: change them by the same
@@ -188,16 +194,16 @@ rules as a fact.
 
 What a fact means beyond its fields:
 
-- `session.created` carries the session's choice (harness, provider?, model?, runtime, machine, routing?) and, on A for a session on another machine, the write-once `start`; `session.handoff` changes the choice and `by` says who asked. `session.created.messageId` is the original delegation's message; `process.started.pid` is an entry session's launch.
+- `session.created` carries the session's choice (harness, provider?, model?, runtime, machine, routing?) and, on A for a session on another machine, the write-once `start`; `session.handoff.done` changes the choice and `actor` says who asked. `session.created.messageId` is the original delegation's message; `process.started.pid` is an entry session's launch.
 - `process.updated` patches the terminal placement, pid or harness conversation id; `process.ready` may repeat after a
   plugin reload; `process.ended` `handoff` is the carrier being replaced (or an entry session moving terminal), and `by` says who stopped it.
 - `session.execution.allocated` is not a start, and its `typed` is direct input, not an inbox message;
   `session.execution.started` needs attributable start evidence; `session.execution.succeeded` is a normal end, not task
   acceptance and not a message sent; `session.execution.failed` is only a confirmed error; a stop request is not
   `session.execution.interrupted`; `session.execution.unresolved` (timeout or disconnect) is not a confirmed failure, and a
-  later terminal event for that id still applies; `session.execution.input` is more direct input while it is open.
-- `session.inbox.enqueued` starts pending and carries no status; its `steer` (true only when `vibest send --steer`
-  queued it while an execution was open) is absent otherwise; `session.inbox.delivering` is a reservation, not
+  later terminal event for that id still applies; `session.execution.input.typed` is more direct input while it is open.
+- `session.inbox.enqueued` starts pending and carries no status; its `delivery` is `steer` when `vibest send --steer`
+  queued it while an execution was open and `queue` otherwise; `session.inbox.delivery.started` is a reservation, not
   delivery, and is not written again for each wait; `session.inbox.delivered` hands the message as that execution's
   input; `session.inbox.failed` is a recorded failure, not an unknown result; `session.inbox.dropped` ends local delivery
   responsibility (the entry session left, a waiting message withdrawn).
@@ -205,7 +211,7 @@ What a fact means beyond its fields:
 
 An execution's input is its typed text, or the inbox rows delivered into that execution. A delivery opens the
 execution and then writes `session.inbox.delivered` with that execution's id, once the text is its input. A pulled
-batch is first a claim: `session.inbox.delivering` with no execution. Its accept delivers it into the execution open
+batch is first a claim: `session.inbox.delivery.started` with no execution. Its accept delivers it into the execution open
 then, or opens one; a claim never accepted ends in a `not_started` execution that the rows are reserved for. Launch arguments are
 only how the original delegation is carried; it is not delivered until that write. A second message that arrives while
 the delegation is still waiting stays pending and is not part of that execution.
@@ -226,7 +232,7 @@ execution changes nothing. A report that names no execution is not applied. Clau
 already knew; agy cannot, so its end report does not choose an execution.
 
 A report that names an execution is written on that execution and leaves a successor and the session unchanged. The harness's integration sends the
-process id vibestd started it as (`VIBEST_PROCESS`, or the one the ready report's answer gave after an in-place
+process id vibestd started it as (`VIBEST_PROCESS_ID`, or the one the ready report's answer gave after an in-place
 restart), and a report naming another process is dropped. A reported end is also written only for the harness the
 current process runs, and, for a harness whose integration reports ready, only after that process's ready report
 unless the report names the current process: the integration sends its ready report on its own, so under load an
@@ -276,18 +282,18 @@ manifest round-trips.
    non-empty file with an older pre-v2 layout (missing `kv`, `event_sequence`, or `event.aggregate_id`), or one missing
    objects it needs is refused (`SchemaMismatch`) without changing its bytes; the message gives the way out, moving it
    aside with its `-wal` and `-shm` files while vibestd is stopped. A file whose `migration` table records an id unknown
-   to this vibest is refused with "was migrated by a newer vibest (migration …): run vibest update".
+   to this vibest is refused with "was migrated by a newer vibest (migration …): run vibest upgrade".
 2. An empty file gets the current schema in one write transaction that checks again under the write lock (so of two
    empty opens at once one installs and the other sees it), with every built-in migration marked applied and a fresh
    `kv.event_log` UUID.
 3. On reopen when all migrations are already applied, opening is O(1) — no drop-and-replay occurs. When pending
    migrations exist, one write transaction runs each unapplied migration in `migrations` in order with the
-   `event_no_update` trigger lifted, records its id in `migration`, and restores the trigger. Any failure rolls all of it
+   `event_no_update` trigger lifted (`event_no_delete` stays), records its id in `migration`, and restores the trigger. Any failure rolls all of it
    back, trigger included.
    After opening, `Database.layer` reconciles the project folders: a `projects/<old id>` folder (UUID or 40-hex, not a
    symlink) whose last 14 characters without dashes are the suffix of exactly one `prj_` project is renamed to `projects/<prj_ id>` when that does
    not exist yet, and a relative symlink `<old id> -> <prj_ id>` is left in its place so an agent still running with the
-   old `VIBEST_PROJECT_DIR` uses the same folder. It runs on every open, so a crash between the commit and the rename is
+   old folder path uses the same folder. It runs on every open, so a crash between the commit and the rename is
    repaired next time; a failure is logged.
 4. An incremental migration is a module `packages/core/src/database/migration/<timestamp>_<name>.ts` with an `id` and an
    `up(tx)`, added to `migrations`. It modifies SQLite tables incrementally (`ALTER TABLE`, `CREATE TABLE`, `CREATE INDEX`,
@@ -320,7 +326,7 @@ manifest round-trips.
 - On start, a `delivering` row (a hand-over that started and was not confirmed) stays `delivering`. It is not
   delivered again, it is not recorded as a failure, and it does not keep vibestd from stopping: the result is
   unknown. A claim found at start ends in a `not_started` execution that holds it, with a notice.
-  `take` and the launch arguments only reserve the batch (`session.inbox.delivering`). Delivery is the
+  `take` and the launch arguments only reserve the batch (`session.inbox.delivery.started`). Delivery is the
   integration reporting that this execution's input was submitted, or a typed send that both wrote the batch and
   was accepted. A session that never launches does not receive its first message.
 - Stopping for an update: the end events are written after SIGTERM, so a crash before it leaves the old process

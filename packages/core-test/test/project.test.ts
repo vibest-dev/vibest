@@ -29,7 +29,7 @@ const withProjectInTempHome = <A, E>(
   })
 
 describe("Project", () => {
-  it.effect("info names the folder and its subfolders; search reads their text files and skips a .sh", () =>
+  it.effect("folder names the folder and its subfolders; search reads their text files and skips a .sh", () =>
     withProjectInTempHome(
       Effect.gen(function* () {
         const project = yield* Project.Service
@@ -56,7 +56,7 @@ describe("Project", () => {
         assert.deepStrictEqual(yield* project.search(scope, { query: "needle", kind: "memory" }), [
           "memory/b/deep.md:4: Needle here",
         ])
-        assert.deepStrictEqual(yield* project.info(scope), {
+        assert.deepStrictEqual(yield* project.folder(scope), {
           directory: dir,
           preferences: path.join(dir, "preferences.md"),
           notes: path.join(dir, "notes.md"),
@@ -65,8 +65,8 @@ describe("Project", () => {
         })
         assert.deepStrictEqual(
           yield* project.repositories("/missing/unmounted/dir", [
-            { path: "/missing/unmounted/dir", remote: "work:team/app.git" },
-            { path: "/missing/unmounted/local", remote: null },
+            { path: "/missing/unmounted/dir", url: "work:team/app.git" },
+            { path: "/missing/unmounted/local", url: null },
           ]),
           [
             { path: "/missing/unmounted/dir", identity: "git.internal.example/team/app" },

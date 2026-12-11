@@ -1,3 +1,4 @@
+import type { Project } from "@vibest/schema/project"
 import { ProjectFolder } from "@vibest/schema/project-folder"
 
 import type { AgentRow, MachineMember, ProjectGroup } from "../../shared/project-groups.ts"
@@ -9,13 +10,7 @@ import {
   type VibestSession,
   type VibestState,
 } from "../../shared/vibest-model.ts"
-import type {
-  ProjectSnapshot,
-  VibestAttention,
-  VibestIssue,
-  VibestIssueStatus,
-  VibestProjectInfo,
-} from "../../shared/vibest-source.ts"
+import type { ProjectSnapshot, VibestAttention, VibestIssue, VibestIssueStatus } from "../../shared/vibest-source.ts"
 import { leaseRenewedSince, type WatchLease } from "../../shared/watch-lease.ts"
 
 export type { InspectorTab } from "../../shared/panel-tabs.ts"
@@ -30,7 +25,7 @@ export interface ProjectBundle {
   readonly issues: readonly VibestIssue[]
   readonly failure: BundleFailure | null
   readonly attention: readonly VibestAttention[]
-  readonly info: VibestProjectInfo | null
+  readonly info: Project.Folder | null
   readonly notes: string | null
   readonly loadedAt: number
 }
@@ -45,6 +40,19 @@ export const loadedBundle = (bundle: ProjectBundle, snap: ProjectSnapshot, now: 
   failure: null,
   loadedAt: now,
 })
+
+export const withIssueUpdates = (bundle: ProjectBundle, updates: readonly VibestIssue[]): ProjectBundle => {
+  const newer = updates.filter((update) =>
+    bundle.issues.every((own) => own.issueId !== update.issueId || own.updatedAt < update.updatedAt),
+  )
+
+  return newer.length === 0
+    ? bundle
+    : {
+        ...bundle,
+        issues: [...bundle.issues.filter((own) => !newer.some((update) => update.issueId === own.issueId)), ...newer],
+      }
+}
 
 export const loadedNotes = (bundle: ProjectBundle, notes: string | null, now: number): ProjectBundle => ({
   ...bundle,
@@ -280,7 +288,9 @@ export const focusOf = (
   const asked = attention.flatMap((ask): FocusItem[] => {
     const session = all.find((card) => card.session.id === ask.sessionId)?.session ?? null
 
-    return ask.resolvedAt === null ? [{ id: ask.id, title: ask.summary, detail: session?.name ?? "", session }] : []
+    return ask.resolvedAt === null
+      ? [{ id: ask.attentionId, title: ask.summary, detail: session?.name ?? "", session }]
+      : []
   })
 
   const stuck = all.flatMap((card) =>
@@ -291,7 +301,7 @@ export const focusOf = (
     issue.status === "in_review"
       ? [
           {
-            id: issue.id,
+            id: issue.issueId,
             title: `I-${issue.number} ${issue.title}`,
             detail: "In review",
             session: all.find((card) => issue.sessions.includes(card.session.id))?.session ?? null,

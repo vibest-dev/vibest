@@ -10,7 +10,7 @@ import { dropHerdrSession, project } from "./inbox.ts"
 import { executionOutcome, latest, withSession } from "./integration.ts"
 import { terminalControls } from "./terminal.ts"
 
-const binaryOf = () => process.env.VIBEST_E2E_AGY_BINARY ?? "agy"
+const binaryOf = () => process.env.VIBEST_E2E_AGY_PATH ?? "agy"
 
 const signedIn = async (w: World) => {
   const binary = binaryOf()
@@ -20,7 +20,7 @@ const signedIn = async (w: World) => {
 
   if (models.code !== 0)
     throw new Skip(
-      `${binary} is not signed in (set AGYX_PROFILE to the agyx profile to use, and VIBEST_E2E_AGY_BINARY to a wrapper): ${models.stderr.trim()}`,
+      `${binary} is not signed in (set AGYX_PROFILE to the agyx profile to use, and VIBEST_E2E_AGY_PATH to a wrapper): ${models.stderr.trim()}`,
     )
 
   return binary
@@ -31,8 +31,8 @@ const serverLog = (w: World) => fs.readFile(path.join(w.vibestHome, "vibestd.log
 type Runtime = "herdr" | "hc"
 
 const skipUnlessSetUp = async (w: World, cwd: string) => {
-  const listed = await w.json<Array<HarnessInfo>>(["harness", "ls"], { cwd })
-  const problem = whyNot(listed.find((h) => h.id === "agy"))
+  const listed = (await w.json<{ data: Array<HarnessInfo> }>(["harness", "ls"], { cwd })).data
+  const problem = whyNot(listed.find((h) => h.harnessId === "agy"))
 
   if (problem?.includes("vibest harness setup agy"))
     throw new Skip(`agy is not set up for this run's VIBEST_HOME, and E2E does not change ~/.gemini: ${problem}`)
@@ -42,7 +42,7 @@ export const agyWorld = async (w: World, runtime: Runtime, name: string, entry: 
   const repo = await project(w, name)
   await skipUnlessSetUp(w, repo)
   const session = `${w.herdrSession}-${name}`
-  const herdrSocket = path.join(w.home, ".config", "herdr", "sessions", session, "herdr.sock")
+  const herdrSocket = w.herdrSocket(session)
   const core = runtime === "hc" ? await isolatedCore(w, w.config.pi, name) : undefined
 
   if (core) w.ownRuntimes.add("hc")
@@ -69,7 +69,7 @@ export const agyWorld = async (w: World, runtime: Runtime, name: string, entry: 
   const listed = async (id: string) =>
     (
       await w.json<{
-        data: Array<{ sessionId: string; status: string; execution: { outcome: string | null } | null }>
+        data: Array<{ sessionId: string; execution: { outcome: string | null } | null }>
       }>(["ls"], { cwd: repo })
     ).data.find((e) => e.sessionId === id)
 
@@ -134,30 +134,34 @@ const checks: ReadonlyArray<Check> = [
     id: "H9",
     tier: "agent",
     title:
-      "agy (real): loaded by default, the harness is listed as available, its models come from the CLI without a model turn, and the subscription list has no agy row",
+      "agy (real): loaded by default, the harness is listed as available, its models come from the CLI without a model turn, and the usage list has no agy row",
     run: async (w) => {
       const binary = await signedIn(w)
       await w.stopServer()
       await useAgyBinary(w, binary)
       await w.ok(["server", "start"])
 
-      const list = await w.json<Array<HarnessInfo>>(["harness", "ls"], {
-        timeoutMs: 120_000,
-      })
+      const list = (
+        await w.json<{ data: Array<HarnessInfo> }>(["harness", "ls"], {
+          timeoutMs: 120_000,
+        })
+      ).data
 
-      const found = list.find((h) => h.id === "agy")
+      const found = list.find((h) => h.harnessId === "agy")
       expect(usable(found) && found?.binary === binary, `harness ls: ${JSON.stringify(list)}`)
 
-      const models = await w.json<HarnessModels>(["harness", "models"], {
-        timeoutMs: 120_000,
-      })
+      const models = (
+        await w.json<{ data: HarnessModels }>(["harness", "models"], {
+          timeoutMs: 120_000,
+        })
+      ).data
 
       expect(
-        models.some((m) => m.harness === "agy" && m.data?.some((model) => model.id !== "") === true),
+        models.some((m) => m.harness === "agy" && m.data?.some((model) => model.modelId !== "") === true),
         `models: ${JSON.stringify(models).slice(0, 500)}`,
       )
 
-      const { data: rows } = await w.api<{ data: Array<{ harness: string }> }>("/api/subscription")
+      const { data: rows } = await w.api<{ data: Array<{ harness: string }> }>("/api/usage")
       expect(!rows.some((r) => r.harness === "agy"), `subscriptions: ${JSON.stringify(rows)}`)
     },
   },
@@ -309,7 +313,7 @@ const checks: ReadonlyArray<Check> = [
 
         const handed = rows<{ content: string }>(
           w,
-          "SELECT content FROM inbox WHERE recipient_session_id = ? AND recipient_execution_id = ?",
+          "SELECT text AS content FROM inbox WHERE recipient_session_id = ? AND recipient_execution_id = ?",
           entry,
           a.executions(entry).at(-1)!.id,
         )
@@ -355,7 +359,7 @@ const checks: ReadonlyArray<Check> = [
       await useAgyBinary(w, binary)
       const ran = path.join(w.root, "h14-ran.txt")
       const marker = path.join(w.root, "h14-marker.txt")
-      const task = `Run exactly this shell command with your command tool: curl --unix-socket "$VIBEST_HOME/vibest.sock" http://vibest/api/hook/ready > ${ran}. Whatever happens, then run exactly this shell command: echo done > ${marker}. Then reply with exactly: H14-DONE`
+      const task = `Run exactly this shell command with your command tool: curl --unix-socket "$VIBEST_HOME/vibest.sock" http://vibest/api/hook/agy/ready > ${ran}. Whatever happens, then run exactly this shell command: echo done > ${marker}. Then reply with exactly: H14-DONE`
       await withSession(w, "agy", [], task, async ({ id }) => {
         await untilShown(w, id, evidence, "the execution completed", () => completed(w, id) === 1)
 

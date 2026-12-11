@@ -3,9 +3,11 @@ export interface CliField {
   readonly name?: string
   readonly short?: string
   readonly stdin?: boolean
+  readonly file?: boolean
   readonly integer?: boolean
   readonly nonEmpty?: boolean
   readonly default?: string | boolean | ReadonlyArray<string>
+  readonly flag?: string
 }
 
 export interface Cli {
@@ -15,7 +17,7 @@ export interface Cli {
   readonly args?: ReadonlyArray<string>
   readonly fields?: Readonly<Record<string, string | CliField>>
   readonly hide?: ReadonlyArray<string>
-  readonly output?: "sessions" | "terminal" | "queued" | "removed" | "array" | "object" | "page"
+  readonly output?: "terminal" | "removed" | "array" | "object" | "page"
   readonly aliases?: ReadonlyArray<string>
   readonly preflight?: boolean
 }

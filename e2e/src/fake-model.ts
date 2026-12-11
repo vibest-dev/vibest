@@ -80,7 +80,7 @@ export const entryModel = () => {
   return { url: `http://127.0.0.1:${server.port}/v1`, stop: () => server.stop(true) }
 }
 
-const projectFolderIn = (system: string) => /The project folder is (\S+) \(VIBEST_PROJECT_DIR\)/.exec(system)
+const projectFolderIn = (system: string) => /The project folder is ([^\s;]+);/.exec(system)
 
 export const creatorIn = (system: string) => /started by (ses_[0-9A-Za-z]{26})/.exec(system)?.[1]
 

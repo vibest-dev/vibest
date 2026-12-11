@@ -1,7 +1,11 @@
-import { Schema, Struct } from "effect"
+import { Schema } from "effect"
 
 import { GuidedError } from "./error.ts"
-import { SessionActor } from "./event.ts"
+import { ephemeral, SessionActor } from "./event.ts"
+import { MachineName } from "./id.ts"
+import { Runtime } from "./runtime.ts"
+
+export * as Machine from "./machine.ts"
 
 export class MachineFailed extends GuidedError<MachineFailed>()(
   "MachineFailed",
@@ -9,7 +13,7 @@ export class MachineFailed extends GuidedError<MachineFailed>()(
   502,
   () => ({
     action:
-      "The call may have run on the other machine: check its effect there before retrying a write; `vibest ls` shows each machine's state.",
+      "The call may have run on the other machine: check its effect there before retrying a write; `vibest ls` shows each machine's status.",
   }),
 ) {}
 
@@ -17,36 +21,40 @@ export class MachineNotFound extends GuidedError<MachineNotFound>()(
   "MachineNotFound",
   {
     machine: Schema.String,
-    machines: Schema.Array(Schema.String),
+    known: Schema.Array(Schema.String),
     message: Schema.String,
   },
   404,
   (e) =>
-    e.machines.length === 0
+    e.known.length === 0
       ? { action: "Ask the user to add the machine (`vibest machine add <name> <target>`).", actionBy: "user" }
       : { action: "Use one of the listed machine names." },
 ) {
   static of({ machine, machines }: { readonly machine: string; readonly machines: ReadonlyArray<string> }) {
     const known = machines.length === 0 ? "none is added" : `machines: ${machines.join(", ")}`
 
-    return new MachineNotFound({ machine, machines, message: `unknown machine ${JSON.stringify(machine)}; ${known}` })
+    return new MachineNotFound({
+      machine,
+      known: machines,
+      message: `unknown machine ${JSON.stringify(machine)}; ${known}`,
+    })
   }
 }
 
-export const MachineState = Schema.Literals(["connecting", "connected", "needs_login", "needs_update", "unreachable"])
+export const MachineStatus = Schema.Literals(["connecting", "connected", "needs_login", "needs_update", "unreachable"])
 
-export type MachineState = typeof MachineState.Type
+export type MachineStatus = typeof MachineStatus.Type
 
 export class MachineUnavailable extends GuidedError<MachineUnavailable>()(
   "MachineUnavailable",
   {
     machine: Schema.String,
-    state: MachineState,
+    status: MachineStatus,
     message: Schema.String,
   },
   503,
   (e) => {
-    switch (e.state) {
+    switch (e.status) {
       case "needs_login":
         return {
           action: `Ask the user to sign in on ${e.machine} (\`vibest machine login ${e.machine}\`).`,
@@ -54,7 +62,7 @@ export class MachineUnavailable extends GuidedError<MachineUnavailable>()(
         }
       case "needs_update":
         return {
-          action: `Ask the user to update ${e.machine} (\`vibest machine update ${e.machine}\`).`,
+          action: `Ask the user to update ${e.machine} (\`vibest machine upgrade ${e.machine}\`).`,
           actionBy: "user",
         }
       case "connecting":
@@ -62,7 +70,7 @@ export class MachineUnavailable extends GuidedError<MachineUnavailable>()(
       case "unreachable":
       case "connected":
         return {
-          action: `Retry once ${e.machine} is reachable (\`vibest ls\` shows each machine's state); nothing was sent.`,
+          action: `Retry once ${e.machine} is reachable (\`vibest ls\` shows each machine's status); nothing was sent.`,
         }
     }
   },
@@ -76,20 +84,20 @@ export class MachineIncompatible extends GuidedError<MachineIncompatible>()(
   },
   409,
   (e) => ({
-    action: `Ask the user to update the side the message names (\`vibest update\` here, \`vibest machine update ${e.machine}\` there).`,
+    action: `Ask the user to update the side the message names (\`vibest upgrade\` here, \`vibest machine upgrade ${e.machine}\` there).`,
     actionBy: "user",
   }),
 ) {}
 
-export class AlreadyAdded extends GuidedError<AlreadyAdded>()(
-  "AlreadyAdded",
+export class MachineAlreadyAdded extends GuidedError<MachineAlreadyAdded>()(
+  "MachineAlreadyAdded",
   {
     machine: Schema.String,
-    id: Schema.String,
+    machineId: Schema.String,
   },
   409,
   (e) => ({
-    message: `this is the vibestd already added as ${e.machine} (${e.id.slice(0, 8)})`,
+    message: `this is the vibestd already added as ${e.machine} (${e.machineId.slice(0, 8)})`,
     action: `Use the name ${e.machine}.`,
   }),
 ) {}
@@ -108,28 +116,6 @@ export const MachineNote = Schema.Struct({
 
 export type MachineNote = typeof MachineNote.Type
 
-export const RuntimeThere = Schema.Struct({
-  kind: Schema.String,
-  status: Schema.Literals(["online", "offline", "blocked"]),
-  reason: Schema.optional(Schema.String),
-  link: Schema.optional(Schema.Record(Schema.String, Schema.String)),
-})
-
-export type RuntimeThere = typeof RuntimeThere.Type
-
-export const RuntimeView = Schema.Struct({
-  kind: Schema.String,
-  status: RuntimeThere.fields.status,
-  reason: Schema.optional(Schema.String),
-  here: Schema.Struct({
-    visible: Schema.Boolean,
-    as: Schema.optional(Schema.String),
-    note: Schema.optional(Schema.String),
-  }),
-})
-
-export type RuntimeView = typeof RuntimeView.Type
-
 export const MachineLoad = Schema.Struct({
   sampledAt: Schema.Number,
   cpu: Schema.Struct({ count: Schema.Number, utilization: Schema.NullOr(Schema.Number) }),
@@ -139,27 +125,74 @@ export const MachineLoad = Schema.Struct({
 
 export type MachineLoad = typeof MachineLoad.Type
 
-export const MachineInfo = Schema.Struct({
+export const Shown = Schema.Struct({
+  runtime: Schema.String,
+  visible: Schema.Boolean,
+  as: Schema.optional(Schema.String),
+  note: Schema.optional(Schema.String),
+}).annotate({ identifier: "MachineShown" })
+
+export type Shown = typeof Shown.Type
+
+export const Target = Schema.Struct({
+  type: Schema.Literal("ssh"),
+  destination: Schema.NonEmptyString.annotate({
+    description: "An ssh destination: user@host, user@host:port, or a Host from the ssh config",
+  }),
+}).annotate({ identifier: "MachineTarget", description: "How this vibestd reaches the machine" })
+
+export type Target = typeof Target.Type
+
+export const Info = Schema.Struct({
   name: Schema.String,
-  target: Schema.String,
-  id: Schema.String,
-  state: MachineState,
-  since: Schema.Number,
+  machineId: Schema.String,
+  target: Target,
+  status: MachineStatus,
   why: Schema.optional(Schema.String),
-  connectedAt: Schema.Number,
-  vibestd: Schema.optional(Schema.String),
-  version: Schema.optional(Schema.String),
   kind: Schema.optional(MachineKind),
-  runtimes: Schema.optional(Schema.Array(RuntimeView)),
-  runtimesAt: Schema.optional(Schema.Number),
+  version: Schema.optional(Schema.String),
+  runtimes: Schema.optional(Schema.Array(Runtime.Status)),
+  here: Schema.optional(Schema.Array(Shown)),
   notes: Schema.optional(Schema.Array(Schema.Struct({ ...MachineNote.fields, at: Schema.Number }))),
+}).annotate({ identifier: "MachineInfo" })
+
+export type Info = typeof Info.Type
+
+export const Event = {
+  Updated: ephemeral({ type: "machine.updated", schema: { machine: Info } }),
+}
+
+export const Report = Schema.Struct({
+  machineId: Schema.String,
+  name: Schema.String,
+  version: Schema.String,
+  kind: Schema.optional(MachineKind),
+  runtimes: Schema.optional(Schema.Array(Runtime.Status)),
+}).annotate({ identifier: "MachineReport" })
+
+export type Report = typeof Report.Type
+
+export const Added = Schema.Struct({ machine: Info, notes: Schema.Array(MachineNote) }).annotate({
+  identifier: "MachineAdded",
 })
 
-export type MachineInfo = typeof MachineInfo.Type
+export type Added = typeof Added.Type
 
-export const ListedMachine = MachineInfo.mapFields(Struct.pick(["name", "state", "since", "why", "kind"]))
+export const Removed = Schema.Struct({ machine: MachineName, notes: Schema.Array(MachineNote) }).annotate({
+  identifier: "MachineRemoved",
+})
 
-export type ListedMachine = typeof ListedMachine.Type
+export type Removed = typeof Removed.Type
+
+export const AddInput = Schema.Struct({ name: MachineName, target: Target }).annotate({
+  identifier: "MachineAddInput",
+})
+
+export const HelloInput = Schema.Struct({
+  machineId: Schema.String,
+  name: Schema.String,
+  callsMe: Schema.String,
+}).annotate({ identifier: "MachineHelloInput" })
 
 export class NoProject extends GuidedError<NoProject>()("NoProject", { message: Schema.String }, 422, () => ({
   action:
@@ -185,13 +218,17 @@ export class PromptTooLarge extends GuidedError<PromptTooLarge>()(
 ) {}
 
 export const OutboxItem = Schema.Struct({
-  id: Schema.String,
+  itemId: Schema.String,
   sessionId: Schema.String,
-  recipient: Schema.String,
-  kind: Schema.Literals(["send", "notice"]),
-  content: Schema.String,
+  recipientSessionId: Schema.String,
+  type: Schema.Literals(["send", "notice"]),
+  text: Schema.String,
   actor: Schema.optional(SessionActor),
-  cut: Schema.optional(Schema.Boolean),
+  truncated: Schema.optional(Schema.Boolean),
 })
 
 export type OutboxItem = typeof OutboxItem.Type
+
+export const OutboxAck = Schema.Struct({ itemIds: Schema.Array(Schema.String) }).annotate({ identifier: "OutboxAck" })
+
+export type OutboxAck = typeof OutboxAck.Type

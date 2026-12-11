@@ -6,9 +6,9 @@ it counts as working.
 
 ## D1. Status without a server
 
-`vibest status` when no vibestd runs prints this client and says vibestd is not running; `vibest server status` says it
-is not running and names its socket and log file. Neither starts anything. Once vibestd runs, `vibest server status`
-gives its pid and version as well.
+`vibest status` when no vibestd runs prints this client and says vibestd is not running; `vibest server status` says
+`"status": "stopped"` and names its socket and log file. Neither starts anything. Once vibestd runs, `vibest server status`
+says `"status": "running"` and gives its pid and version as well: the `server` object of `vibest status`.
 
 ## D2. Starting the server
 
@@ -42,15 +42,15 @@ operation that has not finished refuses the restart and names itself.
 
 ## D8. Update with work in flight
 
-`vibest update` while an agent is mid-execution replaces vibestd without cutting the execution off: the agent's execution keeps
+`vibest upgrade` while an agent is mid-execution replaces vibestd without cutting the execution off: the agent's execution keeps
 running and its reply arrives, also when it ends before an agent on an old integration is restarted (U21), and an agent on an old integration is restarted and continues its execution. The
 stop waits for unfinished vibestd operations and deliveries; if they do not settle, it refuses and names each
 blocker.
 
 ## D9. Update from the registry
 
-`vibest update` from npm's registry finds a newer published release, asks before installing it, and after the
-confirmation the running vibestd is replaced by the new version.
+`vibest upgrade` from npm's registry finds a newer published release and installs it without asking first: the person
+asked for the upgrade. The running vibestd is then replaced by the new version.
 
 ## D11. Stopping is bounded
 
@@ -69,8 +69,8 @@ vibestd writes `vibestd.log` in the vibest home itself, one logfmt line per entr
 `vibest server stop` stops vibestd the way a restart does, without starting another: agents keep running in their
 terminals and queued messages stay for the next vibestd. It may refuse while vibestd's own work is still finishing, and
 names it. With no vibestd running it says so and exits 0. Only the user runs it. A vibestd from before protocol 29, which does
-not answer `server.ping`, is stopped by SIGTERM to the pid it recorded in `vibestd.pid`, once `ps` shows that pid runs
-vibest; `vibest server restart` and `vibest update` replace it the same way.
+not answer `server.ping`, is stopped by SIGTERM to the pid it recorded in `vibestd.json`, once `ps` shows that pid runs
+vibest; `vibest server restart` and `vibest upgrade` replace it the same way.
 
 ## D14. Request counts
 
@@ -79,11 +79,15 @@ vibest; `vibest server restart` and `vibest update` replace it the same way.
 ## D15. Memory does not grow with use
 
 vibestd's memory does not grow with use. After a full collection, with an entry session and sessions started, sent
-messages and archived cycle after cycle, from the second cycle on its live objects and JavaScript heap stay level. Its
+messages and archived cycle after cycle, from the second cycle on its live objects, its JavaScript heap and its memory
+outside that heap stay level. Memory outside the heap is the footprint less the heap's capacity, read once the allocator
+has returned the pages the collection freed: a full collection every half second until two footprints agree within
+256 KiB. Read at once after the collection, the footprint still holds up to about 12 MB of freed pages, depending on when
+the collector last ran. Its
 footprint after a full collection and as read without one is measured and reported, not held to a fixed figure. The footprint is the memory vibestd itself dirtied: on macOS the physical
 footprint the kernel reports; on Linux anonymous and shared memory less pages already freed to the kernel (Pss_Anon +
 Pss_Shmem − LazyFree), which leaves out the pages of the executable file that RSS counts. `bun e2e/src/memory/main.ts` measures the same thing at larger scale, with MCP
-calls, automation runs and Watch subscribers, and prints each phase's footprint, heap and object count.
+calls, automation runs and event stream subscribers, and prints each phase's footprint, heap and object count.
 
 ## D16. Heap snapshot
 

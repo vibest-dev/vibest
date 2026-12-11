@@ -1,28 +1,32 @@
 import { assert, describe, it } from "@effect/vitest"
 import { agentsLayer } from "@vibest/testkit/agents"
 import { memoryPluginHost } from "@vibest/testkit/bun"
+import { makePlugins } from "@vibest/testkit/session"
 import { Effect } from "effect"
 
 import { harnessesLayer, runtimesLayer, subscriptionsLayer } from "../../core/fakes/harnesses.ts"
-import { makePlugins } from "../../core/src/plugin.ts"
 import { harnessDefaultPlugin } from "../../plugin-builtins/src/harness-default.ts"
 
 const event = (harness: string | undefined, claude: boolean) => ({
-  project: "/r",
+  directory: "/r",
   agent: "general",
   parentSessionId: undefined,
   prompt: "",
   harness,
   provider: undefined,
   model: undefined,
-  machine: { id: "local" },
+  machine: "local",
   runtime: undefined,
   parentRuntime: undefined,
-  machines: [],
   subscriptions: [],
   harnesses: [
-    { harness: "pi", available: true },
-    { harness: "claude", available: claude },
+    { harnessId: "pi", binary: "pi", status: { type: "available" as const }, listing: { type: "pending" as const } },
+    {
+      harnessId: "claude",
+      binary: "claude",
+      status: claude ? { type: "available" as const } : { type: "missing" as const, message: "not installed" },
+      listing: { type: "pending" as const },
+    },
   ],
 })
 

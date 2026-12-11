@@ -101,14 +101,12 @@ const checks: ReadonlyArray<Check> = [
       {
         const stopped = await running(w)
         expect(
-          stopped.status === "not running" &&
-            stopped.socket.endsWith("vibest.sock") &&
-            stopped.log.endsWith("vibestd.log"),
+          stopped.status === "stopped" && stopped.socket.endsWith("vibest.sock") && stopped.log.endsWith("vibestd.log"),
           `server status before any start: ${JSON.stringify(stopped)}`,
         )
         const overall = await w.json<{ server: { status: string } }>(["status"])
-        expect(overall.server.status === "not running", `status before any start: ${JSON.stringify(overall)}`)
-        expect((await w.serverPid()) === undefined, "a vibestd.pid appeared")
+        expect(overall.server.status === "stopped", `status before any start: ${JSON.stringify(overall)}`)
+        expect((await w.serverPid()) === undefined, "a vibestd.json appeared")
       }
 
       {
@@ -121,7 +119,7 @@ const checks: ReadonlyArray<Check> = [
         await w.ok(["server", "start"])
         const second = await running(w)
         expect(second.pid === first.pid, `pid changed: ${first.pid} → ${second.pid}`)
-        expect((await w.serverPid()) === first.pid, "vibestd.pid does not name the running vibestd")
+        expect((await w.serverPid()) === first.pid, "vibestd.json does not name the running vibestd")
       }
 
       {
@@ -163,7 +161,7 @@ const checks: ReadonlyArray<Check> = [
       {
         const pid = await startWithHungPlugin(w)
 
-        const info = JSON.parse(await fs.readFile(path.join(w.vibestHome, "vibestd.pid"), "utf8")) as {
+        const info = JSON.parse(await fs.readFile(path.join(w.vibestHome, "vibestd.json"), "utf8")) as {
           instance: string
         }
 
@@ -198,7 +196,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "D13",
     title:
-      "D13 server stop stops vibestd and leaves vibestd.pid naming no live vibestd; a second server stop says vibestd is not running and exits 0",
+      "D13 server stop stops vibestd and leaves vibestd.json naming no live vibestd; a second server stop says vibestd is not running and exits 0",
     run: async (w) => {
       await w.ok(["server", "start"])
       const pid = (await running(w)).pid!
@@ -208,7 +206,7 @@ const checks: ReadonlyArray<Check> = [
         `server stop: ${stopped.code} ${stopped.stdout}${stopped.stderr}`,
       )
       await until("the stopped vibestd exited", () => !alive(pid), 20_000)
-      expect((await running(w)).status === "not running", "server status still says running")
+      expect((await running(w)).status === "stopped", "server status still says running")
       const again = await w.vibest(["server", "stop"])
       expect(
         again.code === 0 && again.stdout.includes("not running"),
@@ -305,7 +303,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "D15",
     title:
-      "D15 vibestd's memory does not grow with use: with a Pi entry session on herdr-core and five cycles of three Pi sessions started, sent two messages each and archived, from the second cycle on its live objects and JavaScript heap do not grow (median change per cycle); its footprint with and without a full collection is reported in the output and the evidence",
+      "D15 vibestd's memory does not grow with use: with a Pi entry session on herdr-core and five cycles of three Pi sessions started, sent two messages each and archived, from the second cycle on its live objects, its JavaScript heap and its memory outside that heap (footprint less heap capacity, read once freed pages are returned) do not grow (median change per cycle); its footprint with and without a full collection is reported in the output and the evidence",
     run: async (w, evidence) => {
       needs("pi", "hc")
       const binary = path.join(w.root, "vibestd-probed")
@@ -331,14 +329,19 @@ const checks: ReadonlyArray<Check> = [
         const steady = ends.slice(1)
         const objects = growth(steady.map((s) => s.objects))
         const heap = growth(steady.map((s) => s.heap))
+        const outside = growth(steady.map((s) => s.outside))
 
         const shown = meter.samples.map(
           (s) =>
-            `${s.label}: ${mb(s.footprint)} MB (${mb(s.natural)} MB before collection), heap ${mb(s.heap)} MB, ${s.objects} objects`,
+            `${s.label}: ${mb(s.footprint)} MB (${mb(s.natural)} MB before collection), heap ${mb(s.heap)} MB, outside the heap ${mb(s.outside)} MB, ${s.objects} objects`,
         )
 
         expect(objects <= 500, `live objects grow by ${Math.round(objects)} per cycle: ${shown.join("; ")}`)
         expect(heap <= 1_048_576, `the JavaScript heap grows by ${mb(heap)} MB per cycle: ${shown.join("; ")}`)
+        expect(
+          outside <= 2_097_152,
+          `memory outside the JavaScript heap grows by ${mb(outside)} MB per cycle: ${shown.join("; ")}`,
+        )
       } finally {
         await work.stop()
       }

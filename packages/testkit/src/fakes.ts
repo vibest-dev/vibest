@@ -20,9 +20,9 @@ import { Secret } from "@vibest/core/secret/secret"
 import { SessionStore } from "@vibest/core/session/store"
 import * as Platform from "@vibest/platform-bun/bun"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
-import { NOT_CHECKED } from "@vibest/protocol/schemas"
 import { Identifier } from "@vibest/schema/identifier"
 import { Layout } from "@vibest/schema/layout"
+import { Server } from "@vibest/schema/server"
 import { readServerInfo } from "@vibest/server/serve"
 import { UpdateCheck } from "@vibest/server/update-check"
 import { Effect, FileSystem, Layer, Option, Predicate, Schedule, type Schema, Stream } from "effect"
@@ -162,13 +162,22 @@ const run = (
       concurrency: 3,
     })
 
-    if (env.VIBEST_HOME !== undefined) yield* noteRecorded(`${env.VIBEST_HOME}/vibestd.pid`)
+    if (env.VIBEST_HOME !== undefined) yield* noteRecorded(`${env.VIBEST_HOME}/vibestd.json`)
 
     return { stdout, stderr, code }
   }).pipe(Effect.scoped, Effect.orDie)
 
 export const runVibest = (cwd: string, env: Record<string, string>, args: ReadonlyArray<string>, stdin = "") =>
-  run(cwd, env, vibestBin, args, stdin, false)
+  Effect.gen(function* () {
+    if (!(yield* (yield* FileSystem.FileSystem).exists(vibestBin).pipe(Effect.orDie)))
+      return yield* Effect.die(
+        new Error(
+          `${vibestBin} is not built: run the test through turbo (pnpm turbo run test --filter=@vibest/cli), which builds it first`,
+        ),
+      )
+
+    return yield* run(cwd, env, vibestBin, args, stdin, false)
+  })
 
 export const runVibestd = (cwd: string, env: Record<string, string>) =>
   run(cwd, env, process.execPath, [mainTs], "", true)
@@ -338,7 +347,19 @@ export const wire = Effect.gen(function* () {
 
 export const hostReplacements = [
   App.node.replace(Layer.succeed(App.Service, { version: VERSION })),
-  UpdateCheck.node.replace(Layer.succeed(UpdateCheck.Service, Effect.succeed(NOT_CHECKED))),
+  UpdateCheck.node.replace(Layer.succeed(UpdateCheck.Service, Effect.succeed(Server.NOT_CHECKED))),
 ]
 
 export const testLayer = (options: TestOptions = {}) => sessionFrom({ version: VERSION, ...options })
+
+export const writeCodeFile = Effect.fn("writeCodeFile")(function* (
+  projectId: string,
+  sessionId: string | undefined,
+  codeFile: string,
+  code: string,
+) {
+  const folder = (yield* Layout).codemodeFolder(projectId, sessionId)
+  const fs = yield* FileSystem.FileSystem
+  yield* fs.makeDirectory(folder, { recursive: true })
+  yield* fs.writeFileString(`${folder}/${codeFile}`, code)
+})

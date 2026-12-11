@@ -8,7 +8,6 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/vibest-dev/vibest/go/sock"
@@ -18,73 +17,70 @@ func secretCommand() *Command {
 	return &Command{
 		Name:      "secret",
 		About:     "Secrets stored by the user and used by name",
-		LongAbout: "manage secrets agents use by name",
+		LongAbout: "Manage secrets agents use by name. read and write call secret.readFile and secret.writeFile, which read and write a file through placeholders",
 		Subcommands: []*Command{
 			{
-				Name:  "list",
-				About: "list secret names, never values",
-				Args: []*Arg{
-					{ID: "format", Long: "format", Help: "Output format", ValueName: "FORMAT", Defaults: []string{"default"}, Choices: []string{"default", "json"}},
-				},
-				Run: secretList,
+				Name:  "ls",
+				About: "Each secret's name and description, never its value, as JSON: {data, cursor}",
+				Run:   secretLs,
 			},
 			{
 				Name:  "has",
-				About: "check that secrets exist (exit 0 only when all do)",
+				About: "Check that secrets exist, as JSON: each name with true or false (exit 0 only when all do)",
 				Args: []*Arg{
-					{ID: "names", Help: "Secret names", ValueName: "NAMES", Action: Append, Min: 1, Max: Unbounded, Required: true},
-					{ID: "format", Long: "format", Help: "Output format", ValueName: "FORMAT", Defaults: []string{"default"}, Choices: []string{"default", "json"}},
+					{ID: "names", Help: "Secret names", ValueName: "name", Action: Append, Min: 1, Max: Unbounded, Required: true},
 				},
 				Run: secretHas,
 			},
 			{
 				Name:  "get",
-				About: "show a secret's description; --reveal prints the value",
+				About: "Show a secret's description; --reveal prints the value",
 				Args: []*Arg{
-					{ID: "name", Help: "Secret name (lowercase letters, digits and -; auth/<integration> for an integration key)", ValueName: "NAME", Required: true},
+					{ID: "name", Help: "Secret name (lowercase letters, digits and -; auth/<integration> for an integration key)", ValueName: "name", Required: true},
 					{ID: "reveal", Long: "reveal", Help: "Print the value (the user only; refused in agent sessions)", Action: SetTrue},
 				},
 				Run: secretGet,
 			},
 			{
 				Name:  "set",
-				About: "store a secret, read with echo off or from stdin",
+				About: "Store a secret, read with echo off or from stdin",
 				Args: []*Arg{
-					{ID: "name", Help: "Secret name (lowercase letters, digits and -; auth/<integration> for an integration key)", ValueName: "NAME", Required: true},
-					{ID: "description", Long: "description", Help: "What the secret is for", ValueName: "DESCRIPTION"},
+					{ID: "name", Help: "Secret name (lowercase letters, digits and -; auth/<integration> for an integration key)", ValueName: "name", Required: true},
+					{ID: "description", Long: "description", Help: "What the secret is for", ValueName: "description"},
 				},
 				Run: secretSet,
 			},
 			{
-				Name:  "rm",
-				About: "remove a secret",
+				Name:    "remove",
+				About:   "Remove a secret",
+				Aliases: []string{"rm"},
 				Args: []*Arg{
-					{ID: "name", Help: "Secret name (lowercase letters, digits and -; auth/<integration> for an integration key)", ValueName: "NAME", Required: true},
+					{ID: "name", Help: "Secret name (lowercase letters, digits and -; auth/<integration> for an integration key)", ValueName: "name", Required: true},
 				},
-				Run: secretRm,
+				Run: secretRemoveRun,
 			},
 			{
 				Name:  "import",
-				About: "import the values of a .env file",
+				About: "Import the values of a .env file",
 				Args: []*Arg{
-					{ID: "file", Help: ".env file to import", ValueName: "FILE", Required: true},
+					{ID: "file", Help: ".env file to import", ValueName: "file", Required: true},
 				},
 				Run: secretImport,
 			},
 			{
 				Name:  "read",
-				About: "print a file with stored values shown as <vibest-secret:NAME> placeholders",
+				About: "Print a file with stored values shown as <vibest-secret:NAME> placeholders",
 				Args: []*Arg{
-					{ID: "file", Help: "File to read", ValueName: "FILE", Required: true},
+					{ID: "file", Help: "File to read", ValueName: "file", Required: true},
 				},
 				Run: secretRead,
 			},
 			{
 				Name:  "write",
-				About: "write a file, replacing <vibest-secret:NAME> placeholders with stored values",
+				About: "Write a file, replacing <vibest-secret:NAME> placeholders with stored values",
 				Args: []*Arg{
-					{ID: "file", Help: "File to write", ValueName: "FILE", Required: true},
-					{ID: "content", Long: "content", Help: "Content with <vibest-secret:NAME> placeholders (default: stdin)", ValueName: "CONTENT"},
+					{ID: "file", Help: "File to write", ValueName: "file", Required: true},
+					{ID: "content", Long: "content", Help: "Content with <vibest-secret:NAME> placeholders (default: stdin)", ValueName: "content"},
 				},
 				Run: secretWrite,
 			},
@@ -94,14 +90,18 @@ func secretCommand() *Command {
 
 const minImportLength = 8
 
-func secretList(m *Matches) int {
-	format, _ := m.Value("format")
-	return finishAuth(secretListRun(format == "json"))
+func secretLs(m *Matches) int {
+	listed, err := requestJSON("GET", "/api/secret", nil)
+	if err != nil {
+		WriteStderrLine(err.Error())
+		return 1
+	}
+	writeJSONLine(listed)
+	return 0
 }
 
 func secretHas(m *Matches) int {
-	format, _ := m.Value("format")
-	return secretHasRun(m.Values("names"), format == "json")
+	return secretHasRun(m.Values("names"))
 }
 
 func secretGet(m *Matches) int {
@@ -114,7 +114,7 @@ func secretSet(m *Matches) int {
 	return finishAuth(secretSetRun(name, m.Optional("description")))
 }
 
-func secretRm(m *Matches) int {
+func secretRemoveRun(m *Matches) int {
 	name, _ := m.Value("name")
 	return finishAuth(secretRemove(name))
 }
@@ -155,31 +155,7 @@ func findSecret(secrets []any, name string) (any, bool) {
 	return nil, false
 }
 
-func secretListRun(asJSON bool) error {
-	secrets, err := loadSecrets()
-	if err != nil {
-		return err
-	}
-	if asJSON {
-		WriteStdoutLine(sock.PrettyJSON(append([]any{}, secrets...)))
-		return nil
-	}
-	if len(secrets) == 0 {
-		WriteStdoutLine("No secrets")
-		return nil
-	}
-	width := 0
-	for _, secret := range secrets {
-		width = max(width, utf8.RuneCountInString(stringAt(secret, "name")))
-	}
-	for _, secret := range secrets {
-		line := padRight(stringAt(secret, "name"), width+2) + stringAt(secret, "description")
-		WriteStdoutLine(strings.TrimRightFunc(line, unicode.IsSpace))
-	}
-	return nil
-}
-
-func secretHasRun(names []string, asJSON bool) int {
+func secretHasRun(names []string) int {
 	secrets, err := loadSecrets()
 	if err != nil {
 		WriteStderrLine(err.Error())
@@ -191,20 +167,11 @@ func secretHasRun(names []string, asJSON bool) int {
 		_, found[i] = findSecret(secrets, name)
 		all = all && found[i]
 	}
-	switch {
-	case asJSON:
-		shown := sock.NewObject()
-		for i, name := range names {
-			shown.Set(name, found[i])
-		}
-		WriteStdoutLine(sock.PrettyJSON(shown))
-	case len(names) == 1:
-		WriteStdoutLine(strconv.FormatBool(found[0]))
-	default:
-		for i, name := range names {
-			WriteStdoutLine(name + " " + strconv.FormatBool(found[i]))
-		}
+	shown := sock.NewObject()
+	for i, name := range names {
+		shown.Set(name, found[i])
 	}
+	writeJSONLine(shown)
 	if all {
 		return 0
 	}
@@ -302,7 +269,7 @@ func secretSetRun(name string, description *string) error {
 }
 
 func secretRemove(name string) error {
-	if err := refuseToAgent("vibest secret rm", "vibest secret rm "+name); err != nil {
+	if err := refuseToAgent("vibest secret remove", "vibest secret remove "+name); err != nil {
 		return err
 	}
 	if !confirmed("Remove " + name + "?") {
@@ -311,7 +278,7 @@ func secretRemove(name string) error {
 	if _, err := requestJSON("DELETE", secretRoute(name), nil); err != nil {
 		return err
 	}
-	WriteStdoutLine("Removed " + name)
+	writeJSONLine(sock.NewObject().Set("removed", name))
 	return nil
 }
 
@@ -447,7 +414,7 @@ func secretReadRun(path string) error {
 	if err != nil {
 		return err
 	}
-	read, err := requestJSON("POST", "/api/secret/read", sock.NewObject().Set("path", resolved))
+	read, err := requestJSON("POST", "/api/secret/file/read", sock.NewObject().Set("path", resolved))
 	if err != nil {
 		return err
 	}
@@ -473,7 +440,7 @@ func secretWriteRun(path string, given *string) error {
 	if err != nil {
 		return err
 	}
-	written, err := requestJSON("POST", "/api/secret/write", sock.NewObject().Set("path", resolved).Set("content", content))
+	written, err := requestJSON("POST", "/api/secret/file/write", sock.NewObject().Set("path", resolved).Set("content", content))
 	if err != nil {
 		return err
 	}

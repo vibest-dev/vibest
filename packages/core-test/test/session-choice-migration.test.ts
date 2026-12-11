@@ -11,12 +11,16 @@ import {
   LOG_SCHEMA,
   ONE_MACHINE_MIGRATION_ID,
   SESSION_CHOICE_MIGRATION_ID,
+  STORED_NAMES_MIGRATION_ID,
   VOCABULARY_MIGRATION_ID,
+  EVENT_NO_DELETE_MIGRATION_ID,
 } from "@vibest/core/database/schema.sql"
 import { Projectors } from "@vibest/core/reactor"
 import { memorySqlite } from "@vibest/testkit/bun"
 import { Effect, Layer } from "effect"
 import { SqlClient } from "effect/sql"
+
+import { beforeStoredNames, inboxBeforeStoredNames } from "./before-stored-names.ts"
 
 const replaying = () => Layer.fresh(Projectors.replay.pipe(Layer.provideMerge(memorySqlite)))
 
@@ -59,6 +63,8 @@ const seedBeforeChoice = Effect.gen(function* () {
   for (const statement of [...LOG_SCHEMA, ...CORE_PROJECTION_SCHEMA, ...ISSUE_ATTENTION_SCHEMA, ...AUTOMATION_SCHEMA])
     yield* sql.unsafe(statement)
   yield* sql`DROP INDEX session_waiting`
+  yield* sql`DROP TRIGGER event_no_delete`
+  yield* beforeStoredNames
 
   for (const column of ["harness", "provider", "model", "runtime"])
     yield* sql.unsafe(`ALTER TABLE session DROP COLUMN ${column}`)
@@ -79,7 +85,7 @@ const seedBeforeChoice = Effect.gen(function* () {
   yield* sql`DROP TABLE inbox`
 
   for (const statement of CORE_PROJECTION_SCHEMA.filter((s) => /^CREATE TABLE inbox |ON inbox \(/.test(s)))
-    yield* sql.unsafe(statement.replace("('session', 'plugin'", "('agent', 'plugin'"))
+    yield* sql.unsafe(inboxBeforeStoredNames(statement.replace("('session', 'plugin'", "('agent', 'plugin'")))
   yield* sql`ALTER TABLE inbox DROP COLUMN enqueued_at`
   yield* sql`INSERT INTO kv (key, value) VALUES ('ledger', 'before-session-choice')`
 
@@ -88,7 +94,9 @@ const seedBeforeChoice = Effect.gen(function* () {
       m.id !== SESSION_CHOICE_MIGRATION_ID &&
       m.id !== ONE_MACHINE_MIGRATION_ID &&
       m.id !== VOCABULARY_MIGRATION_ID &&
-      m.id !== ACTOR_NAMES_MIGRATION_ID,
+      m.id !== ACTOR_NAMES_MIGRATION_ID &&
+      m.id !== STORED_NAMES_MIGRATION_ID &&
+      m.id !== EVENT_NO_DELETE_MIGRATION_ID,
   ))
     yield* sql`INSERT INTO migration (id, time_completed) VALUES (${migration.id}, 1)`
 
@@ -96,7 +104,7 @@ const seedBeforeChoice = Effect.gen(function* () {
     yield* sql`INSERT INTO event_sequence (aggregate_id, seq) VALUES (${aggregate}, 1)
       ON CONFLICT(aggregate_id) DO UPDATE SET seq = seq + 1`
     yield* sql`INSERT INTO event (id, aggregate_id, seq, created, type, data)
-      VALUES (${`evt_${index}`}, ${aggregate}, (SELECT seq FROM event_sequence WHERE aggregate_id = ${aggregate}), 1000,
+      VALUES (${`evt_${String(index).padStart(12, "0")}EEEEEEEEEEEEEE`}, ${aggregate}, (SELECT seq FROM event_sequence WHERE aggregate_id = ${aggregate}), 1000,
         ${type}, ${JSON.stringify(data)})`
   }
 
@@ -186,19 +194,19 @@ describe("20261204000000_session_choice", () => {
           VALUES ('mb', 'b-host', ${MACHINE_B}, 1000, 1000)`
         yield* sql`INSERT INTO event_sequence (aggregate_id, seq) VALUES ('mb', 1)`
         yield* sql`INSERT INTO event (id, aggregate_id, seq, created, type, data)
-          VALUES ('evt_machine', 'mb', 1, 1000, 'machine.added.1',
+          VALUES ('evt_000000000000MachineAddedAA', 'mb', 1, 1000, 'machine.added.1',
             ${JSON.stringify({ name: "mb", target: "b-host", remote: MACHINE_B })})`
         yield* sql`INSERT INTO session_edge (from_session_id, to_remote_id, to_session_id)
           VALUES (${RAN}, ${MACHINE_B}, ${AWAY})`
         yield* sql`UPDATE event_sequence SET seq = seq + 1 WHERE aggregate_id = ${RAN}`
         yield* sql`INSERT INTO event (id, aggregate_id, seq, created, type, data)
-          VALUES ('evt_linked', ${RAN}, (SELECT seq FROM event_sequence WHERE aggregate_id = ${RAN}), 1000,
+          VALUES ('evt_000000000000SessionLinkedA', ${RAN}, (SELECT seq FROM event_sequence WHERE aggregate_id = ${RAN}), 1000,
             'session.linked.1', ${JSON.stringify({ sessionId: RAN, to: AWAY, remote: MACHINE_B })})`
         yield* open()
 
         assert.deepStrictEqual(yield* sql`SELECT id FROM session WHERE id = ${AWAY}`, [])
-        assert.deepStrictEqual(yield* sql`SELECT from_session_id, to_remote_id, to_session_id FROM session_edge`, [
-          { fromSessionId: RAN, toRemoteId: MACHINE_B, toSessionId: AWAY },
+        assert.deepStrictEqual(yield* sql`SELECT from_session_id, to_machine_id, to_session_id FROM session_edge`, [
+          { fromSessionId: RAN, toMachineId: MACHINE_B, toSessionId: AWAY },
         ])
         assert.isUndefined(yield* equalToReplay(sql).pipe(Effect.provide(replaying())))
       }).pipe(Effect.provide(replaying())),
@@ -215,13 +223,13 @@ describe("20261204000000_session_choice", () => {
         VALUES ('mb', 'b-host', ${MACHINE_B}, 1000, 1000)`
         yield* sql`INSERT INTO event_sequence (aggregate_id, seq) VALUES ('mb', 1)`
         yield* sql`INSERT INTO event (id, aggregate_id, seq, created, type, data)
-        VALUES ('evt_machine', 'mb', 1, 1000, 'machine.added.1',
+        VALUES ('evt_000000000000MachineAddedAA', 'mb', 1, 1000, 'machine.added.1',
           ${JSON.stringify({ name: "mb", target: "b-host", remote: MACHINE_B })})`
         yield* sql`INSERT INTO event_sequence (aggregate_id, seq) VALUES (${HOSTED}, 2)`
         yield* sql`INSERT INTO event (id, aggregate_id, seq, created, type, data)
-        VALUES ('evt_hosted', ${HOSTED}, 1, 1000, 'session.created.1',
+        VALUES ('evt_000000000000HostedCreatedA', ${HOSTED}, 1, 1000, 'session.created.1',
           ${JSON.stringify({ ...created(HOSTED, "hosted"), origin })}),
-          ('evt_reply', ${HOSTED}, 2, 1000, 'session.linked.1',
+          ('evt_000000000000ReplyLinkedAAA', ${HOSTED}, 2, 1000, 'session.linked.1',
           ${JSON.stringify({ sessionId: HOSTED, to: AWAY, remote: MACHINE_B })})`
         yield* sql`INSERT INTO session (id, project_id, agent, name, directory, origin_remote, origin_project, origin_session,
           created_at, active_at)
@@ -248,7 +256,14 @@ describe("20261204000000_session_choice", () => {
         yield* sql`DELETE FROM migration WHERE id = ${INBOX_STEER_MIGRATION_ID}`
 
         if (!fromMain) {
-          yield* open(migrations.filter((m) => m.id !== INBOX_STEER_MIGRATION_ID && m.id !== ACTOR_NAMES_MIGRATION_ID))
+          yield* open(
+            migrations.filter(
+              (m) =>
+                m.id !== INBOX_STEER_MIGRATION_ID &&
+                m.id !== ACTOR_NAMES_MIGRATION_ID &&
+                m.id !== STORED_NAMES_MIGRATION_ID,
+            ),
+          )
           assert.deepStrictEqual(yield* sql`SELECT name FROM pragma_table_info('inbox') WHERE name = 'steer'`, [])
         }
 
@@ -256,11 +271,11 @@ describe("20261204000000_session_choice", () => {
 
         assert.strictEqual(yield* inspectSchema(), "ready")
         assert.deepStrictEqual(
-          yield* sql`SELECT name FROM pragma_table_info('inbox') WHERE name IN ('steer', 'enqueued_at') ORDER BY name`,
-          [{ name: "enqueued_at" }, { name: "steer" }],
+          yield* sql`SELECT name FROM pragma_table_info('inbox') WHERE name IN ('delivery', 'enqueued_at') ORDER BY name`,
+          [{ name: "delivery" }, { name: "enqueued_at" }],
         )
         assert.deepStrictEqual(
-          (yield* sql<{ id: string }>`SELECT id FROM migration ORDER BY rowid`).map((row) => row.id).slice(-5),
+          (yield* sql<{ id: string }>`SELECT id FROM migration ORDER BY rowid`).map((row) => row.id).slice(-7),
           fromMain
             ? [
                 INBOX_STEER_MIGRATION_ID,
@@ -268,13 +283,17 @@ describe("20261204000000_session_choice", () => {
                 ONE_MACHINE_MIGRATION_ID,
                 VOCABULARY_MIGRATION_ID,
                 ACTOR_NAMES_MIGRATION_ID,
+                STORED_NAMES_MIGRATION_ID,
+                EVENT_NO_DELETE_MIGRATION_ID,
               ]
             : [
                 SESSION_CHOICE_MIGRATION_ID,
                 ONE_MACHINE_MIGRATION_ID,
                 VOCABULARY_MIGRATION_ID,
+                EVENT_NO_DELETE_MIGRATION_ID,
                 INBOX_STEER_MIGRATION_ID,
                 ACTOR_NAMES_MIGRATION_ID,
+                STORED_NAMES_MIGRATION_ID,
               ],
         )
 

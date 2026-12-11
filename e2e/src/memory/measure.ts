@@ -7,7 +7,7 @@ import { PROJECT_HEADER, PROTOCOL_HEADER } from "../../../packages/schema/src/he
 import { entryModel, piDir } from "../fake-model.ts"
 import { isolatedCore } from "../scenarios/hc.ts"
 import { project } from "../scenarios/inbox.ts"
-import { expect, harnesses, runId, until, vibestd, type World } from "../world.ts"
+import { compiled, expect, harnesses, runId, until, vibestd, type World } from "../world.ts"
 
 export interface Sample {
   readonly label: string
@@ -17,6 +17,8 @@ export interface Sample {
   readonly rss: number
   readonly heap: number
   readonly extra: number
+  readonly outside: number
+  readonly settled: { readonly footprint: number; readonly heapCapacity: number; readonly tries: number }
   readonly objects: number
   readonly cpu: number
 }
@@ -28,6 +30,7 @@ type Probed = {
   readonly rss: number
   readonly natural: { readonly footprint: number; readonly heap: number }
   readonly stats: { readonly heapSize: number; readonly extraMemorySize: number; readonly objectCount: number }
+  readonly settled: { readonly footprint: number; readonly heapCapacity: number; readonly tries: number }
 }
 
 export const buildProbed = async (out: string) => {
@@ -56,14 +59,30 @@ export class Meter {
   private constructor(
     readonly w: World,
     readonly dir: string,
+    readonly bin: string,
     readonly env: Record<string, string>,
   ) {}
 
   static async create(w: World, binary: string) {
     const dir = path.join(w.root, "memory-probe")
-    await fs.mkdir(dir, { recursive: true })
+    const bin = path.join(dir, "bin", "vibest")
+    const probed = path.join(dir, "libexec", "vibestd")
+    await fs.mkdir(path.dirname(bin), { recursive: true })
+    await fs.mkdir(path.dirname(probed), { recursive: true })
+    await fs.copyFile(compiled, bin)
+    await fs.copyFile(binary, probed)
+    await fs.chmod(bin, 0o755)
+    await fs.chmod(probed, 0o755)
 
-    return new Meter(w, dir, { VIBEST_SERVER_EXEC: binary, VIBEST_MEMORY_PROBE: dir })
+    return new Meter(w, dir, bin, { VIBEST_MEMORY_PROBE: dir })
+  }
+
+  async start(cwd: string) {
+    const r = await this.w.run(cwd, [this.bin, "server", "start"], { env: this.env })
+    expect(
+      r.code === 0,
+      `the probe install's vibest server start exited ${r.code}: ${r.stderr.trim() || r.stdout.trim()}`,
+    )
   }
 
   async sample(label: string, ask: { snapshot?: string | undefined } = {}): Promise<Sample> {
@@ -100,27 +119,29 @@ export class Meter {
       rss: probed!.rss,
       heap: probed!.stats.heapSize,
       extra: probed!.stats.extraMemorySize,
+      outside: probed!.settled.footprint - probed!.settled.heapCapacity,
+      settled: probed!.settled,
       objects: probed!.stats.objectCount,
       cpu: cpuSeconds(pid!),
     }
 
     this.samples.push(s)
     console.log(
-      `${label.padEnd(30)} natural ${mb(s.natural)} MB (heap ${mb(s.naturalHeap)})  footprint ${mb(s.footprint)} MB  rss ${mb(s.rss)} MB  js heap ${mb(s.heap)} MB  extra ${mb(s.extra)} MB  objects ${s.objects}  cpu ${s.cpu.toFixed(1)} s`,
+      `${label.padEnd(30)} natural ${mb(s.natural)} MB (heap ${mb(s.naturalHeap)})  footprint ${mb(s.footprint)} MB  rss ${mb(s.rss)} MB  js heap ${mb(s.heap)} MB  extra ${mb(s.extra)} MB  outside the heap ${mb(s.outside)} MB (footprint ${mb(s.settled.footprint)} MB, heap capacity ${mb(s.settled.heapCapacity)} MB after ${s.settled.tries} tries)  objects ${s.objects}  cpu ${s.cpu.toFixed(1)} s`,
     )
 
     return s
   }
 }
 
-type Listed = { readonly status: string; readonly execution: { readonly outcome: string | null } | null }
+type Listed = { readonly state: string; readonly execution: { readonly outcome: string | null } | null }
 
 export const settle = async (w: World, cwd: string, ms = 2_000) => {
   await until(
     "every session idle",
     async () =>
       (await w.json<{ data: Array<Listed> }>(["ls"], { cwd })).data.every(
-        (s) => s.status !== "working" && (s.execution === null || s.execution.outcome !== null),
+        (s) => s.state !== "running" && (s.execution === null || s.execution.outcome !== null),
       ),
     180_000,
   )
@@ -137,7 +158,7 @@ export const watcher = async (w: World, repo: string) => {
     {
       socketPath: path.join(w.vibestHome, "vibest.sock"),
       method: "GET",
-      path: "/api/watch",
+      path: "/api/event",
       headers: { [PROJECT_HEADER]: projectId, [PROTOCOL_HEADER]: String(ping.protocol) },
     },
     (res) => res.on("data", () => events++),
@@ -194,7 +215,7 @@ export const workload = async (w: World, meter: Meter) => {
   const core = await isolatedCore(w, pi, "hc", meter.env)
   w.ownRuntimes.add("hc")
   const repo = await project(w, "memory")
-  await w.ok(["server", "start"], { cwd: repo, env: meter.env })
+  await meter.start(repo)
   await w.entry({ runtime: "hc", hc: { run: core.hc }, cwd: repo, processEnv: meter.env })
   let message = 0
 

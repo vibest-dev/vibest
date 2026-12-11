@@ -15,7 +15,20 @@ import { Layout } from "@vibest/schema/layout"
 import { tempDirectory } from "@vibest/testkit/fakes"
 import * as Platform from "@vibest/testkit/platform"
 import { database, session } from "@vibest/testkit/unit-helpers"
-import { Cause, Effect, Exit, Fiber, FileSystem, Layer, Option, Path, Predicate, type Scope, Stream } from "effect"
+import {
+  Cause,
+  Deferred,
+  Effect,
+  Exit,
+  Fiber,
+  FileSystem,
+  Layer,
+  Option,
+  Path,
+  Predicate,
+  type Scope,
+  Stream,
+} from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { TestClock } from "effect/testing"
 
@@ -229,7 +242,7 @@ describe("git, the live layer: project copies", () => {
       const project = yield* createProject(directory, [app, path.join(sdk, ".")])
       assert.strictEqual(project.directory, directory)
       assert.deepStrictEqual(
-        project.folders.map((f) => [f.name, f.source, f.path, f.branch, f.origin]),
+        project.folders.map((f) => [f.name, f.source, f.path, f.branch, f.url]),
         [
           ["app", app, path.join(directory, "app"), "feature", "https://example.com/acme/app.git"],
           ["sdk", sdk, path.join(directory, "sdk"), "main", undefined],
@@ -464,7 +477,7 @@ layer(live)("git, the live layer: state, paths, included files and its worktree 
 
           const refusal = (directory: string, from: string) =>
             Effect.map(Effect.flip(move(directory, from)), (e) =>
-              Predicate.isTagged(e, "MoveRefused") ? e.message : e._tag,
+              Predicate.isTagged(e, "ProjectMoveRefused") ? e.message : e._tag,
             )
 
           const repo = path.join(dir, "a", "repo")
@@ -745,6 +758,112 @@ layer(live)("git, the live layer: state, paths, included files and its worktree 
         assert.deepStrictEqual(yield* copyIncluded(repo, without), [])
 
         for (const f of [".claude", ".env.local", "cache"]) assert.isFalse(yield* fs.exists(`${without}/${f}`), f)
+      }),
+  )
+
+  it.effect(
+    "worktree changes of one repository never run at once: 16 worktrees added, then removed, at the same time, 20 rounds",
+    () =>
+      Effect.gen(function* () {
+        const path = yield* Path.Path
+        const git = yield* Git.Service
+        const repo = yield* makeRepository
+        const parent = yield* tempDirectory("vibest-wt-race-")
+
+        for (let round = 0; round < 20; round++) {
+          const trees = Array.from({ length: 16 }, (_, i) => path.join(parent, `r${round}-${i}`))
+          yield* Effect.forEach(trees, (wt) => git.addWorktree(repo, wt), { concurrency: "unbounded" })
+          yield* Effect.forEach(trees, (wt) => git.removeWorktree(repo, wt), { concurrency: "unbounded" })
+        }
+      }),
+    60_000,
+  )
+
+  const overlapping = (first: (git: Git.Interface) => Effect.Effect<unknown, unknown>, second: typeof first) =>
+    Effect.gen(function* () {
+      const base = yield* ChildProcessSpawner.ChildProcessSpawner
+      const second$ = yield* Deferred.make<void>()
+      let inFlight = 0
+      let most = 0
+      let gated = false
+
+      const gate = ChildProcessSpawner.make((command) => {
+        if (!ChildProcess.isStandardCommand(command) || !command.args.includes("worktree")) return base.spawn(command)
+        const hold = !gated
+        gated = true
+
+        return Effect.acquireRelease(
+          Effect.sync(() => {
+            most = Math.max(most, ++inFlight)
+
+            if (inFlight > 1) Deferred.doneUnsafe(second$, Exit.void)
+          }),
+          () => Effect.sync(() => void inFlight--),
+        ).pipe(
+          Effect.andThen(
+            hold ? TestClock.withLive(Deferred.await(second$).pipe(Effect.timeoutOption("1 second"))) : Effect.void,
+          ),
+          Effect.andThen(base.spawn(command)),
+        )
+      })
+
+      yield* Effect.all([Git.Service.use(first), Git.Service.use(second)], { concurrency: "unbounded" }).pipe(
+        Effect.provide(
+          Layer.fresh(Git.layer).pipe(Layer.provide(Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, gate))),
+        ),
+      )
+
+      return most
+    })
+
+  it.effect("a worktree list waits for a worktree add of the same repository; a list outside a repository fails", () =>
+    Effect.gen(function* () {
+      const path = yield* Path.Path
+      const git = yield* Git.Service
+      const repo = yield* makeRepository
+      const parent = yield* tempDirectory("vibest-wt-list-")
+      const added = path.join(parent, "added")
+
+      assert.strictEqual(
+        yield* overlapping(
+          (g) => g.addWorktree(repo, added),
+          (g) => g.linkedWorktrees(repo),
+        ),
+        1,
+      )
+      assert.deepStrictEqual(yield* git.linkedWorktrees(repo), [added])
+      assert.strictEqual((yield* Effect.flip(git.linkedWorktrees(parent)))._tag, "GitError")
+    }),
+  )
+
+  it.effect(
+    "one lock per repository: a change through a symlinked root or through a linked worktree waits for one through the root",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const path = yield* Path.Path
+        const git = yield* Git.Service
+        const repo = yield* makeRepository
+        const parent = yield* tempDirectory("vibest-wt-key-")
+        const alias = path.join(parent, "alias")
+        yield* fs.symlink(repo, alias)
+        const linked = path.join(parent, "linked")
+        yield* git.addWorktree(repo, linked)
+
+        assert.strictEqual(
+          yield* overlapping(
+            (g) => g.addWorktree(repo, path.join(parent, "a")),
+            (g) => g.addWorktree(alias, path.join(parent, "b")),
+          ),
+          1,
+        )
+        assert.strictEqual(
+          yield* overlapping(
+            (g) => g.addWorktree(repo, path.join(parent, "c")),
+            (g) => g.addWorktree(linked, path.join(parent, "d")),
+          ),
+          1,
+        )
       }),
   )
 

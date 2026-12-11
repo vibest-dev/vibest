@@ -6,7 +6,7 @@ import path from "node:path"
 import { assert, describe, it } from "@effect/vitest"
 import { connect, HttpConnector } from "@vibest/client/client"
 import { Layout } from "@vibest/schema/layout"
-import { makeRepository } from "@vibest/testkit/fakes"
+import { makeRepository, writeCodeFile } from "@vibest/testkit/fakes"
 import { asCli, servedOnTestLayer } from "@vibest/testkit/rpc-helpers"
 import { fakeMcpScript } from "@vibest/util/fakes/fake-mcp"
 import { Effect } from "effect"
@@ -69,7 +69,7 @@ describe("vibestd /api/codemode endpoints", () => {
             payload: {
               type: "local",
               command: [process.execPath, issuesScript],
-              cwd: workDir,
+              directory: workDir,
               protocol: "legacy",
             },
           })
@@ -79,7 +79,7 @@ describe("vibestd /api/codemode endpoints", () => {
             payload: {
               type: "local",
               command: [process.execPath, notifyScript],
-              cwd: workDir,
+              directory: workDir,
               protocol: "legacy",
             },
           })
@@ -89,7 +89,7 @@ describe("vibestd /api/codemode endpoints", () => {
             payload: {
               type: "local",
               command: [process.execPath, notifyScript],
-              cwd: workDir,
+              directory: workDir,
               protocol: "legacy",
               codemode: false,
             },
@@ -109,6 +109,7 @@ describe("vibestd /api/codemode endpoints", () => {
           assert.notInclude(decls.declarations, "hidden")
 
           const execResult = yield* client["server.codemode"]["codemode.execute"]({
+            headers: {},
             payload: {
               code: `
                 const open = await tools.issues.list_issues({ state: "open" });
@@ -119,9 +120,9 @@ describe("vibestd /api/codemode endpoints", () => {
             },
           })
 
-          assert.strictEqual(execResult.ok, true)
+          assert.strictEqual(execResult.outcome, "succeeded")
 
-          if (execResult.ok) {
+          if (execResult.outcome === "succeeded") {
             assert.deepStrictEqual(execResult.value, { count: 1, tags: ["ALERT:Fix QuickJS"] })
             assert.strictEqual(execResult.calls.length, 2)
             assert.strictEqual(execResult.calls[0]?.path, "issues.list_issues")
@@ -129,14 +130,15 @@ describe("vibestd /api/codemode endpoints", () => {
           }
 
           const hiddenResult = yield* client["server.codemode"]["codemode.execute"]({
+            headers: {},
             payload: {
               code: 'return await tools.hidden.summarize({ title: "secret" });',
             },
           })
 
-          assert.strictEqual(hiddenResult.ok, false)
+          assert.strictEqual(hiddenResult.outcome, "failed")
 
-          if (!hiddenResult.ok) {
+          if (hiddenResult.outcome === "failed") {
             assert.include(hiddenResult.error.message, "not enabled for CodeMode")
           }
         } finally {
@@ -171,7 +173,7 @@ describe("vibestd /api/codemode endpoints", () => {
             payload: {
               type: "local",
               command: [process.execPath, issuesScript],
-              cwd: workDir,
+              directory: workDir,
               protocol: "legacy",
             },
           })
@@ -181,20 +183,21 @@ describe("vibestd /api/codemode endpoints", () => {
             payload: {
               type: "local",
               command: [process.execPath, unusedScript],
-              cwd: workDir,
+              directory: workDir,
               protocol: "legacy",
             },
           })
 
           const execResult = yield* client["server.codemode"]["codemode.execute"]({
+            headers: {},
             payload: {
               code: 'const open = await tools.issues.list_issues({ state: "open" }); return open.length;',
             },
           })
 
-          assert.strictEqual(execResult.ok, true)
+          assert.strictEqual(execResult.outcome, "succeeded")
 
-          if (execResult.ok) {
+          if (execResult.outcome === "succeeded") {
             assert.strictEqual(execResult.value, 2)
           }
 
@@ -261,7 +264,7 @@ const digest = ${JSON.stringify(skillDigest)}`,
           payload: {
             agent: "coordinator",
             harness: "pi",
-            fresh: false,
+            harnessSession: "continue",
             terminal: { id: "test/vibest-api-tools" },
           },
         })
@@ -275,7 +278,7 @@ const digest = ${JSON.stringify(skillDigest)}`,
           payload: {
             type: "local",
             command: [process.execPath, skillMcpScript],
-            cwd: repo,
+            directory: repo,
             protocol: "legacy",
           },
         })
@@ -291,6 +294,7 @@ const digest = ${JSON.stringify(skillDigest)}`,
         assert.include(vibestDecls.declarations, "mcp_read")
 
         const execResult = yield* cli["server.codemode"]["codemode.execute"]({
+          headers: {},
           payload: {
             bindings: { targetId: claimed.sessionId, repoDir: repo },
             code: `
@@ -303,7 +307,7 @@ const digest = ${JSON.stringify(skillDigest)}`,
               ]);
               return {
                 sessionCount: listed.data.length,
-                gotId: detail.sessionId,
+                gotId: detail.session.sessionId,
                 hit: hits.data[0] ?? null,
                 skillName: skills.data[0]?.frontmatter?.name ?? null,
                 skillText: skillDoc.contents[0]?.text ?? null,
@@ -312,9 +316,9 @@ const digest = ${JSON.stringify(skillDigest)}`,
           },
         })
 
-        assert.strictEqual(execResult.ok, true)
+        assert.strictEqual(execResult.outcome, "succeeded")
 
-        if (execResult.ok) {
+        if (execResult.outcome === "succeeded") {
           assert.deepStrictEqual(execResult.value, {
             sessionCount: 1,
             gotId: claimed.sessionId,
@@ -366,12 +370,13 @@ const digest = ${JSON.stringify(skillDigest)}`,
             payload: {
               type: "local",
               command: [process.execPath, bigScript],
-              cwd: workDir,
+              directory: workDir,
               protocol: "legacy",
             },
           })
 
           const cmRes = yield* client["server.codemode"]["codemode.execute"]({
+            headers: {},
             payload: {
               code: `
                 const all = await tools.big.dump_items({});
@@ -381,9 +386,9 @@ const digest = ${JSON.stringify(skillDigest)}`,
             },
           })
 
-          assert.strictEqual(cmRes.ok, true)
+          assert.strictEqual(cmRes.outcome, "succeeded")
 
-          if (cmRes.ok) {
+          if (cmRes.outcome === "succeeded") {
             assert.deepStrictEqual(cmRes.value, { total: 1500, critical: [43, 1338] })
           }
 
@@ -399,14 +404,15 @@ const digest = ${JSON.stringify(skillDigest)}`,
           assert.strictEqual(parsedSaved.length, 1500)
 
           const unfilteredCm = yield* client["server.codemode"]["codemode.execute"]({
+            headers: {},
             payload: {
               code: "return await tools.big.dump_items({});",
             },
           })
 
-          assert.strictEqual(unfilteredCm.ok, true)
+          assert.strictEqual(unfilteredCm.outcome, "succeeded")
 
-          if (unfilteredCm.ok) {
+          if (unfilteredCm.outcome === "succeeded") {
             assert.strictEqual(unfilteredCm.truncated, true)
             assert.isDefined(unfilteredCm.outputFile)
             const savedCm = fs.readFileSync(unfilteredCm.outputFile!, "utf8")
@@ -457,47 +463,50 @@ const digest = ${JSON.stringify(skillDigest)}`,
             payload: {
               type: "local",
               command: [process.execPath, docsScript],
-              cwd: workDir,
+              directory: workDir,
               protocol: "legacy",
             },
           })
 
           const hyphenRes = yield* client["server.codemode"]["codemode.execute"]({
+            headers: {},
             payload: {
               servers: ["docs-mcp"],
               code: 'const open = await tools.docs_mcp.list_issues({ state: "open" }); return open.length;',
             },
           })
 
-          assert.strictEqual(hyphenRes.ok, true)
+          assert.strictEqual(hyphenRes.outcome, "succeeded")
 
-          if (hyphenRes.ok) {
+          if (hyphenRes.outcome === "succeeded") {
             assert.strictEqual(hyphenRes.value, 2)
           }
 
           const deniedExternal = yield* client["server.codemode"]["codemode.execute"]({
+            headers: {},
             payload: {
               servers: ["vibest"],
               code: 'return await tools.docs_mcp.list_issues({ state: "open" });',
             },
           })
 
-          assert.strictEqual(deniedExternal.ok, false)
+          assert.strictEqual(deniedExternal.outcome, "failed")
 
-          if (!deniedExternal.ok) {
+          if (deniedExternal.outcome === "failed") {
             assert.include(deniedExternal.error.message, "not included in the allowed servers list")
           }
 
           const allowedBuiltin = yield* client["server.codemode"]["codemode.execute"]({
+            headers: {},
             payload: {
               servers: ["vibest"],
               code: "const servers = await tools.vibest.mcp_list({}); return servers.data.map((s) => s.name);",
             },
           })
 
-          assert.strictEqual(allowedBuiltin.ok, true)
+          assert.strictEqual(allowedBuiltin.outcome, "succeeded")
 
-          if (allowedBuiltin.ok) {
+          if (allowedBuiltin.outcome === "succeeded") {
             assert.deepStrictEqual(allowedBuiltin.value, ["docs-mcp"])
           }
         } finally {
@@ -505,5 +514,40 @@ const digest = ${JSON.stringify(skillDigest)}`,
         }
       }).pipe(Effect.provide(servedOnTestLayer())),
     30_000,
+  )
+
+  it.effect(
+    "runs a code file of the project's codemode folder by name, and refuses a missing one naming the folder",
+    () =>
+      Effect.gen(function* () {
+        const layout = yield* Layout
+        const repo = yield* makeRepository
+        const client = yield* asCli(yield* connect(layout.socket), repo)
+        const { projectId } = yield* client["server.project"]["project.add"]({ payload: { directory: repo } })
+        yield* writeCodeFile(projectId, undefined, "one.js", "return 1;")
+
+        const ran = yield* client["server.codemode"]["codemode.execute"]({
+          headers: {},
+          payload: { codeFile: "one.js" },
+        })
+
+        assert.deepStrictEqual(ran.outcome === "succeeded" && ran.value, 1)
+
+        const missing = yield* Effect.flip(
+          client["server.codemode"]["codemode.execute"]({ headers: {}, payload: { codeFile: "two.js" } }),
+        )
+
+        assert.strictEqual(missing._tag, "CodeFileNotFound")
+        assert.include(missing.message, layout.codemodeFolder(projectId))
+
+        const both = yield* Effect.flip(
+          client["server.codemode"]["codemode.execute"]({
+            headers: {},
+            payload: { code: "return 1;", codeFile: "one.js" },
+          }),
+        )
+
+        assert.strictEqual(both._tag, "InvalidRequest")
+      }).pipe(Effect.provide(servedOnTestLayer())),
   )
 })

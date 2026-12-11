@@ -81,15 +81,15 @@ const clampLimit = (value: number | undefined, fallback: number, max: number): n
 }
 
 const mapErrorKind = (kind: string): CodeMode.ErrorKind => {
-  if (kind === "ParseError" || kind === "UnsupportedSyntax") return "ParseError"
+  if (kind === "ParseError" || kind === "UnsupportedSyntax") return "parse_error"
 
-  if (kind === "TimeoutExceeded") return "Timeout"
+  if (kind === "TimeoutExceeded") return "timeout"
 
-  if (kind === "ForbiddenTool") return "ToolDenied"
+  if (kind === "ForbiddenTool") return "tool_denied"
 
-  if (kind === "ToolCallLimit") return "ToolLimit"
+  if (kind === "ToolCallLimit") return "tool_limit"
 
-  return "ScriptError"
+  return "script_error"
 }
 
 const mapDiagnostic = (error: Diagnostic): CodeMode.ExecutionError => ({
@@ -356,8 +356,8 @@ const execute = Effect.fn("CodeModeRuntime.execute")(function* (
 
   if (policyViolation !== undefined) {
     return {
-      ok: false,
-      error: { kind: "ToolDenied", name: "ForbiddenTool", message: policyViolation },
+      outcome: "failed",
+      error: { kind: "tool_denied", name: "ForbiddenTool", message: policyViolation },
       logs,
       calls,
     }
@@ -365,8 +365,8 @@ const execute = Effect.fn("CodeModeRuntime.execute")(function* (
 
   if (toolLimitViolation !== undefined) {
     return {
-      ok: false,
-      error: { kind: "ToolLimit", name: "ToolCallLimit", message: toolLimitViolation },
+      outcome: "failed",
+      error: { kind: "tool_limit", name: "ToolCallLimit", message: toolLimitViolation },
       logs,
       calls,
     }
@@ -374,7 +374,7 @@ const execute = Effect.fn("CodeModeRuntime.execute")(function* (
 
   if (!rawResult.ok) {
     return {
-      ok: false,
+      outcome: "failed",
       error: mapDiagnostic(rawResult.error),
       logs,
       calls,
@@ -397,15 +397,15 @@ const execute = Effect.fn("CodeModeRuntime.execute")(function* (
 
   if (Option.isNone(decodedValue)) {
     return {
-      ok: false,
-      error: { kind: "SandboxError", message: "Sandbox return value is not valid JSON" },
+      outcome: "failed",
+      error: { kind: "sandbox_error", message: "Sandbox return value is not valid JSON" },
       logs,
       calls,
     }
   }
 
   return {
-    ok: true,
+    outcome: "succeeded",
     ...(decodedValue.value !== undefined && { value: decodedValue.value }),
     logs,
     calls,

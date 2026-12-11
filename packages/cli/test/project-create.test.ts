@@ -189,11 +189,11 @@ describe("multi-repository project", () => {
 
       for (const at of [root, link])
         assert.deepStrictEqual(yield* projectRepositories(at), [
-          { path: app, remote: "git@github.com:O/App.git" },
-          { path: path.join(root, "sdk"), remote: undefined },
+          { path: app, url: "git@github.com:O/App.git" },
+          { path: path.join(root, "sdk"), url: undefined },
         ])
       assert.deepStrictEqual(yield* projectRepositories(path.join(link, "app")), [
-        { path: app, remote: "git@github.com:O/App.git" },
+        { path: app, url: "git@github.com:O/App.git" },
       ])
     }),
   )
@@ -215,7 +215,7 @@ describe("multi-repository isolated workspace", () => {
       const sdk = yield* repositoryWithOneCommitOnMain(sources, "sdk")
       const directory = path.join(yield* scopedRealPathTempDirectory("vibest-project-"), "combo")
       const env = { HOME: home, VIBEST_HOME: home }
-      yield* Effect.addFinalizer(() => TestClock.withLive(stopRecorded(path.join(home, "vibestd.pid"))))
+      yield* Effect.addFinalizer(() => TestClock.withLive(stopRecorded(path.join(home, "vibestd.json"))))
       const created = yield* runVibest(sources, env, ["project", "create", directory, "--from", app, "--from", sdk])
       assert.strictEqual(created.code, 0, created.stderr)
       assert.match(created.stderr, new RegExp(`warning: ${app}: uncommitted changes were not copied`))
@@ -295,9 +295,7 @@ describe("multi-repository isolated workspace", () => {
         {
           HOME: layout.home,
           VIBEST_HOME: layout.home,
-          VIBEST_AGENT: "coordinator",
           VIBEST_SESSION_ID: entry.sessionId,
-          VIBEST_PROJECT_ID: String(entry.projectId),
         },
         ["run", "--runtime", "herdr", "pi", "--", "do it"],
       )
@@ -318,16 +316,14 @@ describe("multi-repository isolated workspace", () => {
       assert.deepStrictEqual(yield* fakeGit.git.linkedWorktrees(app), [appWt])
       assert.deepStrictEqual(yield* fakeGit.git.linkedWorktrees(sdk), [sdkWt])
       assert.deepStrictEqual(
-        (yield* herdr.callsTo("open")).map((call) => [call.project, call.cwd]),
+        (yield* herdr.callsTo("open")).map((call) => [call.directory, call.cwd]),
         [[root, workspace]],
       )
 
-      const view = yield* sessions.get(id)
-      assert.strictEqual(view.git?.branch, "app=\nsdk=")
-      assert.strictEqual(view.git?.pushed, false)
-      assert.strictEqual(view.git?.saved, true)
+      const view = yield* sessions.status(id)
+      assert.deepStrictEqual(view.git, { type: "known", branch: "app=\nsdk=", pushed: false, saved: true, why: "" })
 
-      yield* writeEnd(id, "pi", { text: "status: completed" })
+      yield* writeEnd(id, "pi", { reply: "status: completed" })
       yield* herdr.endExecution(id)
       yield* sessions.check(id)
       assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "succeeded")
@@ -368,7 +364,7 @@ describe("multi-repository isolated workspace", () => {
         payload: {
           agent: "coordinator",
           harness: "pi",
-          fresh: false,
+          harnessSession: "continue",
           terminal: { id: "coord" },
         },
       })
@@ -415,7 +411,7 @@ describe("multi-repository isolated workspace", () => {
         payload: {
           agent: "coordinator",
           harness: "pi",
-          fresh: false,
+          harnessSession: "continue",
           terminal: { id: "coord" },
         },
       })
@@ -429,7 +425,7 @@ describe("multi-repository isolated workspace", () => {
       yield* until(sessionStore.getSession(id), (row) => (row ? executionStateOf(row) : undefined) === "open")
       assert.strictEqual((yield* sessionStore.getSession(id))!.projectId, (yield* projectStore.projectAt(root))?.id)
       assert.isUndefined(yield* projectStore.projectAt(workspace))
-      assert.strictEqual((yield* herdr.callsTo("open"))[0]!.project, root)
+      assert.strictEqual((yield* herdr.callsTo("open"))[0]!.directory, root)
 
       const located = yield* authed(raw, cliHeaders())["server.project"]["project.locate"]({
         query: { directory: workspace },
@@ -450,7 +446,7 @@ describe("multi-repository isolated workspace", () => {
         listed.map((session) => session.sessionId).sort(),
       )
 
-      yield* writeEnd(id, "pi", { text: "status: completed" })
+      yield* writeEnd(id, "pi", { reply: "status: completed" })
       yield* herdr.endExecution(id)
       yield* sessions.check(id)
       yield* herdr.updateAgent(id, (agent) => ({ ...agent, alive: false }))
@@ -459,7 +455,7 @@ describe("multi-repository isolated workspace", () => {
       const before = (yield* herdr.callsTo("open")).length
       yield* sessions.send(id, "again")
       const places = yield* until(herdr.callsTo("open"), (calls) => calls.length > before)
-      assert.strictEqual(places.at(-1)!.project, root)
+      assert.strictEqual(places.at(-1)!.directory, root)
       assert.strictEqual((yield* herdr.callsTo("present")).at(-1)!.info.project, "combo")
     }),
   )

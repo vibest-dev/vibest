@@ -6,13 +6,12 @@ const sqlQueryText = /\b(SELECT|PRAGMA)\s+/
 
 const sqlAllowed = (file) =>
   file.includes("/packages/core/src/database/") ||
-  file.includes("/packages/core/src/import/") ||
   file.endsWith("/packages/core/src/bus.ts") ||
   file.endsWith("/packages/core/src/effect/platform.ts") ||
   /\/packages\/core\/src\/[^/]+\/(?:sql[^/]*|store|projector)\.ts$/.test(file)
 
 const sqlBoundaryMessage =
-  "SQL and SqlClient belong only in database/**, */sql*.ts, */store.ts, */projector.ts, bus.ts, and import/**."
+  "SQL and SqlClient belong only in database/**, */sql*.ts, */store.ts, */projector.ts, and bus.ts."
 
 export const sqlBoundary = {
   create(context) {

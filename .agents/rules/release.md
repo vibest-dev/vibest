@@ -3,7 +3,7 @@
 1. **Trunk-based: `main` never carries a release version.** Every workspace package.json on `main` holds the development
    version `0.0.2-dev`; there is no version bump commit or pull request, and the tag `v<version>` is the only record of a
    release. `0.0.2-dev` sorts after every `0.0.2-beta.N` and `0.0.1` release, so a build from `main` is never
-   offered an update to an older beta and `vibest update` installs nothing on it; E2E's older versions (digits zeroed:
+   offered an update to an older beta and `vibest upgrade` installs nothing on it; E2E's older versions (digits zeroed:
    `0.0.0-dev`, and `0.0.0-old`) sort before it. Builds from different commits of `main` share it: like any two builds
    of one version, they do not tell each other apart. When the release line moves past it (a `0.0.3` beta, or the
    stable `0.0.2` itself), raise it on `main` in an ordinary pull request (`0.0.3-dev`); that is not a release.
@@ -20,7 +20,15 @@
 
    There is no local release or publish path: nobody tags or publishes from a machine.
 
-3. A release that stopped partway is finished by re-running the failed publish job of the same run
+3. Within one run, the publish job tries each npm package up to four times, pausing 30 s, 60 s and 120 s between
+   attempts, when npm fails for a transient reason (a transparency-log error such as `TLOG_CREATE_ENTRY_ERROR`, a 5xx,
+   a network error, or "cannot publish over the previously published version", which a publish that reached the
+   registry but reported an error causes); every attempt first keeps a package already on npm with this tarball. Any
+   other failure (authentication, a 4xx, a different tarball on npm) fails at once.
+   `-f provenance=false` publishes through trusted publishing without a provenance attestation, for when the
+   transparency log is down: npm then contacts no transparency log (an explicit `--provenance=false` turns off the
+   provenance trusted publishing adds by default), and the run summary says so. Everything else is the same.
+   A release that stopped partway is finished by re-running the failed publish job of the same run
    ("Re-run failed jobs"). It keeps a tag already on that commit, each package already
    on npm with the same tarball integrity, and a published GitHub Release whose tag and assets match the checked files. Anything
    else (a tag on another commit, a different tarball, a different or extra asset) fails the job. Never start a new run
@@ -31,7 +39,7 @@
    regular GitHub Release marked Latest; a beta is published under npm's `beta` (never moving `latest`) and is a GitHub
    prerelease. `install.sh` installs the newest stable (Latest)
    and fails, naming `--beta`, when there is none; `install.sh --beta` installs the newest release of either channel,
-   read from the release list (`releases.atom`). `vibest update` follows the channel of the installed version: a stable
+   read from the release list (`releases.atom`). `vibest upgrade` follows the channel of the installed version: a stable
    updates to the newest stable only, a beta (and a build from `main`, `0.0.2-dev`) to the newest release of either
    channel, so a beta user moves to a stable once it is newer. An npm install
    reads the same from `@vibest/cli`'s dist-tags (`latest` for stable, the newer of `latest` and `beta` for either
@@ -49,7 +57,7 @@
    would also rewrite the unreleased `tools/bench` and `e2e`.
 9. The gate is `pnpm verify` as it is: the workflow runs its stages (`--stage`, `--leg`, areas) in parallel jobs and
    replaces no part of it with other commands. Every stage, every leg and every area must run: a new area goes into
-   a suite of the matrix (ci.yml runs the same suites on each trusted same-repository pull request, e2e/test/suites.test.ts). A part the runner cannot run fails the run; fix the runner or verify, never narrow the gate.
+   a suite of the matrix (ci.yml runs the same suites when started by hand, e2e/test/suites.test.ts). A part the runner cannot run fails the run; fix the runner or verify, never narrow the gate.
 
 ## Owner checklist
 

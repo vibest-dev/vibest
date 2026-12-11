@@ -1,4 +1,5 @@
 import { App } from "@vibest/core/app"
+import { Declarations } from "@vibest/core/declared"
 import { RemoteStore } from "@vibest/core/remote/store"
 import { Drain } from "@vibest/core/runtime/drain"
 import { SessionNotFound } from "@vibest/core/session"
@@ -21,7 +22,6 @@ import {
   UserMiddleware,
 } from "@vibest/protocol/middleware"
 import { GENERATION, protocolMismatch } from "@vibest/protocol/protocol"
-import type { Declared } from "@vibest/schema/event"
 import {
   APP_HEADER,
   GENERATION_HEADER,
@@ -37,7 +37,7 @@ import {
 } from "@vibest/schema/headers"
 import { ID } from "@vibest/schema/id"
 import { PROTOCOL } from "@vibest/schema/version"
-import { Data, Effect, Layer, Option, Predicate } from "effect"
+import { Data, Effect, Layer, Option, Predicate, Schema } from "effect"
 import * as Headers from "effect/http/Headers"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
 
@@ -86,22 +86,8 @@ export const harnessOf = (read: Read, name = HARNESS_HEADER) => {
 
 export const processOf = (read: Read) => sessionOf(read)?.process
 
-const declaredOf = (read: Read): Declared | undefined => {
-  const harness = harnessOf(read)
-  const app = harnessOf(read, APP_HEADER)
-
-  if (harness === undefined && app === undefined) return undefined
-
-  return {
-    ...(harness !== undefined && { harness: harness.name }),
-    ...(harness?.session && { harnessSessionId: harness.session }),
-    ...(app !== undefined && { app: app.name }),
-    ...(app?.session && { appSessionId: app.session }),
-  }
-}
-
 const userDeclared = (read: Read) => {
-  const declared = declaredOf(read)
+  const declared = Declarations.declared(harnessOf(read), harnessOf(read, APP_HEADER))
 
   return declared === undefined ? {} : { declared }
 }
@@ -129,7 +115,23 @@ export const admit = <A, E, R, A2, E2>(
 
 export const DefectLive = Layer.succeed(
   DefectMiddleware,
-  DefectMiddleware.of((effect) => effect),
+  DefectMiddleware.of((effect, { endpoint }) =>
+    effect.pipe(
+      Effect.tapError((cause) => {
+        const status =
+          Predicate.isObject(cause) && Schema.isSchema(cause.constructor)
+            ? Number(cause.constructor.ast.annotations?.httpApiStatus ?? 500)
+            : 500
+
+        if (status < 500) return Effect.void
+
+        return (status === 503 ? Effect.logWarning : Effect.logError)("request failed", {
+          endpoint: endpoint.identifier,
+          cause,
+        })
+      }),
+    ),
+  ),
 )
 
 export const AdmissionLive = Layer.effect(
@@ -163,7 +165,6 @@ type IdentityRow = NonNullable<Effect.Success<ReturnType<SessionStore.Interface[
 
 type Identity = Data.TaggedEnum<{
   NoSession: { readonly id: string | undefined }
-  NoProject: { readonly row: IdentityRow }
   WrongProject: { readonly row: IdentityRow; readonly project: string }
   Known: { readonly row: IdentityRow }
 }>
@@ -180,9 +181,7 @@ export const identify = (sessionStore: SessionStore.Interface, read: Read) =>
     if (!row) return Identity.NoSession({ id })
     const project = read(PROJECT_HEADER)
 
-    if (project === undefined) return Identity.NoProject({ row })
-
-    if (project !== row.projectId) return Identity.WrongProject({ row, project })
+    if (project !== undefined && project !== row.projectId) return Identity.WrongProject({ row, project })
     yield* noteConversation(sessionStore, read, row)
 
     return Identity.Known({ row })
@@ -276,9 +275,6 @@ export const resolveCaller = (
 
     if (Predicate.isTagged(who, "NoSession"))
       return yield* new SessionNotFound({ sessionId: session.id, message: `no session ${session.id}` })
-
-    if (Predicate.isTagged(who, "NoProject"))
-      return yield* bad(`${method} claims session ${who.row.id} without ${PROJECT_HEADER} (VIBEST_PROJECT_ID)`)
 
     if (Predicate.isTagged(who, "WrongProject"))
       return yield* bad(

@@ -10,7 +10,6 @@ const base: VibestProject = {
   id: "x",
   machine: LOCAL,
   directory: "/a/b",
-  activity: "idle",
   repositories: [],
   changedAt: 0,
 }
@@ -66,7 +65,13 @@ describe("projectGroups", () => {
       repositories: [api, web, { path: "/d", identity: "h/docs" }],
     }
 
-    const merged = projectGroups({ projects: [there, more, here], sessions: [], machines: [], note: "" })
+    const merged = projectGroups({
+      projects: [there, more, here],
+      sessions: [],
+      machines: [],
+      machineKind: null,
+      note: "",
+    })
 
     expect(merged.map((g) => [g.key, g.members.map((m) => m.project.id)])).toEqual([
       ["h/api+h/web", ["here", "there"]],
@@ -86,6 +91,7 @@ describe("projectGroups", () => {
       projectGroups({
         projects: [{ ...base, directory, repositories: [{ path: directory, identity }] }],
         sessions: [],
+        machineKind: null,
         machines: [],
         note: "",
       })[0]?.label

@@ -9,6 +9,7 @@ import (
 
 	"github.com/vibest-dev/vibest/go/api"
 	"github.com/vibest-dev/vibest/go/connect"
+	"github.com/vibest-dev/vibest/go/harnessdetect"
 	"github.com/vibest-dev/vibest/go/hook"
 	"github.com/vibest-dev/vibest/go/sock"
 )
@@ -54,15 +55,14 @@ func execVibestd() int {
 		WriteStderrLine(currentExeError(err))
 		return 127
 	}
-	override, _ := api.VibestdExecOverride()
-	target, err := api.ResolveVibestdExecFrom(selfExe, override)
+	target, err := api.ResolveVibestdExecFrom(selfExe)
 	if err != nil {
 		WriteStderrLine("vibest: " + err.Error())
 		return 127
 	}
-	env := os.Environ()
-	if os.Getenv("VIBEST_CLI") == "" {
-		env = append(env, "VIBEST_CLI="+selfExe)
+	env := harnessdetect.Without(os.Environ())
+	if os.Getenv("VIBEST_CLI_PATH") == "" {
+		env = append(env, "VIBEST_CLI_PATH="+selfExe)
 	}
 	err = syscall.Exec(target, []string{selfExe}, env)
 	WriteStderrLine("vibest: failed to exec " + target + ": " + sock.OSErrorText(err))

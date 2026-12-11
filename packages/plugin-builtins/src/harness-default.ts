@@ -12,7 +12,7 @@ export const harnessDefaultPlugin = (configured: Effect.Effect<string | undefine
           if (event.harness !== undefined) return
 
           const available = (harness: string | undefined) =>
-            event.harnesses.some((h) => h.harness === harness && h.available)
+            event.harnesses.some((h) => h.harnessId === harness && h.status.type === "available")
 
           const saved = yield* configured
 

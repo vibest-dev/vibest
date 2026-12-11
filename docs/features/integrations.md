@@ -11,7 +11,7 @@ Each harness's plugin is part of the vibest install, and there is nothing to ins
 
 ## I2. The binary finds its embedded plugins
 
-The compiled vibest binary embeds all harness plugins and built-in skills inside itself and materializes them to `<VIBEST_HOME>/cache/assets/<version>-<hash>/` on vibestd startup, so a standalone copied binary runs `vibest doctor` cleanly without `VIBEST_HARNESSES` or a sibling `harnesses/` folder. A `VIBEST_HARNESSES` left pointing at a directory that no longer exists (for example by an older npm launcher before `vibest update`) is ignored, and vibestd uses the embedded plugins.
+The compiled vibest binary embeds all harness plugins and built-in skills inside itself and materializes them to `<VIBEST_HOME>/cache/assets/<version>-<hash>/` on vibestd startup, so a standalone copied binary runs `vibest doctor` cleanly without a sibling `harnesses/` folder.
 
 ## I3. Pi runs vibest's extension
 
@@ -49,7 +49,7 @@ Claude starts without a settings file; vibest's plugin guards each tool call ins
 When another `vibest` comes first on PATH, even when the pane's login shell puts it first again (as fnm does), the
 integrations still reach the vibest that started them: a Pi entry session reports ready, Pi and Claude subagents deliver
 their messages, an entry session restarts, and the other vibest never runs. A plain `vibest` an agent types reaches the
-same vibest: every session starts with `VIBEST_CLI` set to it and its directory first on PATH.
+same vibest: every session starts with `VIBEST_CLI_PATH` set to it and its directory first on PATH.
 
 ## I15. Built-in skills over the CLI
 

@@ -7,7 +7,7 @@ import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 import { TEXT_HELP } from "../cli.ts"
 import { described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
-import { AdmissionMiddleware, CallerMiddleware, ProtocolMiddleware, UserMiddleware } from "../middleware.ts"
+import { AdmissionMiddleware, CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
 import { InvalidCursor, Page, PAGE_FIELDS, PageQuery } from "../page.ts"
 import { ProjectHeaders } from "../protocol.ts"
 import { BooleanFromQuery } from "../schemas.ts"
@@ -36,54 +36,55 @@ const endpoints = HttpApiGroup.make("server.attention").add(
         args: ["summary"],
         fields: {
           summary: "What the user needs to decide or do",
-          issue: "The issue it is about: its number (1 or I-1) or id (iss_…)",
+          issueId: { name: "issue", help: "The issue it is about: its number (1 or I-1) or id (iss_…)" },
+          ui: {
+            help: "A file with the ui as A2UI Express, or - to read it from stdin (the attention skill says how)",
+            file: true,
+          },
         },
       },
     }),
   ),
-  HttpApiEndpoint.post("attention.reply", "/api/attention/:attentionId/reply", {
+  HttpApiEndpoint.get("attention.ui", "/api/attention/:attentionId/ui", {
     params: refParam,
     headers: ProjectHeaders,
-    payload: Schema.Struct({
-      message: Schema.String.annotate({ description: "The reply text; - reads it from stdin" }),
+    success: Attention.Messages,
+    error: [...LOOKUP_ERRORS, Attention.InvalidAttention],
+  }).pipe(
+    described("Compile an open item's ui", "agent", {
+      description:
+        "The A2UI v1.0 messages of an open item's ui, compiled from the source its agent wrote. A client that cannot draw them shows the summary",
     }),
-    success: Attention.Info,
-    error: [...LOOKUP_ERRORS, Attention.InvalidAttention, SessionNotFound],
-  })
-    .middleware(UserMiddleware)
-    .middleware(AdmissionMiddleware)
-    .pipe(
-      described("Answer an attention item's session", "user", {
-        cli: {
-          command: "attention reply",
-          output: "object",
-          about:
-            "Answer an open item: the message goes to its session as yours, and the item is resolved. Only the user runs this",
-          args: ["attentionId", "message"],
-          fields: { attentionId: { ...ITEM_REF, nonEmpty: false }, message: { help: TEXT_HELP, stdin: true } },
-        },
-      }),
-    ),
+  ),
   HttpApiEndpoint.post("attention.resolve", "/api/attention/resolve", {
     headers: ProjectHeaders,
     payload: Attention.ResolveInput,
-    success: Schema.Array(Attention.Info),
-    error: [...LOOKUP_ERRORS, Attention.InvalidAttention],
-  }).pipe(
-    described("Resolve attention items", "agent", {
-      cli: {
-        command: "attention resolve",
-        output: "array",
-        about:
-          "Close an item without answering it (an agent withdraws its own question once it no longer needs it), or, for the user, every open item with --all",
-        args: ["id"],
-        fields: { id: ITEM_REF, all: "Every open item of this project (the user only)" },
-      },
-    }),
-  ),
+    success: Page("AttentionResolvePage", Attention.Info),
+    error: [...LOOKUP_ERRORS, Attention.InvalidAttention, SessionNotFound],
+  })
+    .middleware(AdmissionMiddleware)
+    .pipe(
+      described("Resolve attention items", "agent", {
+        cli: {
+          command: "attention resolve",
+          output: "page",
+          about:
+            "End an item. With a message the user answers it: the message goes to the item's session as the user's. Without one the user dismisses it, or an agent withdraws its own once it no longer needs it; --all is every open item, for the user",
+          args: ["attentionId", "message"],
+          fields: {
+            attentionId: ITEM_REF,
+            message: { help: TEXT_HELP, stdin: true },
+            all: "Every open item of this project (the user only)",
+          },
+        },
+      }),
+    ),
   HttpApiEndpoint.get("attention.list", "/api/attention", {
     headers: ProjectHeaders,
-    query: { all: Schema.optional(BooleanFromQuery).annotateKey({ description: "Resolved items too" }), ...PageQuery },
+    query: {
+      resolved: Schema.optional(BooleanFromQuery).annotateKey({ description: "Resolved items too" }),
+      ...PageQuery,
+    },
     success: Page("AttentionPage", Attention.Info),
     error: [Forbidden, ProjectNotFound, InvalidCursor],
   }).pipe(
@@ -93,7 +94,7 @@ const endpoints = HttpApiGroup.make("server.attention").add(
         output: "page",
         about:
           "This project's open items, or every project's outside a project, the most recently changed first, a page at a time: {data, cursor}; pass cursor.next as --cursor for the next page",
-        fields: { all: { help: "Resolved items too", default: false }, ...PAGE_FIELDS },
+        fields: { resolved: { name: "all", help: "Resolved items too", default: false }, ...PAGE_FIELDS },
       },
     }),
   ),
@@ -107,6 +108,7 @@ export const AttentionGroup = endpoints
   .annotateMerge(
     OpenApi.annotations({
       title: "attention",
-      description: "Items that wait on the user: ask for a decision, review or unblock, list, answer, resolve",
+      description:
+        "Items that wait on the user: ask for a decision, review or unblock, list, read the ui, answer, resolve",
     }),
   )

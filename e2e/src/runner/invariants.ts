@@ -1,6 +1,5 @@
 import crypto from "node:crypto"
 import fs from "node:fs/promises"
-import os from "node:os"
 import path from "node:path"
 
 import type { Schema } from "effect"
@@ -45,7 +44,7 @@ export const historyNaming = async (worlds: ReadonlyArray<string>, files = histo
 export const changedUserFiles = (before: Record<string, string>, after: Record<string, string>) =>
   Object.keys(before).filter((file) => before[file] !== after[file])
 
-export const herdrSessionsLeft = async (prefix: string) =>
-  (await fs.readdir(path.join(os.homedir(), ".config", "herdr", "sessions")).catch(() => [] as Array<string>)).filter(
+export const herdrSessionsLeft = async (sessions: string, prefix: string) =>
+  (await fs.readdir(sessions).catch(() => [] as Array<string>)).filter(
     (name) => name === prefix || name.startsWith(`${prefix}-`),
   )

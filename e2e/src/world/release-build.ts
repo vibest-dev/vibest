@@ -6,8 +6,7 @@ import { detectPlatformTarget } from "@vibest/cli/platform-target"
 
 import { checkout } from "../world.ts"
 
-export const OLDER_COMMIT = "3d21eb816d32fb12db50d193250c4a2543d6dfd6"
-export const OLDER_VERSION = "0.0.1-beta.0"
+export const OLDER_VERSION = "0.0.2-beta.15"
 export const NEWER_VERSION = "99.0.0"
 
 const buildEnv = () =>
@@ -65,18 +64,6 @@ const setVersion = async (source: string, version: string) => {
   }
 }
 
-const hasTree = (commit: string) =>
-  Bun.spawnSync(["git", "cat-file", "-e", `${commit}^{tree}`], {
-    cwd: checkout,
-    env: buildEnv(),
-    stdout: "ignore",
-    stderr: "ignore",
-  }).exitCode === 0
-
-export const ensureCommit = async (commit: string) => {
-  if (!hasTree(commit)) await run(checkout, ["git", "fetch", "--no-tags", "--depth=1", "origin", commit], buildEnv())
-}
-
 const build = async (commit: string, version: string, into: string) => {
   const staging = await fs.mkdtemp(path.join(os.tmpdir(), "vibest-e2e-release-building-"))
   const source = path.join(staging, "source")
@@ -85,7 +72,6 @@ const build = async (commit: string, version: string, into: string) => {
 
   try {
     await fs.mkdir(source)
-    await ensureCommit(commit)
     await run(checkout, ["sh", "-c", 'git archive "$1" | tar -x -C "$2"', "sh", commit, source], env)
     await run(source, ["sh", "-c", "git init --quiet && git add --all"], env)
     await run(source, ["pnpm", "install", "--frozen-lockfile", "--prefer-offline"], env)
@@ -107,6 +93,7 @@ const build = async (commit: string, version: string, into: string) => {
     )
     await fs.copyFile(path.join(source, "packages/cli/install.sh"), path.join(out, "github", "install.sh"))
     await fs.writeFile(path.join(out, "github", "version"), `${version}\n`)
+    await run(path.join(out, "github"), ["sh", "-c", "shasum -a 256 vibest-*.tar.gz > SHA256SUMS"], env)
     await fs.rename(out, into).catch(async (error) => {
       if (!(await exists(into))) throw error
     })
@@ -142,8 +129,7 @@ const stale = async (lock: string) => {
   }
 }
 
-export const releaseBuild = async (version: string, commit = OLDER_COMMIT) => {
-  const dir = path.join(os.tmpdir(), `vibest-e2e-release-${commit}-${version}`)
+const once = async (dir: string, make: (into: string) => Promise<void>) => {
   const lock = `${dir}.lock`
 
   for (;;) {
@@ -156,10 +142,50 @@ export const releaseBuild = async (version: string, commit = OLDER_COMMIT) => {
   }
 
   try {
-    if (!(await exists(dir))) await build(commit, version, dir)
+    if (!(await exists(dir))) await make(dir)
 
     return dir
   } finally {
     await fs.rm(lock, { force: true })
   }
 }
+
+export const releaseBuild = (version: string, commit: string) =>
+  once(path.join(os.tmpdir(), `vibest-e2e-release-${commit}-${version}`), (into) => build(commit, version, into))
+
+const download = async (url: string, file: string) => {
+  const response = await fetch(url)
+
+  if (!response.ok) throw new Error(`GET ${url}: ${response.status}`)
+  await Bun.write(file, response)
+}
+
+const published = async (version: string, into: string) => {
+  const staging = await fs.mkdtemp(path.join(os.tmpdir(), "vibest-e2e-release-downloading-"))
+  const target = detectPlatformTarget()
+  const assets = `https://github.com/vibest-dev/vibest/releases/download/v${version}`
+
+  try {
+    await Promise.all([
+      ...["install.sh", "version", "SHA256SUMS", `vibest-${target}.tar.gz`].map((name) =>
+        download(`${assets}/${name}`, path.join(staging, "github", name)),
+      ),
+      ...["cli", `cli-${target}`].map((name) =>
+        download(
+          `https://registry.npmjs.org/@vibest/${name}/-/${name}-${version}.tgz`,
+          path.join(staging, "npm", `vibest-${name}-${version}.tgz`),
+        ),
+      ),
+    ])
+    await fs.rename(staging, into).catch(async (error) => {
+      if (!(await exists(into))) throw error
+    })
+  } finally {
+    await fs.rm(staging, { recursive: true, force: true })
+  }
+}
+
+export const olderRelease = () =>
+  once(path.join(os.tmpdir(), `vibest-e2e-release-published-${OLDER_VERSION}`), (into) =>
+    published(OLDER_VERSION, into),
+  )

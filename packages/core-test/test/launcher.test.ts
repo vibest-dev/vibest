@@ -18,7 +18,7 @@ const insertTopLevel = (projectId: string, name: string, cwd: string) =>
     const id = yield* sessionStore.newSessionId
 
     yield* sessionStore.insertSession(
-      session(id, { name, terminal: null, createdAt: Date.now(), lastActive: Date.now() }),
+      session(id, { name, terminal: null, createdAt: Date.now(), lastActiveAt: Date.now() }),
       projectId,
       { cwd },
     )
@@ -52,7 +52,7 @@ describe.concurrent("Launcher project near-terminal", () => {
             terminal: { session: "session:live", block: "block:1" },
             startedAt: 100,
             createdAt: 100,
-            lastActive: 100,
+            lastActiveAt: 100,
           }),
           projectId,
           { cwd: repo },
@@ -67,7 +67,7 @@ describe.concurrent("Launcher project near-terminal", () => {
             startedAt: 200,
             exitedAt: 250,
             createdAt: 200,
-            lastActive: 250,
+            lastActiveAt: 250,
           }),
           projectId,
           { cwd: repo },
@@ -81,10 +81,10 @@ describe.concurrent("Launcher project near-terminal", () => {
             terminal: { session: "session:remote", block: "block:3" },
             startedAt: 300,
             createdAt: 300,
-            lastActive: 300,
+            lastActiveAt: 300,
           }),
           projectId,
-          { cwd: repo, origin: { remote: "remote-1", project: "remote-proj" } },
+          { cwd: repo, origin: { machineId: "remote-1", projectId: "remote-proj" } },
         )
 
         const elsewhereId = yield* sessionStore.newSessionId
@@ -95,7 +95,7 @@ describe.concurrent("Launcher project near-terminal", () => {
             terminal: { session: "session:elsewhere", block: "block:4" },
             startedAt: 400,
             createdAt: 400,
-            lastActive: 400,
+            lastActiveAt: 400,
           }),
           otherProject,
           { cwd: "/work/other" },
@@ -129,7 +129,7 @@ describe.concurrent("Launcher project near-terminal", () => {
       const s1 = yield* insertTopLevel(projectA, "first", repoA)
 
       const t1 = yield* openStarted(fake.runtime, undefined, s1, {
-        project: repoA,
+        directory: repoA,
         cwd: repoA,
         launch: () => ({ argv: [], env: {} }),
       })
@@ -140,7 +140,7 @@ describe.concurrent("Launcher project near-terminal", () => {
 
       const s2 = yield* insertTopLevel(projectA, "second", repoA)
       yield* openStarted(fake.runtime, undefined, s2, {
-        project: repoA,
+        directory: repoA,
         cwd: repoA,
         launch: () => ({ argv: [], env: {} }),
       })
@@ -154,7 +154,7 @@ describe.concurrent("Launcher project near-terminal", () => {
 
       const s3 = yield* insertTopLevel(projectA, "third", repoA)
       yield* openStarted(fake.runtime, undefined, s3, {
-        project: repoA,
+        directory: repoA,
         cwd: repoA,
         launch: () => ({ argv: [], env: {} }),
       })
@@ -165,7 +165,7 @@ describe.concurrent("Launcher project near-terminal", () => {
 
       const sB = yield* insertTopLevel(projectB, "other-project", repoB)
       yield* openStarted(fake.runtime, undefined, sB, {
-        project: repoB,
+        directory: repoB,
         cwd: repoB,
         launch: () => ({ argv: [], env: {} }),
       })
@@ -184,14 +184,14 @@ describe.concurrent("Launcher project near-terminal", () => {
 
       const s1 = yield* insertTopLevel(projectId, "first", repo)
       yield* openStarted(fake.runtime, undefined, s1, {
-        project: repo,
+        directory: repo,
         cwd: repo,
         launch: () => ({ argv: [], env: {} }),
       })
 
       const s2 = yield* insertTopLevel(projectId, "targeted", repo)
       yield* openStarted(fake.runtime, "other-session", s2, {
-        project: repo,
+        directory: repo,
         cwd: repo,
         launch: () => ({ argv: [], env: {} }),
       })
@@ -217,13 +217,13 @@ describe.concurrent("Launcher project near-terminal", () => {
         root: repo,
         at: { id: "local" },
         sessionId: undefined,
-        fresh: false,
+        harnessSession: "continue",
         harness: "pi",
         provider: undefined,
         model: undefined,
         focus: false,
         runtime: "herdr",
-        agent: { id: "coordinator", named: false },
+        agent: "coordinator",
       }
 
       const first = yield* entry.launch(launchInput)
@@ -262,21 +262,21 @@ describe.concurrent("Launcher project near-terminal", () => {
       const creator = yield* insertTopLevel(projectId, "creator", repo)
 
       const creatorTerminal = yield* openStarted(fake.runtime, undefined, creator, {
-        project: repo,
+        directory: repo,
         cwd: repo,
         launch: () => ({ argv: [], env: {} }),
       })
 
       const childId = yield* sessionStore.newSessionId
       yield* sessionStore.insertSession(
-        session(childId, { name: "child", terminal: null, createdAt: Date.now(), lastActive: Date.now() }),
+        session(childId, { name: "child", terminal: null, createdAt: Date.now(), lastActiveAt: Date.now() }),
         projectId,
         { cwd: repo, parentSessionId: creator.id },
       )
       const child = (yield* sessionStore.getSession(childId))!
 
       yield* openStarted(fake.runtime, undefined, child, {
-        project: repo,
+        directory: repo,
         cwd: repo,
         launch: () => ({ argv: [], env: {} }),
       })

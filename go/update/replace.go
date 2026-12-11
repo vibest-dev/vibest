@@ -41,15 +41,12 @@ type installRollback struct {
 	previousBin        previousBin
 	currentFile        string
 	previousVersion    string
-	binRecordFile      string
-	previousBinRecord  string
 	createdVersionDir  string
 	replacedVersionDir string
 }
 
 func (r *installRollback) rollback(binReplaced bool) {
 	restoreRecord(r.currentFile, r.previousVersion)
-	restoreRecord(r.binRecordFile, r.previousBinRecord)
 	switch {
 	case binReplaced && r.previousBin.kind == noPreviousBin:
 		_ = os.Remove(r.binLink)
@@ -126,7 +123,6 @@ func InstallVersionedLayout(stagedDir, version, shareDir, binDir string, verifyV
 	targetBin := joinPath(versionDir, "bin/vibest")
 	binLink := joinPath(binDir, "vibest")
 	currentFile := joinPath(shareDir, "current")
-	binRecordFile := joinPath(shareDir, "bin")
 
 	previous, err := snapshotExistingBin(binLink, binDir)
 	if err != nil {
@@ -142,8 +138,6 @@ func InstallVersionedLayout(stagedDir, version, shareDir, binDir string, verifyV
 		previousBin:        previous,
 		currentFile:        currentFile,
 		previousVersion:    readTrimmedRecord(currentFile),
-		binRecordFile:      binRecordFile,
-		previousBinRecord:  readTrimmedRecord(binRecordFile),
 		createdVersionDir:  versionDir,
 		replacedVersionDir: replacedVersionDir,
 	}
@@ -155,11 +149,7 @@ func InstallVersionedLayout(stagedDir, version, shareDir, binDir string, verifyV
 		return InstalledLayout{}, replaceFailed(fmt.Sprintf("could not stage symlink %s: %s", binLink, sock.OSErrorText(err)))
 	}
 
-	err = writeTextAtomic(binRecordFile, binDir+"\n")
-	if err == nil {
-		err = writeTextAtomic(currentFile, version+"\n")
-	}
-	if err != nil {
+	if err := writeTextAtomic(currentFile, version+"\n"); err != nil {
 		_ = os.Remove(tmpLink)
 		state.rollback(false)
 		return InstalledLayout{}, replaceFailed("could not update install metadata: " + sock.OSErrorText(err))

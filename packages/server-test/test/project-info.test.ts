@@ -12,13 +12,13 @@ describe("project info from the machine that owns the project", () => {
     Effect.gen(function* () {
       const repo = yield* makeRepository
       const cli = yield* asCli(yield* client, repo)
-      const { projectId } = yield* cli["server.project"]["project.open"]({ payload: { directory: repo } })
+      const { projectId } = yield* cli["server.project"]["project.add"]({ payload: { directory: repo } })
       const remoteId = randomId()
       const named = authed(yield* client, peerHeaders(remoteId, { projectId }))
 
-      yield* named["server.remote"]["remote.hello"]({ payload: { id: remoteId, name: "b", callsMe: "a" } })
+      yield* named["server.remote"]["remote.hello"]({ payload: { machineId: remoteId, name: "b", callsMe: "a" } })
 
-      const info = yield* named["server.project"]["project.info"]({ headers: {} })
+      const info = yield* named["server.project"]["project.current"]({ headers: {} })
 
       assert.strictEqual(info.notes, `${info.directory}/${ProjectFolder.notes}`)
       assert.strictEqual(info.preferences, `${info.directory}/${ProjectFolder.preferences}`)
@@ -26,7 +26,7 @@ describe("project info from the machine that owns the project", () => {
       assert.strictEqual(info.artifacts, `${info.directory}/${ProjectFolder.artifacts}`)
 
       const unnamed = authed(yield* client, peerHeaders(remoteId))
-      const refused = yield* Effect.exit(unnamed["server.project"]["project.info"]({ headers: {} }))
+      const refused = yield* Effect.exit(unnamed["server.project"]["project.current"]({ headers: {} }))
 
       assert.strictEqual(failureTag(refused), "Forbidden")
     }),

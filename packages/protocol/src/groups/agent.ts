@@ -1,3 +1,4 @@
+import { Agent } from "@vibest/schema/agent"
 import { MachineIncompatible, MachineUnavailable, MachineNotFound } from "@vibest/schema/machine"
 import { AgentEntry, InvalidAgent } from "@vibest/schema/session"
 import { Schema } from "effect"
@@ -6,39 +7,22 @@ import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/ht
 import { described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
 import { CallerMiddleware, ProtocolMiddleware, UserMiddleware } from "../middleware.ts"
-import { Page, PageCursor } from "../page.ts"
+import { Page } from "../page.ts"
 
 const endpoints = HttpApiGroup.make("server.agent").add(
   HttpApiEndpoint.get("agent.list", "/api/agent", {
-    success: Schema.Struct({
-      data: Schema.Array(AgentEntry),
-      cursor: PageCursor,
-      invalid: Schema.Array(InvalidAgent),
-    }).annotate({ identifier: "AgentPage" }),
+    success: Page("AgentPage", AgentEntry, { invalid: Schema.Array(InvalidAgent) }),
     error: [Forbidden, MachineNotFound, MachineUnavailable, MachineIncompatible],
   }).pipe(described("List agent definitions", "open", { codemode: "default" })),
   HttpApiEndpoint.get("agent.outdated", "/api/agent/outdated", {
-    success: Page(
-      "OutdatedAgentPage",
-      Schema.Struct({
-        sessionId: Schema.String,
-        agent: Schema.String,
-        harness: Schema.String,
-        integration: Schema.NullOr(Schema.String),
-        working: Schema.Boolean,
-        blocked: Schema.NullOr(Schema.String),
-      }),
-    ),
+    success: Page("OutdatedAgentPage", Agent.Outdated),
     error: [Forbidden],
   })
     .middleware(UserMiddleware)
     .middleware(CallerMiddleware)
     .pipe(described("List outdated agents", "user", { codemode: "offered" })),
   HttpApiEndpoint.post("agent.restart", "/api/agent/restart", {
-    payload: Schema.Struct({
-      sessionIds: Schema.Array(Schema.String),
-      after: Schema.optional(Schema.Number),
-    }),
+    payload: Agent.RestartInput,
     success: HttpApiSchema.NoContent,
     error: [Forbidden],
   })

@@ -45,16 +45,26 @@ func DefaultReleaseConfig() ReleaseConfig {
 	}
 }
 
-func ReleaseConfigFromEnv() ReleaseConfig {
+func ReleaseConfigFor(method InstallMethod) ReleaseConfig {
 	config := DefaultReleaseConfig()
-	if value := os.Getenv("VIBEST_RELEASES_URL"); value != "" {
+	if value := RecordedReleases(method); value != "" {
 		config.ReleasesURL = value
 	}
-	config.DownloadURL = os.Getenv("VIBEST_DOWNLOAD_URL")
 	if value := os.Getenv("npm_config_registry"); value != "" {
 		config.NpmRegistryURL = value
 	}
 	return config
+}
+
+func RecordedReleases(method InstallMethod) string {
+	if method.Kind != InstallCurl {
+		return ""
+	}
+	data, err := os.ReadFile(joinPath(method.ShareDir, "releases"))
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(data))
 }
 
 type ReleaseInfo struct {
@@ -191,12 +201,11 @@ func UpdateNoticeMessage(currentVersion, latestVersion string, suppressed bool) 
 	if suppressed || latestVersion == "" || !IsOutdated(currentVersion, latestVersion) {
 		return "", false
 	}
-	return "vibest " + latestVersion + " is available (current: " + currentVersion + "); update with: vibest update", true
+	return "vibest " + latestVersion + " is available (current: " + currentVersion + "); upgrade with: vibest upgrade", true
 }
 
 func UpdateNoticeFromEnv(currentVersion, latestVersion string) (string, bool) {
-	suppressed := os.Getenv("VIBEST_SESSION_ID") != "" || os.Getenv("VIBEST_NO_UPDATE_CHECK") != ""
-	return UpdateNoticeMessage(currentVersion, latestVersion, suppressed)
+	return UpdateNoticeMessage(currentVersion, latestVersion, os.Getenv("VIBEST_SESSION_ID") != "")
 }
 
 func ResolveCurlRelease(client *http.Client, config ReleaseConfig, channel Channel, target *PlatformTarget) (ReleaseInfo, error) {

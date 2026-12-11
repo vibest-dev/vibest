@@ -46,7 +46,7 @@ export const piEntry = async (w: World, name: string, url: string) => {
 export const runSub = async (w: World, repo: string, session: string, url: string, name: string, task: string) =>
   await runId(
     w,
-    ["pi", "--session", session, "--env", `PI_CODING_AGENT_DIR=${await piDir(w, name, url)}`, "--", task],
+    ["pi", "--runtime-session", session, "--env", `PI_CODING_AGENT_DIR=${await piDir(w, name, url)}`, "--", task],
     { cwd: repo, timeoutMs: 90_000 },
   )
 
@@ -90,12 +90,12 @@ export const entryIdOf = (w: World) =>
 const sendsFrom = (w: World, sender: string, recipient: string) =>
   rows<{ id: number; status: string; execution: number | null; content: string }>(
     w,
-    "SELECT id, status, recipient_execution_id AS execution, content FROM inbox WHERE sender_session_id = ? AND recipient_session_id = ? AND sender_type != 'vibest' AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = inbox.recipient_session_id AND s.message_id = inbox.id)",
+    "SELECT id, status, recipient_execution_id AS execution, text AS content FROM inbox WHERE sender_session_id = ? AND recipient_session_id = ? AND sender_type != 'vibest' AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = inbox.recipient_session_id AND s.message_id = inbox.id)",
     sender,
     recipient,
   )
 
-const countFacts = (w: World, sql: string, ...args: Array<string | number>) =>
+export const countFacts = (w: World, sql: string, ...args: Array<string | number>) =>
   row<{ n: number }>(w, `SELECT count(*) AS n FROM event WHERE ${sql}`, ...args)?.n ?? 0
 
 export const sendingModel = (to: () => string, message: string) =>
@@ -126,7 +126,7 @@ const executionErrorChecks: ReadonlyArray<Check> = [
         const notices = () =>
           rows<{ status: string; recipient: string | null; content: string }>(
             w,
-            "SELECT status, recipient_session_id AS recipient, content FROM inbox WHERE about_session_id = ? AND sender_type = 'vibest'",
+            "SELECT status, recipient_session_id AS recipient, text AS content FROM inbox WHERE about_session_id = ? AND sender_type = 'vibest'",
             id,
           )
 
@@ -180,7 +180,7 @@ const sendChecks: ReadonlyArray<Check> = [
         expect(
           countFacts(
             w,
-            "aggregate_id = ? AND type = 'session.inbox.enqueued.2' AND json_extract(data, '$.messageId') = ?",
+            "aggregate_id = ? AND type = 'session.inbox.enqueued.3' AND json_extract(data, '$.messageId') = ?",
             entryId,
             sent[0]!.id,
           ) === 1 &&
@@ -250,7 +250,7 @@ const sendChecks: ReadonlyArray<Check> = [
         expect(
           countFacts(
             w,
-            "aggregate_id = ? AND type = 'session.inbox.enqueued.2' AND json_extract(data, '$.sender.sessionId') = ?",
+            "aggregate_id = ? AND type = 'session.inbox.enqueued.3' AND json_extract(data, '$.sender.sessionId') = ?",
             siblingId,
             id,
           ) === 0,
@@ -313,7 +313,7 @@ const sendChecks: ReadonlyArray<Check> = [
           `missing a Forbidden refusal: ${written}`,
         )
         expect(
-          countFacts(w, "type = 'session.inbox.enqueued.2' AND json_extract(data, '$.sender.sessionId') = ?", id) === 0,
+          countFacts(w, "type = 'session.inbox.enqueued.3' AND json_extract(data, '$.sender.sessionId') = ?", id) === 0,
           `a session.inbox.enqueued names ${id} as sender`,
         )
       } finally {
@@ -350,7 +350,7 @@ const sendChecks: ReadonlyArray<Check> = [
         const m = await piEntry(w, "send-killed", entryModel.url)
         session = m.session
         const entryId = entryIdOf(w)
-        const socket = path.join(w.home, ".config", "herdr", "sessions", session, "herdr.sock")
+        const socket = w.herdrSocket(session)
         target = await runSub(w, m.repo, session, held.url, "pi-send-killed-b", ask("held"))
         await until("the subagent's execution held", () => held.held() > 0, 60_000)
         await w.ok(["send", entryId, "--", "send-now"], { cwd: m.repo })
@@ -363,7 +363,7 @@ const sendChecks: ReadonlyArray<Check> = [
         const notices = () =>
           rows<{ status: string; sender: string | null }>(
             w,
-            "SELECT status, about_session_id AS sender FROM inbox WHERE recipient_session_id = ? AND sender_type = 'vibest' AND instr(content, 'was not delivered') > 0",
+            "SELECT status, about_session_id AS sender FROM inbox WHERE recipient_session_id = ? AND sender_type = 'vibest' AND instr(text, 'was not delivered') > 0",
             entryId,
           )
 
@@ -410,15 +410,11 @@ const checks: ReadonlyArray<Check> = [
         )
 
         const seqOf = (type: string) =>
-          row<{ seq: number }>(
-            w,
-            "SELECT min(seq) AS seq FROM event WHERE aggregate_id = ? AND type = ?",
-            sub,
-            `${type}.1`,
-          )?.seq
+          row<{ seq: number }>(w, "SELECT min(seq) AS seq FROM event WHERE aggregate_id = ? AND type = ?", sub, type)
+            ?.seq
 
-        const started = seqOf("session.execution.allocated")
-        const placed = seqOf("process.updated")
+        const started = seqOf("session.execution.allocated.1")
+        const placed = seqOf("process.updated.2")
         expect(
           started !== undefined && placed !== undefined && started < placed,
           `session.execution.allocated at ${started}, process.updated at ${placed}`,
@@ -618,7 +614,7 @@ const checks: ReadonlyArray<Check> = [
         )
         expect(inboxRows(w, "? IN (sender_session_id, about_session_id)", id) === 0, `rows sent by ${id}`)
         expect(
-          countFacts(w, "type = 'session.inbox.enqueued.2' AND json_extract(data, '$.sender.sessionId') = ?", id) === 0,
+          countFacts(w, "type = 'session.inbox.enqueued.3' AND json_extract(data, '$.sender.sessionId') = ?", id) === 0,
           `a session.inbox.enqueued names ${id} as sender`,
         )
       } finally {
@@ -695,79 +691,6 @@ const checks: ReadonlyArray<Check> = [
     },
   },
   {
-    id: "S74",
-    title:
-      "vibest send --steer ends a Pi subagent's held execution interrupted and its message is delivered alone before a send queued earlier; on an idle session --steer is a plain send",
-    run: async (w) => {
-      needs("pi", "herdr")
-      const entryModel = heldModel()
-      entryModel.release()
-      const model = heldModel()
-      let session = ""
-
-      try {
-        const m = await piEntry(w, "steer", entryModel.url)
-        session = m.session
-        const sub = await runSub(w, m.repo, session, model.url, "pi-steer-sub", ask("stuck"))
-        await until("the subagent's execution held", () => model.held() > 0, 60_000)
-        await w.ok(["send", sub, "--", ask("earlier")], { cwd: m.repo })
-        await w.ok(["send", "--steer", sub, "--", ask("steered")], { cwd: m.repo, timeoutMs: 60_000 })
-        model.release()
-        await until(
-          "the earlier send's reply",
-          async () => (await replyOf(w, sub, m.repo)).includes("done-earlier"),
-          90_000,
-        )
-
-        const delivered = rows<{ execution: number; content: string }>(
-          w,
-          "SELECT recipient_execution_id AS execution, content FROM inbox WHERE recipient_session_id = ? AND status = 'delivered' AND sender_type != 'vibest' AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = inbox.recipient_session_id AND s.message_id = inbox.id) ORDER BY recipient_execution_id",
-          sub,
-        )
-
-        expect(
-          delivered.length === 2 &&
-            delivered[0]!.content.includes("done-steered") &&
-            delivered[1]!.content.includes("done-earlier") &&
-            delivered[0]!.execution < delivered[1]!.execution,
-          `the steered message was not delivered alone before the earlier one: ${JSON.stringify(delivered)}`,
-        )
-        expect(model.asked("steered") > 0, "the model was never asked the steered message")
-
-        const outcomes = () =>
-          rows<{ status: string | null }>(
-            w,
-            "SELECT outcome AS status FROM execution WHERE session_id = ? ORDER BY id",
-            sub,
-          ).map((t) => t.status)
-
-        expect(
-          JSON.stringify(outcomes()) === '["interrupted","succeeded","succeeded"]',
-          `the subagent's executions: ${JSON.stringify(outcomes())}`,
-        )
-
-        await w.ok(["send", "--steer", sub, "--", ask("idle")], { cwd: m.repo, timeoutMs: 60_000 })
-        await until("the idle steer's reply", async () => (await replyOf(w, sub, m.repo)).includes("done-idle"), 60_000)
-        expect(
-          JSON.stringify(outcomes()) === '["interrupted","succeeded","succeeded","succeeded"]',
-          `after the idle steer the subagent's executions: ${JSON.stringify(outcomes())}`,
-        )
-        expect(
-          countFacts(
-            w,
-            "type = 'session.inbox.enqueued.2' AND json_extract(data, '$.sessionId') = ? AND json_extract(data, '$.steer') = 1",
-            sub,
-          ) === 1,
-          "the steer on the idle session was not a plain send",
-        )
-      } finally {
-        entryModel.stop()
-        model.stop()
-        await dropHerdrSession(w, session)
-      }
-    },
-  },
-  {
     id: "S8",
     title:
       "vibest run pi --model with a model Pi does not list is refused (HarnessUnavailable) naming the model, and starts no session",
@@ -786,7 +709,7 @@ const checks: ReadonlyArray<Check> = [
           [
             "run",
             "pi",
-            "--session",
+            "--runtime-session",
             session,
             "--model",
             "no-such-model-e2e",
@@ -855,7 +778,7 @@ const checks: ReadonlyArray<Check> = [
           stderr: "pipe",
         })
         note(server.pid, `herdr server --session ${stale}`, w.root)
-        const socket = path.join(w.home, ".config", "herdr", "sessions", stale, "herdr.sock")
+        const socket = w.herdrSocket(stale)
         await until(
           "the inherited herdr server",
           () =>
@@ -906,9 +829,9 @@ const checks: ReadonlyArray<Check> = [
           return fs.readFile(file, "utf8")
         }
 
-        const refusedHere = await typed(`${binary} machine ls`, hinted)
+        const refusedHere = await typed(`${binary} project ls`, hinted)
         expect(refusedHere.includes(`session=${id}`), `the new terminal did not inherit the identity: ${refusedHere}`)
-        const wayOut = "env -u VIBEST_SESSION_ID vibest machine ls"
+        const wayOut = "env -u VIBEST_SESSION_ID vibest project ls"
         expect(
           refusedHere.includes("Forbidden") &&
             refusedHere.includes(`This shell carries agent session ${id}`) &&

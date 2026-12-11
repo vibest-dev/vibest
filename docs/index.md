@@ -1,9 +1,8 @@
 ---
-layout: home
-hero:
-  name: vibest
-  text: One agent starts many, each in its own terminal.
-  actions:
-    - text: Read the docs
-      link: /features/entry
+layout: landing
+title: vibest
+titleTemplate: One agent starts many, in the terminal you already use
+sidebar: false
+aside: false
+outline: false
 ---

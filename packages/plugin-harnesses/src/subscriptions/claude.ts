@@ -6,13 +6,13 @@ import { parseJson, record, runCli, type Spawner } from "./index.ts"
 export const claudeAccount = (status: Schema.Json | undefined): SubscriptionAccount => {
   const s = record(status)
 
-  if (s?.loggedIn !== true) return { kind: "none" }
+  if (s?.loggedIn !== true) return { type: "none" }
 
-  if (s.authMethod !== "claude.ai") return { kind: "api-key" }
+  if (s.authMethod !== "claude.ai") return { type: "api_key" }
 
   return Predicate.isString(s.subscriptionType)
-    ? { kind: "subscription", plan: s.subscriptionType }
-    : { kind: "subscription" }
+    ? { type: "subscription", plan: s.subscriptionType }
+    : { type: "subscription" }
 }
 
 export const claudeSubscription = (spawner: Spawner) => (home: string) =>

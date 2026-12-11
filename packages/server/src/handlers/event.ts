@@ -1,47 +1,45 @@
-import { Bus } from "@vibest/core/bus"
-import { SessionStore } from "@vibest/core/session/store"
 import { VibestApi } from "@vibest/protocol/api"
-import { Forbidden } from "@vibest/protocol/errors"
-import { UserCaller } from "@vibest/protocol/middleware"
-import { SessionNotFound } from "@vibest/schema/session"
-import { Effect, Stream } from "effect"
+import { EventDeliveryFailed } from "@vibest/protocol/errors"
+import { Caller } from "@vibest/protocol/middleware"
+import { Deferred, Effect, Predicate, Stream } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
+
+import { EventFeed } from "../event-feed.ts"
+import { Relay } from "../machine/relay.ts"
+import { sseResponse } from "../sse.ts"
+import * as CallerChecks from "./caller.ts"
+
+const eventResponse = sseResponse(EventDeliveryFailed)
 
 export const EventHandler = HttpApiBuilder.group(VibestApi, "server.event", (handlers) =>
   Effect.gen(function* () {
-    const sessionStore = yield* SessionStore.Service
-    const bus = yield* Bus.Service
+    const { userOnly } = yield* CallerChecks.Service
+    const feed = yield* EventFeed.Service
+    const relay = yield* Relay.Service
 
-    return handlers.handle("event.subscribe", ({ query: { sessionId: session, after, follow } }) =>
+    return handlers.handleRaw("event.subscribe", ({ query }) =>
       Effect.gen(function* () {
-        yield* UserCaller
+        const caller = yield* Caller
+        const types = query.types
 
-        if (after !== undefined && session === undefined)
-          return yield* new Forbidden({
-            method: "event.subscribe",
-            message: "after resumes one session's facts; give the session too",
-          })
+        yield* userOnly("event.subscribe")
 
-        const id =
-          session === undefined
-            ? undefined
-            : yield* sessionStore
-                .resolveSession(session)
-                .pipe(
-                  Effect.catchTag("AmbiguousSession", (e) =>
-                    Effect.fail(new SessionNotFound({ sessionId: session, message: e.message })),
-                  ),
-                )
+        const frames = Stream.unwrap(
+          Effect.gen(function* () {
+            if (Predicate.isTagged(caller, "Remote")) return yield* feed.subscribe({ types })
 
-        return bus.log({ aggregate: id, after, follow: follow === true }).pipe(
-          Stream.map(({ id, type, created, durable, data }) => ({
-            id,
-            type,
-            created,
-            durable,
-            data,
-          })),
+            const relayed = yield* relay.open(feed.item, types)
+            const local = yield* feed.subscribe({ types })
+            const connected = yield* Deferred.make<void>()
+
+            return Stream.merge(
+              local.pipe(Stream.tap(() => Deferred.succeed(connected, undefined))),
+              Stream.unwrap(Effect.as(Deferred.await(connected), relayed)),
+            )
+          }),
         )
+
+        return eventResponse(frames)
       }),
     )
   }),

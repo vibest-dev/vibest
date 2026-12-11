@@ -9,15 +9,21 @@ import {
   ISSUE_ATTENTION_SCHEMA,
   LOG_SCHEMA,
   ONE_MACHINE_MIGRATION_ID,
+  STORED_NAMES_MIGRATION_ID,
+  EVENT_NO_DELETE_MIGRATION_ID,
 } from "@vibest/core/database/schema.sql"
 import { Projectors } from "@vibest/core/reactor"
+import { DurableEvents } from "@vibest/schema/durable-event-manifest"
+import { Event } from "@vibest/schema/event"
 import { Issue } from "@vibest/schema/issue"
 import { MachineEvent } from "@vibest/schema/machine-event"
 import { ProjectEvent } from "@vibest/schema/project-event"
 import { SessionEvent } from "@vibest/schema/session-event"
 import { memorySqlite } from "@vibest/testkit/bun"
-import { Effect, Layer } from "effect"
+import { Effect, Layer, Schema } from "effect"
 import { SqlClient } from "effect/sql"
+
+import { beforeStoredNames } from "./before-stored-names.ts"
 
 const replaying = () => Layer.fresh(Projectors.replay.pipe(Layer.provideMerge(memorySqlite)))
 
@@ -34,9 +40,9 @@ const START = { repository: "git@example.com:o/r.git", commit: "0123456" }
 
 const created = (sessionId: string, name: string) => ({
   sessionId,
-  project: PROJECT,
+  projectId: PROJECT,
   agent: "general",
-  name,
+  title: name,
   directory: "/p",
   harness: "pi",
   runtime: "herdr",
@@ -48,9 +54,13 @@ const seedBeforeOneMachine = Effect.gen(function* () {
 
   for (const statement of [...LOG_SCHEMA, ...CORE_PROJECTION_SCHEMA, ...ISSUE_ATTENTION_SCHEMA, ...AUTOMATION_SCHEMA])
     yield* sql.unsafe(statement)
+  yield* sql`DROP TRIGGER event_no_delete`
   yield* sql`INSERT INTO kv (key, value) VALUES ('event_log', 'before-one-machine')`
 
-  for (const migration of migrations.filter((m) => m.id !== ONE_MACHINE_MIGRATION_ID))
+  for (const migration of migrations.filter(
+    (m) =>
+      m.id !== ONE_MACHINE_MIGRATION_ID && m.id !== STORED_NAMES_MIGRATION_ID && m.id !== EVENT_NO_DELETE_MIGRATION_ID,
+  ))
     yield* sql`INSERT INTO migration (id, time_completed) VALUES (${migration.id}, 1)`
 
   const at = { at: 1000 }
@@ -58,12 +68,16 @@ const seedBeforeOneMachine = Effect.gen(function* () {
   yield* bus.transaction(
     Effect.gen(function* () {
       yield* bus.publish(ProjectEvent.Created, { projectId: PROJECT, directory: "/p", repositories: [] }, at)
-      yield* bus.publish(MachineEvent.Added, { name: "mb", target: "b-host", remote: MB }, at)
+      yield* bus.publish(
+        MachineEvent.Added,
+        { name: "mb", target: { type: "ssh", destination: "b-host" }, machineId: MB },
+        at,
+      )
       yield* bus.publish(SessionEvent.Created, created(LEAD, "lead"), at)
-      yield* bus.publish(SessionEvent.Created, { ...created(COPY, "away"), parent: LEAD }, at)
-      yield* bus.publish(SessionEvent.Linked, { sessionId: LEAD, to: COPY }, at)
-      yield* bus.publish(SessionEvent.Linked, { sessionId: COPY, to: LEAD }, at)
-      yield* bus.publish(SessionEvent.Linked, { sessionId: COPY, to: ELSEWHERE, remote: MB }, at)
+      yield* bus.publish(SessionEvent.Created, { ...created(COPY, "away"), parentSessionId: LEAD }, at)
+      yield* bus.publish(SessionEvent.Linked, { sessionId: LEAD, toSessionId: COPY }, at)
+      yield* bus.publish(SessionEvent.Linked, { sessionId: COPY, toSessionId: LEAD }, at)
+      yield* bus.publish(SessionEvent.Linked, { sessionId: COPY, toSessionId: ELSEWHERE, toMachineId: MB }, at)
       yield* bus.publish(
         ProjectEvent.IssueCreated,
         {
@@ -80,16 +94,23 @@ const seedBeforeOneMachine = Effect.gen(function* () {
       )
       yield* bus.publish(
         MachineEvent.OutboxQueued,
-        { remoteId: MB, id: HELD, session: COPY, recipient: COPY, kind: "send", content: "held" },
+        { machineId: MB, itemId: HELD, sessionId: COPY, recipientSessionId: COPY, type: "send", text: "held" },
         at,
       )
       yield* bus.publish(
         MachineEvent.OutboxQueued,
-        { remoteId: MB, id: RELAY, session: LEAD, recipient: `mc:${COPY}`, kind: "send", content: "relay" },
+        {
+          machineId: MB,
+          itemId: RELAY,
+          sessionId: LEAD,
+          recipientSessionId: `mc:${COPY}`,
+          type: "send",
+          text: "relay",
+        },
         at,
       )
-      yield* bus.publish(MachineEvent.OutboxQueued, { remoteId: MB, id: KEPT, session: LEAD, content: "done" }, at)
-      yield* bus.publish(MachineEvent.OutboxAcked, { remoteId: MB, ids: [HELD, KEPT] }, at)
+      yield* bus.publish(MachineEvent.OutboxQueued, { machineId: MB, itemId: KEPT, sessionId: LEAD, text: "done" }, at)
+      yield* bus.publish(MachineEvent.OutboxAcked, { machineId: MB, itemIds: [HELD, KEPT] }, at)
     }),
   )
 
@@ -98,12 +119,31 @@ const seedBeforeOneMachine = Effect.gen(function* () {
   yield* sql`ALTER TABLE session ADD COLUMN start TEXT`
   yield* sql`UPDATE session SET machine = 'mb', start = ${JSON.stringify(START)} WHERE id = ${COPY}`
   yield* sql`DROP TRIGGER event_no_update`
-  yield* sql`UPDATE event SET type = substr(type, 1, length(type) - 2) || '.1' WHERE type LIKE '%.2'`
+
+  for (const row of yield* sql<{
+    position: number
+    type: string
+    data: string
+  }>`SELECT position, type, data FROM event`) {
+    const definition = DurableEvents.get(row.type)!
+    const first = definition.previous.find((previous) => previous.version === 1)
+
+    if (first === undefined) continue
+
+    const data = Schema.encodeUnknownSync(first.schema as Schema.Codec<unknown, unknown>)(
+      Schema.decodeUnknownSync(definition.data)(JSON.parse(row.data)),
+    )
+
+    yield* sql`UPDATE event SET type = ${Event.versionedType(first.type ?? definition.type, 1)}, data = ${JSON.stringify(data)}
+      WHERE position = ${row.position}`
+  }
+
   yield* sql`UPDATE event SET data = json_set(data, '$.machine', '') WHERE aggregate_id = ${LEAD}
     AND type = 'session.created.1'`
   yield* sql`UPDATE event SET data = json_set(data, '$.machine', 'mb', '$.start', json(${JSON.stringify(START)}))
     WHERE aggregate_id = ${COPY} AND type = 'session.created.1'`
   yield* sql.unsafe(APPEND_ONLY_TRIGGER)
+  yield* beforeStoredNames
 })
 
 describe("20261209000001_one_machine", () => {
@@ -122,10 +162,10 @@ describe("20261209000001_one_machine", () => {
           [],
         )
         assert.sameDeepMembers(
-          [...(yield* sql`SELECT from_session_id, to_remote_id, to_session_id FROM session_edge`)],
+          [...(yield* sql`SELECT from_session_id, to_machine_id, to_session_id FROM session_edge`)],
           [
-            { fromSessionId: LEAD, toRemoteId: MB, toSessionId: COPY },
-            { fromSessionId: COPY, toRemoteId: "", toSessionId: LEAD },
+            { fromSessionId: LEAD, toMachineId: MB, toSessionId: COPY },
+            { fromSessionId: COPY, toMachineId: "", toSessionId: LEAD },
           ],
         )
         assert.deepStrictEqual(yield* sql`SELECT sessions FROM issue`, [

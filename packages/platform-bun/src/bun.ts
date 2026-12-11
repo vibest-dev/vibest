@@ -12,12 +12,14 @@ import { SocketConnector } from "@vibest/client/socket-connector"
 import { nodeUnixHttpClient } from "@vibest/client/unix-http.node"
 import { CodeModeRuntime } from "@vibest/codemode/service"
 import { App } from "@vibest/core/app"
+import { AttentionUi } from "@vibest/core/attention/ui"
 import { CodeMode } from "@vibest/core/codemode"
 import { PRIVATE_FILE, SQL_NAMES } from "@vibest/core/database/database"
 import { migrations } from "@vibest/core/database/migration"
 import { DatabaseOpenFailed, inspectSchema, SchemaMismatch } from "@vibest/core/database/schema.sql"
 import { PlatformNode } from "@vibest/core/effect/platform"
 import { Identity, MACHINE_ID_FILES, readHostId } from "@vibest/core/identity"
+import { Link } from "@vibest/core/machine/link"
 import { Mcp as CoreMcp } from "@vibest/core/mcp"
 import { Builtins, builtinsNode, PluginLoader, pluginLoaderNode } from "@vibest/core/plugin"
 import { type Liveness, livenessOf, Processes, validPid } from "@vibest/core/runtime/processes"
@@ -61,6 +63,7 @@ import * as ChildProcess from "effect/process/ChildProcess"
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner"
 import { SqlError } from "effect/sql"
 
+import * as AttentionUiWorker from "./attention-ui.ts"
 import { removeEmptyDirectory } from "./empty-directory.ts"
 import { layer as hostKind } from "./host-kind.ts"
 import { layer as hostSample } from "./host-sample.ts"
@@ -266,11 +269,14 @@ const darwinZombie = (sysctl: NonNullable<typeof darwinLibc>["sysctl"], pid: num
   )
 }
 
+const STAT_NUM_THREADS_AT = 17
+
 const linuxZombie = (pid: number) => {
   try {
     const stat = fs.readFileSync(`/proc/${pid}/stat`, "utf8")
+    const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ")
 
-    return stat.slice(stat.lastIndexOf(")") + 2).startsWith("Z")
+    return fields[0] === "Z" && fields[STAT_NUM_THREADS_AT] === "1"
   } catch {
     return false
   }
@@ -443,6 +449,7 @@ export const replacements: LayerNode.Replacements = [
     }),
   ),
   Line.machineTransportNode.replace(Layer.succeed(Line.MachineTransport, transport)),
+  Link.node.replace(Line.node),
   pluginLoaderNode.replace(Layer.sync(PluginLoader, makePluginLoader)),
   builtinsNode.replace(
     LayerNode.make({
@@ -501,6 +508,7 @@ export const replacements: LayerNode.Replacements = [
   ),
   CoreMcp.node.replace(Mcp.node),
   CodeMode.hostNode.replace(Layer.succeed(CodeMode.Host, () => CodeModeRuntime.make())),
+  AttentionUi.compilerNode.replace(AttentionUiWorker.layer),
   VibestApiTools.httpConnectorNode.replace(platformNode),
   CodeMode.builtinToolsNode.replace(VibestApiTools.node),
   HeapDump.snapshotNode.replace(

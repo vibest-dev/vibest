@@ -1,12 +1,12 @@
 import { Schema } from "effect"
 
 import { GuidedError } from "./error.ts"
-import { ProjectId, SessionId } from "./id.ts"
+import { generatedId, ProjectId, SessionId } from "./id.ts"
 import { Issue } from "./issue.ts"
 
 export * as Attention from "./attention.ts"
 
-export const ID = Schema.String.check(Schema.isStartingWith("att_")).pipe(
+export const ID = Schema.String.check(Schema.isPattern(generatedId("att"))).pipe(
   Schema.brand("Attention.ID"),
   Schema.annotate({ identifier: "AttentionId" }),
 )
@@ -23,12 +23,27 @@ export const ResolveReason = Schema.Literals([
 
 export type ResolveReason = typeof ResolveReason.Type
 
+export const UI = Schema.Struct({
+  type: Schema.Literal("a2ui"),
+  source: Schema.String.annotate({ description: "The ui as A2UI Express, as the agent wrote it" }),
+}).annotate({ identifier: "AttentionUi" })
+
+export type UI = typeof UI.Type
+
+export const Messages = Schema.Struct({
+  type: Schema.Literal("a2ui"),
+  messages: Schema.Array(Schema.Json).annotate({ description: "The A2UI v1.0 messages the ui compiles to" }),
+}).annotate({ identifier: "AttentionUiMessages" })
+
+export type Messages = typeof Messages.Type
+
 export const Info = Schema.Struct({
-  id: ID,
+  attentionId: ID,
   projectId: ProjectId,
   sessionId: Schema.NullOr(SessionId),
   issueId: Schema.NullOr(Issue.ID),
   summary: Schema.NonEmptyString,
+  ui: Schema.NullOr(UI),
   createdAt: Schema.Number,
   updatedAt: Schema.Number,
   resolvedAt: Schema.NullOr(Schema.Number),
@@ -38,17 +53,18 @@ export type Info = typeof Info.Type
 
 export const OpenInput = Schema.Struct({
   summary: Schema.String.annotate({ description: "What the user needs to decide or do" }),
-  issue: Schema.optionalKey(
+  issueId: Schema.optionalKey(
     Schema.String.annotate({
       description: "The issue it is about: its number (1 or I-1) or id (iss_…)",
     }),
   ),
+  ui: Schema.optionalKey(UI),
 }).annotate({ identifier: "AttentionOpenInput" })
 
 export type OpenInput = typeof OpenInput.Type
 
 export const ResolveInput = Schema.Struct({
-  id: Schema.optionalKey(
+  attentionId: Schema.optionalKey(
     Schema.String.annotate({
       description: "An attention item id (att_…), or a unique prefix of one",
     }),
@@ -58,16 +74,21 @@ export const ResolveInput = Schema.Struct({
       description: "Every open item of this project (the user only)",
     }),
   ),
+  message: Schema.optionalKey(
+    Schema.String.annotate({
+      description: "The user's answer: it goes to the item's session as the user's message (one item, the user only)",
+    }),
+  ),
 }).annotate({ identifier: "AttentionResolveInput" })
 
 export type ResolveInput = typeof ResolveInput.Type
 
 export class AttentionNotFound extends GuidedError<AttentionNotFound>()(
   "AttentionNotFound",
-  { ref: Schema.String },
+  { attentionId: Schema.String },
   404,
   (e) => ({
-    message: `no attention item ${e.ref} in this project`,
+    message: `no attention item ${e.attentionId} in this project`,
     action: "Run `vibest attention ls` and use a listed id.",
   }),
 ) {}

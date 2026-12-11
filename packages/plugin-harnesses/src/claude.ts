@@ -1,8 +1,7 @@
-import type { Harness } from "@vibest/plugin/effect"
-import { Effect, Predicate, Ref, Schema } from "effect"
+import { Harness } from "@vibest/plugin/effect"
+import { Effect, Ref, Schema } from "effect"
 
 import { findMessage, jsonLines, noProvider, opt, withConfigured } from "./models.ts"
-import { record } from "./subscriptions/index.ts"
 
 const CLAUDE_MENUS = [
   { menu: "trust", pattern: /trust this folder/i, accept: /^\s*❯.*Yes, I trust this folder/im },
@@ -29,27 +28,6 @@ const claudeStartup: NonNullable<Harness.HarnessDefinition["startup"]> = Effect.
 )
 
 const projectDirRules = (dir: string) => [`Read(/${dir}/**)`, `Edit(/${dir}/**)`]
-
-const executionComplete = (event: Schema.JsonObject) => {
-  if (event.reason === "answer") return event
-
-  if (event.reason === "aborted")
-    return {
-      ...event,
-      aborted: true,
-      error: "interrupted",
-      error_details: "the execution was stopped (Esc in its terminal, or vibest interrupt) before it ended",
-    }
-
-  if (event.reason === "refusal") {
-    const r = record(event.refusal)
-    const why = [r?.category, r?.explanation].filter((x) => Predicate.isString(x) && x !== "").join(": ")
-
-    return { ...event, error: "refusal", error_details: why || "the model refused to answer" }
-  }
-
-  return { ...event, error: "error", error_details: "the execution ended on an API error" }
-}
 
 const optionalModel = Schema.optional(Schema.NullOr(Schema.String))
 
@@ -108,13 +86,12 @@ export const claudeModels = (lines: ReadonlyArray<string>): ReadonlyArray<Harnes
 export const claude: Harness.HarnessDefinition = {
   id: "claude",
   binary: "claude",
-  ownSessionId: true,
+  ownHarnessSessionId: true,
   systemPromptInPrompt: false,
   interrupt: "integration",
   startup: claudeStartup,
   delivery: "pull",
   promptArgs: ["--"],
-  ready: "integration",
   version: { min: "2.1.316", update: ["claude", "update"] },
   checkProvider: noProvider("claude"),
   launchArgs: (i) => {
@@ -150,34 +127,7 @@ export const claude: Harness.HarnessDefinition = {
     ),
     answer: claudeModels,
   },
-  userPrompt: (event) => {
-    if (event.hook_event_name !== "PromptSubmit") return undefined
-
-    if (event.origin === "vibest") {
-      const ids = Array.isArray(event.ids) ? event.ids.filter(Predicate.isNumber) : []
-
-      if (ids.length > 0) return { ids, ...(event.refused === true && { refused: true as const }) }
-
-      return Predicate.isNumber(event.execution) ? { executionId: event.execution } : undefined
-    }
-
-    if (event.origin !== "composer" && event.origin !== "bridge") return undefined
-
-    return Predicate.isString(event.text) && event.text.trim() !== "" ? { text: event.text } : undefined
-  },
-  executionEnd: (event) => {
-    if (event.hook_event_name !== "ExecutionComplete") return undefined
-    const completed = executionComplete(event)
-    const reply = Predicate.isString(completed.last_assistant_message) ? completed.last_assistant_message : ""
-    const execution = Predicate.isNumber(completed.execution) ? completed.execution : undefined
-    const named = execution === undefined ? {} : { executionId: execution }
-
-    if (completed.aborted === true) return { reply, interrupted: true, ...named }
-    const error = Predicate.isString(completed.error) ? completed.error : ""
-    const details = Predicate.isString(completed.error_details) ? completed.error_details : ""
-    const failure = error === "" ? undefined : details === "" ? error : `${error}: ${details}`
-
-    return { reply, ...(failure !== undefined && { failure }), ...named }
-  },
+  prompt: Harness.hookPrompt,
+  executionEnd: Harness.hookExecutionEnd,
   guardAnswer: (reason) => (reason ? { deny: reason } : {}),
 }

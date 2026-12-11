@@ -49,7 +49,7 @@ export interface Interface {
   readonly head: (dir: string) => Effect.Effect<string, GitError>
   readonly hasCommit: (dir: string, commit: string) => Effect.Effect<boolean>
   readonly removeWorktree: (root: string, path: string) => Effect.Effect<void, GitError>
-  readonly linkedWorktrees: (root: string) => Effect.Effect<ReadonlyArray<string>>
+  readonly linkedWorktrees: (root: string) => Effect.Effect<ReadonlyArray<string>, GitError>
   readonly includedFiles: (root: string) => Effect.Effect<ReadonlyArray<string>, GitError | PlatformError.PlatformError>
   readonly ignored: (cwd: string, paths: ReadonlyArray<string>) => Effect.Effect<ReadonlyArray<string>, GitError>
   readonly state: (worktree: string) => Effect.Effect<GitState | undefined, PlatformError.PlatformError>
@@ -64,6 +64,7 @@ export const layer = Layer.effect(
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
     const gitSemaphore = yield* Semaphore.make(GIT_CONCURRENCY)
+    const worktreeLocks = new Map<string, Semaphore.Semaphore>()
 
     const gitRaw = (cwd: string, args: ReadonlyArray<string>, input?: string, ok: ReadonlyArray<number> = [0]) =>
       gitSemaphore.withPermits(1)(
@@ -91,6 +92,22 @@ export const layer = Layer.effect(
         Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(undefined)),
         Effect.map((info) => (info === undefined || info.type !== "Directory" ? undefined : p)),
       )
+
+    const oneWorktreeChangeAtATime =
+      (root: string) =>
+      <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+        Effect.gen(function* () {
+          const common = yield* git(root, "rev-parse", "--path-format=absolute", "--git-common-dir")
+
+          const key = yield* fs
+            .realPath(common)
+            .pipe(Effect.mapError((e) => new GitError({ args: ["rev-parse", "--git-common-dir"], message: e.message })))
+
+          const lock = worktreeLocks.get(key) ?? Semaphore.makeUnsafe(1)
+          worktreeLocks.set(key, lock)
+
+          return yield* lock.withPermit(effect)
+        })
 
     const nul = (out: string) => out.split("\0").filter(Boolean)
 
@@ -219,6 +236,7 @@ export const layer = Layer.effect(
       addWorktree: Effect.fn("Git.addWorktree")((root, worktree, commit) =>
         git(root, "worktree", "add", "--detach", worktree, ...(commit === undefined ? [] : [commit])).pipe(
           Effect.asVoid,
+          oneWorktreeChangeAtATime(root),
         ),
       ),
       head: Effect.fn("Git.head")((dir) => git(dir, "rev-parse", "HEAD")),
@@ -231,11 +249,11 @@ export const layer = Layer.effect(
           : Effect.succeed(false),
       ),
       removeWorktree: Effect.fn("Git.removeWorktree")((root, worktree) =>
-        git(root, "worktree", "remove", worktree).pipe(Effect.asVoid),
+        git(root, "worktree", "remove", worktree).pipe(Effect.asVoid, oneWorktreeChangeAtATime(root)),
       ),
       linkedWorktrees: Effect.fn("Git.linkedWorktrees")((root) =>
         git(root, "worktree", "list", "--porcelain").pipe(
-          Effect.orElseSucceed(() => ""),
+          oneWorktreeChangeAtATime(root),
           Effect.map((out) =>
             out
               .split("\n")

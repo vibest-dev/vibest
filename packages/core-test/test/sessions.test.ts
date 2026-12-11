@@ -17,7 +17,7 @@ import {
   test,
   sqlNotices,
 } from "@vibest/testkit/sessions-helpers"
-import { Effect, Fiber } from "effect"
+import { Effect, Fiber, Ref } from "effect"
 import { TestClock } from "effect/testing"
 
 import { FakeGit } from "../../core/fakes/fake-git.ts"
@@ -63,7 +63,7 @@ describe.concurrent("Session", () => {
       const open = (yield* sessionStore.getSession(id))!
       assert.strictEqual(executionStateOf(open), "open")
       assert.isNull(exitedAt(open))
-      yield* writeEnd(id, "pi", { text: "done again" })
+      yield* writeEnd(id, "pi", { reply: "done again" })
       yield* herdr.endExecution(id)
       yield* sessions.check(id)
       assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "succeeded")
@@ -156,6 +156,58 @@ describe.concurrent("Session", () => {
   )
 
   test(
+    "the ready answer names the execution a launch opened, to that launch's process, until it is accepted; a typed execution or a later one of the same process is never named",
+    Effect.gen(function* () {
+      const herdr = yield* FakeRuntime
+      const sessions = yield* Session.Service
+      const sessionStore = yield* SessionStore.Service
+      const integration = yield* Integration.Service
+      yield* Ref.set(herdr.onStarted, () => Effect.void)
+      yield* herdr.seedAgent("test/coord")
+      const { sessionId: id } = yield* sessions.run(yield* runInput(yield* makeRepository))
+      yield* until(sessionStore.getSession(id), (row) => (row?.process?.placedAt ?? null) !== null)
+      const launch = (yield* sessionStore.openExecution(id))!
+      const process = (yield* sessionStore.currentProcessId(id))!
+      const ready = (reporter: number, pid = 4242) => integration.ready(id, pid, undefined, reporter)
+
+      assert.deepStrictEqual(yield* ready(process + 1), {}, "a process that is not this launch's")
+      assert.deepStrictEqual(yield* ready(process), { processId: process, executionId: launch })
+      assert.deepStrictEqual(
+        yield* ready(process),
+        { processId: process, executionId: launch },
+        "asked again before it runs",
+      )
+      yield* integration.prompt(
+        { id, harness: "pi", process },
+        JSON.stringify({ type: "accepted", executionId: launch }),
+      )
+      assert.deepStrictEqual(yield* ready(process), { processId: process }, "a reload or a second process once it runs")
+
+      yield* sessionStore.closeExecution(id, launch, "succeeded")
+      const typed = (yield* sessions.userPrompt(id, "typed in the pane", undefined, process))!
+      assert.notStrictEqual(typed, launch)
+      assert.deepStrictEqual(yield* ready(process), { processId: process }, "an execution a person typed")
+      yield* sessionStore.closeExecution(id, typed, "succeeded")
+
+      const relaunched = yield* nextProcess(id)
+      const queued = (yield* sessionStore.startExecution(id, 1)).execution
+      assert.deepStrictEqual(yield* ready(relaunched, 4343), { processId: relaunched, executionId: queued })
+      assert.deepStrictEqual(
+        yield* ready(process, 4344),
+        { processId: relaunched, executionId: queued },
+        "restarted in place in the same terminal, still carrying the old process id",
+      )
+      yield* sessionStore.closeExecution(id, queued, "succeeded")
+      yield* sessionStore.startExecution(id, 2)
+      assert.deepStrictEqual(
+        yield* ready(relaunched, 4343),
+        { processId: relaunched },
+        "the next execution of a process that had one",
+      )
+    }),
+  )
+
+  test(
     "an entry session's exit, recorded while a newer process of it started, leaves the messages queued for the newer process",
     Effect.gen(function* () {
       const runtime = yield* FakeRuntime
@@ -236,7 +288,7 @@ describe.concurrent("Session", () => {
         (yield* Session.Service).run({
           ...input,
           harness: undefined,
-          origin: { remote: "a".repeat(32), project: "p", reportTo: "origin-session" },
+          origin: { machineId: "a".repeat(32), projectId: "p", sessionId: "origin-session" },
         }),
       )
 
@@ -282,12 +334,11 @@ describe.concurrent("Session", () => {
       const broken = yield* runWorking(repo)
       const fine = yield* runWorking(repo)
       yield* (yield* FakeGit).checkout(yield* sessionWorktree(broken.id), { stateError: "worktree unreadable" })
-      const listed = yield* broken.sessions.list()
-      const failed = listed.find((row) => row.id === broken.id)
-      const other = listed.find((row) => row.id === fine.id)
-      assert.strictEqual(failed?.git?.unknown, "Git.state: worktree unreadable")
-      assert.strictEqual(other?.git?.saved, true)
-      assert.strictEqual(other?.git?.unknown, undefined)
+      const listed = yield* broken.sessions.statuses({ stopped: true })
+      const failed = listed[broken.id]
+      const other = listed[fine.id]
+      assert.deepStrictEqual(failed?.git, { type: "unknown", error: "Git.state: worktree unreadable" })
+      assert.strictEqual(other?.git?.type === "known" && other.git.saved, true)
     }),
   )
 })

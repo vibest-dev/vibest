@@ -1,6 +1,5 @@
 import {
   Clock,
-  Config,
   Context,
   Duration,
   Effect,
@@ -189,31 +188,12 @@ const lineStart = (handle: FileSystem.File, from: number) =>
     }
   })
 
-const levels = { DEBUG: "Debug", INFO: "Info", WARN: "Warn", ERROR: "Error" } as const
-
-const levelNamed = new Map(Object.entries(levels))
-
-const minimumLogLevel = Layer.effect(
-  References.MinimumLogLevel,
-  Config.option(Config.String("VIBEST_LOG_LEVEL")).pipe(
-    Effect.map((value) => levelNamed.get(Option.getOrElse(value, () => "").toUpperCase()) ?? levels.INFO),
-    Effect.orElseSucceed(() => levels.INFO),
-  ),
-)
-
-const printsLogs = Config.String("VIBEST_PRINT_LOGS").pipe(
-  Config.withDefault(""),
-  Effect.map((value) => value === "1"),
-  Effect.orElseSucceed(() => false),
-)
-
 export const layer = (target: string) =>
   Layer.unwrap(
     Effect.gen(function* () {
       const run = (yield* Random.nextIntBetween(0, 0xffffffff)).toString(16).padStart(8, "0")
-      const stderrLogger = (yield* printsLogs) ? [Logger.withConsoleError(formatter(run))] : []
-      const loggers = Logger.layer([fileLogger(target, run), ...stderrLogger], { mergeWithExisting: false })
+      const loggers = Logger.layer([fileLogger(target, run)], { mergeWithExisting: false })
 
-      return Layer.mergeAll(loggers.pipe(Layer.orDie), minimumLogLevel)
+      return Layer.mergeAll(loggers.pipe(Layer.orDie), Layer.succeed(References.MinimumLogLevel, "Info"))
     }),
   )

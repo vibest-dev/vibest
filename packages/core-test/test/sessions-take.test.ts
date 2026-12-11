@@ -6,13 +6,12 @@ import { Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { makeRepository, restartSessions } from "@vibest/testkit/session"
-import { runInput, sqlNotices, test as plainTest } from "@vibest/testkit/sessions-helpers"
-import { Effect, Fiber, FileSystem, Ref } from "effect"
+import { runInput, test as plainTest } from "@vibest/testkit/sessions-helpers"
+import { Effect, Fiber, FileSystem } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 
 import { projectOf } from "../../core/fakes/directory.ts"
-import { FakeProcesses } from "../../core/fakes/fake-processes.ts"
 import { HARNESSES, PULLING_PI } from "../../core/fakes/harnesses.ts"
 import { until } from "../../core/fakes/observe.ts"
 import { KIND as RUNTIME } from "../../runtime-herdr/src/terminal-runtime.ts"
@@ -81,7 +80,7 @@ describe.concurrent("an idle session takes its next batch", () => {
       assert.isUndefined(yield* sessionStore.openExecution(entryId))
       assert.deepStrictEqual(yield* inboxStatuses(sender), ["delivering"])
       assert.isUndefined(yield* inbox.take(entryId, undefined))
-      const execution = yield* sessionStore.acceptClaim(entryId, taken!.ids)
+      const execution = yield* sessionStore.acceptClaim(entryId, taken!.messageIds)
       assert.isDefined(execution)
       assert.strictEqual(yield* sessionStore.openExecution(entryId), execution)
       assert.isTrue(yield* sessionStore.executionAccepted(entryId))
@@ -107,7 +106,7 @@ describe.concurrent("an idle session takes its next batch", () => {
     "an interrupt names its execution and reaches each process once: a held wait answers it, the same process's next wait holds, another process's wait gets it while that execution is open, and none once it has ended",
     Effect.gen(function* () {
       const { inbox, entryId, sessionStore } = yield* entryAsked
-      const { ids } = (yield* inbox.take(entryId, undefined))!
+      const { messageIds: ids } = (yield* inbox.take(entryId, undefined))!
       const execution = (yield* sessionStore.acceptClaim(entryId, ids))!
       const held = yield* Effect.forkChild(inbox.wait(entryId, 1))
       yield* TestClock.adjust("1 second")
@@ -139,7 +138,7 @@ describe.concurrent("an idle session takes its next batch", () => {
     "accepting a claim twice changes nothing, and accepting a claim already delivered opens nothing",
     Effect.gen(function* () {
       const { sessionStore, inbox, entryId } = yield* entryAsked
-      const { ids } = (yield* inbox.take(entryId, undefined))!
+      const { messageIds: ids } = (yield* inbox.take(entryId, undefined))!
       const execution = (yield* sessionStore.acceptClaim(entryId, ids))!
       assert.isUndefined(yield* sessionStore.acceptClaim(entryId, ids))
       assert.strictEqual(yield* acceptedFacts(entryId), 1)
@@ -153,7 +152,7 @@ describe.concurrent("an idle session takes its next batch", () => {
     "a claim the harness never accepts ends in a not_started execution, its rows stay delivering, and a late accept is refused",
     Effect.gen(function* () {
       const { sessionStore, inbox, entryId, sender } = yield* entryAsked
-      const { ids } = (yield* inbox.take(entryId, undefined))!
+      const { messageIds: ids } = (yield* inbox.take(entryId, undefined))!
       assert.deepStrictEqual(yield* inboxStatuses(sender), ["delivering"])
       yield* TestClock.adjust("9 seconds")
       yield* notStarted(sessionStore, entryId)
@@ -164,48 +163,10 @@ describe.concurrent("an idle session takes its next batch", () => {
   )
 
   test(
-    "a short pulled turn after an execution whose idle was seen before its end hook gets its own hook grace: it completes and sends no error notice",
-    Effect.gen(function* () {
-      const { sessionStore, inboxStore, sessions, inbox, entryId, sender } = yield* entryAsked
-      const herdr = yield* FakeRuntime
-      const sql = yield* SqlClient.SqlClient
-
-      const turn = Effect.gen(function* () {
-        const { ids } = (yield* inbox.take(entryId, undefined))!
-        const execution = (yield* sessionStore.acceptClaim(entryId, ids))!
-        yield* herdr.endExecution("test/coord")
-        yield* sessions.check(entryId)
-
-        return execution
-      })
-
-      const first = yield* turn
-      yield* sessionStore.closeExecution(entryId, first, "succeeded", {})
-      yield* TestClock.adjust("1 minute")
-      yield* inboxStore.insertSend(entryId, "a second question", { type: "session", sessionId: sender })
-      const second = yield* turn
-      assert.strictEqual(yield* sessionStore.openExecution(entryId), second)
-      yield* sessionStore.closeExecution(entryId, second, "succeeded", {})
-
-      const outcomes = yield* sql<{
-        outcome: string | null
-      }>`SELECT outcome FROM execution WHERE session_id = ${entryId} ORDER BY id`
-
-      assert.deepStrictEqual(
-        outcomes.map((row) => row.outcome),
-        ["succeeded", "succeeded"],
-      )
-      assert.isFalse(
-        (yield* sqlNotices(entryId)).some((notice) => notice.includes("ended its execution with an error")),
-      )
-    }),
-  )
-
-  test(
     "a claim waits through a long typed execution and expires only once the session is idle again",
     Effect.gen(function* () {
       const { sessionStore, sessions, inbox, entryId, sender } = yield* entryAsked
-      const { ids } = (yield* inbox.take(entryId, undefined))!
+      const { messageIds: ids } = (yield* inbox.take(entryId, undefined))!
       yield* sessions.userPrompt(entryId, "a long typed question")
       const typed = (yield* sessionStore.openExecution(entryId))!
       yield* TestClock.adjust("60 seconds")
@@ -244,7 +205,7 @@ describe.concurrent("an idle session takes its next batch", () => {
     Effect.gen(function* () {
       const { sessions, inbox, entryId } = yield* entryAsked
       const herdr = yield* FakeRuntime
-      const { ids } = (yield* inbox.take(entryId, undefined))!
+      const { messageIds: ids } = (yield* inbox.take(entryId, undefined))!
       yield* sessions.typeTaken(entryId, ids)
       const restarted = yield* restartSessions
       yield* restarted.typeTaken(entryId, ids)
@@ -283,7 +244,7 @@ describe.concurrent("an idle session takes its next batch", () => {
     Effect.gen(function* () {
       const { sessionStore, sessions, inbox, entryId } = yield* entryAsked
       const herdr = yield* FakeRuntime
-      const { ids } = (yield* inbox.take(entryId, undefined))!
+      const { messageIds: ids } = (yield* inbox.take(entryId, undefined))!
       const execution = (yield* sessionStore.acceptClaim(entryId, ids))!
       yield* sessionStore.closeExecution(entryId, execution, "succeeded", {})
       yield* sessions.typeTaken(entryId, ids)
@@ -301,11 +262,11 @@ describe.concurrent("an idle session takes its next batch", () => {
     Effect.gen(function* () {
       const { sessionStore, inboxStore, sessions, inbox, entryId, sender } = yield* entryAsked
       const herdr = yield* FakeRuntime
-      const { ids: first } = (yield* inbox.take(entryId, undefined))!
+      const { messageIds: first } = (yield* inbox.take(entryId, undefined))!
       const execution = (yield* sessionStore.acceptClaim(entryId, first))!
       yield* sessionStore.closeExecution(entryId, execution, "succeeded", {})
       yield* inboxStore.insertSend(entryId, "a second question", { type: "session", sessionId: sender })
-      const { ids: second } = (yield* inbox.take(entryId, undefined))!
+      const { messageIds: second } = (yield* inbox.take(entryId, undefined))!
 
       const typedSecond = Effect.map(herdr.callsTo("send"), (calls) =>
         calls.filter((c) => c.text?.includes("a second question")),
@@ -326,8 +287,8 @@ describe.concurrent("an idle session takes its next batch", () => {
       yield* inboxStore.insertSend(entryId, "a second question", { type: "session", sessionId: sender })
       yield* inboxStore.insertSend(entryId, "a third question", { type: "session", sessionId: sender })
       const taken = (yield* inbox.take(entryId, undefined))!
-      assert.lengthOf(taken.ids, 3)
-      yield* sessions.typeTaken(entryId, taken.ids)
+      assert.lengthOf(taken.messageIds, 3)
+      yield* sessions.typeTaken(entryId, taken.messageIds)
       const typed = (yield* herdr.callsTo("send")).map((c) => c.text)
       assert.deepStrictEqual(typed.at(-1), taken.content)
     }),
@@ -337,7 +298,7 @@ describe.concurrent("an idle session takes its next batch", () => {
     "a typed prompt during a claim opens its own execution, and the claim's accept joins the execution still open",
     Effect.gen(function* () {
       const { sessionStore, sessions, inbox, entryId, sender } = yield* entryAsked
-      const { ids } = (yield* inbox.take(entryId, undefined))!
+      const { messageIds: ids } = (yield* inbox.take(entryId, undefined))!
       yield* sessions.typeTaken(entryId, ids)
       assert.isUndefined(yield* sessionStore.openExecution(entryId))
       yield* sessions.userPrompt(entryId, "a question")
@@ -405,15 +366,15 @@ describe.concurrent("an idle session takes its next batch", () => {
       yield* herdr.seedAgent("test/coord")
       const remoteId = "11111111-1111-4111-8111-111111111111"
       yield* sessionStore.linkSessions([
-        { from: entry.sessionId, to: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", remote: remoteId },
+        { from: entry.sessionId, to: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", machineId: remoteId },
       ])
 
       assert.strictEqual(
         yield* remoteStore.receiveRemoteItem({
           id: "7c1e2d3f-4a5b-4c6d-9e7f-8a9b0c1d2e3f",
-          remoteId,
+          machineId: remoteId,
           recipient: entry.sessionId,
-          kind: "send",
+          type: "send",
           sender: "aaaaaaaa",
           machine: "mb",
           actor: {
@@ -422,7 +383,7 @@ describe.concurrent("an idle session takes its next batch", () => {
             agent: "general",
             title: "Ask me",
           },
-          content: "report from afar",
+          text: "report from afar",
         }),
         "queued",
       )
@@ -436,34 +397,11 @@ describe.concurrent("an idle session takes its next batch", () => {
             title: "Ask me",
             machine: "mb",
           },
-          message: "report from afar",
+          text: "report from afar",
         },
       ])
       assert.isTrue(taken?.content.includes("<vibest-agent-message>") === true)
       assert.isTrue(taken?.content.includes("report from afar") === true)
-    }),
-  )
-
-  test(
-    "a working launch-argv execution on a pulling harness is not closed as not_started when a follow-up message arrives",
-    Effect.gen(function* () {
-      const herdr = yield* FakeRuntime
-      const processes = yield* FakeProcesses
-      const sessionStore = yield* SessionStore.Service
-      const sessions = yield* Session.Service
-      const repo = yield* makeRepository
-      yield* processes.set(60_000, "alive")
-      yield* Ref.set(herdr.onStarted, (session) => sessionStore.patchLive(session, { ready: 1, pid: 60_000 }))
-      const { sessionId: id } = yield* sessions.run(yield* runInput(repo, "pulling-pi"))
-      yield* until(sessionStore.getSession(id), (row) => !!row && (row.process?.placedAt ?? null) !== null)
-      const first = yield* sessionStore.openExecution(id)
-      assert.isDefined(first)
-      assert.isFalse(yield* sessionStore.executionAccepted(id))
-      yield* sessions.send(id, "follow-up while Turn 1 works")
-      yield* TestClock.adjust("9 seconds")
-      yield* sessions.check(id)
-      assert.strictEqual(yield* sessionStore.openExecution(id), first)
-      assert.strictEqual((yield* sessionStore.getSession(id))?.status, "working")
     }),
   )
 
@@ -478,10 +416,10 @@ describe.concurrent("an idle session takes its next batch", () => {
       const taken = (yield* inbox.take(entryId, undefined))!
       const file = /written to (\S+) so/.exec(taken.content)?.[1]
 
-      assert.lengthOf(taken.ids, 3)
+      assert.lengthOf(taken.messageIds, 3)
       assert.match(taken.content, /^<vibest-message>\n<message>\n3 queued messages/)
-      assert.include(taken.content, `- #1 [${sender}] a question`)
-      assert.include(taken.content, "- #2 [vibest] a vibest notice")
+      assert.include(taken.content, `- #1 [session ${sender}] a question`)
+      assert.include(taken.content, "- #2 [the vibest] a vibest notice")
       assert.include(taken.content, "- #3 [plugin watcher] plugin report")
       assert.notInclude(taken.content, "x".repeat(200))
       assert.include(yield* fs.readFileString(file!), long)
@@ -498,7 +436,7 @@ describe.concurrent("an idle session takes its next batch", () => {
       yield* inboxStore.insertSend(entryId, "from the user", { type: "user" })
       const first = (yield* inbox.take(entryId, undefined))!
 
-      assert.lengthOf(first.ids, 2)
+      assert.lengthOf(first.messageIds, 2)
       assert.include(first.content, "a question")
       assert.include(first.content, "a vibest notice")
       assert.notInclude(first.content, "from the user")

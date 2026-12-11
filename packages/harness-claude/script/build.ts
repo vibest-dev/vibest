@@ -32,7 +32,7 @@ const result = await Bun.build({
   naming: "register.mjs",
   target: "browser",
   format: "esm",
-  define: { VIBEST_PLUGIN_VERSION: JSON.stringify(version) },
+  define: { VIBEST_VERSION: JSON.stringify(version) },
 })
 
 if (!result.success) {

@@ -1,6 +1,7 @@
 import { Admission } from "@vibest/core/dispatch/admission"
 import { Builtins, type Candidate, makeHost, type PluginLoader, Plugins } from "@vibest/core/plugin"
 import { Hooks } from "@vibest/core/plugin/hooks"
+import * as PluginHost from "@vibest/core/plugin/host"
 import { Layout } from "@vibest/schema/layout"
 import { agentsLayer } from "@vibest/testkit/agents"
 import { memoryPluginHost } from "@vibest/testkit/bun"
@@ -16,29 +17,34 @@ export const candidate = (
 ): Candidate => ({ source, revision, options, plugin })
 
 export const event = {
-  project: "/r",
+  directory: "/r",
   agent: "general",
   parentSessionId: undefined,
   prompt: "p",
   harness: undefined,
   provider: undefined,
   model: undefined,
-  machine: { id: "local" },
+  machine: "local",
   runtime: undefined,
   parentRuntime: undefined,
-  machines: [],
   harnesses: [
-    { harness: "pi", available: true },
-    { harness: "claude", available: true },
-    { harness: "agy", available: true },
+    { harnessId: "pi", binary: "pi", status: { type: "available" as const }, listing: { type: "pending" as const } },
+    {
+      harnessId: "claude",
+      binary: "claude",
+      status: { type: "available" as const },
+      listing: { type: "pending" as const },
+    },
+    { harnessId: "agy", binary: "agy", status: { type: "available" as const }, listing: { type: "pending" as const } },
   ],
 }
 
 export const host = <A, E>(
-  f: (host: Effect.Success<ReturnType<typeof makeHost>>) => Effect.Effect<A, E>,
+  f: (host: Effect.Success<ReturnType<typeof PluginHost.withContexts>>) => Effect.Effect<A, E>,
   timeout?: Duration.Input,
 ) =>
   makeHost(timeout === undefined ? {} : { timeout }).pipe(
+    Effect.flatMap(PluginHost.withContexts),
     Effect.flatMap(f),
     Effect.scoped,
     Effect.provide(subscriptionsLayer),
@@ -50,7 +56,13 @@ export const host = <A, E>(
   )
 
 export const supervise = (dir: string, loader: Layer.Layer<PluginLoader>, builtins: ReadonlyArray<Candidate>) =>
-  Plugins.layer.pipe(
+  Layer.mergeAll(Plugins.layer, PluginHost.layer).pipe(
+    Layer.provideMerge(
+      Layer.effect(
+        Plugins.Activation,
+        Effect.map(makeHost(), (host) => ({ host, opened: host.holdNow() })),
+      ),
+    ),
     Layer.provide(loader),
     Layer.provide(Layer.succeed(Builtins, builtins)),
     Layer.provide(subscriptionsLayer),

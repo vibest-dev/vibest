@@ -5,7 +5,7 @@ it is and when it counts as working.
 
 ## U1. Where the latest version comes from
 
-`vibest update` reads the latest version from where vibest was installed: npm's registry for an npm install, the GitHub
+`vibest upgrade` reads the latest version from where vibest was installed: npm's registry for an npm install, the GitHub
 releases for an install.sh install. It follows the channel of the running version: a stable vibest (`x.y.z`) takes the
 newest stable release, a beta (any other version) the newest release of either channel, beta or stable; `--stable` and
 `--beta` choose the channel instead, and both together are refused. When the chosen version is not newer than the
@@ -22,21 +22,21 @@ left by an earlier attempt is replaced by the copy just downloaded.
 
 ## U2. Updating with a Pi entry session mid-execution
 
-`vibest update` replaces vibestd with the new version and restarts an old Pi entry session that is mid-execution, in its own
+`vibest upgrade` replaces vibestd with the new version and restarts an old Pi entry session that is mid-execution, in its own
 terminal: its harness process ends, the open execution ends interrupted, and vibest queues a message telling it to
-continue (`vibest update is done and restarted this agent; …`), which resumes the same session and conversation with a new harness process, in a new terminal (the old one closed with its harness, S68); the next
+continue (`vibest upgrade is done and restarted this agent; …`), which resumes the same session and conversation with a new harness process, in a new terminal (the old one closed with its harness, S68); the next
 execution takes that message and continues the work, and messages still arrive.
 
 ## U3. A refused stop leaves the old vibestd serving
 
 When the old vibestd refuses to stop, it keeps serving as before and no new vibestd is started. When it stopped but the
-new one did not come up, `vibest update` says so; for an `install.sh` install it rolls back (U16), otherwise it names
+new one did not come up, `vibest upgrade` says so; for an `install.sh` install it rolls back (U16), otherwise it names
 `vibest server start` to start one.
 Database schema changes are applied atomically in one SQLite transaction when the new vibestd starts.
 
 ## U4. A session does not update vibest
 
-`vibest update` run by a session, the entry session included, is refused as the user's command; nothing is installed or
+`vibest upgrade` run by a session, the entry session included, is refused as the user's command; nothing is installed or
 restarted and the session keeps running.
 
 ## U5. A usage limit fails the execution
@@ -59,13 +59,13 @@ An older release, installed with `install.sh`, with vibestd and Pi agents runnin
 `install.sh` of this version and then `vibest server restart`: the older vibestd does not answer `server.ping`, so the
 restart stops it by the pid it recorded and starts this version's; vibestd answers with the new version, the entry
 session and the subagent restart in new panes with their session and conversation and a new harness process,
-sessions are still listed, and the tasks the older release made are listed as issues. The older release is a real
-build of an earlier commit, packed and installed the way a release is. Its own `vibest update` cannot move onto this
-version (docs/design/distribution.md, Updating from 0.0.2-beta.15 and earlier).
+sessions are still listed, and so are the issues the older release made. The older release is the last release a
+user updates from: its published GitHub release assets and npm tarballs, installed with its own install.sh or npm. Its own `vibest update` cannot move onto this version (docs/design/distribution.md, Updating from
+0.0.2-beta.15 and earlier).
 
-The checks that need a release newer than this one (U14 to U19) use a build of that same earlier commit labelled
-99.0.0. The commit (`OLDER_COMMIT` in `e2e/src/world/release-build.ts`) moves forward when an event migration or a
-protocol change lands after it, so the older release is one this version can still take over.
+The checks that need a release newer than this one (U14 to U19) use a build of this checkout labelled 99.0.0. The
+older release (`OLDER_VERSION` in `e2e/src/world/release-build.ts`) moves to each new release once
+it is published.
 
 ## U13. Installing a channel
 
@@ -75,19 +75,19 @@ protocol change lands after it, so the older release is one this version can sti
 
 ## U12. This vibest replaces an older release's vibestd
 
-One `vibest update` run by this vibest, while vibestd is an older release installed with `install.sh` whose link already runs this vibest (as an update leaves it), replaces that
+One `vibest upgrade` run by this vibest, while vibestd is an older release installed with `install.sh` whose link already runs this vibest (as an update leaves it), replaces that
 vibestd and restarts the agents on the old integration: the entry session and the subagent keep their session and
 conversation, with a new harness process in a new pane, and the new vibestd is no child of a vibest process.
 
 ## U14. A download that fails installs nothing
 
-When the new version cannot be downloaded, `vibest update` exits 1 and says the new version cannot take over and that
+When the new version cannot be downloaded, `vibest upgrade` exits 1 and says the new version cannot take over and that
 nothing was installed: the link still runs the version it ran, no new version directory is left, and vibestd keeps
 running untouched.
 
 ## U15. An archive is installed only when SHA256SUMS lists its SHA-256
 
-`vibest update` and `install.sh` check the archive's SHA-256 against the release's `SHA256SUMS` before anything is
+`vibest upgrade` and `install.sh` check the archive's SHA-256 against the release's `SHA256SUMS` before anything is
 unpacked. When it does not match, or the release publishes no `SHA256SUMS`, or it lists no line for the archive, they
 exit 1 naming the checksum and install nothing: the link, the version directories and vibestd stay as they were.
 `install.sh` is checked by `packages/cli/test/install-sh.test.ts`. An npm, pnpm or bun install relies on the package
@@ -99,12 +99,12 @@ When the new version is installed and the old vibestd stopped, but the new vibes
 update` (an `install.sh` install) puts the old version back by itself: the link runs the old version again and the old
 vibestd is started again. It exits 1 saying the new vibestd did not start, where its log is, and that it rolled back.
 When the old vibestd does not start either, it says so and names `vibest server start`. A new vibestd that is still starting
-when vibest stops waiting is not rolled back: `vibest update` exits 1 saying it may still be starting and names the
+when vibest stops waiting is not rolled back: `vibest upgrade` exits 1 saying it may still be starting and names the
 command that links the old version by hand.
 
 ## U17. An install the user cannot write is stopped before the download, with the command that fixes it
 
-For an `install.sh` install, `vibest update` stages the new version beside the installed ones (in `versions/`) and
+For an `install.sh` install, `vibest upgrade` stages the new version beside the installed ones (in `versions/`) and
 checks that it can write there and in the link's directory before it downloads anything. When it cannot, it exits 1
 naming the directory and the exact command that makes it writable (`chmod u+w <dir>` for a directory the user owns,
 `sudo chown "$(id -un)" <dir>` for one another user owns, `-R` for the version directories), and the install.sh line
@@ -112,22 +112,22 @@ that installs vibest again elsewhere; the link, the version directories and vibe
 
 ## U18. An npm, pnpm or bun install is updated by its package manager
 
-When a newer version is out, `vibest update` on a vibest that npm, pnpm or bun installed runs that package manager once to
+When a newer version is out, `vibest upgrade` on a vibest that npm, pnpm or bun installed runs that package manager once to
 install exactly that version (`npm install -g --prefix <prefix> @vibest/cli@<version>`, `pnpm add -g
 @vibest/cli@<version>`, `bun add -g @vibest/cli@<version> @vibest/cli-<target>@<version>`), so the new version is
 downloaded once. It runs the package manager that lives beside the install when there is one and otherwise the one on
 `PATH`, so an npm prefix set with `npm config set prefix`, which holds no npm of its own, is updated in place. Then the
 vibest it installed takes over the update: vibestd answers with the new version and the agents restart, as for an
-`install.sh` install. When the package manager fails, `vibest update` exits 1 with its output, says which version the
+`install.sh` install. When the package manager fails, `vibest upgrade` exits 1 with its output, says which version the
 installed vibest reports, and leaves vibestd running; when it was refused permission (an npm prefix such as `/usr/local`
-that root owns), it also names the command to run (`sudo` followed by that install), and then `vibest update`. When it succeeds but put the new version somewhere else, the vibest
-it links says so and does not touch vibestd. Checked for npm with node's own prefix, npm with a prefix of its own, pnpm
+that root owns), it also names the command to run (`sudo` followed by that install), and then `vibest upgrade`. When it succeeds but the vibest it links does not report the new version (it
+put it somewhere else), `vibest upgrade` says so and does not touch vibestd. Checked for npm with node's own prefix, npm with a prefix of its own, pnpm
 and bun, on the npm install of `pnpm verify`: each is skipped without this build's npm tarballs, when that package
 manager is not on `PATH`, and (npm with node's own prefix) when node has no npm of its own.
 
 ## U19. One update at a time
 
-`vibest update` holds a lock in the vibest home for its whole run. A second `vibest update` started meanwhile says it is
+`vibest upgrade` holds a lock in the vibest home for its whole run. A second `vibest upgrade` started meanwhile says it is
 waiting for the one running (naming its pid), waits for it to end, and then runs the vibest now installed, which
 normally says vibest is up to date; the first installs the new version and replaces vibestd as if it ran alone, and the
 new version is downloaded once.
@@ -135,12 +135,12 @@ new version is downloaded once.
 ## U20. An older npm install moves onto this version
 
 An older release installed by `npm install -g`, with vibestd and Pi agents running, is moved onto this version by
-`npm install -g` of this version and then `vibest update`: it exits 0, vibestd answers with the new version, and the entry
+`npm install -g` of this version and then `vibest upgrade`: it exits 0, vibestd answers with the new version, and the entry
 session and the subagent restart in new panes with their session and conversation and a new harness process.
 
 ## U21. A turn that ends before the restart keeps its reply
 
-After `vibest update` replaced vibestd and the agents on the older integration were not restarted (the person answered
+After `vibest upgrade` replaced vibestd and the agents on the older integration were not restarted (the person answered
 No, or there was no terminal and no `--yes`), an agent on the older integration that ends its turn has its execution
 completed with its reply, readable by its creator; the end is not refused for its older protocol and the execution is not closed as lost. A
-later `vibest update --yes` still restarts that agent.
+later `vibest upgrade --yes` still restarts that agent.

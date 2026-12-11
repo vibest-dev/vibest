@@ -1,5 +1,4 @@
 import { assert, describe, it } from "@effect/vitest"
-import { EdgeChain, EdgeDirected, EdgeMutual } from "@vibest/protocol/schemas"
 import { runVibest as vibest, tempDirectory } from "@vibest/testkit/fakes"
 import { Effect, FileSystem, Path, Schema } from "effect"
 
@@ -20,7 +19,7 @@ describe("vibest CLI without vibestd", () => {
         const path = yield* Path.Path
         const home = yield* tempDirectory("vibest-cli-")
         const vibestHome = path.join(home, "vibest")
-        const agent = { VIBEST_AGENT: "general", VIBEST_SESSION_ID: "abcd1234-abcd-4abc-8abc-abcd1234abcd" }
+        const agent = { VIBEST_SESSION_ID: "abcd1234-abcd-4abc-8abc-abcd1234abcd" }
         const r = yield* vibest(home, { HOME: home, VIBEST_HOME: vibestHome, ...agent }, ["ls"])
         assert.deepStrictEqual([r.code, r.stdout], [1, ""])
         assert.match(
@@ -47,10 +46,10 @@ describe("vibest CLI without vibestd", () => {
         const sendMatch = /^\/api\/session\/([^/]+)\/send$/.exec(url.pathname)
 
         if (req.method === "POST" && sendMatch !== null) {
-          const body = JSON.parse((await readBody(req)) || "{}") as { request?: string }
+          const body = JSON.parse((await readBody(req)) || "{}") as { requestId?: string }
           sends.push({
             id: decodeURIComponent(sendMatch[1]!),
-            ...(body.request !== undefined && { request: body.request }),
+            ...(body.requestId !== undefined && { request: body.requestId }),
           })
           const out = answer(sends.length)
 
@@ -102,7 +101,7 @@ describe("vibest CLI without vibestd", () => {
         const d = yield* fakeServer({ requests: true }, (n) => (n === 1 ? undefined : { sessionId: id }))
         const r = yield* d.send
         assert.strictEqual(r.code, 0, r.stderr)
-        assert.deepStrictEqual(decodeJson(r.stdout), { sessionId: id, queued: true })
+        assert.deepStrictEqual(decodeJson(r.stdout), { sessionId: id })
         assert.lengthOf(d.sends, 2)
         assert.match(d.sends[0]!.request!, /^[0-9a-f-]{36}$/)
         assert.strictEqual(d.sends[1]!.request, d.sends[0]!.request)
@@ -119,143 +118,6 @@ describe("vibest CLI without vibestd", () => {
         assert.strictEqual(r.code, 1, r.stdout)
         assert.lengthOf(d.sends, 1)
         assert.isUndefined(d.sends[0]!.request)
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
-    TIMEOUT,
-  )
-})
-
-describe("vibest run links and vibest session link/unlink", () => {
-  type RunCall = {
-    harness?: string | null
-    prompt?: string
-    from?: ReadonlyArray<{ sessionId: string; machine?: string }>
-    to?: ReadonlyArray<{ sessionId: string; machine?: string }>
-    with?: ReadonlyArray<{ sessionId: string; machine?: string }>
-  }
-
-  type LinkCall = { method: "Session.Link" | "Session.Unlink"; spec: unknown }
-
-  const agentEnv = { VIBEST_AGENT: "general", VIBEST_SESSION_ID: "abcd1234-abcd-4abc-8abc-abcd1234abcd" }
-  const runId = "ses_11111111111111111111111111"
-
-  const linkServer = () =>
-    Effect.gen(function* () {
-      const home = yield* tempDirectory("vibest-link-cli-")
-      const runs: Array<RunCall> = []
-      const links: Array<LinkCall> = []
-
-      yield* fakeVibestd(home, { requests: true }, async (req, res, url) => {
-        if (req.method === "GET" && url.pathname === "/api/harness") return replyJson(res, [])
-
-        if (req.method === "POST" && url.pathname === "/api/session/run") {
-          const params = JSON.parse((await readBody(req)) || "{}") as RunCall
-          runs.push(params)
-
-          return replyJson(res, {
-            sessionId: runId,
-            harness: params.harness ?? "pi",
-            decidedBy: {},
-            trace: [],
-          })
-        }
-
-        if (req.method === "POST" && (url.pathname === "/api/session/link" || url.pathname === "/api/session/unlink")) {
-          const body = JSON.parse((await readBody(req)) || "{}") as { spec?: Schema.Json }
-          links.push({
-            method: url.pathname === "/api/session/link" ? "Session.Link" : "Session.Unlink",
-            spec: body.spec ?? null,
-          })
-
-          return replyJson(res, { edges: [{ from: { sessionId: "a" }, to: { sessionId: "b" } }] })
-        }
-      })
-
-      const run = (args: ReadonlyArray<string>, extra: Record<string, string> = agentEnv) =>
-        vibest(home, { HOME: home, VIBEST_HOME: home, ...extra }, args)
-
-      return { home, runs, links, run }
-    })
-
-  it.effect(
-    "passes repeatable --from, --to, and --with on vibest run",
-    () =>
-      Effect.gen(function* () {
-        const d = yield* linkServer()
-
-        const r = yield* d.run([
-          "run",
-          "--from",
-          "aaaa1111",
-          "--from",
-          "bbbb2222",
-          "--to",
-          "cccc3333",
-          "--with",
-          "dddd4444",
-          "pi",
-          "--",
-          "do work",
-        ])
-
-        assert.strictEqual(r.code, 0, r.stderr)
-        assert.deepStrictEqual(JSON.parse(r.stdout), { sessionId: runId })
-        assert.deepInclude(d.runs[0], {
-          harness: "pi",
-          prompt: "do work",
-          from: [{ sessionId: "aaaa1111" }, { sessionId: "bbbb2222" }],
-          to: [{ sessionId: "cccc3333" }],
-          with: [{ sessionId: "dddd4444" }],
-        })
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
-    TIMEOUT,
-  )
-
-  it.effect(
-    "parses vibest session link and unlink for mutual, directed, and chain modes",
-    () =>
-      Effect.gen(function* () {
-        const d = yield* linkServer()
-
-        const mutual = yield* d.run(["session", "link", "a", "b", "c"])
-        assert.strictEqual(mutual.code, 0, mutual.stderr)
-        assert.deepStrictEqual(JSON.parse(mutual.stdout), {
-          edges: [{ from: { sessionId: "a" }, to: { sessionId: "b" } }],
-        })
-
-        const directed = yield* d.run(["session", "link", "a", "b", "--to", "c", "--to", "d"])
-        assert.strictEqual(directed.code, 0, directed.stderr)
-
-        const chain = yield* d.run(["session", "link", "--chain", "a", "b", "c"])
-        assert.strictEqual(chain.code, 0, chain.stderr)
-
-        const unlinked = yield* d.run(["session", "unlink", "a", "--to", "b"])
-        assert.strictEqual(unlinked.code, 0, unlinked.stderr)
-
-        assert.deepStrictEqual(d.links, [
-          {
-            method: "Session.Link",
-            spec: EdgeMutual.make({ sessions: [{ sessionId: "a" }, { sessionId: "b" }, { sessionId: "c" }] }),
-          },
-          {
-            method: "Session.Link",
-            spec: EdgeDirected.make({
-              from: [{ sessionId: "a" }, { sessionId: "b" }],
-              to: [{ sessionId: "c" }, { sessionId: "d" }],
-            }),
-          },
-          {
-            method: "Session.Link",
-            spec: EdgeChain.make({ sessions: [{ sessionId: "a" }, { sessionId: "b" }, { sessionId: "c" }] }),
-          },
-          {
-            method: "Session.Unlink",
-            spec: EdgeDirected.make({ from: [{ sessionId: "a" }], to: [{ sessionId: "b" }] }),
-          },
-        ])
-
-        const bad = yield* d.run(["session", "link", "--chain", "a", "--to", "b"])
-        assert.notStrictEqual(bad.code, 0, bad.stdout)
-        assert.include(bad.stderr, "EmptyInput: give --chain or --to, not both")
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
     TIMEOUT,
   )
@@ -279,7 +141,12 @@ describe("bare vibest --detach and non-TTY session.claim", () => {
 
       yield* fakeVibestd(home, { agents: true }, async (req, res, url) => {
         if (req.method === "POST" && url.pathname === "/api/project/location")
-          return replyJson(res, { projectId: "prj_11111111111111111111111111", directory: home })
+          return replyJson(res, {
+            projectId: "prj_11111111111111111111111111",
+            directory: home,
+            archivedAt: null,
+            repositories: [],
+          })
 
         if (req.method === "POST" && url.pathname === "/api/session/attach") {
           const body = JSON.parse((await readBody(req)) || "{}") as AttachCall
@@ -288,11 +155,11 @@ describe("bare vibest --detach and non-TTY session.claim", () => {
           return replyJson(res, {
             projectId: "prj_11111111111111111111111111",
             directory: home,
-            hasRoot: false,
+            firstStart: true,
             place:
               body.detach === true
-                ? { in: "launch", runtime: body.runtime ?? "hc" }
-                : { in: "terminal", runtime: body.runtime ?? "hc", terminal: { address: "t1" } },
+                ? { type: "launch", runtime: body.runtime ?? "hc" }
+                : { type: "terminal", runtime: body.runtime ?? "hc", terminal: { address: "t1" } },
             running: null,
           })
         }
@@ -306,7 +173,7 @@ describe("bare vibest --detach and non-TTY session.claim", () => {
             projectId: "prj_11111111111111111111111111",
             runtime: body.runtime ?? "hc",
             terminal: { address: "t2" },
-            place: "herdr-core t2",
+            location: "herdr-core t2",
             attach: ["env", "HC_SOCKET=/tmp/hc.sock", "hc", "attach", "t2"],
           })
         }
@@ -360,7 +227,7 @@ describe("bare vibest --detach and non-TTY session.claim", () => {
         const d = yield* entryServer()
         const r = yield* d.run([], { HC_TERMINAL_ID: "t1", HC_TERMINAL_SOCKET: "/tmp/hc.sock" })
         assert.notStrictEqual(r.code, 0, r.stdout)
-        assert.include(r.stderr, "LaunchFailed")
+        assert.include(r.stderr, "SessionLaunchFailed")
         assert.include(r.stderr, "interactive TTY")
         assert.include(r.stderr, "--detach")
         assert.lengthOf(d.claims, 0)

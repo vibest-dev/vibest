@@ -1,29 +1,58 @@
 import { Schema } from "effect"
 
 import { GuidedError } from "./error.ts"
-import { SessionId } from "./id.ts"
+import { ephemeral } from "./event.ts"
+import { MachineName, ProjectId, SessionId } from "./id.ts"
 import { LocalPath } from "./local-path.ts"
 import { MachineIncompatible, MachineUnavailable, MachineNotFound } from "./machine.ts"
 import { ProjectFolder } from "./project-folder.ts"
 import { SessionNotFound } from "./session.ts"
 
+export * as Project from "./project.ts"
+
 export const ProjectKind = Schema.Literals([ProjectFolder.memory, ProjectFolder.artifacts])
 
 export type ProjectKind = typeof ProjectKind.Type
 
-export const ProjectInfoResult = Schema.Struct({
+export const Repository = Schema.Struct({
+  path: Schema.String,
+  identity: Schema.NullOr(Schema.String),
+}).annotate({ identifier: "ProjectRepository" })
+
+export type Repository = typeof Repository.Type
+
+export const Info = Schema.Struct({
+  projectId: ProjectId,
+  directory: Schema.String,
+  archivedAt: Schema.NullOr(Schema.Number),
+  repositories: Schema.Array(Repository),
+  machine: Schema.optional(MachineName),
+}).annotate({ identifier: "ProjectInfo" })
+
+export type Info = typeof Info.Type
+
+export const Event = {
+  Updated: ephemeral({ type: "project.updated", schema: { project: Info } }),
+  Removed: ephemeral({ type: "project.removed", schema: { projectId: ProjectId } }),
+}
+
+export const Folder = Schema.Struct({
   directory: Schema.String,
   preferences: Schema.String,
   notes: Schema.String,
   memory: Schema.String,
   artifacts: Schema.String,
-})
+}).annotate({ identifier: "ProjectFolder" })
+
+export type Folder = typeof Folder.Type
+
+export const AddInput = Schema.Struct({ directory: LocalPath }).annotate({ identifier: "ProjectAddInput" })
+
+export type AddInput = typeof AddInput.Type
 
 export const ProjectSearchInput = Schema.Struct({ query: Schema.String, kind: Schema.optional(ProjectKind) })
 
-export const ProjectActivity = Schema.Literals(["blocked", "done", "working", "idle"])
-
-export type ProjectActivity = typeof ProjectActivity.Type
+export const SearchHit = Schema.String.annotate({ description: "A matching line: <kind>/<file>:<line>: <text>" })
 
 export class ProjectCloneFailed extends GuidedError<ProjectCloneFailed>()(
   "ProjectCloneFailed",
@@ -42,15 +71,60 @@ export const CloneFailed = Schema.Union([
   MachineIncompatible,
 ])
 
-export const CloneRequest = {
+export const CloneInput = Schema.Struct({
   url: Schema.String,
   directory: Schema.optional(LocalPath),
-}
+}).annotate({ identifier: "ProjectCloneInput" })
 
 export const CloneStep = Schema.Union([
   Schema.Struct({ progress: Schema.String }),
   Schema.Struct({ projectId: Schema.String, directory: Schema.String }),
 ])
+
+export const CreateInput = Schema.Struct({ directory: LocalPath, repositories: Schema.Array(LocalPath) }).annotate({
+  identifier: "ProjectCreateInput",
+})
+
+export const Created = Schema.Struct({
+  directory: Schema.String,
+  folders: Schema.Array(
+    Schema.Struct({
+      name: Schema.String,
+      source: Schema.String,
+      path: Schema.String,
+      branch: Schema.String,
+      url: Schema.optional(Schema.String),
+      uncommitted: Schema.Array(Schema.String),
+    }),
+  ),
+}).annotate({ identifier: "ProjectCreated" })
+
+export type Created = typeof Created.Type
+
+export const MoveInput = Schema.Struct({ from: LocalPath, to: LocalPath }).annotate({ identifier: "ProjectMoveInput" })
+
+export const Moved = Schema.Struct({
+  projectId: ProjectId,
+  from: Schema.String,
+  to: Schema.String,
+  repaired: Schema.Array(Schema.String),
+  manual: Schema.Array(Schema.String),
+}).annotate({ identifier: "ProjectMoved" })
+
+export type Moved = typeof Moved.Type
+
+export const ArchiveInput = Schema.Struct({ force: Schema.optional(Schema.Boolean) }).annotate({
+  identifier: "ProjectArchiveInput",
+})
+
+export const Archived = Schema.Struct({
+  projectId: ProjectId,
+  archivedSessionIds: Schema.Array(SessionId),
+  keptWorktrees: Schema.Array(Schema.String),
+  pausedAutomationIds: Schema.Array(Schema.String),
+}).annotate({ identifier: "ProjectArchived" })
+
+export type Archived = typeof Archived.Type
 
 export class ProjectCreateFailed extends GuidedError<ProjectCreateFailed>()(
   "ProjectCreateFailed",
@@ -63,11 +137,11 @@ export class ProjectCreateFailed extends GuidedError<ProjectCreateFailed>()(
 
 export const ProjectArchiveReason = Schema.Union([
   Schema.Struct({
-    type: Schema.tag("live-sessions"),
+    type: Schema.tag("live_sessions"),
     sessionIds: Schema.Array(SessionId),
   }),
   Schema.Struct({
-    type: Schema.tag("session-archive-failed"),
+    type: Schema.tag("session_archive_failed"),
     sessionId: SessionId,
   }),
 ]).pipe(Schema.toTaggedUnion("type"), Schema.annotate({ identifier: "ProjectArchiveReason" }))
@@ -83,29 +157,33 @@ export class ProjectArchiveRefused extends GuidedError<ProjectArchiveRefused>()(
   409,
   (e) => ({
     action:
-      e.reason?.type === "session-archive-failed"
+      e.reason?.type === "session_archive_failed"
         ? `Archive ${e.reason.sessionId} alone (\`vibest archive ${e.reason.sessionId}\`) to see why it failed, then archive the project again; the project was not archived.`
         : "Stop or archive the sessions the message lists, then archive the project again; the project was not archived.",
   }),
 ) {}
 
-export class ProjectNotFound extends GuidedError<ProjectNotFound>()(
+export class ProjectNotFound extends GuidedError<
+  ProjectNotFound,
+  | { readonly projectId: string; readonly directory?: never }
+  | { readonly directory: string; readonly projectId?: never }
+>()(
   "ProjectNotFound",
   {
-    project: Schema.String,
-    reason: Schema.optionalKey(Schema.Literals(["unknown", "notAdded"])),
+    projectId: Schema.optionalKey(Schema.String),
+    directory: Schema.optionalKey(Schema.String),
   },
   404,
   (e) =>
-    e.reason === "notAdded"
+    e.directory !== undefined
       ? {
-          message: `${e.project} is a repository no project of this machine holds`,
-          action: `Ask the user to add it (\`vibest project add ${e.project}\`) or work in a project's folder; reading never adds a project.`,
+          message: `${e.directory} is a repository no project of this machine holds`,
+          action: `Ask the user to add it (\`vibest project add ${e.directory}\`) or work in a project's folder; reading never adds a project.`,
           actionBy: "user",
         }
       : {
-          message: `no project ${e.project} on this machine`,
+          message: `no project ${e.projectId} on this machine`,
           action:
-            "Use the project this session runs in (VIBEST_PROJECT_ID) or ask the user which project is meant; do not create a project for a stale id.",
+            "Use your session's project or ask the user which project is meant; do not create a project for a stale id.",
         },
 ) {}

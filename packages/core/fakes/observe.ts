@@ -3,6 +3,7 @@ import { Clock, Duration, Effect, Path, Predicate, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 
+import { Integration } from "../src/harness/integration.ts"
 import { Harnesses } from "../src/harness/registry.ts"
 import { Session } from "../src/session.ts"
 import { executionEndFrom } from "../src/session/replies.ts"
@@ -63,7 +64,7 @@ export const writeEnd = (id: string, harness: string, payload: Schema.JsonObject
     const sessionStore = yield* SessionStore.Service
     const adapter = yield* (yield* Harnesses.Service).get(harness)
     const at = (yield* Clock.currentTimeMillis) + offsetMs
-    const named = payload.execution
+    const named = payload.executionId
 
     const bound = Predicate.isNumber(named) || harness !== "pi" ? named : yield* sessionStore.openExecution(id)
 
@@ -81,14 +82,14 @@ export const writeEnd = (id: string, harness: string, payload: Schema.JsonObject
         : harness === "grok" && payload.hook_event_name === undefined
           ? grokStop()
           : (harness === "pi" || harness.endsWith("-pi")) && payload.type === undefined
-            ? { type: "agent_settled", ...payload }
+            ? { type: "execution.end", ...payload }
             : payload
 
-    const body = Predicate.isNumber(bound) ? { ...withHook, execution: bound } : withHook
+    const body = Predicate.isNumber(bound) ? { ...withHook, executionId: bound } : withHook
     const observed = adapter.executionEnd?.(body)
 
     if (observed === undefined) return
-    yield* sessionStore.endObserved(id, executionEndFrom(adapter, observed, at))
+    yield* (yield* Integration.Service).observedEnd({ id, harness }, executionEndFrom(adapter, observed, at))
   })
 
 const decodeEventData = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Record(Schema.String, Schema.Json)))
@@ -134,7 +135,7 @@ export const replyOf = (id: string) =>
 
 export const EXECUTIONS = `(SELECT t.id, t.session_id, t.started_at, t.ended_at,
     (SELECT max(i.id) FROM inbox i WHERE i.recipient_session_id = t.session_id AND i.recipient_execution_id = t.id) AS inbox_id,
-    coalesce(t.typed, (SELECT group_concat(c, char(10) || char(10)) FROM (SELECT i.content AS c
+    coalesce(t.typed, (SELECT group_concat(c, char(10) || char(10)) FROM (SELECT i.text AS c
       FROM inbox i WHERE i.recipient_session_id = t.session_id AND i.recipient_execution_id = t.id ORDER BY i.id)), '') AS input,
     coalesce(t.outcome, 'working') AS status,
     t.reply AS output

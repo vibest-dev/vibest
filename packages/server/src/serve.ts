@@ -9,7 +9,7 @@ import { SecretStore } from "@vibest/core/secret/store"
 import { randomId } from "@vibest/schema/id"
 import { Layout, VibestCommand } from "@vibest/schema/layout"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Clock, Deferred, Duration, Effect, FileSystem, Layer, Option, Schedule, type Scope, Schema } from "effect"
+import { Clock, Deferred, Duration, Effect, FileSystem, Layer, Schedule, type Scope, Schema } from "effect"
 
 import { server } from "./app.ts"
 import { ServerHandlers } from "./handlers/server.ts"
@@ -150,11 +150,12 @@ export const run = (host: Host, replacements: Replacements) =>
             ...identity,
             version: app.version,
             socket: layout.socket,
-            ...(Option.isSome(tcp) && { http: tcp.value }),
+            http: tcp,
           }
 
           yield* acquired.write(Schema.encodeSync(ServerInfoJson)(info)).pipe(Effect.orDie)
           yield* fs.remove(`${layout.home}/vibestd.lock`, { force: true }).pipe(Effect.ignore)
+          yield* fs.remove(`${layout.home}/vibestd.pid`, { force: true }).pipe(Effect.ignore)
         }),
       ),
       deps: [TcpListener.node],

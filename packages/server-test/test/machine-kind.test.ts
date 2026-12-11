@@ -1,24 +1,21 @@
 import { assert, describe, it } from "@effect/vitest"
 import { cliHeaders } from "@vibest/client/client"
 import { withHeaders } from "@vibest/client/unix-http"
-import type { WatchEvent } from "@vibest/protocol/schemas"
+import type { EventStream } from "@vibest/schema/event-stream"
 import { randomId } from "@vibest/schema/id"
 import {
   classifyChassisType,
   classifyDarwinModel,
   classifyLinux,
-  parseEnvKind,
   parseIoregProductName,
   probeMachineKind,
 } from "@vibest/server/machine/kind"
 import { until, untilVirtual } from "@vibest/testkit/fakes"
-import { Net, repoStack } from "@vibest/testkit/machines-fakes"
+import { Net, repoStack, ssh } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
 import { fakeHandle } from "@vibest/util/fakes/fake-handle"
-import { Effect, FileSystem, Layer, Predicate, Stream } from "effect"
+import { Effect, FileSystem, Layer, Queue, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
-
-const isSnapshot = (e: WatchEvent): e is Extract<WatchEvent, { _tag: "Snapshot" }> => Predicate.isTagged(e, "Snapshot")
 
 const makeSpawner = (responses: Readonly<Record<string, string>>, calls: Array<string>) =>
   Layer.succeed(
@@ -33,14 +30,6 @@ const makeSpawner = (responses: Readonly<Record<string, string>>, calls: Array<s
   )
 
 describe("machine kind classification", () => {
-  it("parses VIBEST_MACHINE_KIND override and ignores invalid values", () => {
-    assert.strictEqual(parseEnvKind("mac-mini"), "mac-mini")
-    assert.strictEqual(parseEnvKind("  CLOUD  "), "cloud")
-    assert.isUndefined(parseEnvKind(undefined))
-    assert.isUndefined(parseEnvKind(""))
-    assert.isUndefined(parseEnvKind("toaster"))
-  })
-
   it("extracts ioreg product-name and classifies macOS models", () => {
     assert.strictEqual(parseIoregProductName(`"product-name" = <"Mac mini (2024)">`), "Mac mini (2024)")
     assert.strictEqual(parseIoregProductName(`"product-name" = "Mac Studio"`), "Mac Studio")
@@ -127,35 +116,6 @@ describe("machine kind classification", () => {
 })
 
 describe("probeMachineKind", () => {
-  it.effect("short-circuits on valid VIBEST_MACHINE_KIND and ignores invalid override", () =>
-    Effect.gen(function* () {
-      const calls: Array<string> = []
-      const spawner = makeSpawner({ "/usr/sbin/ioreg -rd1 -n product": '"product-name" = <"Mac mini (2024)">' }, calls)
-
-      const fs = FileSystem.layerNoop({
-        readFileString: () => Effect.die("should not read files"),
-      })
-
-      const overridden = yield* probeMachineKind({
-        platform: "darwin",
-        release: "24.0.0",
-        envKind: "mac-studio",
-      }).pipe(Effect.provide(Layer.merge(fs, spawner)))
-
-      assert.strictEqual(overridden, "mac-studio")
-      assert.deepStrictEqual(calls, [])
-
-      const fellThrough = yield* probeMachineKind({
-        platform: "darwin",
-        release: "24.0.0",
-        envKind: "not-a-kind",
-      }).pipe(Effect.provide(Layer.merge(fs, spawner)))
-
-      assert.strictEqual(fellThrough, "mac-mini")
-      assert.deepStrictEqual(calls, ["/usr/sbin/ioreg -rd1 -n product"])
-    }),
-  )
-
   it.effect("probes ioreg on darwin, falls back to sysctl when needed, and defaults to server", () =>
     Effect.gen(function* () {
       const calls: Array<string> = []
@@ -235,7 +195,7 @@ describe("probeMachineKind", () => {
   )
 })
 
-describe("machine kind across server.ping, watch snapshot, machine.list, and peer handshake", () => {
+describe("machine kind across server.ping, server.connected, machine.list, and peer handshake", () => {
   it.effect("exposes local machineKind and propagates remote kind over remote.hello; omits when never connected", () =>
     Effect.gen(function* () {
       const net = new Net()
@@ -249,58 +209,55 @@ describe("machine kind across server.ping, watch snapshot, machine.list, and pee
       const pingA = yield* a.cli(a.raw["server.server"]["server.ping"]())
       assert.strictEqual(pingA.machineKind, "mac-mini")
 
+      const events = yield* Queue.unbounded<EventStream.Item>()
+      yield* withHeaders(a.raw["server.event"]["event.subscribe"]({ query: {} }), cliHeaders()).pipe(
+        Effect.flatMap((stream) => stream.pipe(Stream.runForEach((event) => Queue.offer(events, event)))),
+        Effect.forkScoped,
+      )
+      assert.strictEqual((yield* Queue.take(events)).type, "server.connected")
+
       const added = yield* a.cli(
-        a.raw["server.machine"]["machine.add"]({ payload: { name: "racknerd", target: "b-host" } }),
+        a.raw["server.machine"]["machine.add"]({ payload: { name: "racknerd", target: ssh("b-host") } }),
       )
 
-      assert.strictEqual(added.kind, "cloud")
+      assert.strictEqual(added.machine.kind, "cloud")
 
-      yield* a.db.remote.addMachine({ name: "offline-box", target: "offline-host", remoteId: randomId() })
+      yield* a.db.remote.addMachine({
+        name: "offline-box",
+        target: ssh("offline-host"),
+        machineId: randomId(),
+      })
 
       const listed = yield* until(
         a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
-        (rows) => rows.some((row) => row.name === "racknerd" && row.state === "connected"),
+        (rows) => rows.some((row) => row.name === "racknerd" && row.status === "connected"),
       )
 
       assert.strictEqual(listed.find((row) => row.name === "racknerd")?.kind, "cloud")
       assert.isUndefined(listed.find((row) => row.name === "offline-box")?.kind)
 
+      for (;;) {
+        const event = yield* Queue.take(events)
+
+        if (event.type === "machine.updated" && event.data.machine.name === "racknerd" && event.data.machine.kind) {
+          assert.strictEqual(event.data.machine.kind, "cloud")
+          break
+        }
+      }
+
       const sessions = yield* a.cli(a.raw["server.session"]["session.list"]({ headers: {}, query: {} }))
       assert.strictEqual(sessions.machines.find((m) => m.name === "racknerd")?.kind, "cloud")
       assert.isUndefined(sessions.machines.find((m) => m.name === "offline-box")?.kind)
 
-      const snapChunk = yield* until(
-        withHeaders(
-          a.raw["server.watch"]
-            ["watch.subscribe"]({})
-            .pipe(Effect.flatMap((stream) => stream.pipe(Stream.take(1), Stream.runCollect))),
-          cliHeaders(),
-        ),
-        (chunk) => {
-          const first = chunk[0]
-
-          return (
-            first !== undefined &&
-            isSnapshot(first) &&
-            first.machines.some((m) => m.name === "racknerd" && m.state === "connected" && m.kind === "cloud")
-          )
-        },
-      )
-
-      const snapshot = snapChunk[0]!
-      assert.isTrue(isSnapshot(snapshot))
-
-      if (!isSnapshot(snapshot)) return
-
-      assert.strictEqual(snapshot.machineKind, "mac-mini")
-      assert.strictEqual(snapshot.machines.find((m) => m.name === "racknerd")?.kind, "cloud")
+      const ping = yield* a.cli(a.raw["server.server"]["server.ping"]({}))
+      assert.strictEqual(ping.machineKind, "mac-mini")
 
       net.fail("b-host", 255, "ssh: connect to host b-host port 22: Connection refused")
       yield* net.cutAll("b-host")
 
       const unreachable = yield* until(
         a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
-        (rows) => rows.find((row) => row.name === "racknerd")?.state === "unreachable",
+        (rows) => rows.find((row) => row.name === "racknerd")?.status === "unreachable",
       )
 
       assert.strictEqual(unreachable.find((row) => row.name === "racknerd")?.kind, "cloud")

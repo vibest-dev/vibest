@@ -35,7 +35,7 @@ export type Runtime = VibestPlugin.Runtime.RuntimeDefinition
 
 export type RuntimeEvent = VibestPlugin.Runtime.RuntimeEvent<HcTerminal>
 
-export type AgentState = VibestPlugin.Runtime.AgentState
+export type AgentStatus = VibestPlugin.Runtime.AgentStatus
 
 export const hcTerminal = (socket: string, address: string, defaultSocket?: string): HcTerminal =>
   socket === defaultSocket ? { address } : { address, socket }
@@ -43,7 +43,7 @@ export const hcTerminal = (socket: string, address: string, defaultSocket?: stri
 export const formatHcTerminal = (terminal: HcTerminal): string =>
   terminal.socket === undefined ? terminal.address : `${terminal.address}@${terminal.socket}`
 
-export const agentStateOf = (status: api.Status | null | undefined): AgentState =>
+export const agentStateOf = (status: api.Status | null | undefined): AgentStatus =>
   status === null || status === undefined
     ? "unknown"
     : status.state === "working" || status.state === "blocked"
@@ -82,7 +82,7 @@ export const seenOf = (t: api.Terminal): VibestPlugin.Runtime.Seen => {
   const label = t.labels[LABEL.seen]
   const seen = label === undefined || !/^\d+$/.test(label) ? null : Number(label)
 
-  return { finished: t.turn ?? 0, seen }
+  return { finishedTurns: t.turn ?? 0, seenTurn: seen }
 }
 
 export const PRESENT_SESSION = "session"
@@ -133,9 +133,9 @@ export const terminalName = (input: VibestPlugin.Runtime.OpenInput<HcTerminal>, 
 
   const base =
     session !== undefined
-      ? slug(input.label) || slug(input.launch.env["VIBEST_HARNESS"] ?? "") || "agent"
+      ? slug(input.label) || slug(input.launch.harness ?? "") || "agent"
       : slug(
-          input.project
+          input.directory
             .replace(/[\\/]+$/, "")
             .split(/[\\/]/)
             .at(-1) ?? "",
@@ -266,9 +266,9 @@ export const make = (deps: {
         return state === "unknown"
           ? Effect.void
           : PubSub.publish(events, {
-              type: "state",
+              type: "status",
               terminal: hcTerminal(socket, terminal, deps.socket),
-              state,
+              status: state,
             })
       }
 
@@ -428,10 +428,9 @@ export const make = (deps: {
       Effect.gen(function* () {
         const targetSocket = input.parent?.socket ?? input.near?.socket ?? deps.socket
         const parentAddress = input.parent?.address
-        const project = input.launch.env["VIBEST_PROJECT_ID"]
+        const project = input.projectId
         const session = input.launch.env["VIBEST_SESSION_ID"]
         const argv = yield* argvOf(input.launch)
-        const { VIBEST_EXECUTION: _, ...shellEnv } = input.launch.env
 
         const runOn = (socket: string, parent: string | undefined) =>
           Effect.gen(function* () {
@@ -444,7 +443,7 @@ export const make = (deps: {
                   argv: [...argv],
                   name: terminalName(input, attempt++),
                   cwd: input.cwd,
-                  env: shellEnv,
+                  env: input.launch.env,
                   labels: {
                     [LABEL.runtime]: KIND,
                     [LABEL.seen]: "0",
@@ -494,7 +493,7 @@ export const make = (deps: {
         Effect.map((r) => r.text),
       )
 
-    const state: NonNullable<VibestPlugin.Runtime.RuntimeDefinition<HcTerminal>["state"]> = (terminal) =>
+    const agentStatus: NonNullable<VibestPlugin.Runtime.RuntimeDefinition<HcTerminal>["agentStatus"]> = (terminal) =>
       get(terminal).pipe(
         Effect.flatMap((t) =>
           t.state === "live"
@@ -643,7 +642,7 @@ export const make = (deps: {
       send,
       read,
       process,
-      state,
+      agentStatus,
       close,
       run,
       present,

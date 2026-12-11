@@ -2,9 +2,9 @@ import { assert, describe } from "@effect/vitest"
 import { archived, exitedAt, executionStateOf } from "@vibest/core/database/rows"
 import { SessionStore } from "@vibest/core/session/store"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
+import { Layout } from "@vibest/schema/layout"
 import { makeRepository } from "@vibest/testkit/session"
 import {
-  claudeEnd,
   runWorking,
   idleSession,
   sessionWorktree,
@@ -28,10 +28,10 @@ describe.concurrent("Session", () => {
       yield* sessions.send(id, "queued")
       const placed = (yield* herdr.callsTo("open")).length
       yield* herdr.updateAgent(id, (a) => ({ ...a, alive: false }))
-      yield* writeEnd(id, "pi", { text: "", error: "aborted", aborted: true })
+      yield* writeEnd(id, "pi", { reply: "", interrupted: true })
       yield* untilVirtual(sessionStore.getSession(id), (row) => (row ? exitedAt(row) : undefined) != null)
       assert.deepStrictEqual(
-        (yield* inboxStore.inboxWithStatus(id, "failed")).map((r) => r.message),
+        (yield* inboxStore.inboxWithStatus(id, "failed")).map((r) => r.text),
         ["queued"],
       )
       assert.lengthOf(yield* herdr.callsTo("open"), placed)
@@ -45,12 +45,12 @@ describe.concurrent("Session", () => {
       const herdr = yield* FakeRuntime
       const sessionStore = yield* SessionStore.Service
       const { id, sessions } = yield* idleSession(yield* makeRepository)
-      const seen = (yield* sessionStore.getSession(id))!.lastActive
+      const seen = (yield* sessionStore.getSession(id))!.lastActiveAt
       yield* TestClock.adjust("1 second")
       yield* sessions.send(id, "more work")
       const execution = yield* untilVirtual(sessionStore.openExecution(id), (open) => open !== undefined)
       yield* herdr.endExecution(id)
-      yield* writeEnd(id, "pi", { text: "done", execution: execution! })
+      yield* writeEnd(id, "pi", { reply: "done", executionId: execution! })
       yield* sessions.check(id)
       yield* untilVirtual(
         sessionStore.getSession(id),
@@ -122,7 +122,7 @@ describe.concurrent("Session", () => {
       Effect.gen(function* () {
         const herdr = yield* FakeRuntime
         const repo = yield* makeRepository
-        const aborted = harness === "claude" ? claudeEnd("aborted") : { text: "", error: "aborted", aborted: true }
+        const aborted = { type: "execution.end", reply: "", interrupted: true }
         const during = yield* runWorking(repo, harness)
         const held = yield* herdr.hold("send", during.id)
         const removing = yield* Effect.forkChild(during.sessions.archive(during.id))
@@ -146,7 +146,7 @@ describe.concurrent("Session", () => {
           assert.deepStrictEqual(yield* executionAndSentCounts(id), { executions: 1, sent: 0 }, id)
           assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), expected, id)
           const pending = yield* entryPending(sessionStore, inboxStore, row.projectId)
-          assert.ok(pending.every((item) => item.message.includes("was not delivered")))
+          assert.ok(pending.every((item) => item.text.includes("was not delivered")))
         }
       }),
       harness === "pi" ? { hooked: ["pi"] } : undefined,
@@ -164,7 +164,7 @@ describe.concurrent("Session", () => {
       )
       assert.strictEqual((yield* Effect.flip(Fiber.join(interrupting)))._tag, "SessionBusy")
       assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "open")
-      yield* writeEnd(id, "claude", claudeEnd("aborted"))
+      yield* writeEnd(id, "claude", { type: "execution.end", reply: "", interrupted: true })
       yield* herdr.endExecution(id)
       yield* sessions.check(id)
       assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "interrupted")
@@ -174,10 +174,9 @@ describe.concurrent("Session", () => {
   )
 
   test(
-    "sessions of the same project share one VIBEST_SCRATCHPAD_DIR that exists on disk and survives archive",
+    "sessions of the same project share one scratchpad that exists on disk and survives archive",
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
-      const herdr = yield* FakeRuntime
       const repo = yield* makeRepository
       const a = yield* idleSession(repo)
       const b = yield* idleSession(repo)
@@ -185,15 +184,9 @@ describe.concurrent("Session", () => {
       const rowB = (yield* b.sessionStore.getSession(b.id))!
       assert.strictEqual(rowA.projectId, rowB.projectId)
 
-      const opens = yield* herdr.callsTo("open")
-      const openA = opens.find((call) => call.env?.VIBEST_SESSION_ID === a.id)
-      const openB = opens.find((call) => call.env?.VIBEST_SESSION_ID === b.id)
-      const scratchA = openA?.env?.VIBEST_SCRATCHPAD_DIR
-      const scratchB = openB?.env?.VIBEST_SCRATCHPAD_DIR
-      assert.isDefined(scratchA)
-      assert.strictEqual(scratchA, scratchB)
-      assert.isTrue(scratchA!.endsWith(`/${rowA.projectId}/scratchpad`))
-      assert.isTrue(yield* fs.exists(scratchA!))
+      const scratchA = (yield* Layout).scratchpadDir(rowA.projectId)
+      assert.isTrue(scratchA.endsWith(`/${rowA.projectId}/scratchpad`))
+      assert.isTrue(yield* fs.exists(scratchA))
 
       const handoff = `${scratchA}/handoff.md`
       yield* fs.writeFileString(handoff, "shared notes")

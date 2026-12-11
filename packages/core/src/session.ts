@@ -1,11 +1,11 @@
 import type { ArchiveOutcome } from "@vibest/schema/archive"
-import { messageOf } from "@vibest/schema/error"
 import type { Actor } from "@vibest/schema/event"
 import type { Issue } from "@vibest/schema/issue"
 import type { SessionRefused, PluginsNotActive } from "@vibest/schema/plugin"
 import {
-  AllocationFailed,
+  ExecutionAllocationFailed,
   type AmbiguousSession,
+  type Session as SessionSchema,
   NoCallingSession,
   NoHarnessChosen,
   NoRuntime,
@@ -14,38 +14,33 @@ import {
   SessionBusy,
   type AgentNotFound,
   HarnessUnavailable,
+  type Delivery as SendDelivery,
 } from "@vibest/schema/session"
 import { canonicalTarget } from "@vibest/schema/terminal"
 import { KeyedMutex } from "@vibest/util/keyed-mutex"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Context, Effect, FileSystem, Layer, Option, Path } from "effect"
-import { ChildProcessSpawner } from "effect/process"
+import { Context, Effect, Layer } from "effect"
 
-import { type SessionRow, terminalOf, exitedAt } from "./database/rows.ts"
+import { exitedAt, terminalOf } from "./database/rows.ts"
 import { type Accepted, Dispatch, type LinkRefused, type RunInput } from "./dispatch/dispatch.ts"
-import type { Handoff } from "./dispatch/handoff-port.ts"
-import { PlatformNode } from "./effect/platform.ts"
+import type { Handoff } from "./dispatch/handoff.ts"
 import { raisesSeen } from "./project/activity.ts"
-import { projectRoot, workspaceGit } from "./project/create.ts"
-import { ProjectStore } from "./project/store.ts"
 import { Runtimes, RuntimeError } from "./runtime/registry.ts"
 import { Archive } from "./session/archive.ts"
 import { Delivery, unreachable } from "./session/delivery.ts"
-import { Launcher } from "./session/launcher.ts"
+import { Infos } from "./session/infos.ts"
 import { SessionLive } from "./session/live.ts"
 import { SessionLocks } from "./session/locks.ts"
 import { Reconcile } from "./session/reconcile.ts"
 import type { SendRefused } from "./session/sends.ts"
 import { SessionStore, type SessionFilter, requireSession } from "./session/store.ts"
 import { type Outdated, Update } from "./session/update.ts"
-import { gitState, mainCheckout } from "./worktree.ts"
-import { Git, type GitState } from "./worktree/git.ts"
 
 export * as Session from "./session.ts"
 
 export {
-  AllocationFailed,
-  LaunchFailed,
+  ExecutionAllocationFailed,
+  SessionLaunchFailed,
   NoCallingSession,
   NoHarnessChosen,
   NoRuntime,
@@ -55,58 +50,35 @@ export {
   SessionBusy,
 } from "@vibest/schema/session"
 
-export { CONFIRM_TIMEOUT, READY_TIMEOUT, STOP_WAIT } from "./session/executions.ts"
+export { STOP_WAIT } from "./session/executions.ts"
+
+export { CONFIRM_TIMEOUT, READY_TIMEOUT } from "./session/typed.ts"
 
 export { HOOK_GRACE, START_TIMEOUT } from "./session/reconcile.ts"
 
 export { defaultSessionName, type Accepted, type RunInput } from "./dispatch/dispatch.ts"
 
-export type { HandedOff, HandoffInput } from "./dispatch/handoff-port.ts"
-
-const LIST_CONCURRENCY = 8
+export type { HandedOff, HandoffInput } from "./dispatch/handoff.ts"
 
 const SESSION_DEPS = [
   Archive.node,
   SessionStore.node,
   Delivery.node,
   Dispatch.node,
-  Git.node,
-  Launcher.node,
-  ProjectStore.node,
   Reconcile.node,
   Runtimes.node,
   SessionLive.node,
   SessionLocks.node,
   Update.node,
-  PlatformNode.childProcessSpawner,
-  PlatformNode.fileSystem,
-  PlatformNode.path,
+  Infos.node,
 ] as const
-
-interface SessionGit extends GitState {
-  readonly unknown?: string
-}
-
-const unreadableGit = (error: string): SessionGit => ({
-  branch: "",
-  pushed: false,
-  saved: false,
-  why: "",
-  unknown: error,
-})
-
-export interface SessionView extends SessionRow {
-  readonly worktree: string
-  readonly repositoryRoot: string | undefined
-  readonly git: SessionGit | undefined
-}
 
 export interface Interface {
   readonly run: (
     input: RunInput,
   ) => Effect.Effect<
     Accepted,
-    | AllocationFailed
+    | ExecutionAllocationFailed
     | HarnessUnavailable
     | NoCallingSession
     | AgentNotFound
@@ -123,17 +95,17 @@ export interface Interface {
   readonly handoff: Handoff
   readonly send: (
     id: string,
-    message: string,
+    text: string,
     sender?: Actor,
     request?: string,
-    steer?: boolean,
+    delivery?: SendDelivery,
   ) => Effect.Effect<boolean, SessionNotFound>
   readonly admit: (
     sender: { readonly sessionId: string; readonly projectId: string },
     input: string,
-    message: string,
+    text: string,
     request?: string,
-    steer?: boolean,
+    delivery?: SendDelivery,
   ) => Effect.Effect<
     { readonly sessionId: string; readonly queued?: boolean },
     SessionNotFound | AmbiguousSession | SendRefused
@@ -146,10 +118,7 @@ export interface Interface {
   readonly archive: (
     id: string,
     options?: Archive.ArchiveOptions,
-  ) => Effect.Effect<
-    ArchiveOutcome | undefined,
-    NoRuntime | SessionNotFound | SessionBusy | RuntimeUnreachable | RuntimeError
-  >
+  ) => Effect.Effect<ArchiveOutcome, NoRuntime | SessionNotFound | SessionBusy | RuntimeUnreachable | RuntimeError>
   readonly stop: (
     id: string,
     actor: Actor,
@@ -158,10 +127,13 @@ export interface Interface {
     { stopped: boolean; message: string },
     NoRuntime | SessionNotFound | SessionBusy | RuntimeUnreachable
   >
-  readonly get: (id: string) => Effect.Effect<SessionView, SessionNotFound>
+  readonly get: (id: string) => Effect.Effect<SessionSchema.Info, SessionNotFound>
+  readonly result: (id: string) => Effect.Effect<SessionSchema.Result, SessionNotFound>
+  readonly status: (id: string) => Effect.Effect<SessionSchema.Status, SessionNotFound>
+  readonly statuses: (filter?: SessionFilter) => Effect.Effect<SessionSchema.Statuses>
   readonly read: (id: string, lines: number) => Effect.Effect<string, SessionNotFound | NoRuntime | RuntimeUnreachable>
   readonly seen: (id: string, finished: number) => Effect.Effect<void, SessionNotFound | RuntimeUnreachable>
-  readonly list: (filter?: SessionFilter) => Effect.Effect<ReadonlyArray<SessionView>>
+  readonly list: (filter?: SessionFilter) => Effect.Effect<ReadonlyArray<SessionSchema.Info>>
   readonly check: (id: string, bound?: number) => Effect.Effect<void>
   readonly userPrompt: (id: string, text: string, at?: number, process?: number) => Effect.Effect<number | undefined>
   readonly typeTaken: (id: string, ids: ReadonlyArray<number>) => Effect.Effect<void>
@@ -181,12 +153,7 @@ export const make = Effect.gen(function* () {
   const runtimes = yield* Runtimes.Service
   const sessionLive = yield* SessionLive.Service
   const locks = yield* SessionLocks.Service
-  const fs = yield* FileSystem.FileSystem
-  const path = yield* Path.Path
-  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
-  const git = yield* Git.Service
-  const projectStore = yield* ProjectStore.Service
-  const { worktreeOf } = yield* Launcher.Service
+  const { get, result, status, list, statuses } = yield* Infos.Service
   const { send, admit, interrupt, userPrompt, typeTaken } = yield* Delivery.Service
   const reconcile = yield* Reconcile.Service
   const { run, handoff } = yield* Dispatch.Service
@@ -236,103 +203,6 @@ export const make = Effect.gen(function* () {
     return text.trimEnd()
   })
 
-  const oneRepository = (projectId: string) =>
-    Effect.gen(function* () {
-      const directory = yield* projectStore.projectDirectory(projectId)
-      const repositories = yield* projectStore.projectRemote(projectId)
-
-      if (directory === undefined || repositories.length !== 1) return undefined
-      const root = repositories[0]!.path
-
-      return (yield* fs.realPath(directory).pipe(Effect.orElseSucceed(() => directory))) === root ? root : undefined
-    })
-
-  const readGit = (session: SessionRow, worktree: string) =>
-    Effect.gen(function* () {
-      const root = yield* oneRepository(session.projectId)
-
-      if (root !== undefined) {
-        const state = yield* gitState(worktree)
-
-        return {
-          ...session,
-          worktree,
-          repositoryRoot: state === undefined ? undefined : root,
-          git: state ?? unreadableGit("git cannot read it"),
-        } satisfies SessionView
-      }
-
-      const repos = yield* workspaceGit(worktree)
-
-      if (repos) {
-        const unsaved = repos.find((r) => !r.saved)
-
-        const git: GitState = {
-          branch: repos.map((r) => `${r.name}=${r.branch}`).join("\n"),
-          pushed: repos.every((r) => r.pushed),
-          saved: repos.every((r) => r.saved),
-          why: unsaved ? `${unsaved.name}: ${unsaved.why}` : "",
-        }
-
-        const repositoryRoot = (yield* projectRoot(worktree)).root
-
-        return { ...session, worktree, repositoryRoot, git } satisfies SessionView
-      }
-
-      const state = yield* gitState(worktree)
-
-      if (state === undefined)
-        return {
-          ...session,
-          worktree,
-          repositoryRoot: undefined,
-          git: unreadableGit("git cannot read it"),
-        } satisfies SessionView
-      const repositoryRoot = yield* mainCheckout(worktree).pipe(Effect.option, Effect.map(Option.getOrUndefined))
-
-      return { ...session, worktree, repositoryRoot, git: state } satisfies SessionView
-    }).pipe(
-      Effect.catch((error) =>
-        Effect.succeed({
-          ...session,
-          worktree,
-          repositoryRoot: undefined,
-          git: unreadableGit(messageOf(error)),
-        } satisfies SessionView),
-      ),
-    )
-
-  const view = Effect.fn("Session.view")(
-    (session: SessionRow) => worktreeOf(session).pipe(Effect.flatMap((worktree) => readGit(session, worktree))),
-    Effect.provideService(FileSystem.FileSystem, fs),
-    Effect.provideService(Path.Path, path),
-    Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
-    Effect.provideService(Git.Service, git),
-  )
-
-  const unlocated = (session: SessionRow): SessionView => ({
-    ...session,
-    worktree: "",
-    repositoryRoot: undefined,
-    git: undefined,
-  })
-
-  const get = Effect.fn("Session.get")((id: string) => requireSession(sessionStore, id).pipe(Effect.flatMap(view)))
-
-  const list = Effect.fn("Session.list")((filter: SessionFilter = {}) =>
-    sessionStore
-      .listSessions(filter)
-      .pipe(
-        Effect.flatMap((rows) =>
-          Effect.forEach(
-            rows,
-            (row) => view(row).pipe(Effect.catchTag("SessionNotFound", () => Effect.succeed(unlocated(row)))),
-            { concurrency: LIST_CONCURRENCY },
-          ),
-        ),
-      ),
-  )
-
   return Service.of({
     run,
     handoff,
@@ -344,6 +214,9 @@ export const make = Effect.gen(function* () {
     archive,
     stop,
     get,
+    result,
+    status,
+    statuses,
     list,
     check: reconcile.check,
     typeTaken,

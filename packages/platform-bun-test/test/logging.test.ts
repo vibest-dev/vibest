@@ -26,16 +26,6 @@ const logged = (env: Record<string, string>, program: Effect.Effect<void>) =>
     Effect.provide(Layer.fresh(TestConsole.layer)),
   )
 
-const all = Effect.gen(function* () {
-  yield* Effect.logDebug("d")
-  yield* Effect.logInfo("i")
-  yield* Effect.logWarning("w")
-  yield* Effect.logError("e")
-})
-
-const levelsFor = (env: Record<string, string>) =>
-  logged(env, all).pipe(Effect.map(({ lines }) => lines.map((line) => /level=(\w+)/.exec(line)?.[1])))
-
 const fileIn = Effect.gen(function* () {
   return `${yield* tempDirectory("vibest-log-")}/vibestd.log`
 })
@@ -51,13 +41,6 @@ describe.concurrent("Logging.layer", () => {
       assert.match(lines[0]!, /^timestamp=\S+ level=INFO run=[0-9a-f]{8} message="hello world" session\.id=s1$/)
       assert.strictEqual(/run=(\S+)/.exec(lines[0]!)?.[1], /run=(\S+)/.exec(lines[1]!)?.[1])
       assert.deepStrictEqual(stderr, [])
-    }).pipe(Effect.provide(Platform.services)),
-  )
-
-  it.live("VIBEST_PRINT_LOGS=1 also prints each line on stderr", () =>
-    Effect.gen(function* () {
-      const { lines, stderr } = yield* logged({ VIBEST_PRINT_LOGS: "1" }, Effect.logInfo("x"))
-      assert.deepStrictEqual(stderr, lines)
     }).pipe(Effect.provide(Platform.services)),
   )
 
@@ -80,15 +63,6 @@ describe.concurrent("Logging.layer", () => {
       assert.include(lines[1]!, "boom\\n")
       assert.include(lines[2]!, 'plugin.id="a b"')
       assert.include(lines[2]!, 'plugin.note="say \\"hi\\""')
-    }).pipe(Effect.provide(Platform.services)),
-  )
-
-  it.live("VIBEST_LOG_LEVEL sets the threshold in any case; unset or invalid logs from Info", () =>
-    Effect.gen(function* () {
-      assert.deepStrictEqual(yield* levelsFor({}), ["INFO", "WARN", "ERROR"])
-      assert.deepStrictEqual(yield* levelsFor({ VIBEST_LOG_LEVEL: "loud" }), ["INFO", "WARN", "ERROR"])
-      assert.deepStrictEqual(yield* levelsFor({ VIBEST_LOG_LEVEL: "DeBuG" }), ["DEBUG", "INFO", "WARN", "ERROR"])
-      assert.deepStrictEqual(yield* levelsFor({ VIBEST_LOG_LEVEL: "error" }), ["ERROR"])
     }).pipe(Effect.provide(Platform.services)),
   )
 })

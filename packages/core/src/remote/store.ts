@@ -1,5 +1,6 @@
 import { type SessionActor } from "@vibest/schema/event"
 import { address } from "@vibest/schema/id"
+import type { Machine } from "@vibest/schema/machine"
 import { MachineEvent } from "@vibest/schema/machine-event"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, Layer } from "effect"
@@ -29,7 +30,7 @@ export const make = Effect.gen(function* () {
   const { sql } = yield* Database.Service
   const bus = yield* Bus.Service
   const { publish, transaction: tx } = bus
-  const machineColumns = sql`name, target, remote_id, connected_at, created_at`
+  const machineColumns = sql`name, target, machine_id, connected_at, created_at`
 
   const machineNamed = (name: string) =>
     sql<MachineRow>`SELECT ${machineColumns} FROM machine WHERE name = ${name}`.pipe(Effect.map((rows) => rows[0]))
@@ -40,20 +41,20 @@ export const make = Effect.gen(function* () {
     machineNamed: Effect.fn("RemoteStore.machineNamed")(machineNamed, Effect.orDie),
 
     machineWithRemote: Effect.fn("RemoteStore.machineWithRemote")((id: string) =>
-      sql<MachineRow>`SELECT ${machineColumns} FROM machine WHERE remote_id = ${id}`.pipe(
+      sql<MachineRow>`SELECT ${machineColumns} FROM machine WHERE machine_id = ${id}`.pipe(
         Effect.map((rows) => rows[0]),
         Effect.orDie,
       ),
     ),
 
     addMachine: Effect.fn("RemoteStore.addMachine")(
-      (row: { readonly name: string; readonly target: string; readonly remoteId: string }) =>
+      (row: { readonly name: string; readonly target: Machine.Target; readonly machineId: string }) =>
         tx(
           Effect.gen(function* () {
-            const taken = yield* sql`SELECT 1 FROM machine WHERE name = ${row.name} OR remote_id = ${row.remoteId}`
+            const taken = yield* sql`SELECT 1 FROM machine WHERE name = ${row.name} OR machine_id = ${row.machineId}`
 
             if (taken.length > 0) return undefined
-            yield* publish(MachineEvent.Added, { name: row.name, target: row.target, remote: row.remoteId })
+            yield* publish(MachineEvent.Added, { machineId: row.machineId, name: row.name, target: row.target })
 
             return yield* machineNamed(row.name)
           }),
@@ -82,13 +83,13 @@ export const make = Effect.gen(function* () {
     receiveRemoteItem: Effect.fn("RemoteStore.receiveRemoteItem")(
       (item: {
         readonly id: string
-        readonly remoteId: string
+        readonly machineId: string
         readonly recipient: string
-        readonly kind: "send" | "notice"
+        readonly type: "send" | "notice"
         readonly sender: string
         readonly machine: string
         readonly actor?: SessionActor
-        readonly content: string
+        readonly text: string
       }): Effect.Effect<"unknown" | "ungranted" | "duplicate" | "queued"> =>
         tx(
           Effect.gen(function* () {
@@ -98,8 +99,8 @@ export const make = Effect.gen(function* () {
             if (route === undefined) return "unknown" as const
 
             const granted = yield* sql`SELECT 1 FROM session_edge
-              WHERE (from_session_id = ${item.recipient} AND to_remote_id = ${item.remoteId})
-                OR (from_session_id = ${item.sender} AND to_remote_id = '' AND to_session_id = ${item.recipient})
+              WHERE (from_session_id = ${item.recipient} AND to_machine_id = ${item.machineId})
+                OR (from_session_id = ${item.sender} AND to_machine_id = '' AND to_session_id = ${item.recipient})
               LIMIT 1`
 
             if (granted.length === 0) return "ungranted" as const
@@ -113,14 +114,14 @@ export const make = Effect.gen(function* () {
               ...(item.actor ?? { type: "session", sessionId: item.sender }),
             }
 
-            const sender = item.kind === "send" ? actor : { type: "vibest" as const }
+            const sender = item.type === "send" ? actor : { type: "vibest" as const }
 
             const shown = (id: string) => (actor.machine ? address(actor.machine, id) : id)
 
-            const content =
-              item.kind === "send"
-                ? sessionEnvelope(shown(actor.sessionId), item.content, { machine: actor.machine })
-                : noticeEnvelope(`${shown(item.sender)}: ${item.content}`)
+            const text =
+              item.type === "send"
+                ? sessionEnvelope(shown(actor.sessionId), item.text, { machine: actor.machine })
+                : noticeEnvelope(`${shown(item.sender)}: ${item.text}`)
 
             const target = heir !== undefined && "local" in heir ? heir.local : undefined
 
@@ -128,7 +129,7 @@ export const make = Effect.gen(function* () {
               const queued = yield* queueInbox(sql, publish, {
                 recipient: item.recipient,
                 sender,
-                content,
+                text,
                 transfer: item.id,
               })
 
@@ -142,7 +143,7 @@ export const make = Effect.gen(function* () {
             yield* queueInbox(sql, publish, {
               recipient: target,
               sender,
-              content,
+              text,
               transfer: item.id,
             })
 
@@ -163,12 +164,13 @@ export const make = Effect.gen(function* () {
         ? Effect.void
         : tx(
             Effect.gen(function* () {
-              const found = yield* sql<{ id: string }>`SELECT id FROM outbox WHERE remote_id = ${remoteId}
+              const found = yield* sql<{ id: string }>`SELECT id FROM outbox WHERE machine_id = ${remoteId}
                 AND acked_at IS NULL AND ${sql.in("id", ids)} ORDER BY seq`
 
               const [first, ...rest] = found.map((row) => row.id)
 
-              if (first !== undefined) yield* publish(MachineEvent.OutboxAcked, { remoteId, ids: [first, ...rest] })
+              if (first !== undefined)
+                yield* publish(MachineEvent.OutboxAcked, { machineId: remoteId, itemIds: [first, ...rest] })
             }),
           )
       ).pipe(Effect.orDie),
@@ -183,7 +185,7 @@ export const make = Effect.gen(function* () {
 
             if (rows[0]?.name === row.name && rows[0].callsMe === row.callsMe) return
             yield* publish(MachineEvent.RemoteSeen, {
-              remoteId: row.id,
+              machineId: row.id,
               name: row.name,
               ...(row.callsMe !== "" && { callsMe: row.callsMe }),
             })
@@ -205,7 +207,7 @@ export const make = Effect.gen(function* () {
     ),
 
     sendToLinkedRemote: Effect.fn("RemoteStore.sendToLinkedRemote")(
-      (sessionId: string, target: string, message: string, request?: string) =>
+      (sessionId: string, target: string, text: string, request?: string) =>
         tx(
           Effect.gen(function* () {
             const matches = yield* queryRemoteEdges(sql, sessionId, target)
@@ -217,8 +219,8 @@ export const make = Effect.gen(function* () {
 
             const queued = yield* queueForRemote(sql, publish, match!.remote, match!.session, {
               sessionId,
-              kind: "send",
-              content: message,
+              type: "send",
+              text,
               request,
               actor: yield* sessionActorOf(sql, sessionId),
             })
@@ -229,13 +231,13 @@ export const make = Effect.gen(function* () {
     ),
 
     sendToRemote: Effect.fn("RemoteStore.sendToRemote")(
-      (sender: string, remoteId: string, recipient: string, message: string, request?: string) =>
+      (sender: string, remoteId: string, recipient: string, text: string, request?: string) =>
         tx(
           Effect.gen(function* () {
             return yield* queueForRemote(sql, publish, remoteId, recipient, {
               sessionId: sender,
-              kind: "send",
-              content: message,
+              type: "send",
+              text,
               request,
               actor: yield* sessionActorOf(sql, sender),
             })

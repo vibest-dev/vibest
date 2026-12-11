@@ -26,6 +26,10 @@ export const ONE_MACHINE_MIGRATION_ID = "20261209000001_one_machine"
 export const VOCABULARY_MIGRATION_ID = "20261209000002_vocabulary"
 export const ACTOR_MIGRATION_ID = "20261209000003_actor"
 export const ACTOR_NAMES_MIGRATION_ID = "20261210000000_actor_names"
+export const STORED_NAMES_MIGRATION_ID = "20261210000001_stored_names"
+export const AUTOMATION_TARGET_MIGRATION_ID = "20261210000002_automation_target"
+export const EVENT_NO_DELETE_MIGRATION_ID = "20261210000003_event_no_delete"
+export const ATTENTION_UI_MIGRATION_ID = "20261210000004_attention_ui"
 
 export const KNOWN_MIGRATIONS: ReadonlySet<string> = new Set([
   AUTOMATION_MIGRATION_ID,
@@ -42,9 +46,18 @@ export const KNOWN_MIGRATIONS: ReadonlySet<string> = new Set([
   VOCABULARY_MIGRATION_ID,
   ACTOR_MIGRATION_ID,
   ACTOR_NAMES_MIGRATION_ID,
+  STORED_NAMES_MIGRATION_ID,
+  AUTOMATION_TARGET_MIGRATION_ID,
+  EVENT_NO_DELETE_MIGRATION_ID,
+  ATTENTION_UI_MIGRATION_ID,
 ])
 
+export const OUTBOX_MACHINE_INDEX = `CREATE INDEX outbox_machine ON outbox (machine_id, seq) WHERE acked_at IS NULL`
+
 export const APPEND_ONLY_TRIGGER = `CREATE TRIGGER event_no_update BEFORE UPDATE ON event
+    BEGIN SELECT RAISE(ABORT, 'event is append-only'); END`
+
+export const NO_DELETE_TRIGGER = `CREATE TRIGGER event_no_delete BEFORE DELETE ON event
     BEGIN SELECT RAISE(ABORT, 'event is append-only'); END`
 
 export const LOG_SCHEMA = [
@@ -64,6 +77,7 @@ export const LOG_SCHEMA = [
   ) STRICT`,
   `CREATE INDEX event_aggregate_type_seq ON event (aggregate_id, type, seq)`,
   APPEND_ONLY_TRIGGER,
+  NO_DELETE_TRIGGER,
 ]
 
 const objectsOf = (schema: ReadonlyArray<string>) =>
@@ -90,7 +104,7 @@ export class SchemaMismatch extends Schema.TaggedError<SchemaMismatch>()("Schema
     const file = this.file ?? "vibest.db"
 
     if (this.unknownMigration !== undefined)
-      return `${file} was migrated by a newer vibest (migration ${this.unknownMigration}): run vibest update`
+      return `${file} was migrated by a newer vibest (migration ${this.unknownMigration}): run vibest upgrade`
     const aside = `To start empty, with vibestd stopped, move it aside with its -wal and -shm files: for f in ${["", "-wal", "-shm"].map((suffix) => shellQuote(file + suffix)).join(" ")}; do [ -e "$f" ] && mv "$f" "$f.old"; done (the sessions, results and queued messages it holds are lost; agents still running keep running, but vibest no longer knows them)`
 
     if (this.older)
@@ -139,9 +153,13 @@ export const inspectSchema = (knownMigrations: ReadonlySet<string> = KNOWN_MIGRA
     const appliedSet = new Set(applied.map((row) => row.id))
 
     const expected = [
-      ...LOG_SCHEMA,
+      ...LOG_SCHEMA.filter(
+        (statement) => appliedSet.has(EVENT_NO_DELETE_MIGRATION_ID) || statement !== NO_DELETE_TRIGGER,
+      ),
       ...CORE_PROJECTION_SCHEMA.filter(
-        (statement) => appliedSet.has(SESSION_CHOICE_MIGRATION_ID) || statement !== SESSION_WAITING_INDEX,
+        (statement) =>
+          (appliedSet.has(SESSION_CHOICE_MIGRATION_ID) || statement !== SESSION_WAITING_INDEX) &&
+          (appliedSet.has(STORED_NAMES_MIGRATION_ID) || statement !== OUTBOX_MACHINE_INDEX),
       ),
       ...boardSchema(appliedSet),
       ...(appliedSet.has(AUTOMATION_MIGRATION_ID) ? AUTOMATION_SCHEMA : []),
@@ -174,7 +192,7 @@ export const CORE_PROJECTION_SCHEMA = [
   `CREATE TABLE project_repository (
     project_id TEXT NOT NULL,
     path       TEXT NOT NULL UNIQUE,
-    remote_url TEXT
+    url        TEXT
   ) STRICT`,
   `CREATE INDEX project_repository_project ON project_repository (project_id)`,
   `CREATE TABLE session (
@@ -184,7 +202,7 @@ export const CORE_PROJECTION_SCHEMA = [
     agent                 TEXT NOT NULL,
     title                 TEXT NOT NULL,
     directory             TEXT NOT NULL,
-    origin_remote_id      TEXT,
+    origin_machine_id     TEXT,
     origin_project_id     TEXT,
     origin_session_id     TEXT,
     created_at            INTEGER NOT NULL,
@@ -200,15 +218,15 @@ export const CORE_PROJECTION_SCHEMA = [
   `CREATE INDEX session_project ON session (project_id)`,
   `CREATE INDEX session_parent ON session (parent_session_id)`,
   `CREATE INDEX session_live ON session (directory) WHERE ended_at IS NULL`,
-  `CREATE INDEX session_origin ON session (origin_remote_id, origin_project_id) WHERE origin_remote_id IS NOT NULL`,
+  `CREATE INDEX session_origin ON session (origin_machine_id, origin_project_id) WHERE origin_machine_id IS NOT NULL`,
   SESSION_WAITING_INDEX,
   `CREATE TABLE session_edge (
     from_session_id TEXT NOT NULL,
-    to_remote_id    TEXT NOT NULL DEFAULT '',
+    to_machine_id   TEXT NOT NULL DEFAULT '',
     to_session_id   TEXT NOT NULL,
-    PRIMARY KEY (from_session_id, to_remote_id, to_session_id)
+    PRIMARY KEY (from_session_id, to_machine_id, to_session_id)
   ) STRICT`,
-  `CREATE INDEX session_edge_to ON session_edge (to_remote_id, to_session_id)`,
+  `CREATE INDEX session_edge_to ON session_edge (to_machine_id, to_session_id)`,
   `CREATE TABLE process (
     session_id           TEXT NOT NULL,
     id                   INTEGER NOT NULL,
@@ -258,14 +276,14 @@ export const CORE_PROJECTION_SCHEMA = [
     sender_plugin          TEXT,
     sender_key             TEXT    NOT NULL,
     about_session_id       TEXT,
-    content                TEXT    NOT NULL,
+    text                   TEXT    NOT NULL,
     request_id             TEXT,
     transfer_id            TEXT,
     status                 TEXT    NOT NULL CHECK (status IN ('pending', 'delivering', 'delivered', 'failed', 'dropped')),
     sender_execution_id    INTEGER,
     recipient_execution_id INTEGER,
-    steer                  INTEGER NOT NULL DEFAULT 0 CHECK (steer IN (0, 1)),
     enqueued_at            INTEGER NOT NULL DEFAULT 0,
+    delivery               TEXT    NOT NULL DEFAULT 'queue' CHECK (delivery IN ('steer', 'queue')),
     PRIMARY KEY (recipient_session_id, id)
   ) STRICT`,
   `CREATE INDEX inbox_status ON inbox (status, recipient_session_id)`,
@@ -277,7 +295,7 @@ export const CORE_PROJECTION_SCHEMA = [
   `CREATE TABLE machine (
     name         TEXT PRIMARY KEY,
     target       TEXT NOT NULL,
-    remote_id    TEXT NOT NULL UNIQUE CHECK (length(remote_id) = 36),
+    machine_id   TEXT NOT NULL UNIQUE CHECK (length(machine_id) = 36),
     connected_at INTEGER NOT NULL,
     created_at   INTEGER NOT NULL
   ) STRICT`,
@@ -290,11 +308,11 @@ export const CORE_PROJECTION_SCHEMA = [
   `CREATE TABLE outbox (
     id           TEXT PRIMARY KEY CHECK (length(id) = 36),
     seq          INTEGER NOT NULL,
-    remote_id    TEXT NOT NULL,
+    machine_id   TEXT NOT NULL,
     session_id   TEXT NOT NULL,
-    recipient    TEXT,
-    kind         TEXT NOT NULL CHECK (kind IN ('send', 'notice')),
-    content      TEXT NOT NULL,
+    recipient_session_id TEXT,
+    type         TEXT NOT NULL CHECK (type IN ('send', 'notice')),
+    text         TEXT NOT NULL,
     actor_session_id TEXT,
     actor_agent      TEXT,
     actor_title      TEXT,
@@ -303,7 +321,7 @@ export const CORE_PROJECTION_SCHEMA = [
     created_at   INTEGER NOT NULL,
     acked_at     INTEGER
   ) STRICT`,
-  `CREATE INDEX outbox_remote ON outbox (remote_id, seq) WHERE acked_at IS NULL`,
+  OUTBOX_MACHINE_INDEX,
   `CREATE INDEX outbox_session ON outbox (session_id)`,
 ]
 
@@ -338,6 +356,8 @@ export const TASK_ATTENTION_SCHEMA = [
   `CREATE INDEX attention_task_open ON attention (task_id) WHERE resolved_at IS NULL AND task_id IS NOT NULL`,
 ]
 
+export const ATTENTION_UI_COLUMNS = ["ui_type TEXT CHECK (ui_type IN ('a2ui'))", "ui_source TEXT"]
+
 export const ISSUE_ATTENTION_SCHEMA = [
   `CREATE TABLE issue (
     id         TEXT    PRIMARY KEY,
@@ -362,7 +382,8 @@ export const ISSUE_ATTENTION_SCHEMA = [
     summary     TEXT    NOT NULL,
     created_at  INTEGER NOT NULL,
     updated_at  INTEGER NOT NULL,
-    resolved_at INTEGER
+    resolved_at INTEGER,
+    ${ATTENTION_UI_COLUMNS.join(",\n    ")}
   ) STRICT`,
   `CREATE INDEX attention_open ON attention (project_id, updated_at DESC, id DESC) WHERE resolved_at IS NULL`,
   `CREATE INDEX attention_session_open ON attention (session_id) WHERE resolved_at IS NULL AND session_id IS NOT NULL`,
@@ -373,30 +394,32 @@ export const PROJECTION_SCHEMA = [...CORE_PROJECTION_SCHEMA, ...ISSUE_ATTENTION_
 
 export const AUTOMATION_SCHEMA = [
   `CREATE TABLE automation (
-    id              TEXT PRIMARY KEY,
-    project_id      TEXT NOT NULL,
-    session_id      TEXT,
-    name            TEXT NOT NULL,
-    trigger         TEXT NOT NULL,
-    tz              TEXT NOT NULL,
-    action          TEXT NOT NULL,
-    status          TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'paused', 'done')),
-    next_due_at     INTEGER,
-    expires_at      INTEGER,
-    run_count       INTEGER NOT NULL DEFAULT 0 CHECK (run_count >= 0),
-    failures        INTEGER NOT NULL DEFAULT 0 CHECK (failures >= 0),
-    last_run_at     INTEGER,
-    last_message_id TEXT,
-    last_outcome    TEXT CHECK (last_outcome IN ('fired', 'late', 'skipped', 'disabled', 'failed', 'expired')),
-    last_output     TEXT,
-    retry_at        INTEGER,
-    state           TEXT,
-    event_position  TEXT,
-    time_created    INTEGER NOT NULL,
-    time_updated    INTEGER NOT NULL
+    id               TEXT PRIMARY KEY,
+    project_id       TEXT NOT NULL,
+    actor_type       TEXT NOT NULL CHECK (actor_type IN ('session', 'user')),
+    actor_session_id TEXT,
+    name             TEXT NOT NULL,
+    trigger          TEXT NOT NULL,
+    time_zone        TEXT NOT NULL,
+    action           TEXT NOT NULL,
+    target           TEXT,
+    status           TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'paused', 'done')),
+    next_due_at      INTEGER,
+    expires_at       INTEGER,
+    run_count        INTEGER NOT NULL DEFAULT 0 CHECK (run_count >= 0),
+    failures         INTEGER NOT NULL DEFAULT 0 CHECK (failures >= 0),
+    last_run_at      INTEGER,
+    last_message_id  TEXT,
+    last_outcome     TEXT CHECK (last_outcome IN ('fired', 'late', 'skipped', 'disabled', 'failed', 'expired')),
+    last_output      TEXT,
+    retry_at         INTEGER,
+    state            TEXT,
+    event_position   TEXT,
+    time_created     INTEGER NOT NULL,
+    time_updated     INTEGER NOT NULL
   ) STRICT`,
   `CREATE INDEX automation_project ON automation (project_id)`,
-  `CREATE INDEX automation_session ON automation (session_id) WHERE session_id IS NOT NULL`,
+  `CREATE INDEX automation_session ON automation (actor_session_id) WHERE actor_session_id IS NOT NULL`,
   `CREATE INDEX automation_active_due ON automation (next_due_at) WHERE status = 'active'`,
 ]
 
@@ -404,7 +427,7 @@ export const PROJECTION_TABLES = {
   project: "id",
   project_repository: "path",
   session: "id",
-  session_edge: "from_session_id, to_remote_id, to_session_id",
+  session_edge: "from_session_id, to_machine_id, to_session_id",
   process: "session_id, id",
   execution: "session_id, id",
   inbox: "recipient_session_id, id",

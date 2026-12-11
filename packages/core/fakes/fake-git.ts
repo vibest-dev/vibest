@@ -183,10 +183,10 @@ export class FakeGit extends Context.Service<
             yield* fs.remove(path, { recursive: true }).pipe(Effect.ignore)
           }),
         linkedWorktrees: (root) =>
-          Effect.map(locate(root), (found) =>
+          Effect.flatMap(locate(root), (found) =>
             found === undefined
-              ? []
-              : [...found.repository.checkouts.keys()].filter((path) => path !== found.repository.main),
+              ? Effect.fail(refused(["worktree", "list", "--porcelain"], "fatal: not a git repository"))
+              : Effect.succeed([...found.repository.checkouts.keys()].filter((path) => path !== found.repository.main)),
           ),
         includedFiles: (root) => Effect.map(locate(root), (found) => found?.repository.facts.includes ?? []),
         ignored: (_cwd, paths) => Effect.succeed(paths),

@@ -67,7 +67,7 @@ export const loadConfiguredServers = (
 export const fingerprintFor = (config: McpSchema.ServerConfig, directory: string, credentialId?: string): string =>
   McpMetadataCache.computeFingerprint({
     config,
-    ...(config.type === "local" && { resolvedCwd: McpStdio.resolveCwd(directory, config.cwd) }),
+    ...(config.type === "local" && { resolvedCwd: McpStdio.resolveCwd(directory, config.directory) }),
     ...(credentialId !== undefined && { credentialId }),
   })
 
@@ -156,8 +156,8 @@ export const toServerInfo = (
     const toolsList = yield* cachedToolsFor(ctx, name, config, directory)
 
     const status: McpSchema.Status = config.disabled
-      ? { status: "disabled" }
-      : (held?.status ?? ctx.lastStatus.get(name) ?? { status: "idle" })
+      ? { type: "disabled" }
+      : (held?.status ?? ctx.lastStatus.get(name) ?? { type: "idle" })
 
     return {
       name,
@@ -172,7 +172,7 @@ export const toServerInfo = (
         capabilities: held.connection.client.capabilities,
       }),
       toolCount: toolsList.length,
-      ...(config.pool !== undefined && { pooled: config.pool }),
+      ...(config.pool !== undefined && { pool: config.pool }),
       ...(config.codemode !== undefined && { codemode: config.codemode }),
       ...(config.disabled !== undefined && { disabled: config.disabled }),
       ...(config.type === "remote" && { url: config.url }),
@@ -221,7 +221,7 @@ export const createServerEntry = (
     name,
     config,
     directory,
-    status: config.disabled ? { status: "disabled" } : { status: "idle" },
+    status: config.disabled ? { type: "disabled" } : { type: "idle" },
     startup: Latch.makeUnsafe(),
     attempt: undefined,
     tagged: undefined,
@@ -248,7 +248,7 @@ export const createServerEntry = (
           }
         }
 
-        const resolvedCwd = McpStdio.resolveCwd(directory, config.cwd)
+        const resolvedCwd = McpStdio.resolveCwd(directory, config.directory)
 
         return {
           key: McpPool.key({
@@ -266,15 +266,15 @@ export const createServerEntry = (
       fork: ctx.fork,
       events: {
         connecting: Effect.gen(function* () {
-          if (!entry.attempt || entry.status.status !== "pending") {
+          if (!entry.attempt || entry.status.type !== "pending") {
             entry.attempt = { started: yield* Clock.currentTimeMillis, settled: Latch.makeUnsafe() }
           }
 
-          entry.status = { status: "pending" }
+          entry.status = { type: "pending" }
           yield* emitStatus(ctx, name, entry.status)
         }),
         connected: Effect.gen(function* () {
-          entry.status = { status: "connected" }
+          entry.status = { type: "connected" }
           yield* cacheTools(ctx, entry)
           yield* emitTools()
           yield* emitResources()
@@ -294,7 +294,7 @@ export const createServerEntry = (
         closed: (reason) =>
           Effect.gen(function* () {
             yield* entry.connection.stop
-            entry.status = { status: "failed", error: reason }
+            entry.status = { type: "failed", error: reason }
             yield* emitStatus(ctx, name, entry.status)
           }),
         changed: (kind) =>

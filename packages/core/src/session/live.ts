@@ -9,7 +9,6 @@ export interface Tracked {
   readonly idleSeen: Ref.Ref<{ readonly execution: number; readonly at: number } | undefined>
   readonly blockedNotified: Ref.Ref<number | undefined>
   readonly prompting: Ref.Ref<boolean>
-  readonly typedByVibest: Ref.Ref<number | undefined>
   readonly stopping: Ref.Ref<boolean>
   readonly launchRechecked: Ref.Ref<boolean>
   readonly forgetOnRelease: Ref.Ref<boolean>
@@ -20,7 +19,6 @@ const newTracked: Effect.Effect<Tracked> = Effect.all({
   idleSeen: Ref.make<{ readonly execution: number; readonly at: number } | undefined>(undefined),
   blockedNotified: Ref.make<number | undefined>(undefined),
   prompting: Ref.make(false),
-  typedByVibest: Ref.make<number | undefined>(undefined),
   stopping: Ref.make(false),
   launchRechecked: Ref.make(false),
   forgetOnRelease: Ref.make(false),
@@ -107,13 +105,12 @@ export const make = Effect.gen(function* () {
     Effect.sync(() => statuses.get(id) ?? "unknown"),
   )
 
-  const interrupter = (id: string, execution: number) =>
+  const interruption = (id: string) =>
     SynchronizedRef.get(tracked).pipe(
       Effect.flatMap((map) =>
         Option.match(HashMap.get(map, id), {
           onNone: () => Effect.succeed(undefined),
-          onSome: (r) =>
-            Effect.map(Ref.get(r.interruptedBy), (found) => (found?.execution === execution ? found.actor : undefined)),
+          onSome: (r) => Ref.get(r.interruptedBy),
         }),
       ),
     )
@@ -153,7 +150,7 @@ export const make = Effect.gen(function* () {
 
   return {
     track,
-    interrupter,
+    interruption,
     isPrompting,
     stop,
     forget,

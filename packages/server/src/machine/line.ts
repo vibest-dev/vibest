@@ -1,16 +1,18 @@
 import { withHeaders } from "@vibest/client/client"
-import { PIPE_BASE, type PipeClient, pipeHttpClient } from "@vibest/client/pipe"
+import { PIPE_BASE, pipeHttpClient } from "@vibest/client/pipe"
 import { App } from "@vibest/core/app"
+import { PlatformNode } from "@vibest/core/effect/platform"
 import { Identity } from "@vibest/core/identity"
+import { EXIT_WAIT, Link, MachineDown, MachineRejected, unrejected } from "@vibest/core/machine/link"
 import { VibestApi } from "@vibest/protocol/api"
-import type { ServerStopping, InvalidCaller, InvalidRequestError, ProtocolRejected } from "@vibest/protocol/errors"
+import type { ServerStopping, InvalidCaller, InvalidRequest, ProtocolRejected } from "@vibest/protocol/errors"
 import { GENERATION, peerHeaders } from "@vibest/protocol/protocol"
 import { Layout } from "@vibest/schema/layout"
-import { MachineIncompatible, type MachineState, MachineUnavailable } from "@vibest/schema/machine"
+import { MachineIncompatible, type MachineStatus, MachineUnavailable } from "@vibest/schema/machine"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Context, Data, Duration, Effect, Match, Option, Predicate, Schema, Scope, Stream } from "effect"
+import { Context, Effect, Layer, Match, Option, Predicate, type Schema, type Scope, Stream } from "effect"
 import type * as Sse from "effect/encoding/Sse"
-import type { HttpClient, HttpClientError } from "effect/http"
+import type { HttpClientError } from "effect/http"
 import { HttpApiClient } from "effect/http-api"
 import type * as Socket from "effect/socket/Socket"
 
@@ -32,15 +34,7 @@ export class MachineTransport extends Context.Service<
 
 export const machineTransportNode = LayerNode.unbound(MachineTransport)
 
-export const EXIT_WAIT = Duration.seconds(1)
-
 const LINE_CALLS = ["remote.hello", "remote.outbox", "remote.ack"]
-
-export class MachineDown extends Schema.TaggedError<MachineDown>()("MachineDown", {
-  message: Schema.String,
-  stop: Schema.optional(Schema.Literals(["mismatch", "different", "login"])),
-  held: Schema.optional(Schema.Boolean),
-}) {}
 
 export const exitReason = (name: string, exit: PipeExit) => {
   if (exit.code === 127) return `vibest is not installed on ${name}`
@@ -54,7 +48,7 @@ export type LineError =
   | Schema.SchemaError
   | Sse.Retry
   | Sse.SseError
-  | InvalidRequestError
+  | InvalidRequest
   | ProtocolRejected
   | ServerStopping
   | InvalidCaller
@@ -65,50 +59,23 @@ const LINE_TAGS: Record<LineError["_tag"], true> = {
   SchemaError: true,
   Retry: true,
   SseError: true,
-  InvalidRequestError: true,
+  InvalidRequest: true,
   ProtocolRejected: true,
   ServerStopping: true,
   InvalidCaller: true,
   MachineDown: true,
 }
 
-export class MachineRejected extends Data.TaggedError("MachineRejected")<{
-  readonly machine: string
-  readonly message: string
-  readonly defect: boolean
-}> {}
-
-export const unrejected = <E>(e: E | MachineRejected): E | MachineUnavailable =>
-  e instanceof MachineRejected
-    ? new MachineUnavailable({ machine: e.machine, state: "connected", message: e.message })
-    : e
-
 export const isLineError = (e: unknown): e is LineError =>
   Predicate.hasProperty(e, "_tag") && Predicate.isString(e._tag) && Object.hasOwn(LINE_TAGS, e._tag)
 
-export interface Link {
-  readonly client: PipeClient
-  readonly http: HttpClient.HttpClient
-  readonly call: <A, E>(
-    effect: Effect.Effect<A, E | LineError>,
-  ) => Effect.Effect<A, Exclude<E, LineError> | MachineUnavailable | MachineIncompatible | MachineRejected>
-  readonly stream: <A, E>(
-    stream: Stream.Stream<A, E | LineError>,
-  ) => Stream.Stream<A, Exclude<E, LineError> | MachineUnavailable | MachineIncompatible>
-  readonly exited: Effect.Effect<PipeExit>
-  readonly name: string
-  readonly offered: ReadonlySet<string>
-  readonly version: string
-  readonly advice: string
-}
-
-export const opener = Effect.gen(function* () {
+const make = Effect.gen(function* () {
   const transport = yield* MachineTransport
   const self = yield* Identity.Service
   const { version: here } = yield* App.Service
   const layout = yield* Layout
 
-  return (name: string, target: string, saved = true) =>
+  const open = (name: string, target: string, saved = true) =>
     Effect.gen(function* () {
       const pipe = yield* transport(sshArgv(target, controlPath(layout.home, target))).pipe(
         Effect.mapError((e) => new MachineDown({ message: `cannot run ssh: ${e.message}` })),
@@ -136,14 +103,14 @@ export const opener = Effect.gen(function* () {
           ),
         )
 
-      const unavailable = (message: string, state: MachineState = "connecting") =>
-        Effect.fail(new MachineUnavailable({ machine: name, state, message }))
+      const unavailable = (message: string, status: MachineStatus = "connecting") =>
+        Effect.fail(new MachineUnavailable({ machine: name, status, message }))
 
       const rejected = (message: string) =>
         Effect.fail(
           new MachineRejected({
             machine: name,
-            message: `${name} rejected it: ${message}; when ${name} runs another vibest release, updating one side (vibest update) may help`,
+            message: `${name} rejected it: ${message}; when ${name} runs another vibest release, updating one side (vibest upgrade) may help`,
             defect: false,
           }),
         )
@@ -172,7 +139,7 @@ export const opener = Effect.gen(function* () {
               SchemaError: (e) => unread(e.message),
               Retry: (e) => Effect.flatMap(down(e), (reason) => unavailable(lost(reason))),
               SseError: (e) => Effect.flatMap(down(e), (reason) => unavailable(lost(reason))),
-              InvalidRequestError: (e) => rejected(e.message),
+              InvalidRequest: (e) => rejected(e.message),
               MachineDown: (e) => unavailable(lost(e.message)),
               ProtocolRejected: (e) =>
                 Effect.fail(new MachineIncompatible({ machine: name, message: `${name}: ${e.message}` })),
@@ -257,29 +224,76 @@ export const opener = Effect.gen(function* () {
 
       const hello = yield* opening(
         withHeaders(
-          client["server.remote"]["remote.hello"]({ payload: { id: self.id, name: self.name, callsMe: name } }),
+          client["server.remote"]["remote.hello"]({ payload: { machineId: self.id, name: self.name, callsMe: name } }),
           peerHeaders(self.id),
         ),
       ).pipe(Effect.mapError(failed))
 
-      return {
-        hello,
+      const peer = (caller: Link.Caller = {}) => peerHeaders(self.id, caller)
+
+      const link: Link.Link = {
+        name,
+        offered,
         version: ping.version,
-        link: {
-          client,
-          http,
-          call,
-          stream,
-          exited: pipe.exited,
-          name,
-          offered,
-          version: ping.version,
-          advice: advice(name, ping.version, here),
-        } satisfies Link,
+        advice: advice(name, ping.version, here),
+        exited: Effect.asVoid(pipe.exited),
+        run: (input, caller) =>
+          call(withHeaders(client["server.remote"]["remote.run"]({ payload: input }), peer(caller))),
+        link: (edges) => call(withHeaders(client["server.remote"]["remote.link"]({ payload: { edges } }), peer())),
+        unlink: (edges) => call(withHeaders(client["server.remote"]["remote.unlink"]({ payload: { edges } }), peer())),
+        sessions: (query, caller) =>
+          call(
+            withHeaders(
+              client["server.session"]["session.list"]({
+                headers: {},
+                query: {
+                  ...(query.stopped !== undefined && { stopped: query.stopped }),
+                  limit: query.limit,
+                  ...(query.cursor !== undefined && { cursor: query.cursor }),
+                },
+              }),
+              peer(caller),
+            ),
+          ),
+        send: (sessionId, input, caller) =>
+          call(
+            withHeaders(
+              client["server.session"]["session.send"]({ params: { sessionId }, payload: input }),
+              peer(caller),
+            ),
+          ),
+        load: call(withHeaders(client["server.machine"]["machine.load"]({ query: {} }), peer())),
+        outbox: stream(Stream.unwrap(withHeaders(client["server.remote"]["remote.outbox"](), peer()))),
+        ack: (itemIds) => call(withHeaders(client["server.remote"]["remote.ack"]({ payload: { itemIds } }), peer())),
+        events: (types) =>
+          stream(
+            Stream.unwrap(
+              withHeaders(
+                client["server.event"]["event.subscribe"]({ query: types === undefined ? {} : { types } }),
+                peer(),
+              ),
+            ),
+          ),
+        forward: (request) =>
+          Effect.map(call(http.execute(request)), (response) => ({
+            status: response.status,
+            headers: response.headers,
+            text: call(response.text),
+            json: call(response.json),
+            stream: stream(response.stream),
+          })),
       }
+
+      return { hello, version: ping.version, link } satisfies Link.Opened
     })
+
+  return Link.Service.of({ open })
 })
 
-export type Open = Effect.Success<typeof opener>
+export const layer = Layer.effect(Link.Service, make)
 
-export type Opened = Effect.Success<ReturnType<Open>>
+export const node = LayerNode.make({
+  service: Link.Service,
+  layer,
+  deps: [machineTransportNode, Identity.node, App.node, PlatformNode.layout],
+})

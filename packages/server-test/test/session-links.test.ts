@@ -2,7 +2,7 @@ import { assert, describe } from "@effect/vitest"
 import { Launcher } from "@vibest/core/session/launcher"
 import { SessionStore } from "@vibest/core/session/store"
 import { peerHeaders } from "@vibest/protocol/protocol"
-import { EdgeChain, EdgeDirected, EdgeMutual } from "@vibest/protocol/schemas"
+import { EdgeChain, EdgeDirected, EdgeMutual } from "@vibest/schema/session"
 import { authed, makeRepository } from "@vibest/testkit/fakes"
 import { asCli, asEntry, asSession, client, test } from "@vibest/testkit/rpc-helpers"
 import { session as draftSession } from "@vibest/testkit/unit-helpers"
@@ -17,8 +17,8 @@ describe("Session graph links RPC", () => {
       const otherRepo = yield* makeRepository
       const cli = yield* asCli(base, repo)
       const otherCli = yield* asCli(base, otherRepo)
-      const opened = yield* cli["server.project"]["project.open"]({ payload: { directory: repo } })
-      const otherOpened = yield* otherCli["server.project"]["project.open"]({ payload: { directory: otherRepo } })
+      const opened = yield* cli["server.project"]["project.add"]({ payload: { directory: repo } })
+      const otherOpened = yield* otherCli["server.project"]["project.add"]({ payload: { directory: otherRepo } })
       const fromEntry = yield* asEntry(base, repo)
       const fromOtherEntry = yield* asEntry(base, otherRepo)
 
@@ -73,43 +73,43 @@ describe("Session graph links RPC", () => {
 
       yield* fromA["server.session"]["session.send"]({
         params: { sessionId: b.sessionId },
-        payload: { message: "a-to-b" },
+        payload: { text: "a-to-b" },
       })
       assert.strictEqual(
         (yield* Effect.flip(
           fromB["server.session"]["session.send"]({
             params: { sessionId: a.sessionId },
-            payload: { message: "b-to-a" },
+            payload: { text: "b-to-a" },
           }),
         ))._tag,
         "Forbidden",
       )
       yield* fromC["server.session"]["session.send"]({
         params: { sessionId: a.sessionId },
-        payload: { message: "c-to-a" },
+        payload: { text: "c-to-a" },
       })
       assert.strictEqual(
         (yield* Effect.flip(
           fromA["server.session"]["session.send"]({
             params: { sessionId: c.sessionId },
-            payload: { message: "a-to-c" },
+            payload: { text: "a-to-c" },
           }),
         ))._tag,
         "Forbidden",
       )
       yield* fromC["server.session"]["session.send"]({
         params: { sessionId: b.sessionId },
-        payload: { message: "c-to-b" },
+        payload: { text: "c-to-b" },
       })
       yield* fromB["server.session"]["session.send"]({
         params: { sessionId: c.sessionId },
-        payload: { message: "b-to-c" },
+        payload: { text: "b-to-c" },
       })
       assert.strictEqual(
         (yield* Effect.flip(
           fromD["server.session"]["session.send"]({
             params: { sessionId: a.sessionId },
-            payload: { message: "d-to-a" },
+            payload: { text: "d-to-a" },
           }),
         ))._tag,
         "Forbidden",
@@ -126,11 +126,11 @@ describe("Session graph links RPC", () => {
       ])
       yield* fromD["server.session"]["session.send"]({
         params: { sessionId: a.sessionId },
-        payload: { message: "d-to-a-now" },
+        payload: { text: "d-to-a-now" },
       })
       yield* fromA["server.session"]["session.send"]({
         params: { sessionId: d.sessionId },
-        payload: { message: "a-to-d-now" },
+        payload: { text: "a-to-d-now" },
       })
 
       const idem = yield* cli["server.session"]["session.link"]({
@@ -154,7 +154,7 @@ describe("Session graph links RPC", () => {
       ])
       yield* fromB["server.session"]["session.send"]({
         params: { sessionId: a.sessionId },
-        payload: { message: "b-to-a-chained" },
+        payload: { text: "b-to-a-chained" },
       })
 
       yield* cli["server.session"]["session.unlink"]({
@@ -165,14 +165,14 @@ describe("Session graph links RPC", () => {
         (yield* Effect.flip(
           fromD["server.session"]["session.send"]({
             params: { sessionId: a.sessionId },
-            payload: { message: "d-to-a-unlinked" },
+            payload: { text: "d-to-a-unlinked" },
           }),
         ))._tag,
         "Forbidden",
       )
       yield* fromA["server.session"]["session.send"]({
         params: { sessionId: d.sessionId },
-        payload: { message: "a-to-d-still-linked" },
+        payload: { text: "a-to-d-still-linked" },
       })
 
       const selfLoop = yield* Effect.flip(
@@ -257,7 +257,7 @@ describe("Session graph links RPC", () => {
       const refusedParent = yield* Effect.flip(
         fromA["server.session"]["session.send"]({
           params: { sessionId: entryId },
-          payload: { message: "to-unlinked-parent" },
+          payload: { text: "to-unlinked-parent" },
         }),
       )
 
@@ -274,7 +274,11 @@ describe("Session graph links RPC", () => {
       yield* sessionStore.insertSession(draftSession(remoteSessionId), opened.projectId, {
         cwd: repo,
         task: "remote task",
-        origin: { remote: "remote-1", project: "77777777-7777-4777-8777-777777777777", reportTo: remoteCreatorId },
+        origin: {
+          machineId: "remote-1",
+          projectId: "77777777-7777-4777-8777-777777777777",
+          sessionId: remoteCreatorId,
+        },
       })
 
       const remoteRow = (yield* sessionStore.getSession(remoteSessionId))!
@@ -282,7 +286,7 @@ describe("Session graph links RPC", () => {
       assert.include(remotePrompt, `vibest send ${remoteCreatorId.slice(0, 8)}`)
       assert.notInclude(remotePrompt, "not linked to message it directly")
 
-      yield* sessionStore.unlinkSessions([{ from: remoteSessionId, to: remoteCreatorId, remote: "remote-1" }])
+      yield* sessionStore.unlinkSessions([{ from: remoteSessionId, to: remoteCreatorId, machineId: "remote-1" }])
       const remotePromptUnlinked = yield* launcher.systemPromptOf(remoteRow)
       assert.notInclude(remotePromptUnlinked, `vibest send ${remoteCreatorId.slice(0, 8)}`)
       assert.include(remotePromptUnlinked, "not linked to message it directly")

@@ -1,7 +1,7 @@
 import { channelOf, installMethod, latestOf } from "@vibest/client/release"
-import { NOT_CHECKED } from "@vibest/protocol/schemas"
 import { VibestCommand } from "@vibest/schema/layout"
-import { Clock, Config, Duration, Effect, Exit, FileSystem, Option, Ref, Schedule } from "effect"
+import { Server } from "@vibest/schema/server"
+import { Clock, Duration, Effect, Exit, FileSystem, Ref, Schedule } from "effect"
 
 import { VERSION } from "./version.ts"
 
@@ -18,7 +18,7 @@ const resolveInstallMethod = Effect.gen(function* () {
 
 export const checkEveryHour = <R>(lookup: Effect.Effect<string, unknown, R>) =>
   Effect.gen(function* () {
-    const status = yield* Ref.make(NOT_CHECKED)
+    const status = yield* Ref.make(Server.NOT_CHECKED)
 
     const check = Effect.gen(function* () {
       yield* Ref.update(status, (s) => ({ ...s, checking: true }))
@@ -37,11 +37,9 @@ export const checkEveryHour = <R>(lookup: Effect.Effect<string, unknown, R>) =>
   })
 
 export const updater = Effect.gen(function* () {
-  if (Option.isSome(yield* Config.option(Config.String("VIBEST_NO_UPDATE_CHECK")))) return Effect.succeed(NOT_CHECKED)
-
   const method = yield* resolveInstallMethod
 
-  if (!method) return Effect.succeed(NOT_CHECKED)
+  if (!method) return Effect.succeed(Server.NOT_CHECKED)
 
   return yield* checkEveryHour(Effect.map(latestOf(method, channelOf(VERSION)), (found) => found.version))
 }).pipe(Effect.orDie)

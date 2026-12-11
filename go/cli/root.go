@@ -19,7 +19,7 @@ func visibleCommand() *Command {
 		onboardCommand(),
 		doctorCommand(),
 		completionCommand(),
-		updateCommand(),
+		upgradeCommand(),
 		serverCommand(),
 		authCommand(),
 		secretCommand(),

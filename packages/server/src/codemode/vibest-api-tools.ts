@@ -4,12 +4,13 @@ import type { CodeModeTool } from "@vibest/core/codemode/mcp-bridge"
 import { PlatformNode } from "@vibest/core/effect/platform"
 import { CODEMODE } from "@vibest/protocol/access"
 import { VibestApi } from "@vibest/protocol/api"
+import { ConfigFile } from "@vibest/schema/config-file"
 import { PROTOCOL_HEADER } from "@vibest/schema/headers"
 import { Json } from "@vibest/schema/json"
 import { Layout } from "@vibest/schema/layout"
 import { PROTOCOL } from "@vibest/schema/version"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Effect, FileSystem, Layer, Option, Path, Predicate, type Schema } from "effect"
+import { Effect, FileSystem, Layer, Option, Path, Predicate, Schema } from "effect"
 import { HttpClientRequest } from "effect/http"
 import { OpenApi } from "effect/http-api"
 
@@ -133,11 +134,14 @@ const readConfiguredAllowlist = (fs: FileSystem.FileSystem, path: Path.Path, hom
     const raw = yield* fs.readFileString(path.join(home, "vibest.json")).pipe(Effect.orElseSucceed(() => undefined))
     const decoded = raw === undefined ? Option.none() : parseJsonOption(raw)
 
-    if (Option.isNone(decoded) || !isJsonObject(decoded.value) || !isJsonObject(decoded.value.codemode)) {
-      return DEFAULT_ALLOWLIST
-    }
+    const codemode = Option.flatMap(
+      decoded,
+      Schema.decodeUnknownOption(Schema.Struct({ codemode: ConfigFile.fields.codemode })),
+    )
 
-    const allowlist = allowlistOf(decoded.value.codemode.vibest)
+    if (Option.isNone(codemode) || codemode.value.codemode === undefined) return DEFAULT_ALLOWLIST
+
+    const allowlist = allowlistOf(codemode.value.codemode.vibest)
 
     for (const problem of allowlist.problems) yield* Effect.logWarning(problem)
 

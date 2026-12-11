@@ -7,7 +7,10 @@ export const DAY_MS = 24 * 60 * 60 * 1000
 
 export const worldTmpBase = () => (process.platform === "darwin" ? "/tmp" : os.tmpdir())
 
-export const herdrConfigSessions = (home = os.homedir()) => path.join(home, ".config", "herdr", "sessions")
+export const userConfigHome = (env: Readonly<Record<string, string | undefined>>) =>
+  env.XDG_CONFIG_HOME ?? path.join(env.HOME ?? os.homedir(), ".config")
+
+export const herdrSessionsIn = (configHome: string) => path.join(configHome, "herdr", "sessions")
 
 export const isWorldDirectoryName = (name: string) => /^vbe-[A-Za-z0-9]{6}$/.test(name)
 
@@ -80,11 +83,16 @@ export const socketListening = (sock: string) =>
     )
   })
 
-export const pathsNamed = async (root: string, fileName: string) => {
+export const pathsNamed = async (root: string, fileName: string): Promise<Array<string>> => {
   const found: Array<string> = []
 
-  for (const entry of await fs.readdir(root, { recursive: true, withFileTypes: true }).catch(() => []))
-    if (entry.name === fileName) found.push(path.join(entry.parentPath, entry.name))
+  for (const entry of await fs.readdir(root, { withFileTypes: true }).catch(() => [])) {
+    const at = path.join(root, entry.name)
+
+    if (entry.name === fileName) found.push(at)
+
+    if (entry.isDirectory()) found.push(...(await pathsNamed(at, fileName)))
+  }
 
   return found
 }

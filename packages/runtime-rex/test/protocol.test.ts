@@ -372,7 +372,7 @@ describe("runtime-rex against a Rex server older than API revision 31", () => {
       if (status.status === "blocked") assert.match(status.reason, /revision 11.*restart Rex Server/)
 
       const opened = yield* runtime
-        .open({ project: "/tmp", cwd: "/tmp", launch: { argv: [], env: {} }, label: "x" })
+        .open({ directory: "/tmp", cwd: "/tmp", launch: { argv: [], env: {} }, label: "x" })
         .pipe(Effect.flip)
 
       assert.strictEqual(opened.code, "incompatible")

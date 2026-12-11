@@ -1,9 +1,10 @@
+import type { Entry } from "@vibest/schema/entry"
 import { entryLabel } from "@vibest/schema/id"
 import { Layout, VibestCommand } from "@vibest/schema/layout"
 import {
   addPluginHint,
   describeRun,
-  LaunchFailed,
+  SessionLaunchFailed,
   NoRuntime,
   SessionNotFound,
   type RuntimeMachine,
@@ -20,13 +21,13 @@ import { Agents, agentNotFound } from "../agent/registry.ts"
 import { Bus } from "../bus.ts"
 import { archived, harnessIdOf, pidOf, placedTerminal, type SessionRow } from "../database/rows.ts"
 import { PlatformNode } from "../effect/platform.ts"
-import { Harness, startableOptions } from "../harness.ts"
+import { Harness, harnessList } from "../harness.ts"
 import { Harnesses } from "../harness/registry.ts"
 import { terminalPresence } from "../inbox.ts"
 import { Plugins } from "../plugin.ts"
 import { migrateProjectMemory } from "../project/memory-folder.ts"
 import { Processes } from "../runtime/processes.ts"
-import { formatTerminal, machinesListing, type Runtime, Runtimes, type Terminal } from "../runtime/registry.ts"
+import { formatTerminal, type Runtime, Runtimes, type Terminal } from "../runtime/registry.ts"
 import { KEY_ENV } from "../secret/store.ts"
 import { Launcher, runtimeEnv } from "./launcher.ts"
 import { SessionLocks, terminalLock } from "./locks.ts"
@@ -46,18 +47,18 @@ const present = (
     ? Effect.void
     : rt.present(terminal, info).pipe(Effect.timeout(PRESENT_TIMEOUT), Effect.ignore)
 
-const routingOf = (decision: Omit<Parameters<typeof describeRun>[0], "harness">, harness: string) =>
-  Object.keys(decision.decidedBy).length === 0
+const routingSummaryOf = (decision: Omit<Parameters<typeof describeRun>[0], "harness">, harness: string) =>
+  Object.keys(decision.decisions).length === 0
     ? undefined
-    : describeRun({ harness, provider: decision.provider, model: decision.model, decidedBy: decision.decidedBy })
+    : describeRun({ harness, provider: decision.provider, model: decision.model, decisions: decision.decisions })
 
 export class SessionRunning extends Schema.TaggedError<SessionRunning>()("SessionRunning", {
   sessionId: Schema.String,
   harness: Schema.String,
-  place: Schema.String,
+  location: Schema.String,
 }) {}
 
-const placeOf = (runtime: Pick<Runtime, "id" | "name" | "format">, target: TerminalTarget) => {
+const locationOf = (runtime: Pick<Runtime, "id" | "name" | "format">, target: TerminalTarget) => {
   const name = runtime.name ?? runtime.id
 
   return `${name} ${formatTerminal(runtime, target)}`
@@ -72,12 +73,7 @@ export const sameTerminal = (current: SessionRow | undefined, runtime: string, t
 const ROOT_FIRST_INPUT =
   "The user has opened this conversation and has not given a task yet. Wait for the user's instructions."
 
-export interface RootAgent {
-  readonly id: string | undefined
-  readonly named: boolean
-}
-
-const firstStart = new LaunchFailed({
+const firstStart = new SessionLaunchFailed({
   message: "no harness to inherit: pass --harness, for example `vibest --harness claude`",
 })
 
@@ -134,16 +130,20 @@ const make = Effect.gen(function* () {
       return row
     })
 
-  const rootAgent = (current: { readonly agent: string } | undefined, fresh: boolean, requested: RootAgent) => {
+  const rootAgent = (
+    current: { readonly agent: string } | undefined,
+    fresh: boolean,
+    requested: string | undefined,
+  ) => {
     const isNew = current === undefined || fresh
 
-    if (!isNew && requested.named && requested.id !== current.agent)
+    if (!isNew && requested !== undefined && requested !== current.agent)
       return Effect.fail(
-        new LaunchFailed({
-          message: `this session runs as ${current.agent}; add --new to start a new conversation as ${requested.id}`,
+        new SessionLaunchFailed({
+          message: `this session runs as ${current.agent}; add --fresh to start a new conversation as ${requested}`,
         }),
       )
-    const id = isNew ? requested.id : current.agent
+    const id = isNew ? requested : current.agent
 
     return id === undefined || agents.find(id) !== undefined
       ? Effect.succeed(id)
@@ -161,7 +161,7 @@ const make = Effect.gen(function* () {
     readonly runtime: string | undefined
   }) =>
     Effect.gen(function* () {
-      const facts = { project: input.root, parentSessionId: undefined, prompt: "", files: [] }
+      const facts = { directory: input.root, parentSessionId: undefined, prompt: "", files: [] }
       const agent = input.agent ?? (yield* plugins.agent(facts))
 
       const decision = yield* plugins.start({
@@ -170,11 +170,10 @@ const make = Effect.gen(function* () {
         harness: input.harness ?? (input.current === undefined ? undefined : harnessIdOf(input.current)),
         provider: input.provider,
         model: input.model,
-        harnesses: yield* withHarness(startableOptions),
-        machine: { id: input.machine },
+        harnesses: yield* withHarness(harnessList),
+        machine: input.machine,
         runtime: input.runtime,
         parentRuntime: input.current === undefined ? undefined : placedTerminal(input.current)?.runtime,
-        machines: yield* machinesListing(runtimes, harnessIds()).pipe(Effect.orElseSucceed(() => [])),
       })
 
       return { ...decision, agent }
@@ -200,9 +199,9 @@ const make = Effect.gen(function* () {
       return {
         sessionId: session.id,
         harness: harnessIdOf(session),
-        place: placeOf(found, place.target),
+        location: locationOf(found, place.target),
         runtime: place.runtime,
-        target: place.target,
+        terminal: place.target,
       }
     })
 
@@ -244,21 +243,23 @@ const make = Effect.gen(function* () {
         return yield* new SessionRunning({
           sessionId: live.sessionId,
           harness: live.harness,
-          place: live.place,
+          location: live.location,
         })
-      const stopped = yield* stopSession(existing, live.runtime, live.target)
+      const stopped = yield* stopSession(existing, live.runtime, live.terminal)
 
       if (stopped.result === "moved")
-        return yield* new LaunchFailed({ message: "not starting: the session moved meanwhile; run vibest again" })
+        return yield* new SessionLaunchFailed({
+          message: "not starting: the session moved meanwhile; run vibest again",
+        })
 
       if (stopped.result === "unsupported")
-        return yield* new LaunchFailed({
-          message: `not starting: the session (${live.harness}) runs in ${live.place} and cannot be moved from here: ${stopped.reason}. Exit it there first`,
+        return yield* new SessionLaunchFailed({
+          message: `not starting: the session (${live.harness}) runs in ${live.location} and cannot be moved from here: ${stopped.reason}. Exit it there first`,
         })
 
       if (stopped.result === "running")
-        return yield* new LaunchFailed({
-          message: `not starting: the session (${live.harness}) runs in ${live.place} and did not exit; nothing changed. Exit it there first`,
+        return yield* new SessionLaunchFailed({
+          message: `not starting: the session (${live.harness}) runs in ${live.location} and did not exit; nothing changed. Exit it there first`,
         })
     })
 
@@ -267,16 +268,16 @@ const make = Effect.gen(function* () {
     readonly root: string
     readonly at: RuntimeMachine
     readonly sessionId: string | undefined
-    readonly fresh: boolean
-    readonly move?: boolean | undefined
+    readonly harnessSession: Entry.HarnessSession
     readonly harness: string | undefined
     readonly provider: string | undefined
     readonly model: string | undefined
     readonly focus: boolean
     readonly runtime: string | undefined
-    readonly agent: RootAgent
+    readonly agent: string | undefined
   }) {
-    const { projectId: id, root, at, fresh } = input
+    const { projectId: id, root, at } = input
+    const fresh = input.harnessSession === "new"
     yield* migrateProjectMemory(fs, layout.project(id))
     const current = yield* targetSession(id, input.sessionId, fresh)
     const chosenAgent = yield* rootAgent(current, fresh, input.agent)
@@ -305,7 +306,7 @@ const make = Effect.gen(function* () {
     if (decision.harness === undefined) return yield* firstStart
 
     if (harnesses.find(decision.harness) === undefined)
-      return yield* new LaunchFailed({
+      return yield* new SessionLaunchFailed({
         message: `unknown harness ${decision.harness}; loaded: ${harnessIds().join(", ")}; ${addPluginHint}`,
       })
     const chosen = decision.harness
@@ -314,7 +315,7 @@ const make = Effect.gen(function* () {
     const run = rt.run
 
     if (run === undefined)
-      return yield* new LaunchFailed({ message: "this runtime cannot type a command into the pane it opened" })
+      return yield* new SessionLaunchFailed({ message: "this runtime cannot type a command into the pane it opened" })
     let opened: Terminal | undefined
     let claimedId: string | undefined
 
@@ -348,7 +349,7 @@ const make = Effect.gen(function* () {
           session: projectLocked.withLock(id)(
             Effect.gen(function* () {
               const existing = yield* targetSession(id, input.sessionId, fresh)
-              yield* ensureNotRunning(existing, undefined, input.move === true)
+              yield* ensureNotRunning(existing, undefined, input.harnessSession === "move")
 
               const sessionId = existing === undefined ? yield* sessionStore.newSessionId : existing.id
 
@@ -361,11 +362,12 @@ const make = Effect.gen(function* () {
                   : undefined
 
               const pane = yield* Launch.openInParentWorkspace(rt, at.target, {
+                projectId: id,
                 root,
                 cwd: openCwd,
                 label: title,
                 home: layout.home,
-                env: { VIBEST_PROJECT_ID: id, VIBEST_SESSION_ID: sessionId, [KEY_ENV]: "" },
+                env: { VIBEST_SESSION_ID: sessionId, [KEY_ENV]: "" },
                 focus: input.focus,
                 near,
               }).pipe(
@@ -386,7 +388,7 @@ const make = Effect.gen(function* () {
                   {
                     provider: decision.provider,
                     model: decision.model,
-                    routing: { decidedBy: decision.decidedBy, trace: decision.trace },
+                    routing: { decisions: decision.decisions, trace: decision.trace },
                     projectDirectory: root,
                     agent,
                     firstInput: firstInputOf(chosen),
@@ -404,30 +406,34 @@ const make = Effect.gen(function* () {
 
               yield* present(rt, pane, { session: claimed.sessionId, projectId: id, title })
 
-              return { ...claimed, runtime: runtimeEnv(rt.id, pane) }
+              return claimed
             }),
           ),
         }),
       ).pipe(
-        Effect.catchTag("HarnessUnavailable", (error) => Effect.fail(new LaunchFailed({ message: error.message }))),
-        Effect.catchTag("SystemPromptDirUnsafe", (error) => Effect.fail(new LaunchFailed({ message: error.message }))),
+        Effect.catchTag("HarnessUnavailable", (error) =>
+          Effect.fail(new SessionLaunchFailed({ message: error.message })),
+        ),
+        Effect.catchTag("SystemPromptDirUnsafe", (error) =>
+          Effect.fail(new SessionLaunchFailed({ message: error.message })),
+        ),
       )
 
       if (opened === undefined || claimedId === undefined) return yield* Effect.die("launch opened no terminal")
       const pane = opened
       const sessionId = claimedId
-      yield* run(pane, command).pipe(Effect.mapError((error) => new LaunchFailed({ message: error.message })))
+      yield* run(pane, command).pipe(Effect.mapError((error) => new SessionLaunchFailed({ message: error.message })))
 
-      const routing = routingOf(decision, chosen)
+      const routingSummary = routingSummaryOf(decision, chosen)
 
       return {
         sessionId,
         projectId: id,
         runtime: rt.id,
         terminal: pane,
-        place: placeOf(rt, pane),
+        location: locationOf(rt, pane),
         attach: rt.attach?.(at.target, pane) ?? null,
-        ...(routing !== undefined && { routing }),
+        ...(routingSummary !== undefined && { routingSummary }),
       }
     }).pipe(Effect.onExit((exit) => (Exit.isSuccess(exit) ? Effect.void : closeLaunched)))
   })
@@ -437,16 +443,16 @@ const make = Effect.gen(function* () {
     readonly directory: string
     readonly sessionId: string | undefined
     readonly harness: string | undefined
-    readonly fresh: boolean
-    readonly move: boolean
+    readonly harnessSession: Entry.HarnessSession
     readonly terminal: TerminalTarget
     readonly runtime: string | undefined
     readonly provider: string | undefined
     readonly model: string | undefined
     readonly pid: number | undefined
-    readonly agent: RootAgent
+    readonly agent: string | undefined
   }) {
-    const { projectId, directory, terminal, fresh } = input
+    const { projectId, directory, terminal } = input
+    const fresh = input.harnessSession === "new"
     yield* migrateProjectMemory(fs, layout.project(projectId))
     const initial = yield* targetSession(projectId, input.sessionId, fresh)
     const chosenAgent = yield* rootAgent(initial, fresh, input.agent)
@@ -477,12 +483,12 @@ const make = Effect.gen(function* () {
     yield* runtimes.online(rt)
     const chosenHarness = decision.harness
     const { agent } = decision
-    const routing = routingOf(decision, chosenHarness)
+    const routingSummary = routingSummaryOf(decision, chosenHarness)
 
     return yield* projectLocked.withLock(projectId)(
       Effect.gen(function* () {
         const existing = yield* targetSession(projectId, input.sessionId, fresh)
-        yield* ensureNotRunning(existing, terminal, input.move)
+        yield* ensureNotRunning(existing, terminal, input.harnessSession === "move")
 
         const cwd = yield* sessionCwd(existing, directory)
         const existingPrompt = existing === undefined ? undefined : yield* launcher.systemPromptOf(existing)
@@ -518,7 +524,7 @@ const make = Effect.gen(function* () {
                   {
                     provider: decision.provider,
                     model: decision.model,
-                    routing: { decidedBy: decision.decidedBy, trace: decision.trace },
+                    routing: { decisions: decision.decisions, trace: decision.trace },
                     pid: input.pid,
                     projectDirectory: directory,
                     agent,
@@ -535,7 +541,7 @@ const make = Effect.gen(function* () {
           }),
         ).pipe(
           Effect.catchTag("SystemPromptDirUnsafe", (error) =>
-            Effect.fail(new LaunchFailed({ message: error.message })),
+            Effect.fail(new SessionLaunchFailed({ message: error.message })),
           ),
         )
 
@@ -544,7 +550,7 @@ const make = Effect.gen(function* () {
         yield* present(rt, terminal, { session: claimed.sessionId, projectId, title })
 
         const [file, ...args] = yield* Launch.launchLine(command).pipe(
-          Effect.mapError((e) => new LaunchFailed({ message: e.message })),
+          Effect.mapError((e) => new SessionLaunchFailed({ message: e.message })),
         )
 
         return {
@@ -552,7 +558,7 @@ const make = Effect.gen(function* () {
           harnessSessionId: claimed.harnessSessionId,
           projectId: claimed.projectId,
           runtime: claimed.runtime,
-          ...(routing !== undefined && { routing }),
+          ...(routingSummary !== undefined && { routingSummary }),
           command: { file: file!, args, env: command.env },
         }
       }),
@@ -562,9 +568,10 @@ const make = Effect.gen(function* () {
   const checkAgent = Effect.fn("SessionLaunch.checkAgent")(function* (
     projectId: string,
     sessionId: string | undefined,
-    fresh: boolean,
-    agent: RootAgent,
+    harnessSession: Entry.HarnessSession,
+    agent: string | undefined,
   ) {
+    const fresh = harnessSession === "new"
     const current = yield* targetSession(projectId, sessionId, fresh)
     yield* rootAgent(current, fresh, agent)
   })

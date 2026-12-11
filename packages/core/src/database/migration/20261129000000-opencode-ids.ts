@@ -148,7 +148,11 @@ const dropUnmappedRemoteReferences = (tx: SqlClient.SqlClient) =>
       to_remote_id AS remote, to_session_id AS "to" FROM session_edge WHERE to_remote_id <> ''`
 
     for (const edge of edges.filter((row) => isOldId(row.to))) {
-      yield* append(edge.from, SessionEvent.Unlinked, { sessionId: edge.from, to: edge.to, remote: edge.remote })
+      yield* append(edge.from, SessionEvent.Unlinked, {
+        sessionId: edge.from,
+        toSessionId: edge.to,
+        toMachineId: edge.remote,
+      })
       yield* tx`DELETE FROM session_edge WHERE from_session_id = ${edge.from} AND to_remote_id = ${edge.remote}
         AND to_session_id = ${edge.to}`
     }
@@ -165,7 +169,7 @@ const dropUnmappedRemoteReferences = (tx: SqlClient.SqlClient) =>
       if (first === undefined) continue
 
       const ids = [first.id, ...rest.map((row) => row.id)] as const
-      yield* append(remoteId, MachineEvent.OutboxAcked, { remoteId, ids })
+      yield* append(remoteId, MachineEvent.OutboxAcked, { machineId: remoteId, itemIds: ids })
       yield* tx`UPDATE outbox SET acked_at = ${at} WHERE remote_id = ${remoteId} AND acked_at IS NULL
         AND ${tx.in("id", ids)}`
     }

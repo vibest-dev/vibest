@@ -32,7 +32,7 @@ func TestUnansweringServerOnlyWhenPingIsNotServed(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
 	record := `{"pid":` + strconv.Itoa(cmd.Process.Pid) + `,"version":"0.0.2-beta.15"}`
-	if err := os.WriteFile(filepath.Join(home, "vibestd.pid"), []byte(record), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(home, "vibestd.json"), []byte(record), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	cases := []struct {

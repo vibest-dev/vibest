@@ -10,15 +10,7 @@ import {
   type WatchedState,
 } from "./vibest-model.ts"
 
-const harnessOf = (info: HarnessInfo): VibestHarness => ({ id: info.id, availability: info.status.type })
-
-const listOn = (state: WatchedState, machine: string): HarnessList | undefined =>
-  state.harnesses.find((list) => list.machine === machine)
-
-const withList = (state: WatchedState, list: HarnessList): WatchedState => ({
-  ...state,
-  harnesses: [...state.harnesses.filter((other) => other.machine !== list.machine), list],
-})
+const harnessOf = (info: HarnessInfo): VibestHarness => ({ id: info.harnessId, availability: info.status.type })
 
 const upsert = (harnesses: readonly VibestHarness[], next: VibestHarness): VibestHarness[] =>
   harnesses.some((h) => h.id === next.id) ? harnesses.map((h) => (h.id === next.id ? next : h)) : [...harnesses, next]
@@ -28,48 +20,27 @@ export const withoutHarnessList = (state: WatchedState, machine: string): Watche
   harnesses: state.harnesses.filter((list) => list.machine !== machine),
 })
 
-export const listingHarnesses = (state: WatchedState, machine: string): WatchedState =>
-  withList(state, { machine, progress: "listing", harnesses: [] })
+export const harnessesConnected = (
+  state: WatchedState,
+  machine: string,
+  infos: readonly HarnessInfo[],
+): WatchedState => ({
+  ...state,
+  harnesses: [
+    ...state.harnesses.filter((list) => list.machine !== machine),
+    { machine, harnesses: infos.map(harnessOf) },
+  ],
+})
 
-export const harnessesListed = (state: WatchedState, machine: string, infos: readonly HarnessInfo[]): WatchedState => {
-  const before = listOn(state, machine)
-  const changedSinceAsked = before?.progress === "listing" ? before.harnesses : []
-
-  return withList(state, {
-    machine,
-    progress: "listed",
-    harnesses: changedSinceAsked.reduce(upsert, infos.map(harnessOf)),
-  })
-}
-
-export const harnessListFailed = (state: WatchedState, machine: string): WatchedState =>
-  listOn(state, machine)?.progress === "listing"
-    ? withList(state, { machine, progress: "failed", harnesses: [] })
-    : state
-
-export const HARNESS_RETRY_MS = 30_000
-
-export const harnessListRetried = (state: WatchedState, machine: string): WatchedState =>
-  listOn(state, machine)?.progress === "failed" ? withoutHarnessList(state, machine) : state
-
-export const harnessChanged = (state: WatchedState, machine: string, info: HarnessInfo): WatchedState => {
-  const list = listOn(state, machine)
-
-  if (list === undefined || list.progress === "failed") return state
-
-  return withList(state, { ...list, harnesses: upsert(list.harnesses, harnessOf(info)) })
-}
+export const harnessChanged = (state: WatchedState, machine: string, info: HarnessInfo): WatchedState => ({
+  ...state,
+  harnesses: state.harnesses.map((list) =>
+    list.machine === machine ? { ...list, harnesses: upsert(list.harnesses, harnessOf(info)) } : list,
+  ),
+})
 
 const reachable = (state: VibestState, machine: string): boolean =>
   machine === LOCAL || state.machines.some((m) => m.name === machine && m.state === "connected")
-
-export const unlistedMachines = (state: WatchedState): string[] => {
-  if (state.note !== "") return []
-
-  const connected = state.machines.flatMap((m) => (m.state === "connected" ? [m.name] : []))
-
-  return [LOCAL, ...connected].filter((machine) => listOn(state, machine) === undefined)
-}
 
 export interface HarnessView {
   readonly harnesses: readonly VibestHarness[]
@@ -80,10 +51,9 @@ export interface HarnessView {
 export const harnessView = (state: VibestState, lists: readonly HarnessList[], machine: string): HarnessView => {
   const list = lists.find((each) => each.machine === machine)
 
-  if (list?.progress === "listed") return { harnesses: list.harnesses, loading: false, failed: false }
+  if (list !== undefined) return { harnesses: list.harnesses, loading: false, failed: false }
 
-  const failed =
-    list?.progress === "failed" || (list === undefined && (cannotWatch(state.note) || !reachable(state, machine)))
+  const failed = cannotWatch(state.note) || !reachable(state, machine)
 
   return { harnesses: [], loading: !failed, failed }
 }

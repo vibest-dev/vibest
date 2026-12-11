@@ -556,7 +556,7 @@ const checks: ReadonlyArray<Check> = [
         const reports = () =>
           rows<{ content: string; execution: number | null }>(
             w,
-            "SELECT content, recipient_execution_id AS execution FROM inbox WHERE recipient_session_id = ? AND sender_session_id = ? ORDER BY id",
+            "SELECT text AS content, recipient_execution_id AS execution FROM inbox WHERE recipient_session_id = ? AND sender_session_id = ? ORDER BY id",
             entry.id,
             firstChild() ?? "",
           ).filter((r) => r.content.split("\n").filter((l) => /REPORT-\d/.test(l)).length >= 5)

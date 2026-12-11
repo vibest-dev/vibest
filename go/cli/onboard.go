@@ -137,7 +137,7 @@ func chooseHarness(client *api.Client, ui Ui, env OnboardEnv, saveWithoutAsking 
 	var usable []string
 	for _, row := range rows.Data {
 		if row.Status.Available != nil {
-			usable = append(usable, row.Id)
+			usable = append(usable, row.HarnessId)
 		}
 	}
 	if len(usable) == 1 {
@@ -205,7 +205,7 @@ func pathJoin(base, name string) string {
 }
 
 func launchFailed(message string) string {
-	return "LaunchFailed: " + message
+	return "SessionLaunchFailed: " + message
 }
 
 func checkProtocol(socket string, ping api.PingResult) error {

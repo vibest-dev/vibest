@@ -36,7 +36,7 @@ try {
   if (values.binary === undefined) await buildProbed(binary)
   const meter = await Meter.create(w, binary)
   const snap = (label: string) => (values.snapshots ? path.join(w.root, `${label}.heapsnapshot`) : undefined)
-  await w.ok(["server", "start"], { env: meter.env })
+  await meter.start(w.repository)
   await Bun.sleep(3_000)
   await meter.sample("started, nothing loaded", { snapshot: snap("start") })
   const work = await workload(w, meter)
@@ -48,19 +48,38 @@ try {
 
   const script = path.join(w.root, "stdio-mcp.mjs")
   await fs.writeFile(script, stdioMcpSource)
-  await w.ok(["mcp", "add", "demo", "--cwd", work.repo, "--", process.execPath, script, path.join(w.root, "mcp.pid")])
+  await w.ok([
+    "mcp",
+    "add",
+    "demo",
+    "--working-directory",
+    work.repo,
+    "--",
+    process.execPath,
+    script,
+    path.join(w.root, "mcp.pid"),
+  ])
 
   for (let i = 0; i < calls; i++)
     await w.ok(["mcp", "call", "demo", "echo", JSON.stringify({ text: "x".repeat(4096) })], { cwd: work.repo })
   await meter.sample(`${calls} MCP calls`)
 
   const automation = JSON.parse(
-    await w.ok(["automation", "create", "memory", "--every", "1 hour", "--code", "return { state: { n: 1 } }"], {
-      cwd: work.repo,
-    }),
-  ) as { id: string }
+    await w.ok(
+      [
+        "automation",
+        "create",
+        "memory",
+        "--every",
+        "1 hour",
+        "--code-file",
+        await w.codeFile("memory.js", "return { state: { n: 1 } }", { cwd: work.repo }),
+      ],
+      { cwd: work.repo },
+    ),
+  ) as { automationId: string }
 
-  for (let i = 0; i < calls; i++) await w.ok(["automation", "run-now", automation.id], { cwd: work.repo })
+  for (let i = 0; i < calls; i++) await w.ok(["automation", "run-now", automation.automationId], { cwd: work.repo })
   await meter.sample(`${calls} automation runs`)
 
   const watchers = await Promise.all(Array.from({ length: Number(values.watchers) }, () => watcher(w, work.repo)))

@@ -12,20 +12,19 @@ describe("plugins: hook events are detached copies", () => {
   it.effect("a reference a plugin keeps cannot change the result or the trace after its callback succeeded", () =>
     host((h) =>
       Effect.gen(function* () {
-        const kept: Array<{ id: string }> = []
+        const kept: Array<SessionStartBefore> = []
         yield* h.activate([
           hooked("keeper", (e) =>
             Effect.sync(() => {
-              const machine = { id: "chosen" }
-              kept.push(machine)
-              e.machine = machine
+              kept.push(e)
+              e.machine = "chosen"
             }),
           ),
         ])
         const decision = yield* h.service.start(event)
-        kept.at(-1)!.id = "changed later"
-        assert.strictEqual(decision.machine.id, "chosen")
-        assert.deepStrictEqual(decision.trace[0]!.changes[0]!.to, { id: "chosen" })
+        kept.at(-1)!.machine = "changed later"
+        assert.strictEqual(decision.machine, "chosen")
+        assert.deepStrictEqual(decision.trace[0]!.changes[0]!.to, "chosen")
       }),
     ),
   )
@@ -39,9 +38,9 @@ describe("plugins: hook events are detached copies", () => {
           const late: Array<() => void> = []
           yield* h.activate([
             hooked("crash", (e) =>
-              Effect.sync(() => void Object.assign(e.harnesses[0]!, { available: false })).pipe(
-                Effect.andThen(Effect.die("boom")),
-              ),
+              Effect.sync(
+                () => void Object.assign(e.harnesses[0]!, { status: { type: "missing", message: "gone" } }),
+              ).pipe(Effect.andThen(Effect.die("boom"))),
             ),
           ])
           assert.strictEqual((yield* h.service.start(input).pipe(Effect.flip))._tag, "SessionRefused")
@@ -49,8 +48,8 @@ describe("plugins: hook events are detached copies", () => {
           yield* h.activate([
             hooked("timeout", (e) =>
               Effect.sync(() => {
-                Object.assign(e.harnesses[1]!, { available: false })
-                late.push(() => void Object.assign(e.harnesses[2]!, { available: false }))
+                Object.assign(e.harnesses[1]!, { status: { type: "missing", message: "gone" } })
+                late.push(() => void Object.assign(e.harnesses[2]!, { status: { type: "missing", message: "gone" } }))
               }).pipe(Effect.andThen(Deferred.await(gate))),
             ),
           ])

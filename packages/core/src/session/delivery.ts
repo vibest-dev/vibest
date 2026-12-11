@@ -4,6 +4,7 @@ import { SessionEvent } from "@vibest/schema/session-event"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Cause, Clock, Context, Duration, Effect, Layer, Option, Predicate, Ref } from "effect"
 
+import { AttentionStore } from "../attention/store.ts"
 import { awaitEvent, Bus } from "../bus.ts"
 import {
   type SessionRow,
@@ -20,7 +21,6 @@ import { Inbox } from "../inbox.ts"
 import { InboxStore } from "../inbox/store.ts"
 import { errorMessage } from "../plugin.ts"
 import * as Reactor from "../reactor.ts"
-import { nextBatch } from "../runtime/batch.ts"
 import {
   alive,
   agentState,
@@ -31,7 +31,7 @@ import {
   stateOf,
   type Terminal,
 } from "../runtime/registry.ts"
-import { busy, Executions, HANDOFF_UNPROVED, HOOK_GRACE, STOP_WAIT } from "./executions.ts"
+import { busy, Executions, HOOK_GRACE, STOP_WAIT } from "./executions.ts"
 import { Exits } from "./exits.ts"
 import { Launcher } from "./launcher.ts"
 import { SessionLive } from "./live.ts"
@@ -39,6 +39,7 @@ import { SessionLocks } from "./locks.ts"
 import { RunCoordinator } from "./run-coordinator.ts"
 import { Sends } from "./sends.ts"
 import { SessionStore, requireSession } from "./store.ts"
+import { HANDOFF_UNPROVED, type Into, Typed } from "./typed.ts"
 
 export * as Delivery from "./delivery.ts"
 
@@ -47,6 +48,7 @@ export const unreachable = (session: SessionRow) => (e: { readonly message: stri
 
 export const make = Effect.gen(function* () {
   const bus = yield* Bus.Service
+  const attentionStore = yield* AttentionStore.Service
   const sessionStore = yield* SessionStore.Service
   const inboxStore = yield* InboxStore.Service
   const runtimes = yield* Runtimes.Service
@@ -54,37 +56,31 @@ export const make = Effect.gen(function* () {
   const inbox = yield* Inbox.Service
   const sessionLive = yield* SessionLive.Service
   const locks = yield* SessionLocks.Service
-  const { prompt, interruptAgent } = yield* Executions.Service
+  const { interruptAgent } = yield* Executions.Service
+  const typed = yield* Typed.Service
   const exits = yield* Exits.Service
-  const { notice, start, taskInput } = yield* Launcher.Service
+  const { notice, taskInput } = yield* Launcher.Service
   const { send, admit } = yield* Sends.Service
   const reactor = yield* Reactor.make
   const { locked } = locks
-  const { undelivered } = inbox
 
-  const deliverQueued = Effect.fn("Delivery.deliverQueued")(function* (
+  const deliverQueued = Effect.fn("Delivery.deliverQueued")(function* <E = never>(
     h: Runtime,
     session: SessionRow,
     terminal: Terminal | undefined,
-    hand?: (
-      text: string,
-      onHandover: Effect.Effect<void>,
-    ) => Effect.Effect<
-      string | undefined,
-      Effect.Error<ReturnType<typeof prompt>> | Effect.Error<ReturnType<typeof start>>
-    >,
+    hand?: Into<E>,
   ) {
-    const into =
+    const into: Into<E | Effect.Error<ReturnType<typeof typed.prompt>>> =
       hand ??
-      ((text: string, onHandover: Effect.Effect<void>) =>
+      ((text, onHandover) =>
         terminal === undefined
           ? Effect.die("deliverQueued called without a terminal")
-          : prompt(h, session, terminal, text, onHandover))
+          : typed.prompt(h, session, terminal, text, onHandover))
 
     const task = yield* inboxStore.untakenTask(session.id)
 
     if (task !== undefined) {
-      const first = yield* taskInput(session, task.content)
+      const first = yield* taskInput(session, task.text)
 
       const notStarted = yield* into(first.text, first.onHandover)
 
@@ -96,73 +92,7 @@ export const make = Effect.gen(function* () {
     }
 
     if (hand === undefined && inbox.pulls(harnessIdOf(session))) return
-    const pending = yield* inboxStore.pendingInbox(session.id)
-
-    if (pending.length === 0) return
-    const batch = nextBatch(pending)
-    const ids = batch.map((r) => r.id)
-    const claimed: Array<number> = []
-    let handedInto: number | undefined
-    yield* into(
-      yield* inbox.render(session, batch),
-      Effect.flatMap(sessionStore.openExecution(session.id), (execution) =>
-        inboxStore.claim(session.id, ids, execution).pipe(
-          Effect.tap((got) =>
-            Effect.sync(() => {
-              claimed.push(...got)
-              handedInto = execution
-            }),
-          ),
-        ),
-      ),
-    ).pipe(
-      Effect.flatMap((notStarted) => {
-        const rows = batch.filter((r) => claimed.includes(r.id))
-
-        if (rows.length === 0 || handedInto === undefined) return Effect.void
-
-        if (notStarted === HANDOFF_UNPROVED) return inboxStore.confirm(session.id, handedInto)
-
-        if (notStarted) return Effect.void
-
-        return inboxStore.setInboxStatus(session.id, claimed, "delivered", "delivering", handedInto)
-      }),
-      Effect.catchTags({
-        RuntimeError: (e) => {
-          const rows = batch.filter((r) => claimed.includes(r.id))
-
-          if (claimed.length === 0) return Effect.fail(e)
-
-          if (e.code === "unreachable")
-            return inboxStore
-              .pendingInbox(session.id)
-              .pipe(
-                Effect.flatMap((pending) =>
-                  pending.some((r) => claimed.includes(r.id)) ? Effect.fail(e) : Effect.void,
-                ),
-              )
-
-          if (handedInto === undefined) return undelivered(session, rows, e.message)
-
-          return sessionStore
-            .executionWasAccepted(session.id, handedInto)
-            .pipe(Effect.flatMap((accepted) => (accepted ? Effect.void : undelivered(session, rows, e.message))))
-        },
-        NotReady: (e) => {
-          const rows = batch.filter((r) => claimed.includes(r.id))
-
-          if (rows.length > 0) return undelivered(session, rows, e.message)
-
-          return inboxStore
-            .pendingInbox(session.id)
-            .pipe(
-              Effect.flatMap((pending) =>
-                ids.some((id) => pending.some((r) => r.id === id)) ? Effect.fail(e) : Effect.void,
-              ),
-            )
-        },
-      }),
-    )
+    yield* typed.hand(session, into)
   })
 
   const deliver = Effect.fn("Delivery.deliver")(function* (id: string) {
@@ -310,7 +240,22 @@ export const make = Effect.gen(function* () {
     const now = at ?? (yield* Clock.currentTimeMillis)
     const prompting = yield* Ref.get((yield* sessionLive.track(id)).prompting)
 
-    return yield* sessionStore.startObserved(id, prompting || text.trim() === "" ? undefined : text, now, process)
+    return yield* bus
+      .transaction(
+        Effect.gen(function* () {
+          const started = yield* sessionStore.startObserved(
+            id,
+            prompting || text.trim() === "" ? undefined : text,
+            now,
+            process,
+          )
+
+          if (started?.allocated) yield* attentionStore.replied(id)
+
+          return started?.execution
+        }),
+      )
+      .pipe(Effect.orDie)
   })
 
   const typeTaken = Effect.fn("Delivery.typeTaken")(function* (id: string, ids: ReadonlyArray<number>) {
@@ -351,6 +296,7 @@ export const node = LayerNode.make({
   service: Service,
   layer,
   deps: [
+    AttentionStore.node,
     Bus.node,
     SessionStore.node,
     InboxStore.node,
@@ -363,5 +309,6 @@ export const node = LayerNode.make({
     SessionLive.node,
     SessionLocks.node,
     Sends.node,
+    Typed.node,
   ],
 })

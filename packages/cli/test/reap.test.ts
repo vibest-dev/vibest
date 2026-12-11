@@ -9,7 +9,7 @@ import { Effect } from "effect"
 
 import * as Platform from "#platform"
 
-import { alive, endNoted, note, parentPid, reapEndedRuns } from "../../../tools/reap.ts"
+import { alive, endNoted, note, noteChildren, parentPid, reapEndedRuns } from "../../../tools/reap.ts"
 
 const noteIn = (file: string, pid: number | undefined, marker: string) => {
   const saved = process.env.VIBEST_REAP_FILE
@@ -85,6 +85,39 @@ it("cleanup of a run also stops the detached processes whose environment carries
   }
 })
 
+it("a recorded process's children are noted and ended under a non-English locale", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-reap-locale-"))
+  const file = path.join(dir, "reap")
+  const savedLocale = process.env.LC_ALL
+  const parent = childProcess.spawn("sh", ["-c", "sleep 61 & wait"], { stdio: "ignore" })
+
+  try {
+    process.env.LC_ALL = "fr_FR.UTF-8"
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    fs.writeFileSync(file, "")
+    noteIn(file, parent.pid, "sleep 61 & wait")
+    fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace(/\t\n$/, "\tsleep 61\n"))
+
+    noteChildren(file)
+
+    const child = fs
+      .readFileSync(file, "utf8")
+      .split("\n")
+      .find((line) => line.split("\t")[1] === "sleep 61")
+
+    assert.isDefined(child, "the child was not noted")
+
+    await endNoted(file)
+    assert.isFalse(alive(Number(child!.split("\t")[0])), "the noted child was left running")
+  } finally {
+    if (savedLocale === undefined) delete process.env.LC_ALL
+    else process.env.LC_ALL = savedLocale
+
+    parent.kill("SIGKILL")
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 it("runVibest forwards VIBEST_REAP_FILE and BUN_OPTIONS so spawned children and detached servers are noted and reaped", async ({
   onTestFinished,
 }) => {
@@ -104,7 +137,7 @@ it("runVibest forwards VIBEST_REAP_FILE and BUN_OPTIONS so spawned children and 
     if (savedBunOptions === undefined) delete process.env.BUN_OPTIONS
     else process.env.BUN_OPTIONS = savedBunOptions
 
-    await Effect.runPromise(stopRecorded(path.join(vibestHome, "vibestd.pid")).pipe(Effect.provide(Platform.services)))
+    await Effect.runPromise(stopRecorded(path.join(vibestHome, "vibestd.json")).pipe(Effect.provide(Platform.services)))
     await endNoted(reapPath)
     fs.rmSync(dir, { recursive: true, force: true })
   })
@@ -130,7 +163,7 @@ it("runVibest forwards VIBEST_REAP_FILE and BUN_OPTIONS so spawned children and 
   )
 
   assert.strictEqual(serverResult.code, 0)
-  const info = JSON.parse(fs.readFileSync(path.join(vibestHome, "vibestd.pid"), "utf8")) as { pid?: number }
+  const info = JSON.parse(fs.readFileSync(path.join(vibestHome, "vibestd.json"), "utf8")) as { pid?: number }
   const serverPid = info.pid
   assert.isNumber(serverPid)
   assert.isTrue(alive(serverPid!))

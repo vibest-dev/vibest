@@ -1,3 +1,5 @@
+import { Machines } from "@vibest/core/machine/machines"
+import { Remote } from "@vibest/core/machine/remote"
 import { VibestApi } from "@vibest/protocol/api"
 import { Forbidden } from "@vibest/protocol/errors"
 import { Caller, UserCaller } from "@vibest/protocol/middleware"
@@ -6,8 +8,6 @@ import { Effect, Predicate } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 
 import { Load } from "../machine/load.ts"
-import { Machines } from "../machine/machines.ts"
-import { Remote } from "../machine/remote.ts"
 
 export const MachineHandler = HttpApiBuilder.group(VibestApi, "server.machine", (handlers) =>
   Effect.gen(function* () {
@@ -16,31 +16,14 @@ export const MachineHandler = HttpApiBuilder.group(VibestApi, "server.machine", 
     const remote = yield* Remote.Service
 
     return handlers
-      .handle("machine.list", () =>
-        UserCaller.use(() => machines.listing).pipe(Effect.map((data) => pageReply({ data }))),
-      )
+      .handle("machine.list", () => machines.listing.pipe(Effect.map((data) => pageReply({ data }))))
       .handle("machine.add", ({ payload: { name, target } }) => UserCaller.use(() => machines.add(name, target)))
       .handle("machine.load", ({ query: { machine } }) =>
         Effect.gen(function* () {
-          const caller = yield* Caller
-
-          if (Predicate.isTagged(caller, "Remote")) {
-            if (caller.sessionId !== undefined)
-              return yield* new Forbidden({ method: "machine.load", message: "only the user reads the load" })
-
-            if (machine !== undefined)
-              return yield* new Forbidden({ method: "machine.load", message: "a remote reads its own machine" })
-
-            return yield* load.read()
-          }
-
-          if (!Predicate.isTagged(caller, "Cli"))
-            return yield* new Forbidden({
-              method: "machine.load",
-              message: "only the user or another machine reads the load",
-            })
-
           if (machine === undefined) return yield* load.read()
+
+          if (Predicate.isTagged(yield* Caller, "Remote"))
+            return yield* new Forbidden({ method: "machine.load", message: "a remote reads its own machine" })
 
           return yield* machines.reading(machine)
         }),

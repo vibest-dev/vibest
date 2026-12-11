@@ -1,15 +1,15 @@
 import { PageCursor } from "@vibest/protocol/page"
-import { SessionInfo } from "@vibest/protocol/schemas"
 import { Automation } from "@vibest/schema/automation"
+import { Session } from "@vibest/schema/session"
 import { Schema } from "effect"
 
 const SessionPage = Schema.Struct({
   data: Schema.Array(
     Schema.Struct({
-      sessionId: SessionInfo.fields.sessionId,
-      status: SessionInfo.fields.status,
-      execution: SessionInfo.fields.execution,
-      worktree: SessionInfo.fields.worktree,
+      sessionId: Session.Info.fields.sessionId,
+      state: Session.Info.fields.state,
+      execution: Session.Info.fields.execution,
+      directory: Session.Info.fields.directory,
     }),
   ),
   cursor: PageCursor,
@@ -20,7 +20,7 @@ export const parseSessionPage = Schema.decodeUnknownSync(Schema.fromJsonString(S
 const AutomationPage = Schema.Struct({
   data: Schema.Array(
     Schema.Struct({
-      id: Automation.Info.fields.id,
+      automationId: Automation.Info.fields.automationId,
       action: Automation.Info.fields.action,
       trigger: Automation.Info.fields.trigger,
       status: Automation.Info.fields.status,
@@ -34,15 +34,15 @@ export const parseAutomationPage = Schema.decodeUnknownSync(Schema.fromJsonStrin
 
 export interface TeamMember {
   readonly sessionId: string
-  readonly status: string
+  readonly state: string
   readonly execution: { readonly outcome: string | null } | null
 }
 
-export const memberSettled = (member: Pick<TeamMember, "status" | "execution">): boolean =>
+export const memberSettled = (member: Pick<TeamMember, "state" | "execution">): boolean =>
   member.execution !== null &&
   member.execution.outcome !== null &&
-  member.status !== "working" &&
-  member.status !== "blocked"
+  member.state !== "running" &&
+  member.state !== "waiting"
 
 export const parseReviewCounts = (text: string): ReadonlyArray<{ id: string; messages: number }> => {
   const rows: Array<{ id: string; messages: number }> = []

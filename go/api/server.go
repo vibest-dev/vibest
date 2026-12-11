@@ -10,6 +10,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/vibest-dev/vibest/go/harnessdetect"
 	"github.com/vibest-dev/vibest/go/sock"
 )
 
@@ -37,22 +38,12 @@ func CanonicalCurrentExe() (string, error) {
 	return raw, nil
 }
 
-func VibestdExecOverride() (string, bool) {
-	return sock.NonEmptyEnv("VIBEST_SERVER_EXEC")
-}
-
 func isFile(path string) bool {
 	info, err := os.Stat(path)
 	return err == nil && info.Mode().IsRegular()
 }
 
-func ResolveVibestdExecFrom(selfExe, overrideExec string) (string, error) {
-	if overrideExec != "" {
-		if isFile(overrideExec) {
-			return overrideExec, nil
-		}
-		return "", errors.New("could not find vibestd (searched: " + overrideExec + ")")
-	}
+func ResolveVibestdExecFrom(selfExe string) (string, error) {
 	exeDir := filepath.Dir(selfExe)
 	packaged := filepath.Join(filepath.Dir(exeDir), "libexec", "vibestd")
 	if isFile(packaged) {
@@ -87,14 +78,13 @@ func ServerOptionsFromEnv() (ServerOptions, error) {
 
 func ServerOptionsForExecutable(selfExe string) (ServerOptions, error) {
 	home := sock.VibestHome()
-	overrideExec, _ := VibestdExecOverride()
-	program, err := ResolveVibestdExecFrom(selfExe, overrideExec)
+	program, err := ResolveVibestdExecFrom(selfExe)
 	if err != nil {
 		return ServerOptions{}, unavailable(sock.SocketPathIn(home), err.Error())
 	}
 	options := ServerOptionsForCommand(home, program, selfExe, nil)
-	if os.Getenv("VIBEST_CLI") == "" {
-		options.Env = append(options.Env, [2]string{"VIBEST_CLI", selfExe})
+	if os.Getenv("VIBEST_CLI_PATH") == "" {
+		options.Env = append(options.Env, [2]string{"VIBEST_CLI_PATH", selfExe})
 	}
 	return options, nil
 }
@@ -126,7 +116,7 @@ func spawnDetachedServer(options ServerOptions) (<-chan struct{}, error) {
 		return nil, unavailable(options.SocketPath, "failed to open "+options.LogPath+": "+sock.OSErrorText(err))
 	}
 	defer logFile.Close()
-	env := append(os.Environ(), "VIBEST_HOME="+options.VibestHome)
+	env := append(harnessdetect.Without(os.Environ()), "VIBEST_HOME="+options.VibestHome)
 	for _, pair := range options.Env {
 		env = append(env, pair[0]+"="+pair[1])
 	}

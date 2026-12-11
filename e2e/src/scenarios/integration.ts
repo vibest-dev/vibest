@@ -38,9 +38,7 @@ import { dropHerdrSession } from "./inbox.ts"
 
 type Listed = {
   sessionId: string
-  status: string
   execution: { outcome: string | null } | null
-  worktree: string
 }
 
 export const listed = async (w: World, id: string, cwd = w.repository) =>
@@ -80,14 +78,14 @@ export const withSession = async (
   options: { cwd?: string } = {},
 ) => {
   const session = `${w.herdrSession}-${harness}`
-  const socket = path.join(w.home, ".config", "herdr", "sessions", session, "herdr.sock")
+  const socket = w.herdrSocket(session)
   await w.stopServer()
   await w.ok(["server", "start"], { env: { CLAUDE_CONFIG_DIR: undefined } })
   await w.entry({ ...options, session, processEnv: { CLAUDE_CONFIG_DIR: undefined } })
   let id = ""
 
   try {
-    const run = await w.okViaEntry(["run", harness, ...flags, "--session", session, "--", task], {
+    const run = await w.okViaEntry(["run", harness, ...flags, "--runtime-session", session, "--", task], {
       timeoutMs: 120_000,
       ...options,
     })
@@ -191,7 +189,7 @@ const checks: ReadonlyArray<Check> = [
         await w.entry({ session, processEnv: env })
 
         const run = async (flags: ReadonlyArray<string>) =>
-          await runId(w, [...flags, "--session", session, "--", "Answer once."], {
+          await runId(w, [...flags, "--runtime-session", session, "--", "Answer once."], {
             env,
             timeoutMs: 120_000,
           })
@@ -272,10 +270,9 @@ const checks: ReadonlyArray<Check> = [
   },
   {
     id: "I2",
-    title:
-      "vibest finds its embedded plugins standalone without VIBEST_HARNESSES or sibling harnesses/; a VIBEST_HARNESSES left pointing at a removed directory is ignored",
+    title: "vibest finds its embedded plugins standalone, without a sibling harnesses/",
     run: async (w) => {
-      const beside = await w.vibest(["doctor"], { env: { VIBEST_HARNESSES: undefined }, timeoutMs: 120_000 })
+      const beside = await w.vibest(["doctor"], { timeoutMs: 120_000 })
 
       for (const h of ["pi", "claude"])
         expect(!new RegExp(`^  . ${h} .*plugin`, "m").test(beside.stdout), `${h}:\n${beside.stdout}`)
@@ -284,14 +281,14 @@ const checks: ReadonlyArray<Check> = [
       await fs.mkdir(home)
 
       const standalone = await w.run(w.repository, [soloBin, "doctor"], {
-        env: { VIBEST_HARNESSES: undefined, VIBEST_HOME: home },
+        env: { VIBEST_HOME: home },
         timeoutMs: 120_000,
       })
 
       for (const h of ["pi", "claude"])
         expect(!new RegExp(`^  . ${h} .*plugin`, "m").test(standalone.stdout), `${h}:\n${standalone.stdout}`)
 
-      const pid = JSON.parse(await fs.readFile(path.join(home, "vibestd.pid"), "utf8").catch(() => "{}")) as {
+      const pid = JSON.parse(await fs.readFile(path.join(home, "vibestd.json"), "utf8").catch(() => "{}")) as {
         pid?: number
       }
 
@@ -300,28 +297,6 @@ const checks: ReadonlyArray<Check> = [
           process.kill(pid.pid, "SIGTERM")
         } catch {}
       }
-
-      const missing = path.join(w.root, "nonexistent-harnesses")
-      const badHome = path.join(w.root, "bad-home")
-      await fs.mkdir(badHome)
-
-      const stale = await w.run(w.repository, [soloBin, "doctor"], {
-        env: { VIBEST_HARNESSES: missing, VIBEST_HOME: badHome },
-        timeoutMs: 120_000,
-      })
-
-      const badPid = JSON.parse(await fs.readFile(path.join(badHome, "vibestd.pid"), "utf8").catch(() => "{}")) as {
-        pid?: number
-      }
-
-      if (badPid.pid) {
-        try {
-          process.kill(badPid.pid, "SIGTERM")
-        } catch {}
-      }
-
-      for (const h of ["pi", "claude"])
-        expect(!new RegExp(`^  . ${h} .*plugin`, "m").test(stale.stdout), `${h}:\n${stale.stdout}`)
     },
   },
   {
@@ -349,8 +324,8 @@ const checks: ReadonlyArray<Check> = [
 
         const ls = await vibest("skill", "ls")
         expect(ls.code === 0, `skill ls: ${ls.stderr}`)
-        const names = (JSON.parse(ls.stdout) as Array<{ name: string }>).map((skill) => skill.name)
-        expect(names.join() === "core,delegate,mcp,pipeline", `skills: ${names.join()}`)
+        const names = (JSON.parse(ls.stdout) as { data: Array<{ name: string }> }).data.map((skill) => skill.name)
+        expect(names.join() === "attention,core,delegate,mcp,pipeline", `skills: ${names.join()}`)
 
         const core = await vibest("skill", "get", "core")
         expect(
@@ -363,7 +338,7 @@ const checks: ReadonlyArray<Check> = [
           traversal.code === 1 && traversal.stderr.startsWith('UnknownSkill: no built-in skill "../core"'),
           `skill get ../core: ${traversal.code} ${traversal.stderr}`,
         )
-        expect(!(await Bun.file(path.join(home, "vibestd.pid")).exists()), "vibest skill started vibestd")
+        expect(!(await Bun.file(path.join(home, "vibestd.json")).exists()), "vibest skill started vibestd")
       } finally {
         await fs.rm(outside, { recursive: true, force: true })
       }
@@ -388,7 +363,7 @@ const checks: ReadonlyArray<Check> = [
           ? {
               tool: "bash",
               input: {
-                command: `curl --unix-socket "$VIBEST_HOME/vibest.sock" http://vibest/api/hook/ready > ${ran}`,
+                command: `curl --unix-socket "$VIBEST_HOME/vibest.sock" http://vibest/api/hook/pi/ready > ${ran}`,
               },
             }
           : "pong\nstatus: completed"
@@ -566,7 +541,7 @@ const checks: ReadonlyArray<Check> = [
 
           const waiting = row<{ status: string; execution: number | null }>(
             w,
-            "SELECT status, recipient_execution_id AS execution FROM inbox WHERE recipient_session_id = ? AND content LIKE '%SECOND-ASK%'",
+            "SELECT status, recipient_execution_id AS execution FROM inbox WHERE recipient_session_id = ? AND text LIKE '%SECOND-ASK%'",
             id,
           )
 
@@ -598,7 +573,7 @@ const checks: ReadonlyArray<Check> = [
 
           const delivered = rows<{ content: string; status: string; execution: number }>(
             w,
-            "SELECT content, status, recipient_execution_id AS execution FROM inbox WHERE recipient_session_id = ? AND sender_type != 'vibest' AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = inbox.recipient_session_id AND s.message_id = inbox.id) ORDER BY id",
+            "SELECT text AS content, status, recipient_execution_id AS execution FROM inbox WHERE recipient_session_id = ? AND sender_type != 'vibest' AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = inbox.recipient_session_id AND s.message_id = inbox.id) ORDER BY id",
             id,
           )
 
@@ -710,7 +685,7 @@ const checks: ReadonlyArray<Check> = [
 
           const third = row<{ status: string; execution: number | null }>(
             w,
-            "SELECT status, recipient_execution_id AS execution FROM inbox WHERE recipient_session_id = ? AND content LIKE '%THIRD-ASK%'",
+            "SELECT status, recipient_execution_id AS execution FROM inbox WHERE recipient_session_id = ? AND text LIKE '%THIRD-ASK%'",
             id,
           )
 
@@ -772,7 +747,7 @@ const checks: ReadonlyArray<Check> = [
           step: {
             tool: "Bash",
             input: {
-              command: `curl --unix-socket "$VIBEST_HOME/vibest.sock" http://vibest/api/hook/ready > ${ran}`,
+              command: `curl --unix-socket "$VIBEST_HOME/vibest.sock" http://vibest/api/hook/pi/ready > ${ran}`,
             },
           },
           reason: hookReason,

@@ -43,11 +43,10 @@ export default Plugin.define({
         id: "typed-pi",
         binary: "pi",
         integration: ${JSON.stringify(integration)},
-        ownSessionId: false,
+        ownHarnessSessionId: false,
         systemPromptInPrompt: false,
         interrupt: { keys: ["esc"] },
         delivery: "typed",
-        ready: "runtime",
         promptArgs: ["--"],
         clearKeys: ["ctrl+u"],
         launchArgs: () => [],
@@ -181,7 +180,9 @@ const checks: ReadonlyArray<Check> = [
             if (id !== undefined) {
               const listed = await w.run(repo, ["ps", "-axo", "pid=,command="], { unlogged: true })
 
-              for (const line of listed.stdout.split("\n").filter((l) => l.includes(`vibest/${id}/`))) {
+              for (const line of listed.stdout
+                .split("\n")
+                .filter((l) => l.includes(`vibest-${process.getuid!()}/${id}/`))) {
                 const pid = Number(line.trim().split(/\s+/)[0])
 
                 if (stopped.includes(pid)) continue
@@ -301,9 +302,15 @@ const checks: ReadonlyArray<Check> = [
           async () => {
             entry = await w.entryOf(repo)
 
-            const listed = await w.json<{ data: Array<{ sessionId: string; status: string }> }>(["ls"], { cwd: repo })
+            if (entry === undefined) return false
 
-            return entry !== undefined && listed.data.some((s) => s.sessionId === entry && s.status === "idle")
+            const statuses = await w.json<Record<string, { status: string }>>(["api", "session.status"], {
+              cwd: repo,
+            })
+
+            const status = statuses[entry]?.status
+
+            return status === "idle" || status === "done"
           },
           90_000,
         ).catch((e: Error) => failing("start", e))

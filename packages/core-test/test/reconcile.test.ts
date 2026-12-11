@@ -3,9 +3,9 @@ import { exitedAt } from "@vibest/core/database/rows"
 import { Session, START_TIMEOUT } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
-import { makeRepository, restartSessions, sessionFrom } from "@vibest/testkit/session"
+import { makeRepository, restartSessions, restartWithRuntimePlugin, sessionFrom } from "@vibest/testkit/session"
 import { testEffect } from "@vibest/util/fakes/effect"
-import { Effect } from "effect"
+import { Deferred, Effect } from "effect"
 import { TestClock } from "effect/testing"
 
 import { projectOf } from "../../core/fakes/directory.ts"
@@ -47,7 +47,7 @@ describe("reconcile: a terminal whose agent has not started", () => {
           executionState: "open",
           executionPromptedAt: 1,
           createdAt: 1,
-          lastActive: 1,
+          lastActiveAt: 1,
         },
         projectId,
         { cwd: repo },
@@ -125,6 +125,48 @@ describe("reconcile: a terminal whose agent has not started", () => {
       yield* processes.set(77_002, "exited")
       yield* sessions.check(claimed.sessionId)
       assert.isNotNull(exitedAt((yield* sessionStore.getSession(claimed.sessionId))!))
+    }),
+  )
+})
+
+describe("reconcile: the startup pass after a restart", () => {
+  test(
+    "waits for a runtime plugin that activates late, then ends a session whose terminal is gone",
+    Effect.gen(function* () {
+      const sessionStore = yield* SessionStore.Service
+      const repo = yield* makeRepository
+      const projectId = yield* projectOf(repo)
+      const id = "cccccccc-cccc-4ccc-8ccc-000000000009"
+      yield* startupSettled(yield* Session.Service)
+      yield* sessionStore.insertSession(
+        {
+          id,
+          agent: "general",
+          name: "gone",
+          harnessId: "pi",
+          provider: null,
+          model: null,
+          harnessSessionId: null,
+          runtime: TEST_HERDR,
+          terminal: { id: "w8:gone" },
+          status: "unknown",
+          startedAt: 1,
+          exitedAt: null,
+          executionState: "none",
+          executionPromptedAt: 1,
+          createdAt: 1,
+          lastActiveAt: 1,
+        },
+        projectId,
+        { cwd: repo },
+      )
+      const activated = yield* Deferred.make<void>()
+      const sessions = yield* restartWithRuntimePlugin(Deferred.await(activated))
+      yield* TestClock.withLive(Effect.sleep("300 millis"))
+      assert.isNull(exitedAt((yield* sessionStore.getSession(id))!))
+      yield* Deferred.succeed(activated, undefined)
+      yield* startupSettled(sessions)
+      yield* until(sessionStore.getSession(id), (session) => (session ? exitedAt(session) : undefined) != null)
     }),
   )
 })

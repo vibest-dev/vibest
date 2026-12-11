@@ -1,6 +1,6 @@
 import { Layout } from "@vibest/schema/layout"
 import { ProjectNotFound } from "@vibest/schema/project"
-import { MoveRefused } from "@vibest/schema/session"
+import { ProjectMoveRefused } from "@vibest/schema/session"
 import { Effect, FileSystem, Path } from "effect"
 
 import { projectRepositories, projectRoot } from "./create.ts"
@@ -75,7 +75,7 @@ export const knownProject = Effect.fn("Project.knownProject")(function* (
 ) {
   const found = yield* projectStore.projectAt(located.root)
 
-  if (found === undefined) return yield* new ProjectNotFound({ project: located.root, reason: "notAdded" })
+  if (found === undefined) return yield* new ProjectNotFound({ directory: located.root })
 
   return { id: found.id, directory: found.directory ?? located.root }
 })
@@ -107,13 +107,13 @@ export const moveProjectHere = Effect.fn("Project.moveProjectHere")(function* (
   const recorded = yield* projectStore.projectAt(old)
 
   if (recorded === undefined || recorded.directory !== old)
-    return yield* new MoveRefused({ message: `no project is recorded at ${old}` })
+    return yield* new ProjectMoveRefused({ message: `no project is recorded at ${old}` })
 
   if ((yield* projectStore.projectAt(located.root)) !== undefined)
-    return yield* new MoveRefused({ message: `a project is already recorded at ${located.root}` })
+    return yield* new ProjectMoveRefused({ message: `a project is already recorded at ${located.root}` })
 
   if (yield* fs.exists(old).pipe(Effect.orElseSucceed(() => false)))
-    return yield* new MoveRefused({ message: `${old} still exists; the project has not moved` })
+    return yield* new ProjectMoveRefused({ message: `${old} still exists; the project has not moved` })
   const fixed = yield* repairWorktrees(located.repositories.map((r) => r.path))
   yield* projectStore.moveProject(recorded.id, located.root, located.repositories)
   yield* projectStore.setArchived(recorded.id, false)

@@ -1,8 +1,8 @@
 import { VibestApi } from "@vibest/protocol/api"
 import { MISMATCH_ACTION, protocolMismatch, sessionHeaders } from "@vibest/protocol/protocol"
-import type { ServerIdentity, Ping } from "@vibest/protocol/schemas"
 import { PROJECT_HEADER, PROTOCOL_HEADER } from "@vibest/schema/headers"
 import { Layout, VibestCommand, shellQuote } from "@vibest/schema/layout"
+import type { Server } from "@vibest/schema/server"
 import { PROTOCOL } from "@vibest/schema/version"
 import {
   Cause,
@@ -47,12 +47,12 @@ export const stopByHand = (socket: string, pid: number | undefined) => {
   const p = pid === undefined ? "<pid>" : String(pid)
 
   return [
-    `To replace it, check that \`ps -p ${p} -o command=\` shows vibestd run by vibest (\`…/bin/vibest\` or \`…/libexec/vibestd\`)${pid === undefined ? " (its PID is in vibestd.pid next to the socket, not verified)" : ""},`,
-    `stop it yourself with \`kill -TERM ${p}\`, wait until \`vibest server status\` shows it not running on ${socket}, then run: vibest server start`,
+    `To replace it, check that \`ps -p ${p} -o command=\` shows vibestd run by vibest (\`…/bin/vibest\` or \`…/libexec/vibestd\`)${pid === undefined ? " (its PID is in vibestd.json next to the socket, not verified)" : ""},`,
+    `stop it yourself with \`kill -TERM ${p}\`, wait until \`vibest server status\` shows it stopped on ${socket}, then run: vibest server start`,
   ].join(" ")
 }
 
-export const described = (version: string, identity: ServerIdentity) =>
+export const described = (version: string, identity: Server.Identity) =>
   `vibestd ${version || "unknown"} (pid ${identity.pid ?? "unknown"}, ${identity.command ? identity.command.map(shellQuote).join(" ") : "command unknown"})`
 
 export class IncompatibleServer extends Schema.TaggedError<IncompatibleServer>()("IncompatibleServer", {
@@ -102,6 +102,7 @@ export type Claim =
   | {
       readonly _tag: "session"
       readonly sessionId: string
+      readonly harness: string
       readonly harnessSessionId?: string
       readonly pluginVersion?: string
       readonly process?: string
@@ -121,10 +122,8 @@ const fromEnv = Effect.gen(function* () {
     Config.option(Config.String(name)).pipe(Effect.map((v) => Option.getOrUndefined(v) || undefined))
 
   return {
-    projectId: yield* read("VIBEST_PROJECT_ID"),
-    harness: yield* read("VIBEST_HARNESS"),
-    process: yield* read("VIBEST_PROCESS"),
-    cwd: (yield* Path.Path).resolve("."),
+    process: yield* read("VIBEST_PROCESS_ID"),
+    directory: (yield* Path.Path).resolve("."),
   }
 }).pipe(
   Effect.tapCause((cause) => Effect.logDebug("session claim headers fell back to the request", cause)),
@@ -138,6 +137,7 @@ export const claimHeaders = (claim: Claim) =>
         sessionHeaders({
           ...more,
           sessionId: claim.sessionId,
+          harness: claim.harness,
           harnessSessionId: claim.harnessSessionId,
           pluginVersion: claim.pluginVersion,
           ...(claim.process !== undefined && { process: claim.process }),
@@ -187,7 +187,9 @@ const pinged = (socket: string) =>
     Effect.flatMap((client) => Effect.map(client["server.server"]["server.ping"](), (ping) => ({ client, ping }))),
     Effect.timeout("1 second"),
     Effect.option,
-    Effect.catchDefect(() => Effect.succeed(Option.none<{ readonly client: VibestClient; readonly ping: Ping }>())),
+    Effect.catchDefect(() =>
+      Effect.succeed(Option.none<{ readonly client: VibestClient; readonly ping: Server.Info }>()),
+    ),
   )
 
 export const readPing = (socket: string) => pinged(socket).pipe(Effect.map(Option.map(({ ping }) => ping)))
@@ -220,7 +222,7 @@ export interface Needs {
 
 export const incompatibleServer = (
   socket: string,
-  ping: Ping,
+  ping: Server.Info,
   client: { readonly version: string; readonly command: ReadonlyArray<string> },
   needs?: Needs,
 ) => {
@@ -313,7 +315,7 @@ const withVibest =
   (version: string) =>
   <A, E, R>(
     claim: Claim,
-    f: (client: VibestClient, ping: Ping) => Effect.Effect<A, E, R>,
+    f: (client: VibestClient, ping: Server.Info) => Effect.Effect<A, E, R>,
     options?: { readonly start?: boolean; readonly needs?: Needs },
   ) =>
     Effect.gen(function* () {

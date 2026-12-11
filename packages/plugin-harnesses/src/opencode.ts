@@ -1,5 +1,4 @@
-import type { Harness } from "@vibest/plugin/effect"
-import { Predicate } from "effect"
+import { Harness } from "@vibest/plugin/effect"
 
 const MODEL_LINE = /^([^\s/]+)\/(\S+)$/
 
@@ -34,12 +33,11 @@ const config = (i: Harness.LaunchInput) => ({
 export const opencode: Harness.HarnessDefinition = {
   id: "opencode",
   binary: "opencode",
-  ownSessionId: true,
+  ownHarnessSessionId: true,
   systemPromptInPrompt: false,
   interrupt: "integration",
   delivery: "pull",
   promptArgs: ["--prompt"],
-  ready: "integration",
   version: { min: "2.4.5", update: ["opencode", "upgrade"] },
   checkProvider: () => undefined,
   launchArgs: (i) => [
@@ -49,28 +47,7 @@ export const opencode: Harness.HarnessDefinition = {
   ],
   launchEnv: (i) => ({ OPENCODE_CONFIG_CONTENT: JSON.stringify(config(i)) }),
   models: { args: () => ["models", "--standalone"], answer: opencodeModels },
-  userPrompt: (event) => {
-    if (event.type === "accepted") {
-      const ids = Array.isArray(event.ids) ? event.ids.filter(Predicate.isNumber) : []
-
-      if (ids.length > 0) return { ids }
-
-      return Predicate.isNumber(event.execution) ? { executionId: event.execution } : undefined
-    }
-
-    if (event.type !== "input" || !Predicate.isString(event.text) || event.text.trim() === "") return undefined
-
-    return { text: event.text }
-  },
-  executionEnd: (event) => {
-    if (event.type !== "execution_end") return undefined
-    const error = Predicate.isString(event.error) ? event.error : ""
-
-    return {
-      reply: Predicate.isString(event.text) ? event.text : "",
-      ...(event.interrupted === true ? { interrupted: true } : error !== "" ? { failure: error } : {}),
-      ...(Predicate.isNumber(event.execution) && { executionId: event.execution }),
-    }
-  },
+  prompt: Harness.hookPrompt,
+  executionEnd: Harness.hookExecutionEnd,
   guardAnswer: (reason) => (reason ? { deny: reason } : {}),
 }

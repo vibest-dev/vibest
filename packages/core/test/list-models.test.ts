@@ -12,11 +12,10 @@ import { listModels, MODELS_OUTPUT_LIMIT } from "../src/harness/models.ts"
 const shell = (script: string): HarnessPlugin.HarnessDefinition => ({
   id: "fake",
   binary: "sh",
-  ownSessionId: false,
+  ownHarnessSessionId: false,
   systemPromptInPrompt: false,
   interrupt: { keys: ["esc"] },
   delivery: "typed",
-  ready: "runtime",
   promptArgs: [],
   launchArgs: () => [],
   models: {

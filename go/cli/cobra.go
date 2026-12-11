@@ -42,10 +42,43 @@ func (w plainWriter) Write(p []byte) (int, error) {
 	return len(p), err
 }
 
+type argValue struct {
+	values []string
+	name   string
+	many   bool
+}
+
+func (v *argValue) String() string {
+	if len(v.values) == 0 {
+		return ""
+	}
+	return v.values[len(v.values)-1]
+}
+
+func (v *argValue) Set(value string) error {
+	if v.many {
+		v.values = append(v.values, value)
+	} else {
+		v.values = []string{value}
+	}
+	return nil
+}
+
+func (v *argValue) Type() string {
+	return v.name
+}
+
+func valueName(arg *Arg) string {
+	if arg.ValueName == "" {
+		return "string"
+	}
+	return arg.ValueName
+}
+
 func usageName(arg *Arg) string {
 	name := arg.ValueName
 	if name == "" {
-		name = strings.ToUpper(arg.ID)
+		name = strings.ReplaceAll(arg.ID, "_", "-")
 	}
 	if arg.multiple() {
 		name += "..."
@@ -102,13 +135,10 @@ func addFlag(c *cobra.Command, arg *Arg) {
 	}
 	flags := c.Flags()
 	help := describeArg(arg)
-	switch arg.Action {
-	case SetTrue:
+	if arg.Action == SetTrue {
 		flags.BoolP(arg.Long, short, false, help)
-	case Append:
-		flags.StringArrayP(arg.Long, short, nil, help)
-	default:
-		flags.StringP(arg.Long, short, "", help)
+	} else {
+		flags.VarP(&argValue{name: valueName(arg), many: arg.Action == Append}, arg.Long, short, help)
 	}
 	if arg.Required {
 		_ = c.MarkFlagRequired(arg.Long)
@@ -241,11 +271,9 @@ func matchesFrom(spec *Command, path []string, c *cobra.Command, words []string)
 		} else {
 			flag := c.Flags().Lookup(arg.Long)
 			explicit = flag.Changed
-			switch arg.Action {
-			case Append:
-				values, _ = c.Flags().GetStringArray(arg.Long)
-			default:
-				values = []string{flag.Value.String()}
+			values = []string{flag.Value.String()}
+			if value, ok := flag.Value.(*argValue); ok {
+				values = value.values
 			}
 			if !explicit {
 				values = nil

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -14,7 +15,7 @@ import (
 
 var groups = map[string][2]string{
 	"issue":     {"The project's numbered issues", "The project's issues: numbered work items (I-1, I-2, …) with a status, the sessions working on them and their artifacts. Prints JSON"},
-	"attention": {"The user's queue of decisions, reviews and blockers", "The user's attention queue: decisions, reviews and blockers that need a person. An agent has one open item at a time; opening another updates it. Prints JSON"},
+	"attention": {"The user's queue of decisions, reviews and blockers", "The user's attention queue: decisions, reviews and blockers that need a person. Every open is its own item. Prints JSON"},
 }
 
 const maxSafeInteger = 9007199254740991.0
@@ -175,6 +176,8 @@ type callAnswer struct {
 
 func paramValue(param Param, m *Matches) (any, bool, bool) {
 	switch {
+	case param.Kind == KindBool && param.Flag != "":
+		return param.Flag, m.Flag(param.Field), true
 	case param.Kind == KindBool:
 		_, given := m.Value(param.Field)
 		return m.Flag(param.Field), given, true
@@ -205,10 +208,32 @@ func paramValue(param Param, m *Matches) (any, bool, bool) {
 }
 
 func textValue(param Param, raw string) (any, bool) {
+	if param.File {
+		return fileValue(param, raw)
+	}
 	if param.Stdin {
 		return readTextInput(raw, param.Name)
 	}
 	return raw, true
+}
+
+func fileValue(param Param, raw string) (any, bool) {
+	text := "-"
+	if raw != "-" {
+		data, err := os.ReadFile(raw)
+		if err != nil {
+			WriteStderrLine(guidance("InvalidInput", "cannot read the "+param.Name+" file "+raw+": "+sock.OSErrorText(err), "Give a file that exists, or - to read it from stdin; nothing was sent.", "caller"))
+			return nil, false
+		}
+		text = lossyString(data)
+	}
+	content, ok := readTextInput(text, param.Name)
+	if !ok || param.Into == "" {
+		return content, ok
+	}
+	fixed, _ := sock.ParseJSON([]byte(param.Fixed))
+	object, _ := fixed.(*sock.Object)
+	return object.Set(param.Into, content), true
 }
 
 func queryText(value any) string {
@@ -276,7 +301,7 @@ func (r endpointRequest) orderedBody(endpoint *Endpoint, requestID string) any {
 	}
 	body := ordered(r.body.Keys(), r.body)
 	if requestID != "" {
-		body.Set("request", requestID)
+		body.Set("requestId", requestID)
 	}
 	return ordered(endpoint.Body, body)
 }
@@ -286,28 +311,8 @@ func send(client *api.Client, endpoint *Endpoint, request endpointRequest, reque
 	return callAnswer{value, present}, err
 }
 
-func queued(path string, value any) (any, error) {
-	var sent api.SessionSendResponse
-	if err := json.Unmarshal([]byte(sock.JSON(value)), &sent); err != nil {
-		return nil, errors.New("failed to decode JSON response for " + path + ": " + err.Error())
-	}
-	out := sock.NewObject().Set("sessionId", sent.SessionId)
-	if sent.Machine != nil {
-		out.Set("machine", *sent.Machine)
-	}
-	out.Set("queued", true)
-	var notes []any
-	for _, note := range sent.Notes {
-		notes = append(notes, note.Message)
-	}
-	if len(notes) > 0 {
-		out.Set("notes", notes)
-	}
-	return out, nil
-}
-
 func emptyAnswer(endpoint *Endpoint, request endpointRequest) string {
-	if endpoint.Preflight || endpoint.Output == OutputQueued {
+	if endpoint.Preflight {
 		return "failed to decode JSON response for " + request.path + ": EOF while parsing a value at line 1 column 0"
 	}
 	return malformedResponse
@@ -339,15 +344,6 @@ func printEndpoint(endpoint *Endpoint, request endpointRequest, m *Matches, got 
 		_, ok = value.(*sock.Object)
 	case OutputPage:
 		value, ok = expectPage(value)
-	case OutputSessions:
-		value, ok = withStates(value)
-	case OutputQueued:
-		shaped, err := queued(request.path, value)
-		if err != nil {
-			WriteStderrLine(err.Error())
-			return 1
-		}
-		value = shaped
 	case OutputTerminal:
 		return printTerminal(value)
 	}
@@ -357,58 +353,6 @@ func printEndpoint(endpoint *Endpoint, request endpointRequest, m *Matches, got 
 	}
 	writeJSONLine(value)
 	return 0
-}
-
-func withStates(value any) (any, bool) {
-	object, ok := value.(*sock.Object)
-	if !ok {
-		return nil, false
-	}
-	for _, key := range []string{"data", "sessions"} {
-		if raw, found := object.Get(key); found {
-			sessions, ok := raw.([]any)
-			if !ok {
-				return nil, false
-			}
-			for _, session := range sessions {
-				if !withState(session) {
-					return nil, false
-				}
-			}
-			return object, true
-		}
-	}
-	return object, withState(object)
-}
-
-func withState(value any) bool {
-	session, ok := value.(*sock.Object)
-	if !ok {
-		return false
-	}
-	session.Set("state", sessionState(session))
-	return true
-}
-
-func sessionState(session *sock.Object) string {
-	if archivedAt, _ := session.Get("archivedAt"); archivedAt != nil {
-		return "archived"
-	}
-	if waiting, _ := session.Get("waiting"); waiting == true {
-		return "waiting for a slot"
-	}
-	startedAt, _ := session.Get("startedAt")
-	if exitedAt, _ := session.Get("exitedAt"); startedAt != nil && exitedAt == nil {
-		if execution, ok := member(session, "execution").(*sock.Object); ok {
-			if outcome, _ := execution.Get("outcome"); outcome == nil {
-				return "running"
-			}
-		}
-	}
-	if reason, _ := session.Get("exitReason"); reason == "stopped" {
-		return "stopped"
-	}
-	return "idle"
 }
 
 func terminalTarget(target *sock.Object) string {

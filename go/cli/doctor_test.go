@@ -18,11 +18,11 @@ func sectionFindings(sections []doctorSection) []update.Finding {
 }
 
 func TestDoctorFormattingAndVerdictMatchTypescriptUnitTests(t *testing.T) {
-	hcOnline := api.RuntimeDoctorResponseItem{Kind: "hc", Status: "online", Name: "herdr-core 0.1.22", Checks: []api.RuntimeDoctorResponseItemChecksItem{}}
-	herdrMissing := api.RuntimeDoctorResponseItem{Kind: "herdr", Status: "blocked", Reason: new("herdr is not installed"), Name: "herdr", Checks: []api.RuntimeDoctorResponseItemChecksItem{{Text: "herdr is not on PATH", Fix: new("install herdr: https://herdr.dev")}}}
-	hcOffline := api.RuntimeDoctorResponseItem{Kind: "hc", Status: "offline", Reason: new("no herdr-core answers"), Name: "herdr-core", Checks: []api.RuntimeDoctorResponseItemChecksItem{{Text: "herdr-core is not running", Fix: new("hc server start")}}}
+	hcOnline := api.RuntimeCheck{Runtime: "hc", Status: "online", Name: "herdr-core 0.1.22", Checks: []api.RuntimeCheckChecksItem{}}
+	herdrMissing := api.RuntimeCheck{Runtime: "herdr", Status: "blocked", Reason: new("herdr is not installed"), Name: "herdr", Checks: []api.RuntimeCheckChecksItem{{Message: "herdr is not on PATH", Fix: new("install herdr: https://herdr.dev")}}}
+	hcOffline := api.RuntimeCheck{Runtime: "hc", Status: "offline", Reason: new("no herdr-core answers"), Name: "herdr-core", Checks: []api.RuntimeCheckChecksItem{{Message: "herdr-core is not running", Fix: new("hc server start")}}}
 
-	sections := runtimeSections([]api.RuntimeDoctorResponseItem{hcOnline, herdrMissing}, 0)
+	sections := runtimeSections([]api.RuntimeCheck{hcOnline, herdrMissing}, 0)
 	if got := doctorVerdict(sectionFindings(sections)); got != "Ready." {
 		t.Fatal(got)
 	}
@@ -32,12 +32,12 @@ func TestDoctorFormattingAndVerdictMatchTypescriptUnitTests(t *testing.T) {
 	if marks := sections[1].Findings; len(marks) != 2 || marks[0].Mark != update.MarkNote || marks[1].Mark != update.MarkNote {
 		t.Fatalf("%+v", marks)
 	}
-	allOffline := sectionFindings(runtimeSections([]api.RuntimeDoctorResponseItem{hcOffline, herdrMissing}, 0))
+	allOffline := sectionFindings(runtimeSections([]api.RuntimeCheck{hcOffline, herdrMissing}, 0))
 	if got := doctorVerdict(allOffline); got != "4 problems; run the fix lines above." {
 		t.Fatal(got)
 	}
-	hookMissing := api.RuntimeDoctorResponseItem{Kind: "herdr", Status: "online", Name: "herdr 0.9.5", Checks: []api.RuntimeDoctorResponseItemChecksItem{{Subject: new("pi"), Text: "herdr cannot see its state", Fix: new("herdr integration install pi")}}}
-	mixed := sectionFindings(runtimeSections([]api.RuntimeDoctorResponseItem{hcOffline, hookMissing}, 6))
+	hookMissing := api.RuntimeCheck{Runtime: "herdr", Status: "online", Name: "herdr 0.9.5", Checks: []api.RuntimeCheckChecksItem{{Subject: new("pi"), Message: "herdr cannot see its state", Fix: new("herdr integration install pi")}}}
+	mixed := sectionFindings(runtimeSections([]api.RuntimeCheck{hcOffline, hookMissing}, 6))
 	problems := 0
 	for _, finding := range mixed {
 		if finding.Mark == update.MarkProblem {
@@ -87,13 +87,13 @@ func TestDoctorQueriesServerFormatsAllSectionsAndEmitsUpdateNotice(t *testing.T)
 	h := harnessWithHomeAndWorkdir(t)
 	routes := map[string]string{
 		"GET /api/server/ping":                         `{"protocol":` + sock.Protocol + `,"version":"` + version + `","pid":7777,"instance":"inst_doc","capabilities":{"agents":true},"update":{"checked":1,"latest":"99.0.0","checking":false}}`,
-		"GET /api/harness":                             `{"data":[{"id":"claude","binary":"claude","status":{"type":"available"},"listing":{"type":"listed","listedAt":1}},{"id":"pi","binary":"pi","version":"0.1.0","minVersion":"0.2.0","status":{"type":"outdated","message":"pi 0.1.0 is too old (requires >= 0.2.0). Run pi update","update":["pi","update"]},"listing":{"type":"pending"}},{"id":"grok","binary":"grok","status":{"type":"available"},"listing":{"type":"failed","reason":"no-list","message":"grok gave no model list: Error: offline","listedAt":1,"retryAt":30001}}],"cursor":{}}`,
-		"GET /api/harness/claude/model":                `{"data":[{"id":"sonnet","name":"Sonnet","default":true}],"cursor":{}}`,
-		"POST /api/runtime/doctor":                     `[{"kind":"hc","status":"online","name":"herdr-core 0.1.22","checks":[]}]`,
+		"GET /api/harness":                             `{"data":[{"harnessId":"claude","binary":"claude","status":{"type":"available"},"listing":{"type":"listed","listedAt":1}},{"harnessId":"pi","binary":"pi","version":"0.1.0","minVersion":"0.2.0","status":{"type":"outdated","message":"pi 0.1.0 is too old (requires >= 0.2.0). Run pi update","update":["pi","update"]},"listing":{"type":"pending"}},{"harnessId":"grok","binary":"grok","status":{"type":"available"},"listing":{"type":"failed","reason":"no_list","message":"grok gave no model list: Error: offline","listedAt":1,"retryAt":30001}}],"cursor":{}}`,
+		"GET /api/harness/claude/model":                `{"data":[{"modelId":"sonnet","name":"Sonnet","default":true}],"cursor":{}}`,
+		"POST /api/runtime/doctor":                     `{"data":[{"runtime":"hc","status":"online","name":"herdr-core 0.1.22","checks":[]}],"cursor":{}}`,
 		"GET /api/server/concurrency":                  `{"max":3,"problems":[],"unsupported":["rules with harness or agent are not supported yet"]}`,
-		"GET /api/agent":                               `{"data":[{"id":"general","description":"work","plugin":"builtin","system":""}],"cursor":{},"invalid":[{"id":"broken","source":"/tmp/broken.md","error":"unknown key color","plugin":"user"}]}`,
+		"GET /api/agent":                               `{"data":[{"agentId":"general","description":"work","plugin":"builtin","system":""}],"cursor":{},"invalid":[{"agentId":"broken","source":"/tmp/broken.md","error":"unknown key color","plugin":"user"}]}`,
 		"GET /api/codemode/declarations?server=vibest": `{"declarations":"","servers":["vibest"],"toolCount":0,"problems":["codemode.vibest lists \"generate.decisions\", which CodeMode does not offer"]}`,
-		"GET /api/plugin":                              `{"data":[{"id":"vibest.claude","source":"builtin","revision":"1","loadedAt":1,"status":"active","calls":0,"changed":0,"crashed":0,"timedOut":0,"refused":0}],"cursor":{}}`,
+		"GET /api/plugin":                              `{"data":[{"pluginId":"vibest.claude","source":"builtin","revision":"1","loadedAt":1,"status":"active","calls":0,"changed":0,"crashed":0,"timedOut":0,"refused":0}],"cursor":{}}`,
 		"GET /api/server/requests":                     `{"data":[{"method":"POST","route":"/api/inbox/take","status":204,"count":1200},{"method":"GET","route":"/api/session/:id","status":404,"count":3}],"cursor":{}}`,
 	}
 	startOnboardServer(t, h.home, func(method, path, _ string) (int, string) {
@@ -129,7 +129,7 @@ func TestDoctorQueriesServerFormatsAllSectionsAndEmitsUpdateNotice(t *testing.T)
 	if !strings.HasSuffix(out.Stdout, "\n\n4 problems; run the fix lines above.\n") {
 		t.Fatal(out.Stdout)
 	}
-	if out.Stderr != "vibest 99.0.0 is available (current: "+version+"); update with: vibest update\n" {
+	if out.Stderr != "vibest 99.0.0 is available (current: "+version+"); upgrade with: vibest upgrade\n" {
 		t.Fatalf("%q", out.Stderr)
 	}
 }

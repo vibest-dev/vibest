@@ -57,7 +57,7 @@ const workingPiRoot = Effect.gen(function* () {
     payload: {
       agent: "coordinator",
       harness: "pi",
-      fresh: false,
+      harnessSession: "continue",
       terminal: { id: paneId },
       runtime: TEST_HERDR,
       pid: HARNESS,
@@ -85,14 +85,14 @@ const workingPiRoot = Effect.gen(function* () {
       executionState: "none",
       executionPromptedAt: 0,
       createdAt: 1,
-      lastActive: 1,
+      lastActiveAt: 1,
     },
     projectId,
     { parentSessionId: root.id },
   )
   yield* inboxStore.insertInbox({
     sessionId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-    message: "waiting for the root session",
+    text: "waiting for the root session",
   })
 
   const moveTo = (terminal: string, harness: "pi" | "claude" = "pi") =>
@@ -102,8 +102,7 @@ const workingPiRoot = Effect.gen(function* () {
         sessionId: started.sessionId,
         agent: "coordinator",
         harness,
-        fresh: false,
-        move: true,
+        harnessSession: "move",
         terminal: { id: terminal },
         runtime: TEST_HERDR,
         pid: 5151,
@@ -116,7 +115,7 @@ const workingPiRoot = Effect.gen(function* () {
       payload: {
         agent: "coordinator",
         harness,
-        fresh: false,
+        harnessSession: "continue",
         terminal: { id: terminal },
         runtime: TEST_HERDR,
         pid: 5151,
@@ -124,7 +123,7 @@ const workingPiRoot = Effect.gen(function* () {
     })
 
   const pending = Effect.map(entryPending(sessionStore, inboxStore, projectId), (rows) =>
-    rows.map((r) => unwrapped(r.message)),
+    rows.map((r) => unwrapped(r.text)),
   )
 
   return { sessionStore, inboxStore, herdr, processes, c, paneId, origin, projectId, started, moveTo, startAt, pending }
@@ -293,7 +292,7 @@ describe("Session.Claim move: SIGTERM to the recorded harness PID only, never a 
               payload: {
                 agent: "coordinator",
                 harness: "pi",
-                fresh: false,
+                harnessSession: "continue",
                 terminal: { id: terminal },
                 runtime: TEST_HERDR,
               },

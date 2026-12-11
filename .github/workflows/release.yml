@@ -4,7 +4,7 @@ name: Release
 # main never carries a release version; its package.json files hold the development version 0.0.2-dev, and the tag
 # v<version> is the only record of a release. The owner starts this workflow on main from the Actions page, or
 #   gh workflow run release.yml -R vibest-dev/vibest --ref main [-f commit=<sha>] [-f bump=beta|patch|minor|major]
-#     [-f version=<exact version>] [-f release_notes=<markdown>]
+#     [-f version=<exact version>] [-f release_notes=<markdown>] [-f provenance=false]
 # commit: the known-good commit of main to release, empty for main's head; it must be an ancestor of main. Every job
 # builds, verifies, tags and publishes exactly that commit. The version comes from the tags only: bump beta (the
 # default) is the next x.y.z-beta.n after the highest tag; patch, minor and major bump the highest stable tag (with no
@@ -31,6 +31,8 @@ name: Release
 # Recovery: a release that stopped partway is finished by re-running the failed publish job of the same run (its
 # artifacts are kept 90 days). It keeps what is already done when it is exactly what this run would do, and fails on
 # anything else. A new run builds new bytes: it refuses a version that is already tagged.
+# This is the only E2E gate: a pull request or a push to main runs ci.yml's check alone, and ci.yml's E2E jobs start only
+# by hand (workflow_dispatch).
 # dry_run runs every gate on any branch and stops: nothing is tagged or published.
 # Only the owner starts it; anyone else's run is skipped. Every job checks it: the owner both started the run (actor)
 # and started this attempt (triggering_actor, which differs on a rerun), since rerunning one job reuses the others'
@@ -64,6 +66,11 @@ on:
         required: true
         default: false
         type: boolean
+      provenance:
+        description: "false publishes without a provenance attestation, for when the transparency log is down"
+        required: true
+        default: true
+        type: boolean
 
 concurrency:
   group: release
@@ -83,6 +90,9 @@ env:
   # Every workspace package moves together: workspace:* resolves to it, and the binary and plugins embed it. A run sets
   # the release version in each, in its own checkout.
   VERSIONED: packages/*/package.json skills/package.json tools/tsconfig/package.json tools/verify/package.json
+  # A runner is a dedicated VM: turbo uses all of its cores, where turbo.json's 2 keeps a shared development machine
+  # responsive.
+  TURBO_CONCURRENCY: 100%
 
 jobs:
   # Decides the commit and the version every other job builds, verifies, tags and publishes. It changes nothing.
@@ -325,7 +335,9 @@ jobs:
 
   # Every E2E check of the gate on the curl install of build's exact bytes (the archive through install.sh, the binary
   # that ships), one job per suite: a group of E2E areas (e2e/src/main.ts) that test one part of vibest. Every area
-  # is in exactly one suite (e2e/test/suites.test.ts), so a new area goes into a suite here.
+  # is in exactly one suite (e2e/test/suites.test.ts), so a new area goes into a suite here. A slow area is split into
+  # parts with shard (pnpm e2e --shard i/n), one job each, so the slowest job sets the wall time; each job runs one check
+  # at a time, since several checks at once on one runner flake (flaky under load). ci.yml runs the same list.
   e2e:
     name: e2e · ${{ matrix.suite.name }}
     needs: [plan, build]
@@ -339,14 +351,18 @@ jobs:
       matrix:
         suite:
           - { name: sessions, areas: start entry sessions }
-          - { name: delivery-inbox, areas: delivery inbox }
-          - { name: exits-hc, areas: exits hc rex terminal-status }
-          - { name: machines, areas: machines }
-          - { name: agents-plugins, areas: agents plugins }
-          - { name: providers, areas: providers codemode automation }
-          - { name: secrets, areas: auth secrets }
-          - { name: harnesses, areas: harness integration routing agy opencode }
-          - { name: update-restart, areas: update restart }
+          - { name: delivery, areas: delivery }
+          - { name: inbox-restart, areas: inbox restart }
+          - { name: exits, areas: exits rex terminal-status }
+          - { name: hc, areas: hc }
+          - { name: machines-1, areas: machines, shard: 1/2 }
+          - { name: machines-2, areas: machines, shard: 2/2 }
+          - { name: update-1, areas: update, shard: 1/3 }
+          - { name: update-2, areas: update, shard: 2/3 }
+          - { name: update-3, areas: update, shard: 3/3 }
+          - { name: agents-plugins, areas: agents plugins opencode }
+          - { name: codemode-automation-secrets, areas: codemode automation auth secrets }
+          - { name: harnesses, areas: harness integration routing agy }
           - { name: server-project, areas: server project }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -368,7 +384,7 @@ jobs:
           --elsewhere "$(awk '!/^#/ && $2 == "all" { print $1 }' .github/e2e-elsewhere | paste -sd, -)"
           --leg curl --jobs 1
           --keep-archive "$RUNNER_TEMP/release/github" --packs "$RUNNER_TEMP/release/npm"
-          ${{ matrix.suite.areas }}
+          ${{ matrix.suite.areas }} ${{ matrix.suite.shard && format('--shard {0}', matrix.suite.shard) || '' }}
       # On a failure: each check's evidence (redacted) and the vibestd log of every world E2E kept.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: failure()
@@ -384,13 +400,19 @@ jobs:
   # The npm install of build's exact tarballs holds the same binary as the curl install, so it runs only the checks
   # whose behaviour depends on how vibest is installed and launched (NPM_CHECKS in tools/verify/src/verify.ts).
   e2e-npm:
-    name: e2e · npm
+    name: e2e · ${{ matrix.part.name }}
     needs: [plan, build]
     if: >-
       (github.actor == github.repository_owner || github.actor == 'iamdin') &&
       (github.triggering_actor == github.repository_owner || github.triggering_actor == 'iamdin')
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part:
+          - { name: npm-1, shard: 1/2 }
+          - { name: npm-2, shard: 2/2 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -407,13 +429,13 @@ jobs:
 
       - uses: ./.github/actions/e2e-tools
       - run: >-
-          pnpm run verify --no-cache --stage e2e --leg npm --jobs 1
+          pnpm run verify --no-cache --stage e2e --leg npm --jobs 1 --shard ${{ matrix.part.shard }}
           --keep-archive "$RUNNER_TEMP/release/github" --packs "$RUNNER_TEMP/release/npm"
       # On a failure: each check's evidence (redacted) and the vibestd log of every world E2E kept.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: failure()
         with:
-          name: e2e-evidence-npm
+          name: e2e-evidence-${{ matrix.part.name }}
           path: |
             e2e/evidence
             /tmp/vbe-*/vibest/vibestd.log
@@ -542,7 +564,7 @@ jobs:
           cp "$RUNNER_TEMP/release/github/install.sh" "$RUNNER_TEMP/release/github/vibest-linux-$ARCH-musl.tar.gz" "$check/"
           (cd "$check" && sha256sum vibest-*.tar.gz > SHA256SUMS)
           set +e
-          said=$(docker run --rm -v "$check:/release" -e VIBEST_DOWNLOAD_URL=file:///release alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f sh -c 'apk add -q --no-cache curl >/dev/null && ! test -e /usr/lib/libstdc++.so.6 && sh /release/install.sh' 2>&1)
+          said=$(docker run --rm -v "$check:/release" alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f sh -c 'apk add -q --no-cache curl >/dev/null && ! test -e /usr/lib/libstdc++.so.6 && sh /release/install.sh --from /release' 2>&1)
           status=$?
           set -e
           printf '%s\nexit status %s\n' "$said" "$status"
@@ -627,6 +649,8 @@ jobs:
       # failure can leave only some packages released. A re-run keeps each package already on npm with this exact
       # tarball (the same integrity) and fails on one published from a different tarball.
       - name: Publish
+        env:
+          PROVENANCE: ${{ inputs.provenance }}
         run: |
           # The field, empty when the package or version does not exist (E404); any other npm error fails.
           npm_view() {
@@ -635,18 +659,32 @@ jobs:
             cat "$RUNNER_TEMP/npm-view.err" >&2; return 1
           }
           npm_dir="$RUNNER_TEMP/release/npm"
+          transient='TLOG_CREATE_ENTRY_ERROR|code E5[0-9][0-9]|\(5[0-9][0-9]\)|npm error network|code (ECONNRESET|ETIMEDOUT|EAI_AGAIN|ECONNREFUSED|EPIPE)|cannot publish over the previously published version'
           while read -r name file; do
-            published=$(npm_view "$name@$VERSION" dist.integrity)
-            if [ -n "$published" ]; then
-              tested="sha512-$(openssl dgst -sha512 -binary "$npm_dir/$file" | base64 -w0)"
-              if [ "$published" != "$tested" ]; then
-                echo "::error::$name@$VERSION is on npm from a different tarball ($published, tested $tested)"; exit 1
+            for pause in 30 60 120 0; do
+              published=$(npm_view "$name@$VERSION" dist.integrity)
+              if [ -n "$published" ]; then
+                tested="sha512-$(openssl dgst -sha512 -binary "$npm_dir/$file" | base64 -w0)"
+                if [ "$published" != "$tested" ]; then
+                  echo "::error::$name@$VERSION is on npm from a different tarball ($published, tested $tested)"; exit 1
+                fi
+                echo "$name@$VERSION is already on npm from this tarball; kept"
+                break
               fi
-              echo "$name@$VERSION is already on npm from this tarball; kept"
-              continue
-            fi
-            npm publish "$npm_dir/$file" --provenance --tag "$DIST_TAG" --access public </dev/null
+              if npm publish "$npm_dir/$file" --provenance="$PROVENANCE" --tag "$DIST_TAG" --access public >"$RUNNER_TEMP/npm-publish.log" 2>&1 </dev/null; then
+                cat "$RUNNER_TEMP/npm-publish.log"
+                break
+              fi
+              cat "$RUNNER_TEMP/npm-publish.log"
+              if [ "$pause" -eq 0 ] || ! grep -Eq "$transient" "$RUNNER_TEMP/npm-publish.log"; then exit 1; fi
+              echo "::warning::$name@$VERSION failed to publish for a transient reason; trying again in ${pause}s"
+              sleep "$pause"
+            done
           done < "$npm_dir/publish-order"
+          if [ "$PROVENANCE" != true ]; then
+            echo "::warning::$VERSION is published to npm without a provenance attestation"
+            echo "Published to npm without a provenance attestation (provenance=false)" >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       # A stable release is marked Latest, so releases/latest/download moves to it; a beta is a prerelease and leaves
       # Latest alone, so Latest is always the newest stable (install.sh and `vibest update` read it for the stable

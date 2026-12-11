@@ -2,13 +2,13 @@ import { assert, describe, it } from "@effect/vitest"
 import { Harness } from "@vibest/core/harness"
 import { Harnesses } from "@vibest/core/harness/registry"
 import { Subscriptions } from "@vibest/core/harness/subscriptions"
-import { makePlugins } from "@vibest/core/plugin"
 import { claude, claudePlugin, pi, piPlugin } from "@vibest/plugin-harnesses"
 import { type Harness as HarnessTypes, Plugin } from "@vibest/plugin/effect"
 import { HarnessUnavailable } from "@vibest/schema/session"
 import { memoryPluginHost } from "@vibest/testkit/bun"
 import { agentsLayer, runtimesLayer, subscriptionsLayer, harnessesLayer } from "@vibest/testkit/fakes"
 import * as Platform from "@vibest/testkit/platform"
+import { makePlugins } from "@vibest/testkit/session"
 import { fakeHandle } from "@vibest/util/fakes/fake-handle"
 import { ConfigProvider, Context, Effect, Fiber, FileSystem, Layer, Logger, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
@@ -89,6 +89,7 @@ const fakeMachine = (options: {
           hook: () => Effect.succeed(registration),
           list: () => Effect.succeed([]),
           get: () => Effect.succeed(undefined),
+          status: () => Effect.succeed(undefined),
           sentIn: () => Effect.succeed(0),
           send: () => Effect.void,
           stop: () => Effect.succeed(false),
@@ -131,7 +132,7 @@ const home = Effect.gen(function* () {
   return yield* fs.makeTempDirectoryScoped({ prefix: "vibest-subs-" })
 }).pipe(Effect.provide(Platform.services), Effect.orDie)
 
-describe("subscription polls and the subscription list over fake CLIs", () => {
+describe("subscription polls and the usage list over fake CLIs", () => {
   it.effect("Claude reports its login with no usage limits", () =>
     Effect.gen(function* () {
       const dir = yield* home
@@ -166,12 +167,12 @@ describe("subscription polls and the subscription list over fake CLIs", () => {
           const subs = yield* Subscriptions.Service
           yield* subs.report({
             harness: "claude",
-            limits: [{ window: "5h", percent: 1, status: "available", resetTime: null }],
+            limits: [{ window: "5h", percent: 1, status: "available", resetAt: null }],
           })
           yield* subs.report({
             harness: "pi",
             provider: "example-proxy",
-            limits: [{ window: "monthly", percent: 7, status: "available", resetTime: null }],
+            limits: [{ window: "monthly", percent: 7, status: "available", resetAt: null }],
           })
           yield* subs.report({ harness: "nope", limits: [] })
           yield* subs.poll
@@ -184,7 +185,7 @@ describe("subscription polls and the subscription list over fake CLIs", () => {
         listed.map((row) => [
           row.harness,
           row.provider,
-          row.account.kind,
+          row.account.type,
           row.account.plan,
           row.error,
           row.limits[0]?.percent,
@@ -193,7 +194,7 @@ describe("subscription polls and the subscription list over fake CLIs", () => {
           ["claude", "", "subscription", "max", undefined, undefined],
           ["pi", "anthropic", "none", undefined, undefined, undefined],
           ["pi", "custom-proxy", "none", undefined, undefined, undefined],
-          ["pi", "example-proxy", "api-key", undefined, undefined, 7],
+          ["pi", "example-proxy", "api_key", undefined, undefined, 7],
         ],
       )
 
@@ -224,7 +225,7 @@ describe("subscription polls and the subscription list over fake CLIs", () => {
           const subs = yield* Subscriptions.Service
           yield* subs.report({
             harness: "claude",
-            limits: [{ window: "5h", percent: 1, status: "available", resetTime: 5 }],
+            limits: [{ window: "5h", percent: 1, status: "available", resetAt: 5 }],
           })
           yield* subs.poll
 
@@ -247,7 +248,7 @@ describe("subscription polls and the subscription list over fake CLIs", () => {
           const subs = yield* Subscriptions.Service
           yield* subs.report({
             harness: "claude",
-            limits: [{ window: "5h", percent: 9, status: "available", resetTime: null }],
+            limits: [{ window: "5h", percent: 9, status: "available", resetAt: null }],
           })
           yield* subs.poll
 
@@ -272,7 +273,7 @@ describe("subscription polls and the subscription list over fake CLIs", () => {
           const subs = yield* Subscriptions.Service
           yield* subs.report({
             harness: "claude",
-            limits: [{ window: "5h", percent: 8, status: "available", resetTime: null }],
+            limits: [{ window: "5h", percent: 8, status: "available", resetAt: null }],
           })
           const pending = yield* Effect.forkChild(subs.poll)
           yield* TestClock.adjust("10 seconds")
@@ -301,7 +302,7 @@ describe("subscription polls and the subscription list over fake CLIs", () => {
       yield* TestClock.adjust("30 seconds")
       yield* Fiber.join(polling)
       assert.deepStrictEqual(
-        (yield* subs.list).map((row) => [row.harness, row.account.kind]),
+        (yield* subs.list).map((row) => [row.harness, row.account.type]),
         [["pi", "none"]],
       )
     }).pipe(
@@ -310,7 +311,7 @@ describe("subscription polls and the subscription list over fake CLIs", () => {
           Layer.provideMerge(
             harnessesLayer([
               { ...claude, subscription: () => Effect.never },
-              { ...pi, subscription: () => Effect.succeed([{ provider: "", account: { kind: "none" } }]) },
+              { ...pi, subscription: () => Effect.succeed([{ provider: "", account: { type: "none" } }]) },
             ]),
           ),
           Layer.provideMerge(harnessLayer(["claude", "pi"])),
@@ -349,7 +350,7 @@ describe("subscription polls and the subscription list over fake CLIs", () => {
           yield* TestClock.adjust("1 second")
           assert.strictEqual(fake.spawned.length, 2)
           assert.deepStrictEqual(one, two)
-          assert.strictEqual(one[0]?.account.kind, "none")
+          assert.strictEqual(one[0]?.account.type, "none")
           yield* subs.list
           assert.strictEqual(fake.spawned.length, 2)
         }),
@@ -358,7 +359,7 @@ describe("subscription polls and the subscription list over fake CLIs", () => {
   )
 
   it.effect(
-    "harnesses registered after vibestd starts: routing reads the snapshot without waiting, the subscription list waits for the first poll that started",
+    "harnesses registered after vibestd starts: routing reads the snapshot without waiting, the usage list waits for the first poll that started",
     () =>
       Effect.gen(function* () {
         const context = yield* Layer.build(
@@ -369,7 +370,7 @@ describe("subscription polls and the subscription list over fake CLIs", () => {
         yield* Context.get(context, Harnesses.Service).transform((editor) =>
           editor.add({
             ...pi,
-            subscription: () => Effect.as(Effect.sleep("50 millis"), [{ provider: "", account: { kind: "none" } }]),
+            subscription: () => Effect.as(Effect.sleep("50 millis"), [{ provider: "", account: { type: "none" } }]),
           }),
         )
         assert.deepStrictEqual(yield* subs.list, [])
@@ -384,7 +385,7 @@ describe("subscription polls and the subscription list over fake CLIs", () => {
 
   it.effect("a plugin report is what session.start.before receives", () =>
     Effect.gen(function* () {
-      const limits = [{ window: "monthly", percent: 3, status: "limited" as const, resetTime: 9 }]
+      const limits = [{ window: "monthly", percent: 3, status: "limited" as const, resetAt: 9 }]
       let seen: unknown
 
       const plugin = Plugin.define({
@@ -404,18 +405,24 @@ describe("subscription polls and the subscription list over fake CLIs", () => {
         const subs = yield* Subscriptions.Service
         const plugins = yield* makePlugins([{ source: "see", revision: "-", options: {}, plugin }])
         yield* plugins.start({
-          project: "/r",
+          directory: "/r",
           agent: "general",
           parentSessionId: undefined,
           prompt: "go",
           harness: "pi",
           provider: undefined,
           model: undefined,
-          machine: { id: "local" },
+          machine: "local",
           runtime: undefined,
           parentRuntime: undefined,
-          machines: [],
-          harnesses: [{ harness: "pi", available: true }],
+          harnesses: [
+            {
+              harnessId: "pi",
+              binary: "pi",
+              status: { type: "available" as const },
+              listing: { type: "pending" as const },
+            },
+          ],
         })
 
         return { seen, list: yield* subs.list }

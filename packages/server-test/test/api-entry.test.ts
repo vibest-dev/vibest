@@ -8,7 +8,7 @@ import { Effect, Fiber, FileSystem, Predicate, Ref } from "effect"
 import { SqlClient } from "effect/sql"
 
 describe("vibest.sock", () => {
-  const seenDirectory = { project: "" }
+  const seenDirectory = { directory: "" }
   test(
     "Session.Claim schedules with the project directory, not its key; with no harness it fails until a root session exists, then takes its harness",
     Effect.gen(function* () {
@@ -18,11 +18,11 @@ describe("vibest.sock", () => {
       const first = yield* Effect.flip(
         c["server.session"]["session.claim"]({
           headers: {},
-          payload: { agent: "general", runtime: "herdr", fresh: false, terminal: { id: "test/p1" } },
+          payload: { agent: "general", runtime: "herdr", harnessSession: "continue", terminal: { id: "test/p1" } },
         }),
       )
 
-      assert.strictEqual(first._tag, "LaunchFailed")
+      assert.strictEqual(first._tag, "SessionLaunchFailed")
       assert.match(first.message, /no harness to inherit/)
 
       const claimed = yield* c["server.session"]["session.claim"]({
@@ -31,20 +31,20 @@ describe("vibest.sock", () => {
           agent: "coordinator",
           runtime: "herdr",
           harness: "claude",
-          fresh: false,
+          harnessSession: "continue",
           terminal: { id: "test/p1" },
         },
       })
 
-      assert.strictEqual(seenDirectory.project, (yield* projectRoot(repo)).root)
-      assert.notStrictEqual(seenDirectory.project, yield* projectOf(repo))
+      assert.strictEqual(seenDirectory.directory, (yield* projectRoot(repo)).root)
+      assert.notStrictEqual(seenDirectory.directory, yield* projectOf(repo))
 
       const resumed = yield* c["server.session"]["session.claim"]({
         headers: {},
         payload: {
           agent: "coordinator",
           runtime: "herdr",
-          fresh: false,
+          harnessSession: "continue",
           terminal: { id: "test/p1" },
         },
       })
@@ -58,7 +58,7 @@ describe("vibest.sock", () => {
           effect: (ctx) =>
             ctx.session.hook("start.before", (e) =>
               Effect.sync(() => {
-                seenDirectory.project = e.project
+                seenDirectory.directory = e.directory
               }),
             ),
         }),
@@ -76,26 +76,19 @@ describe("vibest.sock", () => {
       yield* herdr.seedAgent(pane)
       yield* c["server.session"]["session.claim"]({
         headers: {},
-        payload: { agent: "coordinator", harness: "pi", fresh: false, terminal: { id: pane } },
+        payload: { agent: "coordinator", harness: "pi", harnessSession: "continue", terminal: { id: pane } },
       })
+      const [entry] = (yield* c["server.session"]["session.list"]({ headers: {}, query: {} })).data
+      assert.strictEqual(entry?.agent, "coordinator")
+
+      const status = c["server.session"]
+        ["session.status"]({ headers: {} })
+        .pipe(Effect.map((all) => all[entry!.sessionId]))
+
       yield* herdr.updateAgent(pane, (a) => ({ ...a, status: "working" }))
-      yield* until(
-        c["server.session"]["session.list"]({ headers: {}, query: {} }),
-        (list) => list.data[0]?.status === "working",
-      )
-      assert.deepInclude((yield* c["server.session"]["session.list"]({ headers: {}, query: {} })).data[0], {
-        agent: "coordinator",
-        status: "working",
-      })
+      yield* until(status, (got) => got?.status === "working")
       yield* herdr.updateAgent(pane, (a) => ({ ...a, status: "idle" }))
-      yield* until(
-        c["server.session"]["session.list"]({ headers: {}, query: {} }),
-        (list) => list.data[0]?.status === "idle",
-      )
-      assert.deepInclude((yield* c["server.session"]["session.list"]({ headers: {}, query: {} })).data[0], {
-        agent: "coordinator",
-        status: "idle",
-      })
+      yield* until(status, (got) => got?.status === "idle")
     }),
     { statusEvents: true },
   )
@@ -184,14 +177,17 @@ describe("vibest.sock", () => {
             agent: "coordinator",
             callerEnv: {},
             harness: "agy",
-            fresh: true,
+            harnessSession: "new",
             focus: false,
             runtime: "herdr",
           },
         }),
       )
 
-      assert.ok(Predicate.isTagged(failed, "LaunchFailed") || Predicate.isTagged(failed, "SessionRefused"), failed._tag)
+      assert.ok(
+        Predicate.isTagged(failed, "SessionLaunchFailed") || Predicate.isTagged(failed, "SessionRefused"),
+        failed._tag,
+      )
       assert.strictEqual((yield* sessionStore.latestRoot(projectId))!.id, before)
     }),
     { missingBinary: ["agy"] },
@@ -225,7 +221,7 @@ describe("vibest.sock", () => {
       const failing = yield* Effect.forkChild(Effect.flip(launch))
       yield* held.reached
       yield* held.release("failed")
-      assert.strictEqual((yield* Fiber.join(failing))._tag, "LaunchFailed")
+      assert.strictEqual((yield* Fiber.join(failing))._tag, "SessionLaunchFailed")
       yield* launch
       const id = (yield* sessionStore.latestRoot(projectId))!.id
 
@@ -240,7 +236,7 @@ describe("vibest.sock", () => {
   )
 
   test(
-    "Launch passes VIBEST_PROJECT_ID and VIBEST_SESSION_ID to open and calls rt.present with session and projectId",
+    "Launch passes the project id and VIBEST_SESSION_ID to open and calls rt.present with session and projectId",
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
       const repo = yield* makeRepository
@@ -261,7 +257,7 @@ describe("vibest.sock", () => {
       const opens = yield* herdr.callsTo("open")
       const lastOpen = opens.at(-1)
       assert.isDefined(lastOpen)
-      assert.strictEqual(lastOpen?.env.VIBEST_PROJECT_ID, projectId)
+      assert.strictEqual(lastOpen?.projectId, projectId)
       assert.strictEqual(lastOpen?.env.VIBEST_SESSION_ID, opened.sessionId)
 
       const presents = yield* herdr.callsTo("present")
@@ -322,7 +318,7 @@ describe("vibest.sock", () => {
   )
 
   test(
-    "Launch refuses a running root session without move, and moves it when move: true is passed",
+    "Launch refuses a running root session without move, and moves it when harnessSession move is passed",
     Effect.gen(function* () {
       const repo = yield* makeRepository
       const c = yield* asCli(yield* client, repo)
@@ -357,7 +353,7 @@ describe("vibest.sock", () => {
         headers: {},
         payload: {
           sessionId: first.sessionId,
-          move: true,
+          harnessSession: "move",
           agent: "coordinator",
           harness: "pi",
           focus: false,
@@ -379,17 +375,16 @@ describe("vibest.sock", () => {
             callerEnv: {},
             runtime: "herdr",
             agent: "general",
-            agentNamed: true,
           },
         }),
       )
 
-      assert.strictEqual(wrongAgent._tag, "LaunchFailed")
+      assert.strictEqual(wrongAgent._tag, "SessionLaunchFailed")
 
-      if (Predicate.isTagged(wrongAgent, "LaunchFailed")) {
+      if (Predicate.isTagged(wrongAgent, "SessionLaunchFailed")) {
         assert.include(
           wrongAgent.message,
-          "this session runs as coordinator; add --new to start a new conversation as general",
+          "this session runs as coordinator; add --fresh to start a new conversation as general",
         )
       }
     }),
@@ -410,7 +405,7 @@ describe("vibest.sock", () => {
         },
       })
 
-      assert.deepStrictEqual(detached.place, { in: "launch", runtime: "herdr" })
+      assert.deepStrictEqual(detached.place, { type: "launch", runtime: "herdr" })
     }),
   )
 })

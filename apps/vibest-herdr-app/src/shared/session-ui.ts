@@ -294,7 +294,7 @@ export const startTop = async (request: StartRequest, harness: string): Promise<
 
   const sessionId = await launch(
     place.projectId,
-    { harness, runtime: "hc", focus: false, fresh: request.fresh },
+    { harness, runtime: "hc", focus: false, harnessSession: request.fresh ? "new" : "continue" },
     place.machine,
   )
 
@@ -485,7 +485,11 @@ const pendingLaunch = (): PendingLaunch | null => {
 const launchProjectAgent = async (projectKey: string, place: StartPlace, harness: string): Promise<void> => {
   remember(projectKey)
 
-  const sessionId = await launch(place.projectId, { harness, runtime: "hc", focus: false, fresh: true }, place.machine)
+  const sessionId = await launch(
+    place.projectId,
+    { harness, runtime: "hc", focus: false, harnessSession: "new" },
+    place.machine,
+  )
 
   if (sessionId !== null) {
     const next: PendingLaunch = { projectKey, sessionId, until: Date.now() + PENDING_LAUNCH_MS }
@@ -815,6 +819,6 @@ export const seeFinished = (sessions: readonly VibestSession[], seenSent: Set<st
     if (s.terminal === null || !drawn.has(s.terminal) || seenSent.has(key)) continue
 
     seenSent.add(key)
-    markSeen(s.id, s.finished).catch(() => seenSent.delete(key))
+    markSeen(s.id, s.machine, s.finished).catch(() => seenSent.delete(key))
   }
 }

@@ -49,7 +49,7 @@ when it needs an update (another generation, or vibest missing there), `MachineU
 finds it, so one installed with bun or npm, which put their folder on `PATH` in the shell's rc file, is found; a login
 shell whose rc files never finish is given up after 8 s.
 
-A saved machine is in one of five states, as in herdr-core, each with `since` and, when it is not connected, `why`:
+A saved machine is in one of five states, as in herdr-core, with `why` when it is not connected:
 `connecting`, `connected`, `needs_login` (ssh refused the key: a password or a code is needed), `needs_update` (B
 speaks another generation, or vibest is missing there) and `unreachable` (anything else, a different vibestd behind the target included, which
 `why` names). A keeps trying every machine: at once after a line that was up drops, then at 250 ms doubling to 30 s,
@@ -81,9 +81,9 @@ trying such a B, and once B runs a release of the same generation A connects aga
 
 ## M21. Updating B from A
 
-`vibest machine update <B>`, run by the user, brings B to this machine's exact version over B's saved ssh target, also
+`vibest machine upgrade <B>`, run by the user, brings B to this machine's exact version over B's saved ssh target, also
 when B speaks another generation or B's vibestd does not answer: A sends B the published release archive for B's
-platform, B checks its SHA-256 against the release's before anything is replaced, B's vibestd is replaced as by `vibest update` there (its agents keep running), and
+platform, B checks its SHA-256 against the release's before anything is replaced, B's vibestd is replaced as by `vibest upgrade` there (its agents keep running), and
 A reconnects at once, so `vibest machine ls` shows B connected on this version when the command returns. A version with
 no published release (a development build), a B on a newer vibest and a B whose version cannot be read are refused, and
 nothing is changed on B.
@@ -100,8 +100,8 @@ affect it.
 
 ## M14. Cloning a project
 
-`vibest project clone <url> --machine <B>` clones the repository on B into B's `cloneDirectory` (from B's vibest.json,
-default `~/code`) under the repository name, or into `--dir`, shows git's progress, and prints the new project of B.
+`vibest project clone <url> --machine <B>` clones the repository on B into `~/code` of B under the repository name, or into
+`--directory`, shows git's progress, and prints the new project of B.
 Without `--machine` it clones here. The user or an agent may run it; vibest never clones by itself. A folder that is
 not empty is refused. It clones the default branch: a run on B still needs A's commit there.
 
@@ -119,7 +119,7 @@ next `vibest ls`; `vibest machine rm` removes them.
 
 ## M10. How loaded a machine is
 
-`vibest status` gives this machine's load, and `vibest machine ls` gives each added machine's under `load`: usable cores, the share of CPU in use over a 200 ms sample, total memory and the memory the OS can hand out without swapping (on macOS free, inactive and speculative pages, not free alone; on Linux MemAvailable; a cgroup cap counts on Linux), and how many executions are working on that machine. Another machine is asked of that machine's vibestd, which measures itself. A machine that cannot be read has no `load` and says why in `loadError`; it never shows as idle. `vibest status` leaves `load` out when this vibestd cannot read it or does not answer within a second. On Linux the reading is what the tightest limit from vibestd's own cgroup up to the root and its CPU affinity allow, with reclaimable page cache counted as available. Nothing is stored and nothing is read on a timer; a reading is reused for 5 seconds.
+`vibest status` gives this machine's load, and `vibest api machine.load --machine <name>` gives an added machine's: usable cores, the share of CPU in use over a 200 ms sample, total memory and the memory the OS can hand out without swapping (on macOS free, inactive and speculative pages, not free alone; on Linux MemAvailable; a cgroup cap counts on Linux), and how many executions are working on that machine. An agent session reads both the same way and gets the user's answer, and `vibest machine ls` lists the machines for it as for the user, so a session sees another machine before it sends work there. Another machine is asked of that machine's vibestd, which measures itself. A machine that cannot be read fails the call saying why (`MachineUnavailable` or `MachineIncompatible`); it never shows as idle. `vibest status` leaves `load` out when this vibestd cannot read it or does not answer within a second. On Linux the reading is what the tightest limit from vibestd's own cgroup up to the root and its CPU affinity allow, with reclaimable page cache counted as available. Nothing is stored and nothing is read on a timer; a reading is reused for 5 seconds.
 
 ## M7. B's herdr sessions on A
 
@@ -129,7 +129,7 @@ typed there gives one message notice; `vibest ls` adds a removed entry back and 
 
 ## M15. Machine kind
 
-Each vibestd detects its own machine `kind` (`server`, `cloud`, `linux`, `desktop`, `laptop`, `mac-mini`, `mac-studio`) once in memory at startup (`VIBEST_MACHINE_KIND` overrides detection when set to a valid kind), without persisting it to the database. Clients read the local machine's kind from `watch.subscribe` (`Snapshot.machineKind`), `server.ping`, and `vibest status`, and read each remote machine's kind (reported over `remote.hello`) from `watch.subscribe` (`Snapshot.machines` / `Machine`), `vibest machine ls`, and `vibest ls` (`machines`); a remote machine that has not yet connected omits `kind`.
+Each vibestd detects its own machine `kind` (`server`, `cloud`, `linux`, `desktop`, `laptop`, `mac-mini`, `mac-studio`) once in memory at startup, without persisting it to the database. Clients read the local machine's kind from `server.ping` and `vibest status`, and read each remote machine's kind (reported over `remote.hello`) from `event.subscribe` (`machine.updated`), `vibest machine ls`, and `vibest ls` (`machines`); a remote machine that has not yet connected omits `kind`.
 
 ## M16. A session lives on the machine that runs it
 
@@ -137,7 +137,8 @@ A session on B belongs wholly to B: A keeps no row of it. A names it by its addr
 name, and every call naming that address (`send`, `send --steer`, `result`, `read`, `interrupt`, `stop`, `archive`,
 reading it) is forwarded to B as it is made and answered by B. A keeps only what is its own: a link from its session to
 the session on B and, with `run --issue`, the address on A's issue, so A's `vibest issue get` and `vibest ls --issue`
-list it with its machine. `--machine <B>` on any command that takes it (`harness ls`, `project clone`) is sent as the
+list it with its machine. The session on B gets no issue fact: the issue is A's record, and A keeps it current.
+`--machine <B>` on any command that takes it (`harness ls`, `project clone`) is sent as the
 `vibest-machine` header and the whole request is answered by B.
 
 A run or a call to a B that is not connected fails at once (after waiting up to 30 s for a B being dialed), saying so,
@@ -170,8 +171,8 @@ that sends it is refused.
 Any call a client makes to its local vibestd can name another machine with the `vibest-machine` header (or a session
 address), and is answered by that machine under its own rules for the one who made it: the user on A reads B's issues,
 attention queue and project, replies to an attention item of a session on B, marks that session seen and reads its
-events, as the user on B would. B refuses a session on A where it refuses a session of its own, as on `attention.reply`,
-which only the user runs. The calls about a vibestd itself (`server.stop`) and about the machine link (`machine add`,
+events, as the user on B would. B refuses a session on A where it refuses a session of its own, as on `attention.resolve` with a
+message, which only the user sends. The calls about a vibestd itself (`server.stop`) and about the machine link (`machine add`,
 `rm`, `connect`) are not sent on, and a call that arrived from another machine is not sent further.
 
 ## M20. No handoff to another machine yet

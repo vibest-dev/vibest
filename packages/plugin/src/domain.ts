@@ -1,8 +1,11 @@
-import type { ExecutionOutcome } from "@vibest/schema/event"
-import type { AgentStatus } from "@vibest/schema/session"
+import type { Machine } from "@vibest/schema/machine"
+import type { Session } from "@vibest/schema/session"
 import type { Subscription, SubscriptionLimit } from "@vibest/schema/subscription"
-import type { SessionRef } from "@vibest/schema/terminal"
 import { Schema } from "effect"
+
+export type { Machine } from "@vibest/schema/machine"
+
+export type { Session } from "@vibest/schema/session"
 
 export class SessionRefused extends Schema.TaggedError<SessionRefused>()("SessionRefused", { reason: Schema.String }) {}
 
@@ -20,32 +23,14 @@ export class SessionStopFailed extends Schema.TaggedError<SessionStopFailed>()("
   message: Schema.String,
 }) {}
 
-export interface PluginSession {
-  readonly sessionId: string
-  readonly projectId: string
-  readonly agent: string
-  readonly title: string
-  readonly parentId: string | null
-  readonly to: ReadonlyArray<SessionRef>
-  readonly status: AgentStatus
-  readonly lastActive: number
-  readonly waiting: boolean
-  readonly latest: {
-    readonly executionId: number
-    readonly outcome: ExecutionOutcome
-    readonly sent: number
-    readonly endedAt: number
-  } | null
-}
-
 export interface SessionSend {
   readonly to: string
-  readonly message: string
+  readonly text: string
   readonly request?: string
 }
 
 export interface SessionStop {
-  readonly idleSince?: number
+  readonly idleSinceAt?: number
 }
 
 export interface SubscriptionReport {
@@ -54,49 +39,20 @@ export interface SubscriptionReport {
   readonly limits: ReadonlyArray<SubscriptionLimit>
 }
 
-interface MachineRuntime {
-  readonly kind: string
-  readonly status: "online" | "offline" | "blocked"
-  readonly reason?: string | undefined
-}
-
 export interface MachineNote {
   readonly message: string
   readonly fix?: string
 }
 
-interface MachineRuntimeThere extends MachineRuntime {
-  readonly link?: Readonly<Record<string, string>> | undefined
-}
-
-export interface MachineEvent {
-  readonly name: string
-  readonly target: string
-  readonly vibestd: string
-  readonly runtimes: ReadonlyArray<MachineRuntimeThere>
-}
-
-export interface MachineInfo {
-  readonly machine: string
-  readonly runtimes: ReadonlyArray<MachineRuntime>
-  readonly harnesses: ReadonlyArray<string>
-}
-
-export interface HarnessOption {
-  readonly harness: string
-  readonly available: boolean
-  readonly problem?: string | undefined
-}
-
 interface SessionContext {
-  readonly project: string
+  readonly directory: string
   readonly parentSessionId: string | undefined
-  readonly harnesses: ReadonlyArray<HarnessOption>
+  readonly harnesses: ReadonlyArray<Session.HarnessInfo>
   readonly subscriptions: ReadonlyArray<Subscription>
 }
 
 export interface SessionAgent {
-  readonly project: string
+  readonly directory: string
   readonly parentSessionId: string | undefined
   readonly prompt: string
   readonly files: ReadonlyArray<string>
@@ -111,10 +67,9 @@ export interface SessionStartBefore extends SessionContext {
   harness: string | undefined
   provider: string | undefined
   model: string | undefined
-  machine: { readonly id: string }
+  machine: string
   runtime: string | undefined
   readonly parentRuntime: string | undefined
-  readonly machines: ReadonlyArray<MachineInfo>
   readonly issues?: ReadonlyArray<IssueRef> | undefined
   readonly handoff?: { readonly from: SessionCarrier } | undefined
 }
@@ -140,7 +95,7 @@ export interface SessionToolExecuteBefore {
   readonly session: {
     readonly sessionId: string
     readonly agent: string
-    readonly project: string
+    readonly projectId: string
     readonly projectDir: string
     readonly directory: string
   }
@@ -150,13 +105,13 @@ export interface SessionToolExecuteBefore {
 }
 
 export interface SessionHooks {
-  readonly agent: SessionAgent
+  readonly "agent.choose": SessionAgent
   readonly "start.before": SessionStartBefore
   readonly "tool.execute.before": SessionToolExecuteBefore
 }
 
 export interface SessionFailures extends Record<keyof SessionHooks, unknown> {
-  readonly agent: SessionRefused
+  readonly "agent.choose": SessionRefused
   readonly "start.before": SessionRefused
   readonly "tool.execute.before": ToolRefused
 }
@@ -184,8 +139,8 @@ export interface AgentEditor {
 }
 
 export interface MachineHooks {
-  readonly connect: MachineEvent
-  readonly remove: MachineEvent
+  readonly "connect.after": Machine.Info
+  readonly "remove.after": Machine.Info
 }
 
 export interface MachineHookOptions {

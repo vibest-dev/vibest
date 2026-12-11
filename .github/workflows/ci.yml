@@ -9,6 +9,9 @@ on:
 permissions:
   contents: read
 
+# A push to main and a trusted same-repository pull request run only check: build, typecheck, lint, format and unit
+# tests. E2E gates only a release (release.yml, also its dry run). The e2e, deferred and replay jobs below start only on
+# workflow_dispatch, to run them on a branch without releasing: gh workflow run ci.yml -R vibest-dev/vibest --ref <branch>.
 # The gate checks the Linux e2e jobs leave out, and why: .github/e2e-elsewhere, which release.yml reads too.
 # The e2e jobs run release.yml's own commands: pnpm verify's curl and npm legs, on an archive and npm tarballs built once.
 # Recorded real-model team runs (replay/recordings) replay in the replay jobs: pnpm replay. Agent-tier checks (a real
@@ -20,16 +23,23 @@ permissions:
 # between a development and a release build fails here and not first in a release.
 env:
   VERSIONED: packages/*/package.json skills/package.json tools/tsconfig/package.json tools/verify/package.json
+  # A runner is a dedicated VM (4 vCPU on ubuntu-latest): turbo uses all of it, where turbo.json's 2 keeps a shared
+  # development machine responsive.
+  TURBO_CONCURRENCY: 100%
 
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  check:
-    # Linux runs the workspace build, including the darwin-arm64 cross-compile and the linux-x64 glibc package, and the
-    # suite. The host binary is an ELF.
-    # This job does not execute the macOS binary or an installed linux package.
+  # Linux runs the workspace build, including the darwin-arm64 cross-compile and the linux-x64 glibc package, and the
+  # suite. The host binary is an ELF. These jobs do not execute the macOS binary or an installed linux package.
+  # The turbo graph of build, typecheck, lint and test is split by package over parallel runners, so a cold run is
+  # bounded by its slowest part, not by the sum: the longest test packages get runners of their own (the root's oxlint
+  # rule tests alone, as they time out beside other suites), and the first part runs every other package. Together the
+  # parts name every package exactly once.
+  check-part:
+    name: check · ${{ matrix.part.name }}
     if: >-
       github.event_name != 'pull_request' ||
       (
@@ -39,8 +49,23 @@ jobs:
     # GitHub-hosted: free for this public repository, and a fresh VM each run.
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part:
+          - name: workspace
+            filter: >-
+              --filter=!// --filter=!@vibest/core-test --filter=!@vibest/server-test --filter=!@vibest/platform-bun-test
+              --filter=!@vibest/cli --filter=!@vibest/harness-pi
+            history: 0
+          - { name: core-test, filter: --filter=@vibest/core-test, history: 1 }
+          - name: server
+            filter: >-
+              --filter=@vibest/server-test --filter=@vibest/platform-bun-test --filter=@vibest/cli --filter=@vibest/harness-pi
+            history: 1
+          - { name: root, filter: --filter=//, history: 1 }
     # Turborepo's Remote Cache (Vercel), shared across runs, branches and pull requests. Only the jobs and steps that run
-    # turbo get the token: check, e2e-build and e2e · rex's build step, never a step that runs harness binaries. RUNNER_OS
+    # turbo get the token: the check parts, e2e-build and e2e · rex's build step, never a step that runs harness binaries. RUNNER_OS
     # and RUNNER_ARCH are in every hash (turbo.json globalEnv), so Linux and macOS never replay each other's results.
     # Without the token (a fork's pull request) turbo says "Remote caching disabled" and uses its local cache only.
     env:
@@ -50,7 +75,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-          fetch-depth: 0
+          fetch-depth: ${{ matrix.part.history }}
+          filter: blob:none
       - uses: ./.github/actions/setup
 
       - name: Confirm Linux x86_64
@@ -58,20 +84,35 @@ jobs:
           test "$(uname -s)" = Linux
           test "$(uname -m)" = x86_64
 
-      - run: pnpm run build
-      - run: pnpm run typecheck
-      - run: bun packages/protocol/script/compat.ts
-      - run: pnpm run format:check
-      - run: pnpm run test
-      - run: pnpm exec turbo run pack:npm --filter=@vibest/plugin --filter=@vibest/cli
+      - if: matrix.part.name == 'workspace'
+        run: pnpm run format:check
+      # The contract diff against the merge base with main: the full history above.
+      - if: matrix.part.name == 'workspace'
+        run: bun packages/protocol/script/compat.ts
+      - run: pnpm exec turbo run build typecheck lint lint:root test test:oxlint ${{ matrix.part.filter }}
+      - if: matrix.part.name == 'workspace'
+        run: pnpm exec turbo run pack:npm --filter=@vibest/plugin --filter=@vibest/cli
+
+  # The one status the "CI required on main" ruleset requires: every part passed. Skipped, as the parts are, for a pull
+  # request from someone not trusted.
+  check:
+    needs: check-part
+    if: >-
+      always() &&
+      (
+        github.event_name != 'pull_request' ||
+        (
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          contains(fromJSON(vars.TRUSTED_PR_AUTHORS || '[]'), github.event.pull_request.user.login)
+        )
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: test "${{ needs.check-part.result }}" = success
 
   e2e-build:
-    if: >-
-      github.event_name != 'pull_request' ||
-      (
-        github.event.pull_request.head.repo.full_name == github.repository &&
-        contains(fromJSON(vars.TRUSTED_PR_AUTHORS || '[]'), github.event.pull_request.user.login)
-      )
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -123,14 +164,18 @@ jobs:
       matrix:
         suite:
           - { name: sessions, areas: start entry sessions }
-          - { name: delivery-inbox, areas: delivery inbox }
-          - { name: exits-hc, areas: exits hc rex terminal-status }
-          - { name: machines, areas: machines }
-          - { name: agents-plugins, areas: agents plugins }
-          - { name: providers, areas: providers codemode automation }
-          - { name: secrets, areas: auth secrets }
-          - { name: harnesses, areas: harness integration routing agy opencode }
-          - { name: update-restart, areas: update restart }
+          - { name: delivery, areas: delivery }
+          - { name: inbox-restart, areas: inbox restart }
+          - { name: exits, areas: exits rex terminal-status }
+          - { name: hc, areas: hc }
+          - { name: machines-1, areas: machines, shard: 1/2 }
+          - { name: machines-2, areas: machines, shard: 2/2 }
+          - { name: update-1, areas: update, shard: 1/3 }
+          - { name: update-2, areas: update, shard: 2/3 }
+          - { name: update-3, areas: update, shard: 3/3 }
+          - { name: agents-plugins, areas: agents plugins opencode }
+          - { name: codemode-automation-secrets, areas: codemode automation auth secrets }
+          - { name: harnesses, areas: harness integration routing agy }
           - { name: server-project, areas: server project }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -150,7 +195,7 @@ jobs:
           --elsewhere "$(awk '!/^#/ && $2 == "all" { print $1 }' .github/e2e-elsewhere | paste -sd, -)"
           --leg curl --jobs 1
           --keep-archive "$RUNNER_TEMP/release/github" --packs "$RUNNER_TEMP/release/npm"
-          ${{ matrix.suite.areas }}
+          ${{ matrix.suite.areas }} ${{ matrix.suite.shard && format('--shard {0}', matrix.suite.shard) || '' }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
@@ -165,10 +210,16 @@ jobs:
   # pnpm verify's npm leg, as release.yml's: the install and launch checks (NPM_CHECKS in tools/verify/src/verify.ts) on
   # the npm install of e2e-build's tarballs.
   e2e-npm:
-    name: e2e · npm
+    name: e2e · ${{ matrix.part.name }}
     needs: e2e-build
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part:
+          - { name: npm-1, shard: 1/2 }
+          - { name: npm-2, shard: 2/2 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -183,12 +234,12 @@ jobs:
       - run: tar -xf cli-build.tar && rm cli-build.tar && mv release "$RUNNER_TEMP/release"
       - uses: ./.github/actions/e2e-tools
       - run: >-
-          pnpm run verify --stage e2e --leg npm --jobs 1
+          pnpm run verify --stage e2e --leg npm --jobs 1 --shard ${{ matrix.part.shard }}
           --keep-archive "$RUNNER_TEMP/release/github" --packs "$RUNNER_TEMP/release/npm"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
-          name: e2e-evidence-npm
+          name: e2e-evidence-${{ matrix.part.name }}
           path: |
             e2e/evidence
             /tmp/vbe-*/vibest/vibestd.log
@@ -290,7 +341,7 @@ jobs:
   # assigned (owner, 2026-12-09). Delete `false &&` on the if line to turn the job back on.
   e2e-macos:
     name: e2e · rex
-    if: ${{ false && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && contains(fromJSON(vars.TRUSTED_PR_AUTHORS || '[]'), github.event.pull_request.user.login))) }}
+    if: ${{ false && github.event_name == 'workflow_dispatch' }}
     runs-on: macos-latest
     timeout-minutes: 40
     steps:

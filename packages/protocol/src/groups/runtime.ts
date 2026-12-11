@@ -1,14 +1,14 @@
-import { Schema } from "effect"
+import { Runtime } from "@vibest/schema/runtime"
 import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 
 import { described } from "../endpoint.ts"
 import { ProtocolMiddleware } from "../middleware.ts"
-import { RuntimeDoctor } from "../schemas.ts"
+import { Page } from "../page.ts"
 
 const endpoints = HttpApiGroup.make("server.runtime").add(
   HttpApiEndpoint.post("runtime.doctor", "/api/runtime/doctor", {
-    payload: Schema.Struct({ harnesses: Schema.Array(Schema.String) }),
-    success: Schema.Array(RuntimeDoctor),
+    payload: Runtime.CheckInput,
+    success: Page("RuntimeDoctorPage", Runtime.Check),
   }).pipe(described("Run runtime doctor checks", "open", { codemode: "offered" })),
 )
 

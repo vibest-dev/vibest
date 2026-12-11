@@ -187,6 +187,12 @@ describe("McpOAuth PKCE 2-step headless flow, origin-locked headers, and 403 ins
     })
 
     expect(McpOAuth.extractInsufficientScope(stepUpRes)).toBe("admin:write")
+    expect(McpOAuth.selectResource("https://resource.example.com/mcp", "https://resource.example.com").toString()).toBe(
+      "https://resource.example.com/",
+    )
+    expect(() => McpOAuth.selectResource("https://resource.example.com/mcp", "https://other.example.com/mcp")).toThrow(
+      "does not cover",
+    )
 
     const redirectHops: Array<{
       readonly url: string
