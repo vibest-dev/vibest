@@ -791,6 +791,31 @@ describe("Automation core", () => {
     }),
   )
 
+  it.effect("a populated automation survives Bus.rebuild", () =>
+    Effect.gen(function* () {
+      const harness = makeHarness()
+
+      yield* Effect.gen(function* () {
+        const automation = yield* Automation.Service
+        const bus = yield* Bus.Service
+        const { sql } = yield* Database.Service
+
+        const created = yield* automation.create({
+          name: "survives-rebuild",
+          projectId: PROJECT_ID,
+          actor: { type: "session", sessionId: SESSION_ID },
+          trigger: { type: "every", every: "5 minutes" },
+          action: { type: "code", code: "return null" },
+        })
+
+        yield* bus.rebuild
+        assert.deepStrictEqual(yield* sql<{ id: string; name: string }>`SELECT id, name FROM automation`, [
+          { id: created.automationId, name: "survives-rebuild" },
+        ])
+      }).pipe(Effect.provide(harness.layer))
+    }),
+  )
+
   it("decodes Automation.CodeResult strictly with onExcessProperty error", () => {
     const ok = AutomationSchema.decodeCodeResult({ state: { a: 1 }, done: false })
     assert.isTrue(Result.isSuccess(ok))

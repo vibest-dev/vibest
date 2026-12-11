@@ -50,11 +50,12 @@ const bootstrap = (sql: SqlClient.SqlClient, input: ReadonlyArray<Migration>) =>
 const pendingIn = (sql: SqlClient.SqlClient, input: ReadonlyArray<Migration>) =>
   appliedIds(sql).pipe(Effect.map((applied) => input.filter((migration) => !applied.has(migration.id))))
 
-export const open = (input: ReadonlyArray<Migration> = migrations) =>
+export const open = (input: ReadonlyArray<Migration> = migrations, schema?: ReadonlyArray<string>) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient
+    const known = knownMigrations(input)
 
-    if ((yield* inspectSchema(knownMigrations(input))) === "empty") {
+    if ((yield* inspectSchema(known, schema)) === "empty") {
       yield* bootstrap(sql, input)
 
       return
@@ -73,6 +74,7 @@ export const open = (input: ReadonlyArray<Migration> = migrations) =>
         }
 
         yield* sql.unsafe(APPEND_ONLY_TRIGGER)
+        yield* inspectSchema(known, schema)
       }),
     )
   })

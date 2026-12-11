@@ -273,9 +273,10 @@ manifest round-trips.
 `packages/core/src/database/migration.ts` and `packages/core/src/database/schema.sql.ts` open the file, as OpenCode does:
 
 1. `inspectSchema` reads the file on a read-only connection before it is opened writable. A wrong `application_id`, a
-   non-empty file with an older pre-v2 layout (missing `kv`, `event_sequence`, or `event.aggregate_id`), or one missing
-   objects it needs is refused (`SchemaMismatch`) without changing its bytes; the message gives the way out, moving it
-   aside with its `-wal` and `-shm` files while vibestd is stopped. A file whose `migration` table records an id unknown
+   non-empty file with an older pre-v2 layout (missing `kv`, `event_sequence`, or `event.aggregate_id`), or one whose
+   known migrations are all applied but which is missing an object of the current schema, is refused (`SchemaMismatch`)
+   without changing its bytes; the message gives the way out, moving it aside with its `-wal` and `-shm` files while
+   vibestd is stopped. An object a pending migration adds is not required yet. A file whose `migration` table records an id unknown
    to this vibest is refused with "was migrated by a newer vibest (migration …): run vibest upgrade". A file whose
    `migration` table lacks one of the baseline ids was last opened by a vibest older than 0.0.2-beta.17, which this
    vibest cannot upgrade: it is refused, its bytes unchanged, with the way out (install 0.0.2-beta.17, start it once,
@@ -288,8 +289,9 @@ manifest round-trips.
    refuses a file with an id it does not know and a rolled-back update opens the file with it again.
 3. On reopen when all migrations are already applied, opening is O(1) — no drop-and-replay occurs. When pending
    migrations exist, one write transaction runs each unapplied migration in `migrations` in order with the
-   `event_no_update` trigger lifted (`event_no_delete` stays), records its id in `migration`, and restores the trigger. Any failure rolls all of it
-   back, trigger included.
+   `event_no_update` trigger lifted (`event_no_delete` stays), records its id in `migration`, restores the trigger, and
+   checks the objects of the current schema. Any failure, a missing object included, rolls all of it back, trigger
+   included. A baseline database is therefore not refused for an object its pending migration creates.
 4. A change of shape after the baseline is an incremental migration: a module
    `packages/core/src/database/migration/<timestamp>-<name>.ts` with an `id` (`<timestamp>_<name>`) and an
    `up(tx)`, added to `migrations` in `migration.ts`, with the same change made in `schema.sql.ts` so that an empty file

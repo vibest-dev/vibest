@@ -94,7 +94,10 @@ export class SchemaMismatch extends Schema.TaggedError<SchemaMismatch>()("Schema
 export const mismatch = (version: number, applicationId: number, detail?: string) =>
   new SchemaMismatch({ version, applicationId, ...(detail !== undefined && { detail }) })
 
-export const inspectSchema = (knownMigrations: ReadonlySet<string> = new Set(BASELINE_MIGRATIONS)) =>
+export const inspectSchema = (
+  knownMigrations: ReadonlySet<string> = new Set(BASELINE_MIGRATIONS),
+  schema?: ReadonlyArray<string>,
+) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient
     const rows = yield* sql.unsafe<{ type: string; name: string }>("SELECT type, name FROM sqlite_master")
@@ -123,7 +126,9 @@ export const inspectSchema = (knownMigrations: ReadonlySet<string> = new Set(BAS
     if (missing !== undefined)
       return yield* new SchemaMismatch({ version: userVersion, applicationId, missingMigration: missing })
 
-    const absent = objectsOf([...LOG_SCHEMA, ...PROJECTION_SCHEMA, ...AUTOMATION_SCHEMA]).find(
+    if ([...knownMigrations].some((id) => !applied.has(id))) return "ready" as const
+
+    const absent = objectsOf(schema ?? [...LOG_SCHEMA, ...PROJECTION_SCHEMA, ...AUTOMATION_SCHEMA]).find(
       (object) => !has(object.type, object.name),
     )
 
