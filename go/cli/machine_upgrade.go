@@ -89,7 +89,7 @@ func (t there) refusal(target string) error {
 	if len(t.found) > 1 {
 		each := make([]string, len(t.found))
 		for i, entry := range t.found {
-			each[i] = entry.Link + " (remove it with: " + update.RemoveCommand(entry.Link, entry.Real) + ")"
+			each[i] = entry.Link + " (" + removal(entry) + ")"
 		}
 		return errors.New("MachineUpgradeFailed: " + target + " has " + strconv.Itoa(len(t.found)) + " vibest installs on PATH: " + strings.Join(each, ", ") + ". A machine keeps exactly one, and vibest does not choose which: remove all but one there, then run this again. Nothing was changed there")
 	}
@@ -97,9 +97,16 @@ func (t there) refusal(target string) error {
 		return nil
 	}
 	if link, installed := t.found[0].Link, t.home+"/.local/bin/vibest"; link != installed {
-		return errors.New("MachineUpgradeFailed: vibest on " + target + " (" + link + ") is neither where install.sh puts it (" + installed + ") nor a package-manager install, so installing vibest " + Version + " would leave a second vibest beside it. Upgrade it there the way it was installed, or remove it and run this again. Nothing was changed there")
+		return errors.New("MachineUpgradeFailed: vibest on " + target + " (" + link + ") is neither where install.sh puts it (" + installed + ") nor a link into a bun or npm install (one reached through a wrapper script, such as pnpm's or a version manager's shim, is not recognized), so installing vibest " + Version + " would leave a second vibest beside it. Upgrade it there the way it was installed (vibest upgrade there), or remove it with the tool that put it there and run this again. Nothing was changed there")
 	}
 	return nil
+}
+
+func removal(entry update.PathVibest) string {
+	if _, owned := update.OwnerOf(entry.Real); !owned && entry.Link == entry.Real {
+		return "not a link: a wrapper script or a copy another tool manages; remove it with that tool"
+	}
+	return "remove it with: " + update.RemoveCommand(entry.Link, entry.Real)
 }
 
 func foundVibests(lines []string) []update.PathVibest {

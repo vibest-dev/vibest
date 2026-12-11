@@ -24,7 +24,7 @@ func machineCommand() *Command {
 			{
 				Name:      "upgrade",
 				About:     "Install this vibest's version on a machine over ssh and restart its vibestd; its agents keep running",
-				LongAbout: "Install this vibest's exact version on a machine over its saved ssh target, then restart vibestd there the way vibest upgrade does, and reconnect. This machine sends the published release archive for that machine's platform over ssh, and that machine checks its SHA-256 against the release's before installing it. A machine keeps one vibest install: where a package manager (bun, npm, pnpm) installed vibest, that package manager installs this version there from its npm registry instead, and a machine with several vibest installs on PATH is refused until all but one are removed. Works when the machines cannot talk to each other; a version with no published release is refused",
+				LongAbout: "Install this vibest's exact version on a machine over its saved ssh target, then restart vibestd there the way vibest upgrade does, and reconnect. This machine sends the published release archive for that machine's platform over ssh, and that machine checks its SHA-256 against the release's before installing it. A machine keeps one vibest install: where bun or npm installed vibest, that package manager installs this version there from its npm registry instead; a machine with several vibest installs on PATH, or whose vibest is reached through a wrapper script (pnpm, a version manager's shim), is refused with nothing changed and told how to proceed. Works when the machines cannot talk to each other; a version with no published release is refused",
 				Args: []*Arg{
 					{ID: "name", ValueName: "name", Required: true},
 				},

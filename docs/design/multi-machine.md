@@ -163,7 +163,9 @@ a network. In order:
    link install.sh replaces), takes steps 2 and 3; one inside a package manager's global folder (`update.OwnerOf` on
    the resolved path, the test `vibest upgrade` applies to itself) takes the package-manager step below instead;
    several, or one anywhere else, are refused with nothing changed, the first naming each install with
-   `update.RemoveCommand`: install.sh would put a second vibest beside it, and which copy a shell then runs would
+   `update.RemoveCommand` (an entry that is a file, not a link, is said to be managed by another tool: deleting a shim
+   removes nothing). The resolved path is all that is read, so a vibest reached through a wrapper script (pnpm's, a
+   version manager's shim) is "anywhere else" and refused: install.sh would put a second vibest beside it, and which copy a shell then runs would
    depend on its `PATH` order. A B on a newer vibest is refused here, and so is one whose version
    cannot be read (the probe runs with `BatchMode=yes`, so a password or host-key prompt fails it): as in herdr-core, a
    failed probe changes nothing on B. Only an answer that vibest is not installed counts as missing.
@@ -180,7 +182,7 @@ a network. In order:
    link. herdr-core checks only the byte count and that the binary runs; the SHA-256 on B is stricter because B then
    installs exactly the published bytes even if A's copy or the transfer were damaged.
    For a package-manager install, steps 2 and 3 are one ssh call that runs `update.InstallCommandElsewhere` on B
-   (`bun add -g`, `npm install -g`, `pnpm add -g` with `@vibest/cli@<this version>`, the command `vibest upgrade` runs
+   (`bun add -g` or `npm install -g` with `@vibest/cli@<this version>`, the command `vibest upgrade` runs
    for such an install, with the manager found on B's `PATH`). B's package manager fetches the version from the npm
    registry B reaches and checks it its own way: the release's `SHA256SUMS` and A's copy play no part, and a B that
    cannot reach its registry is not upgraded. The command says this before it runs, and a failure names the way back

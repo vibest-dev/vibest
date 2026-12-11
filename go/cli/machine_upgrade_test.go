@@ -77,6 +77,9 @@ func TestAMachineKeepsOneVibestInstall(t *testing.T) {
 			t.Fatalf("two installs: %q lacks %q", two, part)
 		}
 	}
+	if shim := refused(at(filepath.Dir(installed), filepath.Dir(copied))); !strings.Contains(shim, copied+" (not a link: a wrapper script or a copy another tool manages") || strings.Contains(shim, "rm "+copied) {
+		t.Fatalf("a second vibest that is no link: %q", shim)
+	}
 	if other := refused(at(filepath.Dir(copied))); !strings.Contains(other, copied) || !strings.Contains(other, "would leave a second vibest beside it") {
 		t.Fatalf("a vibest neither install.sh nor a package manager put there: %q", other)
 	}
