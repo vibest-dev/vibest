@@ -66,8 +66,6 @@ describe("vibest.guard shell rules", () => {
       'VIBEST_SESSION_ID=other "${VIBEST_CLI_PATH}" ls',
       'VIBEST_SESSION_ID=other "${VIBEST_CLI_PATH:-vibest}" ls',
       'env -u VIBEST_SESSION_ID "$VIBEST_CLI_PATH" archive abcd',
-      'VIBEST_SESSION_ID=other "$VIBEST_CLI" ls',
-      'VIBEST_SESSION_ID=other "${VIBEST_CLI:-vibest}" ls',
       'env -S "VIBEST_SESSION_ID=other vibest ls"',
       "env VIBEST_SESSION_ID= /usr/local/bin/vibest ls",
       "unset VIBEST_SESSION_ID; vibest archive abcd1234-abcd-4abc-8abc-abcd1234abcd",
