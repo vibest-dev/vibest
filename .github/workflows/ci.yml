@@ -64,11 +64,10 @@ jobs:
           test "$(uname -s)" = Linux
           test "$(uname -m)" = x86_64
 
-      - run: pnpm run build
-      - run: pnpm run typecheck
-      - run: bun packages/protocol/script/compat.ts
       - run: pnpm run format:check
-      - run: pnpm run test
+      - run: bun packages/protocol/script/compat.ts
+      # build, typecheck (with lint) and test as one graph, so a cold run overlaps them instead of running them in turn.
+      - run: pnpm exec turbo run build typecheck lint lint:root test test:oxlint
       - run: pnpm exec turbo run pack:npm --filter=@vibest/plugin --filter=@vibest/cli
 
   e2e-build:
