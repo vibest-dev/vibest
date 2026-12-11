@@ -71,6 +71,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: ${{ matrix.part.history }}
+          filter: blob:none
       - uses: ./.github/actions/setup
 
       - name: Confirm Linux x86_64
