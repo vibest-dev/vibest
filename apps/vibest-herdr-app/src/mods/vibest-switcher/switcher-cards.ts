@@ -1,9 +1,10 @@
 import type { ProjectGroup } from "../../shared/project-groups.ts"
-import type { SessionReply } from "../../shared/vibest-model.ts"
+import { LOCAL, type SessionReply } from "../../shared/vibest-model.ts"
 
 export interface SwitcherCard {
   readonly key: string
   readonly label: string
+  readonly machine: string
   readonly working: number
   readonly blocked: number
   readonly idle: number
@@ -13,24 +14,40 @@ export interface SwitcherCard {
 
 const REPLY_LINES = 3
 
-export const switchOrder = (groups: readonly ProjectGroup[], recent: readonly string[]): ProjectGroup[] => {
-  const byKey = new Map(groups.map((g) => [g.key, g]))
-
-  const used = recent.flatMap((key): ProjectGroup[] => {
-    const group = byKey.get(key)
-
-    return group ? [group] : []
-  })
-
-  return [...new Set([...used, ...groups])]
+export interface SwitcherSpace {
+  readonly id: string
+  readonly name: string
+  readonly machine: string | null
+  readonly branch: string | null
+  readonly tabs: readonly { readonly status: string | null }[]
 }
 
-export const firstPick = (count: number, onProject: boolean, back: boolean): number => {
-  if (count < 2) return 0
+const HERE = "This computer"
 
-  if (back) return count - 1
+export const switchOrder = <T extends { readonly key: string }>(
+  items: readonly T[],
+  recent: readonly string[],
+): T[] => {
+  const byKey = new Map(items.map((item) => [item.key, item]))
 
-  return onProject ? 1 : 0
+  const used = recent.flatMap((key): T[] => {
+    const item = byKey.get(key)
+
+    return item ? [item] : []
+  })
+
+  return [...new Set([...used, ...items])]
+}
+
+export const firstPick = (keys: readonly string[], current: string | null, back: boolean): number => {
+  if (keys.length < 2) return 0
+
+  if (back) return keys.length - 1
+
+  return Math.max(
+    0,
+    keys.findIndex((key) => key !== current),
+  )
 }
 
 export const stepPick = (pick: number, count: number, by: number): number =>
@@ -60,6 +77,7 @@ const count = (group: ProjectGroup, statuses: readonly string[]): number =>
 export const switcherCard = (group: ProjectGroup, replies: readonly SessionReply[]): SwitcherCard => ({
   key: group.key,
   label: group.label,
+  machine: [...new Set(group.members.map((m) => (m.machine === LOCAL ? HERE : m.machine)))].join(", "),
   working: count(group, ["working"]),
   blocked: count(group, ["blocked"]),
   idle: count(group, ["idle", "done"]),
@@ -67,11 +85,26 @@ export const switcherCard = (group: ProjectGroup, replies: readonly SessionReply
   reply: lastReply(group, replies),
 })
 
+const tabs = (space: SwitcherSpace, statuses: readonly string[]): number =>
+  space.tabs.filter((tab) => tab.status !== null && statuses.includes(tab.status)).length
+
+export const spaceCard = (space: SwitcherSpace): SwitcherCard => ({
+  key: space.id,
+  label: space.name,
+  machine: space.machine ?? HERE,
+  working: tabs(space, ["working"]),
+  blocked: tabs(space, ["blocked"]),
+  idle: tabs(space, ["idle", "done"]),
+  latest: space.branch,
+  reply: null,
+})
+
 export const switcherCards = (
   groups: readonly ProjectGroup[],
+  spaces: readonly SwitcherSpace[],
   recent: readonly string[],
   replies: readonly SessionReply[],
-): SwitcherCard[] => switchOrder(groups, recent).map((g) => switcherCard(g, replies))
+): SwitcherCard[] => switchOrder([...groups.map((g) => switcherCard(g, replies)), ...spaces.map(spaceCard)], recent)
 
 export const releaseAction = (
   control: boolean,

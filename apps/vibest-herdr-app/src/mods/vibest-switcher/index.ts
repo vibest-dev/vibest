@@ -7,9 +7,11 @@ import {
   type Modifiers,
   View,
 } from "gpui-kit"
-import { checking, closeOverlay, props } from "herdr"
+import { checking, closeOverlay, props, spaces } from "herdr"
 
 import { projectGroups } from "../../shared/project-groups.ts"
+import { isProjectSpace } from "../../shared/project-space.ts"
+import { currentPlace } from "../../shared/session-ui.ts"
 import { switcherClosed, switcherSteps } from "../../shared/switcher-signal.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { SharedVibestState } from "../../shared/vibest-source.ts"
@@ -19,9 +21,10 @@ import { type SwitcherUi, switcherView } from "./view.ts"
 
 interface SwitcherProps {
   readonly overlay?: string
-  readonly onProject?: boolean
   readonly back?: boolean
 }
+
+const SHOW_AFTER_MS = 300
 
 const given = (): SwitcherProps => props() ?? {}
 
@@ -32,6 +35,7 @@ export default class Switcher extends View implements SwitcherUi {
   steps: number
   width: number
   done: boolean
+  shown: boolean
   windowWasActive: boolean
   leftWindow: boolean
 
@@ -40,18 +44,29 @@ export default class Switcher extends View implements SwitcherUi {
     const opened = given()
 
     this.handle = cx.focus_handle()
-    this.cards = switcherCards(projectGroups(feed.state), viewState.recentProjects.get(), feed.replies)
-    this.pick = firstPick(this.cards.length, opened.onProject === true, opened.back === true)
+    this.cards = switcherCards(
+      projectGroups(feed.state),
+      spaces().filter((s) => !isProjectSpace(s.id)),
+      [...viewState.recentPlaces.get(), ...viewState.recentProjects.get()],
+      feed.replies,
+    )
+    this.pick = firstPick(
+      this.cards.map((card) => card.key),
+      currentPlace(),
+      opened.back === true,
+    )
     this.steps = switcherSteps()
     this.width = window.viewport_size().width
     this.done = false
+    this.shown = false
     this.windowWasActive = false
     this.leftWindow = false
 
-    if (!checking()) {
-      this.handle.focus()
-      cx.timer.after(32, (later) => this.releaseIfUnfocused(later))
-    }
+    if (checking()) return
+
+    this.handle.focus()
+    cx.timer.after(SHOW_AFTER_MS, (later) => this.show(later))
+    cx.timer.after(32, (later) => this.releaseIfUnfocused(later))
   }
 
   close(): void {
@@ -97,9 +112,14 @@ export default class Switcher extends View implements SwitcherUi {
     this.finish(true)
   }
 
+  show(cx: Context): void {
+    this.shown = true
+    cx.notify()
+  }
+
   step(by: number, cx: Context): void {
     this.pick = stepPick(this.pick, this.cards.length, by)
-    cx.notify()
+    this.show(cx)
   }
 
   keyDown(e: KeyEvent, cx: Context): void {
@@ -128,6 +148,7 @@ export default class Switcher extends View implements SwitcherUi {
 
     this.pick = stepPick(this.pick, this.cards.length, steps - this.steps)
     this.steps = steps
+    this.shown = true
   }
 
   render(): Element {
