@@ -111,6 +111,9 @@ func stopServer() error {
 	client := api.Unix(socket)
 	ping, err := client.Ping()
 	if err != nil {
+		if older := olderThanFloor(socket, err); older != nil {
+			return older
+		}
 		WriteStdoutLine("vibestd is not running on " + socket)
 		return nil
 	}
@@ -305,16 +308,26 @@ func isTargetPing(ping, old api.PingResult, target serverTarget) bool {
 		ping.Version == target.version && sameCommand(ping.Command, target.command)
 }
 
+func olderThanFloor(socket string, err error) error {
+	apiErr, ok := asAPIError(err)
+	if !ok {
+		return nil
+	}
+	status, answered := apiErr.StatusCode()
+	if !answered || status != 404 {
+		return nil
+	}
+	return errors.New("the vibestd on " + socket + " is older than " + updateFloor + ", the oldest release this vibest updates from; nothing was stopped. Install " + updateFloor + " once (" + reinstallLine(updateFloor) + "), run vibest server restart with it, then run vibest upgrade")
+}
+
 func replaceServer(target serverTarget, startedFrom []string, confirm bool) *replaceFailed {
 	home := sock.VibestHome()
 	socket := sock.SocketPathIn(home)
 	client := api.Unix(socket)
 	old, err := client.Ping()
 	if err != nil {
-		if apiErr, ok := asAPIError(err); ok {
-			if status, answered := apiErr.StatusCode(); answered && status == 404 {
-				return &replaceFailed{outcomeUnchanged, "the vibestd on " + socket + " is older than " + updateFloor + ", the oldest release this vibest updates from; nothing was stopped. Install " + updateFloor + " once (" + reinstallLine(updateFloor) + "), run vibest server restart with it, then run vibest upgrade"}
-			}
+		if older := olderThanFloor(socket, err); older != nil {
+			return &replaceFailed{outcomeUnchanged, older.Error()}
 		}
 		return &replaceFailed{outcomeUnchanged, "no vibestd answers on " + socket + " (not running, or not reachable); nothing was stopped. To start one: vibest server start"}
 	}

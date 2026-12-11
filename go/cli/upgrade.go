@@ -121,7 +121,8 @@ func runUpgrade(request upgradeRequest) error {
 			return errors.New("UpgradeFailed: the other vibest upgrade ended, but " + entry + " could not be started (" + sock.OSErrorText(err) + "); run vibest upgrade again")
 		}
 	}
-	client := api.Unix(sock.SocketPathIn(home))
+	socket := sock.SocketPathIn(home)
+	client := api.Unix(socket)
 	target := serverTarget{version: Version, command: selfCmd}
 	var back *rollback
 	channel := update.ChannelOf(Version)
@@ -167,7 +168,11 @@ func runUpgrade(request upgradeRequest) error {
 		}
 	}
 	var running *api.PingResult
-	if ping, err := client.Ping(); err == nil {
+	if ping, err := client.Ping(); err != nil {
+		if older := olderThanFloor(socket, err); older != nil {
+			return older
+		}
+	} else {
 		running = &ping
 	}
 	switch serverPlan(running, target.version, target.command) {
