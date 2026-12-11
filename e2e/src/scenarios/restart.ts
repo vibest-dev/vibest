@@ -162,7 +162,7 @@ const checks: ReadonlyArray<Check> = [
     id: "U2",
     covers: ["D8"],
     title:
-      "vibest upgrade: vibestd is replaced; No keeps an old Pi entry session mid-execution (its old protocol is told to run vibest upgrade), Yes restarts its Pi subagent and then it, each in a new pane, on the same session and conversation, its inbox continues the execution, and messages still arrive",
+      "vibest upgrade: vibestd is replaced; No keeps an old Pi root session mid-execution (its old protocol is told to run vibest upgrade), Yes restarts its Pi subagent and then it, each in a new pane, on the same session and conversation, its inbox continues the execution, and messages still arrive",
     run: async (w) => {
       needs("pi", "herdr", "python3")
       const model = holdsSlowMessageModel()
@@ -217,7 +217,7 @@ const checks: ReadonlyArray<Check> = [
           }
         ).sessionId
 
-        await reached("the entry session's execution on the first message", result("done-zero"))
+        await reached("the root session's execution on the first message", result("done-zero"))
         await until("the subagent reports the old integration", () => {
           const row = subRow(zero)
 
@@ -226,7 +226,7 @@ const checks: ReadonlyArray<Check> = [
         const subBefore = subRow(zero)!
         const subPane = paneOf(w, zero)
         await until(
-          "the entry session reports the old integration and its conversation",
+          "the root session reports the old integration and its conversation",
           () => {
             const row = entryId()
 
@@ -246,7 +246,7 @@ const checks: ReadonlyArray<Check> = [
 
         const addressBefore = await address()
         await viaEntry(["run", "pi", "--runtime-session", session, "--env", piEnv, ask("slow")])
-        await until("the entry session's held execution", () => model.held() > 0, 120_000)
+        await until("the root session's held execution", () => model.held() > 0, 120_000)
 
         await point(binary)
 
@@ -265,10 +265,7 @@ const checks: ReadonlyArray<Check> = [
         const serverAfter = await w.serverPid()
         expect(serverAfter !== undefined && serverAfter !== serverBefore, `vibestd ${serverBefore} -> ${serverAfter}`)
         const kept = entryId()
-        expect(
-          kept?.pid === before.pid && alive(before.pid!),
-          `No restarted the entry session: ${JSON.stringify(kept)}`,
-        )
+        expect(kept?.pid === before.pid && alive(before.pid!), `No restarted the root session: ${JSON.stringify(kept)}`)
         expect(kept?.version === old, `the kept agent's integration: ${kept?.version}`)
 
         const refused = await fetch("http://vibestd/api/inbox/take", {
@@ -313,7 +310,7 @@ const checks: ReadonlyArray<Check> = [
         expect(paneOf(w, zero) !== subPane, `the restarted subagent is still in its old pane ${subPane}`)
         let after = undefined as ReturnType<typeof entryId>
         await until(
-          "the entry session restarted on this integration",
+          "the root session restarted on this integration",
           () => {
             after = entryId()
 
@@ -321,17 +318,17 @@ const checks: ReadonlyArray<Check> = [
           },
           120_000,
         )
-        expect(after?.id === before.id, `the entry session's session changed: ${before.id} -> ${after?.id}`)
+        expect(after?.id === before.id, `the root session's session changed: ${before.id} -> ${after?.id}`)
         expect(
           after?.harness_session_id === before.harness_session_id,
           `the conversation changed: ${before.harness_session_id} -> ${after?.harness_session_id}`,
         )
         expect(after?.pid !== before.pid, `the harness pid did not change (${before.pid})`)
         expect(!alive(before.pid!), `the old harness ${before.pid} still runs`)
-        await until("the restarted entry session reports this integration", () => entryId()?.version !== old, 30_000)
+        await until("the restarted root session reports this integration", () => entryId()?.version !== old, 30_000)
         expect(
           JSON.stringify(await address()) !== JSON.stringify(addressBefore),
-          `the restarted entry session is still in its old terminal ${JSON.stringify(addressBefore)}`,
+          `the restarted root session is still in its old terminal ${JSON.stringify(addressBefore)}`,
         )
         await reached(
           "the continue notice of the interrupted execution, with the earlier executions",
@@ -343,7 +340,7 @@ const checks: ReadonlyArray<Check> = [
             m.some((x) => x.includes("done-slow")),
         )
         await viaEntry(["run", "pi", "--runtime-session", session, "--env", piEnv, ask("after")])
-        await reached("the entry session's execution on a message after the update", result("done-after"))
+        await reached("the root session's execution on a message after the update", result("done-after"))
 
         for (const id of [before.id, zero]) {
           expectFacts(w, id, ["process.started", "process.ended", "process.started", "process.ready"])
@@ -637,7 +634,7 @@ const checks: ReadonlyArray<Check> = [
     id: "U4",
     covers: ["D8"],
     title:
-      "vibest upgrade run by a Claude entry session (fake model) is refused: the tool result says it is for the user, the session keeps running on the same process and conversation, and nothing is installed or restarted",
+      "vibest upgrade run by a Claude root session (fake model) is refused: the tool result says it is for the user, the session keeps running on the same process and conversation, and nothing is installed or restarted",
     run: async (w) => {
       needs("herdr", "claude")
       const session = `${w.herdrSession}-cupdate`
@@ -712,10 +709,10 @@ const checks: ReadonlyArray<Check> = [
           bin: install.wrapper,
           timeoutMs: 120_000,
         })
-        await until("the entry session's row", () => pane() !== "", 60_000)
+        await until("the root session's row", () => pane() !== "", 60_000)
         await answerFolderTrust(screen, (key) => herdr(socket, "pane.send_keys", { pane_id: pane(), keys: [key] }))
         await until(
-          "the entry session polls on the old integration",
+          "the root session polls on the old integration",
           () => entryId()?.version === install.old && entryId()?.conversation != null && entryId()?.pid != null,
           120_000,
         ).catch(failWith)
@@ -735,11 +732,11 @@ const checks: ReadonlyArray<Check> = [
           () => model.requests.some((r) => text(lastUser(r)).includes("Forbidden")),
           120_000,
         ).catch(failWith)
-        await until("the entry session replies", async () => /[⏺●] UPDATED/.test(await screen()), 120_000).catch(
+        await until("the root session replies", async () => /[⏺●] UPDATED/.test(await screen()), 120_000).catch(
           failWith,
         )
         expect(updates === 1, `vibest upgrade was asked for ${updates} times`)
-        expect(entryId()?.pid === before.pid && alive(before.pid!), "the entry session's harness was restarted")
+        expect(entryId()?.pid === before.pid && alive(before.pid!), "the root session's harness was restarted")
         expect(entryId()?.conversation === before.conversation, "the conversation changed")
         expect(entryId()?.version === install.old, `the integration changed to ${entryId()?.version}`)
       } finally {

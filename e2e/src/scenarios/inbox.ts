@@ -136,7 +136,7 @@ export const claudeEntry = async (
   }
 
   await answerFolderTrust(screen, (key) => herdr(socket, "pane.send_keys", { pane_id: pane(), keys: [key] }))
-  await until("the entry session's first poll", () => conversation() !== null, 120_000).catch(async (e: Error) => {
+  await until("the root session's first poll", () => conversation() !== null, 120_000).catch(async (e: Error) => {
     const read = await w.vibest(["read", entryId, "--lines", "40"], { cwd: repo })
     const log = await fs.readFile(path.join(w.vibestHome, "vibestd.log"), "utf8").catch(() => "")
     throw new Error(`${e.message}; its screen:\n${read.stdout}${read.stderr}\nvibestd.log:\n${log.slice(-3000)}`)
@@ -153,7 +153,7 @@ export const claudeEntry = async (
   const shown = async (line: string, marker: string) => {
     let entries: Awaited<ReturnType<typeof transcript>> = []
     await until(
-      `the ${marker} line and its context in the entry session's conversation`,
+      `the ${marker} line and its context in the root session's conversation`,
       async () => {
         entries = [
           ...(await transcript(w, repo, config)),
@@ -224,7 +224,7 @@ export const claudeEntry = async (
     start,
     result,
     typeIn,
-    reopen: () => w.startEntry(entryInput),
+    reopen: () => w.startEntry({ ...entryInput, extra: ["--resume", entryId] }),
     enter,
     claudePid,
     shellPid,
@@ -323,7 +323,7 @@ const checks: ReadonlyArray<Check> = [
     id: "S15",
     covers: ["S11", "D7"],
     title:
-      "Claude entry session over HTTP: two subagents' lines and contexts match one to one, a result arriving mid-execution still arrives, curl --unix-socket take (a batch nobody accepts opens no execution until it ends in a not_started one, and its row stays delivering) / project and protocol mismatch, and delivery after `vibest server restart`; S11: a result still arrives as one line with its context after /clear, and after the entry session is stopped (SIGTERM), its pane closes and `vibest` in a new terminal resumes it",
+      "Claude root session over HTTP: two subagents' lines and contexts match one to one, a result arriving mid-execution still arrives, curl --unix-socket take (a batch nobody accepts opens no execution until it ends in a not_started one, and its row stays delivering) / project and protocol mismatch, and delivery after `vibest server restart`; S11: a result still arrives as one line with its context after /clear, and after the root session is stopped (SIGTERM), its pane closes and `vibest --resume <id>` in a new terminal resumes it",
     run: async (w) => {
       needs("pi", "herdr", "claude", "curl")
       const model = delegatingModel("pi")
@@ -376,17 +376,17 @@ const checks: ReadonlyArray<Check> = [
         await exchange("cmcleared")
         const cleared = c.conversation()
         const pid = await c.claudePid()
-        expect(pid !== undefined, "no claude process in the entry session's pane")
+        expect(pid !== undefined, "no claude process in the root session's pane")
         process.kill(pid!, "SIGTERM")
-        await until("the entry session's Claude exited", () => !alive(pid!), 30_000)
+        await until("the root session's Claude exited", () => !alive(pid!), 30_000)
         await until(
-          "the entry session's pane closed with its harness",
+          "the root session's pane closed with its harness",
           async () => (await c!.shellPid()) === undefined,
           30_000,
         )
         await c.reopen()
         await until(
-          "Claude again in the entry session's new pane",
+          "Claude again in the root session's new pane",
           async () => (await c!.claudePid()) !== undefined,
           60_000,
         )
@@ -395,7 +395,7 @@ const checks: ReadonlyArray<Check> = [
 
         await c.typeIn(`Wait for the go file: ${wait}`)
         await until(
-          "the entry session's own execution running",
+          "the root session's own execution running",
           async () =>
             (await transcript(w, c!.repo, c!.config)).some((e) => e.type === "assistant" && e.raw.includes(go)),
           60_000,
@@ -415,7 +415,7 @@ const checks: ReadonlyArray<Check> = [
         const queued = results()
         await w.ok(["send", a, "--", ask("cmmid")], { cwd: c.repo })
         await until(
-          "the cmmid result queued while the entry session's execution runs",
+          "the cmmid result queued while the root session's execution runs",
           () => results() > queued,
           180_000,
         )
@@ -427,7 +427,7 @@ const checks: ReadonlyArray<Check> = [
         )
 
         await until(
-          "the entry session's execution on the cmmid result ended",
+          "the root session's execution on the cmmid result ended",
           async () =>
             (await transcript(w, c!.repo, c!.config))
               .slice(midAt)
@@ -437,7 +437,7 @@ const checks: ReadonlyArray<Check> = [
 
         const harness = await c.claudePid()
         const shell = await c.shellPid()
-        expect(harness !== undefined && shell !== undefined, "no claude process or shell in the entry session's pane")
+        expect(harness !== undefined && shell !== undefined, "no claude process or shell in the root session's pane")
         stopped = [shell!, harness!]
 
         for (const pid of stopped) process.kill(pid, "SIGSTOP")
@@ -505,7 +505,7 @@ const checks: ReadonlyArray<Check> = [
     id: "S12",
     covers: ["D7"],
     title:
-      "Pi entry session: each result reaches the real Pi TUI as its own execution: a Claude subagent's first and second result, and one after `vibest server restart`",
+      "Pi root session: each result reaches the real Pi TUI as its own execution: a Claude subagent's first and second result, and one after `vibest server restart`",
     run: async (w) => {
       needs("pi", "herdr", "claude")
 
@@ -535,7 +535,7 @@ const checks: ReadonlyArray<Check> = [
             (e) => e.agent === "coordinator",
           )
 
-        await until("the entry session in vibest ls", async () => (await entryRows()).length === 1, 30_000)
+        await until("the root session in vibest ls", async () => (await entryRows()).length === 1, 30_000)
 
         const reached = (what: string, marker: string) =>
           until(
@@ -543,17 +543,17 @@ const checks: ReadonlyArray<Check> = [
             () => model.seen.some((m) => m.includes("<vibest-agent-message>") && m.includes(marker)),
             180_000,
           ).catch((e: Error) => {
-            throw new Error(`${e.message}; the entry session's model saw: ${JSON.stringify(model.seen, null, 1)}`)
+            throw new Error(`${e.message}; the root session's model saw: ${JSON.stringify(model.seen, null, 1)}`)
           })
 
         await w.okViaEntry(["run", "pi", "--env", env, ask("zero")], { cwd: repo, timeoutMs: 60_000 })
-        await reached("the entry session's execution on the first result", "done-zero")
-        await reached("the entry session's execution on the Claude subagent's first result", "done-one")
-        await reached("the entry session's execution on the Claude subagent's second result", "done-two")
+        await reached("the root session's execution on the first result", "done-zero")
+        await reached("the root session's execution on the Claude subagent's first result", "done-one")
+        await reached("the root session's execution on the Claude subagent's second result", "done-two")
         const restart = await w.tty(["server", "restart"], "y\n", { cwd: repo, timeoutMs: 60_000 })
         expect(restart.code === 0, `server restart exited ${restart.code}: ${restart.stdout}${restart.stderr}`)
         await w.ok(["send", model.sessionId(), ask("three")], { cwd: repo })
-        await reached("the entry session's execution on a result after vibestd restarted", "done-three")
+        await reached("the root session's execution on a result after vibestd restarted", "done-three")
         const entryId = (await entryRows())[0]!.sessionId
         await expectReplied(w, model.sessionId())
 
@@ -565,9 +565,9 @@ const checks: ReadonlyArray<Check> = [
           ).map((r) => r.status)
 
         await until(
-          "the entry session's four sends delivered",
+          "the root session's four sends delivered",
           () => JSON.stringify(toEntry()) === JSON.stringify(Array(4).fill("delivered")),
-        ).catch(() => fail(`the entry session's send rows: ${JSON.stringify(toEntry())}`))
+        ).catch(() => fail(`the root session's send rows: ${JSON.stringify(toEntry())}`))
       } finally {
         model.stop()
         claude.stop()
@@ -578,7 +578,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S45-claude-entry",
     title:
-      "a Pi subagent's vibest send to a Claude entry session (which polls) is one send row from the subagent to the entry session, delivered, with one session.inbox.enqueued and one session.inbox.delivered; the entry session's conversation holds a line naming the subagent and an <vibest-agent-message> with its id and text",
+      "a Pi subagent's vibest send to a Claude root session (which polls) is one send row from the subagent to the root session, delivered, with one session.inbox.enqueued and one session.inbox.delivered; the root session's conversation holds a line naming the subagent and an <vibest-agent-message> with its id and text",
     run: async (w) => {
       needs("pi", "herdr", "claude")
       const model = delegatingModel("pi")
@@ -605,7 +605,7 @@ const checks: ReadonlyArray<Check> = [
         })
         const env = `PI_CODING_AGENT_DIR=${await piDir(w, "pi-cmsend-sender", `http://127.0.0.1:${sender.port}/v1`)}`
 
-        const sub = await runId(w, ["pi", "--env", env, "--title", "Send probe", "--", "send to the entry session"], {
+        const sub = await runId(w, ["pi", "--env", env, "--title", "Send probe", "--", "send to the root session"], {
           cwd: c.repo,
           timeoutMs: 60_000,
         })
@@ -636,7 +636,7 @@ const checks: ReadonlyArray<Check> = [
         )
         const line = `Message from @General · Send probe (${sub})\nhello-claude`
         await until(
-          "the line and the <vibest-agent-message> in the entry session's conversation",
+          "the line and the <vibest-agent-message> in the root session's conversation",
           async () => {
             const entries = await transcript(w, c!.repo, c!.config)
 

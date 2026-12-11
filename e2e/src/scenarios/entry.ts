@@ -88,14 +88,14 @@ const execution = async (w: World, socket: string, pane: string, prompt: string,
   const before = completed(w, id)
   await typePrompt(socket, pane, prompt)
   await until(`the answer ${answer} on screen`, async () => (await screen(socket, pane)).includes(answer), 60_000)
-  await until("the entry session's conversation", () => (liveEntry(w)?.conversation ?? null) !== null, 30_000)
-  await until("the entry session's execution completed", () => completed(w, id) > before, 60_000)
+  await until("the root session's conversation", () => (liveEntry(w)?.conversation ?? null) !== null, 30_000)
+  await until("the root session's execution completed", () => completed(w, id) > before, 60_000)
 }
 
 const exitEntry = async (w: World, socket: string, pane: string, id: string) => {
   await herdr(socket, "pane.close", { pane_id: pane })
   await until(
-    "the entry session's process.end",
+    "the root session's process.end",
     () => row<{ e: number | null }>(w, `SELECT exited_at AS e FROM ${SESSIONS} s WHERE id = ?`, id)?.e != null,
     30_000,
   )
@@ -105,7 +105,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S10-launch",
     title:
-      "`vibest` from a plain terminal in a subdirectory opens the entry session in this run's herdr session at the repository root (the parent workspace), and its system prompt (appended to Pi's own) is $TMPDIR/vibest/<id>/system-prompt.md naming the project folder",
+      "`vibest` from a plain terminal in a subdirectory opens a root session in this run's herdr session at the repository root (the parent workspace), and its system prompt (appended to Pi's own) is $TMPDIR/vibest/<id>/system-prompt.md naming the project folder",
     run: async (w) => {
       needs("pi", "herdr")
       const model = heldModel()
@@ -119,14 +119,14 @@ const checks: ReadonlyArray<Check> = [
         const out = await w.ok(["--harness", "pi", "--detach"], { cwd: sub, env, timeoutMs: 60_000 })
         expect(/^session \S+ is starting in /m.test(out), `vibest printed: ${out}`)
         const socket = socketOf(w, w.herdrSession)
-        const { pane } = await piReady(w, "the launched entry session")
-        await until("the entry session's row", () => liveEntry(w) !== undefined, 30_000)
+        const { pane } = await piReady(w, "the launched root session")
+        await until("the root session's row", () => liveEntry(w) !== undefined, 30_000)
         const entry = liveEntry(w)!
         expect(out.includes(`session ${entry.id} is starting in`), `vibest printed: ${out}`)
         const root = await fs.realpath(w.repository)
-        expect(entry.directory === root, `entry session directory ${entry.directory}, not ${root}`)
+        expect(entry.directory === root, `root session directory ${entry.directory}, not ${root}`)
         const terminal = (JSON.parse(entry.runtime ?? "{}") as { id?: string }).id ?? ""
-        expect(terminal.startsWith(`${w.herdrSession}/`), `entry session terminal ${terminal}`)
+        expect(terminal.startsWith(`${w.herdrSession}/`), `root session terminal ${terminal}`)
         const file = path.join(w.root, "tmp", `vibest-${process.getuid!()}`, entry.id, "system-prompt.md")
         await until(
           "Pi lists the system prompt file in its loaded context",
@@ -141,9 +141,9 @@ const checks: ReadonlyArray<Check> = [
     },
   },
   {
-    id: "S10-resume",
+    id: "S84",
     title:
-      "a Pi entry session whose execution shows in `vibest ls` and `vibest result` and whose pane closed after it: `vibest` reopens the same session and conversation (its new process reports that conversation, the earlier prompt on screen); `vibest --fresh` starts a new session and conversation (another conversation reported, the earlier prompt not on screen)",
+      "a Pi root session whose execution shows in `vibest ls` and `vibest result` and whose pane closed after it: bare `vibest` starts a new root session and conversation (another conversation reported, the earlier prompt not on screen, S10); `vibest --resume <id prefix>` reopens the first one (its new process reports that conversation, the earlier prompt on screen); `--continue` with `--resume`, an unknown id and an archived session are refused and start nothing",
     run: async (w) => {
       needs("pi", "herdr")
       const model = heldModel()
@@ -163,7 +163,7 @@ const checks: ReadonlyArray<Check> = [
           return piReady(w, what)
         }
 
-        const first = await start([], "the first entry session")
+        const first = await start([], "the first root session")
         const prompt = ask("first")
         await execution(w, socket, first.pane, prompt, "done-first")
         const one = liveEntry(w)!
@@ -179,7 +179,7 @@ const checks: ReadonlyArray<Check> = [
 
         expect(
           resultOf.reply?.text?.includes("done-first") === true,
-          `result of the entry session: ${JSON.stringify(resultOf)}`,
+          `result of the root session: ${JSON.stringify(resultOf)}`,
         )
 
         const listing = await w.json<{
@@ -194,25 +194,48 @@ const checks: ReadonlyArray<Check> = [
         )
         await exitEntry(w, socket, first.pane, one.id)
 
-        const again = await start([], "the reopened entry session")
-        expect(liveEntry(w)?.id === one.id, `reopened ${liveEntry(w)?.id}, not ${one.id}`)
-        const resumed = await readyConversation(w, "the reopened entry session")
-        expect(resumed === one.conversation, `reopened conversation ${resumed}, not ${one.conversation}`)
+        const fresh = await start([], "the second root session")
+        const two = liveEntry(w)!
+        expect(two.id !== one.id, `bare vibest reopened session ${one.id}`)
+        const started = await readyConversation(w, "the second root session")
+        expect(started !== one.conversation, `bare vibest resumed conversation ${started}`)
+        const shown = await screen(socket, fresh.pane)
+
+        if (shown.includes("done-first")) fail(`the second root session shows the old conversation:\n${shown}`)
+        await exitEntry(w, socket, fresh.pane, two.id)
+
+        const again = await start(["--resume", one.id.slice(0, -4)], "the resumed root session")
+
+        const resumedIn = row<{ id: string }>(
+          w,
+          "SELECT session_id AS id FROM process ORDER BY started_at DESC LIMIT 1",
+        )
+
+        expect(resumedIn?.id === one.id, `--resume opened ${resumedIn?.id}, not ${one.id}`)
+        const resumed = await readyConversation(w, "the resumed root session")
+        expect(resumed === one.conversation, `resumed conversation ${resumed}, not ${one.conversation}`)
         await until(
-          "the earlier prompt on the reopened screen",
+          "the earlier prompt on the resumed screen",
           async () => (await screen(socket, again.pane)).includes("done-first"),
           30_000,
         )
-        await exitEntry(w, socket, again.pane, one.id)
 
-        const fresh = await start(["--fresh"], "the --fresh entry session")
-        const two = liveEntry(w)!
-        expect(two.id !== one.id, `--fresh kept session ${one.id}`)
-        const started = await readyConversation(w, "the --fresh entry session")
-        expect(started !== one.conversation, `--fresh resumed conversation ${started}`)
-        const shown = await screen(socket, fresh.pane)
+        await w.ok(["archive", two.id], { env })
+        const before = processStarts(w)
 
-        if (shown.includes("done-first")) fail(`--fresh shows the old conversation:\n${shown}`)
+        for (const [args, refusal] of [
+          [["--continue", "--resume", one.id], /--continue and --resume both name the session to reopen/],
+          [["--resume", "ses_nope"], /no session ses_nope in this project/],
+          [["--resume", two.id], /was archived/],
+        ] as const) {
+          const refused = await w.vibest(["--detach", ...args], { env, timeoutMs: 60_000 })
+          expect(
+            refused.code !== 0 && refusal.test(refused.stderr + refused.stdout),
+            `vibest ${args.join(" ")}: ${refused.code} ${refused.stderr}${refused.stdout}`,
+          )
+        }
+
+        expect(processStarts(w) === before, "a refused vibest started a process")
       } finally {
         model.stop()
         await dropHerdrSession(w, session)
@@ -309,7 +332,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S69",
     title:
-      "plain terminal: bare vibest --detach outside any runtime terminal starts the entry session on herdr-core from defaultRuntime in a commented vibest.json, on defaultHarness Pi chosen by vibest.harness-default",
+      "plain terminal: bare vibest --detach outside any runtime terminal starts the root session on herdr-core from defaultRuntime in a commented vibest.json, on defaultHarness Pi chosen by vibest.harness-default",
     run: async (w) => {
       needs("pi", "hc", "git")
       const model = heldModel()
@@ -338,7 +361,7 @@ const checks: ReadonlyArray<Check> = [
         type Listed = { agent: string; harness: string; routing?: { decisions: Record<string, string> } }
 
         const entry = await entryInLs<Listed>(w, repo, 60_000)
-        expect(entry.harness === "pi", `entry session harness ${entry.harness}`)
+        expect(entry.harness === "pi", `root session harness ${entry.harness}`)
         expect(
           entry.routing?.decisions["harness"] === "vibest.harness-default",
           `harness decided by ${JSON.stringify(entry.routing)}`,
@@ -355,7 +378,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S42",
     title:
-      "agent definitions: the entry session is the coordinator and vibest run starts a general session; an unknown --agent is refused before any worktree is made",
+      "agent definitions: the root session is the coordinator and vibest run starts a general session; an unknown --agent is refused before any worktree is made",
     run: async (w) => {
       needs("pi", "herdr", "git")
       const model = heldModel()
@@ -375,7 +398,7 @@ const checks: ReadonlyArray<Check> = [
         expect((await worktrees()) === before, "a worktree was made for the unknown agent")
         const id = await runId(w, ["pi", "--env", env, "--", ask("yes")])
         expect(row<{ agent: string }>(w, "SELECT agent FROM session WHERE id = ?", id)?.agent === "general", "agent")
-        expect(liveEntry(w)?.id !== undefined, "the entry session is not the coordinator")
+        expect(liveEntry(w)?.id !== undefined, "the root session is not the coordinator")
       } finally {
         model.stop()
       }

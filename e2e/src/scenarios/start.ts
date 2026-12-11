@@ -52,7 +52,7 @@ const piWrote = async (agentDir: string, cwd: string) => {
 
 const move = (harness: "claude" | "pi"): Check => ({
   id: harness === "claude" ? "S10" : "S10-pi",
-  title: `a ${harness === "claude" ? "Claude" : "Pi"} entry session in terminal A; \`vibest\` in terminal B answered y: A's harness ends and vibest closes A, B resumes the same conversation`,
+  title: `a ${harness === "claude" ? "Claude" : "Pi"} root session in terminal A; \`vibest --resume <id>\` in terminal B answered y: A's harness ends and vibest closes A, B resumes the same conversation`,
   run: async (w) => {
     needs("herdr", harness)
     const pi = heldModel()
@@ -144,7 +144,7 @@ const move = (harness: "claude" | "pi"): Check => ({
       ).pane.pane_id
 
       await until("B's shell", async () => /\S/.test(await screen(socket, b)), 30_000)
-      await type(socket, b, `vibest --harness ${harness}`)
+      await type(socket, b, `vibest --resume ${first.session} --harness ${harness}`)
       await until(
         "B asks to move the running session",
         async () => {
@@ -187,7 +187,7 @@ const move = (harness: "claude" | "pi"): Check => ({
 
       expect(
         entryRows.length === 1 && entryRows[0]!.terminal?.target.pane === b,
-        `entry sessions: ${JSON.stringify(entryRows)}`,
+        `root sessions: ${JSON.stringify(entryRows)}`,
       )
     } finally {
       pi.stop()

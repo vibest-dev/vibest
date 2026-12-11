@@ -166,7 +166,7 @@ export const entryInRex = async (w: World, rex: Rex, repo: string, flags: Readon
   )
 
   expect(typed.code === 0, `rex send: ${typed.stderr}${typed.stdout}`)
-  await until("the entry session", async () => (await w.entryOf(repo)) !== undefined, 120_000).catch(
+  await until("the root session", async () => (await w.entryOf(repo)) !== undefined, 120_000).catch(
     async (e: Error) => {
       throw new Error(`${e.message}; the Rex block shows:\n${await rex.screen(terminal)}`)
     },
@@ -275,10 +275,10 @@ const lifecycle = async (
     env: rex.env,
     timeoutMs: 120_000,
   })
-  await until("the entry session", async () => (await w.entryOf(repo)) !== undefined, 120_000)
+  await until("the root session", async () => (await w.entryOf(repo)) !== undefined, 120_000)
   const entryId = (await w.entryOf(repo))!
   await until(
-    "the entry session's harness",
+    "the root session's harness",
     () => row<{ pid: number | null }>(w, `SELECT pid FROM ${SESSIONS} s WHERE id = ?`, entryId)?.pid != null,
     60_000,
   ).catch(async (e: Error) => {
@@ -292,7 +292,7 @@ const lifecycle = async (
   const projectSession = listed.find((s) => s.label === path.basename(repo))?.session_id
   expect(
     entryAt.kind === "rex" && projectSession !== undefined && entryAt.id?.startsWith(`${projectSession}/`) === true,
-    `the entry session started with --runtime rex runs at ${JSON.stringify(entryAt)}; Rex sessions ${JSON.stringify(listed)}`,
+    `the root session started with --runtime rex runs at ${JSON.stringify(entryAt)}; Rex sessions ${JSON.stringify(listed)}`,
   )
 
   const id = (
@@ -374,7 +374,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "RX1",
     title:
-      "Rex: vibest in a Rex block, without --runtime, starts the entry session in that block; vibest run from it opens the session in a new window of the same Rex session, and that session's multiline vibest send reaches the entry session whole; a send to it is its next execution; vibest run --split opens a split beside it in the same window; vibest read shows its block, doctor reports the Rex server, and archive closes the blocks",
+      "Rex: vibest in a Rex block, without --runtime, starts the root session in that block; vibest run from it opens the session in a new window of the same Rex session, and that session's multiline vibest send reaches the root session whole; a send to it is its next execution; vibest run --split opens a split beside it in the same window; vibest read shows its block, doctor reports the Rex server, and archive closes the blocks",
     run: async (w) => {
       if (!Bun.which("pi")) throw new Skip("pi not on PATH")
 
@@ -400,7 +400,7 @@ const checks: ReadonlyArray<Check> = [
         const entryAt = runtimeOf(w, entry.id)
         expect(
           entryAt.kind === "rex" && entryAt.id === entry.terminal,
-          `the entry session runs at ${JSON.stringify(entryAt)}, not in the Rex block ${entry.terminal}`,
+          `the root session runs at ${JSON.stringify(entryAt)}, not in the Rex block ${entry.terminal}`,
         )
 
         const first = JSON.parse(
@@ -412,7 +412,7 @@ const checks: ReadonlyArray<Check> = [
         ) as { sessionId: string }
 
         await until(
-          "the entry session got the multiline report",
+          "the root session got the multiline report",
           () =>
             model.requests.some(
               (m) =>
@@ -483,7 +483,7 @@ const checks: ReadonlyArray<Check> = [
           async () => (await rex.blockGone(childAt.id!)) && (await rex.blockGone(sharedAt.id!)),
           30_000,
         )
-        expect(childrenOf(w, entry.id).length === 2, `the entry session's children: ${childrenOf(w, entry.id)}`)
+        expect(childrenOf(w, entry.id).length === 2, `the root session's children: ${childrenOf(w, entry.id)}`)
       } finally {
         model.stop()
         await w.stopServer()
@@ -494,7 +494,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "RX2",
     title:
-      "Rex: vibest --runtime rex outside Rex starts the entry session in the project's Rex session; a session it runs answers, vibest stop closes its block, the next send resumes the same conversation in a new block, and after vibest server restart a send is still answered in that block; archive closes it",
+      "Rex: vibest --runtime rex outside Rex starts the root session in the project's Rex session; a session it runs answers, vibest stop closes its block, the next send resumes the same conversation in a new block, and after vibest server restart a send is still answered in that block; archive closes it",
     run: async (w) => {
       if (!Bun.which("pi")) throw new Skip("pi not on PATH")
       const model = codewordModel()
@@ -514,7 +514,7 @@ const checks: ReadonlyArray<Check> = [
     id: "RX3",
     tier: "agent",
     title:
-      "Rex with a real model (the user's default Pi provider and model): the entry session started in a Rex block runs a session with vibest run and a second with --worktree and --split; the first commits in its worktree and its multiline vibest send wakes the entry session, which summarises it; a send to it is answered; read, doctor and archive work on its block",
+      "Rex with a real model (the user's default Pi provider and model): the root session started in a Rex block runs a session with vibest run and a second with --worktree and --split; the first commits in its worktree and its multiline vibest send wakes the root session, which summarises it; a send to it is answered; read, doctor and archive work on its block",
     run: async (w, evidence) => {
       if (!Bun.which("pi")) throw new Skip("pi not on PATH")
       const real = await realPi(w)
@@ -527,10 +527,10 @@ const checks: ReadonlyArray<Check> = [
         const entryAt = runtimeOf(w, entry.id)
         expect(
           entryAt.kind === "rex" && entryAt.id === entry.terminal,
-          `the entry session runs at ${JSON.stringify(entryAt)}, not in the Rex block ${entry.terminal}`,
+          `the root session runs at ${JSON.stringify(entryAt)}, not in the Rex block ${entry.terminal}`,
         )
         await until(
-          "the entry session's harness",
+          "the root session's harness",
           () => row<{ pid: number | null }>(w, `SELECT pid FROM ${SESSIONS} s WHERE id = ?`, entry.id)?.pid != null,
           120_000,
         )
@@ -579,11 +579,11 @@ const checks: ReadonlyArray<Check> = [
           throw new Error(`${e.message}; Rex shows:\n${(await rex.screens()).slice(-6000)}`)
         }
 
-        await until("two sessions run by the entry session", () => childrenOf(w, entry.id).length >= 2, 600_000).catch(
+        await until("two sessions run by the root session", () => childrenOf(w, entry.id).length >= 2, 600_000).catch(
           shown,
         )
         await until("the multiline report of the first session", () => reports().length > 0, 600_000).catch(shown)
-        await until("the entry session's summary of the report", () => summarised() !== undefined, 600_000).catch(shown)
+        await until("the root session's summary of the report", () => summarised() !== undefined, 600_000).catch(shown)
 
         const report = reports()[0]!.content
         const piSessions = path.join(real.dir, "sessions")
@@ -592,7 +592,7 @@ const checks: ReadonlyArray<Check> = [
           .filter((f) => f.endsWith(".jsonl"))
           .some((f) => fs.readFileSync(path.join(piSessions, f), "utf8").includes(JSON.stringify(report).slice(1, -1)))
 
-        expect(received, `the entry session's Pi did not receive the report whole: ${JSON.stringify(report)}`)
+        expect(received, `the root session's Pi did not receive the report whole: ${JSON.stringify(report)}`)
 
         const [first, second] = childrenOf(w, entry.id) as [string, string]
 

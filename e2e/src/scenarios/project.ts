@@ -39,7 +39,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "P8",
     title:
-      "a Pi entry session, a Pi subagent and a Claude subagent (fake models) each write and read artifacts/<who>.md in the project folder without a permission prompt, and sessions receive bootstrapped or curated memory/MEMORY.md without unindexed topic bodies",
+      "a Pi root session, a Pi subagent and a Claude subagent (fake models) each write and read artifacts/<who>.md in the project folder without a permission prompt, and sessions receive bootstrapped or curated memory/MEMORY.md without unindexed topic bodies",
     run: async (w) => {
       needs("pi", "herdr", "claude")
       const results: Record<string, Array<string>> = {}

@@ -13,7 +13,7 @@ const checks: ReadonlyArray<Check> = [
     id: "U6-hc",
     covers: ["D7"],
     title:
-      "vibest server restart onto another vibest restarts an old Pi entry session on the same session and conversation as a new process, restarts its subagent too, both show idle once their harnesses report ready, and a subagent result still reaches it",
+      "vibest server restart onto another vibest restarts an old Pi root session on the same session and conversation as a new process, restarts its subagent too, both show idle once their harnesses report ready, and a subagent result still reaches it",
     run: async (w) => {
       needs("pi", "hc", "python3")
       const model = holdsSlowMessageModel()
@@ -61,7 +61,7 @@ const checks: ReadonlyArray<Check> = [
             bin: wrapper,
           })
 
-          await reached(`the entry session's execution on the result of ${marker}`, `done-${marker}`)
+          await reached(`the root session's execution on the result of ${marker}`, `done-${marker}`)
 
           return (JSON.parse(started) as { sessionId: string }).sessionId
         }
@@ -78,7 +78,7 @@ const checks: ReadonlyArray<Check> = [
         })
         const sub = await delegate("zero")
         await until(
-          "the entry session reports the old integration and its conversation",
+          "the root session reports the old integration and its conversation",
           () => {
             const row = entry()
 
@@ -92,10 +92,10 @@ const checks: ReadonlyArray<Check> = [
         const out = await restart(repo)
         expect(
           out.includes("Restarting ") && out.includes(before.id),
-          `the entry session was not offered for a restart: ${out}`,
+          `the root session was not offered for a restart: ${out}`,
         )
         await until(
-          "the entry session restarted on this integration",
+          "the root session restarted on this integration",
           () => {
             const now = entry()
 
@@ -106,7 +106,7 @@ const checks: ReadonlyArray<Check> = [
           throw new Error(`${e.message}: ${JSON.stringify(entry())}\nterminals:\n${await core.screens()}`)
         })
         const after = entry()!
-        expect(after.id === before.id, `the entry session changed: ${before.id} -> ${after.id}`)
+        expect(after.id === before.id, `the root session changed: ${before.id} -> ${after.id}`)
         expect(
           after.harness_session_id === before.harness_session_id,
           `the conversation changed: ${before.harness_session_id} -> ${after.harness_session_id}`,
@@ -127,7 +127,7 @@ const checks: ReadonlyArray<Check> = [
         }
 
         await until(
-          "the entry session and the subagent idle once their restarted harnesses reported ready",
+          "the root session and the subagent idle once their restarted harnesses reported ready",
           async () => {
             const now = await statuses()
 

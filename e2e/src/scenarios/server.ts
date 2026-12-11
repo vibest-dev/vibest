@@ -303,7 +303,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "D15",
     title:
-      "D15 vibestd's memory does not grow with use: with a Pi entry session on herdr-core and five cycles of three Pi sessions started, sent two messages each and archived, from the second cycle on its live objects, its JavaScript heap and its memory outside that heap (footprint less heap capacity, read once freed pages are returned) do not grow (median change per cycle); its footprint with and without a full collection is reported in the output and the evidence",
+      "D15 vibestd's memory does not grow with use: with a Pi root session on herdr-core and five cycles of three Pi sessions started, sent two messages each and archived, from the second cycle on its live objects, its JavaScript heap and its memory outside that heap (footprint less heap capacity, read once freed pages are returned) do not grow (median change per cycle); its footprint with and without a full collection is reported in the output and the evidence",
     run: async (w, evidence) => {
       needs("pi", "hc")
       const binary = path.join(w.root, "vibestd-probed")
@@ -313,7 +313,7 @@ const checks: ReadonlyArray<Check> = [
 
       try {
         await settle(w, work.repo)
-        await meter.sample("entry session")
+        await meter.sample("root session")
         const ends: Array<Sample> = []
 
         for (let c = 1; c <= 5; c++) {

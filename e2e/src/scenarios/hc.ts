@@ -124,7 +124,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S33",
     title:
-      "herdr-core runtime: a Pi entry session started with --runtime hc runs `vibest run`, the subagent starts in hc as its child (no notes, outlives it), results and a send go both ways; the entry session terminal carries vibest.project=<project> and vibest.session=<entry session id>, with no herdr.space/tab labels, and readable project and task names",
+      "herdr-core runtime: a Pi root session started with --runtime hc runs `vibest run`, the subagent starts in hc as its child (no notes, outlives it), results and a send go both ways; the root session terminal carries vibest.project=<project> and vibest.session=<root session id>, with no herdr.space/tab labels, and readable project and task names",
     run: async (w) => {
       needs("pi", "hc")
       const model = delegatingModel("pi", { heldMs: 3_000 })
@@ -188,11 +188,11 @@ const checks: ReadonlyArray<Check> = [
           cwd: repo,
           timeoutMs: 60_000,
         })
-        await reached("the entry session's execution on the first result", "done-zero")
-        await reached("the entry session's execution on the result of the subagent it started", "done-one")
-        await reached("the entry session's execution on the result after its vibest send", "done-two")
+        await reached("the root session's execution on the first result", "done-zero")
+        await reached("the root session's execution on the result of the subagent it started", "done-one")
+        await reached("the root session's execution on the result after its vibest send", "done-two")
         await until(
-          "the entry session idle after its last execution",
+          "the root session idle after its last execution",
           () => samples.get(entryId)?.at(-1)?.status === "idle",
           60_000,
         )
@@ -202,12 +202,12 @@ const checks: ReadonlyArray<Check> = [
 
         const projectId = row<{ p: string }>(w, `SELECT project_id AS p FROM ${SESSIONS} s WHERE id = ?`, entryId)?.p
         const entryAt = runtimeOf(w, entryId)
-        expect(entryAt.kind === "hc", `the entry session runs in ${JSON.stringify(entryAt)}, not hc`)
+        expect(entryAt.kind === "hc", `the root session runs in ${JSON.stringify(entryAt)}, not hc`)
         const entryTerminal = await core.get(addressOf(entryAt.id!))
-        expect(entryTerminal.name === "hc-main", `the entry session terminal name: ${entryTerminal.name}`)
+        expect(entryTerminal.name === "hc-main", `the root session terminal name: ${entryTerminal.name}`)
         expect(
           onHcSocket(entryAt.id, entryTerminal.address, w.hcSocket),
-          `the entry session identity changed: ${entryAt.id}`,
+          `the root session identity changed: ${entryAt.id}`,
         )
         expect(
           entryTerminal.labels["herdr.space"] === undefined &&
@@ -215,7 +215,7 @@ const checks: ReadonlyArray<Check> = [
             entryTerminal.labels["vibest.runtime"] === "hc" &&
             entryTerminal.labels["vibest.session"] === entryId &&
             entryTerminal.labels["vibest.project"] === projectId,
-          `the entry session terminal's labels: ${JSON.stringify(entryTerminal.labels)} (project ${projectId}, entryId ${entryId})`,
+          `the root session terminal's labels: ${JSON.stringify(entryTerminal.labels)} (project ${projectId}, entryId ${entryId})`,
         )
         const sub = model.sessionId()
         const subAt = runtimeOf(w, sub)
@@ -249,7 +249,7 @@ const checks: ReadonlyArray<Check> = [
         const entryWorking = entrySeen.findIndex((x) => x.status === "working")
         expect(
           entryWorking >= 0 && entrySeen.slice(entryWorking).some((x) => x.status === "idle"),
-          `the entry session was not seen working, then idle: ${shown(entryId)}`,
+          `the root session was not seen working, then idle: ${shown(entryId)}`,
         )
         const subSeen = samples.get(sub) ?? []
 
@@ -289,7 +289,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S34",
     title:
-      "herdr-core runtime: `vibest --runtime hc` typed into a terminal of the user's own core starts the entry session in place, in that terminal on that core, and labels it for herdr-app; when its harness exits, vibest closes that terminal",
+      "herdr-core runtime: `vibest --runtime hc` typed into a terminal of the user's own core starts the root session in place, in that terminal on that core, and labels it for herdr-app; when its harness exits, vibest closes that terminal",
     run: async (w) => {
       needs("pi", "hc")
       const model = delegatingModel("pi")
@@ -321,7 +321,7 @@ const checks: ReadonlyArray<Check> = [
 
         expect(
           at.kind === "hc" && onHcSocket(at.id, users.address, w.hcSocket),
-          `the entry session runs in ${JSON.stringify(at)}, not in ${users.address} on ${w.hcSocket}`,
+          `the root session runs in ${JSON.stringify(at)}, not in ${users.address} on ${w.hcSocket}`,
         )
         const projectId = row<{ p: string }>(w, `SELECT project_id AS p FROM ${SESSIONS} s WHERE id = ?`, entryId)?.p
         await until(
@@ -350,11 +350,11 @@ const checks: ReadonlyArray<Check> = [
             entryId,
           )
 
-        await until("the entry session's harness pid recorded", () => (harness()?.pid ?? null) !== null, 30_000)
+        await until("the root session's harness pid recorded", () => (harness()?.pid ?? null) !== null, 30_000)
         process.kill(harness()!.pid!, "SIGTERM")
-        await until("the entry session's exit recorded", () => (harness()?.ended ?? null) !== null, 60_000)
+        await until("the root session's exit recorded", () => (harness()?.ended ?? null) !== null, 60_000)
         await until(
-          "the user's terminal closed with the entry session's harness",
+          "the user's terminal closed with the root session's harness",
           async () => !(await core.terminals()).some((t) => t.address === users.address && t.state === "live"),
           30_000,
         )
@@ -368,7 +368,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S35",
     title:
-      "herdr-core runtime: vibest typed into an isolated hc terminal with no --runtime starts the entry session there; the subagent it starts inherits hc; vibest run --runtime herdr places a subagent in this run's herdr",
+      "herdr-core runtime: vibest typed into an isolated hc terminal with no --runtime starts the root session there; the subagent it starts inherits hc; vibest run --runtime herdr places a subagent in this run's herdr",
     run: async (w) => {
       needs("pi", "hc", "herdr")
       const model = delegatingModel("pi")
@@ -411,13 +411,13 @@ const checks: ReadonlyArray<Check> = [
         const entryAt = runtimeOf(w, entryId)
         expect(
           entryAt.kind === "hc" && onHcSocket(entryAt.id, caller.address, w.hcSocket),
-          `the entry session runs in ${JSON.stringify(entryAt)}, not in ${caller.address} on ${w.hcSocket}`,
+          `the root session runs in ${JSON.stringify(entryAt)}, not in ${caller.address} on ${w.hcSocket}`,
         )
         await w.okViaEntry(["run", "pi", "--runtime", "hc", "--env", env, "--title", "Wake parent", ask("zero")], {
           cwd: repo,
           timeoutMs: 60_000,
         })
-        await until("the entry session starts a subagent", () => model.sessionId() !== "", 180_000).catch(
+        await until("the root session starts a subagent", () => model.sessionId() !== "", 180_000).catch(
           async (e: Error) => {
             throw new Error(
               `${e.message}; the model saw: ${JSON.stringify(model.seen, null, 1)}\nterminals:\n${await core.screens()}`,
