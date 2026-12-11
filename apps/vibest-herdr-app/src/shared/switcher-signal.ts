@@ -6,7 +6,7 @@ const SWITCHER_HEIGHT = 240
 
 export const switcherSteps = (): number => Number(shared(SIGNAL.switcherSteps) ?? 0) || 0
 
-export const switchProjects = (by: number, onProject: boolean): void => {
+export const switchProjects = (by: number): void => {
   if (shared(SIGNAL.switcherOpen)) {
     setShared(SIGNAL.switcherSteps, String(switcherSteps() + by))
 
@@ -16,11 +16,11 @@ export const switchProjects = (by: number, onProject: boolean): void => {
   setShared(SIGNAL.switcherOpen, "1")
   openOverlay({
     mod: "vibest-switcher",
-    kind: "dialog",
+    kind: "window",
     frame: "none",
     width: 1,
     height: SWITCHER_HEIGHT,
-    props: { onProject, back: by < 0 },
+    props: { back: by < 0 },
   })
 }
 

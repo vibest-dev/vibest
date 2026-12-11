@@ -11,6 +11,7 @@ export interface SwitcherUi {
   readonly cards: readonly SwitcherCard[]
   readonly pick: number
   readonly width: number
+  readonly shown: boolean
   keyDown(e: KeyEvent, cx: Context): void
   modifiers(held: Modifiers): void
   resize(width: number, cx: Context): void
@@ -53,7 +54,6 @@ const cardView = (t: Theme, ui: SwitcherUi, card: SwitcherCard, index: number): 
     .border(picked ? 2 : 1)
     .border_color(picked ? t.accent : t.border)
     .bg(picked ? t.raised : t.popover)
-    .when(picked, (el) => el.shadow_lg())
     .cursor_pointer()
     .on_click(() => ui.choose(index))
     .child(
@@ -63,6 +63,7 @@ const cardView = (t: Theme, ui: SwitcherUi, card: SwitcherCard, index: number): 
         .text_color(picked ? t.foreground : t.muted)
         .child(card.label),
     )
+    .child(div().truncate().text_size(SMALL()).text_color(t.dim).child(card.machine))
     .child(counts(t, card))
     .when(card.latest !== null, (el) =>
       el.child(
@@ -98,14 +99,17 @@ export const switcherView = (t: Theme, ui: SwitcherUi): Element =>
     .on_modifiers_changed((e) => ui.modifiers(e.modifiers))
     .on_window_mouse_move((e) => ui.modifiers(e.modifiers))
     .on_size_change((size, cx) => ui.resize(size.width, cx))
-    .child(
-      h_flex()
-        .absolute()
-        .top(0)
-        .bottom(0)
-        .left(rowLeft(ui.width, ui.pick))
-        .transition("left", SLIDE)
-        .gap(GAP)
-        .items_center()
-        .children(ui.cards.map((card, index) => cardView(t, ui, card, index))),
+    .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+    .when(ui.shown, (el) =>
+      el.child(
+        h_flex()
+          .absolute()
+          .top(0)
+          .bottom(0)
+          .left(rowLeft(ui.width, ui.pick))
+          .transition("left", SLIDE)
+          .gap(GAP)
+          .items_center()
+          .children(ui.cards.map((card, index) => cardView(t, ui, card, index))),
+      ),
     )
