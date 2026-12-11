@@ -30,8 +30,8 @@ import { SMALL } from "./text-size.ts"
 import type { Theme } from "./theme-colors.ts"
 import { LOCAL, type VibestSession } from "./vibest-model.ts"
 import { launch, markSeen } from "./vibest-source.ts"
-import { rememberedPlaces, SIGNAL } from "./view-state-slots.ts"
-import { readRecentPlaces, viewState, writeRecentPlaces } from "./view-state.ts"
+import { SIGNAL } from "./view-state-slots.ts"
+import { viewState } from "./view-state.ts"
 
 export const relativeTime = (at: number | null, now: number): string => {
   if (at === null) return ""
@@ -352,10 +352,9 @@ const showMain = (terminal: string, group: ProjectGroup, s: VibestSession, cx: C
 }
 
 const rememberPlace = (key: string): void => {
-  const places = readRecentPlaces()
-  const next = rememberedPlaces(places, key, RECENT_KEEP)
+  const places = viewState.recentPlaces.get()
 
-  if (next !== places) writeRecentPlaces(next)
+  if (places[0] !== key) viewState.recentPlaces.set([key, ...places.filter((k) => k !== key)].slice(0, RECENT_KEEP))
 }
 
 const remember = (key: string): void => {

@@ -15,7 +15,7 @@ import { currentPlace } from "../../shared/session-ui.ts"
 import { switcherClosed, switcherSteps } from "../../shared/switcher-signal.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { SharedVibestState } from "../../shared/vibest-source.ts"
-import { readRecentPlaces, viewState } from "../../shared/view-state.ts"
+import { viewState } from "../../shared/view-state.ts"
 import { firstPick, releaseAction, stepPick, type SwitcherCard, switcherCards } from "./switcher-cards.ts"
 import { type SwitcherUi, switcherView } from "./view.ts"
 
@@ -47,7 +47,7 @@ export default class Switcher extends View implements SwitcherUi {
     this.cards = switcherCards(
       projectGroups(feed.state),
       spaces().filter((s) => !isProjectSpace(s.id)),
-      [...readRecentPlaces(), ...viewState.recentProjects.get()],
+      [...viewState.recentPlaces.get(), ...viewState.recentProjects.get()],
       feed.replies,
     )
     this.pick = firstPick(

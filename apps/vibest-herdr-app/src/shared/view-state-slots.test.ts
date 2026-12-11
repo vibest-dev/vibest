@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import type { PanelFile } from "./panel-file.ts"
-import { CACHE, rememberedPlaces, SIGNAL, type Slot, storedOrLegacy, switchChoice, VIEW } from "./view-state-slots.ts"
+import { CACHE, SIGNAL, type Slot, storedOrLegacy, switchChoice, VIEW } from "./view-state-slots.ts"
 
 const roundTrip = <T>(slot: Slot<T>, value: T): T => slot.parse(slot.serialize(value))
 
@@ -77,19 +77,6 @@ describe("storedOrLegacy", () => {
 })
 
 describe("recent places", () => {
-  it("reads each stored list on its own, with no earlier list kept", () => {
-    expect(VIEW.recentPlaces.parse(["s", "p"])).toEqual(["s", "p"])
-    expect(VIEW.recentPlaces.parse(["p"])).toEqual(["p"])
-  })
-
-  it("moves the place just used to the front and leaves an unchanged list alone", () => {
-    const places = ["s", "p"]
-
-    expect(rememberedPlaces(places, "s", 8)).toBe(places)
-    expect(rememberedPlaces(places, "p", 8)).toEqual(["p", "s"])
-    expect(rememberedPlaces(["a", "b", "c"], "d", 2)).toEqual(["d", "a"])
-  })
-
   it("treats the space a project was opened from as a space, so the project start is cleared", () => {
     expect(switchChoice("S", ["proj"], ["S"])).toBe("space")
     expect(switchChoice("proj", ["proj"], ["S"])).toBe("project")

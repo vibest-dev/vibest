@@ -43,9 +43,6 @@ const listSlot = (key: string): Slot<readonly string[]> => ({
   serialize: (value) => value,
 })
 
-export const rememberedPlaces = (places: readonly string[], key: string, keep: number): readonly string[] =>
-  places[0] === key ? places : [key, ...places.filter((item) => item !== key)].slice(0, keep)
-
 export const switchChoice = (
   key: string,
   projectKeys: readonly string[],
