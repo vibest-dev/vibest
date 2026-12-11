@@ -109,7 +109,7 @@ func runUpgrade(request upgradeRequest) error {
 	}
 	handedOver := request.installed != ""
 	if handedOver && request.installed != Version {
-		return errors.New("UpgradeFailed: the package manager finished installing vibest " + request.installed + ", but the vibest it links (" + strings.Join(selfCmd, " ") + ") is " + Version + ", so it installed " + request.installed + " somewhere else. Nothing else was changed: vibestd was not touched")
+		return errors.New("UpgradeFailed: vibest " + request.installed + " was installed, but the vibest it links (" + strings.Join(selfCmd, " ") + ") is " + Version + ", so it went somewhere else. Nothing else was changed: vibestd was not touched")
 	}
 	selfExe := selfCmd[0]
 	method := update.DetectInstallMethod(selfCmd, selfExe)
@@ -240,8 +240,7 @@ func newerRelease(method update.InstallMethod, platform *update.PlatformTarget, 
 }
 
 type handover struct {
-	entry  string
-	latest string
+	entry string
 }
 
 func keptServer(client *api.Client) string {
@@ -267,8 +266,11 @@ func installWithPackageManager(method update.InstallMethod, platform *update.Pla
 		entry, err = installedEntry(install)
 	}
 	if err == nil {
+		if linked := probeVersionDisplay([]string{entry}); linked != latest {
+			return nil, errors.New("UpgradeFailed: " + shown + " finished, but the vibest it links (" + entry + ") reports " + linked + ", so it installed vibest " + latest + " somewhere else. Nothing else was changed: vibestd was not touched")
+		}
 		progress.say("vibest " + latest + " installed (was " + Version + ")")
-		return &handover{entry: entry, latest: latest}, nil
+		return &handover{entry: entry}, nil
 	}
 	reason := err.Error()
 	kept := keptServer(client)
@@ -398,7 +400,7 @@ func installedVibest(method update.InstallMethod, selfExe string) (string, bool)
 }
 
 func handOver(h handover, yes bool) error {
-	argv := []string{h.entry, "upgrade", "--installed-version", h.latest}
+	argv := []string{h.entry, "upgrade"}
 	if yes {
 		argv = append(argv, "--yes")
 	}

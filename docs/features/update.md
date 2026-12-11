@@ -121,8 +121,8 @@ downloaded once. It runs the package manager that lives beside the install when 
 vibest it installed takes over the update: vibestd answers with the new version and the agents restart, as for an
 `install.sh` install. When the package manager fails, `vibest upgrade` exits 1 with its output, says which version the
 installed vibest reports, and leaves vibestd running; when it was refused permission (an npm prefix such as `/usr/local`
-that root owns), it also names the command to run (`sudo` followed by that install), and then `vibest upgrade`. When it succeeds but put the new version somewhere else, the vibest
-it links says so and does not touch vibestd. Checked for npm with node's own prefix, npm with a prefix of its own, pnpm
+that root owns), it also names the command to run (`sudo` followed by that install), and then `vibest upgrade`. When it succeeds but the vibest it links does not report the new version (it
+put it somewhere else), `vibest upgrade` says so and does not touch vibestd. Checked for npm with node's own prefix, npm with a prefix of its own, pnpm
 and bun, on the npm install of `pnpm verify`: each is skipped without this build's npm tarballs, when that package
 manager is not on `PATH`, and (npm with node's own prefix) when node has no npm of its own.
 
