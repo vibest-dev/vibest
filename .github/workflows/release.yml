@@ -649,17 +649,27 @@ jobs:
             cat "$RUNNER_TEMP/npm-view.err" >&2; return 1
           }
           npm_dir="$RUNNER_TEMP/release/npm"
+          transient='TLOG_CREATE_ENTRY_ERROR|code E5[0-9][0-9]|\(5[0-9][0-9]\)|npm error network|code (ECONNRESET|ETIMEDOUT|EAI_AGAIN|ECONNREFUSED|EPIPE)|cannot publish over the previously published version'
           while read -r name file; do
-            published=$(npm_view "$name@$VERSION" dist.integrity)
-            if [ -n "$published" ]; then
-              tested="sha512-$(openssl dgst -sha512 -binary "$npm_dir/$file" | base64 -w0)"
-              if [ "$published" != "$tested" ]; then
-                echo "::error::$name@$VERSION is on npm from a different tarball ($published, tested $tested)"; exit 1
+            for pause in 30 60 120 0; do
+              published=$(npm_view "$name@$VERSION" dist.integrity)
+              if [ -n "$published" ]; then
+                tested="sha512-$(openssl dgst -sha512 -binary "$npm_dir/$file" | base64 -w0)"
+                if [ "$published" != "$tested" ]; then
+                  echo "::error::$name@$VERSION is on npm from a different tarball ($published, tested $tested)"; exit 1
+                fi
+                echo "$name@$VERSION is already on npm from this tarball; kept"
+                break
               fi
-              echo "$name@$VERSION is already on npm from this tarball; kept"
-              continue
-            fi
-            npm publish "$npm_dir/$file" --provenance --tag "$DIST_TAG" --access public </dev/null
+              if npm publish "$npm_dir/$file" --provenance --tag "$DIST_TAG" --access public >"$RUNNER_TEMP/npm-publish.log" 2>&1 </dev/null; then
+                cat "$RUNNER_TEMP/npm-publish.log"
+                break
+              fi
+              cat "$RUNNER_TEMP/npm-publish.log"
+              if [ "$pause" -eq 0 ] || ! grep -Eq "$transient" "$RUNNER_TEMP/npm-publish.log"; then exit 1; fi
+              echo "::warning::$name@$VERSION failed to publish for a transient reason; trying again in ${pause}s"
+              sleep "$pause"
+            done
           done < "$npm_dir/publish-order"
 
       # A stable release is marked Latest, so releases/latest/download moves to it; a beta is a prerelease and leaves
