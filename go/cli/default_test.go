@@ -70,7 +70,7 @@ func TestResolveRunningHandlesMoveCancelEOFAndNonInteractive(t *testing.T) {
 	}
 }
 
-func TestDefaultAttachToClaimMovesSessionChdirsAndPrintsNotices(t *testing.T) {
+func TestDefaultAttachToClaimMovesSessionChdirsToItsOwnDirectoryAndPrintsNotices(t *testing.T) {
 	dir := testkit.TempDir(t)
 	type call struct{ path, body string }
 	var mu sync.Mutex
@@ -83,7 +83,7 @@ func TestDefaultAttachToClaimMovesSessionChdirsAndPrintsNotices(t *testing.T) {
 		case "/api/session/attach":
 			return 200, `{"projectId":"prj_1","directory":"/repo/root","place":{"type":"terminal","runtime":"herdr","terminal":{"id":"p1"}},"running":{"sessionId":"ses_old","harness":"claude","location":"herdr w1:p2","runtime":"herdr","terminal":{"id":"p2"}}}`
 		case "/api/session/claim":
-			return 200, `{"sessionId":"ses_old","harnessSessionId":"h1","projectId":"prj_1","runtime":"herdr","routingSummary":"claude / opus","command":{"file":"/usr/local/bin/claude","args":["--resume","h1"],"env":{"VIBEST_SESSION_ID":"ses_old"}}}`
+			return 200, `{"sessionId":"ses_old","directory":"/worktrees/ses_old","harnessSessionId":"h1","projectId":"prj_1","runtime":"herdr","routingSummary":"claude / opus","command":{"file":"/usr/local/bin/claude","args":["--resume","h1"],"env":{"VIBEST_SESSION_ID":"ses_old"}}}`
 		}
 		return 404, "{}"
 	})
@@ -93,7 +93,7 @@ func TestDefaultAttachToClaimMovesSessionChdirsAndPrintsNotices(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := entryOutcome{Exec: true, File: "/usr/local/bin/claude", Args: []string{"--resume", "h1"}, Env: map[string]string{"VIBEST_SESSION_ID": "ses_old"}, Chdir: "/repo/root"}
+	want := entryOutcome{Exec: true, File: "/usr/local/bin/claude", Args: []string{"--resume", "h1"}, Env: map[string]string{"VIBEST_SESSION_ID": "ses_old"}, Chdir: "/worktrees/ses_old"}
 	if !reflect.DeepEqual(outcome, want) {
 		t.Fatalf("%+v", outcome)
 	}

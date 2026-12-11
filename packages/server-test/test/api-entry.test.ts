@@ -317,6 +317,54 @@ describe("vibest.sock", () => {
   )
 
   test(
+    "Claim of an exited child answers the child worktree as the directory to run in; an ambiguous prefix names its matches; another project's id names that project",
+    Effect.gen(function* () {
+      const sessionStore = yield* SessionStore.Service
+      const repo = yield* makeRepository
+      const other = yield* makeRepository
+      const raw = yield* client
+      const spawner = yield* asEntry(raw, repo)
+      yield* asEntry(raw, other)
+
+      const { sessionId: childId } = yield* spawner["server.session"]["session.run"]({
+        payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it" },
+      })
+
+      yield* until(sessionStore.getSession(childId), (row) => (row?.process?.placedAt ?? null) !== null)
+      const childWorktree = (yield* sessionStore.sessionDirectory(childId))!
+      assert.notStrictEqual(childWorktree, repo)
+      yield* sessionStore.endProcess(childId, "exited")
+
+      const c = yield* asCli(raw, repo)
+
+      const claim = (sessionId: string) =>
+        c["server.session"]["session.claim"]({
+          headers: {},
+          payload: { sessionId, runtime: "herdr", terminal: { id: "test/p9" } },
+        })
+
+      const claimed = yield* claim(childId.slice(0, -3))
+      assert.strictEqual(claimed.sessionId, childId)
+      assert.strictEqual(claimed.directory, childWorktree)
+
+      const rootId = (yield* sessionStore.lastOpenedRoot(yield* projectOf(repo)))!.id
+      let shared = 0
+
+      while (childId[shared] === rootId[shared]) shared += 1
+
+      const prefix = childId.slice(0, shared)
+      const ambiguous = yield* Effect.flip(claim(prefix))
+      assert.include(ambiguous.message, `${prefix} matches more than one session (`)
+      assert.include(ambiguous.message, childId)
+      assert.include(ambiguous.message, rootId)
+
+      const otherRoot = (yield* sessionStore.lastOpenedRoot(yield* projectOf(other)))!.id
+      const foreign = yield* Effect.flip(claim(otherRoot))
+      assert.include(foreign.message, `${otherRoot} belongs to the project in ${(yield* projectRoot(other)).root}`)
+    }),
+  )
+
+  test(
     "Launch refuses a running root session without move, and moves it when harnessSession move is passed",
     Effect.gen(function* () {
       const repo = yield* makeRepository

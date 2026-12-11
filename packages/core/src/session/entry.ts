@@ -25,6 +25,7 @@ import { Harness, harnessList } from "../harness.ts"
 import { Harnesses } from "../harness/registry.ts"
 import { terminalPresence } from "../inbox.ts"
 import { Plugins } from "../plugin.ts"
+import { ProjectStore } from "../project/store.ts"
 import { Processes } from "../runtime/processes.ts"
 import { formatTerminal, type Runtime, Runtimes, type Terminal } from "../runtime/registry.ts"
 import { KEY_ENV } from "../secret/store.ts"
@@ -78,6 +79,7 @@ const firstStart = new SessionLaunchFailed({
 
 const make = Effect.gen(function* () {
   const sessionStore = yield* SessionStore.Service
+  const projectStore = yield* ProjectStore.Service
   const bus = yield* Bus.Service
   const runtimes = yield* Runtimes.Service
   const plugins = yield* Plugins.Service
@@ -122,20 +124,30 @@ const make = Effect.gen(function* () {
   const resumable = (projectId: string, sessionId: string) =>
     Effect.gen(function* () {
       const id = yield* sessionStore.resolveSession(sessionId).pipe(
-        Effect.catchTag("AmbiguousSession", (e) =>
-          Effect.fail(
-            new SessionNotFound({
-              sessionId,
-              message: `${sessionId} matches more than one session (${e.matches.join(", ")}); give more of its id`,
-            }),
-          ),
-        ),
-        Effect.catchTag("SessionNotFound", () => Effect.fail(notInProject(sessionId))),
+        Effect.catchTags({
+          AmbiguousSession: (e) =>
+            Effect.fail(
+              new SessionNotFound({
+                sessionId,
+                message: `${sessionId} matches more than one session (${e.matches.join(", ")}); give more of its id`,
+              }),
+            ),
+          SessionNotFound: () => Effect.fail(notInProject(sessionId)),
+        }),
       )
 
       const row = yield* sessionStore.getSession(id)
 
-      if (row === undefined || row.projectId !== projectId) return yield* notInProject(sessionId)
+      if (row === undefined) return yield* notInProject(sessionId)
+
+      if (row.projectId !== projectId) {
+        const elsewhere = yield* projectStore.projectDirectory(row.projectId)
+
+        return yield* new SessionNotFound({
+          sessionId: id,
+          message: `${id} belongs to the project in ${elsewhere ?? row.projectId}; run vibest --resume ${id} there`,
+        })
+      }
 
       if (archived(row)) return yield* new SessionNotFound({ sessionId: id, message: `${id} was archived` })
 
@@ -572,6 +584,7 @@ const make = Effect.gen(function* () {
 
         return {
           sessionId: claimed.sessionId,
+          directory: cwd,
           harnessSessionId: claimed.harnessSessionId,
           projectId: claimed.projectId,
           runtime: claimed.runtime,
@@ -611,6 +624,7 @@ export const node = LayerNode.make({
     Harness.node,
     Harnesses.node,
     Launcher.node,
+    ProjectStore.node,
     Plugins.node,
     Processes.node,
     Runtimes.node,

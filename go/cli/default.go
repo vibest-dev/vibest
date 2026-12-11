@@ -278,10 +278,6 @@ func launchEntry(client *api.Client, cmd entryArgs, ui Ui, ctx entryContext, run
 
 func claimEntry(client *api.Client, cmd entryArgs, ui Ui, ctx entryContext, placed api.SessionAttachResponse, harness *string, harnessSession api.EntryHarnessSession, sessionID *string) (entryOutcome, error) {
 	terminal := placed.Place.Terminal
-	chdir := ""
-	if filepath.Clean(ctx.Here) != filepath.Clean(placed.Directory) {
-		chdir = placed.Directory
-	}
 	request := api.EntryClaimInput{
 		SessionId:      sessionID,
 		Harness:        harness,
@@ -301,6 +297,10 @@ func claimEntry(client *api.Client, cmd entryArgs, ui Ui, ctx entryContext, plac
 		ui.WriteStderr("session: " + *started.RoutingSummary)
 	}
 	ui.WriteStdout("session " + started.SessionId)
+	chdir := ""
+	if filepath.Clean(ctx.Here) != filepath.Clean(started.Directory) {
+		chdir = started.Directory
+	}
 	return entryOutcome{Exec: true, File: started.Command.File, Args: started.Command.Args, Env: started.Command.Env, Chdir: chdir}, nil
 }
 

@@ -94,6 +94,7 @@ export type ClaimInput = typeof ClaimInput.Type
 
 export const Claimed = Schema.Struct({
   sessionId: SessionId,
+  directory: Schema.String,
   harnessSessionId: Schema.NullOr(Schema.String),
   projectId: ProjectId,
   runtime: Schema.optional(Schema.String),

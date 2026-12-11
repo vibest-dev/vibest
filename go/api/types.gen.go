@@ -1691,6 +1691,7 @@ func (v *EntryClaimedCommand) UnmarshalJSON(data []byte) error {
 
 type EntryClaimed struct {
 	SessionId        string              `json:"sessionId"`
+	Directory        string              `json:"directory"`
 	HarnessSessionId *string             `json:"harnessSessionId" vibest:"nullable"`
 	ProjectId        string              `json:"projectId"`
 	Runtime          *string             `json:"runtime,omitzero"`
