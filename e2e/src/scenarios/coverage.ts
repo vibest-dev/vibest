@@ -663,8 +663,12 @@ const harness: ReadonlyArray<Check> = [
         },
         60_000,
       )
+      const pluginDir = argv[argv.indexOf("--plugin-dir") + 1] ?? ""
       expect(
-        argv.includes("--no-leader") && argv.includes("--trust") && argv.includes("--plugin-dir"),
+        argv.includes("--no-leader") &&
+          argv.includes("--trust") &&
+          argv.includes("--plugin-dir") &&
+          path.basename(pluginDir) === "grok",
         `grok argv: ${argv.join(" ")}`,
       )
       const after = await grokTree(home)
