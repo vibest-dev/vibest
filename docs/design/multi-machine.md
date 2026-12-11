@@ -194,8 +194,10 @@ a network. In order:
 5. A reconnects at once: `machine.connect` (`POST /api/machine/{machine}/connect`) restarts the supervisor without its
    backoff and answers once the machine leaves `connecting` (within 30 s).
 
-`vibest machine add --install` runs the same steps when add fails and the probe finds no vibest or an older one; in a
-terminal add asks first, without one it fails naming `--install`.
+`vibest machine add --install` runs those steps before adding, when the probe finds no vibest or an older one,
+including a machine that already speaks this generation: a plain add would connect and leave that release. Without
+`--install`, add is tried first; when it fails and the probe finds no vibest or an older one, a terminal asks and
+otherwise the command fails naming `--install`, and nothing is recorded.
 
 ## B: agents for another machine
 

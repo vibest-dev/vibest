@@ -443,12 +443,15 @@ const checks: ReadonlyArray<Check> = [
           `machine add --install to a bun install: ${added.code} ${added.stderr}${added.stdout}`,
         )
         expect((await versionOnB()) === `vibest v${buildVersion}`, `B's bun install runs ${await versionOnB()}`)
+
+        const localNames = await fs.readdir(path.join(s.b, ".local"), { recursive: true }).then(
+          (found) => found.map(String),
+          () => [],
+        )
+
         expect(
-          await fs.access(path.join(s.b, ".local")).then(
-            () => false,
-            () => true,
-          ),
-          "machine add --install put an install.sh vibest beside B's bun install",
+          !localNames.some((name) => name === "bin/vibest" || name.startsWith("share/vibest")),
+          `machine add --install put an install.sh vibest beside B's bun install (${localNames.join(", ") || "none"})`,
         )
 
         const listed = JSON.parse(
