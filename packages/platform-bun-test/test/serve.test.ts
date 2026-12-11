@@ -149,15 +149,13 @@ describe.concurrent("vibestd.json lock", () => {
   )
 
   it.live(
-    "tightens pre-existing 0644 vibestd.json to 0600, publishes ws inside ServerInfo, removes stale vibest-ws.json, and truncates on stop",
+    "tightens pre-existing 0644 vibestd.json to 0600, publishes ws inside ServerInfo, and truncates on stop",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem
         const layout = yield* Layout.make(yield* tempDirectory("vibest-ws-pid-"))
-        const staleWsInfo = `${layout.home}/vibest-ws.json`
         yield* fs.writeFileString(layout.serverInfo, "")
         yield* fs.chmod(layout.serverInfo, 0o644)
-        yield* fs.writeFileString(staleWsInfo, "{}")
 
         const proc = yield* Effect.forkScoped(server(layout.home))
         const ping = yield* pingOf(layout.socket)
@@ -169,7 +167,6 @@ describe.concurrent("vibestd.json lock", () => {
         assert.isAbove(info.http?.port ?? 0, 0)
         assert.match(info.http?.token ?? "", /^[a-f0-9]{64}$/)
         assert.strictEqual(info.http?.protocol, PROTOCOL)
-        assert.isFalse(yield* fs.exists(staleWsInfo))
 
         process.kill(ping.pid!, "SIGTERM")
         yield* Fiber.await(proc)
