@@ -143,7 +143,25 @@ home.
 The Agents panel reads the shown project's issues, attention items and project info (`issue.list`, `attention.list`,
 `project.current`) from vibestd's interface server, naming the project by its id, when the shown project changes,
 its tab opens, or its open attention count changes; `issue.updated` rows from the stream are applied to the issues read. Reply and Dismiss go
-through `attention.resolve` the same way, Reply with the message. Notes asks `project.current` for the project folder and
+through `attention.resolve` the same way, Reply with the message.
+
+An attention item that carries a ui (`type: "a2ui"`) is drawn in its card: when the card first shows, the panel reads
+`attention.ui` once and `attention-ui.ts` reads the A2UI messages into what the card draws. It draws only the agreed set
+(`COMPONENTS` and `FUNCTIONS` in `@vibest/a2ui/components`) and refuses anything else, a component or function outside
+it, an action that is not a reply, and a message other than the one that creates the surface. The data model is copied into tables made with
+`Object.create(null)` at every level, and paths read only own properties, so no path reaches `Object.prototype`
+whatever its segments are called. Whether a Text would show a
+Markdown image is decided on the final string each time the card is drawn, however it was built, since the data changes
+as the person types; a ui that would show one is not drawn. A refused or unreadable ui leaves the card as it is without
+one, the summary with Reply and Dismiss. Text is Markdown with raw HTML shown as text; a link opens only when the person clicks it, through
+`open_url`, which takes only `http` and `https`. Every exit of a ui is a reply: a button sends the message the agent
+wrote, filled from what the person picked and typed, with `attention.resolve`, and the card ends like any answered item; once the answer is accepted its buttons stay
+disabled until the item leaves the list, so a second press sends nothing.
+What the person typed or picked lives in the panel per item until the item ends, so a refresh or a redraw keeps it.
+The mods cannot load Effect (herdr-app's JavaScript freezes the built-ins Effect writes to), so the messages are read
+by type guards, the one place in the mods where `typeof` is allowed (`.oxlintrc.json`).
+
+Notes asks `project.current` for the project folder and
 reads `<folder>/notes.md` with herdr, on this machine or on the machine the project is on. Issues, attention and an
 artifact still say they are not available for a project on another machine. The panel reads issues only for a project
 this machine's live stream lists (`mayRead` in

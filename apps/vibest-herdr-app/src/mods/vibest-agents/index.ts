@@ -10,14 +10,18 @@ import { selected } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { LOCAL } from "../../shared/vibest-model.ts"
 import {
+  attentionUi,
   projectNotes,
   projectSnapshot,
   replyAttention,
   resolveAttention,
   SharedVibestState,
+  type VibestAttention,
 } from "../../shared/vibest-source.ts"
 import { viewState } from "../../shared/view-state.ts"
-import type { InspectorUi } from "./inspector-types.ts"
+import { mountUi, releaseUi } from "./attention-card.ts"
+import { type Surface, surfaceOf } from "./attention-ui.ts"
+import type { InspectorUi, ShownUi } from "./inspector-types.ts"
 import {
   activeProjectMember,
   type BundleFailure,
@@ -67,6 +71,7 @@ export default class Agents extends View {
   again: Set<string>
   activeMember: MachineMember | null
   seenChange: number
+  uis: Map<string, ShownUi>
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.now = Date.now()
@@ -85,6 +90,7 @@ export default class Agents extends View {
     this.again = new Set()
     this.activeMember = null
     this.seenChange = 0
+    this.uis = new Map()
     this.replyInput = InputState.new({ placeholder: "Type reply and press Enter…" })
     this.replyInput.on("focus", (_e, focused) => {
       this.inputFocused = true
@@ -148,6 +154,7 @@ export default class Agents extends View {
           ))
 
       this.bundles.set(key, next)
+      this.forgetUis(key, next.attention)
 
       this.inFlight.delete(key)
 
@@ -163,11 +170,54 @@ export default class Agents extends View {
     this.bundles.set(key, failedBundle(this.bundles.get(key) ?? emptyBundle(member), failure))
   }
 
-  submitReply(id: string, cx: Context): void {
+  uiOf(item: VibestAttention, memberKey: string): ShownUi | null {
+    if (item.ui?.type !== "a2ui" || checking()) return null
+
+    const known = this.uis.get(item.attentionId)
+
+    if (known) return known
+
     const member = this.activeMember
+    const loading: ShownUi = { state: "loading", memberKey }
+
+    this.uis.set(item.attentionId, loading)
+
+    this.cx.spawn(async (task) => {
+      const surface = await attentionUi(member.project.id, item.attentionId).then(
+        (answer): Surface | null => (answer === null ? null : surfaceOf(answer.messages)),
+        (): Surface | null => null,
+      )
+
+      if (this.uis.get(item.attentionId) !== loading) return
+
+      this.uis.set(item.attentionId, surface === null ? { state: "summary", memberKey } : mountUi(memberKey, surface))
+      task.notify()
+    })
+
+    return loading
+  }
+
+  forgetUis(memberKey: string, open: readonly VibestAttention[]): void {
+    const kept = new Set(open.map((item) => item.attentionId))
+
+    for (const [id, shown] of this.uis) {
+      if (shown.memberKey !== memberKey || kept.has(id)) continue
+
+      releaseUi(shown)
+      this.uis.delete(id)
+    }
+  }
+
+  submitReply(id: string, cx: Context): void {
     const message = this.replyInput.value().trim()
 
-    if (!member || this.replySending || message === "") return
+    if (message !== "") this.answer(id, message, cx)
+  }
+
+  answer(id: string, message: string, cx: Context): void {
+    const member = this.activeMember
+
+    if (!member || this.replySending) return
 
     this.replySending = true
     cx.notify()
@@ -175,8 +225,15 @@ export default class Agents extends View {
     this.cx.spawn(async (task) => {
       await replyAttention(member.project.id, id, message).then(
         () => {
-          this.replyingId = null
-          this.replyInput.set_value("")
+          if (this.replyingId === id) {
+            this.replyingId = null
+            this.replyInput.set_value("")
+          }
+
+          const shown = this.uis.get(id)
+
+          if (shown?.state === "drawn") this.uis.set(id, { ...shown, answered: true })
+
           this.refreshMember(member)
         },
         () => this.failed(member, "reply"),
@@ -216,6 +273,8 @@ export default class Agents extends View {
     setPanelFocus("agents", false)
     this.replyInput.release()
     this.handle.release()
+
+    for (const shown of this.uis.values()) releaseUi(shown)
   }
 
   onKeyDown(e: KeyEvent, cx: Context): void {
@@ -318,6 +377,8 @@ export default class Agents extends View {
       },
       submitReply: (id, cx) => this.submitReply(id, cx),
       dismissAttention: (id, cx) => this.dismissAttention(id, cx),
+      uiOf: (item) => (nextKey === null ? null : this.uiOf(item, nextKey)),
+      answer: (id, message, cx) => this.answer(id, message, cx),
       openArtifact: (rel) => {
         const folder = bundle?.info?.artifacts
 
