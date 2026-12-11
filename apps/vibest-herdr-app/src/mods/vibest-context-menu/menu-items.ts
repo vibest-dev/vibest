@@ -18,6 +18,8 @@ export {
   type ProjectContextInput,
   projectContextItems,
   type TopbarContextTab,
+  type TerminalContextInput,
+  terminalContextItems,
   type TopbarTabContextInput,
   topbarTabContextItems,
 } from "../../shared/context-menu-items.ts"

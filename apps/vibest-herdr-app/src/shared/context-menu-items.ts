@@ -23,7 +23,6 @@ export type ContextMenuAction =
   | { readonly kind: "close-project-tab"; readonly projectKey: string; readonly tabKey: string }
   | { readonly kind: "close-other-project-tabs"; readonly projectKey: string; readonly keepKey: string | null }
   | { readonly kind: "rename-tab"; readonly tabId: string }
-  | { readonly kind: "new-space-tab"; readonly spaceId: string }
   | { readonly kind: "close-space-tab"; readonly tabId: string }
   | { readonly kind: "close-other-space-tabs"; readonly spaceId: string; readonly keepTabId: string }
   | { readonly kind: "close-start-tab" }
@@ -32,6 +31,8 @@ export type ContextMenuAction =
   | { readonly kind: "close-panel-file"; readonly file: PanelFile }
   | { readonly kind: "close-other-panel-files"; readonly keepFile: PanelFile }
   | { readonly kind: "hide-right-panel" }
+  | { readonly kind: "terminal-right-click"; readonly terminal: string; readonly to: "program" | "menu" }
+  | { readonly kind: "park-terminal"; readonly terminal: string }
 
 export interface ContextMenuActionItem {
   readonly kind: "action"
@@ -186,12 +187,11 @@ export type TopbarContextTab =
 
 export interface TopbarTabContextInput {
   readonly tab: TopbarContextTab
-  readonly group: ProjectGroup | null
   readonly spaceTabCount: number
 }
 
 export const topbarTabContextItems = (input: TopbarTabContextInput): ContextMenuItem[] => {
-  const { tab, group, spaceTabCount } = input
+  const { tab, spaceTabCount } = input
 
   if (tab.kind === "start") {
     return [
@@ -213,13 +213,6 @@ export const topbarTabContextItems = (input: TopbarTabContextInput): ContextMenu
         label: "Rename tab…",
         icon: "square-pen",
         action: { kind: "rename-tab", tabId: tab.tabId },
-      },
-      {
-        kind: "action",
-        id: "space-new-tab",
-        label: "New tab",
-        icon: "plus",
-        action: { kind: "new-space-tab", spaceId: tab.spaceId },
       },
       { kind: "separator" },
       {
@@ -244,19 +237,7 @@ export const topbarTabContextItems = (input: TopbarTabContextInput): ContextMenu
     return items
   }
 
-  const top: ContextMenuItem[] = []
-
-  if (group !== null) {
-    top.push({
-      kind: "action",
-      id: "ses-new-session",
-      label: "New session…",
-      icon: "plus",
-      action: { kind: "open-new-menu", projectKey: group.key, defaultMachine: tab.machine },
-    })
-  }
-
-  const bottom: ContextMenuItem[] = [
+  const items: ContextMenuItem[] = [
     {
       kind: "action",
       id: "ses-copy-id",
@@ -267,7 +248,7 @@ export const topbarTabContextItems = (input: TopbarTabContextInput): ContextMenu
   ]
 
   if (tab.closable) {
-    bottom.push({
+    items.push({
       kind: "action",
       id: "ses-close-tab",
       label: "Close tab",
@@ -276,7 +257,7 @@ export const topbarTabContextItems = (input: TopbarTabContextInput): ContextMenu
     })
   }
 
-  return top.length > 0 ? [...top, { kind: "separator" }, ...bottom] : bottom
+  return items
 }
 
 export type PanelTabContextTarget =
@@ -473,4 +454,57 @@ export const fileToolbarContextItems = (input: FileToolbarContextInput): Context
   }
 
   return [...top, { kind: "separator" }, ...bottom]
+}
+
+export interface TerminalContextInput {
+  readonly terminal: string
+  readonly toProgram: boolean
+  readonly parentName: string | null
+  readonly spaceTabId: string | null
+}
+
+export const terminalContextItems = (input: TerminalContextInput): ContextMenuItem[] => {
+  const { terminal, toProgram, parentName, spaceTabId } = input
+
+  const items: ContextMenuItem[] = [
+    toProgram
+      ? {
+          kind: "action",
+          id: "terminal-right-click-menu",
+          label: "Use this menu again",
+          icon: "terminal",
+          action: { kind: "terminal-right-click", terminal, to: "menu" },
+        }
+      : {
+          kind: "action",
+          id: "terminal-right-click-program",
+          label: "Send right-clicks to app",
+          icon: "terminal",
+          action: { kind: "terminal-right-click", terminal, to: "program" },
+        },
+  ]
+
+  if (parentName !== null) {
+    items.push({
+      kind: "action",
+      id: "terminal-park",
+      label: `Send back to ${parentName}`,
+      icon: "terminal",
+      action: { kind: "park-terminal", terminal },
+    })
+  }
+
+  if (spaceTabId === null) return items
+
+  return [
+    ...items,
+    { kind: "separator" },
+    {
+      kind: "action",
+      id: "terminal-close-tab",
+      label: "Close tab",
+      icon: "x",
+      action: { kind: "close-space-tab", tabId: spaceTabId },
+    },
+  ]
 }

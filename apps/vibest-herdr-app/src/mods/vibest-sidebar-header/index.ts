@@ -4,7 +4,7 @@ import { run } from "herdr"
 
 import { iconButton } from "../../shared/icon-button.ts"
 import { lightsShown } from "../../shared/live-layout.ts"
-import { EDGE, INSET, LIGHTS_INSET } from "../../shared/metrics.ts"
+import { BAR_TOP, INSET, LIGHTS_INSET } from "../../shared/metrics.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
 
 const header = (t: Theme): Element => {
@@ -12,7 +12,7 @@ const header = (t: Theme): Element => {
     .size_full()
     .pl(lightsShown() ? LIGHTS_INSET : INSET)
     .pr(16)
-    .pt(EDGE)
+    .pt(BAR_TOP)
     .items_center()
     .bg(t.chrome)
     .child(

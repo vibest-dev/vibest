@@ -18,9 +18,11 @@ import {
   openIssueCount,
   projectOfflineMachines,
   sessionChipInfo,
+  artifactFile,
   failedBundle,
   loadedBundle,
   mayRead,
+  withFeedIssues,
   overviewUnknown,
   type ProjectBundle,
 } from "./panel-data.ts"
@@ -139,15 +141,16 @@ describe("panel-data", () => {
     expect(sessionChipInfo("ses_missing99999", [s])).toEqual({ session: null, label: "ses_missin" })
   })
 
-  it("reads a project only from a live watch that lists it on this machine", () => {
+  it("reads a project, on this machine or another, only from a live watch that lists it there", () => {
     const [local, remote] = group.members
     const now = 1_000_000
     const lease = { owner: "a", at: now }
     const live = { ...emptyState(""), projects: [local!.project, remote!.project] }
 
     expect(mayRead(live, lease, local!, now - 1, now)).toBe(true)
-    expect(mayRead(live, lease, remote!, now - 1, now)).toBe(false)
+    expect(mayRead(live, lease, remote!, now - 1, now)).toBe(true)
     expect(mayRead({ ...live, projects: [remote!.project] }, lease, local!, now - 1, now)).toBe(false)
+    expect(mayRead({ ...live, projects: [local!.project] }, lease, remote!, now - 1, now)).toBe(false)
   })
 
   it("reads nothing from a state the watch has not delivered: connecting, disconnected, or left by an earlier run", () => {
@@ -255,11 +258,11 @@ describe("reloading a project's issues", () => {
     expect(overviewUnknown(here!, failedBundle(shown, "dismiss"))).toBe("")
   })
 
-  it("says a project on another machine has no overview here, loaded or not", () => {
-    const said = "Issues and attention are not available for a project on another machine."
-
-    expect(overviewUnknown(elsewhere!, null)).toBe(said)
-    expect(overviewUnknown(elsewhere!, empty)).toBe(said)
+  it("waits for a project on another machine like one here", () => {
+    expect(overviewUnknown(elsewhere!, null)).toBe("Loading…")
+    expect(
+      overviewUnknown(elsewhere!, loadedBundle(empty, { issues: [], attention: [], info: null, notes: null }, 5)),
+    ).toBe("")
   })
 
   it("says no project is selected when none is", () => {
@@ -445,5 +448,46 @@ describe("focusOf", () => {
 
     expect(quiet.headline).toBe("Nothing needs you. 1 working")
     expect(focusOf(agentCards([row("i", "Old", "idle")], [], []), [], []).headline).toBe("Nothing needs you")
+  })
+})
+
+describe("a remote project's open panel", () => {
+  const remote = group.members[1]!
+  const issue = makeIssue(4, "todo", { projectId: remote.project.id, title: "Old" })
+
+  const bundle: ProjectBundle = {
+    memberKey: `${remote.machine}:${remote.project.id}`,
+    directory: remote.project.directory,
+    machine: remote.machine,
+    loading: false,
+    issues: [issue],
+    failure: null,
+    attention: [],
+    info: {
+      directory: remote.project.directory,
+      preferences: "preferences.md",
+      notes: "notes.md",
+      memory: "memory",
+      artifacts: "/remote/vibest/.vibest/artifacts",
+    },
+    notes: null,
+    loadedAt: 5,
+  }
+
+  it("takes an issue update for a project on another machine", () => {
+    const next = withFeedIssues(bundle, remote.project.id, [{ ...issue, title: "New", updatedAt: issue.updatedAt + 1 }])
+
+    expect(next?.issues.map((item) => item.title)).toEqual(["New"])
+    expect(
+      withFeedIssues(bundle, "other", [{ ...issue, title: "New", updatedAt: issue.updatedAt + 1 }])?.issues,
+    ).toEqual([issue])
+  })
+
+  it("opens an artifact on the machine the project is on", () => {
+    expect(artifactFile(bundle.info!.artifacts, "note.md", remote.machine)).toEqual({
+      path: "/remote/vibest/.vibest/artifacts/note.md",
+      on: "mac-mini",
+    })
+    expect(artifactFile("/local/artifacts", "note.md", "local").on).toBeNull()
   })
 })

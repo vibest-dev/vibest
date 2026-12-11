@@ -1,13 +1,12 @@
 import { v_flex } from "gpui-base"
 import { div, type Element } from "gpui-kit"
 
-import { PANE_TEXT_X } from "../../shared/metrics.ts"
 import type { PanelBadges } from "../../shared/panel-tabs.ts"
 import { groupAgents, type MachineMember, mainSession, type ProjectGroup } from "../../shared/project-groups.ts"
 import type { Selected } from "../../shared/session-ui.ts"
 import { SMALL } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
-import { RADIUS, ROW_HEIGHT } from "../../shared/tokens.ts"
+import { PANEL_INSET, ROW_HEIGHT } from "../../shared/tokens.ts"
 import type { VibestState } from "../../shared/vibest-model.ts"
 import { agentsBody } from "./agents-panel.ts"
 import type { InspectorUi } from "./inspector-types.ts"
@@ -44,7 +43,7 @@ const inspectorBody = (
 }
 
 const panelNote = (t: Theme, note: string): Element =>
-  div().h(ROW_HEIGHT).px(PANE_TEXT_X).flex_none().truncate().text_size(SMALL()).text_color(t.dim).child(note)
+  div().h(ROW_HEIGHT).px(PANEL_INSET).flex_none().truncate().text_size(SMALL()).text_color(t.dim).child(note)
 
 export const inspectorView = (
   t: Theme,
@@ -60,9 +59,6 @@ export const inspectorView = (
     .size_full()
     .min_h(0)
     .bg(t.background)
-    .border(1)
-    .border_color(t.border)
-    .rounded(RADIUS)
     .overflow_hidden()
     .track_focus(ui.handle)
     .on_mouse_down("left", (_e, cx) => ui.focusPanel(cx))

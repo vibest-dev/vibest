@@ -1,6 +1,7 @@
 import type { Project } from "@vibest/schema/project"
 import { ProjectFolder } from "@vibest/schema/project-folder"
 
+import type { PanelFile } from "../../shared/panel-file.ts"
 import type { AgentRow, MachineMember, ProjectGroup } from "../../shared/project-groups.ts"
 import {
   isBusy,
@@ -54,12 +55,21 @@ export const withIssueUpdates = (bundle: ProjectBundle, updates: readonly Vibest
       }
 }
 
-export const loadedNotes = (bundle: ProjectBundle, notes: string | null, now: number): ProjectBundle => ({
-  ...bundle,
-  loading: false,
-  notes,
-  failure: null,
-  loadedAt: now,
+export const withFeedIssues = (
+  bundle: ProjectBundle | null,
+  projectId: string | undefined,
+  updates: readonly VibestIssue[],
+): ProjectBundle | null =>
+  bundle === null || projectId === undefined
+    ? bundle
+    : withIssueUpdates(
+        bundle,
+        updates.filter((issue) => issue.projectId === projectId),
+      )
+
+export const artifactFile = (artifacts: string, rel: string, machine: string): PanelFile => ({
+  path: `${artifacts}/${rel}`,
+  on: machine === LOCAL ? null : machine,
 })
 
 export const failedBundle = (bundle: ProjectBundle, failure: BundleFailure): ProjectBundle => ({
@@ -77,12 +87,9 @@ export const mayRead = (
   member: MachineMember,
   since: number,
   now: number,
-): boolean =>
-  state.note === "" && leaseRenewedSince(lease, since, now) && member.machine === LOCAL && isListed(state, member)
+): boolean => state.note === "" && leaseRenewedSince(lease, since, now) && isListed(state, member)
 
 export const NO_PROJECT = "No vibest project selected."
-
-export const NOT_ON_THIS_MACHINE = "Issues and attention are not available for a project on another machine."
 
 export const LOADING = "Loading…"
 
@@ -90,8 +97,6 @@ export const ISSUES_NOT_LOADED = "Couldn't load issues"
 
 export const overviewUnknown = (member: MachineMember | null, bundle: ProjectBundle | null): string => {
   if (member === null) return NO_PROJECT
-
-  if (member.machine !== LOCAL) return NOT_ON_THIS_MACHINE
 
   if (bundle?.failure === "load") return ISSUES_NOT_LOADED
 

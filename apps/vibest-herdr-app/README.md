@@ -47,28 +47,27 @@ fonts, sizes, theme, colors and appearance. The vibest themes are optional; pick
 root (row, padding 0 4)
 ├─ sidebar (column, 256 px, 208 to 480 px)
 │  ├─ sidebar-header   vibest-sidebar-header: the sidebar toggle beside the traffic lights
-│  ├─ sidebar-lists (column)
-│  │  ├─ projects     vibest-projects: projects merged by repository, then machines, then sessions
-│  │  └─ spaces       vibest-spaces: herdr spaces, for quick terminals
+│  ├─ sidebar-lists    vibest-projects: one scrolling list, the projects merged by repository, then the herdr
+│  │                   spaces for quick terminals
 │  └─ sidebar-footer   vibest-sidebar-footer: settings
 └─ workspace (stack: one view shows)
    ├─ project-view (row)   a project's conversations
    │  ├─ workspace-main (column, at least 320 px)
    │  │  ├─ topbar         vibest-topbar: the project's tabs, the new-tab menu, panel toggles
-   │  │  └─ main (stack)   terminals, each card headed by vibest-pane | start (vibest-start) | feed (vibest-feed)
+   │  │  └─ main (stack)   terminals | start (vibest-start) | feed (vibest-feed, an ended session)
    │  └─ right-panel (column, 480 px, 364 to 900 px)
    │     ├─ right-tabs     vibest-panel-tabs
    │     └─ right-body (row)
    │        └─ right-stack changes (shipped) | files (vibest-files) | agents (vibest-agents)
    └─ space-view (column)  a herdr space
       ├─ space-topbar      vibest-space-tabs: the space's tabs, window buttons
-      └─ space-body        space-terminals: the shown tab's terminals, each card headed by vibest-pane
+      └─ space-body        space-terminals: the shown tab's terminals
 ```
 
 Projects and spaces are two views of the workspace, never mixed: `project-view` has the project's conversations as
-tabs (vibest sessions only: a plain terminal belongs to a space), the start page, the reply feed and the right panel;
+tabs (vibest sessions only: a plain terminal belongs to a space), the start page, an ended session's replies and the right panel;
 `space-view` has the space's own tabs and its terminals, and nothing of a project. They look the same (the same tab
-pills, pane cards and pane header, `src/shared/pane-header.ts`), and share no top bar code. Which one shows follows
+pills and cards), and share no top bar code. Which one shows follows
 the space herdr is in (`viewMode` in `src/shared/session-ui.ts`): the space that holds project conversations, or the
 start page, shows `project-view`; any other space shows `space-view`, whatever runs in its terminals. The top bar of
 the view that shows switches the stack (`followView`); a view that does not show does not render, so the sidebar's
@@ -94,7 +93,7 @@ padding, not dividers. Dragging resizes within each node's `min` and `max`, and 
   no cycles. `mod-folders.test.ts` checks these rules, and that every mod folder has an `index.ts` and a `mod.json`.
 - In a mod, `index.ts` reads herdr or vibest and keeps the view's state, the data modules turn what was read into
   plain values and import nothing from gpui (their tests sit beside them), and `view.ts` draws.
-- `src/mods/vibest-spaces/spaces.js` is a plain JavaScript fork of herdr-app 0.1.17's shipped `spaces` mod and is not
+- `src/mods/vibest-projects/spaces.js` is a plain JavaScript fork of herdr-app 0.1.17's shipped `spaces` mod and is not
   linted; porting it to TypeScript is open work.
 
 Types come from herdr-app 0.1.18's own `herdr.d.ts` and `gpui-kit.d.ts`, vendored unchanged in
@@ -162,9 +161,9 @@ The mods cannot load Effect (herdr-app's JavaScript freezes the built-ins Effect
 by type guards, the one place in the mods where `typeof` is allowed (`.oxlintrc.json`).
 
 Notes asks `project.current` for the project folder and
-reads `<folder>/notes.md` with herdr, on this machine or on the machine the project is on. Issues, attention and an
-artifact still say they are not available for a project on another machine. The panel reads issues only for a project
-this machine's live stream lists (`mayRead` in
+reads `<folder>/notes.md` with herdr, on this machine or on the machine the project is on. A project on another
+machine reads its issues, attention and folder the same way, through this vibestd, which forwards a call naming the
+machine. The panel reads a project only while the live stream lists it on its machine (`mayRead` in
 `panel-data.ts`): not while the shared state is one kept from before the stream delivered (connecting, disconnected,
 or no top bar holding the watch lease). vibestd answers `ProjectNotFound` for a directory it has no project for and
 records nothing.

@@ -26,7 +26,7 @@ import {
 import { type HarnessList, LOCAL, type SessionReply, type VibestState } from "./vibest-model.ts"
 import { SIGNAL } from "./view-state-slots.ts"
 import { LEASE_MS, leaseStep, parseLease, type WatchLease } from "./watch-lease.ts"
-import { harnessListsOf, issuesOf, type Lists, repliesOf, viewOf } from "./watch-state.ts"
+import { harnessListsOf, issuesOf, type Lists, repliesOf, viewOf, watchState } from "./watch-state.ts"
 
 interface FeedConfig {
   readonly home?: string
@@ -119,15 +119,23 @@ export const addMachine = async (name: string, target: string): Promise<void> =>
   await call("machine.add", { payload: { name, target: { type: "ssh", destination: target } } })
 }
 
-export const replyAttention = async (projectId: string, attentionId: string, message: string): Promise<void> => {
-  await call("attention.resolve", { payload: { attentionId, message }, projectId })
+export const replyAttention = async (
+  projectId: string,
+  machine: string,
+  attentionId: string,
+  message: string,
+): Promise<void> => {
+  await call("attention.resolve", { payload: { attentionId, message }, projectId, machine })
 }
 
-export const attentionUi = async (projectId: string, attentionId: string): Promise<Success<"attention.ui"> | null> =>
-  call("attention.ui", { params: { attentionId }, projectId })
+export const attentionUi = async (
+  projectId: string,
+  machine: string,
+  attentionId: string,
+): Promise<Success<"attention.ui"> | null> => call("attention.ui", { params: { attentionId }, projectId, machine })
 
-export const resolveAttention = async (projectId: string, attentionId: string): Promise<void> => {
-  await call("attention.resolve", { payload: { attentionId }, projectId })
+export const resolveAttention = async (projectId: string, machine: string, attentionId: string): Promise<void> => {
+  await call("attention.resolve", { payload: { attentionId }, projectId, machine })
 }
 
 export interface ProjectSnapshot {
@@ -152,20 +160,14 @@ const everyPage = async <T>(page: (cursor?: string) => Promise<Page<T> | null>, 
 const notesText = (directory: string, machine: string) =>
   readTextFile(projectNotesPath(directory), { on: machine === LOCAL ? null : machine })
 
-export const projectNotes = async (projectId: string, machine: string): Promise<string | null> => {
-  const info = await call("project.current", { machine, projectId })
-
-  return info === null ? null : notesText(info.directory, machine)
-}
-
-export const projectSnapshot = async (projectId: string): Promise<ProjectSnapshot> => {
+export const projectSnapshot = async (projectId: string, machine: string): Promise<ProjectSnapshot> => {
   const [issues, attention, info] = await Promise.all([
-    everyPage((cursor) => call("issue.list", { query: { limit: "500", cursor }, projectId })),
-    everyPage((cursor) => call("attention.list", { query: { limit: "500", cursor }, projectId })),
-    call("project.current", { projectId }),
+    everyPage((cursor) => call("issue.list", { query: { limit: "500", cursor }, projectId, machine })),
+    everyPage((cursor) => call("attention.list", { query: { limit: "500", cursor }, projectId, machine })),
+    call("project.current", { projectId, machine }),
   ])
 
-  const notes = info === null ? null : await notesText(info.directory, LOCAL)
+  const notes = info === null ? null : await notesText(info.directory, machine)
 
   return { issues, attention, info, notes }
 }
@@ -270,7 +272,7 @@ export class WatchOwner {
   owning = false
 
   get state(): VibestState {
-    return this.owning ? this.feed.state : this.seen.state
+    return watchState(this.owning ? this.feed.state : this.seen.state)
   }
 
   start(cx: AsyncContext): void {

@@ -148,6 +148,7 @@ export const syncProjectTabs = (input: SyncProjectTabsInput): SyncedProjectTabs 
         title: session.name,
         isTop: session.parentId === null,
         running: session.terminal !== null,
+        parentId: session.parentId,
       })
     }
   }

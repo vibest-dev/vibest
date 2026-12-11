@@ -22,7 +22,6 @@ import {
   RADIUS,
   SECTION_GAP,
 } from "../../shared/tokens.ts"
-import { LOCAL } from "../../shared/vibest-model.ts"
 import type { VibestIssue, VibestIssueStatus } from "../../shared/vibest-source.ts"
 import { attentionSection } from "./attention-card.ts"
 import type { InspectorUi } from "./inspector-types.ts"
@@ -40,7 +39,7 @@ import {
   type ProjectBundle,
   sessionChipInfo,
 } from "./panel-data.ts"
-import { chipButton, elsewhere, noProject, statusIcon } from "./panel-parts.ts"
+import { chipButton, noProject, statusIcon } from "./panel-parts.ts"
 
 const TEXT_INDENT = ICON + INLINE_GAP
 
@@ -232,8 +231,6 @@ export const issuesBody = (
 ): Element => {
   if (!group || !member) return noProject(t)
 
-  if (member.machine !== LOCAL) return elsewhere(t)
-
   const issues = bundle?.issues ?? []
   const attention = bundle?.attention ?? []
   const groups = groupIssues(issues)
@@ -249,12 +246,10 @@ export const issuesBody = (
     .gap(SECTION_GAP)
     .overflow_y_scrollbar()
     .when(attention.length > 0, (el) => el.child(attentionSection(t, attention, issuesById, group, ui)))
-    .when(note !== "", (el) => el.child(div().px(CARD_INSET_X).text_size(SMALL()).text_color(t.dim).child(note)))
-    .when(loading, (el) =>
-      el.child(div().px(CARD_INSET_X).text_size(TEXT()).text_color(t.dim).child("Loading issues…")),
-    )
+    .when(note !== "", (el) => el.child(div().text_size(SMALL()).text_color(t.dim).child(note)))
+    .when(loading, (el) => el.child(div().text_size(TEXT()).text_color(t.dim).child("Loading issues…")))
     .when(!loading && note === "" && groups.length === 0 && attention.length === 0, (el) =>
-      el.child(div().px(CARD_INSET_X).text_size(TEXT()).text_color(t.muted).child("No issues in this project yet.")),
+      el.child(div().text_size(TEXT()).text_color(t.muted).child("No issues in this project yet.")),
     )
     .when(issues.length > 0, (el) => el.child(issuesToolbar(t, openIssueCount(issues), ui)))
     .when(ui.issuesView === "board" && issues.length > 0, (el) =>

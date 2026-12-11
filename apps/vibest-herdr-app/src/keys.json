@@ -23,6 +23,8 @@
     "ctrl-6": "vibest-projects.project:6",
     "ctrl-7": "vibest-projects.project:7",
     "ctrl-8": "vibest-projects.project:8",
-    "ctrl-9": "vibest-projects.project:9"
+    "ctrl-9": "vibest-projects.project:9",
+    "cmd-d": "terminal",
+    "cmd-shift-d": "terminal"
   }
 }

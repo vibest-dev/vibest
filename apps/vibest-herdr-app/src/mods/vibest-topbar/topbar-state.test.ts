@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest"
 
-import { activateProjectTab, EMPTY_PROJECT_TABS, sessionTabKey } from "../../shared/project-tabs.ts"
+import {
+  activateProjectTab,
+  EMPTY_PROJECT_TABS,
+  projectTabAtIndex,
+  pruneProjectTabs,
+  sessionTabKey,
+} from "../../shared/project-tabs.ts"
 import type { VibestSession } from "../../shared/vibest-model.ts"
 import { activeTopbarTab, topbarState } from "./topbar-state.ts"
 
@@ -161,5 +167,66 @@ describe("topbarState", () => {
     expect(activeTopbarTab(startState.tabs)).toEqual({ index: 1, key: "start" })
 
     expect(activeTopbarTab([])).toEqual({ index: -1, key: null })
+  })
+
+  it("selects the parent tab when a promoted child is back under that parent", () => {
+    let tabs = activateProjectTab(EMPTY_PROJECT_TABS, "proj-a", {
+      kind: "session",
+      machine: "local",
+      sessionId: "parent",
+      title: "Parent",
+      topLevel: true,
+      running: true,
+    })
+
+    tabs = activateProjectTab(tabs, "proj-a", {
+      kind: "session",
+      machine: "local",
+      sessionId: "child",
+      title: "Child",
+      topLevel: true,
+      running: true,
+    })
+
+    const pruned = pruneProjectTabs(tabs, {
+      sessions: [
+        {
+          projectKey: "proj-a",
+          machine: "local",
+          sessionId: "parent",
+          title: "Parent",
+          isTop: true,
+          running: true,
+          parentId: null,
+        },
+        {
+          projectKey: "proj-a",
+          machine: "local",
+          sessionId: "child",
+          title: "Child",
+          isTop: false,
+          running: true,
+          parentId: "parent",
+        },
+      ],
+      loadedSessionMachines: new Set(["local"]),
+    })
+
+    const drawn = topbarState({
+      layout: layout({ hidden: true, active: "agents" }),
+      projectTabs: pruned,
+      activeProjectKey: "proj-a",
+      hasActiveGroup: true,
+      sessions: [
+        makeSession({ id: "parent", name: "Parent" }),
+        makeSession({ id: "child", name: "Child", parentId: "parent" }),
+      ],
+      start: null,
+    })
+
+    expect(drawn.tabs.map((tab) => (tab.kind === "session" ? [tab.sessionId, tab.active] : []))).toEqual([
+      ["parent", true],
+    ])
+    expect(projectTabAtIndex(pruned, "proj-a", 2)).toBeNull()
   })
 })

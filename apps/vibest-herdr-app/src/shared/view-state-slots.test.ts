@@ -25,7 +25,7 @@ describe("view state slots", () => {
     expect(VIEW.machineIcons.parse(null)).toEqual({})
     expect(VIEW.foldedMachines.parse(null)).toEqual([])
     expect(VIEW.recentProjects.parse(null)).toEqual([])
-    expect(VIEW.feedSessions.parse("local:ses_1")).toEqual([])
+    expect(VIEW.recentProjects.parse("local:ses_1")).toEqual([])
   })
 
   it("reads the values the mods stored before", () => {
@@ -54,7 +54,6 @@ describe("view state slots", () => {
     expect(roundTrip(VIEW.filesTreeOpen, false)).toBe(false)
     expect(roundTrip(VIEW.machineKinds, { local: "desktop" })).toEqual({ local: "desktop" })
     expect(roundTrip(VIEW.foldedMachines, ["mac-mini"])).toEqual(["mac-mini"])
-    expect(roundTrip(VIEW.feedSessions, ["local:ses_1"])).toEqual(["local:ses_1"])
     expect(VIEW.filesTreeOpen.serialize(true)).toBe("1")
   })
 })

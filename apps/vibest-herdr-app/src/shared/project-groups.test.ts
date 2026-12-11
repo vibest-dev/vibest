@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest"
 
-import { agentTree, awayNote, extraLinks, groupAgents, groupKey, mainSession, projectGroups } from "./project-groups.ts"
+import {
+  agentTree,
+  extraLinks,
+  groupAgents,
+  groupKey,
+  mainSession,
+  otherMachines,
+  projectGroups,
+} from "./project-groups.ts"
 import { mockState } from "./vibest-mock.ts"
 import { LOCAL, loudest, type VibestProject, type VibestSession } from "./vibest-model.ts"
 
@@ -123,7 +131,7 @@ describe("projectGroups", () => {
   })
 })
 
-describe("awayNote", () => {
+describe("otherMachines", () => {
   const far = (machine: string): VibestProject => ({
     ...base,
     id: `p-${machine}`,
@@ -132,18 +140,18 @@ describe("awayNote", () => {
     repositories: [{ path: "/srv/tool", identity: "h/tool" }],
   })
 
-  it("lists a project that only a remote machine has, and says where it is", () => {
+  it("lists a project that only a remote machine has, and names that machine", () => {
     const [only] = projectGroups({ ...mockState(NOW), projects: [far("ant6")], sessions: [] })
 
-    expect([only?.label, only?.members.map((m) => m.machine), awayNote(only!)]).toEqual(["tool", ["ant6"], "On ant6"])
+    expect([only?.label, otherMachines(only!)]).toEqual(["tool", ["ant6"]])
   })
 
-  it("says nothing for a project this machine has, whether or not another machine has it too", () => {
+  it("names the other machines of a project this machine has too, and none for one only here", () => {
     const [mixed] = projectGroups({ ...mockState(NOW), projects: [far("ant6"), far(LOCAL)], sessions: [] })
     const [here] = projectGroups({ ...mockState(NOW), projects: [far(LOCAL)], sessions: [] })
 
-    expect(awayNote(mixed!)).toBeNull()
-    expect(awayNote(here!)).toBeNull()
+    expect(otherMachines(mixed!)).toEqual(["ant6"])
+    expect(otherMachines(here!)).toEqual([])
   })
 })
 
