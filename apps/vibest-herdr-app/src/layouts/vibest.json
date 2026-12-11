@@ -35,31 +35,10 @@
         },
         {
           "id": "sidebar-lists",
-          "type": "column",
-          "children": [
-            {
-              "id": "projects",
-              "type": "block",
-              "size": {
-                "weight": 3
-              },
-              "content": {
-                "mod": "vibest-projects"
-              },
-              "min": 128
-            },
-            {
-              "id": "spaces",
-              "type": "block",
-              "size": {
-                "weight": 2
-              },
-              "min": 90,
-              "content": {
-                "mod": "vibest-spaces"
-              }
-            }
-          ]
+          "type": "block",
+          "content": {
+            "mod": "vibest-projects"
+          }
         },
         {
           "id": "sidebar-footer",

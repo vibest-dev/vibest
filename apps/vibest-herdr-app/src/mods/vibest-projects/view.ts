@@ -1,5 +1,5 @@
 import { h_flex, v_flex } from "gpui-base"
-import { type Context, div, type Element, image, svg } from "gpui-kit"
+import { type Context, div, type Element, type Entity, image, svg } from "gpui-kit"
 
 import { actionPill } from "../../shared/card.ts"
 import { openProjectContextMenu } from "../../shared/context-menu.ts"
@@ -202,13 +202,15 @@ export class ProjectsView {
       )
   }
 
-  render(groups: readonly ProjectGroup[], links: readonly MachineLinkRow[], note: string): Element {
+  render(groups: readonly ProjectGroup[], links: readonly MachineLinkRow[], note: string, spaces: Entity): Element {
     const t = this.t
 
     return v_flex()
+      .id("sidebar-lists")
       .size_full()
       .min_h(0)
       .bg(t.chrome)
+      .overflow_y_scrollbar()
       .on_window_mouse_move((e, cx) => this.ui.watchCtrl(e.modifiers.control, cx))
       .child(
         h_flex()
@@ -227,17 +229,16 @@ export class ProjectsView {
       .child(
         v_flex()
           .id("projects")
-          .flex_1()
-          .min_h(0)
+          .flex_none()
           .px(4)
           .gap(4)
           .pb(BOTTOM)
-          .overflow_y_scrollbar()
           .when(groups.length === 0, (el) =>
             el.child(div().px(8).pt(8).text_size(TEXT()).text_color(t.muted).child("No vibest projects yet.")),
           )
           .children(groups.map((g, i) => this.group(g, i)))
           .children(links.map((row) => this.link(row))),
       )
+      .child(spaces)
   }
 }

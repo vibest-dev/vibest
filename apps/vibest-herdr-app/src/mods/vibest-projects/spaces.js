@@ -4,7 +4,7 @@
 // its first terminal is in now, only where unusual: branch, ahead/behind. Agent state lives in the agents list, not here. Click to
 // switch, right-click for its menu, drag to reorder.
 
-import { v_flex, h_flex, ScrollHandle } from "gpui-base"
+import { v_flex, h_flex } from "gpui-base"
 import { View, div, svg } from "gpui-kit"
 import {
   spaces as allSpaces,
@@ -126,8 +126,6 @@ export default class Spaces extends View {
     this.born = {}
     this.pressed = null
     this.over = null
-    this.scroll = ScrollHandle.new() // the list's position: the active space is brought into view through it
-    this.activeAt = -1 // the active space's place among the list's children (headers and rows), -1 when not drawn
     this.machines = []
     this.pickingIcon = undefined // the machine whose icon picker is open (null: this computer)
     try {
@@ -417,10 +415,6 @@ export default class Spaces extends View {
   grouped(t, collapsed) {
     const rows = this.ordered()
     const draw = (r) => (collapsed ? this.compact(r, t) : this.row(r, t))
-    // Where the active space's row lands among the children this returns: the list scrolls by its direct
-    // children, and machine headers, login notes and loading rows count too.
-    this.activeAt = -1
-    let before = 0
     const remote = [
       ...new Set([
         ...rows.map((r) => r.w.machine).filter(Boolean),
@@ -449,7 +443,6 @@ export default class Spaces extends View {
         .child(collapsed ? "…" : "Loading…")
     if (!remote.length) {
       if (loading(null) && !rows.length) return [loadingRow(null)]
-      this.activeAt = rows.findIndex((r) => r.w.active)
       return rows.map(draw)
     }
     const machineNames = [null, ...remote]
@@ -683,10 +676,7 @@ export default class Spaces extends View {
             ),
         )
         .when(!collapsed, (el) => el.child(svg("mods/workspace-chrome/plus.svg").size(16)).child("New space there"))
-      if (!collapsed && rebuilt) {
-        before += 1
-        return [head]
-      }
+      if (!collapsed && rebuilt) return [head]
       const cell = collapsed ? railCell : (el) => el
       const guidance =
         !collapsed && login
@@ -739,9 +729,6 @@ export default class Spaces extends View {
         ...guidance,
         ...(folded ? [] : mine.length ? mine.map(draw) : [loading(m) ? loadingRow(m) : cell(empty)]),
       ]
-      const first = folded ? -1 : mine.findIndex((r) => r.w.active)
-      if (first >= 0) this.activeAt = before + 1 + guidance.length + first
-      before += items.length
       return items
     })
   }
@@ -893,16 +880,9 @@ export default class Spaces extends View {
     }
     if (changed) setShared("space.colors", kept)
     const list = this.grouped(t, collapsed)
-    // Bring the active space into view when it, or its place in the list, changes; a row already in view stays put.
-    const active = sp.find((p) => p.active)?.id
-    if (active !== this.revealed || this.activeAt !== this.revealedAt) {
-      this.revealed = active
-      this.revealedAt = this.activeAt
-      if (this.activeAt >= 0) this.scroll.scroll_to_item(this.activeAt)
-    }
     return v_flex()
-      .size_full()
-      .min_h(0)
+      .w_full()
+      .flex_none()
       .bg(t.chrome)
       .text_size(TEXT())
       .child(
@@ -933,20 +913,9 @@ export default class Spaces extends View {
       )
       .child(
         v_flex()
-          .flex_1()
-          .min_h(0)
           .px(collapsed ? 0 : 4)
           .gap(4)
           .pb(16)
-          .overflow_y_scrollbar()
-          .track_scroll(this.scroll)
-          // A block above (another mod's) growing, or the window resizing, shrinks this list and can push the active space out.
-          .on_size_change((_size, cx) => {
-            if (this.activeAt >= 0) {
-              this.scroll.scroll_to_item(this.activeAt)
-              cx.notify()
-            }
-          })
           .on_mouse_up("left", (_e, cx) => {
             this.pressed = null
             cx.notify()
