@@ -340,7 +340,7 @@ func TestStatusReportsRunningServerLoadRecordedPidAndUpdateNotice(t *testing.T) 
 
 func TestStatusOmitsLoadWhenUnreadAndSuppressesNoticeInSession(t *testing.T) {
 	h := harnessWithHomeAndWorkdir(t)
-	server := spawnOneShotServer(t, h.sock, "200 OK", `{"protocol":50,"version":"0.0.0","update":{"checked":1,"latest":"99.0.0","checking":false}}`)
+	server := spawnOneShotServer(t, h.sock, "200 OK", `{"protocol":51,"version":"0.0.0","update":{"checked":1,"latest":"99.0.0","checking":false}}`)
 	out := h.run(t, []string{"status"}, "VIBEST_SESSION_ID=ses_test")
 	req := server.one(t)
 	if out.Code != 0 || req.Route != "/api/server/ping" || out.Stderr != "" || h.sentinelRan() {
@@ -358,7 +358,7 @@ func TestStatusOmitsLoadWhenUnreadAndSuppressesNoticeInSession(t *testing.T) {
 
 func TestStatusEmptySessionEnvDoesNotSuppressUpdateNotice(t *testing.T) {
 	h := harnessWithHomeAndWorkdir(t)
-	server := spawnOneShotServer(t, h.sock, "200 OK", `{"protocol":50,"version":"0.0.0","update":{"checked":1,"latest":"99.0.0","checking":false}}`)
+	server := spawnOneShotServer(t, h.sock, "200 OK", `{"protocol":51,"version":"0.0.0","update":{"checked":1,"latest":"99.0.0","checking":false}}`)
 	out := h.run(t, []string{"status"}, "VIBEST_SESSION_ID=")
 	req := server.one(t)
 	if out.Code != 0 || req.Route != "/api/server/ping" || h.sentinelRan() || out.Stderr != "vibest 99.0.0 is available (current: "+cliVersion(t)+"); upgrade with: vibest upgrade\n" {
