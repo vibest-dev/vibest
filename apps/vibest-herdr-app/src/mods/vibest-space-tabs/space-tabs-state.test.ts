@@ -53,6 +53,6 @@ describe("spaceTabsState", () => {
   })
 
   it("is empty when the active space is the one that holds project conversations", () => {
-    expect(spaceTabsState([makeSpace({ id: "vibest-projects" })], [])).toEqual({ spaceId: null, tabs: [] })
+    expect(spaceTabsState([makeSpace({ id: "vibest-sidebar" })], [])).toEqual({ spaceId: null, tabs: [] })
   })
 })

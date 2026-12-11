@@ -203,7 +203,7 @@ export default class Projects extends View implements ProjectsUi {
             props: {
               title: `Archive ${group.label}?`,
               detail: "It still has live sessions. Archive them too?",
-              command: { name: "vibest-projects.confirm-archive" },
+              command: { name: "vibest-sidebar.confirm-archive" },
             },
           })
         } else {

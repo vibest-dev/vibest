@@ -1,6 +1,6 @@
 import { LOCAL } from "./vibest-model.ts"
 
-export const PROJECT_SPACE = "vibest-projects"
+export const PROJECT_SPACE = "vibest-sidebar"
 export const TAB_PREFIX = "vibest-"
 
 export const local = (id: string): string => id.slice(id.indexOf("/") + 1)

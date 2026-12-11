@@ -10,11 +10,11 @@ export const machineKinds = (): MachineKinds => viewState.machineKinds.get()
 const ICONS: Readonly<Record<MachineKind, string>> = {
   server: "server",
   desktop: "monitor",
-  linux: "mods/vibest-projects/machine-linux.svg",
-  cloud: "mods/vibest-projects/machine-cloud.svg",
-  laptop: "mods/vibest-projects/machine-laptop.svg",
-  "mac-mini": "mods/vibest-projects/machine-mac-mini.svg",
-  "mac-studio": "mods/vibest-projects/machine-mac-studio.svg",
+  linux: "mods/vibest-sidebar/machine-linux.svg",
+  cloud: "mods/vibest-sidebar/machine-cloud.svg",
+  laptop: "mods/vibest-sidebar/machine-laptop.svg",
+  "mac-mini": "mods/vibest-sidebar/machine-mac-mini.svg",
+  "mac-studio": "mods/vibest-sidebar/machine-mac-studio.svg",
 }
 
 export const KIND_LABELS: Readonly<Record<MachineKind, string>> = {
