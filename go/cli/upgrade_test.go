@@ -324,3 +324,14 @@ func TestCrossReleaseEntriesKeepTheirNames(t *testing.T) {
 		}
 	}
 }
+
+func TestReinstallLineNamesTheReleaseItInstalls(t *testing.T) {
+	for version, want := range map[string]string{
+		"0.0.2-beta.16": "curl -fsSL https://github.com/vibest-dev/vibest/releases/download/v0.0.2-beta.16/install.sh | sh -s -- --beta",
+		"0.0.2":         "curl -fsSL https://github.com/vibest-dev/vibest/releases/download/v0.0.2/install.sh | sh",
+	} {
+		if got := reinstallLine(version); got != want {
+			t.Errorf("reinstallLine(%q) = %q, want %q", version, got, want)
+		}
+	}
+}
