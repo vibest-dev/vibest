@@ -4,7 +4,6 @@ import { Context, Effect, FileSystem, Layer, Option, Predicate, Schedule, String
 import { SqlClient, SqlError } from "effect/sql"
 
 import { PlatformNode } from "../effect/platform.ts"
-import { migrateProjectMemory } from "../project/memory-folder.ts"
 import { open } from "./migration.ts"
 import { SUFFIX_LENGTH, suffixFor } from "./migration/rewrite.ts"
 
@@ -21,19 +20,6 @@ const retryLockTimeout = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     while: (error) => SqlError.isSqlError(error) && Predicate.isTagged(error.reason, "LockTimeoutError"),
     schedule: LOCK_RETRY,
   })
-
-const migrateMemoryFolders = Effect.gen(function* () {
-  const layout = yield* Effect.serviceOption(Layout)
-  const fs = yield* Effect.serviceOption(FileSystem.FileSystem)
-
-  if (Option.isNone(layout) || Option.isNone(fs)) return
-
-  if (!(yield* fs.value.exists(layout.value.projects))) return
-
-  for (const name of yield* fs.value.readDirectory(layout.value.projects)) {
-    yield* migrateProjectMemory(fs.value, layout.value.project(name))
-  }
-})
 
 const LEGACY_PROJECT_ID = /^(?:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|[0-9a-f]{40})$/
 
@@ -86,7 +72,6 @@ export const layer = Layer.effect(
     const sql = yield* SqlClient.SqlClient
     yield* open()
     yield* reconcileProjectFolders(sql)
-    yield* migrateMemoryFolders
     yield* sql.unsafe("PRAGMA foreign_keys = ON")
     yield* retryLockTimeout(sql.unsafe("PRAGMA journal_mode = WAL"))
     yield* sql.unsafe("PRAGMA synchronous = NORMAL")
