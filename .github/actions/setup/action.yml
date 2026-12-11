@@ -1,20 +1,25 @@
 name: Set up the toolchain
-description: pnpm, Node, Bun and the workspace dependencies, in a checkout; Node and Bun at the versions in mise.toml, which is in every turbo hash
+description: Node, Bun and pnpm at the versions in mise.toml (which is in every turbo hash), Go at go.work's, and the workspace dependencies, in a checkout
 runs:
   using: composite
   steps:
-    - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
-    - id: mise
-      run: |
-        for tool in node bun; do echo "$tool=$(sed -n "s/^$tool = \"\(.*\)\"$/\1/p" mise.toml)"; done >> "$GITHUB_OUTPUT"
+    # mise installs the tools of mise.toml once and restores them from its cache after that. Go comes from setup-go,
+    # which also caches the module and build caches.
+    - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+      env:
+        MISE_DISABLE_TOOLS: go
+      with:
+        version: 2026.12.6
+        install_args: node bun pnpm
+        add_shims_to_path: false
+    - id: store
+      run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
       shell: bash
-    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
-        node-version: ${{ steps.mise.outputs.node }}
-        cache: pnpm
-    - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-      with:
-        bun-version: ${{ steps.mise.outputs.bun }}
+        path: ${{ steps.store.outputs.path }}
+        key: pnpm-store-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml', 'mise.toml') }}
+        restore-keys: pnpm-store-${{ runner.os }}-${{ runner.arch }}-
     - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
       with:
         go-version-file: go.work

@@ -15,7 +15,7 @@ import { App } from "@vibest/core/app"
 import { AttentionUi } from "@vibest/core/attention/ui"
 import { CodeMode } from "@vibest/core/codemode"
 import { PRIVATE_FILE, SQL_NAMES } from "@vibest/core/database/database"
-import { migrations } from "@vibest/core/database/migration"
+import { knownMigrations } from "@vibest/core/database/migration"
 import { DatabaseOpenFailed, inspectSchema, SchemaMismatch } from "@vibest/core/database/schema.sql"
 import { PlatformNode } from "@vibest/core/effect/platform"
 import { Identity, MACHINE_ID_FILES, readHostId } from "@vibest/core/identity"
@@ -157,7 +157,7 @@ const privateDatabase = (filename: string) =>
 
 const INSPECT_RETRY = Schedule.spaced("10 millis").pipe(Schedule.upTo({ duration: "5 seconds" }))
 
-const inspectFile = (filename: string, known: ReadonlySet<string> = new Set(migrations.map((m) => m.id))) =>
+const inspectFile = (filename: string, known: ReadonlySet<string> = knownMigrations()) =>
   inspectSchema(known).pipe(
     Effect.provide(sqliteLayer(filename, true)),
     Effect.scoped,
@@ -175,6 +175,7 @@ const inspectFile = (filename: string, known: ReadonlySet<string> = new Set(migr
             ...(e.detail !== undefined && { detail: e.detail }),
             ...(e.older !== undefined && { older: e.older }),
             ...(e.unknownMigration !== undefined && { unknownMigration: e.unknownMigration }),
+            ...(e.missingMigration !== undefined && { missingMigration: e.missingMigration }),
             file: filename,
           })
         : new DatabaseOpenFailed({ file: filename, message: e.message }),

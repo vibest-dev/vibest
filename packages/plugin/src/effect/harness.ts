@@ -129,65 +129,7 @@ export const harnessEnv = (
   caller?: Readonly<Record<string, string>>,
 ) => ({ ...definition.launchEnv?.(input), ...caller, ...input.env })
 
-const executionOf = (execution: Schema.Json | undefined) =>
-  Predicate.isNumber(execution) ? { executionId: execution } : {}
-
-const refusalOf = (refusal: Schema.Json | undefined) => {
-  const why = Predicate.isObject(refusal) && !Array.isArray(refusal) ? [refusal.category, refusal.explanation] : []
-
-  return why.filter((part) => Predicate.isString(part) && part !== "").join(": ") || "the model refused to answer"
-}
-
-const previousHookBody = (event: Schema.JsonObject): Schema.JsonObject => {
-  if (event.type === "agent_settled")
-    return {
-      type: "execution.end",
-      reply: event.text ?? "",
-      ...(event.aborted === true ? { interrupted: true } : { failure: event.error ?? "" }),
-      ...executionOf(event.execution),
-    }
-
-  if (event.type === "execution_end")
-    return {
-      type: "execution.end",
-      reply: event.text ?? "",
-      ...(event.interrupted === true ? { interrupted: true } : { failure: event.error ?? "" }),
-      ...executionOf(event.execution),
-    }
-
-  if (event.hook_event_name === "ExecutionComplete") {
-    const ended = { type: "execution.end", reply: event.last_assistant_message ?? "", ...executionOf(event.execution) }
-
-    if (event.reason === "answer") return ended
-
-    if (event.reason === "aborted") return { ...ended, interrupted: true }
-
-    if (event.reason === "refusal") return { ...ended, failure: `refusal: ${refusalOf(event.refusal)}` }
-
-    return { ...ended, failure: "error: the execution ended on an API error" }
-  }
-
-  if (event.hook_event_name === "PromptSubmit") {
-    if (event.origin === "vibest")
-      return {
-        type: "accepted",
-        messageIds: event.ids ?? [],
-        ...(event.refused === true && { refused: true }),
-        ...executionOf(event.execution),
-      }
-
-    return event.origin === "composer" || event.origin === "bridge" ? { type: "input", text: event.text ?? "" } : {}
-  }
-
-  if (event.type === "accepted" && (event.ids !== undefined || event.execution !== undefined))
-    return { type: "accepted", messageIds: event.ids ?? [], ...executionOf(event.execution) }
-
-  return event.type === "input" && event.source === "extension" ? {} : event
-}
-
-export const hookPrompt: NonNullable<HarnessDefinition["prompt"]> = (body) => {
-  const event = previousHookBody(body)
-
+export const hookPrompt: NonNullable<HarnessDefinition["prompt"]> = (event) => {
   if (event.type === "accepted") {
     const messageIds = Array.isArray(event.messageIds) ? event.messageIds.filter(Predicate.isNumber) : []
 
@@ -201,9 +143,7 @@ export const hookPrompt: NonNullable<HarnessDefinition["prompt"]> = (body) => {
   return { text: event.text }
 }
 
-export const hookExecutionEnd: NonNullable<HarnessDefinition["executionEnd"]> = (body) => {
-  const event = previousHookBody(body)
-
+export const hookExecutionEnd: NonNullable<HarnessDefinition["executionEnd"]> = (event) => {
   if (event.type !== "execution.end") return undefined
 
   return {

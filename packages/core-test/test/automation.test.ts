@@ -9,22 +9,16 @@ import {
 } from "@vibest/core/automation"
 import { Bus, equalToReplay } from "@vibest/core/bus"
 import { Database } from "@vibest/core/database/database"
-import { migrations, open } from "@vibest/core/database/migration"
-import { CORE_PROJECTION_SCHEMA, inspectSchema, LOG_SCHEMA } from "@vibest/core/database/schema.sql"
 import { Projectors } from "@vibest/core/reactor"
 import { Automation as AutomationSchema } from "@vibest/schema/automation"
-import { randomId } from "@vibest/schema/id"
-import { Identifier } from "@vibest/schema/identifier"
 import { Mcp as McpSchema } from "@vibest/schema/mcp"
 import { ProjectEvent } from "@vibest/schema/project-event"
 import { SessionEvent } from "@vibest/schema/session-event"
 import { memorySqlite } from "@vibest/testkit/bun"
 import { Clock, Cron, DateTime, Deferred, Duration, Effect, Exit, Fiber, Layer, Option, Queue, Result } from "effect"
-import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 
 import { makeHarness, PROJECT_ID, SESSION_ID } from "./automation-harness.ts"
-import { beforeStoredNames } from "./before-stored-names.ts"
 
 describe("Automation core", () => {
   it("parses relative, ISO offset, and zoned wall-clock times, coalesces missed every slots, and guards DST fallback", () => {
@@ -641,88 +635,6 @@ describe("Automation core", () => {
   )
 
   it.effect(
-    "upgrades a pre-automation SQLite database cleanly via open() and preserves automation rows across Bus.rebuild",
-    () =>
-      Effect.gen(function* () {
-        const preAutomationLayer = Layer.fresh(Projectors.replay.pipe(Layer.provideMerge(memorySqlite)))
-
-        yield* Effect.gen(function* () {
-          const sql = yield* SqlClient.SqlClient
-          const bus = yield* Bus.Service
-
-          for (const statement of [...LOG_SCHEMA, ...CORE_PROJECTION_SCHEMA]) {
-            yield* sql.unsafe(statement)
-          }
-
-          yield* sql`DROP TRIGGER event_no_delete`
-
-          yield* sql`DROP INDEX session_waiting`
-          yield* beforeStoredNames
-
-          for (const column of ["harness", "provider", "model", "runtime"])
-            yield* sql.unsafe(`ALTER TABLE session DROP COLUMN ${column}`)
-          yield* sql`ALTER TABLE remote DROP COLUMN calls_me`
-          yield* sql`ALTER TABLE inbox DROP COLUMN enqueued_at`
-          yield* sql`ALTER TABLE session RENAME COLUMN title TO name`
-          yield* sql`ALTER TABLE execution RENAME COLUMN allocated_at TO booked_at`
-
-          for (const [table, from, to] of [
-            ["session", "origin_remote_id", "origin_remote"],
-            ["session", "origin_project_id", "origin_project"],
-            ["session", "origin_session_id", "origin_session"],
-            ["outbox", "actor_session_id", "from_session"],
-            ["outbox", "actor_agent", "from_agent"],
-            ["outbox", "actor_title", "from_title"],
-            ["outbox", "actor_machine", "from_machine"],
-          ])
-            yield* sql.unsafe(`ALTER TABLE ${table} RENAME COLUMN ${from} TO ${to}`)
-
-          yield* sql`INSERT INTO kv (key, value) VALUES ('ledger', ${randomId()})`
-          yield* bus.transaction(
-            bus.publish(ProjectEvent.Created, { projectId: PROJECT_ID, directory: "/tmp/legacy", repositories: [] }),
-          )
-
-          assert.strictEqual(yield* inspectSchema(), "ready")
-
-          yield* open()
-
-          const applied = yield* sql<{ id: string }>`SELECT id FROM migration`
-          assert.deepStrictEqual(
-            applied.map((row) => row.id),
-            migrations.map((migration) => migration.id),
-          )
-          assert.deepStrictEqual(
-            (yield* sql<{ key: string }>`SELECT key FROM kv`).map((row) => row.key),
-            ["event_log"],
-          )
-
-          const automationId = AutomationSchema.ID.make(`aut_${Identifier.make().ascending(1_700_000_000_000)}`)
-          yield* sql`INSERT INTO automation (
-            id, project_id, actor_type, actor_session_id, name, trigger, time_zone, action,
-            status, next_due_at, expires_at, run_count, failures, time_created, time_updated
-          ) VALUES (
-            ${automationId}, ${PROJECT_ID}, 'session', ${SESSION_ID}, 'survives-rebuild',
-            '{"type":"every","every":"5 minutes"}', 'UTC', '{"type":"code","code":"return null"}',
-            'active', 1700000300000, NULL, 0, 0, 1700000000000, 1700000000000
-          )`
-
-          yield* bus.rebuild
-
-          const preserved = yield* sql<{ id: string; name: string }>`SELECT id, name FROM automation`
-          assert.deepStrictEqual(preserved, [{ id: automationId, name: "survives-rebuild" }])
-
-          const projects = yield* sql<{ id: string }>`SELECT id FROM project`
-          assert.deepStrictEqual(
-            projects.map((row) => row.id),
-            [PROJECT_ID],
-          )
-
-          assert.strictEqual(yield* inspectSchema(), "ready")
-        }).pipe(Effect.provide(preAutomationLayer))
-      }),
-  )
-
-  it.effect(
     "serializes in-flight tick against concurrent armNext from unrelated create so slow-a executes only once",
     () =>
       Effect.gen(function* () {
@@ -875,6 +787,31 @@ describe("Automation core", () => {
         assert.strictEqual(after.lastOutcome, "failed")
         assert.include(after.lastOutput ?? "", "boom")
         assert.isUndefined(after.retryAt)
+      }).pipe(Effect.provide(harness.layer))
+    }),
+  )
+
+  it.effect("a populated automation survives Bus.rebuild", () =>
+    Effect.gen(function* () {
+      const harness = makeHarness()
+
+      yield* Effect.gen(function* () {
+        const automation = yield* Automation.Service
+        const bus = yield* Bus.Service
+        const { sql } = yield* Database.Service
+
+        const created = yield* automation.create({
+          name: "survives-rebuild",
+          projectId: PROJECT_ID,
+          actor: { type: "session", sessionId: SESSION_ID },
+          trigger: { type: "every", every: "5 minutes" },
+          action: { type: "code", code: "return null" },
+        })
+
+        yield* bus.rebuild
+        assert.deepStrictEqual(yield* sql<{ id: string; name: string }>`SELECT id, name FROM automation`, [
+          { id: created.automationId, name: "survives-rebuild" },
+        ])
       }).pipe(Effect.provide(harness.layer))
     }),
   )

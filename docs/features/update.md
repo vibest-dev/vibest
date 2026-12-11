@@ -56,16 +56,16 @@ pane on the same conversation, with a new harness process and the new integratio
 ## U11. An older release moves onto this version by install.sh
 
 An older release, installed with `install.sh`, with vibestd and Pi agents running, moves onto this version by
-`install.sh` of this version and then `vibest server restart`: the older vibestd does not answer `server.ping`, so the
-restart stops it by the pid it recorded and starts this version's; vibestd answers with the new version, the entry
+`install.sh` of this version and then `vibest server restart`: the restart asks the older vibestd to stop with
+`server.stop` and starts this version's; vibestd answers with the new version, the entry
 session and the subagent restart in new panes with their session and conversation and a new harness process,
-sessions are still listed, and the tasks the older release made are listed as issues. The older release is a real
-build of an earlier commit, packed and installed the way a release is. Its own `vibest upgrade` cannot move onto this
-version (docs/design/distribution.md, Updating from 0.0.2-beta.15 and earlier).
+sessions are still listed, and so are the issues the older release made. The older release is the last release a
+user updates from: its published GitHub release assets and npm tarballs, installed with its own install.sh or npm. A release older than
+0.0.2-beta.17 is not updated from: such a machine installs 0.0.2-beta.17 once, then updates.
 
-The checks that need a release newer than this one (U14 to U19) use a build of that same earlier commit labelled
-99.0.0. The commit (`OLDER_COMMIT` in `e2e/src/world/release-build.ts`) moves forward when an event migration or a
-protocol change lands after it, so the older release is one this version can still take over.
+The checks that need a release newer than this one (U14 to U19) use a build of this checkout labelled 99.0.0. The
+older release (`OLDER_VERSION` in `e2e/src/world/release-build.ts`) moves to each new release once
+it is published.
 
 ## U13. Installing a channel
 
@@ -120,8 +120,8 @@ downloaded once. It runs the package manager that lives beside the install when 
 vibest it installed takes over the update: vibestd answers with the new version and the agents restart, as for an
 `install.sh` install. When the package manager fails, `vibest upgrade` exits 1 with its output, says which version the
 installed vibest reports, and leaves vibestd running; when it was refused permission (an npm prefix such as `/usr/local`
-that root owns), it also names the command to run (`sudo` followed by that install), and then `vibest upgrade`. When it succeeds but put the new version somewhere else, the vibest
-it links says so and does not touch vibestd. Checked for npm with node's own prefix, npm with a prefix of its own, pnpm
+that root owns), it also names the command to run (`sudo` followed by that install), and then `vibest upgrade`. When it succeeds but the vibest it links does not report the new version (it
+put it somewhere else), `vibest upgrade` says so and does not touch vibestd. Checked for npm with node's own prefix, npm with a prefix of its own, pnpm
 and bun, on the npm install of `pnpm verify`: each is skipped without this build's npm tarballs, when that package
 manager is not on `PATH`, and (npm with node's own prefix) when node has no npm of its own.
 

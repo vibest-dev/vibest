@@ -987,7 +987,7 @@ works on day one.
 | Read-only      | arguments that keep the CLI from editing files (plan or read-only sandbox modes)                                                                                                         | the instruction "do not edit files" |
 | Interrupt      | how the agent's current work is stopped: `interrupt: { keys }` sends a key sequence, `interrupt: "integration"` puts an interrupt on the session's inbox stream for the harness's plugin | `Escape`                            |
 
-**Integration side: plugins embedded in the binary and loaded at launch, never installed.** vibest's plugin for each harness (`harnesses/<harness>`, `script/build-harnesses.ts`) and `skills/` are packed into one deterministic archive and embedded inside the compiled `vibest` binary at build time. On `vibestd` startup, embedded assets are materialized idempotently to `<VIBEST_HOME>/cache/assets/<version>-<hash>/`; source runs fall back to looking beside the binary. The adapter loads the plugin into each session it starts: Pi `-e <dir>/extension.mjs`, Claude Code `--plugin-dir <dir>`, Grok Build `--no-leader --plugin-dir <dir>`, OpenCode `OPENCODE_CONFIG_CONTENT` naming `<dir>` as a plugin package. agy cannot load a plugin's hooks at launch: vibestd keeps `<VIBEST_HOME>/harnesses` a link to the current `harnesses/`, and `vibest harness setup agy` registers `<VIBEST_HOME>/harnesses/agy` in `~/.gemini/config/plugins.json` after the user confirms the shown diff, replacing an older `<VIBEST_HOME>/harnesses/agy/.agents/plugins` entry.
+**Integration side: plugins embedded in the binary and loaded at launch, never installed.** vibest's plugin for each harness (`harnesses/<harness>`, `script/build-harnesses.ts`) and `skills/` are packed into one deterministic archive and embedded inside the compiled `vibest` binary at build time. On `vibestd` startup, embedded assets are materialized idempotently to `<VIBEST_HOME>/cache/assets/<version>-<hash>/`; source runs fall back to looking beside the binary. The adapter loads the plugin into each session it starts: Pi `-e <dir>/extension.mjs`, Claude Code `--plugin-dir <dir>`, Grok Build `--no-leader --plugin-dir <dir>`, OpenCode `OPENCODE_CONFIG_CONTENT` naming `<dir>` as a plugin package. agy cannot load a plugin's hooks at launch: vibestd keeps `<VIBEST_HOME>/harnesses` a link to the current `harnesses/`, and `vibest harness setup agy` registers `<VIBEST_HOME>/harnesses/agy` in `~/.gemini/config/plugins.json` after the user confirms the shown diff.
 Each of these adds to what the harness loads; the user's own plugins, extensions and hooks keep loading beside it
 (checked against Pi 1.4 and Claude Code 2.1.316). Why not install into the harness's config:
 
@@ -1333,8 +1333,6 @@ npm in its prefix. Its own entries:
   projects/<project id>/     the project folder: preferences.md, notes.md, memory/, artifacts/
   worktrees/<repository>/<name>/   isolated Workspaces (omac naming, `.worktreeinclude` copied)
 ```
-
-A leftover `memories/` is folded into `memory/` and removed when vibestd starts, and again when a session starts in that project. If `memory/` is absent, `memories/` is renamed. If both are present, a free path is moved, an identical file is dropped, and a file that differs is kept beside the existing one as `<name>.from-memories-<UTC timestamp><ext>`.
 
 The system prompt each harness gets is not kept here. It is generated again from the session's row and the
 Project's files on every harness start (new, resume, restart, handoff to another harness) and written to

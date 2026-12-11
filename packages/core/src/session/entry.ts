@@ -25,7 +25,6 @@ import { Harness, harnessList } from "../harness.ts"
 import { Harnesses } from "../harness/registry.ts"
 import { terminalPresence } from "../inbox.ts"
 import { Plugins } from "../plugin.ts"
-import { migrateProjectMemory } from "../project/memory-folder.ts"
 import { Processes } from "../runtime/processes.ts"
 import { formatTerminal, type Runtime, Runtimes, type Terminal } from "../runtime/registry.ts"
 import { KEY_ENV } from "../secret/store.ts"
@@ -278,7 +277,6 @@ const make = Effect.gen(function* () {
   }) {
     const { projectId: id, root, at } = input
     const fresh = input.harnessSession === "new"
-    yield* migrateProjectMemory(fs, layout.project(id))
     const current = yield* targetSession(id, input.sessionId, fresh)
     const chosenAgent = yield* rootAgent(current, fresh, input.agent)
 
@@ -453,7 +451,6 @@ const make = Effect.gen(function* () {
   }) {
     const { projectId, directory, terminal } = input
     const fresh = input.harnessSession === "new"
-    yield* migrateProjectMemory(fs, layout.project(projectId))
     const initial = yield* targetSession(projectId, input.sessionId, fresh)
     const chosenAgent = yield* rootAgent(initial, fresh, input.agent)
 

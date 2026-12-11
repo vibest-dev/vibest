@@ -20,14 +20,11 @@ while it is held and a killed vibestd leaves no stale lock. It is written in pla
 would be unlocked) or unlinked (a contender may have the old inode open); release empties it. A failed `flock` is
 taken as held by another process without reading errno.
 A replacement never signals a vibestd that answers Ping and never removes its socket or lock; the outcome is what Ping shows afterwards.
-A vibestd from before protocol 29 answers `server.ping` with 404 (a timeout or refused connection is never taken for one); `vibest server restart`, `vibest server stop` and
-`vibest upgrade` stop it with SIGTERM at the pid in `vibestd.json`, once `ps -p <pid> -o command=` shows `vibest` or
-`vibestd`, wait 15 s for that pid to exit, and do not ask it first (it cannot refuse with `ServerBusy`).
+A vibestd older than 0.0.2-beta.17 is not replaced: `vibest server restart` names 0.0.2-beta.17 as the release to install first.
 A new vibestd that fails after the stop gets the command that starts the old binary again, when it is another file.
-It sends one `server.stop` (the same call on every protocol since 29, so in the running vibestd's
+It sends one `server.stop` (the same call on every release since 0.0.2-beta.17, so in the running vibestd's
 protocol), never again: only one of vibestd's own refusals, decoded, changes nothing; an accepted, lost or
-undecodable reply, or none, is a hint and Ping decides. A vibestd before 0.0.1-beta.10 refuses while any agent or
-queued message is active. The client waits 55 s for the reply (above an older vibestd's two 20 s quiet checks and a
+undecodable reply, or none, is a hint and Ping decides. The client waits 55 s for the reply (above an older vibestd's two 20 s quiet checks and a
 5 s drain, so only a wedged vibestd reaches it) and 15 s for the old one to stop answering; nothing answering is not
 proof it exited, so the new vibestd waits for the lock, boundedly. With `--version` (15 s) and the new start, a
 replacement ends in about two minutes whatever the other side does, not counting the wait for the yes.

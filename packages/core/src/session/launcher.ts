@@ -30,7 +30,6 @@ import { Inbox } from "../inbox.ts"
 import { InboxStore } from "../inbox/store.ts"
 import { IssueStore } from "../issue/store.ts"
 import { listProjectRepositories, projectRoot } from "../project/create.ts"
-import { migrateProjectMemory } from "../project/memory-folder.ts"
 import { ProjectStore } from "../project/store.ts"
 import { Runtimes, type Runtime, type Terminal } from "../runtime/registry.ts"
 import { Secret } from "../secret/secret.ts"
@@ -485,7 +484,6 @@ export const make = Effect.gen(function* () {
 
   const start = Effect.fn("Launcher.start")(
     function* (h: Runtime, session: SessionRow, first: FirstInput, now: StartNow = {}) {
-      yield* migrateProjectMemory(fs, layout.project(session.projectId))
       const { root, cwd } = yield* locate(session)
       const beside = now.splitFrom === undefined ? undefined : yield* splitRow(now.splitFrom)
       const near = beside === undefined ? undefined : terminalOf(beside)?.target

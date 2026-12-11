@@ -85,7 +85,7 @@ and `integration stop` ends cleanly.
 
 ## 3. Runner
 
-`e2e` (Bun, private package): `pnpm e2e [area | id …] [--tier gate|agent|all] [--jobs N] [--no-cache]
+`e2e` (Bun, private package): `pnpm e2e [area | id …] [--tier gate|agent|all] [--jobs N] [--shard i/n] [--no-cache]
 [--strict]`. Each check runs in a World of its own, so a check passes alone or not at all.
 
 - **Pool.** Checks run in parallel in a pool shared by every worktree and every `pnpm e2e` on the machine: its slots are
@@ -93,6 +93,9 @@ and `integration stop` ends cleanly.
   load average is below the CPU count (one always runs when no slot is busy). `--jobs N` runs ungated: N checks at a
   time, with no load gate, ignoring the machine cap (it never waits for slots other runs hold). Checks start longest
   first, by the duration each last took (`vibest-e2e/timings.json`).
+- **Shards.** `--shard i/n` runs every n-th selected check from the i-th, so the n parts of one selection run each check
+  exactly once. CI splits its slowest areas into parts this way (one job each) and runs every job one check at a time
+  (`--jobs 1`): more runners, never more load on one.
 - **Flaky under load.** A failed check is run again alone. If it then passes it is reported `flaky-under-load`, which
   still fails the run.
 - **Tiers.** `gate` (the default) and `agent` (a real model; an agent
@@ -241,10 +244,6 @@ a real model. No script can prove these, so the verifying agent does them by han
 
 Notes on particular checks:
 
-- U2, U4, U6 and U11 start from an old install that is a copy of this build whose version is patched to an older one,
-  until a published previous release shares this build's database schema; then they move to that release, downloaded
-  once into an E2E cache. U11's old install also has its protocol patched one lower, since only an older binary that
-  hands the restart step on can pass it.
 - G7 uses its own HOME, HC_SESSION, HC_SOCKET and XDG directories; it never contacts the user's herdr-core or changes
   harness configuration outside that temporary root. Its fixture runtime plugin is `fixtures/status-runtime.ts`.
 - The guard rules themselves are `guard.test.ts`; when vibestd is unreachable or rejects a guard call,

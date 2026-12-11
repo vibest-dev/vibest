@@ -103,7 +103,7 @@ const fakeVibestd = (socket: string, ping: Schema.JsonObject, pauseAcceptedSocke
 
 layer(Platform.services)("server stop and ping socket handling", (it) => {
   it.effect(
-    "a planned Stop is accepted with a session herdr cannot be asked about and a message queued for it: the CLI with no terminal is refused, every Stop is checked, then vibestd exits and the message stays on disk for the next one",
+    "a planned Stop is accepted with a stopped session and a message queued for it before the stop: the CLI with no terminal is refused, every Stop is checked, then vibestd exits and the message stays on disk for the next one",
     () =>
       Effect.gen(function* () {
         const layout = yield* Layout.make(yield* tempDirectory("vibest-home-"))
@@ -124,7 +124,7 @@ layer(Platform.services)("server stop and ping socket handling", (it) => {
               model: null,
               status: "unknown",
               startedAt: 1,
-              exitedAt: 1,
+              exitedAt: null,
               executionState: "succeeded",
               executionPromptedAt: 0,
               createdAt: 1,
@@ -133,7 +133,10 @@ layer(Platform.services)("server stop and ping socket handling", (it) => {
             yield* projectOf(seededProject),
           )
 
-          return (yield* db.inbox.insertSend("b0050001-b005-4b00-8b00-b0050001b005", "queued"))!
+          const queued = (yield* db.inbox.insertSend("b0050001-b005-4b00-8b00-b0050001b005", "queued"))!
+          yield* db.session.stopProcess("b0050001-b005-4b00-8b00-b0050001b005", { type: "user" })
+
+          return queued
         }).pipe(
           Effect.provide(
             Layer.mergeAll(ProjectStore.layer, SessionStore.layer, InboxStore.layer, RemoteStore.layer).pipe(
@@ -153,7 +156,7 @@ layer(Platform.services)("server stop and ping socket handling", (it) => {
 
           const cli = yield* runVibest(layout.home, env, ["server", "restart"])
           assert.notStrictEqual(cli.code, 0)
-          assert.include(cli.stderr, "needs a yes on a terminal; nothing was stopped")
+          assert.include(cli.stderr, "needs a yes on a terminal, or --yes; nothing was stopped")
 
           const raw = yield* connect(layout.socket)
 

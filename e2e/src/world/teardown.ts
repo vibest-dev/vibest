@@ -203,7 +203,7 @@ export const stopRecordedServer = async (root: string) => {
   const realRoot = await fs.realpath(root).catch(() => root)
   const under = (dir: string, target: string) => target === dir || target.startsWith(dir + path.sep)
 
-  for (const file of [...(await pathsNamed(root, "vibestd.json")), ...(await pathsNamed(root, "vibestd.pid"))]) {
+  for (const file of await pathsNamed(root, "vibestd.json")) {
     const server = await recordedVibestd(file)
 
     if (server === undefined || server.socket === "") continue

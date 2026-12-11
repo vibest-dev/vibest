@@ -10,7 +10,6 @@ import type { Schema } from "effect"
 import { agy as agyWith, agyModels } from "../src/agy.ts"
 import { claude, claudeMenuKey, claudeModels } from "../src/claude.ts"
 import { grok, grokModels } from "../src/grok.ts"
-import { opencode } from "../src/opencode.ts"
 import { pi, piModels } from "../src/pi.ts"
 
 const agy = agyWith((file) => fs.readFileSync(file, "utf8"))
@@ -90,7 +89,6 @@ describe("HarnessAdapter", () => {
   describe("agy's setup registers vibest's plugin in agy's plugins.json", () => {
     const context = { userHome: "/h", pluginDir: "/h/.vibest/harnesses/agy" }
     const entry = { path: "/h/.vibest/harnesses/agy" }
-    const legacy = { path: "/h/.vibest/harnesses/agy/.agents/plugins" }
     const setup = agy.setup!
 
     const after = (current: string | undefined) => {
@@ -119,19 +117,6 @@ describe("HarnessAdapter", () => {
     it("has nothing to do once the entry is there", () => {
       const done = setup.edit(undefined, context)
       assert.isUndefined(setup.edit(done !== undefined && "after" in done ? done.after : "", context))
-    })
-
-    it("replaces the old .agents/plugins entry in place, keeping the user's other entries and keys", () => {
-      const current = JSON.stringify({ inherits: [{ path: "/shared.json" }], entries: [legacy, { path: "~/mine" }] })
-      assert.deepStrictEqual(after(current), {
-        inherits: [{ path: "/shared.json" }],
-        entries: [entry, { path: "~/mine" }],
-      })
-    })
-
-    it("drops the old .agents/plugins entry when the flat entry is already there", () => {
-      const current = JSON.stringify({ entries: [{ path: "~/mine" }, legacy, entry] })
-      assert.deepStrictEqual(after(current), { entries: [{ path: "~/mine" }, entry] })
     })
 
     it("refuses a file that is not a JSON object, or whose entries is not a list", () => {
@@ -351,64 +336,6 @@ describe("HarnessAdapter", () => {
       })
       assert.isUndefined(prompt({ type: "accepted" }))
     }
-  })
-
-  it("the bodies the integrations of the release before still post across an update are read as before", () => {
-    assert.deepStrictEqual(
-      ADAPTERS.pi.executionEnd!({ type: "agent_settled", text: "done", error: "", aborted: false, execution: 7 }),
-      { reply: "done", executionId: 7 },
-    )
-    assert.deepStrictEqual(
-      ADAPTERS.pi.executionEnd!({ type: "agent_settled", text: "", error: "aborted", aborted: true }),
-      {
-        reply: "",
-        interrupted: true,
-      },
-    )
-    assert.deepStrictEqual(ADAPTERS.pi.prompt!({ type: "accepted", ids: [3] }), { messageIds: [3] })
-    assert.deepStrictEqual(ADAPTERS.pi.prompt!({ type: "accepted", execution: 7 }), { executionId: 7 })
-    assert.isUndefined(ADAPTERS.pi.prompt!({ type: "input", text: "line", source: "extension" }))
-    const complete = { hook_event_name: "ExecutionComplete", session_id: "c1", last_assistant_message: "done" }
-    assert.deepStrictEqual(ADAPTERS.claude.executionEnd!({ ...complete, reason: "answer", execution: 7 }), {
-      reply: "done",
-      executionId: 7,
-    })
-    assert.deepStrictEqual(ADAPTERS.claude.executionEnd!({ ...complete, reason: "aborted" }), {
-      reply: "done",
-      interrupted: true,
-    })
-    assert.deepStrictEqual(
-      ADAPTERS.claude.executionEnd!({
-        ...complete,
-        reason: "refusal",
-        refusal: { category: "cyber", explanation: null },
-      }),
-      { reply: "done", failure: "refusal: cyber" },
-    )
-    assert.deepStrictEqual(ADAPTERS.claude.executionEnd!({ ...complete, reason: "error" }), {
-      reply: "done",
-      failure: "error: the execution ended on an API error",
-    })
-    const submit = { hook_event_name: "PromptSubmit" }
-    assert.deepStrictEqual(ADAPTERS.claude.prompt!({ ...submit, origin: "vibest", ids: [1], refused: true }), {
-      messageIds: [1],
-      refused: true,
-    })
-    assert.deepStrictEqual(ADAPTERS.claude.prompt!({ ...submit, origin: "composer", text: "hi" }), { text: "hi" })
-    assert.isUndefined(ADAPTERS.claude.prompt!({ ...submit, origin: "peer", text: "hi" }))
-    assert.deepStrictEqual(
-      opencode.executionEnd!({ type: "execution_end", text: "done", error: "", interrupted: false, execution: 7 }),
-      { reply: "done", executionId: 7 },
-    )
-    assert.deepStrictEqual(opencode.executionEnd!({ type: "execution_end", text: "", error: "boom" }), {
-      reply: "",
-      failure: "boom",
-    })
-    assert.deepStrictEqual(opencode.executionEnd!({ type: "execution_end", text: "", interrupted: true }), {
-      reply: "",
-      interrupted: true,
-    })
-    assert.deepStrictEqual(opencode.prompt!({ type: "accepted", ids: [2] }), { messageIds: [2] })
   })
 
   it("an entry session with no conversation yet starts without a session id or resume flag", () => {

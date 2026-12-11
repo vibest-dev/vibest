@@ -1,8 +1,6 @@
 package sock
 
 import (
-	"errors"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -34,11 +32,7 @@ func ServerInfoPathIn(home string) string {
 }
 
 func ReadServerInfo(home string) ([]byte, error) {
-	data, err := os.ReadFile(ServerInfoPathIn(home))
-	if errors.Is(err, fs.ErrNotExist) {
-		return os.ReadFile(filepath.Join(home, "vibestd.pid"))
-	}
-	return data, err
+	return os.ReadFile(ServerInfoPathIn(home))
 }
 
 func LogPathIn(home string) string {

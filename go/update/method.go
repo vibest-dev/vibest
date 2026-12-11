@@ -127,6 +127,14 @@ func DetectInstallMethod(selfArgv []string, realPath string) InstallMethod {
 }
 
 func InstallCommand(realPath, version string, target *PlatformTarget) PackageInstall {
+	return installCommand(realPath, version, target, isFile)
+}
+
+func InstallCommandElsewhere(realPath, version string, target *PlatformTarget) PackageInstall {
+	return installCommand(realPath, version, target, func(string) bool { return false })
+}
+
+func installCommand(realPath, version string, target *PlatformTarget, exists func(string) bool) PackageInstall {
 	pkg := "@vibest/cli@" + version
 	manager, ok := OwnerOf(realPath)
 	if !ok {
@@ -136,7 +144,7 @@ func InstallCommand(realPath, version string, target *PlatformTarget) PackageIns
 	case ManagerBun:
 		bin := joinPath(manager.Home, "bin")
 		return PackageInstall{
-			Program: managerIn(bin, true, "bun"),
+			Program: managerIn(bin, true, "bun", exists),
 			Args:    []string{"add", "-g", pkg, "@vibest/cli-" + target.ID + "@" + version},
 			Env:     []EnvVar{{Name: "BUN_INSTALL", Value: manager.Home}},
 			Bin:     GlobalBin{Dir: bin},
@@ -144,7 +152,7 @@ func InstallCommand(realPath, version string, target *PlatformTarget) PackageIns
 	case ManagerPnpm:
 		home, _, found := strings.Cut(realPath, "/global/")
 		install := PackageInstall{
-			Program: managerIn(home, found, "pnpm"),
+			Program: managerIn(home, found, "pnpm", exists),
 			Args:    []string{"add", "-g", pkg},
 			Bin:     GlobalBin{Ask: true, Args: []string{"bin", "-g"}, Then: ""},
 		}
@@ -155,7 +163,7 @@ func InstallCommand(realPath, version string, target *PlatformTarget) PackageIns
 	case ManagerNpm:
 		bin := joinPath(manager.Prefix, "bin")
 		return PackageInstall{
-			Program: managerIn(bin, true, "npm"),
+			Program: managerIn(bin, true, "npm", exists),
 			Args:    []string{"install", "-g", "--prefix", manager.Prefix, pkg},
 			Bin:     GlobalBin{Dir: bin},
 		}
@@ -167,12 +175,12 @@ func InstallCommand(realPath, version string, target *PlatformTarget) PackageIns
 	}
 }
 
-func managerIn(dir string, hasDir bool, name string) string {
+func managerIn(dir string, hasDir bool, name string, exists func(string) bool) string {
 	if !hasDir {
 		return name
 	}
 	path := joinPath(dir, name)
-	if isFile(path) {
+	if exists(path) {
 		return path
 	}
 	return name

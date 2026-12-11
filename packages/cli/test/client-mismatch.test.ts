@@ -84,11 +84,7 @@ describe("vibest.sock legacy and edge cases", () => {
       assert.match(String(Exit.isFailure(refused) && Cause.pretty(refused.cause)), new RegExp(`protocol ${PROTOCOL}`))
       assert.match(String(Exit.isFailure(refused) && Cause.pretty(refused.cause)), /vibest server start/)
       const said = String(Exit.isFailure(refused) && Cause.pretty(refused.cause))
-      assert.include(
-        said,
-        "vibestd 0.0.0 (pid unknown, command unknown)",
-        "a legacy pid is never guessed from vibestd.pid",
-      )
+      assert.include(said, "vibestd 0.0.0 (pid unknown, command unknown)")
       assert.include(said, `vibest ${VERSION} (`)
       assert.include(said, "kill -TERM <pid>")
       assert.include(said, "vibestd is older (0.0.0); run vibest upgrade")

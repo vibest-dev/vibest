@@ -1,5 +1,5 @@
 #!/bin/sh
-# Install vibest: curl -fsSL https://github.com/vibest-dev/vibest/releases/latest/download/install.sh | sh
+# Install vibest: curl -fsSL https://github.com/vibest-dev/vibest/releases/download/v<version>/install.sh | sh
 # The newest stable release; with --beta (sh -s -- --beta), the newest release of either channel, beta or stable.
 #
 # Each version unpacks into its own directory, ~/.local/share/vibest/versions/<version>/ (bin/vibest entrypoint paired
@@ -67,7 +67,7 @@ else
     # GitHub's Latest release is the newest stable: betas are prereleases.
     release=$(curl -fsSL "$source/latest/download/version" 2>/dev/null | grep -x '[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*' || true)
     if [ -z "$release" ]; then
-      echo "vibest: there is no stable release yet ($source/latest/download/version names none); for the newest beta: curl -fsSL $source/latest/download/install.sh | sh -s -- --beta" >&2
+      echo "vibest: there is no stable release yet ($source/latest/download/version names none); for the newest beta, run this install.sh again with sh -s -- --beta instead of sh" >&2
       exit 1
     fi
   else

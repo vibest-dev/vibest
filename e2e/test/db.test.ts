@@ -18,7 +18,7 @@ const tempWorld = async () => {
 }
 
 describe("world db helpers", () => {
-  test("entrySessionId resolves latest live local root session on current and legacy schemas", async () => {
+  test("entrySessionId resolves the latest live local root session", async () => {
     const current = await tempWorld()
 
     try {
@@ -29,7 +29,7 @@ describe("world db helpers", () => {
           id TEXT PRIMARY KEY,
           project_id TEXT NOT NULL,
           parent_session_id TEXT,
-          origin_remote_id TEXT,
+          origin_machine_id TEXT,
           created_at INTEGER NOT NULL,
           active_at INTEGER,
           ended_at INTEGER
@@ -48,36 +48,9 @@ describe("world db helpers", () => {
     } finally {
       await fs.rm(current.root, { recursive: true, force: true })
     }
-
-    const legacy = await tempWorld()
-
-    try {
-      const db = new Database(legacy.file)
-      db.run("CREATE TABLE project (id TEXT PRIMARY KEY, directory TEXT NOT NULL, entry_session_id TEXT)")
-      db.run(
-        `CREATE TABLE session (
-          id TEXT PRIMARY KEY,
-          project_id TEXT NOT NULL,
-          parent_session_id TEXT,
-          origin_peer TEXT,
-          created_at INTEGER NOT NULL,
-          active_at INTEGER,
-          ended_at INTEGER
-        )`,
-      )
-      const directory = await fs.realpath(legacy.repo)
-      db.run("INSERT INTO project VALUES ('p1', ?, 's-legacy')", [directory])
-      db.run("INSERT INTO session VALUES ('s-legacy', 'p1', NULL, NULL, 100, 100, NULL)")
-      db.run("INSERT INTO session VALUES ('s-peer', 'p1', NULL, 'peer-1', 200, 200, NULL)")
-      db.close()
-
-      expect(await entrySessionId(legacy.repo, legacy.home)).toBe("s-legacy")
-    } finally {
-      await fs.rm(legacy.root, { recursive: true, force: true })
-    }
   })
 
-  test("SESSIONS formats structured JSON and legacy process.terminal values", async () => {
+  test("SESSIONS formats structured process.terminal values", async () => {
     const db = new Database(":memory:")
 
     try {
@@ -113,7 +86,6 @@ describe("world db helpers", () => {
         ["s-hc-sock", "hc", JSON.stringify({ address: "t2", socket: "/tmp/hc.sock" }), "t2@/tmp/hc.sock"],
         ["s-rex", "rex", JSON.stringify({ block: "b9", session: "vbe-1" }), "vbe-1/b9"],
         ["s-custom", "status-fixture", JSON.stringify({ id: "vbe-1/t3" }), "vbe-1/t3"],
-        ["s-legacy", "herdr", "vbe-1/w2:p4", "vbe-1/w2:p4"],
       ]
 
       for (const [id, runtime, terminal] of cases) {

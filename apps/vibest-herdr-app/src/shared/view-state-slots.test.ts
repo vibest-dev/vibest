@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import type { PanelFile } from "./panel-file.ts"
-import { CACHE, SIGNAL, type Slot, storedOrLegacy, switchChoice, VIEW } from "./view-state-slots.ts"
+import { CACHE, SIGNAL, type Slot, switchChoice, VIEW } from "./view-state-slots.ts"
 
 const roundTrip = <T>(slot: Slot<T>, value: T): T => slot.parse(slot.serialize(value))
 
@@ -56,23 +56,6 @@ describe("view state slots", () => {
     expect(roundTrip(VIEW.foldedMachines, ["mac-mini"])).toEqual(["mac-mini"])
     expect(roundTrip(VIEW.feedSessions, ["local:ses_1"])).toEqual(["local:ses_1"])
     expect(VIEW.filesTreeOpen.serialize(true)).toBe("1")
-  })
-})
-
-describe("storedOrLegacy", () => {
-  it("keeps the shared value when there is one", () => {
-    expect(storedOrLegacy("list", "board")).toEqual({ stored: "list", adopt: false })
-    expect(storedOrLegacy(["a"], "x")).toEqual({ stored: ["a"], adopt: false })
-  })
-
-  it("adopts a mod's old value when nothing is shared yet", () => {
-    expect(storedOrLegacy(null, "list")).toEqual({ stored: "list", adopt: true })
-    expect(storedOrLegacy("", "list")).toEqual({ stored: "list", adopt: true })
-  })
-
-  it("adopts nothing when the mod never stored it", () => {
-    expect(storedOrLegacy(null, null)).toEqual({ stored: null, adopt: false })
-    expect(storedOrLegacy(null, "")).toEqual({ stored: null, adopt: false })
   })
 })
 
