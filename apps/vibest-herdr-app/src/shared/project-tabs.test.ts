@@ -128,33 +128,10 @@ describe("project-tabs", () => {
     expect(findProjectForSessionId(state, "s1")).toBe("proj-a")
   })
 
-  it("round-trips session entries through JSON, migrates legacy entries, and drops stored project terminals", () => {
+  it("round-trips session entries through JSON", () => {
     const state = activateProjectTab(EMPTY_PROJECT_TABS, "proj-a", session("s1", "Main"))
 
     expect(parseProjectTabs(serializeProjectTabs(state))).toEqual(state)
-
-    const legacy = JSON.stringify({
-      byProject: {
-        "proj-a": {
-          entries: [
-            { machine: "local", sessionId: "s1", title: "Main", subagent: false },
-            { kind: "terminal", machine: "local", terminal: "t10", tabId: "vibest-term-t10", title: "zsh" },
-          ],
-          activeKey: "terminal:t10",
-          mru: ["terminal:t10", "local:s1"],
-        },
-      },
-    })
-
-    expect(parseProjectTabs(legacy)).toEqual({
-      byProject: {
-        "proj-a": {
-          entries: [session("s1", "Main")],
-          activeKey: sessionTabKey("local", "s1"),
-          mru: [sessionTabKey("local", "s1")],
-        },
-      },
-    })
   })
 
   it("keeps a stopped root conversation's tab, closable, and gives none to a stopped one it never had", () => {

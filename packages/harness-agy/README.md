@@ -46,7 +46,7 @@ Outside a vibest agent (no `VIBEST_SESSION_ID`) the hooks report nothing.
 ## Use
 
 Run `vibest harness setup agy` (or `vibest onboard`) once: it shows the entry it adds to
-`~/.gemini/config/plugins.json` (replacing the `harnesses/agy/.agents/plugins` entry an older vibest added) and writes it only when you answer `y`. Until then `vibest harness ls` shows agy
+`~/.gemini/config/plugins.json` and writes it only when you answer `y`. Until then `vibest harness ls` shows agy
 unavailable. The plugin ships inside `@vibest/cli` (`harnesses/agy`, written by its build from `src/plugin.ts`), and
 the registered path does not change across updates. Outside a vibest session (no `VIBEST_SESSION_ID`) its hooks report
 nothing and allow every tool call; vibest's skills are still listed in every agy session.

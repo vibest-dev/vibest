@@ -631,7 +631,7 @@ describe("pi-vibest", () => {
       const sql = yield* SqlClient.SqlClient
       const project = yield* projectOf("r")
       const id = "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
-      yield* sessionStore.insertSession({ id, ...idleRow("pi") }, project)
+      yield* sessionStore.insertSession({ id, ...idleRow("pi"), exitedAt: null }, project)
       const first = (yield* sessionStore.startExecution(id, 1)).execution
       const processId = (yield* sessionStore.currentProcessId(id))!
       yield* sessionStore.patchLive(id, { ready: 1 })
@@ -703,7 +703,7 @@ describe("pi-vibest", () => {
       )
 
       const id2 = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
-      yield* sessionStore.insertSession({ id: id2, ...idleRow("pi") }, project)
+      yield* sessionStore.insertSession({ id: id2, ...idleRow("pi"), exitedAt: null }, project)
       const initial = (yield* sessionStore.startExecution(id2, 1)).execution
       yield* sessionStore.closeExecution(id2, initial, "lost", { failure: { message: "gone" } })
       const inboxStore = yield* InboxStore.Service
