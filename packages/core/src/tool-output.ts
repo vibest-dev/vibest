@@ -464,7 +464,7 @@ export const layer = Layer.effect(
         ? { ...result, logs: nextLogs, truncated: true, ...(outputFile !== undefined && { outputFile }) }
         : result
 
-      if (!result.ok) return logsOnly
+      if (result.outcome === "failed") return logsOnly
 
       const serializedValue = redact(
         result.value === undefined

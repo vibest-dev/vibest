@@ -86,7 +86,7 @@ const herdrAddress = (t: WireTerminal, sessionMachine: string | undefined): stri
 }
 
 const branchOf = (git: Session.Status["git"]): string =>
-  (git?.branch ?? "")
+  (git?.type === "known" ? git.branch : "")
     .split("\n")
     .map((line) => line.split("=").at(-1) ?? "")
     .filter((branch) => branch !== "")

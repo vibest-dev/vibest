@@ -155,7 +155,7 @@ describe("bare vibest --detach and non-TTY session.claim", () => {
           return replyJson(res, {
             projectId: "prj_11111111111111111111111111",
             directory: home,
-            hasRoot: false,
+            firstStart: true,
             place:
               body.detach === true
                 ? { type: "launch", runtime: body.runtime ?? "hc" }
@@ -173,7 +173,7 @@ describe("bare vibest --detach and non-TTY session.claim", () => {
             projectId: "prj_11111111111111111111111111",
             runtime: body.runtime ?? "hc",
             terminal: { address: "t2" },
-            place: "herdr-core t2",
+            location: "herdr-core t2",
             attach: ["env", "HC_SOCKET=/tmp/hc.sock", "hc", "attach", "t2"],
           })
         }

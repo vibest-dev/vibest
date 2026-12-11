@@ -7,7 +7,7 @@ import { sessionHeaders } from "@vibest/protocol/protocol"
 import type { EventStream } from "@vibest/schema/event-stream"
 import { EdgeDirected, EdgeMutual } from "@vibest/schema/session"
 import { FakeRuntime, newSessionId, until } from "@vibest/testkit/fakes"
-import { inboxOf, onB, outboxRows, peerSession, repoStack, twoMachines } from "@vibest/testkit/machines-fakes"
+import { inboxOf, onB, outboxRows, peerSession, repoStack, twoMachines, ssh } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
 import type { TestOptions } from "@vibest/testkit/session"
 import { Cause, Effect, Exit, Predicate, Stream } from "effect"
@@ -24,7 +24,7 @@ const threeMachinesLinked = (
     const { net, a, b, asEntry } = yield* twoMachines(options)
     const c = yield* repoStack(net, options.c)
     net.route("c-host", c.layout.socket)
-    yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mc", target: "c-host" } }))
+    yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mc", target: ssh("c-host") } }))
     yield* until(a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))), (rows) =>
       rows.every((r) => r.status === "connected"),
     )

@@ -67,7 +67,7 @@ describe("Automation core", () => {
 
             if (seen < 3) {
               return Effect.succeed({
-                ok: true,
+                outcome: "succeeded",
                 value: { state: { seen } },
                 logs: [`quiet check ${seen}`],
                 calls: [],
@@ -76,7 +76,7 @@ describe("Automation core", () => {
             }
 
             return Effect.succeed({
-              ok: true,
+              outcome: "succeeded",
               value: { state: { seen }, done: true, send: { prompt: "Alert! Threshold reached." } },
               logs: [`triggering on ${seen}`],
               calls: [],
@@ -141,7 +141,7 @@ describe("Automation core", () => {
           failSend: true,
           executeCode: () =>
             Effect.succeed({
-              ok: true,
+              outcome: "succeeded",
               value: { state: { mutated: true }, done: true, send: { prompt: "Should fail delivery" } },
               logs: [],
               calls: [],
@@ -178,7 +178,7 @@ describe("Automation core", () => {
       const harness = makeHarness({
         executeCode: () =>
           Effect.succeed({
-            ok: false,
+            outcome: "failed",
             error: { kind: "script_error", message: "transient upstream error" },
             logs: [],
             calls: [],
@@ -272,7 +272,7 @@ describe("Automation core", () => {
               yield* Deferred.await(release)
 
               return {
-                ok: true,
+                outcome: "succeeded",
                 value: { state: { completed: true } },
                 logs: ["finished"],
                 calls: [],
@@ -332,7 +332,7 @@ describe("Automation core", () => {
             yield* Deferred.await(release)
 
             return {
-              ok: true,
+              outcome: "succeeded",
               value: { state: { ran: true } },
               logs: [],
               calls: [],
@@ -452,7 +452,7 @@ describe("Automation core", () => {
 
               if (allowed !== undefined && Result.isFailure(allowed)) {
                 return {
-                  ok: false,
+                  outcome: "failed",
                   error: { kind: "tool_denied", message: allowed.failure },
                   logs: [],
                   calls: [],
@@ -461,7 +461,7 @@ describe("Automation core", () => {
             }
 
             return {
-              ok: true,
+              outcome: "succeeded",
               value: null,
               logs: [],
               calls: [],
@@ -542,7 +542,7 @@ describe("Automation core", () => {
             const input = request.bindings?.input as { readonly event?: { readonly data?: { service?: string } } }
 
             return Effect.succeed({
-              ok: true,
+              outcome: "succeeded",
               value: { send: { prompt: `Deploy failed: ${input.event?.data?.service}` } },
               logs: [],
               calls: [],
@@ -783,7 +783,7 @@ describe("Automation core", () => {
         const harness = makeHarness({
           executeCode: () =>
             Effect.sync(() => ({
-              ok: true,
+              outcome: "succeeded",
               value: { state: { seen: ++runs }, done: runs === 2 },
               logs: [],
               calls: [],
@@ -849,7 +849,7 @@ describe("Automation core", () => {
       const harness = makeHarness({
         executeCode: () =>
           Effect.succeed({
-            ok: false,
+            outcome: "failed",
             error: { kind: "script_error", message: "boom" },
             logs: [],
             calls: [],

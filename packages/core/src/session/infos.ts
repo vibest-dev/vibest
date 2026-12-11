@@ -21,13 +21,10 @@ export * as Infos from "./infos.ts"
 
 const LIST_CONCURRENCY = 8
 
-const unreadableGit = (error: string): SessionSchema.Git => ({
-  branch: "",
-  pushed: false,
-  saved: false,
-  why: "",
-  unknown: error,
-})
+const unreadableGit = (error: string): SessionSchema.Git => ({ type: "unknown", error })
+
+const knownGit = (state: Omit<Extract<SessionSchema.Git, { readonly type: "known" }>, "type"> | undefined) =>
+  state === undefined ? unreadableGit("git cannot read it") : ({ type: "known", ...state } as const)
 
 const TASK_CUT = 500
 
@@ -85,23 +82,22 @@ export const make = Effect.gen(function* () {
 
   const readGit = (session: SessionRow, worktree: string) =>
     Effect.gen(function* () {
-      if ((yield* oneRepository(session.projectId)) !== undefined)
-        return (yield* gitState(worktree)) ?? unreadableGit("git cannot read it")
+      if ((yield* oneRepository(session.projectId)) !== undefined) return knownGit(yield* gitState(worktree))
 
       const repos = yield* workspaceGit(worktree)
 
       if (repos) {
         const unsaved = repos.find((r) => !r.saved)
 
-        return {
+        return knownGit({
           branch: repos.map((r) => `${r.name}=${r.branch}`).join("\n"),
           pushed: repos.every((r) => r.pushed),
           saved: repos.every((r) => r.saved),
           why: unsaved ? `${unsaved.name}: ${unsaved.why}` : "",
-        }
+        })
       }
 
-      return (yield* gitState(worktree)) ?? unreadableGit("git cannot read it")
+      return knownGit(yield* gitState(worktree))
     }).pipe(Effect.catch((error) => Effect.succeed(unreadableGit(messageOf(error)))))
 
   const gitOf = Effect.fn("Session.git")(

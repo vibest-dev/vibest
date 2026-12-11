@@ -134,10 +134,19 @@ export const Shown = Schema.Struct({
 
 export type Shown = typeof Shown.Type
 
+export const Target = Schema.Struct({
+  type: Schema.Literal("ssh"),
+  destination: Schema.NonEmptyString.annotate({
+    description: "An ssh destination: user@host, user@host:port, or a Host from the ssh config",
+  }),
+}).annotate({ identifier: "MachineTarget", description: "How this vibestd reaches the machine" })
+
+export type Target = typeof Target.Type
+
 export const Info = Schema.Struct({
   name: Schema.String,
   machineId: Schema.String,
-  target: Schema.String,
+  target: Target,
   status: MachineStatus,
   why: Schema.optional(Schema.String),
   kind: Schema.optional(MachineKind),
@@ -175,7 +184,7 @@ export const Removed = Schema.Struct({ machine: MachineName, notes: Schema.Array
 
 export type Removed = typeof Removed.Type
 
-export const AddInput = Schema.Struct({ name: MachineName, target: Schema.String }).annotate({
+export const AddInput = Schema.Struct({ name: MachineName, target: Target }).annotate({
   identifier: "MachineAddInput",
 })
 

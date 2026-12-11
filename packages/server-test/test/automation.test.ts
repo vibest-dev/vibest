@@ -195,7 +195,7 @@ describe("vibestd /api/automation endpoints", () => {
           payload: {
             agent: "coordinator",
             harness: "pi",
-            fresh: false,
+            harnessSession: "continue",
             terminal: { id: "test/auto-creator" },
           },
         })
@@ -343,7 +343,7 @@ describe("vibestd /api/automation endpoints", () => {
         const claim = (client: typeof cli, id: string) =>
           client["server.session"]["session.claim"]({
             headers: {},
-            payload: { agent: "coordinator", harness: "pi", fresh: false, terminal: { id } },
+            payload: { agent: "coordinator", harness: "pi", harnessSession: "continue", terminal: { id } },
           })
 
         const creator = yield* claim(cli, "test/auto12-creator")
@@ -427,7 +427,7 @@ describe("vibestd /api/automation endpoints", () => {
         const claim = (client: typeof cli, id: string) =>
           client["server.session"]["session.claim"]({
             headers: {},
-            payload: { agent: "coordinator", harness: "pi", fresh: false, terminal: { id } },
+            payload: { agent: "coordinator", harness: "pi", harnessSession: "continue", terminal: { id } },
           })
 
         const creator = yield* claim(cli, "test/auto13-creator")

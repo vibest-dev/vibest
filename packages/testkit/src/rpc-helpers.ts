@@ -67,7 +67,7 @@ export const asClaimedEntry = (repositoryRoot: string, paneId: string) =>
       payload: {
         agent: "coordinator",
         harness: "pi",
-        fresh: false,
+        harnessSession: "continue",
         terminal: { id: `test/${paneId}` },
       },
     })

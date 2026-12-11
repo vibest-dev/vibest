@@ -11,7 +11,7 @@ import {
   probeMachineKind,
 } from "@vibest/server/machine/kind"
 import { until, untilVirtual } from "@vibest/testkit/fakes"
-import { Net, repoStack } from "@vibest/testkit/machines-fakes"
+import { Net, repoStack, ssh } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
 import { fakeHandle } from "@vibest/util/fakes/fake-handle"
 import { Effect, FileSystem, Layer, Queue, Stream } from "effect"
@@ -217,12 +217,16 @@ describe("machine kind across server.ping, server.connected, machine.list, and p
       assert.strictEqual((yield* Queue.take(events)).type, "server.connected")
 
       const added = yield* a.cli(
-        a.raw["server.machine"]["machine.add"]({ payload: { name: "racknerd", target: "b-host" } }),
+        a.raw["server.machine"]["machine.add"]({ payload: { name: "racknerd", target: ssh("b-host") } }),
       )
 
       assert.strictEqual(added.machine.kind, "cloud")
 
-      yield* a.db.remote.addMachine({ name: "offline-box", target: "offline-host", machineId: randomId() })
+      yield* a.db.remote.addMachine({
+        name: "offline-box",
+        target: ssh("offline-host"),
+        machineId: randomId(),
+      })
 
       const listed = yield* until(
         a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),

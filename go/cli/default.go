@@ -135,12 +135,12 @@ func resolveRunning(running *api.EntryAttachedRunning, ui Ui) (*runningAction, e
 	if running == nil {
 		return nil, nil
 	}
-	whereRunning := "session " + running.SessionId + " (" + running.Harness + ") runs in " + running.Place
+	whereRunning := "session " + running.SessionId + " (" + running.Harness + ") runs in " + running.Location
 	if !ui.IsInteractive() {
 		return nil, errors.New(launchFailed("not starting: " + whereRunning + ". Exit it there first, pass --fresh to start a parallel conversation, or run vibest on an interactive terminal to move it here"))
 	}
 	choices := []string{"Move it to this terminal", "Start a new parallel conversation", "Cancel"}
-	prompt := "Session " + running.SessionId + " (" + running.Harness + ") runs in " + running.Place + "."
+	prompt := "Session " + running.SessionId + " (" + running.Harness + ") runs in " + running.Location + "."
 	switch picked, ok := ui.AskChoice(prompt, choices); {
 	case ok && picked == 0:
 		return &runningAction{Move: true, SessionID: running.SessionId}, nil
@@ -151,12 +151,12 @@ func resolveRunning(running *api.EntryAttachedRunning, ui Ui) (*runningAction, e
 }
 
 func sendAttach(client *api.Client, cmd entryArgs, callerEnv map[string]string, runtime *string) (api.SessionAttachResponse, error) {
-	request := api.EntryAttachInput{CallerEnv: callerEnv, Runtime: runtime, Fresh: new(cmd.Fresh), Agent: cmd.Agent}
+	request := api.EntryAttachInput{CallerEnv: callerEnv, Runtime: runtime, Agent: cmd.Agent}
+	if cmd.Fresh {
+		request.HarnessSession = new(api.EntryHarnessSessionNew)
+	}
 	if cmd.Detach {
 		request.Detach = new(true)
-	}
-	if cmd.Agent != nil {
-		request.AgentNamed = new(true)
 	}
 	var response api.SessionAttachResponse
 	err := client.PostJSON(api.EndpointSessionAttach.Path, request, &response)
@@ -169,13 +169,6 @@ func isNoRuntimeDetected(err error) (string, bool) {
 		return "", false
 	}
 	return apiErr.Tagged.Message, true
-}
-
-func optionalTrue(set bool) *bool {
-	if set {
-		return new(true)
-	}
-	return nil
 }
 
 func runDefaultWith(client *api.Client, ping api.PingResult, cmd entryArgs, ui Ui, ctx entryContext) (entryOutcome, error) {
@@ -191,7 +184,6 @@ func runDefaultWith(client *api.Client, ping api.PingResult, cmd entryArgs, ui U
 		return entryOutcome{}, err
 	}
 	client = client.WithHeaders(api.UserHeaders(&opened.ProjectId))
-	agentNamed := cmd.Agent != nil
 	placed, err := sendAttach(client, cmd, ctx.CallerEnv, cmd.Runtime)
 	onboarded := false
 	if err != nil {
@@ -220,9 +212,9 @@ func runDefaultWith(client *api.Client, ping api.PingResult, cmd entryArgs, ui U
 		}
 	}
 	chosenHarness := cmd.Harness
-	if cmd.Harness == nil && !agentNamed && onboarded {
+	if cmd.Harness == nil && cmd.Agent == nil && onboarded {
 		_, savedHarness := savedSettingIn(ctx.Env.Home, "defaultHarness")
-		if !savedHarness && (cmd.Fresh || !placed.HasRoot) {
+		if !savedHarness && (cmd.Fresh || placed.FirstStart) {
 			picked, err := chooseHarness(client, ui, ctx.Env, false)
 			if err != nil {
 				return entryOutcome{}, err
@@ -230,36 +222,36 @@ func runDefaultWith(client *api.Client, ping api.PingResult, cmd entryArgs, ui U
 			chosenHarness = optional(picked)
 		}
 	}
-	effectiveFresh, isMove := cmd.Fresh, false
+	harnessSession := api.EntryHarnessSessionContinue
 	var moveSessionID *string
-	if !cmd.Fresh {
+	if cmd.Fresh {
+		harnessSession = api.EntryHarnessSessionNew
+	} else {
 		action, err := resolveRunning(placed.Running, ui)
 		if err != nil {
 			return entryOutcome{}, err
 		}
 		switch {
 		case action != nil && action.Move:
-			isMove, moveSessionID = true, new(action.SessionID)
+			harnessSession, moveSessionID = api.EntryHarnessSessionMove, new(action.SessionID)
 		case action != nil:
-			effectiveFresh = true
+			harnessSession = api.EntryHarnessSessionNew
 		}
 	}
 	if launch := placed.Place.Launch; launch != nil {
-		return launchEntry(client, cmd, ui, ctx, placed, launch.Runtime, chosenHarness, effectiveFresh, isMove, moveSessionID)
+		return launchEntry(client, cmd, ui, ctx, launch.Runtime, chosenHarness, harnessSession, moveSessionID)
 	}
-	return claimEntry(client, cmd, ui, ctx, placed, chosenHarness, effectiveFresh, isMove, moveSessionID)
+	return claimEntry(client, cmd, ui, ctx, placed, chosenHarness, harnessSession, moveSessionID)
 }
 
-func launchEntry(client *api.Client, cmd entryArgs, ui Ui, ctx entryContext, placed api.SessionAttachResponse, runtime string, harness *string, fresh, isMove bool, moveSessionID *string) (entryOutcome, error) {
+func launchEntry(client *api.Client, cmd entryArgs, ui Ui, ctx entryContext, runtime string, harness *string, harnessSession api.EntryHarnessSession, moveSessionID *string) (entryOutcome, error) {
 	request := api.EntryLaunchInput{
 		SessionId:        moveSessionID,
-		Fresh:            new(fresh),
-		Move:             optionalTrue(isMove),
+		HarnessSession:   new(harnessSession),
 		Harness:          harness,
 		Provider:         cmd.Provider,
 		Model:            cmd.Model,
 		Agent:            cmd.Agent,
-		AgentNamed:       optionalTrue(cmd.Agent != nil),
 		Focus:            new(!cmd.Detach),
 		CallerEnv:        ctx.CallerEnv,
 		RuntimeSessionId: cmd.Session,
@@ -272,7 +264,7 @@ func launchEntry(client *api.Client, cmd entryArgs, ui Ui, ctx entryContext, pla
 	if opened.RoutingSummary != nil {
 		ui.WriteStderr("session: " + *opened.RoutingSummary)
 	}
-	ui.WriteStdout("session " + opened.SessionId + " is starting in " + opened.Place)
+	ui.WriteStdout("session " + opened.SessionId + " is starting in " + opened.Location)
 	if cmd.Detach || len(opened.Attach) == 0 {
 		return entryOutcome{}, nil
 	}
@@ -280,24 +272,22 @@ func launchEntry(client *api.Client, cmd entryArgs, ui Ui, ctx entryContext, pla
 	return entryOutcome{Exec: true, File: resolved[0], Args: resolved[1:], Env: map[string]string{}}, nil
 }
 
-func claimEntry(client *api.Client, cmd entryArgs, ui Ui, ctx entryContext, placed api.SessionAttachResponse, harness *string, fresh, isMove bool, moveSessionID *string) (entryOutcome, error) {
+func claimEntry(client *api.Client, cmd entryArgs, ui Ui, ctx entryContext, placed api.SessionAttachResponse, harness *string, harnessSession api.EntryHarnessSession, moveSessionID *string) (entryOutcome, error) {
 	terminal := placed.Place.Terminal
 	chdir := ""
 	if filepath.Clean(ctx.Here) != filepath.Clean(placed.Directory) {
 		chdir = placed.Directory
 	}
 	request := api.EntryClaimInput{
-		SessionId:  moveSessionID,
-		Harness:    harness,
-		Agent:      cmd.Agent,
-		AgentNamed: optionalTrue(cmd.Agent != nil),
-		Fresh:      fresh,
-		Move:       optionalTrue(isMove),
-		Terminal:   terminal.Terminal,
-		Runtime:    new(terminal.Runtime),
-		Provider:   cmd.Provider,
-		Model:      cmd.Model,
-		Pid:        new(api.Float(ctx.Pid)),
+		SessionId:      moveSessionID,
+		Harness:        harness,
+		Agent:          cmd.Agent,
+		HarnessSession: new(harnessSession),
+		Terminal:       terminal.Terminal,
+		Runtime:        new(terminal.Runtime),
+		Provider:       cmd.Provider,
+		Model:          cmd.Model,
+		Pid:            new(api.Float(ctx.Pid)),
 	}
 	var started api.SessionClaimResponse
 	if err := client.PostJSON(api.EndpointSessionClaim.Path, request, &started); err != nil {

@@ -368,6 +368,8 @@ export const entryOn = (stack: Effect.Success<ReturnType<typeof repoStack>>) =>
     return { entryId: started.sessionId, asEntry }
   })
 
+export const ssh = (destination: string) => ({ type: "ssh", destination }) as const
+
 export const onB = (address: string) => address.slice(address.indexOf("/") + 1)
 
 export const twoMachines = (options: { readonly a?: TestOptions; readonly b?: TestOptions } = {}) =>
@@ -377,7 +379,11 @@ export const twoMachines = (options: { readonly a?: TestOptions; readonly b?: Te
     const b = yield* repoStack(net, options.b)
     net.route("b-host", b.layout.socket)
     const { entryId, asEntry } = yield* entryOn(a)
-    yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }))
+    yield* a.cli(
+      a.raw["server.machine"]["machine.add"]({
+        payload: { name: "mb", target: ssh("b-host") },
+      }),
+    )
     yield* until(
       a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
       (rows) => rows[0]?.status === "connected",

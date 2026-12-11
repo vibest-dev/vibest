@@ -67,7 +67,7 @@ export const StoreWrites = Schema.Struct({
 export type StoreWrites = typeof StoreWrites.Type
 
 export const ExecutionSuccess = Schema.Struct({
-  ok: Schema.Literal(true),
+  outcome: Schema.Literal("succeeded"),
   value: Schema.optional(Schema.Json),
   logs: Schema.Array(Schema.String),
   calls: Schema.Array(ToolCallRecord),
@@ -79,7 +79,7 @@ export const ExecutionSuccess = Schema.Struct({
 export type ExecutionSuccess = typeof ExecutionSuccess.Type
 
 export const ExecutionFailure = Schema.Struct({
-  ok: Schema.Literal(false),
+  outcome: Schema.Literal("failed"),
   error: ExecutionError,
   logs: Schema.Array(Schema.String),
   calls: Schema.Array(ToolCallRecord),

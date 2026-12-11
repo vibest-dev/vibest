@@ -156,7 +156,7 @@ describe("plugins: activation", () => {
           const connecting = yield* Effect.forkChild(
             h.service.machine("connect.after", {
               name: "mb",
-              target: "b-host",
+              target: { type: "ssh", destination: "b-host" },
               machineId: "b-id",
               status: "connected",
               runtimes: [],

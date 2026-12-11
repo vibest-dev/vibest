@@ -1,5 +1,6 @@
 import { type SessionActor } from "@vibest/schema/event"
 import { address } from "@vibest/schema/id"
+import type { Machine } from "@vibest/schema/machine"
 import { MachineEvent } from "@vibest/schema/machine-event"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, Layer } from "effect"
@@ -47,7 +48,7 @@ export const make = Effect.gen(function* () {
     ),
 
     addMachine: Effect.fn("RemoteStore.addMachine")(
-      (row: { readonly name: string; readonly target: string; readonly machineId: string }) =>
+      (row: { readonly name: string; readonly target: Machine.Target; readonly machineId: string }) =>
         tx(
           Effect.gen(function* () {
             const taken = yield* sql`SELECT 1 FROM machine WHERE name = ${row.name} OR machine_id = ${row.machineId}`

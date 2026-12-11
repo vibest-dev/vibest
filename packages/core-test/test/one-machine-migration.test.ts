@@ -68,7 +68,11 @@ const seedBeforeOneMachine = Effect.gen(function* () {
   yield* bus.transaction(
     Effect.gen(function* () {
       yield* bus.publish(ProjectEvent.Created, { projectId: PROJECT, directory: "/p", repositories: [] }, at)
-      yield* bus.publish(MachineEvent.Added, { name: "mb", target: "b-host", machineId: MB }, at)
+      yield* bus.publish(
+        MachineEvent.Added,
+        { name: "mb", target: { type: "ssh", destination: "b-host" }, machineId: MB },
+        at,
+      )
       yield* bus.publish(SessionEvent.Created, created(LEAD, "lead"), at)
       yield* bus.publish(SessionEvent.Created, { ...created(COPY, "away"), parentSessionId: LEAD }, at)
       yield* bus.publish(SessionEvent.Linked, { sessionId: LEAD, toSessionId: COPY }, at)

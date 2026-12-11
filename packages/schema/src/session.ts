@@ -52,13 +52,16 @@ export const Info = Schema.Struct({
 
 export type Info = typeof Info.Type
 
-export const Git = Schema.Struct({
-  branch: Schema.String,
-  pushed: Schema.Boolean,
-  saved: Schema.Boolean,
-  why: Schema.String,
-  unknown: Schema.optional(Schema.String),
-}).annotate({ identifier: "SessionGit" })
+export const Git = Schema.Union([
+  Schema.Struct({
+    type: Schema.Literal("known"),
+    branch: Schema.String,
+    pushed: Schema.Boolean,
+    saved: Schema.Boolean,
+    why: Schema.String,
+  }),
+  Schema.Struct({ type: Schema.Literal("unknown"), error: Schema.String }),
+]).annotate({ identifier: "SessionGit" })
 
 export type Git = typeof Git.Type
 

@@ -41,7 +41,7 @@ const SESSION = (title = "entry", machine?: string) =>
 
 const STATUS = (status: string, branch = "main", finished = 0) =>
   JSON.parse(
-    `{"sessionId":"s1","status":"${status}","finishedTurns":${finished},"git":{"branch":"${branch}","pushed":true,"saved":true,"why":""}}`,
+    `{"sessionId":"s1","status":"${status}","finishedTurns":${finished},"git":{"type":"known","branch":"${branch}","pushed":true,"saved":true,"why":""}}`,
   )
 
 const HARNESS = (type: string) =>

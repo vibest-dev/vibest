@@ -139,7 +139,7 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
             payload: {
               agent: "scoped-alpha",
               harness: "pi",
-              fresh: true,
+              harnessSession: "new",
               terminal: { id: "test/scoped-alpha" },
             },
           })
@@ -243,9 +243,9 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
             },
           })
 
-          assert.strictEqual(cmOk.ok, true)
+          assert.strictEqual(cmOk.outcome, "succeeded")
 
-          if (cmOk.ok) {
+          if (cmOk.outcome === "succeeded") {
             assert.deepStrictEqual(cmOk.value, { ping: { from: "alpha" }, visible: ["alpha", "off-srv"] })
           }
 
@@ -256,9 +256,9 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
             },
           })
 
-          assert.strictEqual(cmDeniedBeta.ok, false)
+          assert.strictEqual(cmDeniedBeta.outcome, "failed")
 
-          if (!cmDeniedBeta.ok) {
+          if (cmDeniedBeta.outcome === "failed") {
             assert.include(cmDeniedBeta.error.message, "not included in the allowed servers list")
           }
 
@@ -314,7 +314,7 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
             payload: {
               agent: "no-mcp",
               harness: "pi",
-              fresh: true,
+              harnessSession: "new",
               terminal: { id: "test/no-mcp" },
             },
           })
@@ -340,9 +340,9 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
             },
           })
 
-          assert.strictEqual(noMcpCm.ok, true)
+          assert.strictEqual(noMcpCm.outcome, "succeeded")
 
-          if (noMcpCm.ok) assert.strictEqual(noMcpCm.value, 0)
+          if (noMcpCm.outcome === "succeeded") assert.strictEqual(noMcpCm.value, 0)
 
           const noMcpCmDenied = yield* noMcpSession["server.codemode"]["codemode.execute"]({
             headers: {},
@@ -351,7 +351,7 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
             },
           })
 
-          assert.strictEqual(noMcpCmDenied.ok, false)
+          assert.strictEqual(noMcpCmDenied.outcome, "failed")
         } finally {
           fs.rmSync(workDir, { recursive: true, force: true })
         }

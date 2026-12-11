@@ -77,7 +77,7 @@ const remove = noting(Mirror.remove)
 
 const event = (link?: Record<string, string>, extra: Partial<Noted> = {}): Noted => ({
   name: "racknerd",
-  target: "b-host",
+  target: { type: "ssh", destination: "b-host" },
   machineId: "v",
   runtimes: [{ runtime: "herdr", status: "online", ...(link !== undefined && { link }) }],
   status: "connected",

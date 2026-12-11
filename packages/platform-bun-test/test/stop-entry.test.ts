@@ -57,7 +57,7 @@ const workingPiRoot = Effect.gen(function* () {
     payload: {
       agent: "coordinator",
       harness: "pi",
-      fresh: false,
+      harnessSession: "continue",
       terminal: { id: paneId },
       runtime: TEST_HERDR,
       pid: HARNESS,
@@ -102,8 +102,7 @@ const workingPiRoot = Effect.gen(function* () {
         sessionId: started.sessionId,
         agent: "coordinator",
         harness,
-        fresh: false,
-        move: true,
+        harnessSession: "move",
         terminal: { id: terminal },
         runtime: TEST_HERDR,
         pid: 5151,
@@ -116,7 +115,7 @@ const workingPiRoot = Effect.gen(function* () {
       payload: {
         agent: "coordinator",
         harness,
-        fresh: false,
+        harnessSession: "continue",
         terminal: { id: terminal },
         runtime: TEST_HERDR,
         pid: 5151,
@@ -293,7 +292,7 @@ describe("Session.Claim move: SIGTERM to the recorded harness PID only, never a 
               payload: {
                 agent: "coordinator",
                 harness: "pi",
-                fresh: false,
+                harnessSession: "continue",
                 terminal: { id: terminal },
                 runtime: TEST_HERDR,
               },

@@ -1,6 +1,6 @@
 {
-  "protocol": 50,
-  "generation": 20,
+  "protocol": 51,
+  "generation": 21,
   "capabilities": {
     "http": true,
     "requests": true,
@@ -148,7 +148,7 @@
     "openapi": "3.1.0",
     "info": {
       "title": "vibest HttpApi",
-      "version": "50"
+      "version": "51"
     },
     "paths": {
       "/api/project/location": {
@@ -18119,8 +18119,7 @@
                                       "minLength": 1
                                     },
                                     "target": {
-                                      "type": "string",
-                                      "minLength": 1
+                                      "$ref": "#/components/schemas/MachineTarget"
                                     },
                                     "machineId": {
                                       "type": "string",
@@ -19849,6 +19848,28 @@
           ],
           "additionalProperties": false
         },
+        "MachineTarget": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "ssh"
+              ]
+            },
+            "destination": {
+              "type": "string",
+              "minLength": 1,
+              "description": "An ssh destination: user@host, user@host:port, or a Host from the ssh config"
+            }
+          },
+          "required": [
+            "type",
+            "destination"
+          ],
+          "additionalProperties": false,
+          "description": "How this vibestd reaches the machine"
+        },
         "IssueInfo": {
           "type": "object",
           "properties": {
@@ -20169,7 +20190,7 @@
               "type": "string"
             },
             "target": {
-              "type": "string"
+              "$ref": "#/components/schemas/MachineTarget"
             },
             "status": {
               "type": "string",
@@ -20459,38 +20480,58 @@
           "additionalProperties": false
         },
         "SessionGit": {
-          "type": "object",
-          "properties": {
-            "branch": {
-              "type": "string"
-            },
-            "pushed": {
-              "type": "boolean"
-            },
-            "saved": {
-              "type": "boolean"
-            },
-            "why": {
-              "type": "string"
-            },
-            "unknown": {
-              "anyOf": [
-                {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "known"
+                  ]
+                },
+                "branch": {
                   "type": "string"
                 },
-                {
-                  "type": "null"
+                "pushed": {
+                  "type": "boolean"
+                },
+                "saved": {
+                  "type": "boolean"
+                },
+                "why": {
+                  "type": "string"
                 }
-              ]
+              },
+              "required": [
+                "type",
+                "branch",
+                "pushed",
+                "saved",
+                "why"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "unknown"
+                  ]
+                },
+                "error": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "error"
+              ],
+              "additionalProperties": false
             }
-          },
-          "required": [
-            "branch",
-            "pushed",
-            "saved",
-            "why"
-          ],
-          "additionalProperties": false
+          ]
         },
         "SessionInfo": {
           "type": "object",
@@ -22075,7 +22116,7 @@
               "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
             },
             "target": {
-              "type": "string"
+              "$ref": "#/components/schemas/MachineTarget"
             }
           },
           "required": [
@@ -25693,10 +25734,10 @@
         "CodeModeExecutionFailure": {
           "type": "object",
           "properties": {
-            "ok": {
-              "type": "boolean",
+            "outcome": {
+              "type": "string",
               "enum": [
-                false
+                "failed"
               ]
             },
             "error": {
@@ -25736,7 +25777,7 @@
             }
           },
           "required": [
-            "ok",
+            "outcome",
             "error",
             "logs",
             "calls"
@@ -25843,10 +25884,10 @@
         "CodeModeExecutionSuccess": {
           "type": "object",
           "properties": {
-            "ok": {
-              "type": "boolean",
+            "outcome": {
+              "type": "string",
               "enum": [
-                true
+                "succeeded"
               ]
             },
             "value": {
@@ -25894,7 +25935,7 @@
             }
           },
           "required": [
-            "ok",
+            "outcome",
             "logs",
             "calls",
             "storeWrites"
@@ -26749,7 +26790,7 @@
                 }
               ]
             },
-            "pooled": {
+            "pool": {
               "anyOf": [
                 {
                   "type": "boolean"
@@ -29088,23 +29129,10 @@
                 }
               ]
             },
-            "agentNamed": {
+            "harnessSession": {
               "anyOf": [
                 {
-                  "type": "boolean"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "fresh": {
-              "type": "boolean"
-            },
-            "move": {
-              "anyOf": [
-                {
-                  "type": "boolean"
+                  "$ref": "#/components/schemas/EntryHarnessSession"
                 },
                 {
                   "type": "null"
@@ -29172,10 +29200,18 @@
             }
           },
           "required": [
-            "fresh",
             "terminal"
           ],
           "additionalProperties": false
+        },
+        "EntryHarnessSession": {
+          "type": "string",
+          "enum": [
+            "continue",
+            "new",
+            "move"
+          ],
+          "description": "continue reopens the entry session and refuses when it runs in another terminal, new starts a new harness session, move continues it and moves it here from the terminal it runs in"
         },
         "EntryAttached": {
           "type": "object",
@@ -29187,7 +29223,7 @@
             "directory": {
               "type": "string"
             },
-            "hasRoot": {
+            "firstStart": {
               "type": "boolean"
             },
             "place": {
@@ -29256,13 +29292,13 @@
                     "harness": {
                       "type": "string"
                     },
-                    "place": {
+                    "location": {
                       "type": "string"
                     },
                     "runtime": {
                       "type": "string"
                     },
-                    "target": {
+                    "terminal": {
                       "type": "object",
                       "propertyNames": {
                         "type": "string",
@@ -29277,9 +29313,9 @@
                   "required": [
                     "sessionId",
                     "harness",
-                    "place",
+                    "location",
                     "runtime",
-                    "target"
+                    "terminal"
                   ],
                   "additionalProperties": false
                 },
@@ -29292,7 +29328,7 @@
           "required": [
             "projectId",
             "directory",
-            "hasRoot",
+            "firstStart",
             "place",
             "running"
           ],
@@ -29327,10 +29363,10 @@
                 }
               ]
             },
-            "fresh": {
+            "harnessSession": {
               "anyOf": [
                 {
-                  "type": "boolean"
+                  "$ref": "#/components/schemas/EntryHarnessSession"
                 },
                 {
                   "type": "null"
@@ -29351,16 +29387,6 @@
               "anyOf": [
                 {
                   "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "agentNamed": {
-              "anyOf": [
-                {
-                  "type": "boolean"
                 },
                 {
                   "type": "null"
@@ -29398,7 +29424,7 @@
                 "minLength": 1
               }
             },
-            "place": {
+            "location": {
               "type": "string"
             },
             "attach": {
@@ -29430,7 +29456,7 @@
             "projectId",
             "runtime",
             "terminal",
-            "place",
+            "location",
             "attach"
           ],
           "additionalProperties": false
@@ -29448,20 +29474,10 @@
                 }
               ]
             },
-            "fresh": {
+            "harnessSession": {
               "anyOf": [
                 {
-                  "type": "boolean"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "move": {
-              "anyOf": [
-                {
-                  "type": "boolean"
+                  "$ref": "#/components/schemas/EntryHarnessSession"
                 },
                 {
                   "type": "null"
@@ -29502,16 +29518,6 @@
               "anyOf": [
                 {
                   "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "agentNamed": {
-              "anyOf": [
-                {
-                  "type": "boolean"
                 },
                 {
                   "type": "null"

@@ -212,8 +212,8 @@ func installOffer(target string) (string, there) {
 }
 
 type savedMachine struct {
-	Name   string `json:"name"`
-	Target string `json:"target"`
+	Name   string            `json:"name"`
+	Target api.MachineTarget `json:"target"`
 }
 
 type connectedMachine struct {
@@ -314,7 +314,7 @@ func savedTarget(client *api.Client, name string) (string, error) {
 	}
 	for _, machine := range machines.Data {
 		if machine.Name == name {
-			return machine.Target, nil
+			return machine.Target.Destination, nil
 		}
 	}
 	return "", bridgeError(guidance("MachineNotFound", "unknown machine "+strconv.Quote(name), "Run `vibest machine ls` and use a listed name.", "caller"))

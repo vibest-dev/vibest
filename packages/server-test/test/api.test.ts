@@ -442,7 +442,7 @@ describe("vibest.sock", () => {
           payload: {
             agent: "coordinator",
             harness: "claude",
-            fresh: false,
+            harnessSession: "continue",
             terminal: { id: "test/p1" },
           },
         })
@@ -461,7 +461,7 @@ describe("vibest.sock", () => {
           payload: {
             agent: "coordinator",
             harness: "claude",
-            fresh: false,
+            harnessSession: "continue",
             terminal: { id: "test/p1" },
           },
         })
@@ -482,7 +482,7 @@ describe("vibest.sock", () => {
       const enter = (harness: "pi" | "claude") =>
         c["server.session"]["session.claim"]({
           headers: {},
-          payload: { agent: "coordinator", harness, fresh: false, terminal: { id: "test/p1" } },
+          payload: { agent: "coordinator", harness, harnessSession: "continue", terminal: { id: "test/p1" } },
         })
 
       const first = yield* enter("pi")
@@ -525,7 +525,7 @@ describe("vibest.sock", () => {
         payload: {
           agent: "coordinator",
           harness: "claude",
-          fresh: false,
+          harnessSession: "continue",
           terminal: { id: "test/p1" },
         },
       })
@@ -676,7 +676,7 @@ describe("vibest.sock", () => {
           payload: {
             agent: "coordinator",
             harness: "claude",
-            fresh: false,
+            harnessSession: "continue",
             terminal: { id: "test/p1" },
           },
         })).harnessSessionId,

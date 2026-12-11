@@ -30,6 +30,7 @@ import {
   repoStack,
   sendersTo,
   served,
+  ssh,
 } from "@vibest/testkit/machines-fakes"
 import { Cause, type Context, Duration, Effect, Exit, Fiber, Layer, Option, Queue, Stream } from "effect"
 import { SqlClient } from "effect/sql"
@@ -98,9 +99,9 @@ describe("the remote caller", () => {
         client["server.session"]["session.run"]({ payload: { agent: "general", prompt: "x", callerEnv: {} } }),
         client["server.session"]["session.claim"]({
           headers: {},
-          payload: { agent: "coordinator", fresh: false, terminal: { id: "t1" } },
+          payload: { agent: "coordinator", harnessSession: "continue", terminal: { id: "t1" } },
         }),
-        client["server.machine"]["machine.add"]({ payload: { name: "mc", target: "c-host" } }),
+        client["server.machine"]["machine.add"]({ payload: { name: "mc", target: ssh("c-host") } }),
       ] as ReadonlyArray<Effect.Effect<unknown, unknown>>)
         answered.push(failureTag(yield* Effect.exit(as(call))))
       assert.deepStrictEqual(answered, ["NoCallingSession", "Forbidden", "InvalidCaller"])
@@ -176,7 +177,7 @@ describe("machine add, ls and rm", () => {
         net.route("b-host", b.layout.socket)
 
         const added = yield* a.cli(
-          a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }),
+          a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: ssh("b-host") } }),
         )
 
         assert.strictEqual(added.machine.machineId, b.id)
@@ -193,7 +194,7 @@ describe("machine add, ls and rm", () => {
         assert.deepStrictEqual(yield* b.run(remotes), [{ id: a.id, name: "test-host" }])
 
         const again = yield* Effect.flip(
-          a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb-again", target: "b-host" } })),
+          a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb-again", target: ssh("b-host") } })),
         )
 
         assert.strictEqual(again._tag, "MachineAlreadyAdded")
@@ -211,7 +212,7 @@ describe("machine add, ls and rm", () => {
       const a = yield* stack(net)
       const b = yield* stack(net)
       net.route("b-host", b.layout.socket)
-      yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }))
+      yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: ssh("b-host") } }))
       const there = yield* b.cli(b.raw["server.harness"]["harness.list"]())
       assert.deepStrictEqual(yield* a.on("mb", a.raw["server.harness"]["harness.list"]()), there)
 
@@ -236,11 +237,10 @@ describe("machine add, ls and rm", () => {
       net.route("b-host", b.layout.socket)
       net.route("c-host", c.layout.socket)
 
-      const both = yield* Effect.all(
-        [
-          Effect.exit(a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }))),
-          Effect.exit(a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "c-host" } }))),
-        ],
+      const both = yield* Effect.forEach(
+        ["b-host", "c-host"],
+        (host) =>
+          Effect.exit(a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: ssh(host) } }))),
         { concurrency: "unbounded" },
       )
 
@@ -271,7 +271,7 @@ describe("machine add, ls and rm", () => {
 
         for (const [target, message] of cases) {
           const refused = yield* Effect.flip(
-            a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "m", target } })),
+            a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "m", target: ssh(target) } })),
           )
 
           assert.include(refused.message, message, target)
@@ -283,7 +283,7 @@ describe("machine add, ls and rm", () => {
         )
 
         const bad = yield* Effect.flip(
-          a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "m", target: "root:pw@h" } })),
+          a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "m", target: ssh("root:pw@h") } })),
         )
 
         assert.include(bad.message, "password")
@@ -296,7 +296,7 @@ describe("machine add, ls and rm", () => {
       const a = yield* stack(net)
       const b = yield* stack(net)
       net.route("b-host", b.layout.socket)
-      yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }))
+      yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: ssh("b-host") } }))
 
       yield* until(
         a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
@@ -332,7 +332,7 @@ describe("machine add, ls and rm", () => {
       net.banner("b-host", "nvm: node 22 is now in use\n")
 
       const refused = yield* Effect.flip(
-        a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } })),
+        a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: ssh("b-host") } })),
       )
 
       assert.include(refused.message, 'printed "nvm: node 22 is now in use\\n" before the vibest handshake')
@@ -340,7 +340,7 @@ describe("machine add, ls and rm", () => {
       assert.notInclude(refused.message, "older vibest")
 
       net.banner("b-host", undefined)
-      yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }))
+      yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: ssh("b-host") } }))
       net.banner("b-host", "Welcome\n")
       yield* net.cutAll("b-host")
 
@@ -367,7 +367,7 @@ describe("machine add, ls and rm", () => {
         const a = yield* stack(net)
         const b = yield* stack(net)
         net.route("b-host", b.layout.socket)
-        yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }))
+        yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: ssh("b-host") } }))
         yield* until(
           a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
           (r) => r[0]?.status === "connected",
@@ -406,7 +406,7 @@ describe("machine add, ls and rm", () => {
         const a = yield* stack(net)
         const b = yield* stack(net)
         net.route("b-host", b.layout.socket)
-        yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }))
+        yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: ssh("b-host") } }))
         yield* until(
           a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
           (r) => r[0]?.status === "connected",
@@ -451,7 +451,7 @@ describe("machine add, ls and rm", () => {
         const b = yield* stack(net)
 
         const add = (target: string) =>
-          Effect.flip(a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target } })))
+          Effect.flip(a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: ssh(target) } })))
 
         net.fail("login-host", 255, "u@login-host: Permission denied (publickey).")
         net.fail("bare-host", 127, "vibest is not installed here")
@@ -473,7 +473,7 @@ describe("machine add, ls and rm", () => {
         )
 
         net.route("b-host", b.layout.socket)
-        yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }))
+        yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: ssh("b-host") } }))
         net.fail("b-host", 127, "vibest is not installed here")
         yield* net.cutAll("b-host")
 
@@ -494,7 +494,7 @@ describe("machine add, ls and rm", () => {
         const a = yield* stack(net)
         const b = yield* stack(net)
         net.route("b-host", b.layout.socket)
-        yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }))
+        yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: ssh("b-host") } }))
         yield* until(
           a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
           (r) => r[0]?.status === "connected",
@@ -555,7 +555,7 @@ describe("machine add, ls and rm", () => {
         const b = yield* stack(net)
         const c = yield* stack(net)
         net.route("b-host", b.layout.socket)
-        yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }))
+        yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: ssh("b-host") } }))
         yield* until(
           a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
           (r) => r[0]?.status === "connected",
@@ -577,7 +577,7 @@ describe("machine add, ls and rm", () => {
         yield* a.cli(a.raw["server.machine"]["machine.remove"]({ params: { machine: "mb" } }))
 
         const readded = yield* a.cli(
-          a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: "b-host" } }),
+          a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: ssh("b-host") } }),
         )
 
         assert.strictEqual(readded.machine.machineId, c.id)
@@ -885,7 +885,7 @@ describe("another machine's vibestd runs agents here", () => {
           b.raw["server.session"]["session.archive"]({ params: { sessionId: session }, payload: {} }),
         ] as ReadonlyArray<Effect.Effect<unknown, unknown>>)
           assert.strictEqual(failureTag(yield* Effect.exit(z(call))), "SessionNotFound")
-        yield* b.db.remote.addMachine({ name: "my-workstation", target: "a-host", machineId: a })
+        yield* b.db.remote.addMachine({ name: "my-workstation", target: ssh("a-host"), machineId: a })
         const from = { type: "session" as const, sessionId: A_ENTRY, agent: "coordinator", title: "Plan" }
         yield* x(
           b.raw["server.session"]["session.send"]({

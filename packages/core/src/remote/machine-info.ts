@@ -21,7 +21,7 @@ export interface View {
 export const info = (state: State): Machine.Info => ({
   name: state.row.name,
   machineId: state.row.machineId,
-  target: state.row.target,
+  target: { type: "ssh", destination: state.row.target },
   status: state.status,
   ...(state.why !== undefined && state.status !== "connected" && { why: state.why }),
   ...(state.kind !== undefined && { kind: state.kind }),

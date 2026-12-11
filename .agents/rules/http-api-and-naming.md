@@ -45,7 +45,9 @@
      `plugin`, `secret`, `server`). `id` is never a field.
    - **R4 Status.** A lifecycle enum is `status`; never `state` or `activity`, except `SessionInfo.state`, the session's
      lifecycle beside the agent's observed `status` in `SessionStatus`.
-   - **R5 Discriminator.** A union body is discriminated by `type`; `_tag` is only an error's tag.
+   - **R5 Discriminator.** A union body is discriminated by `type`, which says what kind of thing it is; a union of the
+     ways something ended is discriminated by `outcome`, valued from the execution outcomes (`succeeded`, `failed`,
+     `interrupted`, `lost`, `not_started`); `_tag` is only an error's tag.
    - **R6 Time and quantity.** An instant is `<event>At` in epoch milliseconds, input too; a duration is `<name>Ms` as a
      number, or a string that carries its unit; a count is `<noun>Count`.
    - **R7 Filters.** A boolean filter names what it adds (`archived`, `resolved`, `allProjects`); `all` only acts on

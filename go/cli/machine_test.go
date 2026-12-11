@@ -33,7 +33,7 @@ func TestMachineLsAndRemovePrintTheBody(t *testing.T) {
 		}
 	}
 
-	machines := `{"data":[{"name":"mini","target":"u@mini","machineId":"m1","status":"connected","version":"0.1","runtimes":[{"runtime":"hc","status":"online"}],"here":[{"runtime":"hc","visible":true,"as":"mini"}],"notes":[]}],"cursor":{}}`
+	machines := `{"data":[{"name":"mini","target":{"type":"ssh","destination":"u@mini"},"machineId":"m1","status":"connected","version":"0.1","runtimes":[{"runtime":"hc","status":"online"}],"here":[{"runtime":"hc","visible":true,"as":"mini"}],"notes":[]}],"cursor":{}}`
 	done := configServe(t, h.sock, 2, func(request testkit.Request) (string, string, string) {
 		switch request.Route {
 		case "/api/server/ping":
@@ -65,9 +65,9 @@ func TestMachineAddPrintsTheMachineAndItsNotes(t *testing.T) {
 		t.Fatalf("%+v", forbidden)
 	}
 	out, req := h.configCall(t, []string{"machine", "add", "mini", "user@host"}, "200 OK",
-		`{"machine":{"name":"mini","machineId":"abcdef1234567890","target":"user@host","status":"connected","version":"0.2.0"},"notes":[{"plugin":null,"message":"ok","fix":null},{"plugin":"vibest.hc","message":"warn","fix":"run hc"}]}`)
+		`{"machine":{"name":"mini","machineId":"abcdef1234567890","target":{"type":"ssh","destination":"user@host"},"status":"connected","version":"0.2.0"},"notes":[{"plugin":null,"message":"ok","fix":null},{"plugin":"vibest.hc","message":"warn","fix":"run hc"}]}`)
 	configWant(t, out, 0, "added mini (abcdef12), vibest 0.2.0; connected\nnote: ok\nnote (vibest.hc): warn; fix: run hc\n", "")
-	if req.Method != "POST" || req.Route != "/api/machine" || req.Body != `{"name":"mini","target":"user@host"}` {
+	if req.Method != "POST" || req.Route != "/api/machine" || req.Body != `{"name":"mini","target":{"type":"ssh","destination":"user@host"}}` {
 		t.Fatalf("add request %+v", req)
 	}
 	status, body, want := contractError(t, "MachineAlreadyAdded")

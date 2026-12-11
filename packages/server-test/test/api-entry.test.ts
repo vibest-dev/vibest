@@ -18,7 +18,7 @@ describe("vibest.sock", () => {
       const first = yield* Effect.flip(
         c["server.session"]["session.claim"]({
           headers: {},
-          payload: { agent: "general", runtime: "herdr", fresh: false, terminal: { id: "test/p1" } },
+          payload: { agent: "general", runtime: "herdr", harnessSession: "continue", terminal: { id: "test/p1" } },
         }),
       )
 
@@ -31,7 +31,7 @@ describe("vibest.sock", () => {
           agent: "coordinator",
           runtime: "herdr",
           harness: "claude",
-          fresh: false,
+          harnessSession: "continue",
           terminal: { id: "test/p1" },
         },
       })
@@ -44,7 +44,7 @@ describe("vibest.sock", () => {
         payload: {
           agent: "coordinator",
           runtime: "herdr",
-          fresh: false,
+          harnessSession: "continue",
           terminal: { id: "test/p1" },
         },
       })
@@ -76,7 +76,7 @@ describe("vibest.sock", () => {
       yield* herdr.seedAgent(pane)
       yield* c["server.session"]["session.claim"]({
         headers: {},
-        payload: { agent: "coordinator", harness: "pi", fresh: false, terminal: { id: pane } },
+        payload: { agent: "coordinator", harness: "pi", harnessSession: "continue", terminal: { id: pane } },
       })
       const [entry] = (yield* c["server.session"]["session.list"]({ headers: {}, query: {} })).data
       assert.strictEqual(entry?.agent, "coordinator")
@@ -177,7 +177,7 @@ describe("vibest.sock", () => {
             agent: "coordinator",
             callerEnv: {},
             harness: "agy",
-            fresh: true,
+            harnessSession: "new",
             focus: false,
             runtime: "herdr",
           },
@@ -318,7 +318,7 @@ describe("vibest.sock", () => {
   )
 
   test(
-    "Launch refuses a running root session without move, and moves it when move: true is passed",
+    "Launch refuses a running root session without move, and moves it when harnessSession move is passed",
     Effect.gen(function* () {
       const repo = yield* makeRepository
       const c = yield* asCli(yield* client, repo)
@@ -353,7 +353,7 @@ describe("vibest.sock", () => {
         headers: {},
         payload: {
           sessionId: first.sessionId,
-          move: true,
+          harnessSession: "move",
           agent: "coordinator",
           harness: "pi",
           focus: false,
@@ -375,7 +375,6 @@ describe("vibest.sock", () => {
             callerEnv: {},
             runtime: "herdr",
             agent: "general",
-            agentNamed: true,
           },
         }),
       )

@@ -242,7 +242,7 @@ describe("project archive", () => {
         payload: {
           agent: "coordinator",
           harness: "pi",
-          fresh: false,
+          harnessSession: "continue",
           terminal: { id: "test/archive-read" },
         },
       })

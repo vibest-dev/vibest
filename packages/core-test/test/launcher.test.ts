@@ -217,13 +217,13 @@ describe.concurrent("Launcher project near-terminal", () => {
         root: repo,
         at: { id: "local" },
         sessionId: undefined,
-        fresh: false,
+        harnessSession: "continue",
         harness: "pi",
         provider: undefined,
         model: undefined,
         focus: false,
         runtime: "herdr",
-        agent: { id: "coordinator", named: false },
+        agent: "coordinator",
       }
 
       const first = yield* entry.launch(launchInput)

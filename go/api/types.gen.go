@@ -1218,7 +1218,7 @@ func (v *CodeModeExecutionError) UnmarshalJSON(data []byte) error {
 }
 
 type CodeModeExecutionFailure struct {
-	Ok         bool                     `json:"ok"`
+	Outcome    string                   `json:"outcome"`
 	Error      CodeModeExecutionError   `json:"error"`
 	Logs       []string                 `json:"logs"`
 	Calls      []CodeModeToolCallRecord `json:"calls"`
@@ -1248,23 +1248,56 @@ func (v *CodeModeExecutionLimits) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type CodeModeExecutionResultSucceeded struct {
+	Value       json.RawMessage          `json:"value,omitzero"`
+	Logs        []string                 `json:"logs"`
+	Calls       []CodeModeToolCallRecord `json:"calls"`
+	StoreWrites CodeModeStoreWrites      `json:"storeWrites"`
+	Truncated   *bool                    `json:"truncated,omitzero"`
+	OutputFile  *string                  `json:"outputFile,omitzero"`
+}
+
+func (v CodeModeExecutionResultSucceeded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *CodeModeExecutionResultSucceeded) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type CodeModeExecutionResultFailed struct {
+	Error      CodeModeExecutionError   `json:"error"`
+	Logs       []string                 `json:"logs"`
+	Calls      []CodeModeToolCallRecord `json:"calls"`
+	Truncated  *bool                    `json:"truncated,omitzero"`
+	OutputFile *string                  `json:"outputFile,omitzero"`
+}
+
+func (v CodeModeExecutionResultFailed) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *CodeModeExecutionResultFailed) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type CodeModeExecutionResult struct {
-	CodeModeExecutionSuccess *CodeModeExecutionSuccess
-	CodeModeExecutionFailure *CodeModeExecutionFailure
+	Succeeded *CodeModeExecutionResultSucceeded
+	Failed    *CodeModeExecutionResultFailed
 }
 
 func (v CodeModeExecutionResult) MarshalJSON() ([]byte, error) {
 	switch {
-	case v.CodeModeExecutionSuccess != nil:
-		return json.Marshal(v.CodeModeExecutionSuccess)
-	case v.CodeModeExecutionFailure != nil:
-		return json.Marshal(v.CodeModeExecutionFailure)
+	case v.Succeeded != nil:
+		return marshalTagged("outcome", "succeeded", v.Succeeded)
+	case v.Failed != nil:
+		return marshalTagged("outcome", "failed", v.Failed)
 	}
 	return nil, emptyEnum("CodeModeExecutionResult")
 }
 
 func (v CodeModeExecutionResult) serdeEnum() serdeEnum {
-	return serdeEnum{name: "CodeModeExecutionResult", untagged: true}
+	return serdeEnum{name: "CodeModeExecutionResult", tag: "outcome", variants: []string{"succeeded", "failed"}}
 }
 
 func (v *CodeModeExecutionResult) UnmarshalJSON(data []byte) error {
@@ -1272,7 +1305,7 @@ func (v *CodeModeExecutionResult) UnmarshalJSON(data []byte) error {
 }
 
 type CodeModeExecutionSuccess struct {
-	Ok          bool                     `json:"ok"`
+	Outcome     string                   `json:"outcome"`
 	Value       json.RawMessage          `json:"value,omitzero"`
 	Logs        []string                 `json:"logs"`
 	Calls       []CodeModeToolCallRecord `json:"calls"`
@@ -1527,13 +1560,12 @@ func (v *EndpointNotFoundEncoded) UnmarshalJSON(data []byte) error {
 }
 
 type EntryAttachInput struct {
-	CallerEnv  map[string]string `json:"callerEnv"`
-	Runtime    *string           `json:"runtime,omitzero"`
-	SessionId  *string           `json:"sessionId,omitzero"`
-	Fresh      *bool             `json:"fresh,omitzero"`
-	Detach     *bool             `json:"detach,omitzero"`
-	Agent      *string           `json:"agent,omitzero"`
-	AgentNamed *bool             `json:"agentNamed,omitzero"`
+	CallerEnv      map[string]string    `json:"callerEnv"`
+	Runtime        *string              `json:"runtime,omitzero"`
+	SessionId      *string              `json:"sessionId,omitzero"`
+	HarnessSession *EntryHarnessSession `json:"harnessSession,omitzero"`
+	Detach         *bool                `json:"detach,omitzero"`
+	Agent          *string              `json:"agent,omitzero"`
 }
 
 func (v EntryAttachInput) MarshalJSON() ([]byte, error) {
@@ -1595,9 +1627,9 @@ func (v *EntryAttachedPlace) UnmarshalJSON(data []byte) error {
 type EntryAttachedRunning struct {
 	SessionId string            `json:"sessionId"`
 	Harness   string            `json:"harness"`
-	Place     string            `json:"place"`
+	Location  string            `json:"location"`
 	Runtime   string            `json:"runtime"`
-	Target    map[string]string `json:"target"`
+	Terminal  map[string]string `json:"terminal"`
 }
 
 func (v EntryAttachedRunning) MarshalJSON() ([]byte, error) {
@@ -1609,11 +1641,11 @@ func (v *EntryAttachedRunning) UnmarshalJSON(data []byte) error {
 }
 
 type EntryAttached struct {
-	ProjectId string                `json:"projectId"`
-	Directory string                `json:"directory"`
-	HasRoot   bool                  `json:"hasRoot"`
-	Place     EntryAttachedPlace    `json:"place"`
-	Running   *EntryAttachedRunning `json:"running" vibest:"nullable"`
+	ProjectId  string                `json:"projectId"`
+	Directory  string                `json:"directory"`
+	FirstStart bool                  `json:"firstStart"`
+	Place      EntryAttachedPlace    `json:"place"`
+	Running    *EntryAttachedRunning `json:"running" vibest:"nullable"`
 }
 
 func (v EntryAttached) MarshalJSON() ([]byte, error) {
@@ -1625,17 +1657,15 @@ func (v *EntryAttached) UnmarshalJSON(data []byte) error {
 }
 
 type EntryClaimInput struct {
-	SessionId  *string           `json:"sessionId,omitzero"`
-	Harness    *string           `json:"harness,omitzero"`
-	Agent      *string           `json:"agent,omitzero"`
-	AgentNamed *bool             `json:"agentNamed,omitzero"`
-	Fresh      bool              `json:"fresh"`
-	Move       *bool             `json:"move,omitzero"`
-	Terminal   map[string]string `json:"terminal"`
-	Runtime    *string           `json:"runtime,omitzero"`
-	Provider   *string           `json:"provider,omitzero"`
-	Model      *string           `json:"model,omitzero"`
-	Pid        *Float            `json:"pid,omitzero"`
+	SessionId      *string              `json:"sessionId,omitzero"`
+	Harness        *string              `json:"harness,omitzero"`
+	Agent          *string              `json:"agent,omitzero"`
+	HarnessSession *EntryHarnessSession `json:"harnessSession,omitzero"`
+	Terminal       map[string]string    `json:"terminal"`
+	Runtime        *string              `json:"runtime,omitzero"`
+	Provider       *string              `json:"provider,omitzero"`
+	Model          *string              `json:"model,omitzero"`
+	Pid            *Float               `json:"pid,omitzero"`
 }
 
 func (v EntryClaimInput) MarshalJSON() ([]byte, error) {
@@ -1677,19 +1707,31 @@ func (v *EntryClaimed) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type EntryHarnessSession string
+
+const EntryHarnessSessionContinue EntryHarnessSession = "continue"
+const EntryHarnessSessionNew EntryHarnessSession = "new"
+const EntryHarnessSessionMove EntryHarnessSession = "move"
+
+func (v EntryHarnessSession) serdeEnum() serdeEnum {
+	return serdeEnum{name: "EntryHarnessSession", variants: []string{"continue", "new", "move"}}
+}
+
+func (v *EntryHarnessSession) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type EntryLaunchInput struct {
-	SessionId        *string           `json:"sessionId,omitzero"`
-	Fresh            *bool             `json:"fresh,omitzero"`
-	Move             *bool             `json:"move,omitzero"`
-	Harness          *string           `json:"harness,omitzero"`
-	Provider         *string           `json:"provider,omitzero"`
-	Model            *string           `json:"model,omitzero"`
-	Agent            *string           `json:"agent,omitzero"`
-	AgentNamed       *bool             `json:"agentNamed,omitzero"`
-	Focus            *bool             `json:"focus,omitzero"`
-	CallerEnv        map[string]string `json:"callerEnv,omitzero"`
-	RuntimeSessionId *string           `json:"runtimeSessionId,omitzero"`
-	Runtime          *string           `json:"runtime,omitzero"`
+	SessionId        *string              `json:"sessionId,omitzero"`
+	HarnessSession   *EntryHarnessSession `json:"harnessSession,omitzero"`
+	Harness          *string              `json:"harness,omitzero"`
+	Provider         *string              `json:"provider,omitzero"`
+	Model            *string              `json:"model,omitzero"`
+	Agent            *string              `json:"agent,omitzero"`
+	Focus            *bool                `json:"focus,omitzero"`
+	CallerEnv        map[string]string    `json:"callerEnv,omitzero"`
+	RuntimeSessionId *string              `json:"runtimeSessionId,omitzero"`
+	Runtime          *string              `json:"runtime,omitzero"`
 }
 
 func (v EntryLaunchInput) MarshalJSON() ([]byte, error) {
@@ -1705,7 +1747,7 @@ type EntryLaunched struct {
 	ProjectId      string            `json:"projectId"`
 	Runtime        string            `json:"runtime"`
 	Terminal       map[string]string `json:"terminal"`
-	Place          string            `json:"place"`
+	Location       string            `json:"location"`
 	Attach         []string          `json:"attach" vibest:"nullable"`
 	RoutingSummary *string           `json:"routingSummary,omitzero"`
 }
@@ -3889,8 +3931,8 @@ func (v *IssueUpdateInput) UnmarshalJSON(data []byte) error {
 }
 
 type MachineAddInput struct {
-	Name   string `json:"name"`
-	Target string `json:"target"`
+	Name   string        `json:"name"`
+	Target MachineTarget `json:"target"`
 }
 
 func (v MachineAddInput) MarshalJSON() ([]byte, error) {
@@ -4042,7 +4084,7 @@ func (v *MachineInfoNotesItem) UnmarshalJSON(data []byte) error {
 type MachineInfo struct {
 	Name      string                 `json:"name"`
 	MachineId string                 `json:"machineId"`
-	Target    string                 `json:"target"`
+	Target    MachineTarget          `json:"target"`
 	Status    MachineInfoStatus      `json:"status"`
 	Why       *string                `json:"why,omitzero"`
 	Kind      *MachineInfoKind       `json:"kind,omitzero"`
@@ -4163,6 +4205,19 @@ func (v MachineShown) MarshalJSON() ([]byte, error) {
 }
 
 func (v *MachineShown) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type MachineTarget struct {
+	Type        string `json:"type"`
+	Destination string `json:"destination"`
+}
+
+func (v MachineTarget) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *MachineTarget) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -4644,7 +4699,7 @@ type McpServerInfo struct {
 	Instructions *string                `json:"instructions,omitzero"`
 	ToolCount    Float                  `json:"toolCount"`
 	Capabilities *McpServerCapabilities `json:"capabilities,omitzero"`
-	Pooled       *bool                  `json:"pooled,omitzero"`
+	Pool         *bool                  `json:"pool,omitzero"`
 	Codemode     *bool                  `json:"codemode,omitzero"`
 	Disabled     *bool                  `json:"disabled,omitzero"`
 	Url          *string                `json:"url,omitzero"`
@@ -6214,16 +6269,50 @@ func (v *SessionExecution) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type SessionGitKnown struct {
+	Branch string `json:"branch"`
+	Pushed bool   `json:"pushed"`
+	Saved  bool   `json:"saved"`
+	Why    string `json:"why"`
+}
+
+func (v SessionGitKnown) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionGitKnown) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionGitUnknown struct {
+	Error string `json:"error"`
+}
+
+func (v SessionGitUnknown) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionGitUnknown) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type SessionGit struct {
-	Branch  string  `json:"branch"`
-	Pushed  bool    `json:"pushed"`
-	Saved   bool    `json:"saved"`
-	Why     string  `json:"why"`
-	Unknown *string `json:"unknown,omitzero"`
+	Known   *SessionGitKnown
+	Unknown *SessionGitUnknown
 }
 
 func (v SessionGit) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
+	switch {
+	case v.Known != nil:
+		return marshalTagged("type", "known", v.Known)
+	case v.Unknown != nil:
+		return marshalTagged("type", "unknown", v.Unknown)
+	}
+	return nil, emptyEnum("SessionGit")
+}
+
+func (v SessionGit) serdeEnum() serdeEnum {
+	return serdeEnum{name: "SessionGit", tag: "type", variants: []string{"known", "unknown"}}
 }
 
 func (v *SessionGit) UnmarshalJSON(data []byte) error {
@@ -8889,9 +8978,9 @@ func (v *EventSubscribeEventMachineAddedDurable) UnmarshalJSON(data []byte) erro
 }
 
 type EventSubscribeEventMachineAddedData struct {
-	Name      string `json:"name"`
-	Target    string `json:"target"`
-	MachineId string `json:"machineId"`
+	Name      string        `json:"name"`
+	Target    MachineTarget `json:"target"`
+	MachineId string        `json:"machineId"`
 }
 
 func (v EventSubscribeEventMachineAddedData) MarshalJSON() ([]byte, error) {

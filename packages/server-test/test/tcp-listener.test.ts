@@ -500,7 +500,7 @@ describe("the TCP listener", () => {
         const second = (yield* call(
           "POST",
           "/api/session/launch",
-          { harness: "pi", runtime: "herdr", fresh: true },
+          { harness: "pi", runtime: "herdr", harnessSession: "new" },
           opened.projectId,
         )) as { readonly sessionId: string }
 

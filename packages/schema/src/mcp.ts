@@ -151,7 +151,7 @@ export const ServerInfo = Schema.Struct({
   instructions: Schema.optional(Schema.String),
   toolCount: Schema.Number,
   capabilities: Schema.optional(ServerCapabilities),
-  pooled: Schema.optional(Schema.Boolean),
+  pool: Schema.optional(Schema.Boolean),
   codemode: Schema.optional(Schema.Boolean),
   disabled: Schema.optional(Schema.Boolean),
   url: Schema.optional(Schema.String),

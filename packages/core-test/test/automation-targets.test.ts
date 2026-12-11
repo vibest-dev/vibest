@@ -54,7 +54,13 @@ describe("Automation targets", () => {
             const harness = makeHarness({
               missing,
               executeCode: () =>
-                Effect.succeed({ ok: true, value: 42, logs: [], calls: [], storeWrites: { set: {}, delete: [] } }),
+                Effect.succeed({
+                  outcome: "succeeded",
+                  value: 42,
+                  logs: [],
+                  calls: [],
+                  storeWrites: { set: {}, delete: [] },
+                }),
             })
 
             return yield* Effect.gen(function* () {
@@ -272,7 +278,7 @@ describe("Automation targets", () => {
           missing: [SESSION_ID],
           executeCode: () =>
             Effect.succeed({
-              ok: true,
+              outcome: "succeeded",
               value: { send: { prompt: "from the gate" } },
               logs: [],
               calls: [],
