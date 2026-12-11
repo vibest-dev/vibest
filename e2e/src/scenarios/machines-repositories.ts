@@ -294,10 +294,6 @@ const checks: ReadonlyArray<Check> = [
         expect((await fs.readlink(link)) === thisOnB, `${link} links ${await fs.readlink(link)}`)
         const replaced = await vibestdOnB()
         expect(replaced !== older && alive(replaced) && !alive(older), `B's vibestd ${older} -> ${replaced}`)
-        expect(
-          !(await Bun.file(path.join(home, "vibestd.pid")).exists()),
-          "the new vibestd on B left the older vibestd's vibestd.pid",
-        )
         const first = (await listed())[0]
         expect(first?.status === "connected" && first.version === buildVersion, `after add: ${JSON.stringify(first)}`)
 

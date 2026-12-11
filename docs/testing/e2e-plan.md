@@ -244,10 +244,6 @@ a real model. No script can prove these, so the verifying agent does them by han
 
 Notes on particular checks:
 
-- U2, U4, U6 and U11 start from an old install that is a copy of this build whose version is patched to an older one,
-  until a published previous release shares this build's database schema; then they move to that release, downloaded
-  once into an E2E cache. U11's old install also has its protocol patched one lower, since only an older binary that
-  hands the restart step on can pass it.
 - G7 uses its own HOME, HC_SESSION, HC_SOCKET and XDG directories; it never contacts the user's herdr-core or changes
   harness configuration outside that temporary root. Its fixture runtime plugin is `fixtures/status-runtime.ts`.
 - The guard rules themselves are `guard.test.ts`; when vibestd is unreachable or rejects a guard call,
