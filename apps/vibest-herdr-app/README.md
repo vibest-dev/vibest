@@ -150,9 +150,10 @@ An attention item that carries a ui (`type: "a2ui"`) is drawn in its card: when 
 (`COMPONENTS` and `FUNCTIONS` in `@vibest/a2ui/components`) and refuses anything else, a component or function outside
 it, an action that is not a reply, and a message other than the one that creates the surface. The data model is copied into tables made with
 `Object.create(null)` at every level, and paths read only own properties, so no path reaches `Object.prototype`
-whatever its segments are called. Whether a Text would show a
-Markdown image is decided on the final string each time the card is drawn, however it was built, since the data changes
-as the person types; a ui that would show one is not drawn. A refused or unreadable ui leaves the card as it is without
+whatever its segments are called. Whether a Text would show a Markdown image is decided on the final string each time the card is drawn, however it was
+built, since the data changes as the person types: a ui whose Text shows one before the person typed anything is not
+drawn, and a Text that comes to show one through the person's typing is drawn as plain text while the rest of the ui,
+its fields included, stays. `setAt` writes into a list element on the path rather than replacing the list. A refused or unreadable ui leaves the card as it is without
 one, the summary with Reply and Dismiss. Text is Markdown with raw HTML shown as text; a link opens only when the person clicks it, through
 `open_url`, which takes only `http` and `https`. Every exit of a ui is a reply: a button sends the message the agent
 wrote, filled from what the person picked and typed, with `attention.resolve`, and the card ends like any answered item; once the answer is accepted its buttons stay

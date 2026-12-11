@@ -142,15 +142,17 @@ const drawnUi = (
       case "text":
         return d.caption
           ? grown(small(d.text), d.grow)
-          : grown(div(), d.grow)
-              .text_size(TEXT())
-              .text_color(t.foreground)
-              .child(
-                TextView.markdown(at(d.id), d.text)
-                  .raw_html(false)
-                  .selectable(true)
-                  .on_link_click((url, cx) => cx.open_url(url)),
-              )
+          : d.image
+            ? grown(div(), d.grow).text_size(TEXT()).text_color(t.foreground).child(d.text)
+            : grown(div(), d.grow)
+                .text_size(TEXT())
+                .text_color(t.foreground)
+                .child(
+                  TextView.markdown(at(d.id), d.text)
+                    .raw_html(false)
+                    .selectable(true)
+                    .on_link_click((url, cx) => cx.open_url(url)),
+                )
 
       case "button": {
         const reply = d.reply

@@ -17,11 +17,7 @@ const drawn = (source: string, data?: (data: { [key: string]: Json }) => void): 
 
   data?.(model)
 
-  const tree = layout(surface, model)
-
-  if (tree === null) throw new Error("not drawn")
-
-  return tree
+  return layout(surface, model)
 }
 
 const childrenOf = (node: Drawn): readonly Drawn[] => ("children" in node ? node.children : [])
@@ -205,7 +201,7 @@ describe("attention ui", () => {
       expect(surfaceOf(withData("root = Text($/o)", { o: { ["!" + EVIL]: 0 } }))).toBeNull()
     })
 
-    it("once the person types one into a field a Text shows", () => {
+    it("as plain text once the person types one into a field a Text shows, keeping the field", () => {
       const surface = surfaceOf(
         messagesOf('$/t = ""\nroot = Column([TextField("Say", $/t), Text(formatString("You said ${/t}"))])'),
       )
@@ -213,10 +209,16 @@ describe("attention ui", () => {
       const data = copyData(surface.data)
 
       setAt(data, "/t", "!" + EVIL)
-      expect(layout(surface, data)).toBeNull()
+      expect(layout(surface, data)).toMatchObject({
+        kind: "column",
+        children: [
+          { kind: "field", path: "/t", value: "!" + EVIL },
+          { kind: "text", image: true, text: "You said !" + EVIL },
+        ],
+      })
 
       setAt(data, "/t", "plain words")
-      expect(layout(surface, data)).not.toBeNull()
+      expect(layout(surface, data)).toMatchObject({ children: [{ kind: "field" }, { kind: "text", image: false }] })
     })
   })
 
@@ -265,6 +267,33 @@ describe("attention ui", () => {
       ])
 
       expect(layout(surface, copyData(surface.data))).toMatchObject({ text: '{"__proto__":{"k":1},"n":2}' })
+    })
+  })
+
+  describe("writes into a list on the path", () => {
+    it("so a field bound to one element keeps the others", () => {
+      const data = copyData({ answers: ["a", "b"] })
+
+      setAt(data, "/answers/0", "typed")
+
+      expect(data.answers).toEqual(["typed", "b"])
+    })
+
+    it("and writes nothing at a key that is no index", () => {
+      const data = copyData({ answers: ["a", "b"] })
+
+      setAt(data, "/answers/length", "typed")
+      setAt(data, "/answers/x/y", "typed")
+
+      expect(data.answers).toEqual(["a", "b"])
+    })
+
+    it("through a table inside a list", () => {
+      const data = copyData({ rows: [{ name: "a" }, { name: "b" }] })
+
+      setAt(data, "/rows/1/name", "typed")
+
+      expect(JSON.stringify(data)).toBe('{"rows":[{"name":"a"},{"name":"typed"}]}')
     })
   })
 })

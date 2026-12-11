@@ -91,6 +91,7 @@ export type Drawn =
       readonly grow: boolean
       readonly caption: boolean
       readonly text: string
+      readonly image: boolean
     }
   | {
       readonly kind: "button"
@@ -333,7 +334,7 @@ export const surfaceOf = (messages: readonly Json[]): Surface | null => {
   const components = new Map(parts.map((component) => [component.id, component]))
   const drawable: Surface = { components, data }
 
-  return components.size === parts.length && isTree(components) && layout(drawable, data) !== null ? drawable : null
+  return components.size === parts.length && isTree(components) && !showsImage(layout(drawable, data)) ? drawable : null
 }
 
 const keysOf = (path: string): string[] =>
@@ -370,25 +371,40 @@ const ownAt = (at: Json, key: string): Json =>
 
 const valueAt = (data: Json, path: string): Json => keysOf(path).reduce<Json>(ownAt, data)
 
+type Slot = Data | Json[]
+
+const INDEX = /^(0|[1-9]\d*)$/
+
+const isSlotList = (value: Json): value is Json[] => Array.isArray(value)
+
+const fits = (at: Slot, key: string): boolean => !isSlotList(at) || INDEX.test(key)
+
+const put = (at: Slot, key: string, value: Json): void => {
+  if (isSlotList(at)) at[Number(key)] = value
+  else at[key] = value
+}
+
 export const setAt = (data: Data, path: string, value: Json): void => {
   const keys = keysOf(path)
   const last = keys.pop()
 
   if (last === undefined) return
 
-  const parent = keys.reduce<Data>((at, key) => {
+  const parent = keys.reduce<Slot | null>((at, key) => {
+    if (at === null || !fits(at, key)) return null
+
     const next = ownAt(at, key)
 
-    if (isData(next)) return next
+    if (isData(next) || isSlotList(next)) return next
 
     const made = emptyTable()
 
-    at[key] = made
+    put(at, key, made)
 
     return made
   }, data)
 
-  parent[last] = value
+  if (parent !== null && fits(parent, last)) put(parent, last, value)
 }
 
 const shown = (value: Json): string =>
@@ -445,14 +461,14 @@ const pathOf = (value: Dynamic): string | null => (value.kind === "path" ? value
 
 const showsImage = (node: Drawn): boolean =>
   node.kind === "text"
-    ? node.text.includes(MARKDOWN_IMAGE)
+    ? node.image
     : node.kind === "card"
       ? showsImage(node.child)
       : node.kind === "column" || node.kind === "row"
         ? node.children.some(showsImage)
         : false
 
-export const layout = (surface: Surface, data: Data): Drawn | null => {
+export const layout = (surface: Surface, data: Data): Drawn => {
   const draw = (id: string): Drawn => {
     const c = surface.components.get(id)
 
@@ -473,8 +489,11 @@ export const layout = (surface: Surface, data: Data): Drawn | null => {
       case "Divider":
         return { kind: "divider" }
 
-      case "Text":
-        return { kind: "text", id, grow: c.grow, caption: c.caption, text: textOf(c.text, data) }
+      case "Text": {
+        const text = textOf(c.text, data)
+
+        return { kind: "text", id, grow: c.grow, caption: c.caption, text, image: text.includes(MARKDOWN_IMAGE) }
+      }
 
       case "Button": {
         const child = surface.components.get(c.child)
@@ -532,9 +551,7 @@ export const layout = (surface: Surface, data: Data): Drawn | null => {
     }
   }
 
-  const root = draw("root")
-
-  return showsImage(root) ? null : root
+  return draw("root")
 }
 
 export const fieldsOf = (node: Drawn | null): FieldNode[] =>
