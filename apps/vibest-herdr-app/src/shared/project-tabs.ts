@@ -28,6 +28,7 @@ export interface LiveProjectSession {
   readonly title: string
   readonly isTop: boolean
   readonly running: boolean
+  readonly parentId: string | null
 }
 
 export interface PruneProjectTabsInput {
@@ -335,6 +336,7 @@ export const pruneProjectTabs = (state: ProjectTabsState, live: PruneProjectTabs
     const topEntries: ProjectTabEntry[] = []
     const extraEntries: ProjectTabEntry[] = []
     const seen = new Set<string>()
+    let nestedUnder: { readonly machine: string; readonly parentId: string } | null = null
 
     for (const entry of list.entries) {
       const key = entryTabKey(entry)
@@ -358,7 +360,11 @@ export const pruneProjectTabs = (state: ProjectTabsState, live: PruneProjectTabs
         }
 
         if (refreshed.topLevel) topEntries.push(refreshed)
-        else extraEntries.push(refreshed)
+        else if (entry.topLevel) {
+          if (list.activeKey === key && match.parentId !== null) {
+            nestedUnder = { machine: entry.machine, parentId: match.parentId }
+          }
+        } else extraEntries.push(refreshed)
       } else if (!live.loadedSessionMachines.has(entry.machine)) {
         seen.add(key)
 
@@ -390,10 +396,14 @@ export const pruneProjectTabs = (state: ProjectTabsState, live: PruneProjectTabs
     const valid = new Set(entries.map(entryTabKey))
     const mru = list.mru.filter((k) => valid.has(k))
 
+    const parentKey = nestedUnder === null ? null : sessionTabKey(nestedUnder.machine, nestedUnder.parentId)
+
     const activeKey =
-      list.activeKey !== null && valid.has(list.activeKey)
-        ? list.activeKey
-        : (mru[0] ?? (entries[0] ? entryTabKey(entries[0]) : null))
+      parentKey !== null && valid.has(parentKey)
+        ? parentKey
+        : list.activeKey !== null && valid.has(list.activeKey)
+          ? list.activeKey
+          : (mru[0] ?? (entries[0] ? entryTabKey(entries[0]) : null))
 
     nextByProject[projectKey] = { entries, activeKey, mru }
   }

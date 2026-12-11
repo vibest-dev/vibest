@@ -99,10 +99,42 @@ describe("project-tabs", () => {
 
     const synced = pruneProjectTabs(state, {
       sessions: [
-        { projectKey: "proj-a", machine: "local", sessionId: "s1", title: "First", isTop: true, running: true },
-        { projectKey: "proj-a", machine: "local", sessionId: "s2", title: "Second live", isTop: true, running: true },
-        { projectKey: "proj-a", machine: "mac-mini", sessionId: "r1", title: "Remote", isTop: true, running: true },
-        { projectKey: "proj-a", machine: "local", sessionId: "sub1", title: "Subagent", isTop: false, running: true },
+        {
+          projectKey: "proj-a",
+          machine: "local",
+          sessionId: "s1",
+          title: "First",
+          isTop: true,
+          running: true,
+          parentId: null,
+        },
+        {
+          projectKey: "proj-a",
+          machine: "local",
+          sessionId: "s2",
+          title: "Second live",
+          isTop: true,
+          running: true,
+          parentId: null,
+        },
+        {
+          projectKey: "proj-a",
+          machine: "mac-mini",
+          sessionId: "r1",
+          title: "Remote",
+          isTop: true,
+          running: true,
+          parentId: null,
+        },
+        {
+          projectKey: "proj-a",
+          machine: "local",
+          sessionId: "sub1",
+          title: "Subagent",
+          isTop: false,
+          running: true,
+          parentId: "s2",
+        },
       ],
       loadedSessionMachines: new Set(["local", "mac-mini"]),
     })
@@ -139,8 +171,24 @@ describe("project-tabs", () => {
 
     const pruned = pruneProjectTabs(state, {
       sessions: [
-        { projectKey: "proj-a", machine: "local", sessionId: "s1", title: "First", isTop: true, running: false },
-        { projectKey: "proj-a", machine: "local", sessionId: "s2", title: "Old", isTop: true, running: false },
+        {
+          projectKey: "proj-a",
+          machine: "local",
+          sessionId: "s1",
+          title: "First",
+          isTop: true,
+          running: false,
+          parentId: null,
+        },
+        {
+          projectKey: "proj-a",
+          machine: "local",
+          sessionId: "s2",
+          title: "Old",
+          isTop: true,
+          running: false,
+          parentId: null,
+        },
       ],
       loadedSessionMachines: new Set(["local"]),
     })
@@ -161,7 +209,15 @@ describe("project-tabs", () => {
 
     const pruned = pruneProjectTabs(state, {
       sessions: [
-        { projectKey: "proj-a", machine: "local", sessionId: "s2", title: "Child", isTop: false, running: false },
+        {
+          projectKey: "proj-a",
+          machine: "local",
+          sessionId: "s2",
+          title: "Child",
+          isTop: false,
+          running: false,
+          parentId: "s1",
+        },
       ],
       loadedSessionMachines: new Set(["local"]),
     })
@@ -184,6 +240,7 @@ describe("project-tabs", () => {
           title: "main",
           isTop: true,
           running: true,
+          parentId: null,
         },
       ],
       loadedSessionMachines: new Set(["local", "mac-mini"]),
@@ -191,5 +248,52 @@ describe("project-tabs", () => {
 
     expect(projectTabList(pruned, "proj-agyx").entries).toEqual([session("ses_live", "main", "mac-mini")])
     expect(projectTabList(pruned, "proj-agyx").activeKey).toBe(sessionTabKey("mac-mini", "ses_live"))
+  })
+
+  it("drops a promoted child once its parent is running again and selects that parent", () => {
+    let state = EMPTY_PROJECT_TABS
+
+    state = activateProjectTab(state, "proj-a", session("parent", "Parent"))
+    state = activateProjectTab(state, "proj-a", session("other", "Other"))
+    state = activateProjectTab(state, "proj-a", session("child", "Child"))
+
+    const pruned = pruneProjectTabs(state, {
+      sessions: [
+        {
+          projectKey: "proj-a",
+          machine: "local",
+          sessionId: "parent",
+          title: "Parent",
+          isTop: true,
+          running: true,
+          parentId: null,
+        },
+        {
+          projectKey: "proj-a",
+          machine: "local",
+          sessionId: "other",
+          title: "Other",
+          isTop: true,
+          running: true,
+          parentId: null,
+        },
+        {
+          projectKey: "proj-a",
+          machine: "local",
+          sessionId: "child",
+          title: "Child",
+          isTop: false,
+          running: true,
+          parentId: "parent",
+        },
+      ],
+      loadedSessionMachines: new Set(["local"]),
+    })
+
+    const list = projectTabList(pruned, "proj-a")
+
+    expect(list.entries.map((entry) => entry.sessionId)).toEqual(["parent", "other"])
+    expect(list.activeKey).toBe(sessionTabKey("local", "parent"))
+    expect(projectTabAtIndex(pruned, "proj-a", 3)).toBeNull()
   })
 })
