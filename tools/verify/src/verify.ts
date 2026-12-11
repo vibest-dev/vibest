@@ -33,6 +33,7 @@ const STAGES = ["build", "typecheck", "test", "archive", "pack", "e2e"]
 const stages = valueOf("--stage", `stage names from ${STAGES.join(", ")}, comma-separated`)?.split(",") ?? STAGES
 const legs = valueOf("--leg", "curl, npm or curl,npm")?.split(",") ?? ["curl", "npm"]
 const jobs = valueOf("--jobs", "a number of checks to run at once")
+const shard = valueOf("--shard", "i/n, the i-th of n parts of the selected checks")
 const unknown = [...stages.filter((s) => !STAGES.includes(s)), ...legs.filter((l) => l !== "curl" && l !== "npm")]
 
 if (unknown.length) {
@@ -256,6 +257,7 @@ const e2e = (method: string, install: string, ids: ReadonlyArray<string>, away: 
       ...(noCache ? ["--no-cache"] : []),
       ...(away.length > 0 ? ["--elsewhere", away.join(",")] : []),
       ...(jobs ? ["--jobs", jobs] : []),
+      ...(shard ? ["--shard", shard] : []),
       ...ids,
     ],
     {
