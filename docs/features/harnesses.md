@@ -34,23 +34,23 @@ harness drops the provider and model. With nothing to inherit and nothing choosi
 with `"-vibest.harness-default"`, or Claude not available, and no plugin picking one), it fails saying there is no harness to
 inherit; otherwise the default applies (H7).
 
-## H6. `vibest` reuses the entry session's last harness
+## H6. Which harness `vibest` starts
 
-`vibest` without `--harness` starts the harness the project's entry session last used. A project's first start without
-`--harness` runs on `defaultHarness` from `vibest.json` when that harness is available, else on Claude when Claude is available, and fails asking for `--harness` when it is not or when
+`vibest --continue` or `vibest --resume <id>` without `--harness` reopens the session on the harness it last used. A new
+root session (bare `vibest`) without `--harness` runs on `defaultHarness` from `vibest.json` when that harness is available, else on Claude when Claude is available, and fails asking for `--harness` when it is not or when
 `"-vibest.harness-default"` is in `vibest.json`'s `plugins`.
 
 Entering a project checks only that a harness can start there (its binary on `PATH`, vibest's plugin folder for it) and
 lists no models, so it waits on no harness CLI; a harness that is installed but cannot answer (for example signed out)
-is offered and fails when it starts. vibest never checks whether a harness is signed in and never signs one in: an
-entry session opened on a signed-out harness shows that harness's own login screen, and a `vibest run` agent that never
+is offered and fails when it starts. vibest never checks whether a harness is signed in and never signs one in: a
+root session opened on a signed-out harness shows that harness's own login screen, and a `vibest run` agent that never
 becomes ready fails saying the harness may be signed out and to sign in with its binary.
 
 ## H7. The default harness is Claude
 
-A project's first bare `vibest` without `--harness` starts its entry session on Claude when Claude is available. A user
-plugin that picks another harness wins over the default. When Claude cannot start the start fails saying there is no
-harness to inherit.
+A bare `vibest` without `--harness` starts its root session on Claude when Claude is available and no `defaultHarness`
+names another. A user plugin that picks another harness wins over the default. When Claude cannot start the start fails
+saying no harness was chosen.
 
 ## H8. Every shipped harness is loaded
 
@@ -86,10 +86,10 @@ On herdr-core, which has no state for agy, a session vibest starts takes its fir
 --prompt-interactive`) and completes it at `Stop`; a message sent when it is idle again is typed and completes; after
 its terminal is gone, a message resumes the same conversation with that message in the argv.
 
-## H12. An agy entry session takes messages
+## H12. An agy root session takes messages
 
-With agy as the entry session (`vibest --harness agy`) on herdr, a message sent while it is idle is typed into agy and
-completes as an execution of the entry session. A draft the user left in its input box is not erased when a message is
+With agy as the root session (`vibest --harness agy`) on herdr, a message sent while it is idle is typed into agy and
+completes as an execution of the root session. A draft the user left in its input box is not erased when a message is
 typed, and the message arrives. A prompt the user types in the pane opens an execution at agy's first model call;
 a message sent while it works waits for its `Stop`.
 

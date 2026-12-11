@@ -68,7 +68,7 @@ run (tools/verify/README.md).
 | --- | ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | 1   | `run` in a new worktree                                                                        | pane exists, row `working` → `idle`, file in the worktree, `result` holds `DONE-<nonce>` as its reply |
 | 2   | `send` a follow-up                                                                             | delivered once (confirm-after-send), execution `succeeded`                                            |
-| 3   | `report` from the worker                                                                       | the entry session inbox gets it; same-sender messages merge                                           |
+| 3   | `report` from the worker                                                                       | the root session inbox gets it; same-sender messages merge                                            |
 | 4   | `interrupt` mid-execution                                                                      | execution `interrupted`, pane alive, next `send` works                                                |
 | 5   | `--worktree`, `--split`, `--in-parent`, `--name`, `--model`, `--provider`, `--detach`, `--env` | each flag visible in the row and the pane                                                             |
 | 6   | `archive` clean                                                                                | pane closed with PID proof, worktree removed, branch kept                                             |
@@ -76,11 +76,11 @@ run (tools/verify/README.md).
 | 9   | Self-heal                                                                                      | kill vibestd mid-execution, restart: execution ends `lost` or resumes; no blind replay                |
 | 10  | Startup failure                                                                                | bad model: a failed result with the error, no screen text; `vibest read <id>` shows the pane          |
 | 11  | Limits                                                                                         | `concurrency` max 2: the second subagent waits to start until the first is archived                   |
-| 12  | Entry session                                                                                  | `vibest` in the parent workspace, resume after its pane closes, system prompt file written            |
+| 12  | Root session                                                                                   | `vibest` in the parent workspace, `--resume` after its pane closes, system prompt file written        |
 
 The pattern-level stories that combine these rows are in [e2e-user-stories.md](e2e-user-stories.md).
 
-Claude only: the inbox bridge (`inbox attach/pull/ack/release`) delivers to a live Claude entry session without paste,
+Claude only: the inbox bridge (`inbox attach/pull/ack/release`) delivers to a live Claude root session without paste,
 and `integration stop` ends cleanly.
 
 ## 3. Runner
@@ -153,13 +153,13 @@ What the checks that drive real herdr panes rely on:
 - A pane gets the environment of its herdr server, which gets vibestd's. A check that needs something in its panes
   (`PI_CODING_AGENT_DIR`, or `CLAUDE_CONFIG_DIR` unset for the user's Claude login) starts vibestd and a herdr session
   of its own, and drops only that session at the end.
-- Claude asks whether to trust a new folder and loads hooks only once it is trusted. For an entry session the check answers
+- Claude asks whether to trust a new folder and loads hooks only once it is trusted. For a root session the check answers
   as the person does (down to Yes, then enter, `drivers/claude.ts`); vibest answers it for subagents.
 - A Claude agent on a fake model gets `disableAutoMode` in its shadow settings: with auto mode on, the fake model cannot
   answer the auto-mode classifier's side requests.
 - An enter typed right behind text in Claude's input box is sometimes swallowed; a check waiting for that line presses
   enter again.
-- Claude refuses a standalone `sleep`: to keep an entry session busy, the check has its execution wait in a Bash call for a file
+- Claude refuses a standalone `sleep`: to keep a root session busy, the check has its execution wait in a Bash call for a file
   the check creates.
 - herdr refuses `agent.prompt` until the agent is ready; it marks an agent ready only once the agent is read (S19).
   vibest never uses `agent.start`: herdr finds a harness by the process its typed line execs, in that pane (S20).
@@ -249,7 +249,7 @@ Notes on particular checks:
 - The guard rules themselves are `guard.test.ts`; when vibestd is unreachable or rejects a guard call,
   the harness hook script fails closed (`plugin.test.ts`). agy's deny and allow answers through vibestd are
   `http.test.ts`; a stop refused with each unsettled vibestd operation or delivery named (D7, and D8, whose update
-  stops vibestd the same way) is `stop.test.ts`; an entry session restarting through
+  stops vibestd the same way) is `stop.test.ts`; a root session restarting through
   `VIBEST_CLI_PATH` (I11) is `restart.test.ts`.
 - The machines checks run two vibest homes on one host: A's vibestd dials B through a fake `ssh` first on its PATH,
   which runs the line with B's environment; agents on both sides run in isolated hc cores on fake models.

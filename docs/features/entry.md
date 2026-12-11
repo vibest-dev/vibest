@@ -1,18 +1,37 @@
-# The entry session
+# Opening sessions with `vibest`
 
-`vibest` in a project opens its entry session, the session that starts other sessions and gets the messages they send. Each
-capability below says what it is and when it counts as working.
+`vibest` in a project starts a new root session in this terminal: a session no other session started, which starts
+other sessions and gets the messages they send. A project has as many root sessions as were started, and
+`vibest --continue` or `vibest --resume <id>` opens an earlier one again. Each capability below says what it is and when
+it counts as working.
 
-## S10. Starting, resuming and moving the entry session
+## S10. Starting a root session
 
-`vibest` in a project starts its entry session, and `vibest ls` lists it; in a git repository that is no Project yet, it records the Project first, one of the few calls that do (P14). From a plain terminal, in any subdirectory, it
-opens the entry session in a pane at the repository root (the parent workspace), with a system prompt file that names the
-Project folder. Passing `--detach` (`-d`) always opens the entry session in a new background pane without taking over or
-attaching to the current terminal, even inside an existing runtime terminal. Taking over a runtime terminal without
-`--detach` requires an interactive TTY and is refused otherwise, hinting `--detach`. After its pane closes, `vibest`
-reopens the same session and conversation; `vibest --fresh` starts a new
-one. `vibest` in another terminal, answered yes, moves the entry session there: vibest closes the first terminal, and
-the second resumes the same conversation.
+`vibest` in a project starts a new root session with a new conversation, prints its id (`session <id>`), and `vibest ls`
+lists it; in a git repository that is no Project yet, it records the Project first, one of the few calls that do (P14).
+From a plain terminal, in any subdirectory, it opens the session in a pane at the repository root (the parent
+workspace), with a system prompt file that names the Project folder. Passing `--detach` (`-d`) always opens it in a new
+background pane without taking over or attaching to the current terminal, even inside an existing runtime terminal.
+Taking over a runtime terminal without `--detach` requires an interactive TTY and is refused otherwise, hinting
+`--detach`. Every bare `vibest` starts a new root session, also after an earlier one's pane closed; the earlier one
+stays as it was, listed by `vibest ls` while it runs and by `vibest ls --stopped` once its harness exited, and a root
+session that is not running is archived with `vibest archive <id>` like any other session.
+
+## S84. Reopening a session: `vibest --continue` and `vibest --resume <id>`
+
+`vibest --resume <id>` (a full id or a unique prefix, as `vibest ls --stopped` lists them) opens that session in this
+terminal: any unarchived session of this project on this machine, a root session or one another session started.
+`vibest --continue` opens the root session of this project that a person most recently opened in a terminal (with
+`vibest`, `--continue` or `--resume`); a root session a message woke in a new terminal does not count. Both print the id
+they open. An exited or stopped session resumes its harness conversation; `--harness` naming another harness starts a
+new conversation in the same session. One that runs in another terminal is offered to be moved here (Move or Cancel)
+on an interactive terminal, and moving it closes the other terminal; without an interactive terminal it is refused,
+naming where it runs. A reopened session keeps the agent it started with, and `--agent` naming another is refused.
+Refused, opening nothing, with a message that says what to type: `--continue` together with `--resume`, `--resume`
+without an id, an id that names no session of this project on this machine, an archived session, and `--continue` in a
+project with no root session. It counts as working when a root session whose pane closed is reopened by an id prefix
+with its earlier conversation, `--continue` opens it after a newer root session was woken by a message, and each
+refusal above opens nothing.
 
 ## S69. Starting from a plain terminal and `vibest onboard`
 
@@ -20,9 +39,9 @@ Bare `vibest` on an interactive terminal outside any runtime's terminal, without
 `vibest.json` when that runtime is available; otherwise it looks for runtimes: none offers to install herdr-core (`hc`)
 and starts it, one is taken, several are offered as a numbered list (herdr-core first) with the choice saved as
 `defaultRuntime` on request. herdr-core is started with `hc server start` when it is installed but stopped, and the
-entry session's terminal is attached into this terminal with `hc attach`. `defaultHarness` from `vibest.json` is the
-lowest rung of the harness choice, wherever a harness is chosen (below `--harness`, the entry session's last harness and
-an agent definition's harness, H6); when none is saved, a project's first start (or `--fresh`) on that plain-terminal path
+session's terminal is attached into this terminal with `hc attach`. `defaultHarness` from `vibest.json` is the
+lowest rung of the harness choice, wherever a harness is chosen (below `--harness`, a reopened session's harness and
+an agent definition's harness, H6); when none is saved, a new root session on that plain-terminal path
 takes a single usable harness and offers several as a list. Without a terminal and without `defaultRuntime` it asks nothing and
 fails as before, naming `vibest onboard`. `vibest onboard` runs the runtime and harness steps anywhere, outside a git
 repository too, and saves both choices. It counts as working when `vibest.json` keeps its other keys and a second bare

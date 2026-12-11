@@ -78,9 +78,8 @@ asking: `vibest mcp types` for the tools a script can call now, `vibest automati
 output, `vibest automation update <id> --code-file <file name>` with a fixed file in the codemode folder, or `vibest automation remove <id>`. Exactly one party is told,
 once, at the moment of the pause, in this order: (1) the creating session, when it is live or resumable (not archived);
 (2) only when the creator cannot be reached, the automation's target: a target session (`--send-to`) of the automation's project that is not archived
-receives the notice, and a target agent (`--run-agent`) is started the way a trigger starts it, under the project's entry
-session, with the notice as its task; (3) only when neither can take it (no creator, the target session archived or gone,
-or no entry session to start the agent under), an item in the user's attention queue of the automation's project, so the
+receives the notice; (3) only when neither can take it (no creator, a target agent (`--run-agent`), which has no session to
+start it under, or the target session archived or gone), an item in the user's attention queue of the automation's project, so the
 user can hand it to a session. The automation stays paused in every case, so the target is activated once per pause, not
 on every failure, and a manual run of an automation that is already paused tells no one again; transient failures keep their backoff and reach this path only when they pause the automation. The reason of the pause chooses the steps the notice gives: a pause caused by the target (gone, archived, in another project, or an agent target whose creating session is gone) gives `vibest automation update <id> --send-to <session>` then `resume`, or removing it and creating it again from a living session; only the other pauses of a code automation give the script steps.
 

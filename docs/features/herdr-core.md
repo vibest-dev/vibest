@@ -5,17 +5,17 @@ as working.
 
 ## S33. Agents in herdr-core
 
-A Pi entry session and its sessions run in herdr-core: results and sends go both ways, status shows, and herdr-app labels
+A Pi root session and its sessions run in herdr-core: results and sends go both ways, status shows, and herdr-app labels
 each terminal with its project and task and shows which session started which.
 
 ## S34. Starting in the user's own terminal
 
-`vibest --runtime hc` typed in a terminal of the user's own herdr-core starts the entry session in place, in that terminal;
+`vibest --runtime hc` typed in a terminal of the user's own herdr-core starts the root session in place, in that terminal;
 when its harness exits, vibest closes that terminal (S68).
 
 ## S35. herdr-core without naming it
 
-`vibest` in a herdr-core terminal, without `--runtime`, starts the entry session there, and its sessions start there too;
+`vibest` in a herdr-core terminal, without `--runtime`, starts the root session there, and its sessions start there too;
 `vibest run --runtime herdr` places a session in herdr instead.
 
 ## S59. A harness that exits at once
