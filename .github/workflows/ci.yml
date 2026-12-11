@@ -9,6 +9,9 @@ on:
 permissions:
   contents: read
 
+# A push to main and a trusted same-repository pull request run only check: build, typecheck, lint, format and unit
+# tests. E2E gates only a release (release.yml, also its dry run). The e2e, deferred and replay jobs below start only on
+# workflow_dispatch, to run them on a branch without releasing: gh workflow run ci.yml -R vibest-dev/vibest --ref <branch>.
 # The gate checks the Linux e2e jobs leave out, and why: .github/e2e-elsewhere, which release.yml reads too.
 # The e2e jobs run release.yml's own commands: pnpm verify's curl and npm legs, on an archive and npm tarballs built once.
 # Recorded real-model team runs (replay/recordings) replay in the replay jobs: pnpm replay. Agent-tier checks (a real
@@ -66,12 +69,7 @@ jobs:
       - run: pnpm exec turbo run pack:npm --filter=@vibest/plugin --filter=@vibest/cli
 
   e2e-build:
-    if: >-
-      github.event_name != 'pull_request' ||
-      (
-        github.event.pull_request.head.repo.full_name == github.repository &&
-        contains(fromJSON(vars.TRUSTED_PR_AUTHORS || '[]'), github.event.pull_request.user.login)
-      )
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -290,7 +288,7 @@ jobs:
   # assigned (owner, 2026-12-09). Delete `false &&` on the if line to turn the job back on.
   e2e-macos:
     name: e2e · rex
-    if: ${{ false && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && contains(fromJSON(vars.TRUSTED_PR_AUTHORS || '[]'), github.event.pull_request.user.login))) }}
+    if: ${{ false && github.event_name == 'workflow_dispatch' }}
     runs-on: macos-latest
     timeout-minutes: 40
     steps:
