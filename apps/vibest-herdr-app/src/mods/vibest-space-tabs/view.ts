@@ -3,9 +3,10 @@ import { type Context, div, type Element, svg } from "gpui-kit"
 import { run } from "herdr"
 
 import { icon, iconButton, SMALL_ICON } from "../../shared/icon-button.ts"
+import { EDGE } from "../../shared/metrics.ts"
 import { TEXT } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
-import { RADIUS, RADIUS_SMALL, quietSurface, raisedSurface } from "../../shared/tokens.ts"
+import { cardTab, RADIUS, RADIUS_SMALL } from "../../shared/tokens.ts"
 import type { SpaceTab, SpaceTabsState } from "./space-tabs-state.ts"
 
 export interface SpaceTabsWindow {
@@ -85,12 +86,7 @@ const tabElement = (t: Theme, tab: SpaceTab, index: number, ui: SpaceTabsUi): El
     .pr(4)
     .gap(6)
     .items_center()
-    .when(tab.active, (el) => raisedSurface(t, el).text_color(t.foreground))
-    .when(!tab.active, (el) =>
-      quietSurface(t, el)
-        .text_color(t.muted)
-        .hover((s) => s.text_color(t.foreground)),
-    )
+    .map((el) => cardTab(t, el, tab.active))
     .cursor_pointer()
     .tooltip(tab.title)
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
@@ -125,12 +121,12 @@ export const spaceTabsView = (t: Theme, state: SpaceTabsState, win: SpaceTabsWin
   h_flex()
     .size_full()
     .min_w(0)
-    .pl(win.inset)
-    .pr(4)
+    .pl(win.inset > 0 ? win.inset : EDGE)
+    .pr(EDGE)
     .pt(win.pad)
     .gap(4)
     .items_center()
-    .bg(t.chrome)
+    .bg(t.background)
     .text_size(TEXT())
     .when(win.sidebarHidden, (el) =>
       el.child(

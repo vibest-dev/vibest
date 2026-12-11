@@ -5,9 +5,10 @@ import { run } from "herdr"
 import { icon, iconButton, SMALL_ICON } from "../../shared/icon-button.ts"
 import { RIGHT_PANEL } from "../../shared/layout-tree.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
+import { EDGE } from "../../shared/metrics.ts"
 import { TEXT } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
-import { RADIUS, RADIUS_SMALL, quietSurface, raisedSurface } from "../../shared/tokens.ts"
+import { cardTab, RADIUS, RADIUS_SMALL } from "../../shared/tokens.ts"
 import { LOCAL } from "../../shared/vibest-model.ts"
 import type { TopbarState, TopbarTab } from "./topbar-state.ts"
 
@@ -131,12 +132,7 @@ const tabElement = (t: Theme, tab: TopbarTab, index: number, ui: TopbarUi): Elem
     .pr(4)
     .gap(6)
     .items_center()
-    .when(active, (el) => raisedSurface(t, el).text_color(t.foreground))
-    .when(!active, (el) =>
-      quietSurface(t, el)
-        .text_color(t.muted)
-        .hover((s) => s.text_color(t.foreground)),
-    )
+    .map((el) => cardTab(t, el, active))
     .cursor_pointer()
     .tooltip(tabTooltip(tab))
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
@@ -162,12 +158,12 @@ export const topbarView = (t: Theme, state: TopbarState, win: TopbarWindow, ui: 
   h_flex()
     .size_full()
     .min_w(0)
-    .pl(win.inset)
-    .when(state.shownPanel === null, (el) => el.pr(4))
+    .pl(win.inset > 0 ? win.inset : EDGE)
+    .pr(EDGE)
     .pt(win.pad)
     .gap(4)
     .items_center()
-    .bg(t.chrome)
+    .bg(t.background)
     .text_size(TEXT())
     .when(state.sidebarHidden, (el) =>
       el.child(

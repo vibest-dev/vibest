@@ -54,20 +54,20 @@ root (row, padding 0 4)
    ├─ project-view (row)   a project's conversations
    │  ├─ workspace-main (column, at least 320 px)
    │  │  ├─ topbar         vibest-topbar: the project's tabs, the new-tab menu, panel toggles
-   │  │  └─ main (stack)   terminals, each card headed by vibest-pane | start (vibest-start) | feed (vibest-feed)
+   │  │  └─ main (stack)   terminals | start (vibest-start) | feed (vibest-feed, an ended session)
    │  └─ right-panel (column, 480 px, 364 to 900 px)
    │     ├─ right-tabs     vibest-panel-tabs
    │     └─ right-body (row)
    │        └─ right-stack changes (shipped) | files (vibest-files) | agents (vibest-agents)
    └─ space-view (column)  a herdr space
       ├─ space-topbar      vibest-space-tabs: the space's tabs, window buttons
-      └─ space-body        space-terminals: the shown tab's terminals, each card headed by vibest-pane
+      └─ space-body        space-terminals: the shown tab's terminals
 ```
 
 Projects and spaces are two views of the workspace, never mixed: `project-view` has the project's conversations as
-tabs (vibest sessions only: a plain terminal belongs to a space), the start page, the reply feed and the right panel;
+tabs (vibest sessions only: a plain terminal belongs to a space), the start page, an ended session's replies and the right panel;
 `space-view` has the space's own tabs and its terminals, and nothing of a project. They look the same (the same tab
-pills, pane cards and pane header, `src/shared/pane-header.ts`), and share no top bar code. Which one shows follows
+pills and cards), and share no top bar code. Which one shows follows
 the space herdr is in (`viewMode` in `src/shared/session-ui.ts`): the space that holds project conversations, or the
 start page, shows `project-view`; any other space shows `space-view`, whatever runs in its terminals. The top bar of
 the view that shows switches the stack (`followView`); a view that does not show does not render, so the sidebar's

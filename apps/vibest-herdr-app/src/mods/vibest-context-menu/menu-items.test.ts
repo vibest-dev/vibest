@@ -10,6 +10,7 @@ import {
   nextContextIndex,
   panelTabContextItems,
   projectContextItems,
+  terminalContextItems,
   topbarTabContextItems,
 } from "./menu-items.ts"
 
@@ -79,11 +80,10 @@ describe("vibest-context-menu items", () => {
         sessionId: "ses_1",
         closable: false,
       },
-      group,
       spaceTabCount: 0,
     })
 
-    expect(labels(topLevel)).toEqual(["New session…", "---", "Copy session ID"])
+    expect(labels(topLevel)).toEqual(["Copy session ID"])
 
     const subagent = topbarTabContextItems({
       tab: {
@@ -94,33 +94,29 @@ describe("vibest-context-menu items", () => {
         sessionId: "ses_2",
         closable: true,
       },
-      group,
       spaceTabCount: 0,
     })
 
-    expect(labels(subagent)).toEqual(["New session…", "---", "Copy session ID", "Close tab"])
+    expect(labels(subagent)).toEqual(["Copy session ID", "Close tab"])
   })
 
   it("builds space tab and start tab menu items", () => {
     const spaceMulti = topbarTabContextItems({
       tab: { kind: "space-tab", tabId: "tab-1", spaceId: "space-1" },
-      group: null,
       spaceTabCount: 3,
     })
 
-    expect(labels(spaceMulti)).toEqual(["Rename tab…", "New tab", "---", "Close tab", "Close other tabs"])
+    expect(labels(spaceMulti)).toEqual(["Rename tab…", "---", "Close tab", "Close other tabs"])
 
     const spaceSingle = topbarTabContextItems({
       tab: { kind: "space-tab", tabId: "tab-1", spaceId: "space-1" },
-      group: null,
       spaceTabCount: 1,
     })
 
-    expect(labels(spaceSingle)).toEqual(["Rename tab…", "New tab", "---", "Close tab"])
+    expect(labels(spaceSingle)).toEqual(["Rename tab…", "---", "Close tab"])
 
     const startTab = topbarTabContextItems({
       tab: { kind: "start" },
-      group: null,
       spaceTabCount: 0,
     })
 
@@ -263,5 +259,15 @@ describe("vibest-context-menu items", () => {
         }),
       ),
     ).toEqual(["Enable soft wrap", "Show changes", "---", "Copy path"])
+  })
+
+  it("builds terminal right-click items without split, and closes only a space tab", () => {
+    expect(
+      labels(terminalContextItems({ terminal: "t1", toProgram: false, parentName: null, spaceTabId: "tab-1" })),
+    ).toEqual(["Send right-clicks to app", "---", "Close tab"])
+
+    expect(
+      labels(terminalContextItems({ terminal: "t2", toProgram: true, parentName: "lead", spaceTabId: null })),
+    ).toEqual(["Use this menu again", "Send back to lead"])
   })
 })

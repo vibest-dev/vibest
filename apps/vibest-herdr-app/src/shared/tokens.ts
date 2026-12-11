@@ -8,7 +8,7 @@ export const RADIUS = 8
 export const RADIUS_SMALL = 4
 export const CLEAR = "#00000000"
 
-export const PANEL_INSET = 8
+export const PANEL_INSET = 6
 export const CARD_INSET_X = 12
 export const CARD_INSET_Y = 6
 export const CARD_INSET_ACTION = 4
@@ -31,6 +31,12 @@ export const hoverFill = (t: Theme): Color => `${t.border}80`
 
 export const raisedSurface = (t: Theme, el: Box): Box =>
   el.rounded(RADIUS).border(1).border_color(t.border).bg(t.selected)
+
+export const cardTab = (t: Theme, el: Box, on: boolean): Box =>
+  el
+    .rounded(RADIUS)
+    .when(on, (s) => s.bg(t.border).text_color(t.foreground))
+    .when(!on, (s) => s.text_color(t.muted).hover((h) => h.bg(t.hover).text_color(t.foreground)))
 
 export const quietSurface = (t: Theme, el: Box): Box =>
   el

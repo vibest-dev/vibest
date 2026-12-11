@@ -8,7 +8,7 @@ import { fileName, openFiles, type PanelFile, sameFile, shownFile } from "../../
 import { icon, iconButton, SMALL_ICON } from "../../shared/icon-button.ts"
 import { findNode, RIGHT_PANEL, RIGHT_STACK } from "../../shared/layout-tree.ts"
 import { liveLayout } from "../../shared/live-layout.ts"
-import { EDGE } from "../../shared/metrics.ts"
+import { BAR_TOP, CARD_BORDER, EDGE } from "../../shared/metrics.ts"
 import { markPanelClosedNow, setPanelFocus } from "../../shared/panel-focus.ts"
 import {
   activePanelTab,
@@ -34,7 +34,7 @@ import {
 } from "../../shared/panel-tabs.ts"
 import { SMALL, TEXT } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
-import { CLEAR, RADIUS, RADIUS_SMALL } from "../../shared/tokens.ts"
+import { cardTab, RADIUS_SMALL } from "../../shared/tokens.ts"
 
 const CLOSE = 16
 const TAB_HEIGHT = 28
@@ -81,17 +81,8 @@ export default class PanelTabs extends View {
       .pr(4)
       .gap(4)
       .items_center()
-      .rounded(RADIUS)
-      .border(1)
-      .border_color(on ? t.border : CLEAR)
       .text_size(TEXT())
-      .when(on, (el) => el.bg(t.selected).text_color(t.foreground))
-      .when(!on, (el) =>
-        el
-          .bg(t.hover)
-          .text_color(t.muted)
-          .hover((s) => s.bg(t.selected).border_color(t.border).text_color(t.foreground)),
-      )
+      .map((el) => cardTab(t, el, on))
       .cursor_pointer()
       .tooltip(file.path)
       .on_hover((hovered, cx) => {
@@ -206,17 +197,8 @@ export default class PanelTabs extends View {
       .pr(4)
       .gap(4)
       .items_center()
-      .rounded(RADIUS)
-      .border(1)
-      .border_color(on ? t.border : CLEAR)
       .text_size(TEXT())
-      .when(on, (el) => el.bg(t.selected).text_color(t.foreground))
-      .when(!on, (el) =>
-        el
-          .bg(t.hover)
-          .text_color(t.muted)
-          .hover((s) => s.bg(t.selected).border_color(t.border).text_color(t.foreground)),
-      )
+      .map((el) => cardTab(t, el, on))
       .when(this.dragged === tab, (el) => el.opacity(0.6))
       .cursor_pointer()
       .on_hover((hovered, cx) => {
@@ -281,13 +263,13 @@ export default class PanelTabs extends View {
     return h_flex()
       .size_full()
       .min_w(0)
-      .pl(GAP)
-      .pr(4)
-      .pt(EDGE)
+      .pl(EDGE)
+      .pr(EDGE)
+      .pt(BAR_TOP - EDGE - CARD_BORDER)
       .gap(GAP)
       .items_center()
       .overflow_hidden()
-      .bg(t.chrome)
+      .bg(t.background)
       .id("panel-tabs")
       .track_focus(this.handle)
       .on_mouse_down("left", (_e, cx) => {

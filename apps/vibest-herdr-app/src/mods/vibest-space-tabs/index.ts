@@ -5,7 +5,7 @@ import { checking, panes, run, spaces, window } from "herdr"
 import { openTopbarTabContextMenu } from "../../shared/context-menu.ts"
 import { findNode } from "../../shared/layout-tree.ts"
 import { lightsShown, liveLayout } from "../../shared/live-layout.ts"
-import { EDGE, LIGHTS_INSET } from "../../shared/metrics.ts"
+import { BAR_TOP, CARD_BORDER, EDGE, LIGHTS_INSET } from "../../shared/metrics.ts"
 import { followView, openSpaceNewMenu, showTabs } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { WatchOwner } from "../../shared/vibest-source.ts"
@@ -71,7 +71,6 @@ export default class SpaceTabs extends View {
       menu: (tab) =>
         openTopbarTabContextMenu(
           { kind: "space-tab", tabId: tab.tabId, spaceId: state.spaceId ?? "" },
-          null,
           state.tabs.length,
         ),
       add: () => openSpaceNewMenu("pointer"),
@@ -81,9 +80,9 @@ export default class SpaceTabs extends View {
       themeColors(),
       state,
       {
-        inset: lightsShown() && sidebarHidden ? LIGHTS_INSET : 0,
+        inset: lightsShown() && sidebarHidden ? LIGHTS_INSET - CARD_BORDER : 0,
         buttons: Boolean(window()?.buttons),
-        pad: EDGE,
+        pad: BAR_TOP - EDGE - CARD_BORDER,
         sidebarHidden,
       },
       ui,

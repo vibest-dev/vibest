@@ -1,16 +1,7 @@
 import { liveSessionKeys, markRead } from "./turn-replies.ts"
-import { viewState } from "./view-state.ts"
 
 export const sessionKey = (session: { readonly machine: string; readonly id: string }): string =>
   `${session.machine}:${session.id}`
-
-export const feedShown = (key: string): boolean => viewState.feedSessions.get().includes(key)
-
-export const toggleFeed = (key: string): void => {
-  const shown = viewState.feedSessions.get()
-
-  viewState.feedSessions.set(shown.includes(key) ? shown.filter((k) => k !== key) : [...shown, key])
-}
 
 const FEED_READ = "vibest.feed-read"
 
@@ -53,11 +44,6 @@ export const markRepliesRead = (key: string, ids: readonly string[], loaded: rea
 }
 
 export const pruneFeedSessions = (live: ReadonlySet<string>, loadedMachines: ReadonlySet<string>): void => {
-  const shown = viewState.feedSessions.get()
-  const stillShown = liveSessionKeys(shown, live, loadedMachines)
-
-  if (stillShown.length !== shown.length) viewState.feedSessions.set(stillShown)
-
   const store = readStore()
   const marked = Object.keys(store)
   const stillMarked = liveSessionKeys(marked, live, loadedMachines)

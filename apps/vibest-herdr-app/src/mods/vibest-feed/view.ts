@@ -1,11 +1,9 @@
 import { h_flex, Input, type InputState, Textarea, type TextareaState, TextView, v_flex } from "gpui-base"
 import { type Color, type Context, div, type Element, svg } from "gpui-kit"
-import type { PaneInfo } from "herdr"
 
 import { card, chevronButton, foldRow } from "../../shared/card.ts"
 import type { MenuPlace } from "../../shared/context-menu.ts"
 import { BUTTON, ICON, icon, iconButton, SMALL_ICON } from "../../shared/icon-button.ts"
-import { paneHeader } from "../../shared/pane-header.ts"
 import { SMALL, TEXT } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import {
@@ -53,9 +51,6 @@ export interface FeedUi {
 }
 
 export interface FeedState {
-  readonly pane: PaneInfo | null
-  readonly home: string
-  readonly head: number
   readonly replies: readonly TurnReply[]
   readonly repliesFailed: boolean
   readonly read: ReadonlySet<string>
@@ -349,14 +344,6 @@ export const feedView = (t: Theme, state: FeedState, ui: FeedUi): Element => {
     .size_full()
     .min_h(0)
     .bg(t.background)
-    .when(state.pane !== null, (el) =>
-      el.child(
-        div()
-          .flex_none()
-          .h(state.head)
-          .child(state.pane === null ? div() : paneHeader(t, state.pane, state.home)),
-      ),
-    )
     .when(state.here && state.replies.length > 0, (el) => el.child(searchBar(t, state, ui)))
     .child(
       v_flex()

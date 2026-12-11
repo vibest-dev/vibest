@@ -1,9 +1,10 @@
 import { h_flex, v_flex } from "gpui-base"
 import { type AsyncContext, div, type Element, type FocusHandle, svg, View } from "gpui-kit"
-import { closeOverlay, props } from "herdr"
+import { closeOverlay, panes, props, terminals } from "herdr"
 
 import { executeContextAction } from "../../shared/context-menu.ts"
 import { icon, SMALL_ICON } from "../../shared/icon-button.ts"
+import { isProjectTab } from "../../shared/project-space.ts"
 import { SMALL, TEXT } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
 import { RADIUS } from "../../shared/tokens.ts"
@@ -14,12 +15,35 @@ import {
   contextMenuHeight,
   firstActionIndex,
   nextContextIndex,
+  terminalContextItems,
 } from "./menu-items.ts"
 
 interface ContextMenuProps {
   readonly overlay?: string
   readonly items?: readonly ContextMenuItem[]
+  readonly tab?: string
+  readonly target?: { readonly pane?: string; readonly terminal?: string }
 }
+
+const terminalMenu = (target: ContextMenuProps["target"]): readonly ContextMenuItem[] => {
+  const all = terminals()
+  const term = all.find((t) => t.address === target?.terminal)
+
+  if (!term) return []
+
+  const parent = term.parent ? all.find((t) => t.address === term.parent) : undefined
+  const tab = panes().find((p) => p.pane === target?.pane)?.tab ?? null
+
+  return terminalContextItems({
+    terminal: term.address,
+    toProgram: term.labels?.["herdr.right-click"] === "program",
+    parentName: parent ? parent.name || parent.address : null,
+    spaceTabId: tab !== null && !isProjectTab(tab) ? tab : null,
+  })
+}
+
+const menuItems = (p: ContextMenuProps): readonly ContextMenuItem[] =>
+  p.items ?? (p.tab === "pane" ? terminalMenu(p.target) : [])
 
 export default class VibestContextMenu extends View {
   handle!: FocusHandle
@@ -98,7 +122,7 @@ export default class VibestContextMenu extends View {
 
   render(): Element {
     const t = themeColors()
-    const items = this.menuProps().items ?? []
+    const items = menuItems(this.menuProps())
 
     return v_flex()
       .id("vibest-context-menu")

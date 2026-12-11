@@ -3,11 +3,10 @@ import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
 import { checking, nextCommand, panes, spaces, window } from "herdr"
 
 import { openTopbarTabContextMenu, processContextAction } from "../../shared/context-menu.ts"
-import { feedShown, sessionKey } from "../../shared/feed-view.ts"
 import type { WatchedRoot } from "../../shared/focus-target.ts"
 import { findNode } from "../../shared/layout-tree.ts"
 import { lightsShown, liveLayout } from "../../shared/live-layout.ts"
-import { EDGE, LIGHTS_INSET } from "../../shared/metrics.ts"
+import { BAR_TOP, CARD_BORDER, EDGE, LIGHTS_INSET } from "../../shared/metrics.ts"
 import { type ProjectGroup, projectGroups } from "../../shared/project-groups.ts"
 import { isProjectTab, local, TAB_PREFIX } from "../../shared/project-space.ts"
 import {
@@ -177,9 +176,7 @@ export default class Topbar extends View {
         })
 
     if (!checking()) {
-      const feedOn = synced.focused !== null && feedShown(sessionKey(synced.focused.session))
-
-      if (!followView()) followMain(start !== null ? "start" : stopped !== null || feedOn ? "feed" : "terminals")
+      if (!followView()) followMain(start !== null ? "start" : stopped !== null ? "feed" : "terminals")
       processNewAction(this.cx)
       processContextAction(groups, live.sessions, this.cx)
       followPendingLaunch(groups, this.cx)
@@ -235,11 +232,7 @@ export default class Topbar extends View {
 
         closeCurrentProjectTab(tab.projectKey, tab.key, groups, live.sessions, cx)
       },
-      menu: (tab: TopbarTab) => {
-        const group = tab.kind === "start" ? null : (groups.find((g) => g.key === tab.projectKey) ?? null)
-
-        openTopbarTabContextMenu(tab, group)
-      },
+      menu: (tab: TopbarTab) => openTopbarTabContextMenu(tab),
       add: () => {
         if (activeGroup !== null) openProjectNewMenu(activeGroup, defaultMachine)
       },
@@ -249,9 +242,9 @@ export default class Topbar extends View {
       themeColors(),
       state,
       {
-        inset: lightsShown() && state.sidebarHidden ? LIGHTS_INSET : 0,
+        inset: lightsShown() && state.sidebarHidden ? LIGHTS_INSET - CARD_BORDER : 0,
         buttons: Boolean(window()?.buttons),
-        pad: EDGE,
+        pad: BAR_TOP - EDGE - CARD_BORDER,
       },
       ui,
     )

@@ -11,7 +11,6 @@ import { SMALL, TEXT } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import {
   CARD_INSET_X,
-  CARD_INSET_Y,
   CARD_PART_GAP,
   CARD_STACK_GAP,
   hoverFill,
@@ -159,8 +158,6 @@ export const agentsBody = (
     .when(rows.length === 0, (el) =>
       el.child(
         div()
-          .px(CARD_INSET_X)
-          .py(CARD_INSET_Y)
           .text_size(TEXT())
           .text_color(t.muted)
           .child(group ? "No agents under this conversation." : "No vibest projects yet."),

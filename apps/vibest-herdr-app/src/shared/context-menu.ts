@@ -91,12 +91,8 @@ export const consumeProjectArchiveAction = (): ProjectArchiveAction | null => {
   }
 }
 
-export const openTopbarTabContextMenu = (
-  tab: TopbarContextTab,
-  group: ProjectGroup | null,
-  spaceTabCount = 0,
-): void => {
-  openContextMenu(topbarTabContextItems({ tab, group, spaceTabCount }))
+export const openTopbarTabContextMenu = (tab: TopbarContextTab, spaceTabCount = 0): void => {
+  openContextMenu(topbarTabContextItems({ tab, spaceTabCount }))
 }
 
 export const openPanelTabContextMenu = (target: PanelTabContextTarget): void => {
@@ -165,13 +161,18 @@ export const executeContextAction = (action: ContextMenuAction): void => {
 
       return
 
-    case "rename-tab":
-      run("tab.rename", { id: action.tabId })
+    case "terminal-right-click":
+      run("terminal.right_click", { terminal: action.terminal, to: action.to })
 
       return
 
-    case "new-space-tab":
-      run("tab.new", { space: action.spaceId })
+    case "park-terminal":
+      run("terminal.park", { terminal: action.terminal })
+
+      return
+
+    case "rename-tab":
+      run("tab.rename", { id: action.tabId })
 
       return
 

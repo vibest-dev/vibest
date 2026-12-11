@@ -1,6 +1,6 @@
 import { InputState, TextareaState } from "gpui-base"
 import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
-import { checking, home, panes } from "herdr"
+import { checking } from "herdr"
 
 import {
   addQuote,
@@ -14,10 +14,6 @@ import {
 } from "../../shared/composer.ts"
 import { consumeQuoteAction, type MenuPlace, openReplySelectionMenu } from "../../shared/context-menu.ts"
 import { markRepliesRead, readReplies, sessionKey } from "../../shared/feed-view.ts"
-import { findNode } from "../../shared/layout-tree.ts"
-import { liveLayout } from "../../shared/live-layout.ts"
-import { projectGroups } from "../../shared/project-groups.ts"
-import { focusedVibestSession } from "../../shared/project-tabs-store.ts"
 import { stoppedSession } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import type { TurnReply } from "../../shared/turn-replies.ts"
@@ -76,11 +72,7 @@ export default class Feed extends View implements FeedUi {
   session(): VibestSession | null {
     const state = this.feed.state
 
-    return (
-      stoppedSession(state.sessions) ??
-      focusedVibestSession(projectGroups(state), state.sessions, panes())?.session ??
-      null
-    )
+    return stoppedSession(state.sessions)
   }
 
   followInput(): boolean {
@@ -242,9 +234,6 @@ export default class Feed extends View implements FeedUi {
     return feedView(
       themeColors(),
       {
-        pane: session === null ? null : (panes().find((p) => p.terminal === session.terminal) ?? null),
-        home: home(),
-        head: findNode(liveLayout(), "terminals")?.content?.pane?.header?.height ?? 0,
         replies: this.replies.replies,
         repliesFailed: this.replies.failed,
         read: this.readOf(session === null ? null : sessionKey(session)),

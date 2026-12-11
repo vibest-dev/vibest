@@ -2,10 +2,9 @@ import { h_flex } from "gpui-base"
 import { type Context, div, type Element, svg } from "gpui-kit"
 
 import { icon, ICON, SMALL_ICON } from "../../shared/icon-button.ts"
-import { PANE_TEXT_X, PANE_TEXT_Y } from "../../shared/metrics.ts"
 import { SMALL, TEXT } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
-import { INLINE_GAP_TIGHT, RADIUS, TAG_HEIGHT, TAG_INSET_X } from "../../shared/tokens.ts"
+import { INLINE_GAP_TIGHT, PANEL_INSET, RADIUS, TAG_HEIGHT, TAG_INSET_X } from "../../shared/tokens.ts"
 import type { VibestIssueStatus } from "../../shared/vibest-source.ts"
 import { issueTone, NO_PROJECT } from "./panel-data.ts"
 
@@ -50,6 +49,6 @@ export const chipButton = (
     .child(div().max_w(CHIP_LABEL_WIDTH).truncate().child(label))
 
 export const paneText = (t: Theme, text: string): Element =>
-  div().px(PANE_TEXT_X).py(PANE_TEXT_Y).text_size(TEXT()).text_color(t.muted).child(text)
+  div().p(PANEL_INSET).text_size(TEXT()).text_color(t.muted).child(text)
 
 export const noProject = (t: Theme): Element => paneText(t, NO_PROJECT)

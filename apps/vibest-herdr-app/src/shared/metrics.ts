@@ -1,10 +1,10 @@
 export const INSET = 8
-export const EDGE = 8
-export const CONTENT = 4
+export const EDGE = 6
+export const CARD_BORDER = 1
+export const BAR_TOP = EDGE + CARD_BORDER + EDGE
 export const PANE_INSET = 4
 export const ROW_X = 8
 export const ROW_Y = 4
 export const PANE_TEXT_X = PANE_INSET + ROW_X
 export const PANE_TEXT_Y = PANE_INSET + ROW_Y
-export const HEADER_X = 8
-export const LIGHTS_INSET = 74 - EDGE
+export const LIGHTS_INSET = 76 - EDGE

@@ -102,7 +102,6 @@ export const VIEW = {
   } satisfies Slot<readonly string[]>,
   recentProjects: listSlot("vibest.recent"),
   recentPlaces: listSlot("vibest.recent-places"),
-  feedSessions: listSlot("vibest.feed-sessions"),
 } as const
 
 export const CACHE = {
