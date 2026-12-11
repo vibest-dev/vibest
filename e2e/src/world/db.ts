@@ -34,12 +34,7 @@ export const parseTerminalJson = (terminal: string | null | undefined): Terminal
   }
 }
 
-export const herdrPane = (terminal: string | null | undefined) => {
-  if (!terminal) return undefined
-  const parsed = parseTerminalJson(terminal)
-
-  return parsed !== undefined ? parsed.pane : terminal.split("/")[1]
-}
+export const herdrPane = (terminal: string | null | undefined) => parseTerminalJson(terminal)?.pane
 
 export const entrySessionId = async (cwd: string, home: string): Promise<string | undefined> => {
   const file = path.join(home, "vibest.db")
@@ -49,24 +44,10 @@ export const entrySessionId = async (cwd: string, home: string): Promise<string 
   const db = readDb(file)
 
   try {
-    const cols = new Set(
-      (db.query("SELECT name FROM pragma_table_info('session')").all() as Array<{ name: string }>).map((c) => c.name),
-    )
-
-    const origin = cols.has("origin_machine_id")
-      ? "AND s.origin_machine_id IS NULL"
-      : cols.has("origin_remote_id")
-        ? "AND s.origin_remote_id IS NULL"
-        : cols.has("origin_remote")
-          ? "AND s.origin_remote IS NULL"
-          : cols.has("origin_peer")
-            ? "AND s.origin_peer IS NULL"
-            : ""
-
     const found = db
       .query(
         `SELECT s.id FROM project p JOIN session s ON s.project_id = p.id
-          WHERE p.directory = ? AND s.parent_session_id IS NULL ${origin} AND s.ended_at IS NULL
+          WHERE p.directory = ? AND s.parent_session_id IS NULL AND s.origin_machine_id IS NULL AND s.ended_at IS NULL
           ORDER BY coalesce(s.active_at, s.created_at) DESC, s.rowid DESC LIMIT 1`,
       )
       .get(directory) as { id: string } | null
@@ -107,17 +88,15 @@ export const foreignTerminalsIn = (
       if (r.runtime === null || r.terminal === null || r.terminal === "" || ownRuntimes.has(r.runtime)) return []
       const parsed = parseTerminalJson(r.terminal)
 
+      if (parsed === undefined) return []
+
       if (r.runtime === "hc") {
-        const own =
-          parsed !== undefined
-            ? parsed.socket === undefined || parsed.socket.startsWith(`${root}/`)
-            : r.terminal.includes(`@${root}/`)
+        const own = parsed.socket === undefined || parsed.socket.startsWith(`${root}/`)
 
         return own ? [] : [`${r.id} at ${r.terminal}`]
       }
 
-      const session =
-        parsed !== undefined ? (parsed.session ?? parsed.id?.split("/")[0] ?? "") : (r.terminal.split("/")[0] ?? "")
+      const session = parsed.session ?? parsed.id?.split("/")[0] ?? ""
 
       return session === "" || session === herdrSession || session.startsWith(`${herdrSession}-`)
         ? []
@@ -130,7 +109,6 @@ export const foreignTerminalsIn = (
 
 const TERMINAL_ID_SQL = `CASE
   WHEN p.terminal IS NULL THEN ''
-  WHEN NOT json_valid(p.terminal) THEN p.terminal
   WHEN p.runtime = 'hc' THEN CASE
     WHEN p.terminal ->> '$.socket' IS NOT NULL THEN (p.terminal ->> '$.address') || '@' || (p.terminal ->> '$.socket')
     ELSE coalesce(p.terminal ->> '$.address', p.terminal ->> '$.id', '')
