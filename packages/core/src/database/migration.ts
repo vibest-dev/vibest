@@ -2,29 +2,11 @@ import { randomId } from "@vibest/schema/id"
 import { Clock, Effect } from "effect"
 import { SqlClient, type SqlError } from "effect/sql"
 
-import { automationMigration } from "./migration/20261125000000-automation.ts"
-import { opencodeIdsMigration } from "./migration/20261129000000-opencode-ids.ts"
-import { taskAttentionMigration } from "./migration/20261129000001-task-attention.ts"
-import { projectIdMigration } from "./migration/20261130000000-project-id.ts"
-import { projectArchiveMigration } from "./migration/20261130000001-project-archive.ts"
-import { issueMigration } from "./migration/20261203000000-issue.ts"
-import { inboxSteerMigration } from "./migration/20261204000000-inbox-steer.ts"
-import { sessionChoiceMigration } from "./migration/20261204000000-session-choice.ts"
-import { eventLogMigration } from "./migration/20261208000000-event-log.ts"
-import { automationFolderMigration } from "./migration/20261209000000-automation-folder.ts"
-import { oneMachineMigration } from "./migration/20261209000001-one-machine.ts"
-import { vocabularyMigration } from "./migration/20261209000002-vocabulary.ts"
-import { actorMigration } from "./migration/20261209000003-actor.ts"
-import { actorNamesMigration } from "./migration/20261210000000-actor-names.ts"
-import { storedNamesMigration } from "./migration/20261210000001-stored-names.ts"
-import { automationTargetMigration } from "./migration/20261210000002-automation-target.ts"
-import { eventNoDeleteMigration } from "./migration/20261210000003-event-no-delete.ts"
-import { attentionUiMigration } from "./migration/20261210000004-attention-ui.ts"
 import {
   APPEND_ONLY_TRIGGER,
   AUTOMATION_SCHEMA,
+  BASELINE_MIGRATIONS,
   inspectSchema,
-  KNOWN_MIGRATIONS,
   LOG_SCHEMA,
   objectCount,
   PROJECTION_SCHEMA,
@@ -35,26 +17,10 @@ export type Migration = {
   readonly up: (tx: SqlClient.SqlClient) => Effect.Effect<void, SqlError.SqlError>
 }
 
-export const migrations: ReadonlyArray<Migration> = [
-  automationMigration,
-  opencodeIdsMigration,
-  taskAttentionMigration,
-  projectIdMigration,
-  projectArchiveMigration,
-  issueMigration,
-  inboxSteerMigration,
-  sessionChoiceMigration,
-  eventLogMigration,
-  automationFolderMigration,
-  oneMachineMigration,
-  vocabularyMigration,
-  actorMigration,
-  actorNamesMigration,
-  storedNamesMigration,
-  automationTargetMigration,
-  eventNoDeleteMigration,
-  attentionUiMigration,
-]
+export const migrations: ReadonlyArray<Migration> = []
+
+export const knownMigrations = (input: ReadonlyArray<Migration> = migrations): ReadonlySet<string> =>
+  new Set([...BASELINE_MIGRATIONS, ...input.map((migration) => migration.id)])
 
 const appliedIds = (sql: SqlClient.SqlClient) =>
   sql<{ id: string }>`SELECT id FROM migration`.pipe(Effect.map((rows) => new Set(rows.map((row) => row.id))))
@@ -77,19 +43,19 @@ const bootstrap = (sql: SqlClient.SqlClient, input: ReadonlyArray<Migration>) =>
       if ((yield* objectCount) > 0) return
       yield* installBaseline
 
-      for (const migration of input) yield* markApplied(sql, migration.id)
+      for (const id of knownMigrations(input)) yield* markApplied(sql, id)
     }),
   )
 
 const pendingIn = (sql: SqlClient.SqlClient, input: ReadonlyArray<Migration>) =>
   appliedIds(sql).pipe(Effect.map((applied) => input.filter((migration) => !applied.has(migration.id))))
 
-export const open = (input: ReadonlyArray<Migration> = migrations) =>
+export const open = (input: ReadonlyArray<Migration> = migrations, schema?: ReadonlyArray<string>) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient
-    const known = new Set([...KNOWN_MIGRATIONS, ...input.map((m) => m.id)])
+    const known = knownMigrations(input)
 
-    if ((yield* inspectSchema(known)) === "empty") {
+    if ((yield* inspectSchema(known, schema)) === "empty") {
       yield* bootstrap(sql, input)
 
       return
@@ -108,6 +74,7 @@ export const open = (input: ReadonlyArray<Migration> = migrations) =>
         }
 
         yield* sql.unsafe(APPEND_ONLY_TRIGGER)
+        yield* inspectSchema(known, schema)
       }),
     )
   })
