@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import { projectGroups } from "../../shared/project-groups.ts"
 import { mockState } from "../../shared/vibest-mock.ts"
-import { firstPick, stepPick, switcherCards, switchOrder } from "./switcher-cards.ts"
+import { firstPick, releaseAction, stepPick, switcherCards, switchOrder } from "./switcher-cards.ts"
 
 const NOW = 1_800_000_000_000
 const groups = projectGroups(mockState(NOW))
@@ -67,5 +67,21 @@ describe("switcherCards", () => {
       latest: "Checkout page copy",
       reply: "one\ntwo\nthree",
     })
+  })
+})
+
+describe("releaseAction", () => {
+  it("commits a Ctrl release while the window stays active", () => {
+    expect(releaseAction(false, true, true, false)).toBe("commit")
+  })
+
+  it("closes without switching when the window loses focus, and a later mouse move does not commit the stale pick", () => {
+    expect(releaseAction(true, false, true, false)).toBe("dismiss")
+    expect(releaseAction(false, true, true, true)).toBe("dismiss")
+  })
+
+  it("does not close before the window has been active, and holds while Ctrl is down", () => {
+    expect(releaseAction(true, false, false, false)).toBe("hold")
+    expect(releaseAction(true, true, true, false)).toBe("hold")
   })
 })

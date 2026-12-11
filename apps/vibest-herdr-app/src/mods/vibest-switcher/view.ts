@@ -12,7 +12,7 @@ export interface SwitcherUi {
   readonly pick: number
   readonly width: number
   keyDown(e: KeyEvent, cx: Context): void
-  modifiers(held: Modifiers): void
+  release(held: Modifiers): void
   resize(width: number, cx: Context): void
   choose(index: number): void
 }
@@ -94,9 +94,9 @@ export const switcherView = (t: Theme, ui: SwitcherUi): Element =>
     .overflow_hidden()
     .track_focus(ui.handle)
     .on_key_down((e, cx) => ui.keyDown(e, cx))
-    .on_key_up((e) => ui.modifiers(e.modifiers))
-    .on_modifiers_changed((e) => ui.modifiers(e.modifiers))
-    .on_window_mouse_move((e) => ui.modifiers(e.modifiers))
+    .on_key_up((e) => ui.release(e.modifiers))
+    .on_modifiers_changed((e) => ui.release(e.modifiers))
+    .on_window_mouse_move((e) => ui.release(e.modifiers))
     .on_size_change((size, cx) => ui.resize(size.width, cx))
     .child(
       h_flex()
