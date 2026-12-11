@@ -1,3 +1,4 @@
+import { ScrollHandle } from "gpui-base"
 import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
 import {
   appHome,
@@ -50,6 +51,7 @@ import {
   refusedAttempt,
   sshTarget,
 } from "./machine-links.ts"
+import { sidebarRevealIndex } from "./sidebar-reveal.ts"
 import Spaces from "./spaces.js"
 import { type ProjectsUi, ProjectsView } from "./view.ts"
 
@@ -93,6 +95,8 @@ export default class Projects extends View implements ProjectsUi {
   selected: Selected | null
   feed: SharedVibestState
   spaces: Spaces
+  scroll: ScrollHandle
+  revealedAt: number
   cx: AsyncContext
   marks: Record<string, MarkChoice>
   favicons: Map<string, string | null>
@@ -116,6 +120,8 @@ export default class Projects extends View implements ProjectsUi {
     this.feed = new SharedVibestState()
     this.spaces = new Spaces()
     this.spaces.init(undefined, cx)
+    this.scroll = ScrollHandle.new()
+    this.revealedAt = -1
     this.cx = cx
 
     if (checking()) return
@@ -373,11 +379,31 @@ export default class Projects extends View implements ProjectsUi {
       }
     }
 
+    const linkRows = machineLinkRows(links, this.connectAttempts)
+    const spaceList = this.spaces.render()
+    const chosen = this.selected
+    const projectIndex = chosen === null ? -1 : groups.findIndex((g) => g.key === chosen.group.key)
+
+    const revealIndex = sidebarRevealIndex(
+      groups.length,
+      linkRows.length,
+      projectIndex,
+      viewMode() === "space" ? spaceList.activeAt : -1,
+    )
+
+    if (revealIndex !== this.revealedAt) {
+      this.revealedAt = revealIndex
+
+      if (revealIndex >= 0) this.scroll.scroll_to_item(revealIndex)
+    }
+
     return new ProjectsView(themeColors(), this).render(
       groups,
-      machineLinkRows(links, this.connectAttempts),
+      linkRows,
       state.note,
-      this.spaces.render(),
+      spaceList,
+      this.scroll,
+      revealIndex,
     )
   }
 }

@@ -1,4 +1,4 @@
-import { h_flex, v_flex } from "gpui-base"
+import { h_flex, type ScrollHandle, v_flex } from "gpui-base"
 import { type Context, div, type Element, image, svg } from "gpui-kit"
 import { home } from "herdr"
 
@@ -15,6 +15,7 @@ import { CLEAR, RADIUS, RADIUS_SMALL } from "../../shared/tokens.ts"
 import { LOCAL } from "../../shared/vibest-model.ts"
 import type { MachineLinkRow } from "./machine-links.ts"
 import { projectCard } from "./project-card.ts"
+import type { SpaceList } from "./spaces.js"
 
 export interface ProjectsUi {
   readonly hovered: string | null
@@ -49,6 +50,7 @@ export class ProjectsView {
     return h_flex()
       .id(id)
       .h(height)
+      .mx(4)
       .px(8)
       .gap(8)
       .items_center()
@@ -179,6 +181,7 @@ export class ProjectsView {
     return h_flex()
       .id(`machine-link-${row.name}`)
       .h(LINK_ROW)
+      .mx(4)
       .px(8)
       .gap(8)
       .items_center()
@@ -218,15 +221,37 @@ export class ProjectsView {
       )
   }
 
-  render(groups: readonly ProjectGroup[], links: readonly MachineLinkRow[], note: string, spaces: Element): Element {
+  render(
+    groups: readonly ProjectGroup[],
+    links: readonly MachineLinkRow[],
+    note: string,
+    spaces: SpaceList,
+    scroll: ScrollHandle,
+    revealIndex: number,
+  ): Element {
     const t = this.t
+
+    const projectRows =
+      groups.length === 0
+        ? [div().mx(4).px(8).pt(8).text_size(TEXT()).text_color(t.muted).child("No vibest projects yet.")]
+        : groups.map((g, i) => this.group(g, i))
 
     return v_flex()
       .id("sidebar-lists")
       .size_full()
       .min_h(0)
       .bg(t.chrome)
+      .gap(4)
+      .pb(BOTTOM)
       .overflow_y_scrollbar()
+      .track_scroll(scroll)
+      .on_size_change((_size, cx) => {
+        if (revealIndex >= 0) {
+          scroll.scroll_to_item(revealIndex)
+          cx.notify()
+        }
+      })
+      .on_mouse_up("left", (_e, cx) => spaces.clearPress(cx))
       .on_window_mouse_move((e, cx) => this.ui.watchCtrl(e.modifiers.control, cx))
       .child(
         h_flex()
@@ -242,19 +267,9 @@ export class ProjectsView {
           .child(div().flex_1().min_w(0).truncate().text_right().child(note))
           .child(iconButton(t, "project-new", "plus", () => this.ui.addProject())),
       )
-      .child(
-        v_flex()
-          .id("projects")
-          .flex_none()
-          .px(4)
-          .gap(4)
-          .pb(BOTTOM)
-          .when(groups.length === 0, (el) =>
-            el.child(div().px(8).pt(8).text_size(TEXT()).text_color(t.muted).child("No vibest projects yet.")),
-          )
-          .children(groups.map((g, i) => this.group(g, i)))
-          .children(links.map((row) => this.link(row))),
-      )
-      .child(spaces)
+      .children(projectRows)
+      .children(links.map((row) => this.link(row)))
+      .child(spaces.header)
+      .children(spaces.items)
   }
 }

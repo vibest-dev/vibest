@@ -32,7 +32,7 @@ import {
 } from "../../shared/machine-icons.ts"
 import { isProjectSpace } from "../../shared/project-space.ts"
 import { selectSpace, showTabs, viewMode } from "../../shared/session-ui.ts"
-import { SMALL, TEXT } from "../../shared/text-size.ts"
+import { SMALL } from "../../shared/text-size.ts"
 import { CLEAR, RADIUS, RADIUS_SMALL } from "../../shared/tokens.ts"
 import { viewState } from "../../shared/view-state.ts"
 
@@ -126,6 +126,7 @@ export default class Spaces {
     this.born = {}
     this.pressed = null
     this.over = null
+    this.activeAt = -1
     this.machines = []
     this.pickingIcon = undefined // the machine whose icon picker is open (null: this computer)
     try {
@@ -415,6 +416,7 @@ export default class Spaces {
   grouped(t, collapsed) {
     const rows = this.ordered()
     const draw = (r) => (collapsed ? this.compact(r, t) : this.row(r, t))
+    this.activeAt = -1
     const remote = [
       ...new Set([
         ...rows.map((r) => r.w.machine).filter(Boolean),
@@ -443,8 +445,10 @@ export default class Spaces {
         .child(collapsed ? "…" : "Loading…")
     if (!remote.length) {
       if (loading(null) && !rows.length) return [loadingRow(null)]
+      this.activeAt = rows.findIndex((r) => r.w.active)
       return rows.map(draw)
     }
+    let before = 0
     const machineNames = [null, ...remote]
     return machineNames.flatMap((m) => {
       const mine = rows.filter((r) => (r.w.machine ?? null) === m)
@@ -676,7 +680,10 @@ export default class Spaces {
             ),
         )
         .when(!collapsed, (el) => el.child(svg("mods/workspace-chrome/plus.svg").size(16)).child("New space there"))
-      if (!collapsed && rebuilt) return [head]
+      if (!collapsed && rebuilt) {
+        before += 1
+        return [head]
+      }
       const cell = collapsed ? railCell : (el) => el
       const guidance =
         !collapsed && login
@@ -729,6 +736,9 @@ export default class Spaces {
         ...guidance,
         ...(folded ? [] : mine.length ? mine.map(draw) : [loading(m) ? loadingRow(m) : cell(empty)]),
       ]
+      const first = folded ? -1 : mine.findIndex((r) => r.w.active)
+      if (first >= 0) this.activeAt = before + 1 + guidance.length + first
+      before += items.length
       return items
     })
   }
@@ -880,47 +890,39 @@ export default class Spaces {
     }
     if (changed) setShared("space.colors", kept)
     const list = this.grouped(t, collapsed)
-    return v_flex()
-      .w_full()
-      .flex_none()
-      .bg(t.chrome)
-      .text_size(TEXT())
+    const header = h_flex()
+      .h(32)
+      .mt(12)
+      .pl(12)
+      .pr(8)
+      .items_center()
+      .justify_between()
+      .text_size(SMALL())
+      .text_color(t.dim)
+      .when(collapsed, (el) => el.pl(0).pr(0).justify_center())
+      .when(!collapsed, (el) => el.child("Spaces"))
       .child(
-        h_flex()
-          .h(32)
-          .pl(12)
-          .pr(8)
+        div()
+          .id("space-new")
+          .size(24)
+          .flex_none()
+          .flex()
           .items_center()
-          .justify_between()
-          .text_size(SMALL())
-          .text_color(t.dim)
-          .when(collapsed, (el) => el.pl(0).pr(0).justify_center())
-          .when(!collapsed, (el) => el.child("Spaces"))
-          .child(
-            div()
-              .id("space-new")
-              .size(24)
-              .flex_none()
-              .flex()
-              .items_center()
-              .justify_center()
-              .rounded(RADIUS)
-              .hover((s) => s.bg(t.hover).text_color(t.foreground))
-              .cursor_pointer()
-              .on_click(() => (showTabs(), run("space.new")))
-              .child(svg("mods/workspace-chrome/plus.svg").size(16)),
-          ),
+          .justify_center()
+          .rounded(RADIUS)
+          .hover((s) => s.bg(t.hover).text_color(t.foreground))
+          .cursor_pointer()
+          .on_click(() => (showTabs(), run("space.new")))
+          .child(svg("mods/workspace-chrome/plus.svg").size(16)),
       )
-      .child(
-        v_flex()
-          .px(collapsed ? 0 : 4)
-          .gap(4)
-          .pb(16)
-          .on_mouse_up("left", (_e, cx) => {
-            this.pressed = null
-            cx.notify()
-          })
-          .children(list),
-      )
+    return {
+      header,
+      items: list.map((el) => (collapsed ? el : el.mx(4))),
+      activeAt: this.activeAt,
+      clearPress: (cx) => {
+        this.pressed = null
+        cx.notify()
+      },
+    }
   }
 }
