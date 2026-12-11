@@ -8,6 +8,7 @@ describe("project space", () => {
     expect(isProjectSpace("mac-mini/vibest-projects")).toBe(true)
     expect(isProjectSpace("sp123")).toBe(false)
     expect(isProjectTab("mac-mini/vibest-01af")).toBe(true)
+    expect(isProjectTab("mac-mini/vibest-mac-mini/ses_01af")).toBe(true)
     expect(isProjectTab("tb123")).toBe(false)
     expect(isProjectTab(null)).toBe(false)
   })
