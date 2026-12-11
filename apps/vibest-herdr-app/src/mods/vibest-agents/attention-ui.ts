@@ -1,106 +1,68 @@
 import { FUNCTIONS } from "@vibest/a2ui/components"
-import { Option, Schema } from "effect"
+import type { Schema } from "effect"
 
 export type Json = Schema.Json
 
 type Data = { [key: string]: Json }
 
-const Path = Schema.Struct({ "@path": Schema.String })
+type Fn = (typeof FUNCTIONS)[number]
 
-interface Call {
-  readonly "@call": (typeof FUNCTIONS)[number]
-  readonly args: { readonly [name: string]: Dynamic }
+type Dynamic =
+  | { readonly kind: "literal"; readonly value: string | number | boolean | null }
+  | { readonly kind: "path"; readonly path: string }
+  | { readonly kind: "call"; readonly name: Fn; readonly args: ReadonlyMap<string, Dynamic> }
+  | { readonly kind: "list"; readonly items: readonly Dynamic[] }
+
+interface Laid {
+  readonly id: string
+  readonly grow: boolean
 }
 
-type Dynamic = string | number | boolean | null | typeof Path.Type | Call | readonly Dynamic[]
-
-const CallSchema = Schema.Struct({
-  "@call": Schema.Literals(FUNCTIONS),
-  args: Schema.Record(
-    Schema.String,
-    Schema.suspend((): Schema.Codec<Dynamic> => Dynamic),
-  ),
-})
-
-const DynamicList = Schema.Array(Schema.suspend((): Schema.Codec<Dynamic> => Dynamic))
-
-const Dynamic = Schema.Union([Schema.String, Schema.Number, Schema.Boolean, Schema.Null, Path, CallSchema, DynamicList])
-
-const Laid = {
-  id: Schema.String,
-  weight: Schema.optionalKey(Schema.Number),
+interface Check {
+  readonly condition: Dynamic
+  readonly message: string
 }
 
-const Group = {
-  ...Laid,
-  children: Schema.Array(Schema.String),
-  align: Schema.optionalKey(Schema.String),
-  justify: Schema.optionalKey(Schema.String),
+interface Option {
+  readonly label: Dynamic
+  readonly value: string
 }
 
-const Reply = Schema.Struct({
-  event: Schema.Struct({ name: Schema.Literal("reply"), userMessage: Dynamic }),
-})
-
-const Check = Schema.Struct({ condition: Dynamic, message: Schema.String })
-
-const Component = Schema.Union([
-  Schema.Struct({ ...Group, component: Schema.Literal("Column") }),
-  Schema.Struct({ ...Group, component: Schema.Literal("Row") }),
-  Schema.Struct({ ...Laid, component: Schema.Literal("Card"), child: Schema.String }),
-  Schema.Struct({ ...Laid, component: Schema.Literal("Divider") }),
-  Schema.Struct({
-    ...Laid,
-    component: Schema.Literal("Text"),
-    text: Dynamic,
-    variant: Schema.optionalKey(Schema.String),
-  }),
-  Schema.Struct({
-    ...Laid,
-    component: Schema.Literal("Button"),
-    child: Schema.String,
-    variant: Schema.optionalKey(Schema.String),
-    action: Schema.optionalKey(Reply),
-    "@checks": Schema.optionalKey(Schema.Array(Check)),
-  }),
-  Schema.Struct({
-    ...Laid,
-    component: Schema.Literal("TextField"),
-    label: Schema.optionalKey(Dynamic),
-    value: Schema.optionalKey(Dynamic),
-    placeholder: Schema.optionalKey(Dynamic),
-    variant: Schema.optionalKey(Schema.String),
-  }),
-  Schema.Struct({ ...Laid, component: Schema.Literal("CheckBox"), label: Schema.optionalKey(Dynamic), value: Dynamic }),
-  Schema.Struct({
-    ...Laid,
-    component: Schema.Literal("ChoicePicker"),
-    label: Schema.optionalKey(Dynamic),
-    options: Schema.Array(Schema.Struct({ label: Dynamic, value: Schema.String })),
-    value: Dynamic,
-    variant: Schema.optionalKey(Schema.String),
-    displayStyle: Schema.optionalKey(Schema.String),
-  }),
-])
-
-type Component = typeof Component.Type
-
-const Messages = Schema.Tuple([
-  Schema.Struct({
-    createSurface: Schema.Struct({
-      components: Schema.Array(Component),
-      dataModel: Schema.optionalKey(Schema.Record(Schema.String, Schema.Json)),
-    }),
-  }),
-])
-
-const decodeMessages = Schema.decodeUnknownOption(Messages)
-const isPath = Schema.is(Path)
-const isCall = Schema.is(CallSchema)
-const isDynamicList = Schema.is(DynamicList)
-const isText = Schema.is(Schema.String)
-const isData = Schema.is(Schema.Record(Schema.String, Schema.Json))
-const isList = Schema.is(Schema.Array(Schema.Json))
+type Component = Laid &
+  (
+    | {
+        readonly type: "Column" | "Row"
+        readonly children: readonly string[]
+        readonly align: string | null
+        readonly justify: string | null
+      }
+    | { readonly type: "Card"; readonly child: string }
+    | { readonly type: "Divider" }
+    | { readonly type: "Text"; readonly text: Dynamic; readonly caption: boolean }
+    | {
+        readonly type: "Button"
+        readonly child: string
+        readonly primary: boolean
+        readonly reply: Dynamic | null
+        readonly checks: readonly Check[]
+      }
+    | {
+        readonly type: "TextField"
+        readonly label: Dynamic
+        readonly value: Dynamic
+        readonly placeholder: Dynamic
+        readonly long: boolean
+      }
+    | { readonly type: "CheckBox"; readonly label: Dynamic; readonly value: Dynamic }
+    | {
+        readonly type: "ChoicePicker"
+        readonly label: Dynamic
+        readonly value: Dynamic
+        readonly many: boolean
+        readonly chips: boolean
+        readonly options: readonly Option[]
+      }
+  )
 
 export interface Surface {
   readonly components: ReadonlyMap<string, Component>
@@ -168,6 +130,167 @@ export type Drawn =
 
 export type FieldNode = Extract<Drawn, { kind: "field" }>
 
+const isText = (value: Json | undefined): value is string => typeof value === "string"
+
+const isList = (value: Json | undefined): value is readonly Json[] => Array.isArray(value)
+
+const isData = (value: Json | undefined): value is Data =>
+  typeof value === "object" && value !== null && !Array.isArray(value)
+
+const isScalar = (value: Json | undefined): value is string | number | boolean | null =>
+  value === null || typeof value === "string" || typeof value === "number" || typeof value === "boolean"
+
+const FUNCTION_NAMES: ReadonlySet<string> = new Set(FUNCTIONS)
+
+const isFunction = (name: string): name is Fn => FUNCTION_NAMES.has(name)
+
+const isParsed = <T>(item: T | null): item is T => item !== null
+
+const allParsed = <T>(items: readonly (T | null)[]): T[] | null =>
+  items.every(isParsed) ? items.filter(isParsed) : null
+
+const NOTHING: Dynamic = { kind: "literal", value: null }
+
+const dynamicOf = (value: Json | undefined): Dynamic | null => {
+  if (value === undefined) return NOTHING
+
+  if (isScalar(value)) return { kind: "literal", value }
+
+  if (isList(value)) {
+    const items = allParsed(value.map(dynamicOf))
+
+    return items === null ? null : { kind: "list", items }
+  }
+
+  if (isText(value["@path"])) return { kind: "path", path: value["@path"] }
+
+  const name = value["@call"]
+  const args = value.args
+
+  if (!isText(name) || !isFunction(name) || !isData(args)) return null
+
+  const parsed = allParsed(
+    Object.entries(args).map(([key, arg]): [string, Dynamic] | null => {
+      const each = dynamicOf(arg)
+
+      return each === null ? null : [key, each]
+    }),
+  )
+
+  return parsed === null ? null : { kind: "call", name, args: new Map(parsed) }
+}
+
+const textOr = (value: Json | undefined, fallback: string | null): string | null => (isText(value) ? value : fallback)
+
+const replyOf = (action: Json | undefined): Dynamic | null | "refused" => {
+  if (action === undefined) return null
+
+  const event = isData(action) && Object.keys(action).length === 1 ? action.event : undefined
+
+  return isData(event) && event.name === "reply" && event.userMessage !== undefined
+    ? (dynamicOf(event.userMessage) ?? "refused")
+    : "refused"
+}
+
+const checkOf = (check: Json): Check | null => {
+  const condition = isData(check) ? dynamicOf(check.condition) : null
+
+  return condition === null || !isData(check) ? null : { condition, message: textOr(check.message, "") }
+}
+
+const optionOf = (option: Json): Option | null => {
+  const label = isData(option) && isText(option.value) ? dynamicOf(option.label) : null
+
+  return label === null || !isData(option) || !isText(option.value) ? null : { label, value: option.value }
+}
+
+const componentOf = (raw: Json): Component | null => {
+  if (!isData(raw) || !isText(raw.id)) return null
+
+  const laid: Laid = { id: raw.id, grow: raw.weight !== undefined }
+
+  switch (raw.component) {
+    case "Column":
+    case "Row": {
+      const children = isList(raw.children) ? allParsed(raw.children.map((child) => textOr(child, null))) : null
+
+      return children === null
+        ? null
+        : {
+            ...laid,
+            type: raw.component,
+            children,
+            align: textOr(raw.align, null),
+            justify: textOr(raw.justify, null),
+          }
+    }
+
+    case "Card":
+      return isText(raw.child) ? { ...laid, type: "Card", child: raw.child } : null
+
+    case "Divider":
+      return { ...laid, type: "Divider" }
+
+    case "Text": {
+      const text = dynamicOf(raw.text)
+
+      return text === null ? null : { ...laid, type: "Text", text, caption: raw.variant === "caption" }
+    }
+
+    case "Button": {
+      const reply = replyOf(raw.action)
+
+      const checks = isList(raw["@checks"])
+        ? allParsed(raw["@checks"].map(checkOf))
+        : raw["@checks"] === undefined
+          ? []
+          : null
+
+      return reply === "refused" || checks === null || !isText(raw.child)
+        ? null
+        : { ...laid, type: "Button", child: raw.child, primary: raw.variant === "primary", reply, checks }
+    }
+
+    case "TextField": {
+      const label = dynamicOf(raw.label)
+      const value = dynamicOf(raw.value)
+      const placeholder = dynamicOf(raw.placeholder)
+
+      return label === null || value === null || placeholder === null
+        ? null
+        : { ...laid, type: "TextField", label, value, placeholder, long: raw.variant === "longText" }
+    }
+
+    case "CheckBox": {
+      const label = dynamicOf(raw.label)
+      const value = dynamicOf(raw.value)
+
+      return label === null || value === null ? null : { ...laid, type: "CheckBox", label, value }
+    }
+
+    case "ChoicePicker": {
+      const label = dynamicOf(raw.label)
+      const value = dynamicOf(raw.value)
+      const options = isList(raw.options) ? allParsed(raw.options.map(optionOf)) : null
+
+      return label === null || value === null || options === null
+        ? null
+        : {
+            ...laid,
+            type: "ChoicePicker",
+            label,
+            value,
+            many: raw.variant === "multipleSelection",
+            chips: raw.displayStyle === "chips",
+            options,
+          }
+    }
+
+    default:
+      return null
+  }
+}
+
 const MARKDOWN_IMAGE = "!["
 
 const dataTexts = (value: Json): string[] =>
@@ -179,14 +302,21 @@ const dataTexts = (value: Json): string[] =>
         ? Object.values(value).flatMap(dataTexts)
         : []
 
-const shownTexts = (value: Dynamic): string[] =>
-  isText(value)
-    ? [value]
-    : isCall(value)
-      ? Object.values(value.args).flatMap(shownTexts)
-      : isDynamicList(value)
-        ? value.flatMap(shownTexts)
-        : []
+const shownTexts = (value: Dynamic): string[] => {
+  switch (value.kind) {
+    case "literal":
+      return isText(value.value) ? [value.value] : []
+    case "path":
+      return []
+    case "call":
+      return [...value.args.values()].flatMap(shownTexts)
+    case "list":
+      return value.items.flatMap(shownTexts)
+  }
+}
+
+const textOfComponent = (component: Component): string[] =>
+  component.type === "Text" ? shownTexts(component.text) : []
 
 const childIds = (component: Component): readonly string[] =>
   "children" in component ? component.children : "child" in component ? [component.child] : []
@@ -207,25 +337,28 @@ const isTree = (components: ReadonlyMap<string, Component>): boolean => {
   return visit("root")
 }
 
-const textOfComponent = (component: Component): string[] =>
-  component.component === "Text" ? shownTexts(component.text) : []
+const SURFACE_MESSAGE_KEYS: ReadonlySet<string> = new Set(["version", "createSurface"])
 
-export const surfaceOf = (messages: readonly Json[]): Surface | null =>
-  Option.match(decodeMessages(messages), {
-    onNone: (): Surface | null => null,
-    onSome: ([{ createSurface }]): Surface | null => {
-      const components = new Map(createSurface.components.map((component) => [component.id, component]))
-      const data = createSurface.dataModel ?? {}
+export const surfaceOf = (messages: readonly Json[]): Surface | null => {
+  const [message, ...rest] = messages
 
-      const showsImage = [...createSurface.components.flatMap(textOfComponent), ...dataTexts(data)].some((text) =>
-        text.includes(MARKDOWN_IMAGE),
-      )
+  if (rest.length > 0 || !isData(message) || !Object.keys(message).every((key) => SURFACE_MESSAGE_KEYS.has(key)))
+    return null
 
-      const drawable = components.size === createSurface.components.length && !showsImage && isTree(components)
+  const surface = message.createSurface
+  const data = isData(surface) ? (surface.dataModel ?? {}) : null
+  const parts = isData(surface) && isList(surface.components) ? allParsed(surface.components.map(componentOf)) : null
 
-      return drawable ? { components, data } : null
-    },
-  })
+  if (parts === null || !isData(data)) return null
+
+  const components = new Map(parts.map((component) => [component.id, component]))
+
+  const showsImage = [...parts.flatMap(textOfComponent), ...dataTexts(data)].some((text) =>
+    text.includes(MARKDOWN_IMAGE),
+  )
+
+  return components.size === parts.length && !showsImage && isTree(components) ? { components, data } : null
+}
 
 const keysOf = (path: string): string[] =>
   path
@@ -274,76 +407,82 @@ const filled = (value: Json): boolean => value !== null && value !== "" && !(isL
 
 const PATH_IN_TEXT = /\$\{(\/[^}]*)\}/g
 
-const resolve = (value: Dynamic | undefined, data: Data): Json => {
-  if (value === undefined) return null
-
-  if (isPath(value)) return valueAt(data, value["@path"])
-
-  if (isCall(value)) return called(value, data)
-
-  if (isDynamicList(value)) return value.map((each) => resolve(each, data))
-
-  return value
-}
-
-const called = (value: Call, data: Data): Json => {
-  const args: Data = Object.fromEntries(Object.entries(value.args).map(([name, arg]) => [name, resolve(arg, data)]))
-  const values = isList(args.values) ? args.values : []
-
-  switch (value["@call"]) {
-    case "formatString":
-      return shown(args.value).replace(PATH_IN_TEXT, (_all, path: string) => shown(valueAt(data, path)))
-    case "required":
-      return filled(args.value)
-    case "and":
-      return values.every(Boolean)
-    case "or":
-      return values.some(Boolean)
-    case "not":
-      return !args.value
+const resolve = (value: Dynamic, data: Data): Json => {
+  switch (value.kind) {
+    case "literal":
+      return value.value
+    case "path":
+      return valueAt(data, value.path)
+    case "list":
+      return value.items.map((each) => resolve(each, data))
+    case "call":
+      return called(value.name, value.args, data)
   }
 }
 
-const textOf = (value: Dynamic | undefined, data: Data): string => shown(resolve(value, data))
+const called = (name: Fn, given: ReadonlyMap<string, Dynamic>, data: Data): Json => {
+  const arg = (key: string): Json => {
+    const each = given.get(key)
 
-const pathOf = (value: Dynamic | undefined): string | null => (isPath(value) ? value["@path"] : null)
+    return each === undefined ? null : resolve(each, data)
+  }
+
+  const values = arg("values")
+  const all = isList(values) ? values : []
+
+  switch (name) {
+    case "formatString":
+      return shown(arg("value")).replace(PATH_IN_TEXT, (_all, path: string) => shown(valueAt(data, path)))
+    case "required":
+      return filled(arg("value"))
+    case "and":
+      return all.every(Boolean)
+    case "or":
+      return all.some(Boolean)
+    case "not":
+      return !arg("value")
+  }
+}
+
+const textOf = (value: Dynamic, data: Data): string => shown(resolve(value, data))
+
+const pathOf = (value: Dynamic): string | null => (value.kind === "path" ? value.path : null)
 
 export const layout = (surface: Surface, data: Data): Drawn => {
   const draw = (id: string): Drawn => {
     const c = surface.components.get(id)
-    const grow = c.weight !== undefined
 
-    switch (c.component) {
+    switch (c.type) {
       case "Column":
       case "Row":
         return {
-          kind: c.component === "Column" ? "column" : "row",
-          grow,
-          align: c.align ?? null,
-          justify: c.justify ?? null,
+          kind: c.type === "Column" ? "column" : "row",
+          grow: c.grow,
+          align: c.align,
+          justify: c.justify,
           children: c.children.map(draw),
         }
 
       case "Card":
-        return { kind: "card", grow, child: draw(c.child) }
+        return { kind: "card", grow: c.grow, child: draw(c.child) }
 
       case "Divider":
         return { kind: "divider" }
 
       case "Text":
-        return { kind: "text", id, grow, caption: c.variant === "caption", text: textOf(c.text, data) }
+        return { kind: "text", id, grow: c.grow, caption: c.caption, text: textOf(c.text, data) }
 
       case "Button": {
         const child = surface.components.get(c.child)
-        const failed = (c["@checks"] ?? []).find((check) => !resolve(check.condition, data))
+        const failed = c.checks.find((check) => !resolve(check.condition, data))
 
         return {
           kind: "button",
           id,
-          label: child.component === "Text" ? textOf(child.text, data) : "",
-          primary: c.variant === "primary",
+          label: child.type === "Text" ? textOf(child.text, data) : "",
+          primary: c.primary,
           blocked: failed?.message ?? null,
-          reply: c.action === undefined ? null : textOf(c.action.event.userMessage, data),
+          reply: c.reply === null ? null : textOf(c.reply, data),
         }
       }
 
@@ -351,9 +490,9 @@ export const layout = (surface: Surface, data: Data): Drawn => {
         return {
           kind: "field",
           id,
-          grow,
+          grow: c.grow,
           label: textOf(c.label, data),
-          long: c.variant === "longText",
+          long: c.long,
           value: textOf(c.value, data),
           placeholder: textOf(c.placeholder, data),
           path: pathOf(c.value),
@@ -374,10 +513,10 @@ export const layout = (surface: Surface, data: Data): Drawn => {
         return {
           kind: "choice",
           id,
-          grow,
+          grow: c.grow,
           label: textOf(c.label, data),
-          many: c.variant === "multipleSelection",
-          chips: c.displayStyle === "chips",
+          many: c.many,
+          chips: c.chips,
           path: pathOf(c.value),
           options: c.options.map((option) => ({
             label: textOf(option.label, data),

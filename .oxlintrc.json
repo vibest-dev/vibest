@@ -173,6 +173,7 @@
     {
       "files": ["apps/vibest-herdr-app/src/**"],
       "rules": {
+        "anti-slop/no-runtime-typeof": ["error", { "allowInTypeGuards": true }],
         "unicorn/prefer-node-protocol": "off",
         "vibest/node-import-style": "off"
       }
