@@ -1,6 +1,5 @@
 import { messageOf } from "@vibest/schema/error"
 import { sessionLabel } from "@vibest/schema/id"
-import { Layout } from "@vibest/schema/layout"
 import { ProcessEvent } from "@vibest/schema/process-event"
 import {
   ExecutionAllocationFailed,
@@ -37,7 +36,6 @@ import { InboxStore } from "../inbox/store.ts"
 import { IssueStore } from "../issue/store.ts"
 import { Plugins, type Routing } from "../plugin.ts"
 import { listProjectRepositories, type PinnedFolder } from "../project/create.ts"
-import { migrateProjectMemory } from "../project/memory-folder.ts"
 import { ProjectStore } from "../project/store.ts"
 import * as Reactor from "../reactor.ts"
 import type { RemoteStart } from "../remote/sql.ts"
@@ -124,7 +122,6 @@ export const make = Effect.gen(function* () {
   const plugins = yield* Plugins.Service
   const drain = yield* Drain.Service
   const fs = yield* FileSystem.FileSystem
-  const layout = yield* Layout
   const scope = yield* Effect.scope
   const locks = yield* SessionLocks.Service
   const launcher = yield* Launcher.Service
@@ -277,7 +274,6 @@ export const make = Effect.gen(function* () {
 
   const run = Effect.fn("Dispatch.run")(
     function* (input: RunInput) {
-      yield* migrateProjectMemory(fs, layout.project(input.projectId))
       const senderId = input.parentSessionId ?? input.origin?.sessionId
 
       if (senderId === undefined) return yield* new NoCallingSession({})
