@@ -62,7 +62,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S68",
     title:
-      "herdr-core runtime: a terminal belongs to its harness run: a harness still running unready at its ready timeout leaves no terminal, a terminal vibest opened closes when its harness exits, a resume after an exit opens a new terminal on the same conversation, and vibest archive closes the terminal of a running session",
+      "herdr-core runtime: a terminal belongs to its harness run: a harness still running unready at its ready timeout leaves no terminal, a terminal vibest opened closes when its harness exits, a message after an exit, to a subagent or to the root session, opens a new terminal on the same conversation and is delivered, and vibest archive closes the terminal of a running session",
     run: async (w) => {
       needs("pi", "hc")
       const model = holdsSlowMessageModel()
@@ -121,35 +121,57 @@ const checks: ReadonlyArray<Check> = [
           () => (current(a)?.ready ?? null) !== null && model.held() > 0,
           90_000,
         ).catch((e: Error) => failing("start", e))
-        const first = terminalOf(a)
 
-        const conversation = () =>
-          row<{ c: string | null }>(
-            w,
-            "SELECT harness_session_id AS c FROM process WHERE session_id = ? ORDER BY id DESC LIMIT 1",
-            a,
-          )?.c ?? null
+        const resumedAfterExit = async (id: string, send: (text: string) => Promise<string>) => {
+          const first = terminalOf(id)
 
-        await until("the subagent's conversation recorded", () => conversation() !== null, 30_000)
-        const before = conversation()
-        await exitOf(a)
-        await until(`the terminal ${first} closed with its harness`, async () => !(await live(first)), 30_000).catch(
-          (e: Error) => failing("close", e),
-        )
+          const conversation = () =>
+            row<{ c: string | null }>(
+              w,
+              "SELECT harness_session_id AS c FROM process WHERE session_id = ? ORDER BY id DESC LIMIT 1",
+              id,
+            )?.c ?? null
 
-        await w.okViaEntry(["send", a, "--", ask("two")], { cwd: repo })
-        await until(
-          "the resumed subagent ready",
-          () => {
-            const now = current(a)
+          await until(`${id}'s conversation recorded`, () => conversation() !== null, 30_000)
+          const before = conversation()
+          await exitOf(id)
+          await until(`the terminal ${first} closed with its harness`, async () => !(await live(first)), 30_000).catch(
+            (e: Error) => failing("close", e),
+          )
 
-            return now !== undefined && now.ready !== null && now.ended === null
-          },
-          90_000,
-        ).catch((e: Error) => failing("resume", e))
-        const second = terminalOf(a)
-        expect(second !== first && (await live(second)), `the resume did not open a new terminal: ${first}, ${second}`)
-        expect(conversation() === before, `the resume changed the conversation: ${before} -> ${conversation()}`)
+          const marker = `after-exit-${id}`
+          await send(ask(marker))
+          await until(
+            `${id} resumed and ready`,
+            () => {
+              const now = current(id)
+
+              return now !== undefined && now.ready !== null && now.ended === null
+            },
+            90_000,
+          ).catch((e: Error) => failing("resume", e))
+          const second = terminalOf(id)
+          expect(
+            second !== first && (await live(second)),
+            `the resume did not open a new terminal: ${first}, ${second}`,
+          )
+          expect(conversation() === before, `the resume changed the conversation: ${before} -> ${conversation()}`)
+          await until(
+            `the message to ${id} delivered`,
+            () =>
+              row<{ s: string }>(
+                w,
+                "SELECT status AS s FROM inbox WHERE recipient_session_id = ? AND instr(text, ?) > 0",
+                id,
+                marker,
+              )?.s === "delivered",
+            60_000,
+          ).catch((e: Error) => failing("delivery", e))
+
+          return second
+        }
+
+        const second = await resumedAfterExit(a, (text) => w.okViaEntry(["send", a, "--", text], { cwd: repo }))
 
         const worktree = row<{ d: string }>(w, "SELECT directory AS d FROM session WHERE id = ?", a)?.d ?? ""
         const archived = await w.vibest(["archive", a], { cwd: repo, timeoutMs: 60_000 })
@@ -236,6 +258,10 @@ const checks: ReadonlyArray<Check> = [
             1,
           `${b} is not recorded as exited`,
         )
+
+        const entry = await w.entryOf(repo)
+        expect(entry !== undefined, "no entry session")
+        await resumedAfterExit(entry!, (text) => w.ok(["send", entry!, "--", text], { cwd: repo }))
       } finally {
         model.stop()
         await w.stopServer()
