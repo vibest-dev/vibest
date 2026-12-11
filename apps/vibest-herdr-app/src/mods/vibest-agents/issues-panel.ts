@@ -22,7 +22,6 @@ import {
   RADIUS,
   SECTION_GAP,
 } from "../../shared/tokens.ts"
-import { LOCAL } from "../../shared/vibest-model.ts"
 import type { VibestIssue, VibestIssueStatus } from "../../shared/vibest-source.ts"
 import { attentionSection } from "./attention-card.ts"
 import type { InspectorUi } from "./inspector-types.ts"
@@ -40,7 +39,7 @@ import {
   type ProjectBundle,
   sessionChipInfo,
 } from "./panel-data.ts"
-import { chipButton, elsewhere, noProject, statusIcon } from "./panel-parts.ts"
+import { chipButton, noProject, statusIcon } from "./panel-parts.ts"
 
 const TEXT_INDENT = ICON + INLINE_GAP
 
@@ -231,8 +230,6 @@ export const issuesBody = (
   ui: InspectorUi,
 ): Element => {
   if (!group || !member) return noProject(t)
-
-  if (member.machine !== LOCAL) return elsewhere(t)
 
   const issues = bundle?.issues ?? []
   const attention = bundle?.attention ?? []

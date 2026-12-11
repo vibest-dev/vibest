@@ -11,7 +11,6 @@ import { themeColors } from "../../shared/theme-colors.ts"
 import { LOCAL } from "../../shared/vibest-model.ts"
 import {
   attentionUi,
-  projectNotes,
   projectSnapshot,
   replyAttention,
   resolveAttention,
@@ -29,7 +28,6 @@ import {
   type InspectorTab,
   type IssuesView,
   loadedBundle,
-  loadedNotes,
   mayRead,
   type ProjectBundle,
   withIssueUpdates,
@@ -125,10 +123,8 @@ export default class Agents extends View {
 
   refreshMember(member: MachineMember): void {
     const key = memberKeyOf(member)
-    const remote = member.machine !== LOCAL
 
-    if (remote ? this.tab !== "notes" : !mayRead(this.feed.state, this.feed.lease, member, this.startedAt, Date.now()))
-      return
+    if (!mayRead(this.feed.state, this.feed.lease, member, this.startedAt, Date.now())) return
 
     if (this.inFlight.has(key)) {
       this.again.add(key)
@@ -143,15 +139,10 @@ export default class Agents extends View {
     this.bundles.set(key, { ...existing, loading: true })
 
     this.cx.spawn(async (task) => {
-      const next = await (remote
-        ? projectNotes(member.project.id, member.machine).then(
-            (notes) => loadedNotes(existing, notes, Date.now()),
-            () => failedBundle(existing, "load"),
-          )
-        : projectSnapshot(member.project.id).then(
-            (snap) => loadedBundle(existing, snap, Date.now()),
-            () => failedBundle(existing, "load"),
-          ))
+      const next = await projectSnapshot(member.project.id, member.machine).then(
+        (snap) => loadedBundle(existing, snap, Date.now()),
+        () => failedBundle(existing, "load"),
+      )
 
       this.bundles.set(key, next)
       this.forgetUis(key, next.attention)
@@ -183,7 +174,7 @@ export default class Agents extends View {
     this.uis.set(item.attentionId, loading)
 
     this.cx.spawn(async (task) => {
-      const surface = await attentionUi(member.project.id, item.attentionId).then(
+      const surface = await attentionUi(member.project.id, member.machine, item.attentionId).then(
         (answer): Surface | null => (answer === null ? null : surfaceOf(answer.messages)),
         (): Surface | null => null,
       )
@@ -223,7 +214,7 @@ export default class Agents extends View {
     cx.notify()
 
     this.cx.spawn(async (task) => {
-      await replyAttention(member.project.id, id, message).then(
+      await replyAttention(member.project.id, member.machine, id, message).then(
         () => {
           if (this.replyingId === id) {
             this.replyingId = null
@@ -252,7 +243,7 @@ export default class Agents extends View {
     cx.notify()
 
     this.cx.spawn(async (task) => {
-      await resolveAttention(member.project.id, id).then(
+      await resolveAttention(member.project.id, member.machine, id).then(
         () => {
           if (this.replyingId === id) {
             this.replyingId = null

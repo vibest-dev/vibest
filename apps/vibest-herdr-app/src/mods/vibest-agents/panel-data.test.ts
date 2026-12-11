@@ -139,15 +139,16 @@ describe("panel-data", () => {
     expect(sessionChipInfo("ses_missing99999", [s])).toEqual({ session: null, label: "ses_missin" })
   })
 
-  it("reads a project only from a live watch that lists it on this machine", () => {
+  it("reads a project, on this machine or another, only from a live watch that lists it there", () => {
     const [local, remote] = group.members
     const now = 1_000_000
     const lease = { owner: "a", at: now }
     const live = { ...emptyState(""), projects: [local!.project, remote!.project] }
 
     expect(mayRead(live, lease, local!, now - 1, now)).toBe(true)
-    expect(mayRead(live, lease, remote!, now - 1, now)).toBe(false)
+    expect(mayRead(live, lease, remote!, now - 1, now)).toBe(true)
     expect(mayRead({ ...live, projects: [remote!.project] }, lease, local!, now - 1, now)).toBe(false)
+    expect(mayRead({ ...live, projects: [local!.project] }, lease, remote!, now - 1, now)).toBe(false)
   })
 
   it("reads nothing from a state the watch has not delivered: connecting, disconnected, or left by an earlier run", () => {
@@ -255,11 +256,11 @@ describe("reloading a project's issues", () => {
     expect(overviewUnknown(here!, failedBundle(shown, "dismiss"))).toBe("")
   })
 
-  it("says a project on another machine has no overview here, loaded or not", () => {
-    const said = "Issues and attention are not available for a project on another machine."
-
-    expect(overviewUnknown(elsewhere!, null)).toBe(said)
-    expect(overviewUnknown(elsewhere!, empty)).toBe(said)
+  it("waits for a project on another machine like one here", () => {
+    expect(overviewUnknown(elsewhere!, null)).toBe("Loading…")
+    expect(
+      overviewUnknown(elsewhere!, loadedBundle(empty, { issues: [], attention: [], info: null, notes: null }, 5)),
+    ).toBe("")
   })
 
   it("says no project is selected when none is", () => {

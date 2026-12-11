@@ -162,9 +162,9 @@ The mods cannot load Effect (herdr-app's JavaScript freezes the built-ins Effect
 by type guards, the one place in the mods where `typeof` is allowed (`.oxlintrc.json`).
 
 Notes asks `project.current` for the project folder and
-reads `<folder>/notes.md` with herdr, on this machine or on the machine the project is on. Issues, attention and an
-artifact still say they are not available for a project on another machine. The panel reads issues only for a project
-this machine's live stream lists (`mayRead` in
+reads `<folder>/notes.md` with herdr, on this machine or on the machine the project is on. A project on another
+machine reads its issues, attention and folder the same way, through this vibestd, which forwards a call naming the
+machine. The panel reads a project only while the live stream lists it on its machine (`mayRead` in
 `panel-data.ts`): not while the shared state is one kept from before the stream delivered (connecting, disconnected,
 or no top bar holding the watch lease). vibestd answers `ProjectNotFound` for a directory it has no project for and
 records nothing.
