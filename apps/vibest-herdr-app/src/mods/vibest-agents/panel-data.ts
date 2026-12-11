@@ -1,9 +1,11 @@
 import type { Project } from "@vibest/schema/project"
 import { ProjectFolder } from "@vibest/schema/project-folder"
 
+import type { PanelFile } from "../../shared/panel-file.ts"
 import type { AgentRow, MachineMember, ProjectGroup } from "../../shared/project-groups.ts"
 import {
   isBusy,
+  LOCAL,
   loginCommand,
   type VibestMachine,
   type VibestSession,
@@ -52,6 +54,23 @@ export const withIssueUpdates = (bundle: ProjectBundle, updates: readonly Vibest
         issues: [...bundle.issues.filter((own) => !newer.some((update) => update.issueId === own.issueId)), ...newer],
       }
 }
+
+export const withFeedIssues = (
+  bundle: ProjectBundle | null,
+  projectId: string | undefined,
+  updates: readonly VibestIssue[],
+): ProjectBundle | null =>
+  bundle === null || projectId === undefined
+    ? bundle
+    : withIssueUpdates(
+        bundle,
+        updates.filter((issue) => issue.projectId === projectId),
+      )
+
+export const artifactFile = (artifacts: string, rel: string, machine: string): PanelFile => ({
+  path: `${artifacts}/${rel}`,
+  on: machine === LOCAL ? null : machine,
+})
 
 export const failedBundle = (bundle: ProjectBundle, failure: BundleFailure): ProjectBundle => ({
   ...bundle,

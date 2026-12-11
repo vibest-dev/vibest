@@ -8,7 +8,6 @@ import { type MachineMember, projectGroups } from "../../shared/project-groups.t
 import { focusedVibestSession } from "../../shared/project-tabs-store.ts"
 import { selected } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
-import { LOCAL } from "../../shared/vibest-model.ts"
 import {
   attentionUi,
   projectSnapshot,
@@ -27,10 +26,11 @@ import {
   failedBundle,
   type InspectorTab,
   type IssuesView,
+  artifactFile,
   loadedBundle,
   mayRead,
   type ProjectBundle,
-  withIssueUpdates,
+  withFeedIssues,
 } from "./panel-data.ts"
 import { inspectorBadges, inspectorView, shownGroup } from "./view.ts"
 
@@ -320,13 +320,7 @@ export default class Agents extends View {
 
     const loaded = nextKey ? (this.bundles.get(nextKey) ?? null) : null
 
-    const bundle =
-      loaded === null || member?.machine !== LOCAL
-        ? loaded
-        : withIssueUpdates(
-            loaded,
-            this.feed.issues.filter((issue) => issue.projectId === member.project.id),
-          )
+    const bundle = withFeedIssues(loaded, member?.project.id, this.feed.issues)
 
     if (!checking()) {
       setPanelFocus("agents", this.handle.is_focused() || this.inputFocused)
@@ -373,7 +367,7 @@ export default class Agents extends View {
       openArtifact: (rel) => {
         const folder = bundle?.info?.artifacts
 
-        if (folder) showPanelFile({ path: `${folder}/${rel}`, on: null })
+        if (folder && member) showPanelFile(artifactFile(folder, rel, member.machine))
       },
     }
 

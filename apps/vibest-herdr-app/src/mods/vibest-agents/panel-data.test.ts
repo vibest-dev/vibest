@@ -18,9 +18,11 @@ import {
   openIssueCount,
   projectOfflineMachines,
   sessionChipInfo,
+  artifactFile,
   failedBundle,
   loadedBundle,
   mayRead,
+  withFeedIssues,
   overviewUnknown,
   type ProjectBundle,
 } from "./panel-data.ts"
@@ -446,5 +448,46 @@ describe("focusOf", () => {
 
     expect(quiet.headline).toBe("Nothing needs you. 1 working")
     expect(focusOf(agentCards([row("i", "Old", "idle")], [], []), [], []).headline).toBe("Nothing needs you")
+  })
+})
+
+describe("a remote project's open panel", () => {
+  const remote = group.members[1]!
+  const issue = makeIssue(4, "todo", { projectId: remote.project.id, title: "Old" })
+
+  const bundle: ProjectBundle = {
+    memberKey: `${remote.machine}:${remote.project.id}`,
+    directory: remote.project.directory,
+    machine: remote.machine,
+    loading: false,
+    issues: [issue],
+    failure: null,
+    attention: [],
+    info: {
+      directory: remote.project.directory,
+      preferences: "preferences.md",
+      notes: "notes.md",
+      memory: "memory",
+      artifacts: "/remote/vibest/.vibest/artifacts",
+    },
+    notes: null,
+    loadedAt: 5,
+  }
+
+  it("takes an issue update for a project on another machine", () => {
+    const next = withFeedIssues(bundle, remote.project.id, [{ ...issue, title: "New", updatedAt: issue.updatedAt + 1 }])
+
+    expect(next?.issues.map((item) => item.title)).toEqual(["New"])
+    expect(
+      withFeedIssues(bundle, "other", [{ ...issue, title: "New", updatedAt: issue.updatedAt + 1 }])?.issues,
+    ).toEqual([issue])
+  })
+
+  it("opens an artifact on the machine the project is on", () => {
+    expect(artifactFile(bundle.info!.artifacts, "note.md", remote.machine)).toEqual({
+      path: "/remote/vibest/.vibest/artifacts/note.md",
+      on: "mac-mini",
+    })
+    expect(artifactFile("/local/artifacts", "note.md", "local").on).toBeNull()
   })
 })
