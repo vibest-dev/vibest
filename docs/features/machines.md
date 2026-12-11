@@ -87,6 +87,13 @@ platform, B checks its SHA-256 against the release's before anything is replaced
 A reconnects at once, so `vibest machine ls` shows B connected on this version when the command returns. A version with
 no published release (a development build), a B on a newer vibest and a B whose version cannot be read are refused, and
 nothing is changed on B.
+B keeps exactly one vibest install. A B with no vibest, or whose one vibest is where install.sh puts it
+(`~/.local/bin/vibest`), gets the archive as above. A B whose one vibest a package manager installed (bun, npm, pnpm)
+is upgraded the way it was installed: B's package manager installs this exact version from the npm registry B reaches,
+nothing is sent from A, and the command says so before it runs it; when that fails, the command shows what the package
+manager said and names the other way (remove that install there, then run again to send the archive). A B with several
+vibest installs on `PATH` is refused, naming each with the command that removes it, and so is a B whose one vibest is
+neither of the two kinds: nothing is changed there, and vibest does not choose which install to keep.
 `vibest machine add <B> <target>`, when B has no vibest or an older one, fails without a terminal naming `--install`
 and records nothing; with `--install` it installs this version on B the same way and adds B, connected. Agents may run
 neither.
