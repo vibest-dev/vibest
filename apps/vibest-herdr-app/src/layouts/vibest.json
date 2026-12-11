@@ -6,7 +6,7 @@
     "light": "vibest-light",
     "dark": "vibest-dark"
   },
-  "traffic_lights": [13, 12],
+  "traffic_lights": [13, 15],
   "preview": "layouts/vibest.svg",
   "terminal_padding": [4, 4],
   "background": "chrome",
@@ -276,9 +276,9 @@
     }
   ],
   "gap": 0,
-  "padding": [0, 4],
+  "padding": [0, 8],
   "divider": {
-    "width": 4,
+    "width": 8,
     "color": "#00000000",
     "hover": "accent"
   }

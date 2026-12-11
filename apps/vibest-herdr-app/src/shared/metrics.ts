@@ -1,5 +1,5 @@
 export const INSET = 8
-export const EDGE = 4
+export const EDGE = 8
 export const CONTENT = 4
 export const PANE_INSET = 4
 export const ROW_X = 8
