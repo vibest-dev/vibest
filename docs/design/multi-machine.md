@@ -153,10 +153,20 @@ of a saved machine that wants one is `needs_login`.
 `vibest machine upgrade <name>` (user only) follows `hc machine update` and herdr-core's `install()` (`docs/machines.md`
 156-169, `crates/herdr-core/src/cli/machine.rs` 138-155, `crates/herdr-core/src/machines.rs` 501-585): the CLI, not
 vibestd, runs ssh to the saved target, so it works when the line is down, B speaks another generation or B's vibestd
-does not answer, and B needs only ssh, sh, tar and curl, not a working vibest nor a network. In order:
+does not answer, and a B with no vibest or an install.sh one needs only ssh, sh, tar and curl, not a working vibest nor
+a network. In order:
 
-1. One ssh call asks B for `uname -s`, `uname -m`, Rosetta, musl and `vibest --version`; `update.ResolvePlatformTarget`
-   turns the first four into B's release target. A B on a newer vibest is refused here, and so is one whose version
+1. One ssh call asks B for `uname -s`, `uname -m`, Rosetta, musl, `vibest --version`, `$HOME` and every `vibest` on
+   its `PATH` with the file it resolves to; `update.ResolvePlatformTarget`
+   turns the first four into B's release target. B keeps exactly one install, so what is found decides how B is
+   upgraded (`refusal` and `packaged`, `go/cli/machine_upgrade.go`): none, or one at `$HOME/.local/bin/vibest` (the
+   link install.sh replaces), takes steps 2 and 3; one inside a package manager's global folder (`update.OwnerOf` on
+   the resolved path, the test `vibest upgrade` applies to itself) takes the package-manager step below instead;
+   several, or one anywhere else, are refused with nothing changed, the first naming each install with
+   `update.RemoveCommand` (an entry that is a file, not a link, is said to be managed by another tool: deleting a shim
+   removes nothing). The resolved path is all that is read, so a vibest reached through a wrapper script (pnpm's, a
+   version manager's shim) is "anywhere else" and refused: install.sh would put a second vibest beside it, and which copy a shell then runs would
+   depend on its `PATH` order. A B on a newer vibest is refused here, and so is one whose version
    cannot be read (the probe runs with `BatchMode=yes`, so a password or host-key prompt fails it): as in herdr-core, a
    failed probe changes nothing on B. Only an answer that vibest is not installed counts as missing.
 2. A downloads this version's release archive for B's target with `update.DownloadAndVerify` (checked against the
@@ -171,7 +181,13 @@ does not answer, and B needs only ssh, sh, tar and curl, not a working vibest no
    fails, U15), runs the new `bin/vibest --version`, and only then moves the version into `versions/` and swaps the
    link. herdr-core checks only the byte count and that the binary runs; the SHA-256 on B is stricter because B then
    installs exactly the published bytes even if A's copy or the transfer were damaged.
-4. A third ssh call runs the new vibest's `vibest upgrade` with the hidden `--installed-version <version>`, an internal
+   For a package-manager install, steps 2 and 3 are one ssh call that runs `update.InstallCommandElsewhere` on B
+   (`bun add -g` or `npm install -g` with `@vibest/cli@<this version>`, the command `vibest upgrade` runs
+   for such an install, with the manager found on B's `PATH`). B's package manager fetches the version from the npm
+   registry B reaches and checks it its own way: the release's `SHA256SUMS` and A's copy play no part, and a B that
+   cannot reach its registry is not upgraded. The command says this before it runs, and a failure names the way back
+   to steps 2 and 3: remove that install on B, then run again.
+4. A third ssh call runs `vibest upgrade` on B, the one `vibest` its `PATH` now finds, with the hidden `--installed-version <version>`, an internal
    call between two vibests of the same version: it skips looking for a release and replaces B's vibestd the way a local
    update does (U2, U12): agents keep running, and those on the old integration restart in place only when the person
    answers yes in the terminal ssh gives them (`ssh -t`); without a terminal they keep running on the old one.

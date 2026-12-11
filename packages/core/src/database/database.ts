@@ -1,10 +1,8 @@
-import { Layout } from "@vibest/schema/layout"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Context, Effect, FileSystem, Layer, Option, Predicate, Schedule, String as Str } from "effect"
+import { Context, Effect, Layer, Predicate, Schedule, String as Str } from "effect"
 import { SqlClient, SqlError } from "effect/sql"
 
 import { PlatformNode } from "../effect/platform.ts"
-import { migrateProjectMemory } from "../project/memory-folder.ts"
 import { open } from "./migration.ts"
 
 export * as Database from "./database.ts"
@@ -21,62 +19,6 @@ const retryLockTimeout = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     schedule: LOCK_RETRY,
   })
 
-const migrateMemoryFolders = Effect.gen(function* () {
-  const layout = yield* Effect.serviceOption(Layout)
-  const fs = yield* Effect.serviceOption(FileSystem.FileSystem)
-
-  if (Option.isNone(layout) || Option.isNone(fs)) return
-
-  if (!(yield* fs.value.exists(layout.value.projects))) return
-
-  for (const name of yield* fs.value.readDirectory(layout.value.projects)) {
-    yield* migrateProjectMemory(fs.value, layout.value.project(name))
-  }
-})
-
-const SUFFIX_LENGTH = 14
-
-const suffixFor = (old: string) => old.replaceAll("-", "").slice(-SUFFIX_LENGTH)
-
-const LEGACY_PROJECT_ID = /^(?:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|[0-9a-f]{40})$/
-
-const projectsBySuffix = (sql: SqlClient.SqlClient) =>
-  Effect.gen(function* () {
-    const ids = yield* sql<{ id: string }>`SELECT id FROM project WHERE substr(id, 1, 4) = 'prj_'`
-
-    const groups = Map.groupBy(
-      ids.map((row) => row.id),
-      (id) => id.slice(-SUFFIX_LENGTH),
-    )
-
-    return new Map([...groups].flatMap(([suffix, [id, ...rest]]) => (rest.length === 0 ? [[suffix, id!]] : [])))
-  })
-
-const reconcileProjectFolders = (sql: SqlClient.SqlClient) =>
-  Effect.gen(function* () {
-    const layout = yield* Effect.serviceOption(Layout)
-    const fs = yield* Effect.serviceOption(FileSystem.FileSystem)
-
-    if (Option.isNone(layout) || Option.isNone(fs) || !(yield* fs.value.exists(layout.value.projects))) return
-    const bySuffix = yield* projectsBySuffix(sql)
-
-    for (const name of yield* fs.value.readDirectory(layout.value.projects)) {
-      const newId = LEGACY_PROJECT_ID.test(name) ? bySuffix.get(suffixFor(name)) : undefined
-
-      if (newId === undefined) continue
-      const [oldDir, newDir] = [layout.value.project(name), layout.value.project(newId)]
-
-      yield* Effect.gen(function* () {
-        if (Option.isSome(yield* Effect.option(fs.value.readLink(oldDir)))) return
-
-        if (!(yield* fs.value.exists(newDir))) yield* fs.value.rename(oldDir, newDir)
-
-        if ((yield* fs.value.exists(newDir)) && !(yield* fs.value.exists(oldDir)))
-          yield* fs.value.symlink(newId, oldDir)
-      }).pipe(Effect.catch((error) => Effect.logWarning(`could not move project folder ${oldDir} to ${newDir}`, error)))
-    }
-  }).pipe(Effect.catch((error) => Effect.logWarning("could not reconcile project folders", error)))
-
 export interface Interface {
   readonly sql: SqlClient.SqlClient
 }
@@ -88,8 +30,6 @@ export const layer = Layer.effect(
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient
     yield* open()
-    yield* reconcileProjectFolders(sql)
-    yield* migrateMemoryFolders
     yield* sql.unsafe("PRAGMA foreign_keys = ON")
     yield* retryLockTimeout(sql.unsafe("PRAGMA journal_mode = WAL"))
     yield* sql.unsafe("PRAGMA synchronous = NORMAL")
@@ -102,5 +42,5 @@ export const layer = Layer.effect(
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [PlatformNode.sqlClient, PlatformNode.layout, PlatformNode.fileSystem],
+  deps: [PlatformNode.sqlClient],
 })

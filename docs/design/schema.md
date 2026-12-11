@@ -69,8 +69,7 @@ with no project is a new project, always. A checkout that moved is moved only by
 `vibest project move <old-directory>`, run inside it: the project recorded at the old directory (which must no longer
 exist, with no project recorded here) continues here (`ProjectMoved`: its id kept, its session directories rewritten,
 vibest's own worktrees repaired; for the user's worktrees it prints `git worktree repair`). Its
-folder is `projects/<project id>/` under `VIBEST_HOME` (preferences.md, notes.md, memory/, artifacts/). On start, and again
-when a session starts, vibestd folds a leftover `memories/` into `memory/` and removes it: a rename when `memory/` is absent, otherwise each file moves to the same path, an identical file is dropped, and a differing file is kept beside the existing one as `<name>.from-memories-<UTC timestamp><ext>`. `vibest ls` and the other
+folder is `projects/<project id>/` under `VIBEST_HOME` (preferences.md, notes.md, memory/, artifacts/). `vibest ls` and the other
 read-only lookups never create one.
 
 vibest's own worktrees are repaired before the move is recorded: a stop in between leaves the project where it was, so
@@ -291,11 +290,6 @@ manifest round-trips.
    migrations exist, one write transaction runs each unapplied migration in `migrations` in order with the
    `event_no_update` trigger lifted (`event_no_delete` stays), records its id in `migration`, and restores the trigger. Any failure rolls all of it
    back, trigger included.
-   After opening, `Database.layer` reconciles the project folders: a `projects/<old id>` folder (UUID or 40-hex, not a
-   symlink) whose last 14 characters without dashes are the suffix of exactly one `prj_` project is renamed to `projects/<prj_ id>` when that does
-   not exist yet, and a relative symlink `<old id> -> <prj_ id>` is left in its place so an agent still running with the
-   old folder path uses the same folder. It runs on every open, so a crash between the commit and the rename is
-   repaired next time; a failure is logged.
 4. A change of shape after the baseline is an incremental migration: a module
    `packages/core/src/database/migration/<timestamp>-<name>.ts` with an `id` (`<timestamp>_<name>`) and an
    `up(tx)`, added to `migrations` in `migration.ts`, with the same change made in `schema.sql.ts` so that an empty file

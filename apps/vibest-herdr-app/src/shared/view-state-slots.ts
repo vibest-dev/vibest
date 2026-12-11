@@ -123,13 +123,3 @@ export const SIGNAL = {
   watchLease: "vibest.watch-lease",
   projectArchiveAction: "vibest.project-archive-action",
 } as const
-
-export interface Adoption {
-  readonly stored: Stored
-  readonly adopt: boolean
-}
-
-export const isUnset = (stored: Stored): boolean => stored === null || stored === undefined || stored === ""
-
-export const storedOrLegacy = (stored: Stored, legacy: string | null): Adoption =>
-  isUnset(stored) && legacy !== null && legacy !== "" ? { stored: legacy, adopt: true } : { stored, adopt: false }

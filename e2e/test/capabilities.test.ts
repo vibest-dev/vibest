@@ -51,6 +51,7 @@ const skippedOnGate = new Set([
   "U18-pnpm",
   "U18-bun",
   "U20",
+  "M21-bun",
 ])
 
 const provenElsewhere: ReadonlyArray<readonly [string, string]> = [
