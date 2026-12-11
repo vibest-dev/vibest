@@ -1,3 +1,4 @@
+import childProcess from "node:child_process"
 import fs from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
@@ -21,7 +22,19 @@ console.log(`installed ${dist} into ${home}`)
 if (shipped === null || mine === null) {
   console.log(`no ${userFile} yet: open herdr-app once, then run this again to add vibest's keys`)
 } else {
-  const { keys, kept } = mergeKeys(mine, shipped)
+  const mods = new Set(
+    (await fs.readdir(path.join(dist, "mods"), { withFileTypes: true }))
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name),
+  )
+
+  const listed: readonly { name: string }[] = JSON.parse(
+    childProcess.execFileSync("herdr-app", ["commands"], { encoding: "utf8" }),
+  )
+
+  const commands = new Set(listed.map((command) => command.name))
+
+  const { keys, kept } = mergeKeys(mine, shipped, { mods, commands })
 
   if (JSON.stringify(keys) !== JSON.stringify(mine)) await fs.writeFile(userFile, `${JSON.stringify(keys, null, 2)}\n`)
 
