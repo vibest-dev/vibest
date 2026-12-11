@@ -60,12 +60,11 @@ An older release, installed with `install.sh`, with vibestd and Pi agents runnin
 restart stops it by the pid it recorded and starts this version's; vibestd answers with the new version, the entry
 session and the subagent restart in new panes with their session and conversation and a new harness process,
 sessions are still listed, and so are the issues the older release made. The older release is the last release a
-user updates from: the commit of its tag, labelled with its version and built, packed and installed the way the Release
-workflow does. Its own `vibest update` cannot move onto this version (docs/design/distribution.md, Updating from
+user updates from: its published GitHub release assets and npm tarballs, installed with its own install.sh or npm. Its own `vibest update` cannot move onto this version (docs/design/distribution.md, Updating from
 0.0.2-beta.15 and earlier).
 
 The checks that need a release newer than this one (U14 to U19) use a build of this checkout labelled 99.0.0. The
-older release (`OLDER_COMMIT` and `OLDER_VERSION` in `e2e/src/world/release-build.ts`) moves to each new release once
+older release (`OLDER_VERSION` in `e2e/src/world/release-build.ts`) moves to each new release once
 it is published.
 
 ## U13. Installing a channel
