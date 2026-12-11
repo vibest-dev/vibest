@@ -320,7 +320,7 @@ const checks: ReadonlyArray<Check> = [
         ["issue", "ls"],
         ["issue", "get", "1"],
         ["attention", "open", "x"],
-        ["attention", "reply", "att_x", "--", "hi"],
+        ["attention", "resolve", "att_x", "--", "hi"],
         ["attention", "resolve", "att_x"],
         ["attention", "ls"],
         ["ls", "--issue", "1"],

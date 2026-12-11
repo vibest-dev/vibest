@@ -52,13 +52,18 @@ repository that is no Project the CLI answers `ProjectNotFound` (P14).
 
 ## P11. Attention queue
 
-An agent asks the user with `vibest attention open <summary>`; asking again while its item is open updates that item,
-so the queue holds one item per agent. Only the user can `vibest attention reply`: the reply reaches the agent as the
-user's message and resolves the item. An agent can withdraw only its own item. An item also resolves when the user sends that agent a message or types into its terminal, when its issue
+An agent asks the user with `vibest attention open <summary>`, optionally with a ui it wrote as A2UI Express
+(`--ui <file>`, the `attention` skill says how); every open is its own
+item, so an agent may have several open, and one that wants to replace an item resolves it and opens a new one. A ui that does not compile is refused with the compiler's message and nothing is
+recorded; `attention.ui` compiles an open item's ui into the A2UI messages a client draws, and a client that cannot draw
+them shows the summary. Only the user answers: `vibest attention resolve <id> '<message>'` sends the message to the
+agent as the user's and resolves the item, whose ui is then gone. An agent can withdraw only its own item. An item also resolves when the user sends that agent a message or types into its terminal, when its issue
 becomes done or canceled, and when its agent is archived; `vibest attention ls --all` shows resolved items with
-when they were resolved.
-The local interface lists a Project's items, resolves them and replies (`attention.list`, `attention.resolve`,
-`attention.reply`) by naming the Project's id; without an id `attention.list` lists every Project's items. From a repository that is no Project every attention command answers
+when they were resolved. When an item of an agent ends without an answer because the user dismissed it or its issue
+closed, vibest tells that agent with a notice naming the item (its id and summary) and the reason; an item the agent
+withdrew itself, or one its archive resolved, is not told.
+The local interface lists a Project's items, reads their ui, resolves them and replies (`attention.list`, `attention.ui`,
+`attention.resolve` with a message) by naming the Project's id; without an id `attention.list` lists every Project's items. From a repository that is no Project every attention command answers
 `ProjectNotFound` and records nothing (P14).
 
 ## S14. Several repositories
@@ -88,7 +93,7 @@ A folder becomes a Project only when the user opens it: bare `vibest` there (`se
 `vibest project add` (`project.add`) or the local interface's Add project; `vibest project create` and `vibest
 project clone` make a new one. Every other call finds a recorded Project or answers `ProjectNotFound`, whose message
 tells the person to run `vibest` in that folder, and records nothing. From a git repository that is no Project this
-holds for `vibest issue create|update|ls|get`, `vibest attention open|reply|resolve|ls`, `vibest ls --issue`,
+holds for `vibest issue create|update|ls|get`, `vibest attention open|resolve|ls`, `vibest ls --issue`,
 `vibest session link|unlink`, `vibest automation create`, and `project.locate`. It counts as
 working when each of them, run there, fails with `ProjectNotFound`, the project table is unchanged, and after `vibest
 project add` the same `vibest issue ls` answers.

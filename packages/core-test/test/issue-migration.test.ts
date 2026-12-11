@@ -3,6 +3,7 @@ import { equalToReplay } from "@vibest/core/bus"
 import { migrations, open } from "@vibest/core/database/migration"
 import { taskAttentionMigration } from "@vibest/core/database/migration/20261129000001-task-attention"
 import {
+  ATTENTION_UI_MIGRATION_ID,
   AUTOMATION_SCHEMA,
   CORE_PROJECTION_SCHEMA,
   inspectSchema,
@@ -54,7 +55,7 @@ const seedTaskBoard = Effect.gen(function* () {
   yield* taskAttentionMigration.up(sql)
   yield* sql`INSERT INTO kv (key, value) VALUES ('ledger', 'before-issue')`
 
-  for (const migration of migrations.filter((m) => m.id !== ISSUE_MIGRATION_ID))
+  for (const migration of migrations.filter((m) => m.id !== ISSUE_MIGRATION_ID && m.id !== ATTENTION_UI_MIGRATION_ID))
     yield* sql`INSERT INTO migration (id, time_completed) VALUES (${migration.id}, 1)`
   yield* sql`INSERT INTO event_sequence (aggregate_id, seq) VALUES (${PROJECT}, ${oldEvents.length})`
 

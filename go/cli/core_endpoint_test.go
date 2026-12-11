@@ -215,8 +215,8 @@ func TestMutatingCommandsFormat4xx5xxDisconnectAndProtocolMismatchNatively(t *te
 	checkContractErr(t, h, []string{"issue", "update", "I-99", "--status", "done"}, "IssueNotFound")
 	checkContractErr(t, h, []string{"issue", "update", "iss_a", "--status", "done"}, "AmbiguousIssue")
 	checkContractErr(t, h, []string{"attention", "open", "Help"}, "NotInRepository")
-	checkErr(t, h, []string{"attention", "reply", "att_1", "yes"}, "403 Forbidden", `{"_tag":"Forbidden","method":"attention.reply","message":"user only"}`, "Forbidden: user only\n")
-	checkContractErr(t, h, []string{"attention", "reply", "att_1", "yes"}, "ServerStopping")
+	checkErr(t, h, []string{"attention", "resolve", "att_1", "yes"}, "403 Forbidden", `{"_tag":"Forbidden","method":"attention.resolve","message":"user only"}`, "Forbidden: user only\n")
+	checkContractErr(t, h, []string{"attention", "resolve", "att_1", "yes"}, "ServerStopping")
 	checkContractErr(t, h, []string{"attention", "resolve", "att_9"}, "AttentionNotFound")
 	checkErr(t, h, []string{"issue", "create", "bad"}, "400 Bad Request", "plain bad request", "HTTP 400: plain bad request\n")
 

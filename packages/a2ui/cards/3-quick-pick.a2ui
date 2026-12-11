@@ -1,0 +1,10 @@
+$/name = ""
+root = Column([
+  Text("What should the new command be called? Pick one or name it yourself."),
+  Button(Text("vibest read"), action=Event("reply", userMessage="Name the command vibest read.")),
+  Button(Text("vibest show"), action=Event("reply", userMessage="Name the command vibest show.")),
+  Row([
+    TextField("Your own", $/name, placeholder="vibest …", weight=1),
+    Button(Text("Use this"), action=Event("reply", userMessage=formatString("Name the command ${/name}.")), checks=[?required($/name, "Type a name first")])
+  ], align="end")
+])

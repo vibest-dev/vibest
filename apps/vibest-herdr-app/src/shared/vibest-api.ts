@@ -16,7 +16,6 @@ const routes = <const R extends { readonly [Id in keyof R]: Route<Id> }>(table: 
 
 export const ROUTES = routes({
   "attention.list": ["GET", "/api/attention"],
-  "attention.reply": ["POST", "/api/attention/:attentionId/reply"],
   "attention.resolve": ["POST", "/api/attention/resolve"],
   "event.subscribe": ["GET", "/api/event"],
   "experimental.session.log": ["GET", "/api/experimental/session/:sessionId/log"],

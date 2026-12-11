@@ -48,8 +48,9 @@ You never see or handle secret values; the user does.
 
 ## Which skill
 
-| You want to                                                           | Read                                     |
-| --------------------------------------------------------------------- | ---------------------------------------- |
-| Hand work to other agents, track them, check and finish their results | `delegate` (`vibest skill get delegate`) |
-| Plan with the user, implement, review, then open a pull request       | `pipeline` (`vibest skill get pipeline`) |
-| Use MCP servers, CodeMode or scheduled and event automations          | `mcp` (`vibest skill get mcp`)           |
+| You want to                                                           | Read                                       |
+| --------------------------------------------------------------------- | ------------------------------------------ |
+| Hand work to other agents, track them, check and finish their results | `delegate` (`vibest skill get delegate`)   |
+| Plan with the user, implement, review, then open a pull request       | `pipeline` (`vibest skill get pipeline`)   |
+| Use MCP servers, CodeMode or scheduled and event automations          | `mcp` (`vibest skill get mcp`)             |
+| Ask the user for a decision, a review or help, with a ui to answer    | `attention` (`vibest skill get attention`) |

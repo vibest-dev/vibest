@@ -87,6 +87,9 @@ type Param struct {
 	Required bool
 	Index    int
 	Stdin    bool
+	File     bool
+	Into     string
+	Fixed    string
 	NonEmpty bool
 	Choices  []string
 	Default  *string

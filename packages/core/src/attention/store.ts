@@ -6,6 +6,7 @@ import { Context, Effect, Layer } from "effect"
 
 import { Bus } from "../bus.ts"
 import { Database } from "../database/database.ts"
+import { endUnanswered } from "../inbox/sql.ts"
 import { issueSql } from "../issue/sql.ts"
 import { unarchive } from "../project/sql.ts"
 import { Projectors } from "../reactor.ts"
@@ -38,7 +39,7 @@ export const make = Effect.gen(function* () {
           if (summary === "") return yield* invalid("an attention item needs a summary")
           const issueId = yield* issueOf(projectId, input.issueId)
           yield* unarchive(sql, publish, projectId)
-          const id = yield* openAttention(sql, publish, { projectId, sessionId, issueId, summary, actor })
+          const id = yield* openAttention(sql, publish, { projectId, sessionId, issueId, summary, ui: input.ui, actor })
 
           return yield* items.byId(id)
         }),
@@ -64,9 +65,9 @@ export const make = Effect.gen(function* () {
     return yield* tx(
       Effect.gen(function* () {
         if (ref === undefined) {
-          const ids = yield* resolveOpenAttention(sql, publish, sql`project_id = ${projectId}`, "dismissed", actor)
+          const ended = yield* endUnanswered(sql, publish, sql`project_id = ${projectId}`, "dismissed", actor)
 
-          return yield* Effect.forEach(ids, items.byId)
+          return yield* Effect.forEach(ended, (item) => items.byId(item.id))
         }
 
         const item = yield* items.resolve(projectId, ref)
@@ -74,17 +75,30 @@ export const make = Effect.gen(function* () {
         if (agent !== undefined && item.sessionId !== agent)
           return yield* invalid(`${item.attentionId} belongs to another session`)
 
-        yield* resolveOpenAttention(
-          sql,
-          publish,
-          sql`id = ${item.attentionId}`,
-          agent === undefined ? "dismissed" : "withdrawn",
-          actor,
-        )
+        const where = sql`id = ${item.attentionId}`
+
+        if (input.message !== undefined) yield* resolveOpenAttention(sql, publish, where, "replied", actor)
+        else if (agent === undefined) yield* endUnanswered(sql, publish, where, "dismissed", actor)
+        else yield* resolveOpenAttention(sql, publish, where, "withdrawn", actor)
 
         return [yield* items.byId(item.attentionId)]
       }),
     ).pipe(Effect.catchTag("SqlError", (e) => Effect.die(e)))
+  })
+
+  const answerable = Effect.fn("AttentionStore.answerable")(function* (
+    projectId: string,
+    input: Attention.ResolveInput,
+  ) {
+    if (input.attentionId === undefined || input.all === true)
+      return yield* invalid("a message answers one item; name its attention id, without --all")
+    const item = yield* items.resolve(projectId, input.attentionId)
+
+    if (item.resolvedAt !== null) return yield* invalid(`${item.attentionId} is already resolved`)
+
+    if (item.sessionId === null) return yield* invalid(`${item.attentionId} names no session to answer`)
+
+    return { ...item, sessionId: item.sessionId }
   })
 
   const replied = Effect.fn("AttentionStore.replied")((sessionId: string) =>
@@ -96,6 +110,7 @@ export const make = Effect.gen(function* () {
   return {
     open,
     resolve,
+    answerable,
     replied,
     list: Effect.fn("AttentionStore.list")((projectId: string | undefined, all: boolean, page?: PageRequest) =>
       items.list(projectId, all, page),

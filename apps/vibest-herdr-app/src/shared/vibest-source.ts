@@ -120,7 +120,7 @@ export const addMachine = async (name: string, target: string): Promise<void> =>
 }
 
 export const replyAttention = async (projectId: string, attentionId: string, message: string): Promise<void> => {
-  await call("attention.reply", { params: { attentionId }, payload: { message }, projectId })
+  await call("attention.resolve", { payload: { attentionId, message }, projectId })
 }
 
 export const resolveAttention = async (projectId: string, attentionId: string): Promise<void> => {

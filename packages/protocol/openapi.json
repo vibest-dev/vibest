@@ -1,6 +1,6 @@
 {
-  "protocol": 49,
-  "generation": 19,
+  "protocol": 50,
+  "generation": 20,
   "capabilities": {
     "http": true,
     "requests": true,
@@ -106,7 +106,7 @@
     "issue.list": "agent",
     "issue.get": "agent",
     "attention.open": "agent",
-    "attention.reply": "user",
+    "attention.ui": "agent",
     "attention.resolve": "agent",
     "attention.list": "agent",
     "usage.list": "open",
@@ -148,7 +148,7 @@
     "openapi": "3.1.0",
     "info": {
       "title": "vibest HttpApi",
-      "version": "49"
+      "version": "50"
     },
     "paths": {
       "/api/project/location": {
@@ -12260,6 +12260,10 @@
               "issueId": {
                 "name": "issue",
                 "help": "The issue it is about: its number (1 or I-1) or id (iss_…)"
+              },
+              "ui": {
+                "help": "A file with the ui as A2UI Express, or - to read it from stdin (the attention skill says how)",
+                "file": true
               }
             }
           }
@@ -12437,12 +12441,12 @@
           }
         }
       },
-      "/api/attention/{attentionId}/reply": {
-        "post": {
+      "/api/attention/{attentionId}/ui": {
+        "get": {
           "tags": [
             "attention"
           ],
-          "operationId": "attention.reply",
+          "operationId": "attention.ui",
           "parameters": [
             {
               "name": "attentionId",
@@ -12465,11 +12469,11 @@
           "security": [],
           "responses": {
             "200": {
-              "description": "AttentionInfo",
+              "description": "AttentionUiMessages",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/AttentionInfo"
+                    "$ref": "#/components/schemas/AttentionUiMessages"
                   }
                 }
               }
@@ -12570,49 +12574,10 @@
                   }
                 }
               }
-            },
-            "503": {
-              "description": "ServerStopping",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/ServerStoppingEncoded"
-                  }
-                }
-              }
             }
           },
-          "summary": "Answer an attention item's session",
-          "requestBody": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AttentionReplyInput"
-                }
-              }
-            },
-            "required": true
-          },
-          "x-cli": {
-            "command": "attention reply",
-            "output": "object",
-            "about": "Answer an open item: the message goes to its session as yours, and the item is resolved. Only the user runs this",
-            "args": [
-              "attentionId",
-              "message"
-            ],
-            "fields": {
-              "attentionId": {
-                "name": "id",
-                "help": "An attention item id (att_…), or a unique prefix of one",
-                "nonEmpty": false
-              },
-              "message": {
-                "help": "The text, or - to read it from stdin. Put -- before it when it starts with -",
-                "stdin": true
-              }
-            }
-          }
+          "description": "The A2UI v1.0 messages of an open item's ui, compiled from the source its agent wrote. A client that cannot draw them shows the summary",
+          "summary": "Compile an open item's ui"
         }
       },
       "/api/attention/resolve": {
@@ -12739,6 +12704,16 @@
                   }
                 }
               }
+            },
+            "503": {
+              "description": "ServerStopping",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ServerStoppingEncoded"
+                  }
+                }
+              }
             }
           },
           "summary": "Resolve attention items",
@@ -12755,14 +12730,19 @@
           "x-cli": {
             "command": "attention resolve",
             "output": "page",
-            "about": "Close an item without answering it (an agent withdraws its own question once it no longer needs it), or, for the user, every open item with --all",
+            "about": "End an item. With a message the user answers it: the message goes to the item's session as the user's. Without one the user dismisses it, or an agent withdraws its own once it no longer needs it; --all is every open item, for the user",
             "args": [
-              "attentionId"
+              "attentionId",
+              "message"
             ],
             "fields": {
               "attentionId": {
                 "name": "id",
                 "help": "An attention item id (att_…), or a unique prefix of one"
+              },
+              "message": {
+                "help": "The text, or - to read it from stdin. Put -- before it when it starts with -",
+                "stdin": true
               },
               "all": "Every open item of this project (the user only)"
             }
@@ -22397,6 +22377,16 @@
               "type": "string",
               "minLength": 1
             },
+            "ui": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AttentionUi"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "createdAt": {
               "anyOf": [
                 {
@@ -22452,9 +22442,30 @@
             "sessionId",
             "issueId",
             "summary",
+            "ui",
             "createdAt",
             "updatedAt",
             "resolvedAt"
+          ],
+          "additionalProperties": false
+        },
+        "AttentionUi": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "a2ui"
+              ]
+            },
+            "source": {
+              "type": "string",
+              "description": "The ui as A2UI Express, as the agent wrote it"
+            }
+          },
+          "required": [
+            "type",
+            "source"
           ],
           "additionalProperties": false
         },
@@ -22579,20 +22590,31 @@
             "all": {
               "type": "boolean",
               "description": "Every open item of this project (the user only)"
+            },
+            "message": {
+              "type": "string",
+              "description": "The user's answer: it goes to the item's session as the user's message (one item, the user only)"
             }
           },
           "additionalProperties": false
         },
-        "AttentionReplyInput": {
+        "AttentionUiMessages": {
           "type": "object",
           "properties": {
-            "message": {
+            "type": {
               "type": "string",
-              "description": "The reply text; - reads it from stdin"
+              "enum": [
+                "a2ui"
+              ]
+            },
+            "messages": {
+              "type": "array",
+              "description": "The A2UI v1.0 messages the ui compiles to"
             }
           },
           "required": [
-            "message"
+            "type",
+            "messages"
           ],
           "additionalProperties": false
         },
@@ -22606,6 +22628,9 @@
             "issueId": {
               "type": "string",
               "description": "The issue it is about: its number (1 or I-1) or id (iss_…)"
+            },
+            "ui": {
+              "$ref": "#/components/schemas/AttentionUi"
             }
           },
           "required": [
@@ -30569,7 +30594,7 @@
       },
       {
         "name": "attention",
-        "description": "Items that wait on the user: ask for a decision, review or unblock, list, answer, resolve"
+        "description": "Items that wait on the user: ask for a decision, review or unblock, list, read the ui, answer, resolve"
       },
       {
         "name": "usage",

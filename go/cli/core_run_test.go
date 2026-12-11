@@ -259,7 +259,7 @@ func TestSkillLsAndGetExecuteNativelyWithoutExecingCLIOrServer(t *testing.T) {
 	for _, item := range listed.Data {
 		names = append(names, item["name"].(string))
 	}
-	if strings.Join(names, ",") != "core,delegate,mcp,pipeline" {
+	if strings.Join(names, ",") != "attention,core,delegate,mcp,pipeline" {
 		t.Error(names)
 	}
 	core := h.run(t, []string{"skill", "get", "core"})
@@ -269,7 +269,7 @@ func TestSkillLsAndGetExecuteNativelyWithoutExecingCLIOrServer(t *testing.T) {
 	for _, bad := range []string{"nonexistent", "../core", ""} {
 		out := h.run(t, []string{"skill", "get", bad})
 		quoted, _ := json.Marshal(bad)
-		if out.Code != 1 || out.Stdout != "" || out.Stderr != "UnknownSkill: no built-in skill "+string(quoted)+"; the skills are core, delegate, mcp, pipeline\n" {
+		if out.Code != 1 || out.Stdout != "" || out.Stderr != "UnknownSkill: no built-in skill "+string(quoted)+"; the skills are attention, core, delegate, mcp, pipeline\n" {
 			t.Errorf("%q: %+v", bad, out)
 		}
 	}

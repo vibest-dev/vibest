@@ -222,18 +222,20 @@ const cases: ReadonlyArray<Case> = [
     },
   },
   {
-    name: "attention reply of a blank stdin is refused and sends nothing",
-    argv: (ids) => ["attention", "reply", ids.attention!, "-"],
+    name: "attention resolve with a blank stdin is refused and sends nothing",
+    argv: (ids) => ["attention", "resolve", ids.attention!, "-"],
     stdin: "   \n\t",
     check: refused(1, "InvalidInput: the message is empty"),
   },
   {
-    name: "attention reply from stdin resolves it",
-    argv: (ids) => ["attention", "reply", ids.attention!, "-"],
+    name: "attention resolve with a message from stdin answers it",
+    argv: (ids) => ["attention", "resolve", ids.attention!, "-"],
     stdin: "blue\n",
-    check: (ran, out) => {
+    check: (ran, out, ids) => {
       ok(ran)
-      assert.isNumber(out.resolvedAt)
+      const [item] = out.data as ReadonlyArray<Json>
+      assert.strictEqual(item?.attentionId, ids.attention)
+      assert.isNumber(item?.resolvedAt)
     },
   },
   {

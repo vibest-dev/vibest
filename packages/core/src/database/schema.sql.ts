@@ -29,6 +29,7 @@ export const ACTOR_NAMES_MIGRATION_ID = "20261210000000_actor_names"
 export const STORED_NAMES_MIGRATION_ID = "20261210000001_stored_names"
 export const AUTOMATION_TARGET_MIGRATION_ID = "20261210000002_automation_target"
 export const EVENT_NO_DELETE_MIGRATION_ID = "20261210000003_event_no_delete"
+export const ATTENTION_UI_MIGRATION_ID = "20261210000004_attention_ui"
 
 export const KNOWN_MIGRATIONS: ReadonlySet<string> = new Set([
   AUTOMATION_MIGRATION_ID,
@@ -48,6 +49,7 @@ export const KNOWN_MIGRATIONS: ReadonlySet<string> = new Set([
   STORED_NAMES_MIGRATION_ID,
   AUTOMATION_TARGET_MIGRATION_ID,
   EVENT_NO_DELETE_MIGRATION_ID,
+  ATTENTION_UI_MIGRATION_ID,
 ])
 
 export const OUTBOX_MACHINE_INDEX = `CREATE INDEX outbox_machine ON outbox (machine_id, seq) WHERE acked_at IS NULL`
@@ -354,6 +356,8 @@ export const TASK_ATTENTION_SCHEMA = [
   `CREATE INDEX attention_task_open ON attention (task_id) WHERE resolved_at IS NULL AND task_id IS NOT NULL`,
 ]
 
+export const ATTENTION_UI_COLUMNS = ["ui_type TEXT CHECK (ui_type IN ('a2ui'))", "ui_source TEXT"]
+
 export const ISSUE_ATTENTION_SCHEMA = [
   `CREATE TABLE issue (
     id         TEXT    PRIMARY KEY,
@@ -378,7 +382,8 @@ export const ISSUE_ATTENTION_SCHEMA = [
     summary     TEXT    NOT NULL,
     created_at  INTEGER NOT NULL,
     updated_at  INTEGER NOT NULL,
-    resolved_at INTEGER
+    resolved_at INTEGER,
+    ${ATTENTION_UI_COLUMNS.join(",\n    ")}
   ) STRICT`,
   `CREATE INDEX attention_open ON attention (project_id, updated_at DESC, id DESC) WHERE resolved_at IS NULL`,
   `CREATE INDEX attention_session_open ON attention (session_id) WHERE resolved_at IS NULL AND session_id IS NOT NULL`,

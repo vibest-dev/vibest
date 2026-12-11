@@ -6,6 +6,7 @@ import { specifierOf } from "./shared.mjs"
 const allowed = {
   util: [],
   schema: [],
+  a2ui: [],
   plugin: ["@vibest/schema"],
   protocol: ["@vibest/schema"],
   client: ["@vibest/schema", "@vibest/protocol"],
@@ -24,6 +25,7 @@ const allowed = {
     "@vibest/server",
     "@vibest/plugin-builtins",
     "@vibest/herdr-sdk",
+    "@vibest/a2ui",
   ],
   "plugin-builtins": [
     "@vibest/plugin",

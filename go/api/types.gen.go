@@ -27,7 +27,7 @@ var EndpointAgentRestart = Endpoint{ID: "agent.restart", Method: "POST", Path: "
 var EndpointAttentionList = Endpoint{ID: "attention.list", Method: "GET", Path: "/api/attention", SSE: false}
 var EndpointAttentionOpen = Endpoint{ID: "attention.open", Method: "POST", Path: "/api/attention", SSE: false}
 var EndpointAttentionResolve = Endpoint{ID: "attention.resolve", Method: "POST", Path: "/api/attention/resolve", SSE: false}
-var EndpointAttentionReply = Endpoint{ID: "attention.reply", Method: "POST", Path: "/api/attention/{attentionId}/reply", SSE: false}
+var EndpointAttentionUi = Endpoint{ID: "attention.ui", Method: "GET", Path: "/api/attention/{attentionId}/ui", SSE: false}
 var EndpointAutomationList = Endpoint{ID: "automation.list", Method: "GET", Path: "/api/automation", SSE: false}
 var EndpointAutomationCreate = Endpoint{ID: "automation.create", Method: "POST", Path: "/api/automation", SSE: false}
 var EndpointAutomationTick = Endpoint{ID: "automation.tick", Method: "POST", Path: "/api/automation/tick", SSE: false}
@@ -138,7 +138,7 @@ var AllEndpoints = []Endpoint{
 	EndpointAttentionList,
 	EndpointAttentionOpen,
 	EndpointAttentionResolve,
-	EndpointAttentionReply,
+	EndpointAttentionUi,
 	EndpointAutomationList,
 	EndpointAutomationCreate,
 	EndpointAutomationTick,
@@ -407,14 +407,15 @@ func (v *AmbiguousSessionEncoded) UnmarshalJSON(data []byte) error {
 type AttentionId = string
 
 type AttentionInfo struct {
-	AttentionId AttentionId `json:"attentionId"`
-	ProjectId   string      `json:"projectId"`
-	SessionId   *string     `json:"sessionId" vibest:"nullable"`
-	IssueId     *IssueId    `json:"issueId" vibest:"nullable"`
-	Summary     string      `json:"summary"`
-	CreatedAt   Float       `json:"createdAt"`
-	UpdatedAt   Float       `json:"updatedAt"`
-	ResolvedAt  *Float      `json:"resolvedAt" vibest:"nullable"`
+	AttentionId AttentionId  `json:"attentionId"`
+	ProjectId   string       `json:"projectId"`
+	SessionId   *string      `json:"sessionId" vibest:"nullable"`
+	IssueId     *IssueId     `json:"issueId" vibest:"nullable"`
+	Summary     string       `json:"summary"`
+	Ui          *AttentionUi `json:"ui" vibest:"nullable"`
+	CreatedAt   Float        `json:"createdAt"`
+	UpdatedAt   Float        `json:"updatedAt"`
+	ResolvedAt  *Float       `json:"resolvedAt" vibest:"nullable"`
 }
 
 func (v AttentionInfo) MarshalJSON() ([]byte, error) {
@@ -442,8 +443,9 @@ func (v *AttentionNotFoundEncoded) UnmarshalJSON(data []byte) error {
 }
 
 type AttentionOpenInput struct {
-	Summary string  `json:"summary"`
-	IssueId *string `json:"issueId,omitzero"`
+	Summary string       `json:"summary"`
+	IssueId *string      `json:"issueId,omitzero"`
+	Ui      *AttentionUi `json:"ui,omitzero"`
 }
 
 func (v AttentionOpenInput) MarshalJSON() ([]byte, error) {
@@ -467,21 +469,10 @@ func (v *AttentionPage) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type AttentionReplyInput struct {
-	Message string `json:"message"`
-}
-
-func (v AttentionReplyInput) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *AttentionReplyInput) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type AttentionResolveInput struct {
 	AttentionId *string `json:"attentionId,omitzero"`
 	All         *bool   `json:"all,omitzero"`
+	Message     *string `json:"message,omitzero"`
 }
 
 func (v AttentionResolveInput) MarshalJSON() ([]byte, error) {
@@ -502,6 +493,32 @@ func (v AttentionResolvePage) MarshalJSON() ([]byte, error) {
 }
 
 func (v *AttentionResolvePage) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type AttentionUi struct {
+	Type   string `json:"type"`
+	Source string `json:"source"`
+}
+
+func (v AttentionUi) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *AttentionUi) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type AttentionUiMessages struct {
+	Type     string            `json:"type"`
+	Messages []json.RawMessage `json:"messages"`
+}
+
+func (v AttentionUiMessages) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *AttentionUiMessages) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -7183,9 +7200,7 @@ type AttentionResolveRequest = AttentionResolveInput
 
 type AttentionResolveResponse = AttentionResolvePage
 
-type AttentionReplyRequest = AttentionReplyInput
-
-type AttentionReplyResponse = AttentionInfo
+type AttentionUiResponse = AttentionUiMessages
 
 type AutomationListQuery struct {
 	Status         *AutomationStatus `json:"status,omitzero"`

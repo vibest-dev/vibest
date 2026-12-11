@@ -224,6 +224,30 @@ const noticeTo = (sql: SqlClient.SqlClient, publish: Bus.Interface["publish"], r
     return true
   })
 
+const ENDED = {
+  dismissed: (id: string, summary: string) =>
+    `The user dismissed your attention item ${id} ("${summary}") without an answer.`,
+  issue_closed: (id: string, summary: string) =>
+    `Your attention item ${id} ("${summary}") ended without an answer: its issue was closed.`,
+}
+
+export const endUnanswered = (
+  sql: SqlClient.SqlClient,
+  publish: Bus.Interface["publish"],
+  where: Statement.Fragment,
+  reason: keyof typeof ENDED,
+  actor: Actor,
+) =>
+  Effect.gen(function* () {
+    const ended = yield* resolveOpenAttention(sql, publish, where, reason, actor)
+
+    for (const item of ended)
+      if (item.sessionId !== null && item.sessionId !== localSessionOf(actor))
+        yield* noticeTo(sql, publish, item.sessionId, ENDED[reason](item.id, item.summary))
+
+    return ended
+  })
+
 export const insertInboxRow = (
   sql: SqlClient.SqlClient,
   publish: Bus.Interface["publish"],
