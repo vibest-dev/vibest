@@ -171,8 +171,8 @@ that sends it is refused.
 Any call a client makes to its local vibestd can name another machine with the `vibest-machine` header (or a session
 address), and is answered by that machine under its own rules for the one who made it: the user on A reads B's issues,
 attention queue and project, replies to an attention item of a session on B, marks that session seen and reads its
-events, as the user on B would. B refuses a session on A where it refuses a session of its own, as on `attention.reply`,
-which only the user runs. The calls about a vibestd itself (`server.stop`) and about the machine link (`machine add`,
+events, as the user on B would. B refuses a session on A where it refuses a session of its own, as on `attention.resolve` with a
+message, which only the user sends. The calls about a vibestd itself (`server.stop`) and about the machine link (`machine add`,
 `rm`, `connect`) are not sent on, and a call that arrived from another machine is not sent further.
 
 ## M20. No handoff to another machine yet

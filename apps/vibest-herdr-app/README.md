@@ -143,7 +143,7 @@ home.
 The Agents panel reads the shown project's issues, attention items and project info (`issue.list`, `attention.list`,
 `project.current`) from vibestd's interface server, naming the project by its id, when the shown project changes,
 its tab opens, or its open attention count changes; `issue.updated` rows from the stream are applied to the issues read. Reply and Dismiss go
-through `attention.reply` and `attention.resolve` the same way. Notes asks `project.current` for the project folder and
+through `attention.resolve` the same way, Reply with the message. Notes asks `project.current` for the project folder and
 reads `<folder>/notes.md` with herdr, on this machine or on the machine the project is on. Issues, attention and an
 artifact still say they are not available for a project on another machine. The panel reads issues only for a project
 this machine's live stream lists (`mayRead` in

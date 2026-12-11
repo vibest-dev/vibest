@@ -1,0 +1,21 @@
+{
+  "name": "@vibest/a2ui",
+  "version": "0.0.2-dev",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "codegen": "bun script/skill.ts",
+    "typecheck": "tsrs --noEmit --fast && tsrs --noEmit --fast -p tsconfig.script.json && tsrs --noEmit --fast -p test/tsconfig.json",
+    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/a2ui",
+    "lint": "cd ../.. && oxlint packages/a2ui"
+  },
+  "dependencies": {
+    "@a2ui/agent": "0.3.0",
+    "@a2ui/web_core": "0.17.0",
+    "effect": "catalog:"
+  }
+}

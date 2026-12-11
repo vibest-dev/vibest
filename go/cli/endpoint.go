@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -14,7 +15,7 @@ import (
 
 var groups = map[string][2]string{
 	"issue":     {"The project's numbered issues", "The project's issues: numbered work items (I-1, I-2, …) with a status, the sessions working on them and their artifacts. Prints JSON"},
-	"attention": {"The user's queue of decisions, reviews and blockers", "The user's attention queue: decisions, reviews and blockers that need a person. An agent has one open item at a time; opening another updates it. Prints JSON"},
+	"attention": {"The user's queue of decisions, reviews and blockers", "The user's attention queue: decisions, reviews and blockers that need a person. Every open is its own item. Prints JSON"},
 }
 
 const maxSafeInteger = 9007199254740991.0
@@ -207,10 +208,32 @@ func paramValue(param Param, m *Matches) (any, bool, bool) {
 }
 
 func textValue(param Param, raw string) (any, bool) {
+	if param.File {
+		return fileValue(param, raw)
+	}
 	if param.Stdin {
 		return readTextInput(raw, param.Name)
 	}
 	return raw, true
+}
+
+func fileValue(param Param, raw string) (any, bool) {
+	text := "-"
+	if raw != "-" {
+		data, err := os.ReadFile(raw)
+		if err != nil {
+			WriteStderrLine(guidance("InvalidInput", "cannot read the "+param.Name+" file "+raw+": "+sock.OSErrorText(err), "Give a file that exists, or - to read it from stdin; nothing was sent.", "caller"))
+			return nil, false
+		}
+		text = lossyString(data)
+	}
+	content, ok := readTextInput(text, param.Name)
+	if !ok || param.Into == "" {
+		return content, ok
+	}
+	fixed, _ := sock.ParseJSON([]byte(param.Fixed))
+	object, _ := fixed.(*sock.Object)
+	return object.Set(param.Into, content), true
 }
 
 func queryText(value any) string {

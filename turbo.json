@@ -62,6 +62,10 @@
       ],
       "outputs": ["dist/**"]
     },
+    "@vibest/a2ui#codegen": {
+      "inputs": ["src/**", "cards/**", "script/**", "package.json"],
+      "outputs": ["$TURBO_ROOT$/skills/attention/SKILL.md"]
+    },
     "vibest-herdr-app#build": {
       "outputs": ["dist/**"]
     },

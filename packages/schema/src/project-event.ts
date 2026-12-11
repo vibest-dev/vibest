@@ -17,6 +17,7 @@ const StoredRepositories = Schema.Array(Repository.pipe(Schema.encodeKeys({ url:
 const Base = { projectId: Text }
 const options = { durable: { aggregate: "projectId", version: 1 } } as const
 const next = { durable: { aggregate: "projectId", version: 2 } } as const
+const third = { durable: { aggregate: "projectId", version: 3 } } as const
 
 const created = { ...Base, directory: optional(Text), repositories: Repositories }
 
@@ -128,9 +129,12 @@ const attentionOpened = {
 
 export const AttentionOpened = Event.durable({
   type: "project.attention.opened",
-  ...next,
-  schema: attentionOpened,
-  previous: [{ version: 1, schema: Schema.Struct({ ...attentionOpened, actor: StoredActor }) }],
+  ...third,
+  schema: { ...attentionOpened, ui: optional(Attention.UI) },
+  previous: [
+    { version: 1, schema: Schema.Struct({ ...attentionOpened, actor: StoredActor }) },
+    { version: 2, schema: Schema.Struct(attentionOpened) },
+  ],
 })
 
 export type AttentionOpened = Event.Payload<typeof AttentionOpened>

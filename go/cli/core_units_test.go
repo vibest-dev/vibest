@@ -52,7 +52,7 @@ func TestFindSkillRejectsTraversalAndInvalidNames(t *testing.T) {
 }
 
 func TestUnknownSkillErrorMatchesTypescriptFormat(t *testing.T) {
-	if got := unknownSkillError("../core"); got != "UnknownSkill: no built-in skill \"../core\"; the skills are core, delegate, mcp, pipeline" {
+	if got := unknownSkillError("../core"); got != "UnknownSkill: no built-in skill \"../core\"; the skills are attention, core, delegate, mcp, pipeline" {
 		t.Error(got)
 	}
 }

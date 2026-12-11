@@ -194,14 +194,7 @@ describe("vibest.sock access and endpoint coverage", () => {
         ["issue.list", c["server.issue"]["issue.list"]({ headers: {}, query: {} })],
         ["issue.get", c["server.issue"]["issue.get"]({ headers: {}, params: { issueId: "1" } })],
         ["attention.open", c["server.attention"]["attention.open"]({ headers: {}, payload: { summary: "s" } })],
-        [
-          "attention.reply",
-          c["server.attention"]["attention.reply"]({
-            headers: {},
-            params: { attentionId: "att_1" },
-            payload: { message: "m" },
-          }),
-        ],
+        ["attention.ui", c["server.attention"]["attention.ui"]({ headers: {}, params: { attentionId: "att_1" } })],
         ["attention.resolve", c["server.attention"]["attention.resolve"]({ headers: {}, payload: { all: true } })],
         ["attention.list", c["server.attention"]["attention.list"]({ headers: {}, query: {} })],
         ["harness.setup", c["server.harness"]["harness.setup"]({ params: { harness: "agy" } })],

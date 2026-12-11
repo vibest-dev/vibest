@@ -138,11 +138,15 @@ Both are project facts (aggregate: the project id), added by migration `20261129
 under the name task and renamed to issue by `20261203000000_issue`.
 `project.issue.created` takes the next number in the project; `project.issue.updated` carries only the fields that
 changed. Issues sort by number; there is no manual order. An attention item is opened by
-`project.attention.opened`; a session has at most one open item, so opening again is `project.attention.updated` on
-it. `project.attention.resolved` closes an item with a reason, in the same transaction as its cause: `replied` (the
-user sends its session a message, `vibest attention reply` included, or types into its terminal), `issue_closed` (its issue becomes done or
+`project.attention.opened`; every open is its own item, so a session may have several open. The opened event
+carries the item's `ui` (`{ type: "a2ui", source }`, from version 3; earlier versions decode with none), projected into `ui_type` and `ui_source` (migration `20261210000004_attention_ui`); the
+source is never compiled again from the log, and `resolved` clears both columns. `project.attention.resolved` closes an item with a reason, in the same transaction as its cause: `replied` (the
+user sends its session a message, `vibest attention resolve <id> <message>` included, or types into its terminal), `issue_closed` (its issue becomes done or
 canceled), `session_archived`, `withdrawn` (its own agent resolves it; an agent cannot resolve another session's item or pass `--all`) or `dismissed` (the user resolves it). A notice
-that finds no living creator above its session opens an item for that session instead of being dropped.
+that finds no living creator above its session opens an item for that session instead of being dropped, or is
+appended to that session's newest open item by `project.attention.updated` (summary only; its ui stays), the one writer
+of that event. An item of a session resolved as `dismissed` or `issue_closed` by anyone but that session queues a
+vibest notice to it in the same transaction.
 
 ## Inbox
 
