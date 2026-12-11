@@ -50,3 +50,14 @@ test("CI's e2e and e2e-npm jobs run the release workflow's verify commands, but 
     expect(verify(c.jobs[job])).toEqual(verify(r.jobs[job]))
   }
 })
+
+test("--shard refuses a value that is not exactly i/n with 1 <= i <= n", () => {
+  const message = "--shard takes i/n: the i-th of n parts of the selected checks, 1 <= i <= n"
+
+  for (const value of ["0/1", "2/1", "1/0", "1/2/3", "abc", "1", "1/", "/2"]) {
+    const result = Bun.spawnSync(["bun", main, "--shard", value])
+
+    expect(result.exitCode).toBe(1)
+    expect(result.stderr.toString()).toContain(message)
+  }
+})
