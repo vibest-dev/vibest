@@ -6,58 +6,28 @@ export const APPLICATION_ID = 0x76696265
 
 export const MIGRATION_TABLE = "migration"
 
-export const AUTOMATION_MIGRATION_ID = "20261125000000_automation"
-
-export const OPENCODE_IDS_MIGRATION_ID = "20261129000000_opencode_ids"
-
-export const TASK_ATTENTION_MIGRATION_ID = "20261129000001_task_attention"
-
-export const PROJECT_ID_MIGRATION_ID = "20261130000000_project_id"
-
-export const PROJECT_ARCHIVE_MIGRATION_ID = "20261130000001_project_archive"
-
-export const ISSUE_MIGRATION_ID = "20261203000000_issue"
-
-export const INBOX_STEER_MIGRATION_ID = "20261204000000_inbox_steer"
-export const SESSION_CHOICE_MIGRATION_ID = "20261204000000_session_choice"
-export const EVENT_LOG_MIGRATION_ID = "20261208000000_event_log"
-export const AUTOMATION_FOLDER_MIGRATION_ID = "20261209000000_automation_folder"
-export const ONE_MACHINE_MIGRATION_ID = "20261209000001_one_machine"
-export const VOCABULARY_MIGRATION_ID = "20261209000002_vocabulary"
-export const ACTOR_MIGRATION_ID = "20261209000003_actor"
-export const ACTOR_NAMES_MIGRATION_ID = "20261210000000_actor_names"
-export const STORED_NAMES_MIGRATION_ID = "20261210000001_stored_names"
-export const AUTOMATION_TARGET_MIGRATION_ID = "20261210000002_automation_target"
-export const EVENT_NO_DELETE_MIGRATION_ID = "20261210000003_event_no_delete"
-export const ATTENTION_UI_MIGRATION_ID = "20261210000004_attention_ui"
-
-export const KNOWN_MIGRATIONS: ReadonlySet<string> = new Set([
-  AUTOMATION_MIGRATION_ID,
-  OPENCODE_IDS_MIGRATION_ID,
-  TASK_ATTENTION_MIGRATION_ID,
-  PROJECT_ID_MIGRATION_ID,
-  PROJECT_ARCHIVE_MIGRATION_ID,
-  ISSUE_MIGRATION_ID,
-  INBOX_STEER_MIGRATION_ID,
-  SESSION_CHOICE_MIGRATION_ID,
-  EVENT_LOG_MIGRATION_ID,
-  AUTOMATION_FOLDER_MIGRATION_ID,
-  ONE_MACHINE_MIGRATION_ID,
-  VOCABULARY_MIGRATION_ID,
-  ACTOR_MIGRATION_ID,
-  ACTOR_NAMES_MIGRATION_ID,
-  STORED_NAMES_MIGRATION_ID,
-  AUTOMATION_TARGET_MIGRATION_ID,
-  EVENT_NO_DELETE_MIGRATION_ID,
-  ATTENTION_UI_MIGRATION_ID,
-])
-
-export const OUTBOX_MACHINE_INDEX = `CREATE INDEX outbox_machine ON outbox (machine_id, seq) WHERE acked_at IS NULL`
+export const BASELINE_MIGRATIONS = [
+  "20261125000000_automation",
+  "20261129000000_opencode_ids",
+  "20261129000001_task_attention",
+  "20261130000000_project_id",
+  "20261130000001_project_archive",
+  "20261203000000_issue",
+  "20261204000000_inbox_steer",
+  "20261204000000_session_choice",
+  "20261208000000_event_log",
+  "20261209000000_automation_folder",
+  "20261209000001_one_machine",
+  "20261209000002_vocabulary",
+  "20261209000003_actor",
+  "20261210000000_actor_names",
+  "20261210000001_stored_names",
+  "20261210000002_automation_target",
+  "20261210000003_event_no_delete",
+  "20261210000004_attention_ui",
+] as const
 
 export const APPEND_ONLY_TRIGGER = `CREATE TRIGGER event_no_update BEFORE UPDATE ON event
-    BEGIN SELECT RAISE(ABORT, 'event is append-only'); END`
-
-export const NO_DELETE_TRIGGER = `CREATE TRIGGER event_no_delete BEFORE DELETE ON event
     BEGIN SELECT RAISE(ABORT, 'event is append-only'); END`
 
 export const LOG_SCHEMA = [
@@ -77,7 +47,8 @@ export const LOG_SCHEMA = [
   ) STRICT`,
   `CREATE INDEX event_aggregate_type_seq ON event (aggregate_id, type, seq)`,
   APPEND_ONLY_TRIGGER,
-  NO_DELETE_TRIGGER,
+  `CREATE TRIGGER event_no_delete BEFORE DELETE ON event
+    BEGIN SELECT RAISE(ABORT, 'event is append-only'); END`,
 ]
 
 const objectsOf = (schema: ReadonlyArray<string>) =>
@@ -98,6 +69,7 @@ export class SchemaMismatch extends Schema.TaggedError<SchemaMismatch>()("Schema
   detail: Schema.optional(Schema.String),
   older: Schema.optional(Schema.Boolean),
   unknownMigration: Schema.optional(Schema.String),
+  missingMigration: Schema.optional(Schema.String),
   file: Schema.optional(Schema.String),
 }) {
   override get message() {
@@ -105,6 +77,9 @@ export class SchemaMismatch extends Schema.TaggedError<SchemaMismatch>()("Schema
 
     if (this.unknownMigration !== undefined)
       return `${file} was migrated by a newer vibest (migration ${this.unknownMigration}): run vibest upgrade`
+
+    if (this.missingMigration !== undefined)
+      return `${file} was last opened by a vibest older than 0.0.2-beta.17 (migration ${this.missingMigration} is not applied), which this vibest cannot upgrade. Nothing in it was changed. Install vibest 0.0.2-beta.17, start it once (vibest server start), then update again`
     const aside = `To start empty, with vibestd stopped, move it aside with its -wal and -shm files: for f in ${["", "-wal", "-shm"].map((suffix) => shellQuote(file + suffix)).join(" ")}; do [ -e "$f" ] && mv "$f" "$f.old"; done (the sessions, results and queued messages it holds are lost; agents still running keep running, but vibest no longer knows them)`
 
     if (this.older)
@@ -119,14 +94,7 @@ export class SchemaMismatch extends Schema.TaggedError<SchemaMismatch>()("Schema
 export const mismatch = (version: number, applicationId: number, detail?: string) =>
   new SchemaMismatch({ version, applicationId, ...(detail !== undefined && { detail }) })
 
-const boardSchema = (applied: ReadonlySet<string>) =>
-  applied.has(ISSUE_MIGRATION_ID)
-    ? ISSUE_ATTENTION_SCHEMA
-    : applied.has(TASK_ATTENTION_MIGRATION_ID)
-      ? TASK_ATTENTION_SCHEMA
-      : []
-
-export const inspectSchema = (knownMigrations: ReadonlySet<string> = KNOWN_MIGRATIONS) =>
+export const inspectSchema = (knownMigrations: ReadonlySet<string> = new Set(BASELINE_MIGRATIONS)) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient
     const rows = yield* sql.unsafe<{ type: string; name: string }>("SELECT type, name FROM sqlite_master")
@@ -144,28 +112,20 @@ export const inspectSchema = (knownMigrations: ReadonlySet<string> = KNOWN_MIGRA
     if (has("table", "meta") || !has("table", "event_sequence") || !has("table", "kv"))
       return yield* new SchemaMismatch({ version: userVersion, applicationId, older: true })
 
-    const applied = yield* sql<{ id: string }>`SELECT id FROM migration`
-    const unknown = applied.find((row) => !knownMigrations.has(row.id))
+    const applied = new Set((yield* sql<{ id: string }>`SELECT id FROM migration`).map((row) => row.id))
+    const unknown = [...applied].find((id) => !knownMigrations.has(id))
 
     if (unknown !== undefined)
-      return yield* new SchemaMismatch({ version: userVersion, applicationId, unknownMigration: unknown.id })
+      return yield* new SchemaMismatch({ version: userVersion, applicationId, unknownMigration: unknown })
 
-    const appliedSet = new Set(applied.map((row) => row.id))
+    const missing = BASELINE_MIGRATIONS.find((id) => !applied.has(id))
 
-    const expected = [
-      ...LOG_SCHEMA.filter(
-        (statement) => appliedSet.has(EVENT_NO_DELETE_MIGRATION_ID) || statement !== NO_DELETE_TRIGGER,
-      ),
-      ...CORE_PROJECTION_SCHEMA.filter(
-        (statement) =>
-          (appliedSet.has(SESSION_CHOICE_MIGRATION_ID) || statement !== SESSION_WAITING_INDEX) &&
-          (appliedSet.has(STORED_NAMES_MIGRATION_ID) || statement !== OUTBOX_MACHINE_INDEX),
-      ),
-      ...boardSchema(appliedSet),
-      ...(appliedSet.has(AUTOMATION_MIGRATION_ID) ? AUTOMATION_SCHEMA : []),
-    ]
+    if (missing !== undefined)
+      return yield* new SchemaMismatch({ version: userVersion, applicationId, missingMigration: missing })
 
-    const absent = objectsOf(expected).find((object) => !has(object.type, object.name))
+    const absent = objectsOf([...LOG_SCHEMA, ...PROJECTION_SCHEMA, ...AUTOMATION_SCHEMA]).find(
+      (object) => !has(object.type, object.name),
+    )
 
     if (absent !== undefined) return yield* mismatch(userVersion, applicationId, `missing ${absent.name}`)
 
@@ -177,18 +137,12 @@ export const objectCount = SqlClient.SqlClient.pipe(
   Effect.map((rows) => rows[0]?.n ?? 0),
 )
 
-export const PROJECT_TABLE = `CREATE TABLE project (
+export const PROJECTION_SCHEMA = [
+  `CREATE TABLE project (
     id          TEXT PRIMARY KEY,
     directory   TEXT UNIQUE,
     archived_at INTEGER
-  ) STRICT`
-
-export const SESSION_WAITING_INDEX = `CREATE INDEX session_waiting ON session (created_at) WHERE ended_at IS NULL`
-
-export const PROCESS_LIVE_INDEX = `CREATE INDEX process_live ON process (session_id) WHERE ended_at IS NULL`
-
-export const CORE_PROJECTION_SCHEMA = [
-  PROJECT_TABLE,
+  ) STRICT`,
   `CREATE TABLE project_repository (
     project_id TEXT NOT NULL,
     path       TEXT NOT NULL UNIQUE,
@@ -219,7 +173,7 @@ export const CORE_PROJECTION_SCHEMA = [
   `CREATE INDEX session_parent ON session (parent_session_id)`,
   `CREATE INDEX session_live ON session (directory) WHERE ended_at IS NULL`,
   `CREATE INDEX session_origin ON session (origin_machine_id, origin_project_id) WHERE origin_machine_id IS NOT NULL`,
-  SESSION_WAITING_INDEX,
+  `CREATE INDEX session_waiting ON session (created_at) WHERE ended_at IS NULL`,
   `CREATE TABLE session_edge (
     from_session_id TEXT NOT NULL,
     to_machine_id   TEXT NOT NULL DEFAULT '',
@@ -247,7 +201,7 @@ export const CORE_PROJECTION_SCHEMA = [
     end_reason           TEXT,
     PRIMARY KEY (session_id, id)
   ) STRICT`,
-  PROCESS_LIVE_INDEX,
+  `CREATE INDEX process_live ON process (session_id) WHERE ended_at IS NULL`,
   `CREATE INDEX process_terminal ON process (runtime, terminal) WHERE ended_at IS NULL AND terminal IS NOT NULL`,
   `CREATE TABLE execution (
     session_id   TEXT NOT NULL,
@@ -321,44 +275,8 @@ export const CORE_PROJECTION_SCHEMA = [
     created_at   INTEGER NOT NULL,
     acked_at     INTEGER
   ) STRICT`,
-  OUTBOX_MACHINE_INDEX,
+  `CREATE INDEX outbox_machine ON outbox (machine_id, seq) WHERE acked_at IS NULL`,
   `CREATE INDEX outbox_session ON outbox (session_id)`,
-]
-
-export const TASK_ATTENTION_SCHEMA = [
-  `CREATE TABLE task (
-    id         TEXT    PRIMARY KEY,
-    project_id TEXT    NOT NULL,
-    number     INTEGER NOT NULL,
-    title      TEXT    NOT NULL,
-    status     TEXT    NOT NULL CHECK (status IN (
-                 'backlog', 'todo', 'in_progress', 'in_review', 'blocked', 'done', 'canceled'
-               )),
-    sessions   TEXT    NOT NULL DEFAULT '[]',
-    artifacts  TEXT    NOT NULL DEFAULT '[]',
-    created_at INTEGER NOT NULL,
-    updated_at INTEGER NOT NULL,
-    UNIQUE (project_id, number)
-  ) STRICT`,
-  `CREATE INDEX task_board ON task (project_id, status, number)`,
-  `CREATE TABLE attention (
-    id          TEXT    PRIMARY KEY,
-    project_id  TEXT    NOT NULL,
-    session_id  TEXT,
-    task_id     TEXT,
-    summary     TEXT    NOT NULL,
-    created_at  INTEGER NOT NULL,
-    updated_at  INTEGER NOT NULL,
-    resolved_at INTEGER
-  ) STRICT`,
-  `CREATE INDEX attention_open ON attention (project_id, updated_at DESC, id DESC) WHERE resolved_at IS NULL`,
-  `CREATE INDEX attention_session_open ON attention (session_id) WHERE resolved_at IS NULL AND session_id IS NOT NULL`,
-  `CREATE INDEX attention_task_open ON attention (task_id) WHERE resolved_at IS NULL AND task_id IS NOT NULL`,
-]
-
-export const ATTENTION_UI_COLUMNS = ["ui_type TEXT CHECK (ui_type IN ('a2ui'))", "ui_source TEXT"]
-
-export const ISSUE_ATTENTION_SCHEMA = [
   `CREATE TABLE issue (
     id         TEXT    PRIMARY KEY,
     project_id TEXT    NOT NULL,
@@ -383,14 +301,13 @@ export const ISSUE_ATTENTION_SCHEMA = [
     created_at  INTEGER NOT NULL,
     updated_at  INTEGER NOT NULL,
     resolved_at INTEGER,
-    ${ATTENTION_UI_COLUMNS.join(",\n    ")}
+    ui_type TEXT CHECK (ui_type IN ('a2ui')),
+    ui_source TEXT
   ) STRICT`,
   `CREATE INDEX attention_open ON attention (project_id, updated_at DESC, id DESC) WHERE resolved_at IS NULL`,
   `CREATE INDEX attention_session_open ON attention (session_id) WHERE resolved_at IS NULL AND session_id IS NOT NULL`,
   `CREATE INDEX attention_issue_open ON attention (issue_id) WHERE resolved_at IS NULL AND issue_id IS NOT NULL`,
 ]
-
-export const PROJECTION_SCHEMA = [...CORE_PROJECTION_SCHEMA, ...ISSUE_ATTENTION_SCHEMA]
 
 export const AUTOMATION_SCHEMA = [
   `CREATE TABLE automation (

@@ -4,8 +4,8 @@ import url from "node:url"
 import { assert, describe, it } from "@effect/vitest"
 import { Bus } from "@vibest/core/bus"
 import { Database } from "@vibest/core/database/database"
-import { type Migration, migrations, open } from "@vibest/core/database/migration"
-import { APPLICATION_ID } from "@vibest/core/database/schema.sql"
+import { type Migration, open } from "@vibest/core/database/migration"
+import { APPLICATION_ID, BASELINE_MIGRATIONS } from "@vibest/core/database/schema.sql"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { ProjectStore } from "@vibest/core/project/store"
 import { Projectors } from "@vibest/core/reactor"
@@ -21,7 +21,7 @@ import { Cause, Effect, Exit, FileSystem, Layer, Path } from "effect"
 import { SqlClient } from "effect/sql"
 
 const ENTRY = { agent: "coordinator" } as const
-const builtIn = migrations.map((migration) => migration.id)
+const builtIn = [...BASELINE_MIGRATIONS]
 
 describe("Db", () => {
   const fileAt = (dir: string, name: string) => Path.Path.pipe(Effect.map((path) => path.join(dir, name)))
@@ -102,7 +102,7 @@ describe("Db", () => {
 
             return (yield* sql<{ id: string }>`SELECT id FROM migration ORDER BY id`).map((row) => row.id)
           }).pipe(Effect.provide(Platform.sqlite(file))),
-          migrations.map((migration) => migration.id),
+          builtIn,
         )
       }
     }).pipe(Effect.provide(Platform.services)),
@@ -328,6 +328,26 @@ describe("Db", () => {
           `${newer} was migrated by a newer vibest (migration 20990101000000_future_feature): run vibest upgrade`,
         )
         assert.deepStrictEqual(yield* fs.readFile(newer), newerBytes)
+      }).pipe(Effect.provide(Platform.services)),
+  )
+
+  it.effect(
+    "a database last opened before 0.0.2-beta.17 (a baseline migration not applied) is refused with the way through 0.0.2-beta.17, never moving it aside, and keeps its bytes",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const file = yield* fileAt(yield* tempDirectory("vibest-schema-before-baseline-"), "vibest.db")
+        yield* Effect.void.pipe(Effect.provide(database(file)))
+        yield* writeSql(file, ["DELETE FROM migration WHERE id >= '20261209000000_automation_folder'"])
+        const before = yield* fs.readFile(file)
+        const said = yield* refusal(file)
+        assert.include(
+          said,
+          `${file} was last opened by a vibest older than 0.0.2-beta.17 (migration 20261209000000_automation_folder is not applied)`,
+        )
+        assert.include(said, "Install vibest 0.0.2-beta.17, start it once (vibest server start), then update again")
+        assert.notInclude(said, "move it aside")
+        assert.deepStrictEqual(yield* fs.readFile(file), before)
       }).pipe(Effect.provide(Platform.services)),
   )
 

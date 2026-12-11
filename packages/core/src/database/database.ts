@@ -6,7 +6,6 @@ import { SqlClient, SqlError } from "effect/sql"
 import { PlatformNode } from "../effect/platform.ts"
 import { migrateProjectMemory } from "../project/memory-folder.ts"
 import { open } from "./migration.ts"
-import { SUFFIX_LENGTH, suffixFor } from "./migration/rewrite.ts"
 
 export * as Database from "./database.ts"
 
@@ -34,6 +33,10 @@ const migrateMemoryFolders = Effect.gen(function* () {
     yield* migrateProjectMemory(fs.value, layout.value.project(name))
   }
 })
+
+const SUFFIX_LENGTH = 14
+
+const suffixFor = (old: string) => old.replaceAll("-", "").slice(-SUFFIX_LENGTH)
 
 const LEGACY_PROJECT_ID = /^(?:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|[0-9a-f]{40})$/
 

@@ -12,6 +12,10 @@ npm / bun / pnpm (`npm i -g @vibest/cli@beta`, `bun add -g @vibest/cli@beta`, `p
 
 ## Updating from 0.0.2-beta.15 and earlier
 
+A release after 0.0.2-beta.17 does not open a database last opened by 0.0.2-beta.15 or earlier: vibestd refuses it
+unchanged and names the way out. Such a machine first moves to 0.0.2-beta.17 as described below (for an npm install,
+`npm i -g @vibest/cli@0.0.2-beta.17`), starts it once, and then updates again.
+
 Protocol 29 renamed the two calls an update uses on another release's vibestd (now `server.ping` and `server.stop`)
 and the hidden entry through which it starts the new version (now `bin/vibest server --foreground`), and the command
 itself is `vibest upgrade` now (0.0.2-beta.15 and earlier call it `vibest update`; there is no alias). An `install.sh`
