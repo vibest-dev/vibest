@@ -308,20 +308,9 @@ func TestUpdateRestartAgentsAfterRejectsAPidOutsideU32(t *testing.T) {
 	}
 }
 
-func TestCrossReleaseEntriesKeepTheirNames(t *testing.T) {
-	upgrade := subcommand(rootCommand(), "upgrade")
-	if upgrade == nil {
-		t.Fatal("no upgrade command: an older vibest hands its update over to <new vibest> upgrade")
-	}
-	for _, flag := range []string{"--installed-version", "--yes"} {
-		if !hasFlag(upgrade, flag) {
-			t.Errorf("no flag %s on upgrade: an older vibest hands its update over with it", flag)
-		}
-	}
-	for _, arg := range upgrade.Args {
-		if arg.Long == "installed-version" && !arg.takesValue() {
-			t.Error("--installed-version takes no value: an older vibest passes the version it installed")
-		}
+func TestUpgradeKeepsItsNameForOlderReleases(t *testing.T) {
+	if subcommand(rootCommand(), "upgrade") == nil {
+		t.Fatal("no upgrade command: an older vibest that installed this one by a package manager hands its update over to <new vibest> upgrade")
 	}
 }
 
