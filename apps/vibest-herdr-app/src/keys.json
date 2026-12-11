@@ -1,6 +1,7 @@
 {
   "layout:vibest": {
-    "ctrl-tab": "vibest-projects.recent",
+    "ctrl-tab": "vibest-projects.switch",
+    "ctrl-shift-tab": "vibest-projects.switch-back",
     "cmd-w": "vibest-projects.close-tab",
     "cmd-shift-w": "vibest-projects.close-pane",
     "cmd-t": "vibest-topbar.new",

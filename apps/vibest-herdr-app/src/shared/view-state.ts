@@ -56,5 +56,6 @@ export const viewState = {
   machineIcons: kept(VIEW.machineIcons),
   foldedMachines: kept(VIEW.foldedMachines),
   recentProjects: kept(VIEW.recentProjects),
+  recentPlaces: kept(VIEW.recentPlaces),
   feedSessions: kept(VIEW.feedSessions),
 }

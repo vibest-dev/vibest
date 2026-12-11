@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import type { PanelFile } from "./panel-file.ts"
-import { CACHE, SIGNAL, type Slot, VIEW } from "./view-state-slots.ts"
+import { CACHE, SIGNAL, type Slot, switchChoice, VIEW } from "./view-state-slots.ts"
 
 const roundTrip = <T>(slot: Slot<T>, value: T): T => slot.parse(slot.serialize(value))
 
@@ -56,5 +56,12 @@ describe("view state slots", () => {
     expect(roundTrip(VIEW.foldedMachines, ["mac-mini"])).toEqual(["mac-mini"])
     expect(roundTrip(VIEW.feedSessions, ["local:ses_1"])).toEqual(["local:ses_1"])
     expect(VIEW.filesTreeOpen.serialize(true)).toBe("1")
+  })
+})
+
+describe("recent places", () => {
+  it("treats the space a project was opened from as a space, so the project start is cleared", () => {
+    expect(switchChoice("S", ["proj"], ["S"])).toBe("space")
+    expect(switchChoice("proj", ["proj"], ["S"])).toBe("project")
   })
 })

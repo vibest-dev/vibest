@@ -43,6 +43,18 @@ const listSlot = (key: string): Slot<readonly string[]> => ({
   serialize: (value) => value,
 })
 
+export const switchChoice = (
+  key: string,
+  projectKeys: readonly string[],
+  spaceIds: readonly string[],
+): "project" | "space" | null => {
+  if (projectKeys.includes(key)) return "project"
+
+  if (spaceIds.includes(key)) return "space"
+
+  return null
+}
+
 const noKinds: MachineKinds = {}
 const noMarks: ProjectMarks = {}
 const noFiles: readonly PanelFile[] = []
@@ -101,6 +113,7 @@ export const VIEW = {
     serialize: (value) => JSON.stringify(value),
   } satisfies Slot<readonly string[]>,
   recentProjects: listSlot("vibest.recent"),
+  recentPlaces: listSlot("vibest.recent-places"),
   feedSessions: listSlot("vibest.feed-sessions"),
 } as const
 
@@ -122,4 +135,7 @@ export const SIGNAL = {
   quoteAction: "vibest.quote-action",
   watchLease: "vibest.watch-lease",
   projectArchiveAction: "vibest.project-archive-action",
+  projectSwitch: "vibest.project-switch",
+  switcherOpen: "vibest.switcher-open",
+  switcherSteps: "vibest.switcher-steps",
 } as const
