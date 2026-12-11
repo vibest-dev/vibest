@@ -66,4 +66,26 @@ describe("SessionStore.waitQueue", () => {
       assert.isFalse(yield* queued(child), "a session never started, with nothing pending")
     }).pipe(Effect.provide(databaseWithBusAndSql(":memory:"))),
   )
+
+  it.effect(
+    "the messages queued before a session's exit are the ones vibestd fails at start; a later one starts it",
+    () =>
+      Effect.gen(function* () {
+        const store = yield* SessionStore.Service
+        const inbox = yield* InboxStore.Service
+        const id = (yield* store.startRoot(yield* projectOf("old"), "pi", false, place, ENTRY)).sessionId
+        const before = (yield* inbox.insertSend(id, "before"))!
+        yield* TestClock.adjust("1 second")
+        yield* store.endProcess(id, "exited")
+        yield* TestClock.adjust("1 second")
+        yield* inbox.insertSend(id, "after")
+        const exited = (yield* store.getSession(id))!.process!.endedAt!
+
+        assert.deepStrictEqual(
+          (yield* inbox.pendingBefore(id, exited)).map((row) => row.id),
+          [before.id],
+        )
+        assert.deepStrictEqual(yield* store.waitQueue(id), [id])
+      }).pipe(Effect.provide(databaseWithBusAndSql(":memory:"))),
+  )
 })
