@@ -85,7 +85,7 @@ and `integration stop` ends cleanly.
 
 ## 3. Runner
 
-`e2e` (Bun, private package): `pnpm e2e [area | id …] [--tier gate|agent|all] [--jobs N] [--no-cache]
+`e2e` (Bun, private package): `pnpm e2e [area | id …] [--tier gate|agent|all] [--jobs N] [--shard i/n] [--no-cache]
 [--strict]`. Each check runs in a World of its own, so a check passes alone or not at all.
 
 - **Pool.** Checks run in parallel in a pool shared by every worktree and every `pnpm e2e` on the machine: its slots are
@@ -93,6 +93,9 @@ and `integration stop` ends cleanly.
   load average is below the CPU count (one always runs when no slot is busy). `--jobs N` runs ungated: N checks at a
   time, with no load gate, ignoring the machine cap (it never waits for slots other runs hold). Checks start longest
   first, by the duration each last took (`vibest-e2e/timings.json`).
+- **Shards.** `--shard i/n` runs every n-th selected check from the i-th, so the n parts of one selection run each check
+  exactly once. CI splits its slowest areas into parts this way (one job each) and runs every job one check at a time
+  (`--jobs 1`): more runners, never more load on one.
 - **Flaky under load.** A failed check is run again alone. If it then passes it is reported `flaky-under-load`, which
   still fails the run.
 - **Tiers.** `gate` (the default) and `agent` (a real model; an agent

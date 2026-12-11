@@ -121,14 +121,18 @@ jobs:
       matrix:
         suite:
           - { name: sessions, areas: start entry sessions }
-          - { name: delivery-inbox, areas: delivery inbox }
-          - { name: exits-hc, areas: exits hc rex terminal-status }
-          - { name: machines, areas: machines }
-          - { name: agents-plugins, areas: agents plugins }
-          - { name: codemode-automation, areas: codemode automation }
-          - { name: secrets, areas: auth secrets }
-          - { name: harnesses, areas: harness integration routing agy opencode }
-          - { name: update-restart, areas: update restart }
+          - { name: delivery, areas: delivery }
+          - { name: inbox-restart, areas: inbox restart }
+          - { name: exits, areas: exits rex terminal-status }
+          - { name: hc, areas: hc }
+          - { name: machines-1, areas: machines, shard: 1/2 }
+          - { name: machines-2, areas: machines, shard: 2/2 }
+          - { name: update-1, areas: update, shard: 1/3 }
+          - { name: update-2, areas: update, shard: 2/3 }
+          - { name: update-3, areas: update, shard: 3/3 }
+          - { name: agents-plugins, areas: agents plugins opencode }
+          - { name: codemode-automation-secrets, areas: codemode automation auth secrets }
+          - { name: harnesses, areas: harness integration routing agy }
           - { name: server-project, areas: server project }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -148,7 +152,7 @@ jobs:
           --elsewhere "$(awk '!/^#/ && $2 == "all" { print $1 }' .github/e2e-elsewhere | paste -sd, -)"
           --leg curl --jobs 1
           --keep-archive "$RUNNER_TEMP/release/github" --packs "$RUNNER_TEMP/release/npm"
-          ${{ matrix.suite.areas }}
+          ${{ matrix.suite.areas }} ${{ matrix.suite.shard && format('--shard {0}', matrix.suite.shard) || '' }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
@@ -163,10 +167,16 @@ jobs:
   # pnpm verify's npm leg, as release.yml's: the install and launch checks (NPM_CHECKS in tools/verify/src/verify.ts) on
   # the npm install of e2e-build's tarballs.
   e2e-npm:
-    name: e2e · npm
+    name: e2e · ${{ matrix.part.name }}
     needs: e2e-build
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part:
+          - { name: npm-1, shard: 1/2 }
+          - { name: npm-2, shard: 2/2 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -181,12 +191,12 @@ jobs:
       - run: tar -xf cli-build.tar && rm cli-build.tar && mv release "$RUNNER_TEMP/release"
       - uses: ./.github/actions/e2e-tools
       - run: >-
-          pnpm run verify --stage e2e --leg npm --jobs 1
+          pnpm run verify --stage e2e --leg npm --jobs 1 --shard ${{ matrix.part.shard }}
           --keep-archive "$RUNNER_TEMP/release/github" --packs "$RUNNER_TEMP/release/npm"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
-          name: e2e-evidence-npm
+          name: e2e-evidence-${{ matrix.part.name }}
           path: |
             e2e/evidence
             /tmp/vbe-*/vibest/vibestd.log
