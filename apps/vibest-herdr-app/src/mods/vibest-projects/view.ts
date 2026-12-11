@@ -1,4 +1,4 @@
-import { h_flex, HoverCard, v_flex } from "gpui-base"
+import { h_flex, v_flex } from "gpui-base"
 import { type Context, div, type Element, image, svg } from "gpui-kit"
 import { home } from "herdr"
 
@@ -36,8 +36,6 @@ const HEADER = 32
 const BOTTOM = 16
 const MARK = 20
 const MARK_WIDE = 26
-const CARD_W = 280
-const CARD_DELAY = 500
 
 export class ProjectsView {
   constructor(
@@ -97,49 +95,19 @@ export class ProjectsView {
       .child(mark.text)
   }
 
-  card(g: ProjectGroup): Element {
-    const t = this.t
+  card(g: ProjectGroup): string {
     const card = projectCard(g, home())
     const active = relativeTime(card.lastActive, Date.now())
 
-    return v_flex()
-      .w(CARD_W)
-      .p(12)
-      .gap(8)
-      .bg(t.popover)
-      .border(1)
-      .border_color(t.border)
-      .rounded(RADIUS)
-      .text_size(SMALL())
-      .text_color(t.muted)
-      .child(div().text_size(TEXT()).font_medium().text_color(t.foreground).truncate().child(g.label))
-      .children(
-        card.places.map((place) =>
-          v_flex()
-            .min_w(0)
-            .child(div().text_color(t.dim).child(place.machine))
-            .child(div().truncate().child(place.folder)),
-        ),
-      )
-      .child(div().child(card.agents))
-      .when(active !== "", (el) =>
-        el.child(
-          div()
-            .text_color(t.dim)
-            .child(active === "now" ? "Active now" : `Active ${active} ago`),
-        ),
-      )
+    return [
+      g.label,
+      ...card.places.map((place) => `${place.machine}: ${place.folder}`),
+      card.agents,
+      ...(active === "" ? [] : [active === "now" ? "Active now" : `Active ${active} ago`]),
+    ].join("\n")
   }
 
   group(g: ProjectGroup, index: number): Element {
-    return HoverCard.new(`card-${g.key}`)
-      .anchor("left_center")
-      .open_delay(CARD_DELAY)
-      .trigger(this.groupRow(g, index))
-      .content(this.card(g))
-  }
-
-  groupRow(g: ProjectGroup, index: number): Element {
     const t = this.t
     const ui = this.ui
     const id = `group-${g.key}`
@@ -149,6 +117,7 @@ export class ProjectsView {
     const status = g.tops.length > 0 ? statusText(t, g.activity) : null
 
     const row = this.row(id, ROW, on, (cx) => openProject(g, cx))
+      .tooltip(this.card(g))
       .on_mouse_down("right", (_e, cx) => {
         cx.stop_propagation()
         openProjectContextMenu(g)
