@@ -10,7 +10,6 @@ import type { Schema } from "effect"
 import { agy as agyWith, agyModels } from "../src/agy.ts"
 import { claude, claudeMenuKey, claudeModels } from "../src/claude.ts"
 import { grok, grokModels } from "../src/grok.ts"
-import { opencode } from "../src/opencode.ts"
 import { pi, piModels } from "../src/pi.ts"
 
 const agy = agyWith((file) => fs.readFileSync(file, "utf8"))
@@ -351,53 +350,6 @@ describe("HarnessAdapter", () => {
       })
       assert.isUndefined(prompt({ type: "accepted" }))
     }
-  })
-
-  it("the execution-end bodies the integrations of 0.0.2-beta.15 still post across an update are read as before", () => {
-    assert.deepStrictEqual(
-      ADAPTERS.pi.executionEnd!({ type: "agent_settled", text: "done", error: "", aborted: false, execution: 7 }),
-      { reply: "done", executionId: 7 },
-    )
-    assert.deepStrictEqual(
-      ADAPTERS.pi.executionEnd!({ type: "agent_settled", text: "", error: "aborted", aborted: true }),
-      {
-        reply: "",
-        interrupted: true,
-      },
-    )
-    const complete = { hook_event_name: "ExecutionComplete", session_id: "c1", last_assistant_message: "done" }
-    assert.deepStrictEqual(ADAPTERS.claude.executionEnd!({ ...complete, reason: "answer", execution: 7 }), {
-      reply: "done",
-      executionId: 7,
-    })
-    assert.deepStrictEqual(ADAPTERS.claude.executionEnd!({ ...complete, reason: "aborted" }), {
-      reply: "done",
-      interrupted: true,
-    })
-    assert.deepStrictEqual(
-      ADAPTERS.claude.executionEnd!({
-        ...complete,
-        reason: "refusal",
-        refusal: { category: "cyber", explanation: null },
-      }),
-      { reply: "done", failure: "refusal: cyber" },
-    )
-    assert.deepStrictEqual(ADAPTERS.claude.executionEnd!({ ...complete, reason: "error" }), {
-      reply: "done",
-      failure: "error: the execution ended on an API error",
-    })
-    assert.deepStrictEqual(
-      opencode.executionEnd!({ type: "execution_end", text: "done", error: "", interrupted: false, execution: 7 }),
-      { reply: "done", executionId: 7 },
-    )
-    assert.deepStrictEqual(opencode.executionEnd!({ type: "execution_end", text: "", error: "boom" }), {
-      reply: "",
-      failure: "boom",
-    })
-    assert.deepStrictEqual(opencode.executionEnd!({ type: "execution_end", text: "", interrupted: true }), {
-      reply: "",
-      interrupted: true,
-    })
   })
 
   it("an entry session with no conversation yet starts without a session id or resume flag", () => {

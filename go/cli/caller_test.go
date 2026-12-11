@@ -16,7 +16,7 @@ func TestCLICallerEmitsProtocolCallerAndProjectOnly(t *testing.T) {
 	ctx := CallerContext{Cwd: "/tmp/my repo", ProjectID: "prj_1", Process: "42"}
 	headers := ctx.headers()
 	want := map[string]string{sock.HeaderProtocol: sock.Protocol, sock.HeaderProjectId: "prj_1", sock.HeaderUserAgent: "vibest/" + Version}
-	for _, name := range []string{sock.HeaderProtocol, "vibest-caller", "vibest-repository", sock.HeaderSessionId, sock.HeaderProjectId, sock.HeaderDirectory, sock.HeaderHarness, sock.HeaderUserAgent} {
+	for _, name := range []string{sock.HeaderProtocol, sock.HeaderSessionId, sock.HeaderProjectId, sock.HeaderDirectory, sock.HeaderHarness, sock.HeaderUserAgent} {
 		got, present := headers.Get(name)
 		if got != want[name] || present != (want[name] != "") {
 			t.Errorf("%s: got %q present=%v", name, got, present)
@@ -60,12 +60,10 @@ func TestSessionCallerLeavesProjectAndHarnessToTheSessionRow(t *testing.T) {
 	ctx := CallerContext{Cwd: "/tmp/my repo/中文", SessionID: "ses_abc", Process: "99"}
 	headers := ctx.headers()
 	for name, want := range map[string]string{
-		"vibest-caller":      "",
 		sock.HeaderSessionId: "ses_abc;process=99",
 		sock.HeaderProjectId: "",
 		sock.HeaderHarness:   "",
 		sock.HeaderDirectory: "/tmp/my repo/中文",
-		"vibest-repository":  "",
 	} {
 		if got := headerOf(headers, name); got != want {
 			t.Errorf("%s: got %q want %q", name, got, want)

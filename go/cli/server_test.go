@@ -144,6 +144,14 @@ func TestServerStartAndRestartEnforceUserOnlyAndHandleRunningAndStoppedStates(t 
 		t.Fatalf("restart when stopped: %+v", stopped)
 	}
 
+	router := spawnLifecycleRouter(t, h.sock, func(_, _ string) (string, string) { return "404 Not Found", "{}" })
+	older := h.run(t, []string{"server", "restart"})
+	router.stop()
+	_ = os.Remove(h.sock)
+	if older.Code != 1 || !strings.Contains(older.Stderr, "is older than 0.0.2-beta.17") || !strings.Contains(older.Stderr, "v0.0.2-beta.17/install.sh | sh -s -- --beta") {
+		t.Fatalf("restart over a vibestd before the update floor: %+v", older)
+	}
+
 	ping := `{"protocol":` + sock.Protocol + `,"version":"` + testVersion(t) + `","pid":4242,"instance":"inst_ok"}`
 	out, request := h.mockOne(t, []string{"server", "start"}, "200 OK", ping)
 	if out.Code != 0 || h.sentinelRan() || request.Route != "/api/server/ping" || out.Stdout != "vibestd is running on "+h.sock+"\n" {
