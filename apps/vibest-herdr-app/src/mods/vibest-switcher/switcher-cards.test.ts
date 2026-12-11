@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import { projectGroups } from "../../shared/project-groups.ts"
 import { mockState } from "../../shared/vibest-mock.ts"
-import { firstPick, stepPick, switcherCards, switchOrder } from "./switcher-cards.ts"
+import { firstPick, spaceCard, stepPick, switcherCards, switchOrder } from "./switcher-cards.ts"
 
 const NOW = 1_800_000_000_000
 const groups = projectGroups(mockState(NOW))
@@ -22,13 +22,13 @@ describe("switchOrder", () => {
 
 describe("firstPick", () => {
   it("selects the previous project when a project is shown, so a quick Ctrl+Tab goes back", () => {
-    expect(firstPick(4, true, false)).toBe(1)
+    expect(firstPick(["a", "b", "c", "d"], "a", false)).toBe(1)
   })
 
-  it("selects the most recent project from a plain space, and the last card going backwards", () => {
-    expect(firstPick(4, false, false)).toBe(0)
-    expect(firstPick(4, true, true)).toBe(3)
-    expect(firstPick(1, true, false)).toBe(0)
+  it("selects the most recent place when the shown one is not first, and the last card going backwards", () => {
+    expect(firstPick(["a", "b", "c", "d"], "elsewhere", false)).toBe(0)
+    expect(firstPick(["a", "b", "c", "d"], "a", true)).toBe(3)
+    expect(firstPick(["a"], "a", false)).toBe(0)
   })
 })
 
@@ -48,6 +48,7 @@ describe("switcherCards", () => {
     const [card] = switcherCards(
       [shop],
       [],
+      [],
       [
         { sessionId: "p-shop-entry", reply: { id: "a", created: NOW - 2, reply: "old" } },
         {
@@ -61,11 +62,35 @@ describe("switcherCards", () => {
     expect(card).toEqual({
       key: shop.key,
       label: "shop",
+      machine: "This computer",
       working: 0,
       blocked: 1,
       idle: 1,
       latest: "Checkout page copy",
       reply: "one\ntwo\nthree",
     })
+  })
+
+  it("lists spaces after projects, with their machine, and orders both by what was used last", () => {
+    const space = {
+      id: "ant6/s2",
+      name: "memory",
+      machine: "ant6",
+      branch: "main",
+      tabs: [{ status: "working" }, { status: "done" }, { status: null }],
+    }
+
+    expect(spaceCard(space)).toEqual({
+      key: "ant6/s2",
+      label: "memory",
+      machine: "ant6",
+      working: 1,
+      blocked: 0,
+      idle: 1,
+      latest: "main",
+      reply: null,
+    })
+    expect(spaceCard({ ...space, machine: null }).machine).toBe("This computer")
+    expect(switcherCards(groups, [space], ["ant6/s2"], []).map((c) => c.key)).toEqual(["ant6/s2", ...keys])
   })
 })

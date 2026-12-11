@@ -101,6 +101,7 @@ export const VIEW = {
     serialize: (value) => JSON.stringify(value),
   } satisfies Slot<readonly string[]>,
   recentProjects: listSlot("vibest.recent"),
+  recentPlaces: listSlot("vibest.recent-places"),
   feedSessions: listSlot("vibest.feed-sessions"),
 } as const
 
