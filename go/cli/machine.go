@@ -133,8 +133,16 @@ func machineAdd(m *Matches) int {
 	target, _ := m.Value("target")
 	payload := api.MachineAddRequest{Name: name, Target: api.MachineTarget{Type: "ssh", Destination: target}}
 	return runVibest(func(client *api.Client, _ api.PingResult) (int, error) {
+		if m.Flag("install") {
+			if err := installIfBehind(target); err != nil {
+				return 1, err
+			}
+		}
 		var added api.MachineAddResponse
 		if err := client.PostJSON(api.EndpointMachineAdd.Path, payload, &added); err != nil {
+			if m.Flag("install") {
+				return 1, err
+			}
 			offer, at := installOffer(target)
 			if offer == "" {
 				return 1, err
@@ -146,13 +154,11 @@ func machineAdd(m *Matches) int {
 			if urlErr != nil {
 				return 1, bridgeError(apiErrorLine(err) + "\n" + offer + "; " + urlErr.Error())
 			}
-			if !m.Flag("install") {
-				if !isInteractive() {
-					return 1, bridgeError(apiErrorLine(err) + "\n" + offer + "; vibest machine add " + name + " " + target + " --install installs vibest " + Version + " there")
-				}
-				if !askConfirm(offer+". Install vibest "+Version+" there?", true) {
-					return 1, err
-				}
+			if !isInteractive() {
+				return 1, bridgeError(apiErrorLine(err) + "\n" + offer + "; vibest machine add " + name + " " + target + " --install installs vibest " + Version + " there")
+			}
+			if !askConfirm(offer+". Install vibest "+Version+" there?", true) {
+				return 1, err
 			}
 			if err := installOn(target, at, url, releases); err != nil {
 				return 1, bridgeError(err.Error())
@@ -167,4 +173,22 @@ func machineAdd(m *Matches) int {
 		}
 		return 0, nil
 	})
+}
+
+func installIfBehind(target string) error {
+	offer, at := installOffer(target)
+	if offer == "" {
+		return nil
+	}
+	if refused := at.refusal(target); refused != nil {
+		return bridgeError(refused.Error())
+	}
+	url, releases, err := releaseURL()
+	if err != nil {
+		return bridgeError(offer + "; " + err.Error())
+	}
+	if err := installOn(target, at, url, releases); err != nil {
+		return bridgeError(err.Error())
+	}
+	return nil
 }

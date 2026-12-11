@@ -97,9 +97,10 @@ script or a copy, is named as managed by another tool instead), and so is a B wh
 kinds, which includes one reached through a wrapper script (pnpm's, a version manager's shim): nothing is changed
 there, vibest does not choose which install to keep, and the message says to upgrade that vibest there the way it was
 installed or remove it and run again.
-`vibest machine add <B> <target>`, when B has no vibest or an older one, fails without a terminal naming `--install`
-and records nothing; with `--install` it installs this version on B the same way and adds B, connected. Agents may run
-neither.
+`vibest machine add <B> <target> --install`, when B has no vibest or an older one, installs this version on B the same
+way and adds B, connected, also when B already speaks this generation and a plain add would connect on the older
+release. Without `--install`, an add that cannot connect (no vibest, or another generation) fails without a terminal
+naming `--install` and records nothing; in a terminal it asks first. Agents may run neither.
 
 ## M13. Choosing B's project
 
