@@ -230,6 +230,10 @@ export default class Agents extends View {
             this.replyInput.set_value("")
           }
 
+          const shown = this.uis.get(id)
+
+          if (shown?.state === "drawn") this.uis.set(id, { ...shown, answered: true })
+
           this.refreshMember(member)
         },
         () => this.failed(member, "reply"),

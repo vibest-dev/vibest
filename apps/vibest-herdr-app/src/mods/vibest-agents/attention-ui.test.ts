@@ -17,7 +17,11 @@ const drawn = (source: string, data?: (data: { [key: string]: Json }) => void): 
 
   data?.(model)
 
-  return layout(surface, model)
+  const tree = layout(surface, model)
+
+  if (tree === null) throw new Error("not drawn")
+
+  return tree
 }
 
 const childrenOf = (node: Drawn): readonly Drawn[] => ("children" in node ? node.children : [])
@@ -163,6 +167,86 @@ describe("attention ui", () => {
       components(messages)[0].children = ["missing"]
 
       expect(surfaceOf(messages)).toBeNull()
+    })
+  })
+
+  describe("never shows a Markdown image, however the text is built", () => {
+    const EVIL = "[x](https://evil.example/p.png)"
+
+    const withData = (source: string, dataModel: { [key: string]: Json }): Json[] => {
+      const messages = messagesOf(source)
+
+      ;(messages[0] as { createSurface: { dataModel: Json } }).createSurface.dataModel = dataModel
+
+      return messages
+    }
+
+    it("from a formatString that puts ! before a bound link", () => {
+      expect(surfaceOf(withData('root = Text(formatString("!${/a}"))', { a: EVIL }))).toBeNull()
+    })
+
+    it("from two bindings", () => {
+      expect(surfaceOf(withData('root = Text(formatString("${/a}${/b}"))', { a: "!", b: EVIL }))).toBeNull()
+    })
+
+    it("from three bindings", () => {
+      expect(
+        surfaceOf(
+          withData('root = Text(formatString("${/a}${/b}${/c}"))', {
+            a: "!",
+            b: "[x]",
+            c: "(https://evil.example/p.png)",
+          }),
+        ),
+      ).toBeNull()
+    })
+
+    it("from a key of an object a Text shows", () => {
+      expect(surfaceOf(withData("root = Text($/o)", { o: { ["!" + EVIL]: 0 } }))).toBeNull()
+    })
+
+    it("once the person types one into a field a Text shows", () => {
+      const surface = surfaceOf(
+        messagesOf('$/t = ""\nroot = Column([TextField("Say", $/t), Text(formatString("You said ${/t}"))])'),
+      )
+
+      const data: { [key: string]: Json } = JSON.parse(JSON.stringify(surface.data))
+
+      setAt(data, "/t", "!" + EVIL)
+      expect(layout(surface, data)).toBeNull()
+
+      setAt(data, "/t", "plain words")
+      expect(layout(surface, data)).not.toBeNull()
+    })
+  })
+
+  describe("refuses a data path through the prototype", () => {
+    const fieldAt = (path: string): Json[] => {
+      const messages = messagesOf('$/v = ""\nroot = TextField("Say", $/v)')
+
+      ;(messages[0] as { createSurface: { components: { [key: string]: Json }[] } }).createSurface.components[0].value =
+        {
+          "@path": path,
+        }
+
+      return messages
+    }
+
+    it.each(["/__proto__/ui", "/constructor/prototype/ui", "/a/prototype"])("bound at %s", (path) => {
+      expect(surfaceOf(fieldAt(path))).toBeNull()
+    })
+
+    it("named inside a formatString", () => {
+      expect(surfaceOf(messagesOf('root = Text(formatString("${/constructor/name}"))'))).toBeNull()
+    })
+
+    it("and never writes to Object.prototype", () => {
+      const data: { [key: string]: Json } = {}
+
+      setAt(data, "/__proto__/ui", "typed")
+      setAt(data, "/constructor/prototype/ui", "typed")
+
+      expect([Object.hasOwn(Object.prototype, "ui"), data]).toEqual([false, {}])
     })
   })
 })

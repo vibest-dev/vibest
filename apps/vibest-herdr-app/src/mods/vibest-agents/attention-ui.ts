@@ -149,6 +149,8 @@ const isParsed = <T>(item: T | null): item is T => item !== null
 const allParsed = <T>(items: readonly (T | null)[]): T[] | null =>
   items.every(isParsed) ? items.filter(isParsed) : null
 
+const PATH_IN_TEXT = /\$\{(\/[^}]*)\}/g
+
 const NOTHING: Dynamic = { kind: "literal", value: null }
 
 const dynamicOf = (value: Json | undefined): Dynamic | null => {
@@ -162,7 +164,7 @@ const dynamicOf = (value: Json | undefined): Dynamic | null => {
     return items === null ? null : { kind: "list", items }
   }
 
-  if (isText(value["@path"])) return { kind: "path", path: value["@path"] }
+  if (isText(value["@path"])) return isSafePath(value["@path"]) ? { kind: "path", path: value["@path"] } : null
 
   const name = value["@call"]
   const args = value.args
@@ -177,7 +179,10 @@ const dynamicOf = (value: Json | undefined): Dynamic | null => {
     }),
   )
 
-  return parsed === null ? null : { kind: "call", name, args: new Map(parsed) }
+  const template = isText(args.value) ? args.value : ""
+  const safe = [...template.matchAll(PATH_IN_TEXT)].every(([, path]) => isSafePath(path))
+
+  return parsed === null || !safe ? null : { kind: "call", name, args: new Map(parsed) }
 }
 
 const textOr = (value: Json | undefined, fallback: string | null): string | null => (isText(value) ? value : fallback)
@@ -293,30 +298,7 @@ const componentOf = (raw: Json): Component | null => {
 
 const MARKDOWN_IMAGE = "!["
 
-const dataTexts = (value: Json): string[] =>
-  isText(value)
-    ? [value]
-    : isList(value)
-      ? value.flatMap(dataTexts)
-      : isData(value)
-        ? Object.values(value).flatMap(dataTexts)
-        : []
-
-const shownTexts = (value: Dynamic): string[] => {
-  switch (value.kind) {
-    case "literal":
-      return isText(value.value) ? [value.value] : []
-    case "path":
-      return []
-    case "call":
-      return [...value.args.values()].flatMap(shownTexts)
-    case "list":
-      return value.items.flatMap(shownTexts)
-  }
-}
-
-const textOfComponent = (component: Component): string[] =>
-  component.type === "Text" ? shownTexts(component.text) : []
+const UNSAFE_KEYS: ReadonlySet<string> = new Set(["__proto__", "constructor", "prototype"])
 
 const childIds = (component: Component): readonly string[] =>
   "children" in component ? component.children : "child" in component ? [component.child] : []
@@ -352,12 +334,9 @@ export const surfaceOf = (messages: readonly Json[]): Surface | null => {
   if (parts === null || !isData(data)) return null
 
   const components = new Map(parts.map((component) => [component.id, component]))
+  const drawable: Surface = { components, data }
 
-  const showsImage = [...parts.flatMap(textOfComponent), ...dataTexts(data)].some((text) =>
-    text.includes(MARKDOWN_IMAGE),
-  )
-
-  return components.size === parts.length && !showsImage && isTree(components) ? { components, data } : null
+  return components.size === parts.length && isTree(components) && layout(drawable, data) !== null ? drawable : null
 }
 
 const keysOf = (path: string): string[] =>
@@ -367,20 +346,25 @@ const keysOf = (path: string): string[] =>
     .filter((key) => key !== "")
     .map((key) => key.replaceAll("~1", "/").replaceAll("~0", "~"))
 
-const valueAt = (data: Json, path: string): Json =>
-  keysOf(path).reduce<Json>(
-    (at, key) => (isData(at) ? (at[key] ?? null) : isList(at) ? (at[Number(key)] ?? null) : null),
-    data,
-  )
+const isSafePath = (path: string): boolean => keysOf(path).every((key) => !UNSAFE_KEYS.has(key))
+
+const ownAt = (at: Json, key: string): Json =>
+  UNSAFE_KEYS.has(key) || !(isData(at) || isList(at)) || !Object.hasOwn(at, key)
+    ? null
+    : isList(at)
+      ? at[Number(key)]
+      : at[key]
+
+const valueAt = (data: Json, path: string): Json => keysOf(path).reduce<Json>(ownAt, data)
 
 export const setAt = (data: Data, path: string, value: Json): void => {
   const keys = keysOf(path)
   const last = keys.pop()
 
-  if (last === undefined) return
+  if (last === undefined || !isSafePath(path)) return
 
   const parent = keys.reduce<Data>((at, key) => {
-    const next = at[key]
+    const next = ownAt(at, key)
 
     if (isData(next)) return next
 
@@ -404,8 +388,6 @@ const shown = (value: Json): string =>
         : String(value)
 
 const filled = (value: Json): boolean => value !== null && value !== "" && !(isList(value) && value.length === 0)
-
-const PATH_IN_TEXT = /\$\{(\/[^}]*)\}/g
 
 const resolve = (value: Dynamic, data: Data): Json => {
   switch (value.kind) {
@@ -448,7 +430,16 @@ const textOf = (value: Dynamic, data: Data): string => shown(resolve(value, data
 
 const pathOf = (value: Dynamic): string | null => (value.kind === "path" ? value.path : null)
 
-export const layout = (surface: Surface, data: Data): Drawn => {
+const showsImage = (node: Drawn): boolean =>
+  node.kind === "text"
+    ? node.text.includes(MARKDOWN_IMAGE)
+    : node.kind === "card"
+      ? showsImage(node.child)
+      : node.kind === "column" || node.kind === "row"
+        ? node.children.some(showsImage)
+        : false
+
+export const layout = (surface: Surface, data: Data): Drawn | null => {
   const draw = (id: string): Drawn => {
     const c = surface.components.get(id)
 
@@ -528,17 +519,21 @@ export const layout = (surface: Surface, data: Data): Drawn => {
     }
   }
 
-  return draw("root")
+  const root = draw("root")
+
+  return showsImage(root) ? null : root
 }
 
-export const fieldsOf = (node: Drawn): FieldNode[] =>
-  node.kind === "field"
-    ? [node]
-    : node.kind === "card"
-      ? fieldsOf(node.child)
-      : node.kind === "column" || node.kind === "row"
-        ? node.children.flatMap(fieldsOf)
-        : []
+export const fieldsOf = (node: Drawn | null): FieldNode[] =>
+  node === null
+    ? []
+    : node.kind === "field"
+      ? [node]
+      : node.kind === "card"
+        ? fieldsOf(node.child)
+        : node.kind === "column" || node.kind === "row"
+          ? node.children.flatMap(fieldsOf)
+          : []
 
 export const chosen = (choice: Extract<Drawn, { kind: "choice" }>, value: string): string[] => {
   const on = choice.options.filter((option) => option.on).map((option) => option.value)

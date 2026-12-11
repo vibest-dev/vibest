@@ -15,6 +15,7 @@ export type ShownUi =
       readonly surface: Surface
       readonly data: { [key: string]: Json }
       readonly fields: ReadonlyMap<string, UiField>
+      readonly answered: boolean
     }
 
 export interface InspectorUi {

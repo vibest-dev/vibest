@@ -55,7 +55,7 @@ export const mountUi = (memberKey: string, surface: Surface): ShownUi => {
     }),
   )
 
-  return { state: "drawn", memberKey, surface, data, fields }
+  return { state: "drawn", memberKey, surface, data, fields, answered: false }
 }
 
 export const releaseUi = (shown: ShownUi): void => {
@@ -90,6 +90,7 @@ const drawnUi = (
   t: Theme,
   item: VibestAttention,
   shown: Extract<ShownUi, { state: "drawn" }>,
+  tree: Drawn,
   ui: InspectorUi,
 ): Element => {
   const at = (id: string): string => `att-${item.attentionId}-${id}`
@@ -148,8 +149,13 @@ const drawnUi = (
           .gap(INLINE_GAP)
           .items_center()
           .child(
-            actionPill(t, at(d.id), d.label, d.primary, d.blocked !== null || reply === null || ui.replySending, (cx) =>
-              ui.answer(item.attentionId, reply, cx),
+            actionPill(
+              t,
+              at(d.id),
+              d.label,
+              d.primary,
+              d.blocked !== null || reply === null || ui.replySending || shown.answered,
+              (cx) => ui.answer(item.attentionId, reply, cx),
             ),
           )
           .when(d.blocked !== null && d.blocked !== "", (it) => it.child(small(d.blocked)))
@@ -207,7 +213,7 @@ const drawnUi = (
     }
   }
 
-  return node(layout(shown.surface, shown.data))
+  return node(tree)
 }
 
 const attentionCard = (
@@ -222,11 +228,12 @@ const attentionCard = (
   const replying = ui.replyingId === item.attentionId
   const shown = ui.uiOf(item)
   const drawn = shown?.state === "drawn" ? shown : null
+  const tree = drawn === null ? null : layout(drawn.surface, drawn.data)
 
   return card(t, v_flex().id(`attention-${item.attentionId}`).flex_none(), "raised")
     .gap(CARD_PART_GAP)
     .child(div().text_size(TEXT()).text_color(t.foreground).child(item.summary))
-    .when(drawn !== null, (el) => el.child(drawnUi(t, item, drawn, ui)))
+    .when(tree !== null, (el) => el.child(drawnUi(t, item, drawn, tree, ui)))
     .when(linkedIssue !== null || linkedSession !== null, (el) =>
       el.child(
         h_flex()
