@@ -138,7 +138,7 @@ const refusalOf = (refusal: Schema.Json | undefined) => {
   return why.filter((part) => Predicate.isString(part) && part !== "").join(": ") || "the model refused to answer"
 }
 
-const previousHookBody = (event: Schema.JsonObject): Schema.JsonObject => {
+const previousEndBody = (event: Schema.JsonObject): Schema.JsonObject => {
   if (event.type === "agent_settled")
     return {
       type: "execution.end",
@@ -167,27 +167,10 @@ const previousHookBody = (event: Schema.JsonObject): Schema.JsonObject => {
     return { ...ended, failure: "error: the execution ended on an API error" }
   }
 
-  if (event.hook_event_name === "PromptSubmit") {
-    if (event.origin === "vibest")
-      return {
-        type: "accepted",
-        messageIds: event.ids ?? [],
-        ...(event.refused === true && { refused: true }),
-        ...executionOf(event.execution),
-      }
-
-    return event.origin === "composer" || event.origin === "bridge" ? { type: "input", text: event.text ?? "" } : {}
-  }
-
-  if (event.type === "accepted" && (event.ids !== undefined || event.execution !== undefined))
-    return { type: "accepted", messageIds: event.ids ?? [], ...executionOf(event.execution) }
-
-  return event.type === "input" && event.source === "extension" ? {} : event
+  return event
 }
 
-export const hookPrompt: NonNullable<HarnessDefinition["prompt"]> = (body) => {
-  const event = previousHookBody(body)
-
+export const hookPrompt: NonNullable<HarnessDefinition["prompt"]> = (event) => {
   if (event.type === "accepted") {
     const messageIds = Array.isArray(event.messageIds) ? event.messageIds.filter(Predicate.isNumber) : []
 
@@ -202,7 +185,7 @@ export const hookPrompt: NonNullable<HarnessDefinition["prompt"]> = (body) => {
 }
 
 export const hookExecutionEnd: NonNullable<HarnessDefinition["executionEnd"]> = (body) => {
-  const event = previousHookBody(body)
+  const event = previousEndBody(body)
 
   if (event.type !== "execution.end") return undefined
 
