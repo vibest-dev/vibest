@@ -23,6 +23,9 @@ permissions:
 # between a development and a release build fails here and not first in a release.
 env:
   VERSIONED: packages/*/package.json skills/package.json tools/tsconfig/package.json tools/verify/package.json
+  # A runner is a dedicated VM (4 vCPU on ubuntu-latest): turbo uses all of it, where turbo.json's 2 keeps a shared
+  # development machine responsive.
+  TURBO_CONCURRENCY: 100%
 
 concurrency:
   group: ci-${{ github.ref }}
