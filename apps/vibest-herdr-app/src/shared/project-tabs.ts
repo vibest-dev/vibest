@@ -47,7 +47,6 @@ interface StoredTabEntry {
   readonly title?: string
   readonly topLevel?: boolean
   readonly running?: boolean
-  readonly subagent?: boolean
 }
 
 interface StoredProjectTabList {
@@ -402,14 +401,6 @@ export const pruneProjectTabs = (state: ProjectTabsState, live: PruneProjectTabs
   return { byProject: nextByProject }
 }
 
-const normalizeStoredKey = (key: string, valid: ReadonlySet<string>): string | null => {
-  if (valid.has(key)) return key
-
-  const prefixed = `session:${key}`
-
-  return valid.has(prefixed) ? prefixed : null
-}
-
 const normalizeList = (raw: StoredProjectTabList | undefined, max: number): ProjectTabList | null => {
   if (!raw || !Array.isArray(raw.entries)) return null
 
@@ -417,27 +408,32 @@ const normalizeList = (raw: StoredProjectTabList | undefined, max: number): Proj
   const entries: ProjectTabEntry[] = []
 
   for (const item of raw.entries) {
-    if (!item) continue
-
-    if (item.machine && item.sessionId) {
-      const topLevel = item.topLevel !== undefined ? Boolean(item.topLevel) : !item.subagent
-
-      const entry: SessionTabEntry = {
-        kind: "session",
-        machine: String(item.machine),
-        sessionId: String(item.sessionId),
-        title: String(item.title ?? ""),
-        topLevel,
-        running: item.running !== false,
-      }
-
-      const key = entryTabKey(entry)
-
-      if (seen.has(key)) continue
-
-      seen.add(key)
-      entries.push(entry)
+    if (
+      !item ||
+      item.kind !== "session" ||
+      !item.machine ||
+      !item.sessionId ||
+      item.topLevel === undefined ||
+      item.running === undefined
+    ) {
+      continue
     }
+
+    const entry: SessionTabEntry = {
+      kind: "session",
+      machine: String(item.machine),
+      sessionId: String(item.sessionId),
+      title: String(item.title ?? ""),
+      topLevel: item.topLevel,
+      running: item.running,
+    }
+
+    const key = entryTabKey(entry)
+
+    if (seen.has(key)) continue
+
+    seen.add(key)
+    entries.push(entry)
   }
 
   if (entries.length === 0) return null
@@ -445,18 +441,9 @@ const normalizeList = (raw: StoredProjectTabList | undefined, max: number): Proj
   const ordered = orderTopsFirst(entries)
   const rawMru = Array.isArray(raw.mru) ? raw.mru.map(String) : []
 
-  const mru = [
-    ...new Set(
-      rawMru.flatMap((k) => {
-        const normalized = normalizeStoredKey(k, seen)
-
-        return normalized === null ? [] : [normalized]
-      }),
-    ),
-  ]
-
-  const candidateActive = raw.activeKey ? normalizeStoredKey(String(raw.activeKey), seen) : null
-  const activeKey = candidateActive ?? mru[0] ?? null
+  const mru = [...new Set(rawMru.filter((k) => seen.has(k)))]
+  const storedActive = String(raw.activeKey ?? "")
+  const activeKey = seen.has(storedActive) ? storedActive : (mru[0] ?? null)
   const capped = capEntries(ordered, mru, activeKey ?? "", max)
   const keptKeys = new Set(capped.entries.map(entryTabKey))
 
