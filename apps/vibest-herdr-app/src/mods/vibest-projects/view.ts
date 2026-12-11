@@ -104,7 +104,12 @@ export class ProjectsView {
 
     return v_flex()
       .w(CARD_W)
+      .p(12)
       .gap(8)
+      .bg(t.popover)
+      .border(1)
+      .border_color(t.border)
+      .rounded(RADIUS)
       .text_size(SMALL())
       .text_color(t.muted)
       .child(div().text_size(TEXT()).font_medium().text_color(t.foreground).truncate().child(g.label))
@@ -117,7 +122,13 @@ export class ProjectsView {
         ),
       )
       .child(div().child(card.agents))
-      .when(active !== "", (el) => el.child(div().text_color(t.dim).child(`Active ${active} ago`)))
+      .when(active !== "", (el) =>
+        el.child(
+          div()
+            .text_color(t.dim)
+            .child(active === "now" ? "Active now" : `Active ${active} ago`),
+        ),
+      )
   }
 
   group(g: ProjectGroup, index: number): Element {
