@@ -262,7 +262,10 @@ export default class Projects extends View implements ProjectsUi {
 
     if (group) return openProject(group, this.cx)
 
-    if (spaces().some((s) => s.id === key)) run("space.select", { id: key })
+    if (spaces().some((s) => s.id === key)) {
+      showTabs()
+      run("space.select", { id: key })
+    }
   }
 
   favicon(g: ProjectGroup): string | null {
