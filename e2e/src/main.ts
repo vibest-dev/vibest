@@ -120,14 +120,11 @@ if (!["gate", "agent", "all"].includes(tier)) {
 
 const elsewhere = (valueOf("--elsewhere") ?? "").split(",").filter(Boolean)
 
-const shardParts = (valueOf("--shard") ?? "1/1").split("/")
-const shard = Number(shardParts[0])
-const shards = Number(shardParts[1])
+const shardMatch = /^(\d+)\/(\d+)$/.exec(valueOf("--shard") ?? "1/1")
+const shard = shardMatch ? Number(shardMatch[1]) : NaN
+const shards = shardMatch ? Number(shardMatch[2]) : NaN
 
-if (
-  shardParts.length !== 2 ||
-  !(Number.isInteger(shards) && Number.isInteger(shard) && shard >= 1 && shard <= shards)
-) {
+if (!(Number.isInteger(shards) && Number.isInteger(shard) && shard >= 1 && shard <= shards)) {
   console.error("--shard takes i/n: the i-th of n parts of the selected checks, 1 <= i <= n")
   process.exit(1)
 }
