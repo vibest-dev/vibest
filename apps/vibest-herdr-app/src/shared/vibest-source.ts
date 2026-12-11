@@ -123,6 +123,9 @@ export const replyAttention = async (projectId: string, attentionId: string, mes
   await call("attention.resolve", { payload: { attentionId, message }, projectId })
 }
 
+export const attentionUi = async (projectId: string, attentionId: string): Promise<Success<"attention.ui"> | null> =>
+  call("attention.ui", { params: { attentionId }, projectId })
+
 export const resolveAttention = async (projectId: string, attentionId: string): Promise<void> => {
   await call("attention.resolve", { payload: { attentionId }, projectId })
 }
