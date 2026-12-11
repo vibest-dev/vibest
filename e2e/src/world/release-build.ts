@@ -6,8 +6,8 @@ import { detectPlatformTarget } from "@vibest/cli/platform-target"
 
 import { checkout } from "../world.ts"
 
-export const OLDER_COMMIT = "3d21eb816d32fb12db50d193250c4a2543d6dfd6"
-export const OLDER_VERSION = "0.0.1-beta.0"
+export const OLDER_COMMIT = "bac368548172febff5b1bdff466aa9b80e7a047d"
+export const OLDER_VERSION = "0.0.2-beta.15"
 export const NEWER_VERSION = "99.0.0"
 
 const buildEnv = () =>
@@ -107,6 +107,7 @@ const build = async (commit: string, version: string, into: string) => {
     )
     await fs.copyFile(path.join(source, "packages/cli/install.sh"), path.join(out, "github", "install.sh"))
     await fs.writeFile(path.join(out, "github", "version"), `${version}\n`)
+    await run(path.join(out, "github"), ["sh", "-c", "shasum -a 256 vibest-*.tar.gz > SHA256SUMS"], env)
     await fs.rename(out, into).catch(async (error) => {
       if (!(await exists(into))) throw error
     })
