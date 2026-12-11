@@ -14,6 +14,7 @@ import {
   type ListRead,
   type Lists,
   listsRead,
+  leading,
   published,
   repliesOf,
   RECENT_REPLIES,
@@ -286,5 +287,21 @@ describe("events after the lists", () => {
     expect(firstDelivery(snap, snap)).toBe(false)
     expect(firstDelivery(connecting, connecting)).toBe(false)
     expect(firstDelivery(snap, { ...snap, note: "Reconnecting to vibest…" })).toBe(false)
+  })
+})
+
+describe("leading", () => {
+  it("lets a session whose parent exited or was archived lead its own tree", () => {
+    const [root, child, orphan] = ready().state.sessions.flatMap((s) => [
+      { ...s, id: "root" },
+      { ...s, id: "child", parentId: "root" },
+      { ...s, id: "orphan", parentId: "gone" },
+    ])
+
+    expect(leading([root!, child!, orphan!]).map((s) => [s.id, s.parentId])).toEqual([
+      ["root", null],
+      ["child", "root"],
+      ["orphan", null],
+    ])
   })
 })

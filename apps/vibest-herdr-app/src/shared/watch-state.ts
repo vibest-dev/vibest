@@ -305,11 +305,17 @@ export const kindsOf = (state: VibestState): MachineKinds =>
     ...state.machines.flatMap((m) => (m.kind === null ? [] : [[m.name, m.kind]])),
   ])
 
+export const leading = (sessions: readonly VibestSession[]): VibestSession[] => {
+  const listed = new Set(sessions.map((s) => s.id))
+
+  return sessions.map((s) => (s.parentId === null || listed.has(s.parentId) ? s : { ...s, parentId: null }))
+}
+
 export const published = (state: WatchedState): Published => {
   const { harnesses, issues, replies, ...view } = state
 
   return {
-    view: JSON.stringify(view),
+    view: JSON.stringify({ ...view, sessions: leading(view.sessions) }),
     harnesses: JSON.stringify(harnesses),
     kinds: JSON.stringify(kindsOf(state)),
     issues: JSON.stringify(issues),
