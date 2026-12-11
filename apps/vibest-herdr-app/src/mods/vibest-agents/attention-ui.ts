@@ -164,7 +164,7 @@ const dynamicOf = (value: Json | undefined): Dynamic | null => {
     return items === null ? null : { kind: "list", items }
   }
 
-  if (isText(value["@path"])) return isSafePath(value["@path"]) ? { kind: "path", path: value["@path"] } : null
+  if (isText(value["@path"])) return { kind: "path", path: value["@path"] }
 
   const name = value["@call"]
   const args = value.args
@@ -179,10 +179,7 @@ const dynamicOf = (value: Json | undefined): Dynamic | null => {
     }),
   )
 
-  const template = isText(args.value) ? args.value : ""
-  const safe = [...template.matchAll(PATH_IN_TEXT)].every(([, path]) => isSafePath(path))
-
-  return parsed === null || !safe ? null : { kind: "call", name, args: new Map(parsed) }
+  return parsed === null ? null : { kind: "call", name, args: new Map(parsed) }
 }
 
 const textOr = (value: Json | undefined, fallback: string | null): string | null => (isText(value) ? value : fallback)
@@ -298,8 +295,6 @@ const componentOf = (raw: Json): Component | null => {
 
 const MARKDOWN_IMAGE = "!["
 
-const UNSAFE_KEYS: ReadonlySet<string> = new Set(["__proto__", "constructor", "prototype"])
-
 const childIds = (component: Component): readonly string[] =>
   "children" in component ? component.children : "child" in component ? [component.child] : []
 
@@ -328,10 +323,12 @@ export const surfaceOf = (messages: readonly Json[]): Surface | null => {
     return null
 
   const surface = message.createSurface
-  const data = isData(surface) ? (surface.dataModel ?? {}) : null
+  const model = isData(surface) ? (surface.dataModel ?? {}) : null
   const parts = isData(surface) && isList(surface.components) ? allParsed(surface.components.map(componentOf)) : null
 
-  if (parts === null || !isData(data)) return null
+  if (parts === null || !isData(model)) return null
+
+  const data = copyData(model)
 
   const components = new Map(parts.map((component) => [component.id, component]))
   const drawable: Surface = { components, data }
@@ -346,14 +343,30 @@ const keysOf = (path: string): string[] =>
     .filter((key) => key !== "")
     .map((key) => key.replaceAll("~1", "/").replaceAll("~0", "~"))
 
-const isSafePath = (path: string): boolean => keysOf(path).every((key) => !UNSAFE_KEYS.has(key))
+const emptyTable = (): Data => Object.create(null)
+
+const tableOf = (value: Json): Json => {
+  if (isList(value)) return value.map(tableOf)
+
+  if (!isData(value)) return value
+
+  const table = emptyTable()
+
+  for (const [key, each] of Object.entries(value)) table[key] = tableOf(each)
+
+  return table
+}
+
+export const copyData = (data: Data): Data => {
+  const table = emptyTable()
+
+  for (const [key, each] of Object.entries(data)) table[key] = tableOf(each)
+
+  return table
+}
 
 const ownAt = (at: Json, key: string): Json =>
-  UNSAFE_KEYS.has(key) || !(isData(at) || isList(at)) || !Object.hasOwn(at, key)
-    ? null
-    : isList(at)
-      ? at[Number(key)]
-      : at[key]
+  !(isData(at) || isList(at)) || !Object.hasOwn(at, key) ? null : isList(at) ? at[Number(key)] : at[key]
 
 const valueAt = (data: Json, path: string): Json => keysOf(path).reduce<Json>(ownAt, data)
 
@@ -361,14 +374,14 @@ export const setAt = (data: Data, path: string, value: Json): void => {
   const keys = keysOf(path)
   const last = keys.pop()
 
-  if (last === undefined || !isSafePath(path)) return
+  if (last === undefined) return
 
   const parent = keys.reduce<Data>((at, key) => {
     const next = ownAt(at, key)
 
     if (isData(next)) return next
 
-    const made: Data = {}
+    const made = emptyTable()
 
     at[key] = made
 

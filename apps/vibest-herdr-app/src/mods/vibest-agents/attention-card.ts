@@ -18,7 +18,17 @@ import {
   TAG_INSET_X,
 } from "../../shared/tokens.ts"
 import type { VibestAttention, VibestIssue } from "../../shared/vibest-source.ts"
-import { type Choice, chosen, type Drawn, fieldsOf, type Json, layout, setAt, type Surface } from "./attention-ui.ts"
+import {
+  type Choice,
+  chosen,
+  copyData,
+  type Drawn,
+  fieldsOf,
+  type Json,
+  layout,
+  setAt,
+  type Surface,
+} from "./attention-ui.ts"
 import type { InspectorUi, ShownUi, UiField } from "./inspector-types.ts"
 import { sessionChipInfo } from "./panel-data.ts"
 import { chipButton } from "./panel-parts.ts"
@@ -33,7 +43,7 @@ const LONG_FIELD_HEIGHT = 112
 type Box = ReturnType<typeof div>
 
 export const mountUi = (memberKey: string, surface: Surface): ShownUi => {
-  const data: { [key: string]: Json } = JSON.parse(JSON.stringify(surface.data))
+  const data = copyData(surface.data)
 
   const fields = new Map(
     fieldsOf(layout(surface, data)).map((drawn): [string, UiField] => {

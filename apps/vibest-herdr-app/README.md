@@ -148,8 +148,9 @@ through `attention.resolve` the same way, Reply with the message.
 An attention item that carries a ui (`type: "a2ui"`) is drawn in its card: when the card first shows, the panel reads
 `attention.ui` once and `attention-ui.ts` reads the A2UI messages into what the card draws. It draws only the agreed set
 (`COMPONENTS` and `FUNCTIONS` in `@vibest/a2ui/components`) and refuses anything else, a component or function outside
-it, an action that is not a reply, a message other than the one that creates the surface, and a data path through
-`__proto__`, `constructor` or `prototype`; paths read and write only own properties. Whether a Text would show a
+it, an action that is not a reply, and a message other than the one that creates the surface. The data model is copied into tables made with
+`Object.create(null)` at every level, and paths read only own properties, so no path reaches `Object.prototype`
+whatever its segments are called. Whether a Text would show a
 Markdown image is decided on the final string each time the card is drawn, however it was built, since the data changes
 as the person types; a ui that would show one is not drawn. A refused or unreadable ui leaves the card as it is without
 one, the summary with Reply and Dismiss. Text is Markdown with raw HTML shown as text; a link opens only when the person clicks it, through

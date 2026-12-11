@@ -1,7 +1,7 @@
 import { compile } from "@vibest/a2ui/compile"
 import { describe, expect, it } from "vitest"
 
-import { chosen, type Drawn, type Json, layout, setAt, surfaceOf } from "./attention-ui.ts"
+import { chosen, copyData, type Drawn, type Json, layout, setAt, surfaceOf } from "./attention-ui.ts"
 
 const messagesOf = (source: string): Json[] => {
   const compiled = compile(source)
@@ -13,7 +13,7 @@ const messagesOf = (source: string): Json[] => {
 
 const drawn = (source: string, data?: (data: { [key: string]: Json }) => void): Drawn => {
   const surface = surfaceOf(messagesOf(source))
-  const model: { [key: string]: Json } = JSON.parse(JSON.stringify(surface.data))
+  const model = copyData(surface.data)
 
   data?.(model)
 
@@ -210,7 +210,7 @@ describe("attention ui", () => {
         messagesOf('$/t = ""\nroot = Column([TextField("Say", $/t), Text(formatString("You said ${/t}"))])'),
       )
 
-      const data: { [key: string]: Json } = JSON.parse(JSON.stringify(surface.data))
+      const data = copyData(surface.data)
 
       setAt(data, "/t", "!" + EVIL)
       expect(layout(surface, data)).toBeNull()
@@ -220,33 +220,51 @@ describe("attention ui", () => {
     })
   })
 
-  describe("refuses a data path through the prototype", () => {
+  describe("holds the data model in tables with no prototype", () => {
     const fieldAt = (path: string): Json[] => {
       const messages = messagesOf('$/v = ""\nroot = TextField("Say", $/v)')
 
       ;(messages[0] as { createSurface: { components: { [key: string]: Json }[] } }).createSurface.components[0].value =
-        {
-          "@path": path,
-        }
+        { "@path": path }
 
       return messages
     }
 
-    it.each(["/__proto__/ui", "/constructor/prototype/ui", "/a/prototype"])("bound at %s", (path) => {
-      expect(surfaceOf(fieldAt(path))).toBeNull()
+    it.each(["/__proto__/ui", "/constructor/prototype/ui", "/a/prototype"])(
+      "so what the person types at %s stays in the data and never reaches Object.prototype",
+      (path) => {
+        const surface = surfaceOf(fieldAt(path))
+        const data = copyData(surface.data)
+
+        setAt(data, path, "typed")
+
+        expect([Object.hasOwn(Object.prototype, "ui"), layout(surface, data)]).toMatchObject([
+          false,
+          { kind: "field", value: "typed" },
+        ])
+      },
+    )
+
+    it("so a path named after Object's own members reads nothing from it", () => {
+      expect(drawn('root = Text(formatString("[${/constructor/name}][${/toString}]"))')).toMatchObject({
+        kind: "text",
+        text: "[][]",
+      })
     })
 
-    it("named inside a formatString", () => {
-      expect(surfaceOf(messagesOf('root = Text(formatString("${/constructor/name}"))'))).toBeNull()
-    })
+    it("and a Text still shows an object from it as JSON", () => {
+      const surface = surfaceOf([
+        {
+          version: "1.0",
+          createSurface: {
+            surfaceId: "main",
+            components: [{ id: "root", component: "Text", text: { "@path": "/o" } }],
+            dataModel: JSON.parse('{"o":{"__proto__":{"k":1},"n":2}}'),
+          },
+        },
+      ])
 
-    it("and never writes to Object.prototype", () => {
-      const data: { [key: string]: Json } = {}
-
-      setAt(data, "/__proto__/ui", "typed")
-      setAt(data, "/constructor/prototype/ui", "typed")
-
-      expect([Object.hasOwn(Object.prototype, "ui"), data]).toEqual([false, {}])
+      expect(layout(surface, copyData(surface.data))).toMatchObject({ text: '{"__proto__":{"k":1},"n":2}' })
     })
   })
 })
