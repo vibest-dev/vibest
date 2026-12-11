@@ -26,7 +26,7 @@ import {
   type World,
 } from "../world.ts"
 import { installers, packageRegistry, runnerDir } from "../world/package-managers.ts"
-import { NEWER_VERSION, OLDER_VERSION, releaseBuild, THIS_COMMIT } from "../world/release-build.ts"
+import { NEWER_VERSION, OLDER_VERSION, olderRelease, releaseBuild, THIS_COMMIT } from "../world/release-build.ts"
 import { dropHerdrSession, project } from "./inbox.ts"
 
 export const out = (r: { stdout: string; stderr: string }) => `${r.stdout}${r.stderr}`.replace(/\r/g, "")
@@ -227,7 +227,7 @@ const managerUpdate = (kind: keyof typeof installers) => async (w: World) => {
 }
 
 const olderInstall = async (w: World, root: string) => {
-  const release = await releaseBuild(OLDER_VERSION)
+  const release = await olderRelease()
   const share = path.join(root, "share", "vibest")
   const bin = path.join(root, "bin")
 
@@ -901,7 +901,7 @@ const checks: ReadonlyArray<Check> = [
       needs("pi", "herdr", "npm")
       const model = holdsSlowMessageModel()
       const prefix = path.join(await workDir(w, "u20-install"), "npm")
-      const older = path.join(await releaseBuild(OLDER_VERSION), "npm")
+      const older = path.join(await olderRelease(), "npm")
       const link = await npmInstall(w, prefix, npmTarballs(older, OLDER_VERSION))
       const release = registry(buildVersion)
 
