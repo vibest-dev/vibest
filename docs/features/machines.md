@@ -99,8 +99,9 @@ there, vibest does not choose which install to keep, and the message says to upg
 installed or remove it and run again.
 `vibest machine add <B> <target> --install`, when B has no vibest or an older one, installs this version on B the same
 way and adds B, connected, also when B already speaks this generation and a plain add would connect on the older
-release. Without `--install`, an add that cannot connect (no vibest, or another generation) fails without a terminal
-naming `--install` and records nothing; in a terminal it asks first. Agents may run neither.
+release. Without `--install`, an add that cannot connect because B has no vibest or an older one fails without a
+terminal naming `--install` and records nothing; in a terminal it asks first. A B with a newer incompatible vibest
+gets the message to update this machine, with no install offer. Agents may run neither.
 
 ## M13. Choosing B's project
 
