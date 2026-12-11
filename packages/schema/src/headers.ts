@@ -33,19 +33,6 @@ export const HEADERS: ReadonlyArray<Header> = [
   { name: VIA_HEADER, grammar: "via", forwarded: false, tcp: false },
 ]
 
-export const RETIRED_HEADERS: ReadonlyArray<string> = [
-  "vibest-caller",
-  "vibest-token",
-  "vibest-cwd",
-  "vibest-runtime",
-  "vibest-process",
-  "vibest-plugin-version",
-  "vibest-harness-session-id",
-  "vibest-remote",
-  "vibest-remote-by",
-  "vibest-remote-project",
-]
-
 export type Bare = string | number | boolean
 
 export type Item = {

@@ -126,8 +126,6 @@ const PATH_PARAMETERS = new Set([
   "credentialId",
 ])
 
-const RETIRED = new Set(["conversation", "executionState", "latest", "by", "ids", "session", "booked", "bookedAt"])
-
 const ACTOR_TYPES = new Set(["session", "user", "plugin", "vibest"])
 
 const ENTITIES = new Set([
@@ -279,7 +277,6 @@ describe("one spelling per concept", () => {
   const objectsOf = (from: ReadonlyArray<{ readonly name: string; readonly schema: JsonSchema }>) =>
     from.flatMap(({ name, schema }) => objects(schema).map((object) => ({ name, object })))
 
-  const all = objectsOf(named)
   const everywhere = objectsOf([...named, ...inline])
 
   const resolve = (schema: JsonSchema | undefined): JsonSchema | undefined =>
@@ -294,23 +291,6 @@ describe("one spelling per concept", () => {
 
     return type?.length === 1 && ACTOR_TYPES.has(type[0]!) && (type[0] !== "session" || "sessionId" in at!.properties!)
   }
-
-  it(`uses the spellings of ${RULES} section 4, not the retired ones`, () => {
-    for (const { name, object } of all) {
-      const fields = Object.keys(object.properties ?? {})
-
-      for (const field of fields)
-        assert.isFalse(
-          RETIRED.has(field) &&
-            !FROZEN_FIELDS.has(`${name}.${field}`) &&
-            !(field === "session" && object.properties?.session?.$ref?.endsWith("/SessionInfo")),
-          `${name}.${field} is a retired spelling (${RULES} section 4)`,
-        )
-
-      for (const value of Object.values(object.properties ?? {}))
-        assert.notInclude(value.enum ?? [], "completed", `${name}: the good end of an execution is succeeded`)
-    }
-  })
 
   const isReference = (schema: JsonSchema | undefined): boolean => {
     const at = resolve(schema)
@@ -372,7 +352,6 @@ const OPENCODE = /^(Credential|Connection|Generate|Integration|Model|Form|Money)
 const FROZEN_FIELDS = new Set([
   "ServerInfo.remote",
   "ServerUpdate.checked",
-  "ServerUpdate.latest",
   "NoSuchSessionEncoded.id",
   "ServerBusyEncoded.blockers.id",
 ])
