@@ -1,0 +1,69 @@
+import { assert, describe, it } from "@effect/vitest"
+import { InboxStore } from "@vibest/core/inbox/store"
+import { SessionStore } from "@vibest/core/session/store"
+import { projectOf } from "@vibest/testkit/fakes"
+import { databaseWithBusAndSql, place, session } from "@vibest/testkit/unit-helpers"
+import { Effect } from "effect"
+import { TestClock } from "effect/testing"
+
+const ENTRY = { agent: "coordinator" } as const
+
+describe("SessionStore.waitQueue", () => {
+  it.effect("a message starts every not running, not archived session, root or child, unless it predates a stop", () =>
+    Effect.gen(function* () {
+      const store = yield* SessionStore.Service
+      const inbox = yield* InboxStore.Service
+
+      const root = (name: string) =>
+        Effect.gen(function* () {
+          return (yield* store.startRoot(yield* projectOf(name), "pi", false, place, ENTRY)).sessionId
+        })
+
+      const queued = (id: string) => store.waitQueue(id).pipe(Effect.map((ids) => ids.includes(id)))
+
+      const running = yield* root("running")
+      yield* inbox.insertSend(running, "hi")
+      assert.isFalse(yield* queued(running), "a running session")
+
+      const exited = yield* root("exited")
+      yield* store.endProcess(exited, "exited")
+      assert.isFalse(yield* queued(exited), "an exited session with nothing pending")
+      yield* inbox.insertSend(exited, "hi")
+      assert.isTrue(yield* queued(exited), "an exited root session")
+
+      const restarted = yield* root("restart")
+      yield* store.endProcess(restarted, "restart")
+      yield* inbox.insertSend(restarted, "hi")
+      assert.isTrue(yield* queued(restarted), "a root session restarted by an update")
+
+      const stopped = yield* root("stopped")
+      yield* inbox.insertSend(stopped, "before")
+      yield* TestClock.adjust("1 second")
+      yield* store.stopProcess(stopped, { type: "user" })
+      assert.isFalse(yield* queued(stopped), "a stopped session with only messages from before the stop")
+      yield* TestClock.adjust("1 second")
+      yield* inbox.insertSend(stopped, "after")
+      assert.isTrue(yield* queued(stopped), "a stopped session sent a message after the stop")
+
+      const archived = yield* root("archived")
+      yield* store.endProcess(archived, "exited")
+      yield* store.archive(archived)
+      yield* inbox.insertSend(archived, "hi")
+      assert.isFalse(yield* queued(archived), "an archived session")
+
+      const unstarted = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+      yield* store.insertSession(session(unstarted, { terminal: null }), yield* projectOf("unstarted"), {
+        cwd: "/w",
+        task: "do it",
+      })
+      assert.isTrue(yield* queued(unstarted), "a session never started, with its task")
+
+      const child = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+      yield* store.insertSession(session(child, { terminal: null }), yield* projectOf("exited"), {
+        cwd: "/w",
+        parentSessionId: exited,
+      })
+      assert.isFalse(yield* queued(child), "a session never started, with nothing pending")
+    }).pipe(Effect.provide(databaseWithBusAndSql(":memory:"))),
+  )
+})

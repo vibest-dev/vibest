@@ -115,7 +115,7 @@ describe.concurrent("Session", () => {
   )
 
   test(
-    "an entry session whose harness the runtime no longer shows is ended by its check, which keeps the messages waiting on it pending; while it moves, a check leaves it",
+    "an entry session whose harness the runtime no longer shows is ended by its check, and the messages waiting on it start it again; while it moves, a check leaves it",
     Effect.gen(function* () {
       const sessions = yield* Session.Service
       const sessionStore = yield* SessionStore.Service
@@ -125,12 +125,13 @@ describe.concurrent("Session", () => {
       const address = { id: "test/coord" }
       const waiting = (yield* inboxStore.insertSend(entryId, "waiting"))!
       assert.isTrue(yield* sessionStore.detachSession(entryId, RUNTIME, address))
-      const ended = () => Effect.map(sessionStore.getSession(entryId), (row) => row!.process!.endedAt)
+      const first = (yield* sessionStore.currentProcessId(entryId))!
       yield* sessions.check(entryId)
-      assert.isNull(yield* ended())
+      assert.strictEqual(yield* sessionStore.currentProcessId(entryId), first)
+      assert.isNull((yield* sessionStore.getSession(entryId))!.process!.endedAt)
       yield* sessionStore.reattachSession(entryId)
       yield* sessions.check(entryId)
-      assert.isNotNull(yield* ended())
+      yield* until(sessionStore.currentProcessId(entryId), (id) => id !== first)
       assert.deepStrictEqual(
         (yield* inboxStore.inboxWithStatus(entryId, "pending")).map((row) => row.id),
         [waiting.id],
