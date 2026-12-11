@@ -682,6 +682,7 @@ const harness: ReadonlyArray<Check> = [
           file === "config.toml" ||
           file.startsWith("hooks/") ||
           file.startsWith("installed-plugins/") ||
+          file === "skills" ||
           file.startsWith("skills/"),
       )
 
