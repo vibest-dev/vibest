@@ -205,7 +205,7 @@ const checks: ReadonlyArray<Check> = [
         if (shown.includes("done-first")) fail(`the second root session shows the old conversation:\n${shown}`)
         await exitEntry(w, socket, fresh.pane, two.id)
 
-        const again = await start(["--resume", one.id.slice(0, -4)], "the resumed root session")
+        await start(["--resume", one.id.slice(0, -4)], "the resumed root session")
 
         const resumedIn = row<{ id: string }>(
           w,
@@ -217,7 +217,7 @@ const checks: ReadonlyArray<Check> = [
         expect(resumed === one.conversation, `resumed conversation ${resumed}, not ${one.conversation}`)
         await until(
           "the earlier prompt on the resumed screen",
-          async () => (await screen(socket, again.pane)).includes("done-first"),
+          async () => (await screen(socket, paneOf(w, one.id)!)).includes("done-first"),
           30_000,
         )
 

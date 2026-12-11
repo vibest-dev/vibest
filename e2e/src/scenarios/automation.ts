@@ -320,7 +320,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "AUTO10-target",
     title:
-      "when the creating session is archived, a paused automation's target session gets the notice, a --run-agent target is started with it, and with no one reachable it is an attention item",
+      "when the creating session is archived, a paused automation's target session gets the notice; a --run-agent target, which has no session to start it under, and an archived target session are attention items",
     run: async (w) => {
       const p = await piProject(w, "auto10")
       const opts = { cwd: p.repo, env: p.env }
@@ -387,19 +387,16 @@ const checks: ReadonlyArray<Check> = [
             (s) => s.sessionId !== entry && s.sessionId !== creator,
           )
 
-        await until("the target agent to be started", async () => (await started()).length === 1, 30_000)
-        const agent = (await started())[0]!
-        await until("the started agent's task to be the notice", () => inbox(toAgent) !== undefined, 30_000)
-        expect(
-          inbox(toAgent)!.recipient === agent.sessionId,
-          `task of ${toAgent}: ${JSON.stringify(inbox(toAgent))}, started ${JSON.stringify(agent)}`,
-        )
+        await until("the attention items", async () => {
+          const items = await w.ok(["attention", "ls"], opts)
+
+          return items.includes(toArchived) && items.includes(toAgent)
+        })
 
         const attention = await w.ok(["attention", "ls"], opts)
-        expect(
-          attention.includes(toArchived) && !attention.includes(toSession) && !attention.includes(toAgent),
-          `attention items: ${attention}`,
-        )
+        expect(!attention.includes(toSession), `attention items: ${attention}`)
+        expect((await started()).length === 0, `sessions started: ${JSON.stringify(await started())}`)
+        expect(inbox(toAgent) === undefined, `notice of ${toAgent} in an inbox: ${JSON.stringify(inbox(toAgent))}`)
 
         for (const id of created)
           expect(
