@@ -61,7 +61,7 @@
           "id": "project-view",
           "type": "row",
           "background": "chrome",
-          "gap": 0,
+          "gap": 7,
           "children": [
             {
               "id": "workspace-main",
@@ -211,7 +211,7 @@
             }
           ],
           "divider": {
-            "width": 8,
+            "width": 1,
             "color": "#00000000",
             "hover": "accent"
           }
@@ -275,10 +275,10 @@
       ]
     }
   ],
-  "gap": 0,
   "padding": [0, 8],
+  "gap": 7,
   "divider": {
-    "width": 8,
+    "width": 1,
     "color": "#00000000",
     "hover": "accent"
   }
