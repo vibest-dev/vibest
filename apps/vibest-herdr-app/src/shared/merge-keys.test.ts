@@ -1,9 +1,39 @@
 import { describe, expect, it } from "vitest"
 
-import shipped from "../keys.json" with { type: "json" }
 import { type Keys, mergeKeys } from "./merge-keys.ts"
 
 const actions = { mods: new Set(["vibest-sidebar", "vibest-topbar"]), commands: new Set(["tab.next"]) }
+
+const shipped: Keys = {
+  "layout:vibest": {
+    "ctrl-tab": "vibest-sidebar.switch",
+    "ctrl-shift-tab": "vibest-sidebar.switch-back",
+    "cmd-w": "vibest-sidebar.close-tab",
+    "cmd-shift-w": "vibest-sidebar.close-pane",
+    "cmd-t": "vibest-topbar.new",
+    "cmd-n": "vibest-topbar.new-menu",
+    "cmd-1": "vibest-topbar.tab:1",
+    "cmd-2": "vibest-topbar.tab:2",
+    "cmd-3": "vibest-topbar.tab:3",
+    "cmd-4": "vibest-topbar.tab:4",
+    "cmd-5": "vibest-topbar.tab:5",
+    "cmd-6": "vibest-topbar.tab:6",
+    "cmd-7": "vibest-topbar.tab:7",
+    "cmd-8": "vibest-topbar.tab:8",
+    "cmd-9": "vibest-topbar.tab:9",
+    "ctrl-1": "vibest-sidebar.project:1",
+    "ctrl-2": "vibest-sidebar.project:2",
+    "ctrl-3": "vibest-sidebar.project:3",
+    "ctrl-4": "vibest-sidebar.project:4",
+    "ctrl-5": "vibest-sidebar.project:5",
+    "ctrl-6": "vibest-sidebar.project:6",
+    "ctrl-7": "vibest-sidebar.project:7",
+    "ctrl-8": "vibest-sidebar.project:8",
+    "ctrl-9": "vibest-sidebar.project:9",
+    "cmd-d": "terminal",
+    "cmd-shift-d": "terminal",
+  },
+}
 
 const previous: Keys = {
   "layout:vibest": {
