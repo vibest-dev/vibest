@@ -281,8 +281,8 @@ const olderAgents = async (w: World, tag: string, link: string, given: Record<st
     row?.version === v && row.harness_session_id !== null && row.pid !== null
 
   await w.stopServer()
-  const started = await vibest(["daemon"])
-  expect(started.code === 0, `the older vibest daemon exited ${started.code}: ${out(started)}`)
+  const started = await vibest(["server", "start"])
+  expect(started.code === 0, `the older vibest server start exited ${started.code}: ${out(started)}`)
   await w.startEntry({
     harness: "pi",
     session,
@@ -305,9 +305,9 @@ const olderAgents = async (w: World, tag: string, link: string, given: Record<st
     () => reported(entryRow(), OLDER_VERSION) && reported(read("s.id = ?", sub), OLDER_VERSION),
     120_000,
   )
-  const created = await vibest(["task", "create", "Ship login"])
-  expect(created.code === 0, `vibest task create exited ${created.code}: ${out(created)}`)
-  const issue = (JSON.parse(created.stdout) as { id: string }).id.replace(/^tsk_/, "iss_")
+  const created = await vibest(["issue", "create", "Ship login"])
+  expect(created.code === 0, `vibest issue create exited ${created.code}: ${out(created)}`)
+  const issue = (JSON.parse(created.stdout) as { id: string }).id
   const before = { entry: entryRow()!, sub: read("s.id = ?", sub)! }
   const panes = { entry: paneOf(w, before.entry.id), sub: paneOf(w, sub) }
   const serverBefore = await w.serverPid()
@@ -445,7 +445,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "U11",
     title:
-      "an older release installed with install.sh, running vibestd and Pi agents, moves onto this build by install.sh and then vibest server restart: the restart stops the older vibestd, which does not answer server.ping, by its recorded pid, vibestd answers with this version, the agents restart in new panes on the same sessions and conversations, sessions are still listed, and the tasks the older release made are listed as issues",
+      "an older release installed with install.sh, running vibestd and Pi agents, moves onto this build by install.sh and then vibest server restart: the restart stops the older vibestd, which does not answer server.ping, by its recorded pid, vibestd answers with this version, the agents restart in new panes on the same sessions and conversations, sessions are still listed, and so are the issues the older release made",
     run: async (w) => {
       needs("pi", "herdr")
       const model = holdsSlowMessageModel()
@@ -794,6 +794,9 @@ const checks: ReadonlyArray<Check> = [
             updated.code === 1 &&
               said.includes(`${dir} is not writable by you`) &&
               said.includes(`Fix it with: ${fix}, then run vibest upgrade again`) &&
+              said.includes(
+                `install vibest again where you can write: curl -fsSL https://github.com/vibest-dev/vibest/releases/download/v${NEWER_VERSION}/install.sh | sh.`,
+              ) &&
               said.includes("Nothing was installed"),
             `vibest upgrade with ${dir} read-only exited ${updated.code}: ${said}`,
           )

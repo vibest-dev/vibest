@@ -172,7 +172,8 @@ it("install.sh refuses to install a beta when there is no stable release, naming
     assert.strictEqual(r.status, 1)
     assert.isUndefined(r.current)
     assert.include(r.stderr, "no stable release yet")
-    assert.include(r.stderr, "sh -s -- --beta")
+    assert.include(r.stderr, "run this install.sh again with sh -s -- --beta instead of sh")
+    assert.notInclude(r.stderr, "/latest/download/install.sh")
   } finally {
     fs.rmSync(root, { recursive: true, force: true })
   }

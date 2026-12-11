@@ -21,10 +21,15 @@ import (
 	"github.com/vibest-dev/vibest/go/update"
 )
 
-const (
-	reinstallLine = "curl -fsSL https://github.com/vibest-dev/vibest/releases/latest/download/install.sh | sh"
-	clearLine     = "\r\x1b[2K"
-)
+const clearLine = "\r\x1b[2K"
+
+func reinstallLine(version string) string {
+	line := "curl -fsSL https://github.com/vibest-dev/vibest/releases/download/v" + version + "/install.sh | sh"
+	if update.ChannelOf(version) == update.Beta {
+		return line + " -s -- --beta"
+	}
+	return line
+}
 
 func upgradeCommand() *Command {
 	return &Command{
@@ -104,7 +109,7 @@ func runUpgrade(request upgradeRequest) error {
 	}
 	handedOver := request.installed != ""
 	if handedOver && request.installed != Version {
-		return errors.New("UpgradeFailed: the package manager finished installing vibest " + request.installed + ", but the vibest it links (" + strings.Join(selfCmd, " ") + ") is " + Version + ", so it installed " + request.installed + " somewhere else. Nothing else was changed: vibestd was not touched")
+		return errors.New("UpgradeFailed: vibest " + request.installed + " was installed, but the vibest it links (" + strings.Join(selfCmd, " ") + ") is " + Version + ", so it went somewhere else. Nothing else was changed: vibestd was not touched")
 	}
 	selfExe := selfCmd[0]
 	method := update.DetectInstallMethod(selfCmd, selfExe)
@@ -235,8 +240,7 @@ func newerRelease(method update.InstallMethod, platform *update.PlatformTarget, 
 }
 
 type handover struct {
-	entry  string
-	latest string
+	entry string
 }
 
 func keptServer(client *api.Client) string {
@@ -262,8 +266,11 @@ func installWithPackageManager(method update.InstallMethod, platform *update.Pla
 		entry, err = installedEntry(install)
 	}
 	if err == nil {
+		if linked := probeVersionDisplay([]string{entry}); linked != latest {
+			return nil, errors.New("UpgradeFailed: " + shown + " finished, but the vibest it links (" + entry + ") reports " + linked + ", so it installed vibest " + latest + " somewhere else. Nothing else was changed: vibestd was not touched")
+		}
 		progress.say("vibest " + latest + " installed (was " + Version + ")")
-		return &handover{entry: entry, latest: latest}, nil
+		return &handover{entry: entry}, nil
 	}
 	reason := err.Error()
 	kept := keptServer(client)
@@ -300,7 +307,7 @@ func installCurl(method update.InstallMethod, platform *update.PlatformTarget, s
 	binDir := curlBinDir(shareDir)
 	versionsDir := joinPath(shareDir, "versions")
 	notWritable := func(dir, fix string, err error) error {
-		return errors.New("UpgradeFailed: vibest " + latest + " is out, but " + dir + " is not writable by you (" + sock.OSErrorText(err) + "), so vibest cannot install it there. Fix it with: " + fix + ", then run vibest upgrade again; or install vibest again where you can write: " + reinstallLine + ". Nothing was installed")
+		return errors.New("UpgradeFailed: vibest " + latest + " is out, but " + dir + " is not writable by you (" + sock.OSErrorText(err) + "), so vibest cannot install it there. Fix it with: " + fix + ", then run vibest upgrade again; or install vibest again where you can write: " + reinstallLine(latest) + ". Nothing was installed")
 	}
 	versionsOwner := shareDir
 	if _, err := os.Stat(versionsDir); err == nil {
@@ -393,7 +400,7 @@ func installedVibest(method update.InstallMethod, selfExe string) (string, bool)
 }
 
 func handOver(h handover, yes bool) error {
-	argv := []string{h.entry, "upgrade", "--installed-version", h.latest}
+	argv := []string{h.entry, "upgrade"}
 	if yes {
 		argv = append(argv, "--yes")
 	}
