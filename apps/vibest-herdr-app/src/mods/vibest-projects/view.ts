@@ -1,17 +1,18 @@
 import { h_flex, HoverCard, v_flex } from "gpui-base"
-import { type Context, div, type Element, type Entity, image, svg } from "gpui-kit"
+import { type Context, div, type Element, image, svg } from "gpui-kit"
 import { home } from "herdr"
 
 import { actionPill } from "../../shared/card.ts"
 import { openProjectContextMenu } from "../../shared/context-menu.ts"
 import { iconButton } from "../../shared/icon-button.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
-import { awayNote, type ProjectGroup } from "../../shared/project-groups.ts"
+import { otherMachines, type ProjectGroup } from "../../shared/project-groups.ts"
 import { chosenMark, type MarkChoice } from "../../shared/project-mark.ts"
 import { openProject, openProjectNewMenu, relativeTime, type Selected, statusText } from "../../shared/session-ui.ts"
 import { SMALL, TEXT } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { CLEAR, RADIUS, RADIUS_SMALL } from "../../shared/tokens.ts"
+import { LOCAL } from "../../shared/vibest-model.ts"
 import type { MachineLinkRow } from "./machine-links.ts"
 import { projectCard } from "./project-card.ts"
 
@@ -133,7 +134,7 @@ export class ProjectsView {
     const id = `group-${g.key}`
     const on = ui.selected?.group.key === g.key
     const hovered = ui.hovered === id
-    const away = awayNote(g)
+    const elsewhere = otherMachines(g)
     const status = g.tops.length > 0 ? statusText(t, g.activity) : null
 
     const row = this.row(id, ROW, on, (cx) => openProject(g, cx))
@@ -156,7 +157,7 @@ export class ProjectsView {
 
     const plus = iconButton(t, `new-${g.key}`, "plus", () => openProjectNewMenu(g), { size: MARK })
 
-    if (away === null && status === null) return row.when(hovered, (el) => el.child(plus))
+    if (elsewhere.length === 0 && status === null) return row.when(hovered, (el) => el.child(plus))
 
     return row.child(
       h_flex()
@@ -164,14 +165,14 @@ export class ProjectsView {
         .flex_none()
         .gap(8)
         .items_center()
-        .when(away !== null, (el) =>
-          el.child(
-            svg(machineIcon(g.members[0]?.machine ?? null))
-              .id(`away-${g.key}`)
+        .children(
+          elsewhere.map((machine) =>
+            svg(machineIcon(machine))
+              .id(`on-${machine}-${g.key}`)
               .size(MARK)
               .flex_none()
               .text_color(t.dim)
-              .tooltip(away ?? ""),
+              .tooltip(g.members.some((m) => m.machine === LOCAL) ? `Also on ${machine}` : `On ${machine}`),
           ),
         )
         .when(status !== null, (el) => el.child(status!))
@@ -237,7 +238,7 @@ export class ProjectsView {
       )
   }
 
-  render(groups: readonly ProjectGroup[], links: readonly MachineLinkRow[], note: string, spaces: Entity): Element {
+  render(groups: readonly ProjectGroup[], links: readonly MachineLinkRow[], note: string, spaces: Element): Element {
     const t = this.t
 
     return v_flex()

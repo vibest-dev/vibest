@@ -125,8 +125,8 @@ export const projectGroups = (state: VibestState): ProjectGroup[] => {
   )
 }
 
-export const awayNote = (g: ProjectGroup): string | null =>
-  g.members.some((m) => m.machine === LOCAL) ? null : `On ${g.members.map((m) => m.machine).join(", ")}`
+export const otherMachines = (g: ProjectGroup): string[] =>
+  g.members.flatMap((m) => (m.machine === LOCAL ? [] : [m.machine]))
 
 export interface AgentRow {
   readonly session: VibestSession

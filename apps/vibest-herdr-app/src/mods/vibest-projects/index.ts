@@ -1,4 +1,4 @@
-import { type AsyncContext, type Context, type Element, type Entity, View } from "gpui-kit"
+import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
 import {
   appHome,
   checking,
@@ -87,7 +87,7 @@ export default class Projects extends View implements ProjectsUi {
   ctrlAt: number | null
   selected: Selected | null
   feed: SharedVibestState
-  spaces: Entity
+  spaces: Spaces
   cx: AsyncContext
   marks: Record<string, MarkChoice>
   favicons: Map<string, string | null>
@@ -109,7 +109,8 @@ export default class Projects extends View implements ProjectsUi {
     this.connectAttempts = new Map()
     this.copiedLogin = null
     this.feed = new SharedVibestState()
-    this.spaces = cx.new(Spaces)
+    this.spaces = new Spaces()
+    this.spaces.init(undefined, cx)
     this.cx = cx
 
     if (checking()) return
@@ -342,7 +343,7 @@ export default class Projects extends View implements ProjectsUi {
       groups,
       machineLinkRows(links, this.connectAttempts),
       state.note,
-      this.spaces,
+      this.spaces.render(),
     )
   }
 }

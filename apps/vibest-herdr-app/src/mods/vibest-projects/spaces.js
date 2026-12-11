@@ -5,7 +5,7 @@
 // switch, right-click for its menu, drag to reorder.
 
 import { v_flex, h_flex } from "gpui-base"
-import { View, div, svg } from "gpui-kit"
+import { div, svg } from "gpui-kit"
 import {
   spaces as allSpaces,
   machines,
@@ -110,7 +110,7 @@ export function tone(t, status) {
   return t[status] ?? t.unknown
 }
 
-export default class Spaces extends View {
+export default class Spaces {
   init(_props, cx) {
     this.git = {} // where() -> { name, branch, ahead, behind, repo, linked }, null: not a repo
     this.checked = {} // where() -> when it was last looked at
