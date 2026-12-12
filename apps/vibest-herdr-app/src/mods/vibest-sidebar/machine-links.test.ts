@@ -58,7 +58,7 @@ describe("machineLinkRows", () => {
       [
         { name: "a", status: "connecting", why: "" },
         { name: "b", status: "unreachable", why: "" },
-        { name: "c", status: "needs_update", why: "" },
+        { name: "c", status: "needs_upgrade", why: "" },
       ],
       none,
     )

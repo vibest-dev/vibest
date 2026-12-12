@@ -1,6 +1,6 @@
 {
-  "protocol": 52,
-  "generation": 22,
+  "protocol": 53,
+  "generation": 23,
   "capabilities": {
     "http": true,
     "requests": true,
@@ -148,7 +148,7 @@
     "openapi": "3.1.0",
     "info": {
       "title": "vibest HttpApi",
-      "version": "52"
+      "version": "53"
     },
     "paths": {
       "/api/project/location": {
@@ -1384,7 +1384,7 @@
                                           "connecting",
                                           "connected",
                                           "needs_login",
-                                          "needs_update",
+                                          "needs_upgrade",
                                           "unreachable"
                                         ]
                                       }
@@ -20198,7 +20198,7 @@
                 "connecting",
                 "connected",
                 "needs_login",
-                "needs_update",
+                "needs_upgrade",
                 "unreachable"
               ]
             },
@@ -21990,7 +21990,7 @@
                 "connecting",
                 "connected",
                 "needs_login",
-                "needs_update",
+                "needs_upgrade",
                 "unreachable"
               ]
             }

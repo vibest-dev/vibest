@@ -4037,11 +4037,11 @@ type MachineInfoStatus string
 const MachineInfoStatusConnecting MachineInfoStatus = "connecting"
 const MachineInfoStatusConnected MachineInfoStatus = "connected"
 const MachineInfoStatusNeedsLogin MachineInfoStatus = "needs_login"
-const MachineInfoStatusNeedsUpdate MachineInfoStatus = "needs_update"
+const MachineInfoStatusNeedsUpgrade MachineInfoStatus = "needs_upgrade"
 const MachineInfoStatusUnreachable MachineInfoStatus = "unreachable"
 
 func (v MachineInfoStatus) serdeEnum() serdeEnum {
-	return serdeEnum{name: "MachineInfoStatus", variants: []string{"connecting", "connected", "needs_login", "needs_update", "unreachable"}}
+	return serdeEnum{name: "MachineInfoStatus", variants: []string{"connecting", "connected", "needs_login", "needs_upgrade", "unreachable"}}
 }
 
 func (v *MachineInfoStatus) UnmarshalJSON(data []byte) error {
@@ -4226,11 +4226,11 @@ type MachineUnavailableEncodedStatus string
 const MachineUnavailableEncodedStatusConnecting MachineUnavailableEncodedStatus = "connecting"
 const MachineUnavailableEncodedStatusConnected MachineUnavailableEncodedStatus = "connected"
 const MachineUnavailableEncodedStatusNeedsLogin MachineUnavailableEncodedStatus = "needs_login"
-const MachineUnavailableEncodedStatusNeedsUpdate MachineUnavailableEncodedStatus = "needs_update"
+const MachineUnavailableEncodedStatusNeedsUpgrade MachineUnavailableEncodedStatus = "needs_upgrade"
 const MachineUnavailableEncodedStatusUnreachable MachineUnavailableEncodedStatus = "unreachable"
 
 func (v MachineUnavailableEncodedStatus) serdeEnum() serdeEnum {
-	return serdeEnum{name: "MachineUnavailableEncodedStatus", variants: []string{"connecting", "connected", "needs_login", "needs_update", "unreachable"}}
+	return serdeEnum{name: "MachineUnavailableEncodedStatus", variants: []string{"connecting", "connected", "needs_login", "needs_upgrade", "unreachable"}}
 }
 
 func (v *MachineUnavailableEncodedStatus) UnmarshalJSON(data []byte) error {

@@ -122,7 +122,7 @@ const outdated = (entry: Entry): Entry =>
   entry.status === "connected" && entry.link !== undefined && !entry.link.offered.has("event.subscribe")
     ? {
         ...entry,
-        status: "needs_update",
+        status: "needs_upgrade",
         why: `${entry.row.name} runs vibest ${entry.link.version}, which has no event.subscribe; ${entry.link.advice}`,
       }
     : entry
@@ -394,7 +394,7 @@ const make = Effect.gen(function* () {
 
         yield* set({
           row,
-          status: down.stop === "mismatch" ? "needs_update" : "unreachable",
+          status: down.stop === "mismatch" ? "needs_upgrade" : "unreachable",
           why: down.message,
           kind: down.stop === "different" ? undefined : kind,
         })
@@ -443,7 +443,7 @@ const make = Effect.gen(function* () {
   const failed = (message: string) => new MachineFailed({ message })
 
   const unavailable = (name: string, entry: Entry | undefined) =>
-    entry?.status === "needs_update"
+    entry?.status === "needs_upgrade"
       ? new MachineIncompatible({ machine: name, message: entry.why ?? `${name} runs another vibest generation` })
       : new MachineUnavailable({
           machine: name,

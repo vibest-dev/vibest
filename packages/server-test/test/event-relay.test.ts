@@ -427,7 +427,7 @@ describe("the event stream with remote machines", () => {
   )
 
   it.effect(
-    "an incompatible machine (no event.subscribe, then no generation) is listed as needs_update with the advice",
+    "an incompatible machine (no event.subscribe, then no generation) is listed as needs_upgrade with the advice",
     () =>
       Effect.gen(function* () {
         const net = new Net()
@@ -442,7 +442,7 @@ describe("the event stream with remote machines", () => {
 
         const listed = yield* until(
           a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
-          (rows) => rows[0]?.status === "needs_update",
+          (rows) => rows[0]?.status === "needs_upgrade",
         )
 
         assert.include(listed[0]!.why ?? "", "which has no event.subscribe; run vibest machine upgrade old-box")
@@ -452,14 +452,14 @@ describe("the event stream with remote machines", () => {
         yield* net.cutAll("old-host")
         yield* untilVirtual(
           a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
-          (rows) => rows[0]?.status === "needs_update",
+          (rows) => rows[0]?.status === "needs_upgrade",
         )
 
         const mismatched = yield* events.next(
           (e): e is Of<"machine.updated"> =>
             e.type === "machine.updated" &&
             e.data.machine.name === "old-box" &&
-            e.data.machine.status === "needs_update" &&
+            e.data.machine.status === "needs_upgrade" &&
             (e.data.machine.why ?? "").includes("generation none"),
         )
 

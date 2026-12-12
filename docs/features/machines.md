@@ -44,13 +44,13 @@ third machine through A: a send to a session on another machine B did not hear f
 An unknown machine, vibest missing on the target, ssh failing, the target being this vibestd, a different vibestd
 behind the target, a commit the target does not have, and agents running `connect`, `machine add` or `machine login`:
 each fails with its own message. A failed `machine add` says which state the machine would be in: `MachineIncompatible`
-when it needs an update (another generation, or vibest missing there), `MachineUnavailable` with `state`
+when it needs an update (another generation, or vibest missing there), `MachineUnavailable` with `status`
 `needs_login` or `unreachable` otherwise. vibest on the target is found where the person's interactive login shell
 finds it, so one installed with bun or npm, which put their folder on `PATH` in the shell's rc file, is found; a login
 shell whose rc files never finish is given up after 8 s.
 
 A saved machine is in one of five states, as in herdr-core, with `why` when it is not connected:
-`connecting`, `connected`, `needs_login` (ssh refused the key: a password or a code is needed), `needs_update` (B
+`connecting`, `connected`, `needs_login` (ssh refused the key: a password or a code is needed), `needs_upgrade` (B
 speaks another generation, or vibest is missing there) and `unreachable` (anything else, a different vibestd behind the target included, which
 `why` names). A keeps trying every machine: at once after a line that was up drops, then at 250 ms doubling to 30 s,
 and a machine that needs a login after 2 minutes, then 5, then every 10. A line that sends nothing for 45 s is given
@@ -73,8 +73,8 @@ even when B keeps that checkout inside a project folder.
 ## M12. A B on another release
 
 Machines connect when their vibest has the same generation, whatever their releases. A B of another generation is
-`needs_update` in `vibest machine ls`, with a `why` naming B's release and the side to update: `run vibest machine
-update <B>` when B is older, `update this machine` when B is newer, `install one release on both machines` when the
+`needs_upgrade` in `vibest machine ls`, with a `why` naming B's release and the side to update: `run vibest machine
+upgrade <B>` when B is older, `update this machine` when B is newer, `install one release on both machines` when the
 releases are equal. A connected B whose release lacks an operation A asks for refuses that one call the same way and
 keeps the others. A `vibest run --machine` to an incompatible B fails with that note and B starts nothing. A keeps
 trying such a B, and once B runs a release of the same generation A connects again by itself.
