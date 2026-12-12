@@ -8015,78 +8015,16 @@ func (v *EventSubscribeEventSessionCreatedDurable) UnmarshalJSON(data []byte) er
 	return serdeUnmarshal(data, v)
 }
 
-type EventSubscribeEventSessionCreatedDataRoutingTraceItemOutcome string
-
-const EventSubscribeEventSessionCreatedDataRoutingTraceItemOutcomeOk EventSubscribeEventSessionCreatedDataRoutingTraceItemOutcome = "ok"
-const EventSubscribeEventSessionCreatedDataRoutingTraceItemOutcomeRefused EventSubscribeEventSessionCreatedDataRoutingTraceItemOutcome = "refused"
-const EventSubscribeEventSessionCreatedDataRoutingTraceItemOutcomeCrashed EventSubscribeEventSessionCreatedDataRoutingTraceItemOutcome = "crashed"
-const EventSubscribeEventSessionCreatedDataRoutingTraceItemOutcomeTimeout EventSubscribeEventSessionCreatedDataRoutingTraceItemOutcome = "timeout"
-
-func (v EventSubscribeEventSessionCreatedDataRoutingTraceItemOutcome) serdeEnum() serdeEnum {
-	return serdeEnum{name: "EventSubscribeEventSessionCreatedDataRoutingTraceItemOutcome", variants: []string{"ok", "refused", "crashed", "timeout"}}
-}
-
-func (v *EventSubscribeEventSessionCreatedDataRoutingTraceItemOutcome) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type EventSubscribeEventSessionCreatedDataRoutingTraceItemChangesItem struct {
-	Field     string          `json:"field"`
-	From      json.RawMessage `json:"from,omitzero"`
-	To        json.RawMessage `json:"to,omitzero"`
-	Overwrote *string         `json:"overwrote,omitzero"`
-}
-
-func (v EventSubscribeEventSessionCreatedDataRoutingTraceItemChangesItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventSessionCreatedDataRoutingTraceItemChangesItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type EventSubscribeEventSessionCreatedDataRoutingTraceItem struct {
-	Plugin     string                                                             `json:"plugin"`
-	Hook       string                                                             `json:"hook"`
-	Outcome    EventSubscribeEventSessionCreatedDataRoutingTraceItemOutcome       `json:"outcome"`
-	DurationMs Float                                                              `json:"durationMs"`
-	Changes    []EventSubscribeEventSessionCreatedDataRoutingTraceItemChangesItem `json:"changes"`
-	Reason     *string                                                            `json:"reason,omitzero"`
-	Error      *string                                                            `json:"error,omitzero"`
-}
-
-func (v EventSubscribeEventSessionCreatedDataRoutingTraceItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventSessionCreatedDataRoutingTraceItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type EventSubscribeEventSessionCreatedDataRouting struct {
-	Decisions map[string]string                                       `json:"decisions"`
-	Trace     []EventSubscribeEventSessionCreatedDataRoutingTraceItem `json:"trace"`
-}
-
-func (v EventSubscribeEventSessionCreatedDataRouting) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventSessionCreatedDataRouting) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventSessionCreatedData struct {
-	SessionId       string                                        `json:"sessionId"`
-	ProjectId       string                                        `json:"projectId"`
-	Agent           string                                        `json:"agent"`
-	Title           string                                        `json:"title"`
-	Directory       string                                        `json:"directory"`
-	ParentSessionId *string                                       `json:"parentSessionId,omitzero"`
-	Harness         string                                        `json:"harness"`
-	Provider        *string                                       `json:"provider,omitzero"`
-	Model           *string                                       `json:"model,omitzero"`
-	Routing         *EventSubscribeEventSessionCreatedDataRouting `json:"routing,omitzero"`
+	SessionId       string  `json:"sessionId"`
+	ProjectId       string  `json:"projectId"`
+	Agent           string  `json:"agent"`
+	Title           string  `json:"title"`
+	Directory       string  `json:"directory"`
+	ParentSessionId *string `json:"parentSessionId,omitzero"`
+	Harness         string  `json:"harness"`
+	Provider        *string `json:"provider,omitzero"`
+	Model           *string `json:"model,omitzero"`
 }
 
 func (v EventSubscribeEventSessionCreatedData) MarshalJSON() ([]byte, error) {
@@ -8108,67 +8046,6 @@ func (v EventSubscribeEventSessionHandoffDoneDurable) MarshalJSON() ([]byte, err
 }
 
 func (v *EventSubscribeEventSessionHandoffDoneDurable) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type EventSubscribeEventSessionHandoffDoneDataRoutingTraceItemOutcome string
-
-const EventSubscribeEventSessionHandoffDoneDataRoutingTraceItemOutcomeOk EventSubscribeEventSessionHandoffDoneDataRoutingTraceItemOutcome = "ok"
-const EventSubscribeEventSessionHandoffDoneDataRoutingTraceItemOutcomeRefused EventSubscribeEventSessionHandoffDoneDataRoutingTraceItemOutcome = "refused"
-const EventSubscribeEventSessionHandoffDoneDataRoutingTraceItemOutcomeCrashed EventSubscribeEventSessionHandoffDoneDataRoutingTraceItemOutcome = "crashed"
-const EventSubscribeEventSessionHandoffDoneDataRoutingTraceItemOutcomeTimeout EventSubscribeEventSessionHandoffDoneDataRoutingTraceItemOutcome = "timeout"
-
-func (v EventSubscribeEventSessionHandoffDoneDataRoutingTraceItemOutcome) serdeEnum() serdeEnum {
-	return serdeEnum{name: "EventSubscribeEventSessionHandoffDoneDataRoutingTraceItemOutcome", variants: []string{"ok", "refused", "crashed", "timeout"}}
-}
-
-func (v *EventSubscribeEventSessionHandoffDoneDataRoutingTraceItemOutcome) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type EventSubscribeEventSessionHandoffDoneDataRoutingTraceItemChangesItem struct {
-	Field     string          `json:"field"`
-	From      json.RawMessage `json:"from,omitzero"`
-	To        json.RawMessage `json:"to,omitzero"`
-	Overwrote *string         `json:"overwrote,omitzero"`
-}
-
-func (v EventSubscribeEventSessionHandoffDoneDataRoutingTraceItemChangesItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventSessionHandoffDoneDataRoutingTraceItemChangesItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type EventSubscribeEventSessionHandoffDoneDataRoutingTraceItem struct {
-	Plugin     string                                                                 `json:"plugin"`
-	Hook       string                                                                 `json:"hook"`
-	Outcome    EventSubscribeEventSessionHandoffDoneDataRoutingTraceItemOutcome       `json:"outcome"`
-	DurationMs Float                                                                  `json:"durationMs"`
-	Changes    []EventSubscribeEventSessionHandoffDoneDataRoutingTraceItemChangesItem `json:"changes"`
-	Reason     *string                                                                `json:"reason,omitzero"`
-	Error      *string                                                                `json:"error,omitzero"`
-}
-
-func (v EventSubscribeEventSessionHandoffDoneDataRoutingTraceItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventSessionHandoffDoneDataRoutingTraceItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type EventSubscribeEventSessionHandoffDoneDataRouting struct {
-	Decisions map[string]string                                           `json:"decisions"`
-	Trace     []EventSubscribeEventSessionHandoffDoneDataRoutingTraceItem `json:"trace"`
-}
-
-func (v EventSubscribeEventSessionHandoffDoneDataRouting) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventSessionHandoffDoneDataRouting) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -8254,12 +8131,11 @@ func (v *EventSubscribeEventSessionHandoffDoneDataActor) UnmarshalJSON(data []by
 }
 
 type EventSubscribeEventSessionHandoffDoneData struct {
-	SessionId string                                            `json:"sessionId"`
-	Harness   string                                            `json:"harness"`
-	Provider  *string                                           `json:"provider,omitzero"`
-	Model     *string                                           `json:"model,omitzero"`
-	Routing   *EventSubscribeEventSessionHandoffDoneDataRouting `json:"routing,omitzero"`
-	Actor     EventSubscribeEventSessionHandoffDoneDataActor    `json:"actor"`
+	SessionId string                                         `json:"sessionId"`
+	Harness   string                                         `json:"harness"`
+	Provider  *string                                        `json:"provider,omitzero"`
+	Model     *string                                        `json:"model,omitzero"`
+	Actor     EventSubscribeEventSessionHandoffDoneDataActor `json:"actor"`
 }
 
 func (v EventSubscribeEventSessionHandoffDoneData) MarshalJSON() ([]byte, error) {
@@ -9143,9 +9019,8 @@ func (v *EventSubscribeEventMachineAddedDurable) UnmarshalJSON(data []byte) erro
 }
 
 type EventSubscribeEventMachineAddedData struct {
-	Name      string        `json:"name"`
-	Target    MachineTarget `json:"target"`
-	MachineId string        `json:"machineId"`
+	Name      string `json:"name"`
+	MachineId string `json:"machineId"`
 }
 
 func (v EventSubscribeEventMachineAddedData) MarshalJSON() ([]byte, error) {
