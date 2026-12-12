@@ -298,13 +298,24 @@ func commandDetail(stdout, stderr string, err error) string {
 	return err.Error()
 }
 
+var missingTagText = []string{
+	"no match found for version",
+	"no matching version",
+	"dist-tag not found",
+}
+
 func tagMissing(runErr error, stdout, stderr string) bool {
 	if runErr == nil {
 		_, ok := versionFromView(stdout)
 		return !ok
 	}
 	text := strings.ToLower(stdout + "\n" + stderr)
-	return strings.Contains(text, "no match found for version") || strings.Contains(text, "no matching version")
+	for _, answer := range missingTagText {
+		if strings.Contains(text, answer) {
+			return true
+		}
+	}
+	return false
 }
 
 func versionFromView(stdout string) (string, bool) {

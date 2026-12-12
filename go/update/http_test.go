@@ -318,22 +318,22 @@ func TestBetaOnlyRegistryForEachManager(t *testing.T) {
 		absent string
 	}{
 		{
-			name:   "npm",
+			name:   "npm 11 prints nothing",
 			absent: "exit 0",
 			place: func(dir string) (string, string) {
 				return filepath.Join(dir, "bin", "npm"), filepath.Join(dir, "lib", "node_modules", "@vibest", "cli", "bin", "vibest")
 			},
 		},
 		{
-			name:   "pnpm",
+			name:   "pnpm 12 no matching version",
 			absent: "echo \"No matching version found for @vibest/cli@latest\" >&2; exit 1",
 			place: func(dir string) (string, string) {
 				return filepath.Join(dir, "pnpm"), filepath.Join(dir, "global", "5", ".pnpm", "@vibest+cli@0.1.0", "node_modules", "@vibest", "cli", "bin", "vibest")
 			},
 		},
 		{
-			name:   "bun",
-			absent: "echo \"error: No matching version\" >&2; exit 1",
+			name:   "bun 1.4.5 Dist-tag not found",
+			absent: "printf '%s\\n' '{\"error\":\"Dist-tag not found\",\"version\":\"@vibest/cli@latest\"}'; exit 1",
 			place: func(dir string) (string, string) {
 				return filepath.Join(dir, "bin", "bun"), filepath.Join(dir, "install", "global", "node_modules", "@vibest", "cli", "bin", "vibest")
 			},
@@ -358,6 +358,53 @@ func TestBetaOnlyRegistryForEachManager(t *testing.T) {
 				t.Fatalf("stable = %+v, %v", stable, err)
 			}
 		})
+	}
+}
+
+func TestNpm11EmptyExitIsAMissingTag(t *testing.T) {
+	if !tagMissing(nil, "", "") {
+		t.Fatal("npm 11 prints nothing and exits 0")
+	}
+}
+
+func TestNpm11NoMatchFoundForVersionIsAMissingTag(t *testing.T) {
+	if !tagMissing(errors.New("exit"), "", "No match found for version beta") {
+		t.Fatal("npm 11")
+	}
+}
+
+func TestPnpm12NoMatchingVersionIsAMissingTag(t *testing.T) {
+	if !tagMissing(errors.New("exit"), "", "No matching version found for @vibest/cli@beta") {
+		t.Fatal("pnpm 12")
+	}
+}
+
+func TestBun145DistTagNotFoundIsAMissingTag(t *testing.T) {
+	out := `{"error":"Dist-tag not found","version":"@vibest/cli@beta"}`
+	if !tagMissing(errors.New("exit"), out, "") {
+		t.Fatal("bun 1.4.5")
+	}
+}
+
+func TestBun145LatestOnlyRegistryIsVisibleOnBeta(t *testing.T) {
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "bin")
+	if err := os.Mkdir(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	script := "#!/bin/sh\n" +
+		"case \"$*\" in\n" +
+		"*@vibest/cli@latest*) printf '%s\\n' '\"0.4.0\"' ;;\n" +
+		"*@vibest/cli@beta*) printf '%s\\n' '{\"error\":\"Dist-tag not found\",\"version\":\"@vibest/cli@beta\"}'; exit 1 ;;\n" +
+		"*) echo \"unexpected $*\" >&2; exit 2 ;;\n" +
+		"esac\n"
+	if err := os.WriteFile(filepath.Join(bin, "bun"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	real := filepath.Join(dir, "install", "global", "node_modules", "@vibest", "cli", "bin", "vibest")
+	found, err := resolveAt(t, real, Beta)
+	if err != nil || found.Version() != "0.4.0" {
+		t.Fatalf("beta channel = %+v, %v", found, err)
 	}
 }
 

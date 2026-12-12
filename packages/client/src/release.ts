@@ -91,11 +91,13 @@ export const versionFromView = (stdout: string) => {
   return last !== undefined && isSemver(last) ? last : undefined
 }
 
+const missingTagText = ["no match found for version", "no matching version", "dist-tag not found"]
+
 export const tagIsMissing = (code: number, stdout: string, stderr: string) => {
   if (code === 0) return versionFromView(stdout) === undefined
   const text = `${stdout}\n${stderr}`.toLowerCase()
 
-  return text.includes("no match found for version") || text.includes("no matching version")
+  return missingTagText.some((answer) => text.includes(answer))
 }
 
 export const viewCommand = (realPath: string, pathEnv: string, tag: string) => {

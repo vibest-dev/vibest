@@ -41,12 +41,28 @@ describe("package manager version lookup", () => {
     )
   })
 
-  it("treats a beta-only registry's missing latest tag as absent, and a registry failure as a failure", () => {
+  it("reads a version from the manager's json", () => {
     assert.strictEqual(versionFromView('"0.3.0-beta.10"\n'), "0.3.0-beta.10")
     assert.strictEqual(versionFromView('{"version":"0.2.0"}'), "0.2.0")
+  })
+
+  it("npm 11 exits 0 with no output when the tag is missing", () => {
     assert.isTrue(tagIsMissing(0, "", ""))
+  })
+
+  it("npm 11 says no match found for version when the tag is missing", () => {
     assert.isTrue(tagIsMissing(1, "", "No match found for version latest"))
+  })
+
+  it("pnpm 12 says no matching version when the tag is missing", () => {
     assert.isTrue(tagIsMissing(1, "", "No matching version found for @vibest/cli@latest"))
+  })
+
+  it("bun 1.4.5 says Dist-tag not found when the tag is missing", () => {
+    assert.isTrue(tagIsMissing(1, '{"error":"Dist-tag not found","version":"@vibest/cli@beta"}', ""))
+  })
+
+  it("a registry failure is not a missing tag", () => {
     assert.isFalse(tagIsMissing(1, "", "ENOTFOUND registry.example"))
   })
 })
