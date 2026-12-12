@@ -13,7 +13,7 @@ import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 
 import { described } from "../endpoint.ts"
 import { Forbidden, InvalidRequest } from "../errors.ts"
-import { CallerMiddleware, ProtocolMiddleware, UserMiddleware } from "../middleware.ts"
+import { CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
 import { Page } from "../page.ts"
 
 const endpoints = HttpApiGroup.make("server.harness").add(
@@ -58,18 +58,16 @@ const endpoints = HttpApiGroup.make("server.harness").add(
     success: Page("HarnessSetupPage", HarnessSetup),
     error: [Forbidden, HarnessUnavailable],
   })
-    .middleware(UserMiddleware)
     .middleware(CallerMiddleware)
-    .pipe(described("List the setup changes a harness still needs", "user")),
+    .pipe(described("List the setup changes a harness still needs", "agent")),
   HttpApiEndpoint.post("harness.install", "/api/harness/:harness/setup", {
     params: Schema.Struct({ harness: Schema.String }),
     payload: Harness.InstallInput,
     success: Schema.Void,
     error: [Forbidden, HarnessUnavailable],
   })
-    .middleware(UserMiddleware)
     .middleware(CallerMiddleware)
-    .pipe(described("Apply a reviewed harness setup", "user")),
+    .pipe(described("Apply a reviewed harness setup", "agent")),
 )
 
 export type HarnessEndpoint = HttpApiGroup.Endpoints<typeof endpoints>

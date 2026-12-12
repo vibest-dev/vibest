@@ -14,7 +14,7 @@ never edit by hand.
   Streaming endpoints (`GET /api/event`, `GET /api/remote/outbox`, `GET /api/inbox/subscribe`,
   `POST /api/project/clone`) use Server-Sent Events (`text/event-stream`).
 
-`event.subscribe` (`GET /api/event`, user only): one live stream. Every item is `{ eventId, createdAt, machine?, type,
+`event.subscribe` (`GET /api/event`): one live stream. Every item is `{ eventId, createdAt, machine?, type,
 durable?, data }`; `?types=` keeps only the named types (`server.connected` always comes). The first is
 `server.connected`, which carries only `{ stream }`, this stream's id. After it come rows as they commit
 (`project.updated`, `project.removed`, `session.updated`, `session.removed`, `session.status`, `machine.updated`,

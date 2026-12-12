@@ -2,7 +2,7 @@ import fs from "node:fs/promises"
 import path from "node:path"
 
 import type { Check } from "../check.ts"
-import { binary, expect, until } from "../world.ts"
+import { expect, until } from "../world.ts"
 import { sh } from "./fake-ssh.ts"
 import { setup, stopVibestd, type Setup } from "./machines.ts"
 
@@ -12,7 +12,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M5",
     title:
-      "clear failures: an unknown machine, vibest missing on the target (needs_upgrade), a vibest only the interactive login shell's rc puts on PATH, as bun and npm do, is found (the add reaches the vibestd already added), ssh exiting 255, the target being this vibestd, agents running vibest connect, machine add or machine login, ssh refusing the key (needs_login, a call fails naming vibest machine login, which logs in and reconnects at once), and a different vibestd behind the target (unreachable saying so)",
+      "clear failures: an unknown machine, vibest missing on the target (needs_upgrade), a vibest only the interactive login shell's rc puts on PATH, as bun and npm do, is found (the add reaches the vibestd already added), ssh exiting 255, the target being this vibestd, ssh refusing the key (needs_login, a call fails naming vibest machine login, which logs in and reconnects at once), and a different vibestd behind the target (unreachable saying so)",
     run: async (w) => {
       let s: Setup | undefined
 
@@ -41,16 +41,6 @@ const checks: ReadonlyArray<Check> = [
         )
         await failed(["machine", "add", "mrc", "rc-host"], "this is the vibestd already added as mb")
 
-        const agent = { VIBEST_SESSION_ID: crypto.randomUUID() }
-
-        for (const args of [["connect"], ["machine", "add", "x", "b-host"]]) {
-          const r = await w.run(w.repository, [binary, ...args], { env: { ...s.aEnv, ...agent } })
-          expect(
-            r.code !== 0 && /agent may not run|only the user/.test(r.stderr),
-            `agent ran vibest ${args.join(" ")}: ${r.stderr}`,
-          )
-        }
-
         await fs.writeFile(path.join(w.root, "login"), "")
         await stopVibestd(s.bEnv.VIBEST_HOME)
 
@@ -70,14 +60,6 @@ const checks: ReadonlyArray<Check> = [
           "mb needs a login typed by a person; in a terminal: vibest machine login mb",
         )
 
-        const agentLogin = await w.run(w.repository, [binary, "machine", "login", "mb"], {
-          env: { ...s.aEnv, ...agent },
-        })
-
-        expect(
-          agentLogin.code !== 0 && /agent may not run|only the user/.test(agentLogin.stderr),
-          `agent ran machine login: ${agentLogin.stderr}`,
-        )
         const loggedIn = await s.onA(["machine", "login", "mb"])
         expect(
           loggedIn.code === 0 && loggedIn.stdout.includes('"status":"connected"'),

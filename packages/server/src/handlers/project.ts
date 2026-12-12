@@ -21,7 +21,7 @@ import * as CallerChecks from "./caller.ts"
 
 export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", (handlers) =>
   Effect.gen(function* () {
-    const { project: scope, userOnly, atProject, openAt, knownAt } = yield* CallerChecks.Service
+    const { project: scope, atProject, openAt, knownAt, ownProject, inOwnProject } = yield* CallerChecks.Service
     const projectStore = yield* ProjectStore.Service
     const project = yield* Project.Service
     const remote = yield* Remote.Service
@@ -69,7 +69,6 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
     return handlers
       .handle("project.add", ({ payload: { directory } }) =>
         Effect.gen(function* () {
-          yield* userOnly("project.add")
           const opened = yield* openAt(directory)
           yield* projectStore.setArchived(opened.id, false)
 
@@ -78,7 +77,13 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
       )
       .handle("project.move", ({ payload: { from, to } }) =>
         Effect.gen(function* () {
-          const moved = yield* withProjectPlatform(moveProjectHere(projectStore, yield* atProject(to), from))
+          const caller = yield* Caller
+
+          const moved = yield* withProjectPlatform(
+            moveProjectHere(projectStore, yield* atProject(to), from, (id) =>
+              Effect.provideService(inOwnProject("project.move", id), Caller, caller),
+            ),
+          )
 
           return {
             projectId: moved.id,
@@ -91,8 +96,8 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
       )
       .handle("project.archive", ({ params, payload }) =>
         Effect.gen(function* () {
-          yield* userOnly("project.archive")
           const target = yield* byId(params.projectId)
+          yield* inOwnProject("project.archive", target.id)
 
           return yield* archives.archive(target.id, { force: payload.force })
         }),
@@ -103,6 +108,14 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
       .handle("project.list", ({ query }) =>
         Effect.gen(function* () {
           const page = yield* pageRequest(query)
+          const own = yield* ownProject
+
+          if (own !== undefined) {
+            const row = own === null ? undefined : yield* projectStore.projectRow(own)
+            const shown = row !== undefined && (query.archived === true || row.archivedAt === null)
+
+            return pageReply({ data: yield* infos(shown ? [row] : []) })
+          }
 
           const listed = yield* projectStore.pageProjects(query.archived === true, page)
 

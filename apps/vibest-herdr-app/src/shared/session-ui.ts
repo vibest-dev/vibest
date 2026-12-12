@@ -8,7 +8,15 @@ import { liveLayout } from "./live-layout.ts"
 import { clearPanelFocus, isPanelFocused, markPanelClosedNow, recentlyClosedPanel } from "./panel-focus.ts"
 import { closeActivePanelTab } from "./panel-tabs.ts"
 import { mainSession, type ProjectGroup } from "./project-groups.ts"
-import { isProjectSpace, isProjectTab, local, PROJECT_SPACE, TAB_PREFIX } from "./project-space.ts"
+import {
+  isProjectSpace,
+  isProjectTab,
+  local,
+  opensByPeek,
+  projectSpace,
+  spaceUpkeep,
+  TAB_PREFIX,
+} from "./project-space.ts"
 import {
   activeFocus,
   focusedVibestSession,
@@ -144,8 +152,15 @@ export const showSession = (s: VibestSession, project?: ProjectRef | null): bool
     recordActivatedProjectTab(project.key, sessionTabEntryFrom(s))
   }
 
-  if (panes().some((p) => p.terminal === terminal)) run("pane.focus", { terminal })
-  else run("terminal.peek", { terminal })
+  const pane = paneOf(terminal)
+
+  const peek = opensByPeek(pane, pane === undefined ? undefined : spaceOfTab(pane.tab)?.id, {
+    sessionId: s.session.sessionId,
+    projectId: s.session.projectId,
+    parent: s.parent,
+  })
+
+  run(peek ? "terminal.peek" : "pane.focus", { terminal })
 
   return true
 }
@@ -300,8 +315,13 @@ export const startTop = async (request: StartRequest, harness: string): Promise<
 
 const paneOf = (terminal: string): PaneInfo | undefined => panes().find((p) => p.terminal === terminal)
 
+const spaceOfTab = (tab: string): SpaceInfo | undefined => spaces().find((s) => s.tabs.some((t) => t.id === tab))
+
+const placed = (pane: PaneInfo, s: VibestSession): boolean =>
+  local(spaceOfTab(pane.tab)?.id ?? "") === projectSpace(s.session.projectId) && local(pane.tab) === sessionTab(s)
+
 const place = (terminal: string, s: VibestSession): void => {
-  hc(["label", terminal, `herdr.space=${PROJECT_SPACE}`, `herdr.tab=${sessionTab(s)}`]).catch(
+  hc(["label", terminal, `herdr.space=${projectSpace(s.session.projectId)}`, `herdr.tab=${sessionTab(s)}`]).catch(
     (): undefined => undefined,
   )
 }
@@ -315,32 +335,30 @@ const moveIntoProject = (terminal: string, s: VibestSession, cx: Context, tries 
 
   if (pane === undefined) return place(terminal, s)
 
-  if (isProjectTab(pane.tab)) return
+  if (placed(pane, s)) return
 
   if (tries === FOCUS_TRIES) run("terminal.park", { terminal })
 
   if (tries > 0) cx.timer.after(FOCUS_MS, (next) => moveIntoProject(terminal, s, next, tries - 1))
 }
 
-const focusWhenShown = (terminal: string, label: string | null, cx: Context, tries = FOCUS_TRIES): void => {
+const focusWhenShown = (terminal: string, s: VibestSession, cx: Context, tries = FOCUS_TRIES): void => {
   const pane = paneOf(terminal)
 
-  if (pane && isProjectTab(pane.tab)) {
-    if (label !== null) run("tab.rename", { id: pane.tab, name: label })
-
+  if (pane && placed(pane, s)) {
     run("pane.focus", { terminal })
 
     return
   }
 
-  if (tries > 0) cx.timer.after(FOCUS_MS, (next) => focusWhenShown(terminal, label, next, tries - 1))
+  if (tries > 0) cx.timer.after(FOCUS_MS, (next) => focusWhenShown(terminal, s, next, tries - 1))
 }
 
 const showMain = (terminal: string, group: ProjectGroup, s: VibestSession, cx: Context): void => {
   showStart(null)
   recordActivatedProjectTab(group.key, sessionTabEntryFrom(s))
   moveIntoProject(terminal, s, cx)
-  focusWhenShown(terminal, group.label, cx)
+  focusWhenShown(terminal, s, cx)
 }
 
 const rememberPlace = (key: string): void => {
@@ -799,8 +817,46 @@ const awaited = (group: ProjectGroup, start: StartRequest | null): VibestSession
   return start.fresh ? null : mainSession(group.tops)
 }
 
-export const followProjects = (groups: readonly ProjectGroup[], cx: Context): void => {
+const keepSpaces = (groups: readonly ProjectGroup[], moving: Set<string>, cx: Context): void => {
+  const placedSessions = groups.flatMap((g) =>
+    g.sessions.flatMap((s) =>
+      s.address === null
+        ? []
+        : [
+            {
+              terminal: s.address,
+              projectId: s.session.projectId,
+              title: s.session.title,
+              projectLabel: g.label,
+              session: s,
+            },
+          ],
+    ),
+  )
+
+  for (const step of spaceUpkeep(spaces(), panes(), placedSessions)) {
+    if (step.kind === "rename-space") run("space.rename", { id: step.id, name: step.name })
+    else if (step.kind === "rename-tab") run("tab.rename", { id: step.id, name: step.name })
+    else if (step.kind === "close-space") run("space.close", { id: step.id })
+    else if (!moving.has(step.terminal)) {
+      const s = placedSessions.find((p) => p.terminal === step.terminal)?.session
+
+      if (s === undefined) continue
+
+      const shown = activeFocus()?.terminal === step.terminal
+
+      moving.add(step.terminal)
+      moveIntoProject(step.terminal, s, cx)
+
+      if (shown) focusWhenShown(step.terminal, s, cx)
+      cx.timer.after(FOCUS_MS * FOCUS_TRIES, () => moving.delete(step.terminal))
+    }
+  }
+}
+
+export const followProjects = (groups: readonly ProjectGroup[], moving: Set<string>, cx: Context): void => {
   followPendingLaunch(groups, cx)
+  keepSpaces(groups, moving, cx)
 
   const tabs = new Set(panes().map((p) => local(p.tab)))
   const start = startRequest()

@@ -233,8 +233,8 @@ const noticeTo = (sql: SqlClient.SqlClient, publish: Bus.Interface["publish"], r
   })
 
 const ENDED = {
-  dismissed: (id: string, summary: string) =>
-    `The user dismissed your attention item ${id} ("${summary}") without an answer.`,
+  dismissed: (id: string, summary: string, actor: Actor) =>
+    `${actor.type === "session" ? `Session ${actor.sessionId}` : "The user"} dismissed your attention item ${id} ("${summary}") without an answer.`,
   issue_closed: (id: string, summary: string) =>
     `Your attention item ${id} ("${summary}") ended without an answer: its issue was closed.`,
 }
@@ -251,7 +251,7 @@ export const endUnanswered = (
 
     for (const item of ended)
       if (item.sessionId !== null && item.sessionId !== localSessionOf(actor))
-        yield* noticeTo(sql, publish, item.sessionId, ENDED[reason](item.id, item.summary))
+        yield* noticeTo(sql, publish, item.sessionId, ENDED[reason](item.id, item.summary, actor))
 
     return ended
   })

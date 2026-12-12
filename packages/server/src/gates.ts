@@ -18,8 +18,6 @@ import {
   ProtocolMiddleware,
   RemoteCallsMiddleware,
   StableCallerMiddleware,
-  UserCaller,
-  UserMiddleware,
 } from "@vibest/protocol/middleware"
 import { GENERATION, protocolMismatch } from "@vibest/protocol/protocol"
 import {
@@ -385,10 +383,6 @@ export const CallerMiddlewareLive = Layer.mergeAll(
   ),
 )
 
-export const forwardedUser = (c: CallerIdentity) => Predicate.isTagged(c, "Remote") && c.sessionId === undefined
-
-export const userRefused = (method: string) => `only the user runs ${method}`
-
 export const askedHere = (method: string, things: string) =>
   Effect.flatMap(HttpServerRequest.HttpServerRequest, (request) =>
     reader(request.headers)(VIA_HEADER) !== undefined
@@ -397,23 +391,6 @@ export const askedHere = (method: string, things: string) =>
   )
 
 export const CallerGuardsLive = Layer.mergeAll(
-  Layer.succeed(
-    UserMiddleware,
-    UserMiddleware.of((effect, { endpoint }) =>
-      Effect.gen(function* () {
-        const c = yield* Caller
-
-        if (Predicate.isTagged(c, "Cli") || Predicate.isTagged(c, "Tcp") || forwardedUser(c))
-          return yield* Effect.provideService(effect, UserCaller, c)
-
-        return yield* new Forbidden({
-          method: endpoint.identifier,
-          message: userRefused(endpoint.identifier),
-          actionBy: "user",
-        })
-      }),
-    ),
-  ),
   Layer.succeed(
     AgentMiddleware,
     AgentMiddleware.of((effect, { endpoint }) =>

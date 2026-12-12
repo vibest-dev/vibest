@@ -10,11 +10,8 @@ The vault keeps stored values out of an agent's context: no command output, endp
 message or log line an agent reads carries one. Agents use secrets by name, through placeholders; the user types values
 and signs in from a terminal of their own.
 
-It does not stop anyone from viewing a value. The user may reveal any value (`vibest secret get --reveal`), piped or
-not. Agents run as the same OS user as vibestd, so one that deliberately reads `~/.vibest/secrets.key` or unsets
-`VIBEST_SESSION_ID` is not stopped; vibest only makes sure the routine paths an agent uses never hand it a value. A
-measure whose only purpose is to hide a value from a person (a TTY requirement, a confirmation before revealing) is
-out of scope.
+A stored value never comes back out of vibestd: there is no reveal command or endpoint, and a value is used only
+through placeholders. Agents run as the same OS user as vibestd, so one that deliberately reads `~/.vibest/secrets.key` is not stopped; vibest only makes sure the routine paths an agent uses never hand it a value.
 
 ## Store
 
@@ -40,12 +37,9 @@ value the runtime's own server (herdr) passes on.
 
 ## Who may do what
 
-A command is safe when no output or interaction can carry a value (`secret ls|has|get|read|write`, `auth ls`);
-anything that takes a value in, signs in, reveals or removes one is sensitive and belongs to the user (`secret
-set|rm|import`, `secret get --reveal`, `auth login|remove|activate`). Sensitive commands are refused twice: the CLI
-refuses when `VIBEST_SESSION_ID` is set and names the command for the user to run, and the endpoints are user access,
-so a `Session` caller is refused whatever client it uses. `secret.reveal` is the only endpoint that returns a stored
-value.
+An agent session runs every `secret` and `auth` command the user does, within its project like every other call.
+No output or interaction carries a value: `secret ls|has|get|read` show names and placeholders, and `secret write`
+puts values into a file without returning them.
 
 ## Placeholders
 

@@ -17,7 +17,7 @@ export class PluginLoader extends Context.Service<
       readonly files: ReadonlyArray<string>
       readonly unresolved: ReadonlyArray<string>
     }
-    readonly load: (entry: string, files: ReadonlyArray<string>) => Promise<object>
+    readonly load: (entry: string, builtin: boolean) => Promise<object>
     readonly builtin: (file: string) => boolean
     readonly rejections: Stream.Stream<unknown>
     readonly watch: (directory: string, changed: (name: string) => void, failed: (error: Error) => void) => () => void
@@ -216,10 +216,9 @@ export const openSources = Effect.fnUntraced(function* (timeout: Duration.Input)
     )
 
     const revision = yield* revisionOf(graph, path.dirname(real))
-    const forget = [...new Set([...graph.files, ...(previous?.graph.files ?? [])])]
 
     const module = yield* Effect.tryPromise({
-      try: () => loader.load(real, forget),
+      try: () => loader.load(real, loader.builtin(real)),
       catch: (e) => `import failed: ${messageOf(e)}`,
     }).pipe(
       Effect.timeoutOrElse({

@@ -58,7 +58,6 @@ export const noSecrets = Layer.succeed(
   Secret.Service,
   Secret.Service.of({
     list: Effect.die("unused"),
-    reveal: () => Effect.die("unused"),
     set: () => Effect.die("unused"),
     remove: () => Effect.die("unused"),
     known: Effect.die("unused"),

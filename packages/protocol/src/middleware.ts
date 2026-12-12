@@ -35,16 +35,7 @@ export class Caller extends Context.Service<Caller, CallerIdentity>()("vibest/Ca
 
 type CallerOf<Tag extends CallerIdentity["_tag"]> = Extract<CallerIdentity, { readonly _tag: Tag }>
 
-export class UserCaller extends Context.Service<UserCaller, CallerOf<"Cli" | "Tcp" | "Remote">>()(
-  "vibest/UserCaller",
-) {}
-
 export class AgentCaller extends Context.Service<AgentCaller, CallerOf<"Session">>()("vibest/AgentCaller") {}
-
-export class UserMiddleware extends HttpApiMiddleware.Service<
-  UserMiddleware,
-  { requires: Caller; provides: UserCaller }
->()("vibest/UserMiddleware", { error: [Forbidden] }) {}
 
 export class AgentMiddleware extends HttpApiMiddleware.Service<
   AgentMiddleware,

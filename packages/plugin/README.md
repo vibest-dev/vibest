@@ -122,9 +122,15 @@ type Cleanup = () => Promise<void> | void
 - Plugins load in order: the plugins folder, then `plugins` in `vibest.json`. Editing a plugin file or
   `vibest.json` reloads it without restarting vibestd. An edit that fails to import keeps the running revision. A
   plugin that fails to import is logged once per revision in vibestd's log, with its name and the error.
-- A reload does not free the previous revision's modules: Bun keeps every imported module until vibestd exits. Each
-  edit of a plugin grows vibestd by about one and a half times the size of the plugin's own source files (a bundled
-  plugin rebuilt by a watch build: its bundle size per rebuild). `vibest server restart` returns it to its start size.
+- vibestd builds each file of a revision on its own (`Bun.build`, CommonJS) and runs it with its own module wrapper,
+  `require`, `require.resolve` and dynamic `import()`, without a module cache, so a reload frees the previous
+  revision: editing a plugin does not grow vibestd. Each file sees its own `__dirname` and `import.meta`; a
+  dependency resolves as `import` resolves it (an ESM-only package loads), and loads once and stays. A plugin has no
+  top-level `await`: its import fails with "await outside an async function", naming the file and line (move the
+  await into `effect` or `setup`, or make the function that awaits `async`). The line numbers in a plugin error's
+  stack are those of the built file, not of the source. A reload frees what the plugin left behind only once nothing
+  holds it: a `setInterval` or `setTimeout` the plugin started keeps its revision alive until the plugin clears it
+  (in the Effect form a fiber forked with `Effect.forkScoped` is interrupted for it).
 - `vibest doctor` lists every plugin with its status (`active` or `failed` with the error) and its counters:
   `calls`, `changed`, `crashed`, `timedOut`, `refused` and `lastError`.
 

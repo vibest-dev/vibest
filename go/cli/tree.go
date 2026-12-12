@@ -25,7 +25,7 @@ func harnessCommand() *Command {
 			},
 			{
 				Name:  "setup",
-				About: "Set up a harness that needs a change outside vibest before vibest can start it (agy: register vibest's plugin in ~/.gemini/config/plugins.json). Shows the file and the exact change and asks before writing; a harness you decline stays unavailable. Leave the harness out to check every installed one. Only the user runs this",
+				About: "Set up a harness that needs a change outside vibest before vibest can start it (agy: register vibest's plugin in ~/.gemini/config/plugins.json). Shows the file and the exact change and asks before writing; a harness you decline stays unavailable. Leave the harness out to check every installed one",
 				Args: []*Arg{
 					{ID: "harness", Help: "Only this harness", ValueName: "harness"},
 				},

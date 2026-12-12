@@ -27,7 +27,7 @@ export class MachineNotFound extends GuidedError<MachineNotFound>()(
   404,
   (e) =>
     e.known.length === 0
-      ? { action: "Ask the user to add the machine (`vibest machine add <name> <target>`).", actionBy: "user" }
+      ? { action: "Add the machine (`vibest machine add <name> <target>`)." }
       : { action: "Use one of the listed machine names." },
 ) {
   static of({ machine, machines }: { readonly machine: string; readonly machines: ReadonlyArray<string> }) {
@@ -61,10 +61,7 @@ export class MachineUnavailable extends GuidedError<MachineUnavailable>()(
           actionBy: "user",
         }
       case "needs_upgrade":
-        return {
-          action: `Ask the user to update ${e.machine} (\`vibest machine upgrade ${e.machine}\`).`,
-          actionBy: "user",
-        }
+        return { action: `Update ${e.machine} (\`vibest machine upgrade ${e.machine}\`).` }
       case "connecting":
         return { action: `Retry in a few seconds; ${e.machine} is connecting and nothing was sent.` }
       case "unreachable":
@@ -84,8 +81,7 @@ export class MachineIncompatible extends GuidedError<MachineIncompatible>()(
   },
   409,
   (e) => ({
-    action: `Ask the user to update the side the message names (\`vibest upgrade\` here, \`vibest machine upgrade ${e.machine}\` there).`,
-    actionBy: "user",
+    action: `Update the side the message names (\`vibest upgrade\` here, \`vibest machine upgrade ${e.machine}\` there).`,
   }),
 ) {}
 

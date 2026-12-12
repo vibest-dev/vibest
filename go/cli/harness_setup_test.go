@@ -106,13 +106,8 @@ func TestSetupHarnessesAppliesTheDiffOnlyOnYesAndRefusesNonInteractive(t *testin
 	}
 }
 
-func TestHarnessSetupRefusesAgentsAndSaysWhenNothingNeedsSetup(t *testing.T) {
+func TestHarnessSetupSaysWhenNothingNeedsSetup(t *testing.T) {
 	dir := testkit.TempDir(t)
-	refused := baseCommand(dir, vibestBin, dir, "harness", "setup").with("VIBEST_SESSION_ID=ses_blocked").run(t)
-	if refused.Code != 1 || refused.Stdout != "" || !strings.Contains(refused.Stderr, "Forbidden: an agent may not run") {
-		t.Fatalf("%+v", refused)
-	}
-
 	_ = os.Remove(filepath.Join(dir, "vibest.sock"))
 	listener, err := net.Listen("unix", filepath.Join(dir, "vibest.sock"))
 	if err != nil {

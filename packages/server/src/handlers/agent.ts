@@ -1,17 +1,21 @@
 import { Agents } from "@vibest/core/agent/registry"
 import { Mcp } from "@vibest/core/mcp"
 import { Session } from "@vibest/core/session"
+import { SessionStore } from "@vibest/core/session/store"
 import { VibestApi } from "@vibest/protocol/api"
-import { UserCaller } from "@vibest/protocol/middleware"
 import { pageReply } from "@vibest/schema/page"
 import { Effect } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
+
+import * as CallerChecks from "./caller.ts"
 
 export const AgentHandler = HttpApiBuilder.group(VibestApi, "server.agent", (handlers) =>
   Effect.gen(function* () {
     const agents = yield* Agents.Service
     const mcp = yield* Mcp.Service
     const sessions = yield* Session.Service
+    const { ownProject, sessionInOwnProject } = yield* CallerChecks.Service
+    const sessionStore = yield* SessionStore.Service
 
     return handlers
       .handle("agent.list", () =>
@@ -58,10 +62,24 @@ export const AgentHandler = HttpApiBuilder.group(VibestApi, "server.agent", (han
         }),
       )
       .handle("agent.outdated", () =>
-        UserCaller.use(() => sessions.outdated).pipe(Effect.map((data) => pageReply({ data }))),
+        Effect.gen(function* () {
+          const own = yield* ownProject
+          const all = yield* sessions.outdated
+
+          const data =
+            own === undefined
+              ? all
+              : yield* Effect.filter(all, (row) =>
+                  Effect.map(sessionStore.projectOfSession(row.sessionId), (projectId) => projectId === own),
+                )
+
+          return pageReply({ data })
+        }),
       )
       .handle("agent.restart", ({ payload: { sessionIds, afterPid } }) =>
-        UserCaller.use(() => sessions.restart(sessionIds, afterPid)),
+        Effect.forEach(sessionIds, (id) => sessionInOwnProject("agent.restart", id), { discard: true }).pipe(
+          Effect.andThen(sessions.restart(sessionIds, afterPid)),
+        ),
       )
   }),
 )

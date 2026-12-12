@@ -6,7 +6,7 @@ import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/ht
 
 import { described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
-import { CallerMiddleware, ProtocolMiddleware, UserMiddleware } from "../middleware.ts"
+import { CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
 import { Page } from "../page.ts"
 
 const endpoints = HttpApiGroup.make("server.agent").add(
@@ -18,17 +18,15 @@ const endpoints = HttpApiGroup.make("server.agent").add(
     success: Page("OutdatedAgentPage", Agent.Outdated),
     error: [Forbidden],
   })
-    .middleware(UserMiddleware)
     .middleware(CallerMiddleware)
-    .pipe(described("List outdated agents", "user", { codemode: "offered" })),
+    .pipe(described("List outdated agents", "agent", { codemode: "offered" })),
   HttpApiEndpoint.post("agent.restart", "/api/agent/restart", {
     payload: Agent.RestartInput,
     success: HttpApiSchema.NoContent,
     error: [Forbidden],
   })
-    .middleware(UserMiddleware)
     .middleware(CallerMiddleware)
-    .pipe(described("Restart outdated agents", "user")),
+    .pipe(described("Restart outdated agents", "agent")),
 )
 
 export type AgentEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
