@@ -308,12 +308,12 @@ func TestStatusReportsStoppedNativelyWithoutStartingServer(t *testing.T) {
 	out := h.run(t, []string{"status"})
 	var parsed map[string]map[string]any
 	_ = json.Unmarshal([]byte(out.Stdout), &parsed)
-	if out.Code != 0 || out.Stderr != "" || h.sentinelRan() || parsed["client"]["version"] != cliVersion(t) || parsed["server"]["status"] != "stopped" || parsed["server"]["socket"] != h.sock || !strings.HasSuffix(out.Stdout, "\"runtimes\":null}\n") {
+	if out.Code != 0 || out.Stderr != "" || h.sentinelRan() || parsed["client"]["version"] != cliVersion(t) || parsed["server"] != nil || !strings.HasSuffix(out.Stdout, "\"server\":null,\"load\":null}\n") {
 		t.Errorf("%+v", out)
 	}
 }
 
-func TestStatusReportsRunningServerLoadRecordedPidAndUpdateNotice(t *testing.T) {
+func TestStatusPrintsPingAndLoadAndUpdateNotice(t *testing.T) {
 	h := harnessWithHomeAndWorkdir(t)
 	version := cliVersion(t)
 	_ = os.WriteFile(filepath.Join(h.home, "vibestd.json"), []byte(`{"pid":4242,"version":"`+version+`","socket":"`+h.sock+`","startedAt":1700000000000}`), 0o644)
@@ -328,14 +328,12 @@ func TestStatusReportsRunningServerLoadRecordedPidAndUpdateNotice(t *testing.T) 
 	if out.Stderr != "vibest 99.0.0 is available (current: "+version+"); upgrade with: vibest upgrade\n" {
 		t.Error(out.Stderr)
 	}
-	for _, want := range []string{`"status":"running","pid":4242`, `"recordedPid":4242`, `"sameVersion":true`, `"load":{"sampledAt":1700000001000,"cpu":{"count":8`, `"runtimes":[{"kind":"hc"`} {
-		if !strings.Contains(out.Stdout, want) {
-			t.Errorf("missing %s in %s", want, out.Stdout)
-		}
+	if want := `{"client":{"version":"` + version + `","command":`; !strings.HasPrefix(out.Stdout, want) || !strings.HasSuffix(out.Stdout, `"server":`+ping+`,"load":`+load+"}\n") {
+		t.Error(out.Stdout)
 	}
 }
 
-func TestStatusOmitsLoadWhenUnreadAndSuppressesNoticeInSession(t *testing.T) {
+func TestStatusLoadIsNullWhenUnreadAndNoticeSuppressedInSession(t *testing.T) {
 	h := harnessWithHomeAndWorkdir(t)
 	server := spawnOneShotServer(t, h.sock, "200 OK", `{"protocol":54,"version":"0.0.0","update":{"checked":1,"latest":"99.0.0","checking":false}}`)
 	out := h.run(t, []string{"status"}, "VIBEST_SESSION_ID=ses_test")
@@ -343,12 +341,7 @@ func TestStatusOmitsLoadWhenUnreadAndSuppressesNoticeInSession(t *testing.T) {
 	if out.Code != 0 || req.Route != "/api/server/ping" || out.Stderr != "" || h.sentinelRan() {
 		t.Fatalf("%+v", out)
 	}
-	for _, want := range []string{`"status":"running"`, `"sameVersion":false`, `"recordedPid":null`} {
-		if !strings.Contains(out.Stdout, want) {
-			t.Errorf("missing %s", want)
-		}
-	}
-	if strings.Contains(out.Stdout, `"load"`) {
+	if !strings.HasSuffix(out.Stdout, `"server":{"protocol":54,"version":"0.0.0","update":{"checked":1,"latest":"99.0.0","checking":false}},"load":null}`+"\n") {
 		t.Error(out.Stdout)
 	}
 }

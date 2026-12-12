@@ -206,9 +206,7 @@ func mcpAdd(m *Matches) int {
 
 func mcpRemove(m *Matches) int {
 	server, _ := m.Value("server")
-	return executeMutatingVoid("DELETE", "/api/mcp/server/"+sock.EncodeURIComponent(server), func() bool {
-		return writeJSONLine(sock.NewObject().Set("removed", server))
-	})
+	return executeMutatingVoid("DELETE", "/api/mcp/server/"+sock.EncodeURIComponent(server))
 }
 
 func mcpSearch(m *Matches) int {

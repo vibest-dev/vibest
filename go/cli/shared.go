@@ -143,7 +143,7 @@ func probePing(socket string) (*sock.Object, bool) {
 	return object, true
 }
 
-func executeMutatingVoid(method, route string, onSuccess func() bool) int {
+func executeMutatingVoid(method, route string) int {
 	caller, ok := callerFromEnv()
 	err := errors.New(noCurrentDir)
 	if ok {
@@ -151,9 +151,6 @@ func executeMutatingVoid(method, route string, onSuccess func() bool) int {
 	}
 	if err != nil {
 		WriteStderrLine(err.Error())
-		return 1
-	}
-	if !onSuccess() {
 		return 1
 	}
 	return 0

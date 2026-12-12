@@ -85,12 +85,12 @@ func clientCommand() []any {
 	return []any{"vibest"}
 }
 
-func vibestdStatus(socket, log, version string, ping *sock.Object, recordedPid any, load any) *sock.Object {
+func vibestdStatus(socket, log, version string, ping *sock.Object, recordedPid any) *sock.Object {
 	if ping == nil {
 		return sock.NewObject().Set("status", "stopped").Set("socket", socket).Set("log", log)
 	}
 	pingVersion, _ := member(ping, "version").(string)
-	server := sock.NewObject().
+	return sock.NewObject().
 		Set("status", "running").
 		Set("pid", member(ping, "pid")).
 		Set("instance", member(ping, "instance")).
@@ -104,41 +104,34 @@ func vibestdStatus(socket, log, version string, ping *sock.Object, recordedPid a
 		Set("socket", socket).
 		Set("log", log).
 		Set("recordedPid", recordedPid)
-	if load != nil {
-		server.Set("load", load)
-	}
-	return server
 }
 
-func probeVibestd(version string, withLoad bool) (*sock.Object, *sock.Object) {
+func probeVibestd(version string) *sock.Object {
 	home := sock.VibestHome()
 	socket := sock.SocketPathIn(home)
-	recordedPid := readRecordedPid(home)
 	ping, _ := probePing(socket)
-	var load any
-	if ping != nil && withLoad {
-		load = fetchLoad(socket)
-	}
-	return ping, vibestdStatus(socket, sock.LogPathIn(home), version, ping, recordedPid, load)
+	return vibestdStatus(socket, sock.LogPathIn(home), version, ping, readRecordedPid(home))
 }
 
-func buildStatusValue(version string, command []any, ping, server *sock.Object) *sock.Object {
-	var runtimes any
-	if ping != nil {
-		runtimes = member(ping, "runtimes")
+func buildStatusValue(version string, command []any, ping *sock.Object, load any) *sock.Object {
+	value := sock.NewObject().Set("client", sock.NewObject().Set("version", version).Set("command", command))
+	if ping == nil {
+		return value.Set("server", nil).Set("load", nil)
 	}
-	return sock.NewObject().
-		Set("client", sock.NewObject().Set("version", version).Set("command", command)).
-		Set("server", server).
-		Set("runtimes", runtimes)
+	return value.Set("server", ping).Set("load", load)
 }
 
 func statusRun(m *Matches) int {
-	ping, server := probeVibestd(Version, true)
+	socket := sock.SocketPathIn(sock.VibestHome())
+	ping, _ := probePing(socket)
 	_, isSession := sock.AgentSessionFromEnv()
 	if notice, ok := updateNoticeLine(ping, Version, isSession); ok {
 		WriteStderrLine(notice)
 	}
-	writeJSONLine(buildStatusValue(Version, clientCommand(), ping, server))
+	var load any
+	if ping != nil {
+		load = fetchLoad(socket)
+	}
+	writeJSONLine(buildStatusValue(Version, clientCommand(), ping, load))
 	return 0
 }

@@ -25,7 +25,7 @@ func secretCommand() *Command {
 			},
 			{
 				Name:  "has",
-				About: "Check that secrets exist, as JSON: each name with true or false (exit 0 only when all do)",
+				About: "Check that secrets exist, as JSON: each name with true or false. Exit 0 when all exist; exit 1 with SecretNotFound naming the missing ones",
 				Args: []*Arg{
 					{ID: "names", Help: "Secret names", ValueName: "name", Action: Append, Min: 1, Max: Unbounded, Required: true},
 				},
@@ -157,24 +157,22 @@ func findSecret(secrets []any, name string) (any, bool) {
 func secretHasRun(names []string) int {
 	secrets, err := loadSecrets()
 	if err != nil {
-		WriteStderrLine(err.Error())
-		return 1
-	}
-	found := make([]bool, len(names))
-	all := true
-	for i, name := range names {
-		_, found[i] = findSecret(secrets, name)
-		all = all && found[i]
+		return exitWith(err)
 	}
 	shown := sock.NewObject()
-	for i, name := range names {
-		shown.Set(name, found[i])
+	var missing []string
+	for _, name := range names {
+		_, found := findSecret(secrets, name)
+		shown.Set(name, found)
+		if !found {
+			missing = append(missing, name)
+		}
 	}
 	writeJSONLine(shown)
-	if all {
+	if len(missing) == 0 {
 		return 0
 	}
-	return 1
+	return exitWith(failure("SecretNotFound", "no secret named "+strings.Join(missing, ", ")))
 }
 
 func secretGetRun(name string, reveal bool) error {
@@ -273,11 +271,8 @@ func secretRemove(name string) error {
 	if !confirmed("Remove " + name + "?") {
 		return errCancelled
 	}
-	if _, err := requestJSON("DELETE", secretRoute(name), nil); err != nil {
-		return err
-	}
-	writeJSONLine(sock.NewObject().Set("removed", name))
-	return nil
+	_, err := requestJSON("DELETE", secretRoute(name), nil)
+	return err
 }
 
 type envEntry struct {

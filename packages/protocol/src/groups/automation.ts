@@ -113,7 +113,7 @@ const endpoints = HttpApiGroup.make("server.automation").add(
       cli: {
         command: "automation remove",
         aliases: ["rm"],
-        output: "removed",
+        output: "none",
         about: "Delete an automation",
         args: ["automationId"],
         fields: { automationId: { name: "id", help: AUTOMATION_ID } },

@@ -699,10 +699,10 @@ const machines: ReadonlyArray<Check> = [
       "vibest status and server.ping report the machine kind vibestd detected, the same after a restart, and it is not stored",
     run: async (w) => {
       const kindOf = async () => {
-        const status = await w.json<{ server: { machineKind?: string } }>(["status"])
+        const status = await w.json<{ server: { machineKind?: string } | null }>(["status"])
         const ping = await w.api<{ machineKind?: string }>("/api/server/ping")
 
-        return { status: status.server.machineKind, ping: ping.machineKind }
+        return { status: status.server?.machineKind, ping: ping.machineKind }
       }
 
       await w.ok(["server", "start"])
@@ -800,9 +800,9 @@ export default Plugin.define({
         const after = await w.serverPid()
         expect(after === before && before !== undefined && alive(before), `vibestd ${before} -> ${after}: ${said}`)
         const status = await install.vibest(["status"], {})
-        const body = JSON.parse(status.stdout) as { server: { version?: string; command?: Array<string> } }
+        const body = JSON.parse(status.stdout) as { server: { version?: string; command?: Array<string> } | null }
         expect(
-          body.server.version === buildVersion && body.server.command?.[0]?.includes(buildVersion) === true,
+          body.server?.version === buildVersion && body.server.command?.[0]?.includes(buildVersion) === true,
           `status: ${out(status)}`,
         )
         void running.catch(() => undefined)

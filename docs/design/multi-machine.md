@@ -82,7 +82,7 @@ Canonical kinds (`MachineKind` in `packages/schema/src/machine.ts`): `server`, `
 
 Exposure:
 
-- **Local machine**: `server.ping` (`machineKind`), and `vibest status` (`server.machineKind`).
+- **Local machine**: `server.ping` (`machineKind`), and `vibest status` (its `server` is that ping).
 - **Remote machines**: B reports its detected `kind` in `remote.hello`. A keeps the last reported `kind` in memory per machine entry (omitted when B has not yet connected since A started, or cleared when a different vibestd answers) and exposes it on `machine.add`, `machine.list` (`vibest machine ls`), `session.list` (`machines`), and `event.subscribe` (`machine.updated`).
 
 ## Machines: A dials B

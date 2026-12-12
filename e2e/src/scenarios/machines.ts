@@ -392,11 +392,8 @@ const checks: ReadonlyArray<Check> = [
     title: "vibest status gives this machine's load: cores, CPU in use, total and available memory, working executions",
     run: async (w) => {
       await w.ok(["server", "start"])
-      const status = await w.json<{ server: { status: string; load?: MachineLoad } }>(["status"])
-      expect(
-        status.server.status === "running" && plausible(status.server.load),
-        `status: ${JSON.stringify(status.server)}`,
-      )
+      const status = await w.json<{ server: object | null; load: MachineLoad | null }>(["status"])
+      expect(status.server !== null && plausible(status.load ?? undefined), `status: ${JSON.stringify(status)}`)
     },
   },
   {

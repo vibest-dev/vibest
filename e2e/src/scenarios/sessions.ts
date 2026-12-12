@@ -271,15 +271,12 @@ const checks: ReadonlyArray<Check> = [
           `execution.reply: ${JSON.stringify(projected)}, vibest result: ${JSON.stringify(after.reply)}`,
         )
 
-        const status = await w.json<{ server: { status: string; pid: number | null } }>(["status"], {
+        const status = await w.json<{ server: { pid: number } | null }>(["status"], {
           cwd: p.repo,
           env: p.env,
         })
 
-        expect(
-          status.server.status === "running" && status.server.pid === (await w.serverPid()),
-          `status: ${JSON.stringify(status)}`,
-        )
+        expect(status.server?.pid === (await w.serverPid()), `status: ${JSON.stringify(status)}`)
         await until("the subagent idle", () => p.idle(a), 30_000)
         const listed = await ls(w, p)
         const sub = listed.find((e) => e.sessionId === a)

@@ -55,7 +55,7 @@ func serverCommand() *Command {
 			},
 			{
 				Name:  "status",
-				About: "Whether vibestd is running (status running or stopped), with its pid, version, socket and log file: the server object of vibest status, without the load. Does not start vibestd",
+				About: "Whether vibestd is running (status running or stopped), with its pid, version, socket and log file: as this vibest finds it. Does not start vibestd",
 				Run:   serverStatus,
 			},
 			{
@@ -146,7 +146,7 @@ func stopServer() error {
 }
 
 func serverStatus(m *Matches) int {
-	_, server := probeVibestd(Version, false)
+	server := probeVibestd(Version)
 	writeJSONLine(server)
 	return 0
 }

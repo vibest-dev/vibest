@@ -620,7 +620,7 @@ const GO_KINDS = new Map([
 
 const GO_OUTPUTS = new Map([
   ["terminal", "OutputTerminal"],
-  ["removed", "OutputRemoved"],
+  ["none", "OutputNone"],
   ["array", "OutputArray"],
   ["object", "OutputObject"],
   ["page", "OutputPage"],

@@ -82,7 +82,7 @@ func TestMcpGetTypesInputErrorsAndRemoveMatchContract(t *testing.T) {
 	}
 
 	removed, req := h.mockOne(t, []string{"mcp", "rm", "fs"}, "204 No Content", "")
-	configWant(t, removed, 0, `{"removed":"fs"}`+"\n", "")
+	configWant(t, removed, 0, "", "")
 	if req.Method != "DELETE" || req.Route != "/api/mcp/server/fs" {
 		t.Fatalf("remove request %+v", req)
 	}

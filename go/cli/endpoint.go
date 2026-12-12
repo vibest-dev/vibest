@@ -319,17 +319,7 @@ func emptyAnswer(endpoint *Endpoint, request endpointRequest) string {
 }
 
 func printEndpoint(endpoint *Endpoint, request endpointRequest, m *Matches, got callAnswer) int {
-	if endpoint.Output == OutputRemoved {
-		var id any
-		for _, param := range endpoint.Params {
-			if param.Place == PlacePath {
-				if value, ok := m.Value(param.Field); ok {
-					id = value
-				}
-				break
-			}
-		}
-		writeJSONLine(sock.NewObject().Set("removed", id))
+	if endpoint.Output == OutputNone {
 		return 0
 	}
 	if !got.present {
@@ -474,7 +464,7 @@ func endpointCall(endpoint *Endpoint, request endpointRequest, caller CallerCont
 			WriteStderrLine(rawErrorLine(err))
 		}
 		return callAnswer{}, false
-	case endpoint.Output == OutputRemoved:
+	case endpoint.Output == OutputNone:
 		if err := callIgnoringAnswer(caller, request.method, request.path, nil); err != nil {
 			WriteStderrLine(err.Error())
 			return callAnswer{}, false

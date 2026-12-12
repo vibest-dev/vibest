@@ -2,6 +2,7 @@ package cli
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -19,5 +20,20 @@ func TestParsesEnvFilesIntoSecretNames(t *testing.T) {
 	want := []envEntry{{"stripe-key", "sk_live_123"}, {"empty", ""}, {"db-url", "postgres://x"}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("%q", got)
+	}
+}
+
+func TestSecretHasTellsAMissingSecretFromAFailedCall(t *testing.T) {
+	h := newHarness(t, false)
+	listed := spawnScriptedServer(t, h.sock, ok200(`{"data":[{"name":"stripe-key"}]}`))
+	missing := h.run(t, []string{"secret", "has", "stripe-key", "gone"})
+	listed.wait(t)
+	if missing.Code != 1 || missing.Stdout != `{"stripe-key":true,"gone":false}`+"\n" || missing.Stderr != "SecretNotFound: no secret named gone\n" {
+		t.Errorf("%+v", missing)
+	}
+	spawnScriptedServer(t, h.sock, reply("503 Service Unavailable", `{"_tag":"ServiceUnavailable","message":"the secret store is locked"}`))
+	failed := h.run(t, []string{"secret", "has", "stripe-key"})
+	if failed.Code != 1 || failed.Stdout != "" || !strings.HasPrefix(failed.Stderr, "ServiceUnavailable: the secret store is locked") {
+		t.Errorf("%+v", failed)
 	}
 }

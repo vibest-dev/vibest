@@ -14451,7 +14451,7 @@
           "aliases": [
             "rm"
           ],
-          "output": "removed",
+          "output": "none",
           "about": "Delete an automation",
           "args": [
             "automationId"
