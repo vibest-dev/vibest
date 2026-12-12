@@ -241,18 +241,20 @@ with the new options. vibest does not validate it.
 ### `session.hook("start.before")`
 
 Fires before every agent session starts on this machine, the entry session included, and again when `vibest handoff`
-moves a session to another harness. It decides the harness, provider and model, and may change the prompt.
+moves a session to another harness. It decides the harness, provider and model. A rewrite of `prompt` becomes the task
+only for a session dispatched with a new task. A handoff keeps the task already recorded and does not write this prompt
+into the session. The entry session does not submit this prompt.
 
-| Field             | Type                          | Read/write | Meaning                                                                      | Picked from                                      |
-| ----------------- | ----------------------------- | ---------- | ---------------------------------------------------------------------------- | ------------------------------------------------ |
-| `prompt`          | `string`                      | write      | the task the agent receives                                                  | `SessionStart.prompt`                            |
-| `agent`           | `string`                      | read       | the agent id of the session (`--agent` or the one chosen for it)             | `SessionStart.agent`                             |
-| `directory`       | `string`                      | read       | the directory the session will run in                                        | `SessionStart.directory`                         |
-| `parentSessionId` | `string \| undefined`         | read       | the session that started this one; `undefined` for a root session            | `SessionStart.parentSessionId`                   |
-| `harnesses`       | `ReadonlyArray<HarnessEntry>` | read       | every harness vibest knows and whether it can start                          | `SessionStart.harnesses` (`Session.HarnessInfo`) |
-| `harness`         | `string \| undefined`         | write      | the harness id to run; `undefined` lets a later plugin or the default decide | `SessionStart.harness`                           |
-| `provider`        | `string \| undefined`         | write      | the provider, for a harness that has several                                 | `SessionStart.provider`                          |
-| `model`           | `string \| undefined`         | write      | the model id                                                                 | `SessionStart.model`                             |
+| Field             | Type                          | Read/write | Meaning                                                                                  | Picked from                                      |
+| ----------------- | ----------------------------- | ---------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| `prompt`          | `string`                      | write      | the task a newly dispatched session receives; ignored for a handoff or the entry session | `SessionStart.prompt`                            |
+| `agent`           | `string`                      | read       | the agent id of the session (`--agent` or the one chosen for it)                         | `SessionStart.agent`                             |
+| `directory`       | `string`                      | read       | the directory the session will run in                                                    | `SessionStart.directory`                         |
+| `parentSessionId` | `string \| undefined`         | read       | the session that started this one; `undefined` for a root session                        | `SessionStart.parentSessionId`                   |
+| `harnesses`       | `ReadonlyArray<HarnessEntry>` | read       | every harness vibest knows and whether it can start                                      | `SessionStart.harnesses` (`Session.HarnessInfo`) |
+| `harness`         | `string \| undefined`         | write      | the harness id to run; `undefined` lets a later plugin or the default decide             | `SessionStart.harness`                           |
+| `provider`        | `string \| undefined`         | write      | the provider, for a harness that has several                                             | `SessionStart.provider`                          |
+| `model`           | `string \| undefined`         | write      | the model id                                                                             | `SessionStart.model`                             |
 
 The values start as the caller and the agent definition set them (`--harness`, `--provider`, `--model`, the agent's
 own choice, or what a handoff inherits). A later plugin sees and may overwrite an earlier one's choice; the session's
@@ -278,8 +280,10 @@ type HarnessEntry = {
 
 ### `session.list` and `session.get`
 
-`list()` answers the sessions `vibest ls` lists on this machine (every one not archived); `get(sessionId)` one session,
-or `undefined` when there is none.
+`list()` answers the live and waiting sessions on this machine: one whose process has not ended, one that has not
+started and is not archived, and one waiting to start. A stopped session is omitted unless it is waiting to start, and
+an archived session is omitted. `get(sessionId)` answers one session, stopped or archived included, or `undefined`
+when the id is unknown.
 
 ```ts
 type SessionInfo = {
@@ -345,17 +349,22 @@ stop(sessionId: string): Effect.Effect<boolean, SessionStopFailed>
 ```
 
 Stops a running session as `vibest stop` does, recorded as stopped by the plugin: its harness ends and its terminal
-closes; its worktree and messages stay, and the next message resumes it. It answers whether this call stopped it. A
-root or archived session fails with `SessionStopFailed`.
+closes; its worktree and messages stay, and the next message resumes it. It answers whether this call stopped it.
+It can stop a root session. A session that is not running answers `false`. An archived session fails with
+`SessionStopFailed`.
 
 ### `event.subscribe`
 
 ```ts
-subscribe<T extends EventType = EventType>(input?: { readonly types?: ReadonlyArray<T> }): Stream.Stream<EventOf<T>>
+subscribe(): Stream.Stream<EventOf<EventType>>
+subscribe<const T extends readonly [EventType, ...EventType[]]>(input: { readonly types: T }): Stream.Stream<EventOf<T[number]>>
+subscribe(input?: { readonly types?: ReadonlyArray<EventType> }): Stream.Stream<EventOf<EventType>>
 ```
 
-A `Stream` (an `AsyncIterable` in the Promise form) of the facts vibest records on this machine, each after it is committed, in commit order: all of
-them, or only the `types` asked for. It is live: no replay of earlier facts, no cursor. An unknown type is logged and
+A `Stream` (an `AsyncIterable` in the Promise form) of the facts vibest records on this machine, each after it is committed, in commit order. A
+nonempty tuple of `types` narrows the events. An omitted filter, an empty list, or any array that is not a nonempty tuple does not: the type is
+every public event, and that is also what the host emits for an omitted or empty filter. A dynamic list still filters at runtime when it is not
+empty, so the consumer checks `event.type`. It is live: no replay of earlier facts, no cursor. An unknown type is logged and
 ignored. It ends when the plugin unloads; ending the stream (or leaving the `for await` loop) ends it early. These are the same
 facts and the same payloads as the HTTP event stream.
 
@@ -450,8 +459,9 @@ live under `context.experimental`.
 
 ### `agent.hook("experimental.choose.before")`
 
-Fires once for a new session whose caller named no agent, on the machine that starts it, before `start.before`. The
-agent a caller names is final and this hook is not asked.
+Fires on this machine, before `start.before`, when a start here names no agent. That includes a session this machine
+forwards to another machine: the agent is chosen here and sent with the call, and the other machine does not ask again.
+A caller that names an agent is final and this hook is not asked.
 
 | Field             | Type                  | Read/write | Meaning                               | Picked from                   |
 | ----------------- | --------------------- | ---------- | ------------------------------------- | ----------------------------- |
@@ -460,8 +470,10 @@ agent a caller names is final and this hook is not asked.
 | `prompt`          | `string`              | read       | its task                              | `AgentChoice.prompt`          |
 | `agent`           | `string \| undefined` | write      | the agent id to use                   | `AgentChoice.agent`           |
 
-When no callback leaves an `agent`, vibest's built-in choice applies (the coordinator for a root session, `general`
-for a subagent). **Refuse** with `SessionRefused`; a crash or timeout fails the start like `start.before`.
+The built-in `vibest.agent` hook runs before a user hook and sets `coordinator` when there is no parent session,
+otherwise `general`. A user hook sees that choice. Leave `agent` unchanged to keep it, or set it to replace it. Clear
+it and the start is refused (`no plugin chose an agent; name one with --agent`). The choice is not listed in the
+session's routing changes. **Refuse** with `SessionRefused`; a crash or timeout fails the start like `start.before`.
 
 Experimental because one decider per session and its place before `start.before` may change.
 
@@ -493,7 +505,7 @@ Experimental because tool names and inputs differ per harness and are passed thr
 ```ts
 type SessionStatus = {
   readonly sessionId: string
-  readonly machine?: string | null
+  readonly machine?: string
   readonly status: "idle" | "working" | "blocked" | "unseen_turn" | "unknown"
   readonly finishedTurns: number | null
   readonly git:
@@ -509,7 +521,8 @@ type SessionStatus = {
 }
 ```
 
-`Session.Status` as `vibest read` prints it. Experimental because it is an observation of the terminal, which may move.
+`machine` is optional and omitted; a status read here does not name a machine. `Session.Status` as `vibest read` prints
+it. Experimental because it is an observation of the terminal, which may move.
 
 ## Errors
 
@@ -604,10 +617,12 @@ export default Plugin.define({
           const failed = yield* session.get(fact.data.sessionId)
 
           if (failed?.parentSessionId == null) return
-          yield* session.send(failed.parentSessionId, {
-            text: `${failed.title} (${failed.sessionId}) failed: ${fact.data.failure.message}`,
-            requestId: `failed:${failed.sessionId}:${fact.data.executionId}`,
-          })
+          yield* session
+            .send(failed.parentSessionId, {
+              text: `${failed.title} (${failed.sessionId}) failed: ${fact.data.failure.message}`,
+              requestId: `failed:${failed.sessionId}:${fact.data.executionId}`,
+            })
+            .pipe(Effect.catch((error) => Effect.logWarning(error.message)))
         }),
       ),
       Effect.forkScoped,
@@ -623,16 +638,20 @@ import { Plugin } from "@vibest/plugin"
 
 export default Plugin.define({
   id: "failure-notifier",
-  setup: ({ session, event }) => {
+  setup: ({ log, session, event }) => {
     void (async () => {
       for await (const fact of event.subscribe({ types: ["session.execution.failed"] })) {
         const failed = await session.get(fact.data.sessionId)
 
         if (failed?.parentSessionId == null) continue
-        await session.send(failed.parentSessionId, {
-          text: `${failed.title} (${failed.sessionId}) failed: ${fact.data.failure.message}`,
-          requestId: `failed:${failed.sessionId}:${fact.data.executionId}`,
-        })
+        try {
+          await session.send(failed.parentSessionId, {
+            text: `${failed.title} (${failed.sessionId}) failed: ${fact.data.failure.message}`,
+            requestId: `failed:${failed.sessionId}:${fact.data.executionId}`,
+          })
+        } catch (error) {
+          log.error(error instanceof Error ? error.message : String(error))
+        }
       }
     })()
   },
