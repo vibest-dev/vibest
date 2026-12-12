@@ -1,52 +1,33 @@
 import { assert, describe, it } from "@effect/vitest"
 
-import { MachineUnavailable } from "../src/machine.ts"
+import { MachineUnavailable, type MachineStatus } from "../src/machine.ts"
+
+const unavailable = (status: MachineStatus, message: string) =>
+  new MachineUnavailable({ machine: "mb", status, message })
 
 describe("MachineUnavailable", () => {
-  it("a disconnected in-flight call is not described as never sent or safe to repeat", () => {
-    const lost = new MachineUnavailable({
-      machine: "mb",
-      status: "connected",
-      message:
-        "lost the line to mb during the call (the connection failed); it may have happened there; check, then retry",
-    })
+  it("no status promises a write was never sent or safe to repeat", () => {
+    for (const status of ["connecting", "unreachable", "connected"] as const) {
+      const error = unavailable(status, "lost the line to mb during the call; it may have happened there")
 
-    assert.equal(lost.status, "connected")
-    assert.notInclude(lost.action, "nothing was sent")
-    assert.match(lost.action, /check its effect there before retrying a write/)
-    assert.notMatch(lost.action, /^Retry/)
+      assert.equal(error.status, status)
+      assert.notInclude(error.action, "nothing was sent")
+      assert.match(error.action, /before retrying a write/)
+    }
   })
 
-  it("preflight guidance stays when the call is known not to have left", () => {
-    const connecting = new MachineUnavailable({
-      machine: "mb",
-      status: "connecting",
-      message: "still connecting to mb; try again in a moment",
-    })
+  it("login, upgrade and connectivity keep their own recovery step", () => {
+    const connecting = unavailable("connecting", "still connecting to mb; try again in a moment")
+    const unreachable = unavailable("unreachable", "mb is unreachable: the connection failed")
+    const login = unavailable("needs_login", "mb needs a login typed by a person")
+    const upgrade = unavailable("needs_upgrade", "mb runs another vibest generation")
 
-    const unreachable = new MachineUnavailable({
-      machine: "mb",
-      status: "unreachable",
-      message: "mb is unreachable: the connection failed",
-    })
-
-    const login = new MachineUnavailable({
-      machine: "mb",
-      status: "needs_login",
-      message: "mb needs a login typed by a person",
-    })
-
-    const upgrade = new MachineUnavailable({
-      machine: "mb",
-      status: "needs_upgrade",
-      message: "mb runs another vibest generation",
-    })
-
-    assert.include(connecting.action, "nothing was sent")
-    assert.match(connecting.action, /connecting/)
-    assert.include(unreachable.action, "nothing was sent")
+    assert.match(connecting.action, /Retry in a few seconds; mb is connecting/)
+    assert.match(unreachable.action, /Retry once mb is reachable/)
     assert.equal(login.actionBy, "user")
     assert.match(login.action, /vibest machine login mb/)
     assert.match(upgrade.action, /vibest machine upgrade mb/)
+    assert.notInclude(login.action, "nothing was sent")
+    assert.notInclude(upgrade.action, "nothing was sent")
   })
 })
