@@ -4,6 +4,7 @@ import path from "node:path"
 
 import { detectPlatformTarget } from "@vibest/cli/platform-target"
 
+import { turnSettled } from "../agent-status.ts"
 import type { Check } from "../check.ts"
 import { ask, entryRun, reply, sseHeaders, text, type Message } from "../fake-model.ts"
 import { stdioMcpSource } from "../fixtures/stdio-mcp.ts"
@@ -910,11 +911,7 @@ const exits: ReadonlyArray<Check> = [
         const before = await statusOf()
         expect(before === "working" || before === "blocked", `status while the model is held: ${before}`)
         p.model.release()
-        await until(
-          "the session is idle",
-          async () => ["idle", "unseen_turn"].includes((await statusOf()) ?? ""),
-          3_000,
-        )
+        await until("the session is idle", async () => turnSettled(await statusOf()), 3_000)
       } finally {
         await p.close()
       }

@@ -1,3 +1,5 @@
+import type { AgentStatus } from "@vibest/schema/session"
+
 import { shortFolder } from "../../shared/pane-name.ts"
 import type { ProjectGroup } from "../../shared/project-groups.ts"
 import { LOCAL } from "../../shared/vibest-model.ts"
@@ -15,10 +17,18 @@ export interface ProjectCard {
 
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`
 
+const note: Record<AgentStatus, "working" | "needs you" | null> = {
+  idle: null,
+  working: "working",
+  blocked: "needs you",
+  unseen_turn: null,
+  unknown: null,
+}
+
 export const projectCard = (g: ProjectGroup, home: string): ProjectCard => {
   const running = g.sessions.filter((s) => s.address !== null)
-  const waiting = running.filter((s) => s.status === "blocked").length
-  const working = running.filter((s) => s.status === "working").length
+  const waiting = running.filter((s) => note[s.status] === "needs you").length
+  const working = running.filter((s) => note[s.status] === "working").length
 
   const agents =
     running.length === 0

@@ -1,3 +1,4 @@
+import type { AgentStatus } from "@vibest/schema/session"
 import { h_flex, v_flex } from "gpui-base"
 import { div, type Element, image, svg } from "gpui-kit"
 
@@ -21,7 +22,7 @@ import {
   TAG_HEIGHT,
   TAG_INSET_X,
 } from "../../shared/tokens.ts"
-import { LOCAL, type VibestState } from "../../shared/vibest-model.ts"
+import { LOCAL, STATUS_TONE, type VibestState } from "../../shared/vibest-model.ts"
 import type { VibestIssue } from "../../shared/vibest-source.ts"
 import type { InspectorUi } from "./inspector-types.ts"
 import { type AgentCard, agentCards, machineNote, type ProjectBundle, projectOfflineMachines } from "./panel-data.ts"
@@ -35,12 +36,8 @@ const firstBranch = (branch: string): string => {
   return rest.length > 0 ? `${first} +${rest.length}` : first
 }
 
-const statusText = (t: Theme, status: string): Element =>
-  div()
-    .flex_none()
-    .text_size(SMALL())
-    .text_color(t[status] ?? t.idle ?? t.dim)
-    .child(statusLabel(status))
+const statusText = (t: Theme, status: AgentStatus): Element =>
+  div().flex_none().text_size(SMALL()).text_color(t[STATUS_TONE[status]]).child(statusLabel(status))
 
 const agentIcon = (t: Theme, harness: string): Element => {
   const visual = harnessVisual(harness, [])

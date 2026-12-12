@@ -1,3 +1,5 @@
+import type { AgentStatus } from "@vibest/schema/session"
+
 import type { ProjectGroup } from "../../shared/project-groups.ts"
 import { LOCAL, type SessionReply } from "../../shared/vibest-model.ts"
 
@@ -71,16 +73,24 @@ const lastReply = (group: ProjectGroup, replies: readonly SessionReply[]): strin
   return newest === null ? null : firstLines(newest.reply.reply)
 }
 
-const count = (group: ProjectGroup, statuses: readonly string[]): number =>
-  group.sessions.filter((s) => statuses.includes(s.status)).length
+const BUCKET = {
+  idle: "idle",
+  working: "working",
+  blocked: "blocked",
+  unseen_turn: "idle",
+  unknown: "none",
+} as const satisfies Record<AgentStatus, "working" | "blocked" | "idle" | "none">
+
+const count = (group: ProjectGroup, bucket: "working" | "blocked" | "idle"): number =>
+  group.sessions.filter((s) => BUCKET[s.status] === bucket).length
 
 export const switcherCard = (group: ProjectGroup, replies: readonly SessionReply[]): SwitcherCard => ({
   key: group.key,
   label: group.label,
   machine: [...new Set(group.members.map((m) => (m.machine === LOCAL ? HERE : m.machine)))].join(", "),
-  working: count(group, ["working"]),
-  blocked: count(group, ["blocked"]),
-  idle: count(group, ["idle", "unseen_turn"]),
+  working: count(group, "working"),
+  blocked: count(group, "blocked"),
+  idle: count(group, "idle"),
   latest: group.sessions[0]?.session.title ?? null,
   reply: lastReply(group, replies),
 })

@@ -1,6 +1,7 @@
 import fs from "node:fs/promises"
 import path from "node:path"
 
+import { turnSettled } from "../agent-status.ts"
 import type { Check } from "../check.ts"
 import { ask, creatorIn, holdsSlowMessageModel, piDir } from "../fake-model.ts"
 import { alive, binary, expect, needs, row, rows, SESSIONS, until } from "../world.ts"
@@ -134,7 +135,7 @@ const checks: ReadonlyArray<Check> = [
           async () => {
             const now = await statuses()
 
-            return now.length === 2 && now.every((s) => s.status === "idle" || s.status === "unseen_turn")
+            return now.length === 2 && now.every((s) => turnSettled(s.status))
           },
           30_000,
         ).catch(async (e: Error) => {

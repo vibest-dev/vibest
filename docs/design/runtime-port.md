@@ -55,7 +55,7 @@ is the shape; each `packages/runtime-*` shows how it implements one):
 - `state(terminal)`: harness integration only.
 - `session(terminal)`: the harness's reports only.
 - `present(terminal, info)`: the `label` given to `open`.
-- `seen`, `see`: never `done` in Watch.
+- `seen`, `see`: never `unseen_turn` in Watch.
 - `attach(target, terminal?)`: none.
 - `link()`: other machines cannot show its terminals.
 - `locate(remote, sessions)`: remote rows say "cannot be shown here".

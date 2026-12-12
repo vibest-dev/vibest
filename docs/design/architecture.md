@@ -1251,8 +1251,7 @@ prompt from the entry session or from vibest's own delivery is ignored). Of the 
 - `event.subscribe` and `Session.Seen` (user only, `projects` capability) serve the desktop. A session row carries `finished` (the
   runtime's count of finished executions, null without `seen`) and `status` `unseen_turn` when it is idle and its finished count is past
   the runtime's seen mark. A project row is the stored `Project.Info` and carries no activity: the desktop shows the
-  first of blocked, unseen_turn, working its sessions show, else idle (herdr's order: a finished agent waiting for the user
-  outranks a busy one). `Session.Seen({id, finished})`
+  first of blocked, working, unseen_turn its sessions show, else idle. `Session.Seen({id, finished})`
   raises that mark to `finished` only when it rises and no further than the runtime's count; anything else writes nothing.
 - `event.subscribe` (user only, optional `types`) is one live stream: `server.connected` with only the stream id
   first, then the rows (`*.updated`, `*.removed`, `issue.updated`) and the public stored facts as they commit. The
