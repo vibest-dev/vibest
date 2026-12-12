@@ -565,9 +565,31 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
     })
 
     const list = Effect.sync(() => slots.map(info))
+
+    let configProblems: ReadonlyArray<string> = []
+
+    const noteConfig = (problems: ReadonlyArray<string>) =>
+      Effect.sync(() => {
+        configProblems = problems
+      })
+
     const importing = (sources: ReadonlyArray<string>) => Effect.sync(() => void (loading = sources))
 
-    return { service: Service.of({ agent, start, guard, list, settled, machine }), activate, holdNow, importing }
+    return {
+      service: Service.of({
+        agent,
+        start,
+        guard,
+        list,
+        configProblems: Effect.sync(() => configProblems),
+        settled,
+        machine,
+      }),
+      activate,
+      holdNow,
+      importing,
+      noteConfig,
+    }
   })
 
 export type Host = Effect.Success<ReturnType<typeof makeHost>>

@@ -292,6 +292,9 @@ importers:
       '@vibest/cli':
         specifier: workspace:*
         version: link:../packages/cli
+      '@vibest/schema':
+        specifier: workspace:*
+        version: link:../packages/schema
       effect:
         specifier: 4.1.7
         version: 4.1.7

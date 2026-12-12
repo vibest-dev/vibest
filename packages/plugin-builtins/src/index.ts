@@ -5,7 +5,7 @@ import type { Plugin } from "@vibest/plugin/effect"
 import { plugin as runtimeHerdrCore } from "@vibest/runtime-herdr-core/plugin"
 import { plugin as runtimeHerdr } from "@vibest/runtime-herdr/plugin"
 import { plugin as runtimeRex } from "@vibest/runtime-rex/plugin"
-import { Effect, FileSystem, Path, Predicate, type Schema } from "effect"
+import { Effect, FileSystem, Path, type Schema } from "effect"
 
 import { agentFilesPlugin } from "./agent-files.ts"
 import { agentPlugin } from "./agent.ts"
@@ -29,26 +29,21 @@ const builtin = (plugin: Plugin.Plugin): Builtin => ({
   plugin,
 })
 
-const savedHarness = (home: string, parseJsonc: (text: string) => Schema.Json) =>
+const savedHarness = (home: string, defaultHarnessOf: (text: string) => string | undefined) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
     const config = path.join(home, "vibest.json")
 
     return fs.readFileString(config).pipe(
-      Effect.flatMap((text) => Effect.try(() => parseJsonc(text))),
-      Effect.map((raw) => {
-        const value = Predicate.hasProperty(raw, "defaultHarness") ? raw.defaultHarness : undefined
-
-        return Predicate.isString(value) && value !== "" ? value : undefined
-      }),
+      Effect.flatMap((text) => Effect.try(() => defaultHarnessOf(text))),
       Effect.orElseSucceed(() => undefined),
     )
   })
 
 export const pre = (
   home: string,
-  parseJsonc: (text: string) => Schema.Json,
+  defaultHarnessOf: (text: string) => string | undefined,
   readTranscript: (file: string) => string,
 ) =>
   Effect.gen(function* () {
@@ -58,7 +53,7 @@ export const pre = (
     const grok = yield* grokPlugin
     const opencode = yield* opencodePlugin
     const agentFiles = yield* agentFilesPlugin(home)
-    const defaultHarness = yield* savedHarness(home, parseJsonc)
+    const defaultHarness = yield* savedHarness(home, defaultHarnessOf)
 
     return [
       builtin(agentPlugin),

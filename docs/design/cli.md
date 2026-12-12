@@ -3,7 +3,7 @@
 The command surface: what each command is for, and who calls it. Help text (`vibest --help`) is the short form of this. Three callers:
 
 - **User.** A terminal that is not a session. Bare `vibest` starts a root session of the project there.
-- **Agent.** A session. Its environment has `VIBEST_SESSION_ID`. `vibest run` is how it starts another session.
+- **Agent.** A session. Its environment is the table in [sessions](../features/sessions.md). `vibest run` is how it starts another session.
 - **Harness integration.** The plugin or hook vibest installed in a harness. It reports prompts, execution ends and tool calls. An agent does not run these commands.
 
 A session interrupts, reads and archives the sessions whose nearest unarchived creator it is (the sessions it started, and theirs once those are archived), and sends only to the sessions it is linked to (`vibest run` links a new session and the session that started it both ways).

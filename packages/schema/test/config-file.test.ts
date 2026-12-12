@@ -1,20 +1,96 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Schema } from "effect"
 
-import { ConfigFile } from "../src/config-file.ts"
+import { ConfigFile, diagnose, parseConfigText } from "../src/config-file.ts"
+
+const commented = `// mine
+{
+  "url": "https://a//b/*c*/",
+  "defaultRuntime": "rex",
+  /* agent */ "defaultHarness": "pi",
+}
+`
 
 describe("ConfigFile", () => {
-  it("still reads a vibest.json that has keys vibest no longer knows", () => {
-    const file = {
-      defaultHarness: "pi",
-      tcpListener: false,
-      cloneDirectory: "~/src",
-      updateCheck: false,
-      logLevel: "debug",
-      modelsUrl: "http://127.0.0.1:1",
-      machineKind: "server",
-    }
+  it("reads comments and trailing commas, and keeps a key vibest no longer knows while naming it", () => {
+    const raw = parseConfigText(commented)
+    const found = diagnose(raw)
 
-    assert.deepStrictEqual(Schema.decodeUnknownSync(ConfigFile)(file), { defaultHarness: "pi" })
+    assert.deepStrictEqual(Schema.decodeUnknownSync(ConfigFile)(raw), {
+      defaultRuntime: "rex",
+      defaultHarness: "pi",
+    })
+    assert.strictEqual(found.defaultRuntime, "rex")
+    assert.strictEqual(found.defaultHarness, "pi")
+    assert.deepStrictEqual(found.problems, ['vibest.json key "url" is unknown and ignored'])
+  })
+
+  it("keeps a valid section when another section is bad, and does not apply a broken codemode allowlist", () => {
+    const found = diagnose({
+      plugins: ["./plugin.ts", { package: "vibest.idle-stop", options: { idleMinutes: 1 } }, 4],
+      concurrency: [{ max: 2 }, { harness: "pi", max: 1 }],
+      codemode: { vibest: "all" },
+      providers: { local: { name: "Local" } },
+      runtime: "herdr",
+      logLevel: "debug",
+    })
+
+    assert.deepStrictEqual(found.plugins, ["./plugin.ts"])
+    assert.strictEqual(found.pluginsInvalid, false)
+    assert.deepStrictEqual(found.concurrency, [{ max: 2 }, { harness: "pi", max: 1 }])
+    assert.strictEqual(found.concurrencyInvalid, false)
+    assert.strictEqual(found.codemode, undefined)
+    assert.ok(found.codemodeProblem?.includes("allowlist is not applied"))
+    assert.strictEqual(found.providers?.local?.name, "Local")
+    assert.ok(found.problems.some((problem) => problem.includes('rename that key to "plugin"')))
+    assert.ok(found.problems.some((problem) => problem.includes("plugins[2]")))
+    assert.ok(found.problems.some((problem) => problem.includes('key "runtime"')))
+    assert.ok(found.problems.some((problem) => problem.includes('key "logLevel"')))
+    assert.ok(found.problems.some((problem) => problem.startsWith("vibest.json codemode:")))
+  })
+
+  it("does not turn one bad section into an empty plugins list or a cleared concurrency limit", () => {
+    const found = diagnose({ plugins: { package: "./x" }, concurrency: { max: 4 }, defaultHarness: "" })
+
+    assert.strictEqual(found.pluginsInvalid, true)
+    assert.deepStrictEqual(found.plugins, [])
+    assert.strictEqual(found.concurrencyInvalid, true)
+    assert.strictEqual(found.defaultHarness, undefined)
+    assert.ok(found.problems.some((problem) => problem.includes("last valid list is kept")))
+    assert.ok(found.problems.some((problem) => problem.includes("last valid rules are kept")))
+  })
+
+  it("rejects an unclosed comment", () => {
+    assert.throws(() => parseConfigText("{ /* never"), /unclosed comment/)
+  })
+
+  it("accepts a path, a builtin id and a removal, and rejects an npm package", () => {
+    const found = diagnose({
+      plugins: [
+        "./plugins/x.ts",
+        "vibest.idle-stop",
+        "-vibest.guard",
+        "left-pad",
+        { plugin: "../y", options: { n: 1 } },
+      ],
+    })
+
+    assert.deepStrictEqual(found.plugins, [
+      "./plugins/x.ts",
+      "vibest.idle-stop",
+      "-vibest.guard",
+      { plugin: "../y", options: { n: 1 } },
+    ])
+    assert.ok(
+      found.problems.some((problem) => problem.includes("left-pad") && problem.includes("npm plugins are not loaded")),
+    )
+  })
+
+  it("reports an unknown field inside a provider and keeps the fields it knows", () => {
+    const found = diagnose({ providers: { test: { name: "Local", header: "x" } } })
+
+    assert.strictEqual(found.providers?.test?.name, "Local")
+    assert.strictEqual(found.providersProblem, undefined)
+    assert.ok(found.problems.some((problem) => problem.includes('providers.test key "header"')))
   })
 })

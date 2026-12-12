@@ -40,7 +40,7 @@ export default Plugin.define({
 ```
 
 Drop the file into `$VIBEST_HOME/plugins/`, or add the file or a folder (`index.ts`, or a `package.json` with `exports`) to `plugins` in `vibest.json`. `context.options` holds the
-options its entry gives (`{ "package": "./my-plugin", "options": { … } }`); they reload live. Vibestd's plugin list (`GET /api/plugin`)
+options its entry gives (`{ "plugin": "./my-plugin", "options": { … } }`); they reload live. Vibestd's plugin list (`GET /api/plugin`)
 lists every plugin, builtins first, with its status and counters.
 
 ## Context

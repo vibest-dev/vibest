@@ -36546,11 +36546,18 @@
           },
           "cursor": {
             "$ref": "#/components/schemas/PageCursor"
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
           "data",
-          "cursor"
+          "cursor",
+          "problems"
         ],
         "additionalProperties": false
       },
