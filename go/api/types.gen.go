@@ -4718,8 +4718,9 @@ func (v *McpServerNotFoundEncoded) UnmarshalJSON(data []byte) error {
 }
 
 type McpServerPage struct {
-	Data   []McpServerInfo `json:"data"`
-	Cursor PageCursor      `json:"cursor"`
+	Data     []McpServerInfo `json:"data"`
+	Cursor   PageCursor      `json:"cursor"`
+	Problems []string        `json:"problems"`
 }
 
 func (v McpServerPage) MarshalJSON() ([]byte, error) {

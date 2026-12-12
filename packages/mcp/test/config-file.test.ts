@@ -21,7 +21,8 @@ const migrated: McpSchema.ServerConfig = {
 const run = <A, E>(effect: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path>) =>
   effect.pipe(Effect.provide(BunServices.layer), Effect.runPromise)
 
-const read = (fileSystem: FileSystem.FileSystem, configPath: string) => readConfigFile(fileSystem, configPath)
+const read = (fileSystem: FileSystem.FileSystem, configPath: string) =>
+  Effect.map(readConfigFile(fileSystem, configPath), (config) => config.servers)
 
 describe("mcp.json", () => {
   it("loads a previous-shape entry in the new shape, and rewrites only that entry when it is the one written", async () => {
@@ -162,6 +163,28 @@ describe("mcp.json", () => {
       expect(written.mcpServers.kept).toEqual(kept)
       expect(written.mcpServers.future).toEqual(future)
       expect(written.mcpServers["1"]).toEqual(added)
+    })
+  })
+
+  it("names each entry it does not load and why, and tells a Claude-style entry what to change", async () => {
+    await withTempDirAsync("vibest-mcp-config-", async (dir) => {
+      const configPath = path.join(dir, "mcp.json")
+      const claude = { command: "npx", args: ["-y", "server"], env: { KEY: "v" } }
+      fs.writeFileSync(
+        configPath,
+        JSON.stringify({ mcpServers: { claude, kept: { type: "local", command: ["stay"] } } }),
+      )
+
+      const config = await run(
+        Effect.gen(function* () {
+          return yield* readConfigFile(yield* FileSystem.FileSystem, configPath)
+        }),
+      )
+
+      expect(Object.keys(config.servers)).toEqual(["kept"])
+      expect(config.problems).toEqual([
+        `${configPath} mcpServers.claude is written for another tool: vibest takes { "type": "local", "command": ["<program>", ...<args>], "environment": { ... } }, so move args into command and rename env to environment; it is not loaded`,
+      ])
     })
   })
 

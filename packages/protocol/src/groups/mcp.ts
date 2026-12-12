@@ -13,7 +13,7 @@ const ToolPage = Page("McpToolPage", Mcp.ToolInfo)
 
 const endpoints = HttpApiGroup.make("server.mcp").add(
   HttpApiEndpoint.get("mcp.list", "/api/mcp", {
-    success: Page("McpServerPage", Mcp.ServerInfo),
+    success: Page("McpServerPage", Mcp.ServerInfo, { problems: Schema.Array(Schema.String) }),
   }).pipe(described("List configured MCP servers", "agent", { codemode: "default" })),
   HttpApiEndpoint.put("mcp.add", "/api/mcp/server/:server", {
     params: ServerPath,
