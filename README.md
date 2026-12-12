@@ -10,10 +10,10 @@ It runs inside herdr or Rex, the terminal you already use. You see that program'
 curl -fsSL https://github.com/vibest-dev/vibest/releases/download/v0.0.2-beta.17/install.sh | sh -s -- --beta
 ```
 
-Then type `vibest`.
+In your Git repository, type `vibest`.
 
 vibest is a public beta: anyone can install it. Until 1.0, the HTTP API, the CLI and the plugin API may still change incompatibly, and the release notes list every breaking change. Endpoints under `/api/experimental` change most.
 
-The rest is in the [docs](docs/index.md). Updates, other ways to install, and removing vibest are in [Distribution](docs/design/distribution.md).
+[Opening a session](docs/features/entry.md) explains how to get started. Updates, other ways to install, and removing vibest are in [Distribution](docs/design/distribution.md).
 
 Developing vibest: [AGENTS.md](AGENTS.md).
