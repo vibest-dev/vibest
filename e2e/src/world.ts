@@ -246,6 +246,7 @@ export class World {
       env,
       {
         VIBEST_HOME: this.vibestHome,
+        VIBEST_TEST_BUILTINS: this.root,
         PI_CODING_AGENT_DIR: this.config.pi,
         CLAUDE_CONFIG_DIR: this.config.claude,
         AGYX_PROFILE: process.env.AGYX_PROFILE,
@@ -967,8 +968,7 @@ export const herdr = (socket: string, method: string, params: Schema.JsonObject)
 
 export { vibestd, vibestdEvents } from "./world-http.ts"
 
-export const runId = async (w: World, args: ReadonlyArray<string>, options: Parameters<World["okViaEntry"]>[1] = {}) =>
-  (JSON.parse(await w.okViaEntry(["run", ...args], options)) as { sessionId: string }).sessionId
+export { runArgs, runId, type Run } from "./world/run.ts"
 
 export const replyOf = async (w: World, sub: string, cwd?: string) =>
   (await w.json<{ reply?: { text?: string | null } | null }>(["result", sub], cwd === undefined ? {} : { cwd })).reply

@@ -1,7 +1,7 @@
 import * as NodePath from "@effect/platform-node-shared/NodePath"
 import * as NodeSocket from "@effect/platform-node-shared/NodeSocket"
 import { DEFAULT_SESSION, defaultSocketPath, Hc, SocketConnector } from "@vibest/herdr-core-sdk"
-import * as VibestPlugin from "@vibest/plugin/effect"
+import * as VibestPlugin from "@vibest/plugin/builtin"
 import { Config, Effect, Layer, Option, Stream } from "effect"
 
 import { CALLER_ENV, terminalFrom } from "./caller.ts"

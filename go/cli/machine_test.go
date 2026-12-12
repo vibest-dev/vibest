@@ -4,25 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/vibest-dev/vibest/go/api"
 	"github.com/vibest-dev/vibest/go/internal/testkit"
 )
-
-func TestMachineAddedAndNoteLinesMatchTypeScript(t *testing.T) {
-	added := api.MachineAddResponse{Machine: api.MachineInfo{Name: "mini", MachineId: "123456789abcdef0", Version: new("0.2.0")}, Notes: []api.MachineAddedNotesItem{
-		{Message: "using ssh config"},
-		{Plugin: new("vibest.hc"), Message: "hc outdated", Fix: new("upgrade hc")},
-	}}
-	for got, want := range map[string]string{
-		machineAddedLine(added):         "added mini (12345678), vibest 0.2.0; connected",
-		machineNoteLine(added.Notes[0]): "note: using ssh config",
-		machineNoteLine(added.Notes[1]): "note (vibest.hc): hc outdated; fix: upgrade hc",
-	} {
-		if got != want {
-			t.Errorf("got %q, want %q", got, want)
-		}
-	}
-}
 
 func TestMachineLsAndRemovePrintTheBody(t *testing.T) {
 	h := newHarness(t, false)
@@ -66,7 +49,7 @@ func TestMachineAddPrintsTheMachineAndItsNotes(t *testing.T) {
 	}
 	out, req := h.configCall(t, []string{"machine", "add", "mini", "user@host"}, "200 OK",
 		`{"machine":{"name":"mini","machineId":"abcdef1234567890","target":{"type":"ssh","destination":"user@host"},"status":"connected","version":"0.2.0"},"notes":[{"plugin":null,"message":"ok","fix":null},{"plugin":"vibest.hc","message":"warn","fix":"run hc"}]}`)
-	configWant(t, out, 0, "added mini (abcdef12), vibest 0.2.0; connected\nnote: ok\nnote (vibest.hc): warn; fix: run hc\n", "")
+	configWant(t, out, 0, `{"machine":{"name":"mini","machineId":"abcdef1234567890","target":{"type":"ssh","destination":"user@host"},"status":"connected","version":"0.2.0"},"notes":[{"plugin":null,"message":"ok","fix":null},{"plugin":"vibest.hc","message":"warn","fix":"run hc"}]}`+"\n", "")
 	if req.Method != "POST" || req.Route != "/api/machine" || req.Body != `{"name":"mini","target":{"type":"ssh","destination":"user@host"}}` {
 		t.Fatalf("add request %+v", req)
 	}

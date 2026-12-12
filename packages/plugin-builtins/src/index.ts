@@ -1,7 +1,7 @@
 import { agyPlugin, claudePlugin, grokPlugin, opencodePlugin, piPlugin } from "@vibest/plugin-harnesses"
 import idleStop from "@vibest/plugin-idle-stop"
 import reportReminder from "@vibest/plugin-report-reminder"
-import type { Plugin } from "@vibest/plugin/effect"
+import type { Plugin } from "@vibest/plugin/builtin"
 import { plugin as runtimeHerdrCore } from "@vibest/runtime-herdr-core/plugin"
 import { plugin as runtimeHerdr } from "@vibest/runtime-herdr/plugin"
 import { plugin as runtimeRex } from "@vibest/runtime-rex/plugin"

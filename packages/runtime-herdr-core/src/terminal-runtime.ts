@@ -1,8 +1,8 @@
 import { NodeFileSystem, NodePath } from "@effect/platform-node-shared"
 import { api, type HcFailure, type HcClient, HcTransportError, type Notice } from "@vibest/herdr-core-sdk"
-import type * as VibestPlugin from "@vibest/plugin/effect"
-import { Runtime as RuntimeApi } from "@vibest/plugin/effect"
-import { isShellHandoff, launchLine, typedLine } from "@vibest/plugin/effect/launch"
+import type * as VibestPlugin from "@vibest/plugin/builtin"
+import { Runtime as RuntimeApi } from "@vibest/plugin/builtin"
+import { isShellHandoff, launchLine, typedLine } from "@vibest/plugin/builtin/launch"
 import { Host } from "@vibest/plugin/host"
 import { SessionPrefix } from "@vibest/schema/id"
 import {

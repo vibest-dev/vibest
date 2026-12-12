@@ -190,5 +190,5 @@ message, which only the user sends. The calls about a vibestd itself (`server.st
 ## M20. A handoff stays on the session's machine
 
 A session is handed over on the machine it runs on (another harness, provider or model). `vibest handoff` takes no
-machine: `vibest handoff <id> --machine <other>` fails at the parser with a non-zero exit (`unknown flag: --machine`),
+machine: it has no `--machine` flag, so a handoff that names one fails at the parser with a non-zero exit (`unknown flag: --machine`),
 nothing is sent, the session stays where it runs and its process keeps running.

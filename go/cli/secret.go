@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"encoding/json"
 	"errors"
 	"io"
 	"os"
@@ -21,12 +20,12 @@ func secretCommand() *Command {
 		Subcommands: []*Command{
 			{
 				Name:  "ls",
-				About: "Each secret's name and description, never its value, as JSON: {data, cursor}",
+				About: "Each secret's name and description, never its value, as JSON",
 				Run:   secretLs,
 			},
 			{
 				Name:  "has",
-				About: "Check that secrets exist, as JSON: each name with true or false (exit 0 only when all do)",
+				About: "Check that secrets exist; prints nothing. Exit 0 when all exist; exit 1 with SecretNotFound naming the missing ones",
 				Args: []*Arg{
 					{ID: "names", Help: "Secret names", ValueName: "name", Action: Append, Min: 1, Max: Unbounded, Required: true},
 				},
@@ -91,13 +90,7 @@ func secretCommand() *Command {
 const minImportLength = 8
 
 func secretLs(m *Matches) int {
-	listed, err := requestJSON("GET", "/api/secret", nil)
-	if err != nil {
-		WriteStderrLine(err.Error())
-		return 1
-	}
-	writeJSONLine(listed)
-	return 0
+	return executeAnswer("GET", "/api/secret", nil)
 }
 
 func secretHas(m *Matches) int {
@@ -106,32 +99,32 @@ func secretHas(m *Matches) int {
 
 func secretGet(m *Matches) int {
 	name, _ := m.Value("name")
-	return finishAuth(secretGetRun(name, m.Flag("reveal")))
+	return exitWith(secretGetRun(name, m.Flag("reveal")))
 }
 
 func secretSet(m *Matches) int {
 	name, _ := m.Value("name")
-	return finishAuth(secretSetRun(name, m.Optional("description")))
+	return exitWith(secretSetRun(name, m.Optional("description")))
 }
 
 func secretRemoveRun(m *Matches) int {
 	name, _ := m.Value("name")
-	return finishAuth(secretRemove(name))
+	return exitWith(secretRemove(name))
 }
 
 func secretImport(m *Matches) int {
 	path, _ := m.Value("file")
-	return finishAuth(secretImportRun(path))
+	return exitWith(secretImportRun(path))
 }
 
 func secretRead(m *Matches) int {
 	path, _ := m.Value("file")
-	return finishAuth(secretReadRun(path))
+	return exitWith(secretReadRun(path))
 }
 
 func secretWrite(m *Matches) int {
 	path, _ := m.Value("file")
-	return finishAuth(secretWriteRun(path, m.Optional("content")))
+	return exitWith(secretWriteRun(path, m.Optional("content")))
 }
 
 func secretRoute(name string) string {
@@ -158,38 +151,24 @@ func findSecret(secrets []any, name string) (any, bool) {
 func secretHasRun(names []string) int {
 	secrets, err := loadSecrets()
 	if err != nil {
-		WriteStderrLine(err.Error())
-		return 1
+		return exitWith(err)
 	}
-	found := make([]bool, len(names))
-	all := true
-	for i, name := range names {
-		_, found[i] = findSecret(secrets, name)
-		all = all && found[i]
+	var missing []string
+	for _, name := range names {
+		if _, found := findSecret(secrets, name); !found {
+			missing = append(missing, name)
+		}
 	}
-	shown := sock.NewObject()
-	for i, name := range names {
-		shown.Set(name, found[i])
-	}
-	writeJSONLine(shown)
-	if all {
+	if len(missing) == 0 {
 		return 0
 	}
-	return 1
+	return exitWith(failure("SecretNotFound", "no secret named "+strings.Join(missing, ", ")))
 }
 
 func secretGetRun(name string, reveal bool) error {
 	if !reveal {
-		secrets, err := loadSecrets()
-		if err != nil {
-			return err
-		}
-		found, ok := findSecret(secrets, name)
-		if !ok {
-			return errors.New(missingSecret(name))
-		}
-		WriteStdoutLine(sock.PrettyJSON(found))
-		return nil
+		_, err := printAnswered(answerOn(nil, "GET", secretRoute(name), nil))
+		return err
 	}
 	if err := refuseToAgent("vibest secret get --reveal", "vibest secret get "+name+" --reveal"); err != nil {
 		return err
@@ -202,17 +181,13 @@ func secretGetRun(name string, reveal bool) error {
 	return nil
 }
 
-func missingSecret(name string) string {
-	return "Secret not found: " + name + ". Ask the user to run in a terminal of their own: vibest secret set " + name
-}
-
 func readStdinText() (string, error) {
 	data, err := io.ReadAll(os.Stdin)
 	if err != nil {
 		return "", errors.New(sock.OSErrorText(err))
 	}
 	if !utf8.Valid(data) {
-		return "", errors.New("stream did not contain valid UTF-8")
+		return "", failure("InvalidInput", "the input is not valid UTF-8")
 	}
 	return string(data), nil
 }
@@ -223,11 +198,11 @@ func readSecretValue(name string) (string, error) {
 	}
 	value, err := readStdinText()
 	if err != nil {
-		return "", errors.New("Could not read the value from stdin: " + err.Error())
+		return "", failure("StdinReadFailed", err.Error())
 	}
 	value = strings.TrimRight(value, "\r\n")
 	if value == "" {
-		return "", errors.New("No value on stdin")
+		return "", failure("InvalidInput", "no value on stdin")
 	}
 	return value, nil
 }
@@ -259,12 +234,11 @@ func secretSetRun(name string, description *string) error {
 		return err
 	}
 	if exists && !confirmed("Overwrite the value of "+name+"?") {
-		return errors.New("Cancelled")
+		return errCancelled
 	}
 	if err := storeSecret(name, value, description); err != nil {
 		return err
 	}
-	WriteStdoutLine("Saved " + name)
 	return nil
 }
 
@@ -273,13 +247,10 @@ func secretRemove(name string) error {
 		return err
 	}
 	if !confirmed("Remove " + name + "?") {
-		return errors.New("Cancelled")
+		return errCancelled
 	}
-	if _, err := requestJSON("DELETE", secretRoute(name), nil); err != nil {
-		return err
-	}
-	writeJSONLine(sock.NewObject().Set("removed", name))
-	return nil
+	_, err := requestJSON("DELETE", secretRoute(name), nil)
+	return err
 }
 
 type envEntry struct {
@@ -325,7 +296,7 @@ func readTextFile(path string) (string, error) {
 		return "", errors.New(sock.OSErrorText(err))
 	}
 	if !utf8.Valid(data) {
-		return "", errors.New("stream did not contain valid UTF-8")
+		return "", failure("InvalidInput", "the input is not valid UTF-8")
 	}
 	return string(data), nil
 }
@@ -336,7 +307,7 @@ func secretImportRun(path string) error {
 	}
 	content, err := readTextFile(path)
 	if err != nil {
-		return errors.New("Could not read " + path + ": " + err.Error())
+		return failure("FileReadFailed", "cannot read "+path+": "+err.Error())
 	}
 	var kept []envEntry
 	for _, entry := range parseDotEnv(content) {
@@ -354,7 +325,7 @@ func secretImportRun(path string) error {
 		WriteStdoutLine("Import " + entry.name)
 	}
 	if !confirmed("Import " + strconv.Itoa(len(kept)) + " secrets?") {
-		return errors.New("Cancelled")
+		return errCancelled
 	}
 	for _, entry := range kept {
 		if err := storeSecret(entry.name, entry.value, nil); err != nil {
@@ -367,7 +338,7 @@ func secretImportRun(path string) error {
 
 func absolutePath(path string) (string, error) {
 	if path == "" {
-		return "", errors.New("Could not resolve " + path + ": cannot make an empty path absolute")
+		return "", failure("InvalidInput", "cannot make an empty path absolute")
 	}
 	base := ""
 	switch {
@@ -378,7 +349,7 @@ func absolutePath(path string) (string, error) {
 	default:
 		cwd, err := syscall.Getwd()
 		if err != nil {
-			return "", errors.New("Could not resolve " + path + ": " + sock.OSErrorText(err))
+			return "", failure("InvalidInput", "cannot resolve "+path+": "+sock.OSErrorText(err))
 		}
 		base = cwd
 	}
@@ -430,26 +401,16 @@ func secretWriteRun(path string, given *string) error {
 	case !isTerminal(os.Stdin.Fd()):
 		read, err := readStdinText()
 		if err != nil {
-			return errors.New("Could not read the content from stdin: " + err.Error())
+			return failure("StdinReadFailed", err.Error())
 		}
 		content = read
 	default:
-		return errors.New("Provide the content with --content or on stdin")
+		return failure("InvalidInput", "give the content with --content or on stdin")
 	}
 	resolved, err := absolutePath(path)
 	if err != nil {
 		return err
 	}
-	written, err := requestJSON("POST", "/api/secret/file/write", sock.NewObject().Set("path", resolved).Set("content", content))
-	if err != nil {
-		return err
-	}
-	restored := uint64(0)
-	if number, ok := fieldOrNull(written, "restored").(json.Number); ok {
-		if value, err := strconv.ParseUint(string(number), 10, 64); err == nil {
-			restored = value
-		}
-	}
-	WriteStdoutLine("Wrote " + path + " (" + strconv.FormatUint(restored, 10) + " secrets restored)")
-	return nil
+	_, err = printAnswered(answerOn(nil, "POST", "/api/secret/file/write", sock.NewObject().Set("path", resolved).Set("content", content)))
+	return err
 }

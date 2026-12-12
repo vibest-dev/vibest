@@ -80,7 +80,7 @@ const executed = async (w: World, code: string, args: ReadonlyArray<string> = []
   return { ...ran, text: `${ran.stdout}${ran.stderr}`, parsed }
 }
 
-const harnessPlugin = (dir: string) => `import { Plugin } from "@vibest/plugin/effect"
+const harnessPlugin = (dir: string) => `import { Plugin } from "@vibest/plugin/builtin"
 const base = {
   ownHarnessSessionId: false,
   systemPromptInPrompt: false,
@@ -587,7 +587,7 @@ const harness: ReadonlyArray<Check> = [
       const entryId = (await w.entryOf(w.repository))!
       const before = row<{ n: number }>(w, "SELECT count(*) AS n FROM session")?.n ?? 0
 
-      const ran = await w.vibest(["run", "oldie", "--", "nope"], {
+      const ran = await w.vibest(["run", "--harness", "oldie", "--", "nope"], {
         env: { PATH: pathEnv, VIBEST_SESSION_ID: entryId },
       })
 
@@ -644,7 +644,7 @@ const harness: ReadonlyArray<Check> = [
       await w.entry()
       const home = path.join(os.homedir(), ".grok")
       const before = await grokTree(home)
-      const sessionId = await runId(w, ["grok", "--", "Reply with PINEAPPLE."], { timeoutMs: 180_000 })
+      const sessionId = await runId(w, { harness: "grok", prompt: "Reply with PINEAPPLE." }, { timeoutMs: 180_000 })
       let argv: ReadonlyArray<string> = []
       await until(
         "grok in the session's pane",
@@ -699,10 +699,10 @@ const machines: ReadonlyArray<Check> = [
       "vibest status and server.ping report the machine kind vibestd detected, the same after a restart, and it is not stored",
     run: async (w) => {
       const kindOf = async () => {
-        const status = await w.json<{ server: { machineKind?: string } }>(["status"])
+        const status = await w.json<{ server: { machineKind?: string } | null }>(["status"])
         const ping = await w.api<{ machineKind?: string }>("/api/server/ping")
 
-        return { status: status.server.machineKind, ping: ping.machineKind }
+        return { status: status.server?.machineKind, ping: ping.machineKind }
       }
 
       await w.ok(["server", "start"])
@@ -748,7 +748,7 @@ const update: ReadonlyArray<Check> = [
         )
         await fs.writeFile(
           path.join(w.vibestHome, "plugins", "sleeper.ts"),
-          `import { Plugin } from "@vibest/plugin/effect"
+          `import { Plugin } from "@vibest/plugin/builtin"
 export default Plugin.define({
   id: "e2e.sleeper",
   effect: (ctx) =>
@@ -777,7 +777,7 @@ export default Plugin.define({
         await w.entry({ processEnv: { PATH: pathEnv } })
         const entryId = (await w.entryOf(w.repository))!
 
-        const running = w.vibest(["run", "sleeper", "--", "hold"], {
+        const running = w.vibest(["run", "--harness", "sleeper", "--", "hold"], {
           env: { PATH: pathEnv, VIBEST_SESSION_ID: entryId },
           timeoutMs: 180_000,
         })
@@ -800,9 +800,9 @@ export default Plugin.define({
         const after = await w.serverPid()
         expect(after === before && before !== undefined && alive(before), `vibestd ${before} -> ${after}: ${said}`)
         const status = await install.vibest(["status"], {})
-        const body = JSON.parse(status.stdout) as { server: { version?: string; command?: Array<string> } }
+        const body = JSON.parse(status.stdout) as { server: { version?: string; command?: Array<string> } | null }
         expect(
-          body.server.version === buildVersion && body.server.command?.[0]?.includes(buildVersion) === true,
+          body.server?.version === buildVersion && body.server.command?.[0]?.includes(buildVersion) === true,
           `status: ${out(status)}`,
         )
         void running.catch(() => undefined)

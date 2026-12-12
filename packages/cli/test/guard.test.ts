@@ -2,7 +2,8 @@ import { assert, describe, it } from "@effect/vitest"
 import { check } from "@vibest/core/agent/guard"
 import { Plugins } from "@vibest/core/plugin"
 import { Plugin as PromisePlugin, ToolRefused as PromiseToolRefused } from "@vibest/plugin"
-import { Plugin, ToolRefused } from "@vibest/plugin/effect"
+import { Plugin, ToolRefused } from "@vibest/plugin/builtin"
+import { toBuiltin } from "@vibest/plugin/public/adapter"
 import { testLayer } from "@vibest/testkit/fakes"
 import { ConfigProvider, Effect, Exit } from "effect"
 
@@ -38,8 +39,8 @@ describe("vibest.guard shell rules", () => {
       "cat ~/.vibest/vibestd.log",
       "echo ~/.vibest/vibest.sock",
       "curl https://example.com",
-      "vibest run pi 'curl --unix-socket ~/.vibest/vibest.sock http://vibest/api/hook/pi/ready'",
-      "vibest run pi - <<'EOF'\ncurl --unix-socket ~/.vibest/vibest.sock http://vibest/api/hook/pi/ready\nEOF",
+      "vibest run --harness pi 'curl --unix-socket ~/.vibest/vibest.sock http://vibest/api/hook/pi/ready'",
+      "vibest run --harness pi - <<'EOF'\ncurl --unix-socket ~/.vibest/vibest.sock http://vibest/api/hook/pi/ready\nEOF",
       "ls # curl --unix-socket ~/.vibest/vibest.sock",
       "vibest archive abcd1234-abcd-4abc-8abc-abcd1234abcd",
       "vibest send abcd1234-abcd-4abc-8abc-abcd1234abcd x",
@@ -200,7 +201,7 @@ describe("Guard.check and tool.execute.before hooks", () => {
       const effectGuard = Plugin.define({
         id: "effect-guard",
         effect: (ctx) =>
-          ctx.session.hook("tool.execute.before", (event) =>
+          ctx.tool.hook("experimental.execute.before", (event) =>
             Effect.gen(function* () {
               seenEffect.push(event)
 
@@ -213,7 +214,7 @@ describe("Guard.check and tool.execute.before hooks", () => {
       const promiseGuard = PromisePlugin.define({
         id: "promise-guard",
         setup: async (ctx) => {
-          await ctx.session.hook("tool.execute.before", async (event) => {
+          await ctx.tool.hook("experimental.execute.before", async (event) => {
             seenPromise.push(event)
 
             if (event.tool === "Bash" && event.input.command === "rm -rf /")
@@ -242,7 +243,14 @@ describe("Guard.check and tool.execute.before hooks", () => {
         )
 
         assert.strictEqual(r2, "promise plugin refused bash")
-        assert.deepStrictEqual(seenPromise, [{ session, tool: "Bash", input: { command: "rm -rf /" }, cwd: "/work" }])
+        assert.deepStrictEqual(seenPromise, [
+          {
+            session: { sessionId: session.sessionId, agent: session.agent, directory: session.directory },
+            tool: "Bash",
+            input: { command: "rm -rf /" },
+            cwd: "/work",
+          },
+        ])
 
         const listed = yield* plugins.list
         assert.deepInclude(
@@ -254,7 +262,7 @@ describe("Guard.check and tool.execute.before hooks", () => {
           { calls: 1, refused: 1 },
         )
       }).pipe(
-        Effect.provide(testLayer({ plugins: [effectGuard, promiseGuard as never] })),
+        Effect.provide(testLayer({ plugins: [effectGuard, toBuiltin(promiseGuard)] })),
         Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: "/tmp" }))),
       )
     },

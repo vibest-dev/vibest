@@ -1,7 +1,7 @@
 import { liveSessionKeys, markRead } from "./turn-replies.ts"
+import type { VibestSession } from "./vibest-model.ts"
 
-export const sessionKey = (session: { readonly machine: string; readonly id: string }): string =>
-  `${session.machine}:${session.id}`
+export const sessionKey = (s: VibestSession): string => `${s.machine}:${s.session.sessionId}`
 
 const FEED_READ = "vibest.feed-read"
 

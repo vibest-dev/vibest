@@ -28,6 +28,7 @@
     "vibest/no-src-tests": "error",
     "vibest/no-silent-cut": "error",
     "vibest/package-imports": "error",
+    "vibest/plugin-builtin": "error",
     "vibest/core-no-node": "error",
     "vibest/machine-transport": "error",
     "vibest/id-suffix": "error",

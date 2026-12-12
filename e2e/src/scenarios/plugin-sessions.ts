@@ -9,7 +9,7 @@ import { entryIdOf, inboxRows, lastExecution, piEntry, recordingModel, runSub, s
 import { dropHerdrSession } from "./inbox.ts"
 
 const sessionProbe = (log: string) => `import fs from "node:fs"
-import { Plugin } from "@vibest/plugin/effect"
+import { Plugin } from "@vibest/plugin/builtin"
 import { Effect, Stream } from "effect"
 const log = (line) => fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify(line) + "\\n")
 export default Plugin.define({
@@ -20,7 +20,7 @@ export default Plugin.define({
         Effect.gen(function* () {
           const id = fact.data.sessionId
           if (fact.type === "session.archived") {
-            yield* ctx.session.send({ to: id, text: "after-archive", request: \`after:\${id}\` })
+            yield* ctx.session.send(id, { text: "after-archive", requestId: \`after:\${id}\` })
             return
           }
           const got = yield* ctx.session.get(id)
@@ -29,10 +29,9 @@ export default Plugin.define({
           log({ id, execution: fact.data.executionId, got, listed, sent })
           if (got === undefined || got.parentSessionId === null) return
           for (const _ of [1, 2])
-            yield* ctx.session.send({
-              to: got.parentSessionId,
+            yield* ctx.session.send(got.parentSessionId, {
               text: \`probe-\${id}-\${fact.data.executionId}\`,
-              request: \`probe:\${id}:\${fact.data.executionId}\`,
+              requestId: \`probe:\${id}:\${fact.data.executionId}\`,
             })
         }).pipe(Effect.catch((e) => Effect.sync(() => log({ failed: String(e) })))),
       ),

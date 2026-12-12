@@ -94,6 +94,7 @@ func TestDoctorQueriesServerFormatsAllSectionsAndEmitsUpdateNotice(t *testing.T)
 		"GET /api/agent":                               `{"data":[{"agentId":"general","description":"work","plugin":"builtin","system":""}],"cursor":{},"invalid":[{"agentId":"broken","source":"/tmp/broken.md","error":"unknown key color","plugin":"user"}]}`,
 		"GET /api/codemode/declarations?server=vibest": `{"declarations":"","servers":["vibest"],"toolCount":0,"problems":["codemode.vibest lists \"generate.decisions\", which CodeMode does not offer"]}`,
 		"GET /api/plugin":                              `{"data":[{"pluginId":"vibest.claude","source":"builtin","revision":"1","loadedAt":1,"status":"active","calls":0,"changed":0,"crashed":0,"timedOut":0,"refused":0}],"cursor":{},"problems":["vibest.json key \"logLevel\" is unknown and ignored"]}`,
+		"GET /api/mcp":                                 `{"data":[],"cursor":{},"problems":["mcp.json mcpServers.docs is written for another tool; it is not loaded"]}`,
 		"GET /api/server/requests":                     `{"data":[{"method":"POST","route":"/api/inbox/take","status":204,"count":1200},{"method":"GET","route":"/api/session/:id","status":404,"count":3}],"cursor":{}}`,
 	}
 	startOnboardServer(t, h.home, func(method, path, _ string) (int, string) {
@@ -119,6 +120,7 @@ func TestDoctorQueriesServerFormatsAllSectionsAndEmitsUpdateNotice(t *testing.T)
 		"Concurrency (vibest.json)\n  ✓ at most 3 live harness processes on this machine\n  ✗ rules with harness or agent are not supported yet; it is not applied\n      fix: fix the rule in " + h.home + "/vibest.json",
 		"Agent definitions\n  ✓ general\n  ✗ broken: unknown key color\n      fix: fix or remove /tmp/broken.md",
 		"Plugins\n  ✓ active: vibest.claude\n  ✗ vibest.json key \"logLevel\" is unknown and ignored",
+		"MCP servers (mcp.json)\n  ✗ mcp.json mcpServers.docs is written for another tool; it is not loaded\n      fix: edit " + h.home + "/mcp.json",
 		"CodeMode (vibest.json)\n  ✗ codemode.vibest lists \"generate.decisions\", which CodeMode does not offer\n",
 		"Requests since vibestd started (most frequent)\n  ·    1200  POST /api/inbox/take 204\n  ·       3  GET /api/session/:id 404",
 	} {
@@ -126,10 +128,20 @@ func TestDoctorQueriesServerFormatsAllSectionsAndEmitsUpdateNotice(t *testing.T)
 			t.Fatalf("missing %q in\n%s", want, out.Stdout)
 		}
 	}
-	if !strings.HasSuffix(out.Stdout, "\n\n6 problems; run the fix lines above.\n") {
+	if !strings.HasSuffix(out.Stdout, "\n\n7 problems; run the fix lines above.\n") {
 		t.Fatal(out.Stdout)
 	}
 	if out.Stderr != "vibest 99.0.0 is available (current: "+version+"); upgrade with: vibest upgrade\n" {
 		t.Fatalf("%q", out.Stderr)
+	}
+}
+
+func TestDoctorNotesTestBuiltins(t *testing.T) {
+	if got := testBuiltinsFindings(""); got != nil {
+		t.Fatal(got)
+	}
+	got := testBuiltinsFindings("/tmp/w")
+	if len(got) != 1 || got[0].Mark != update.MarkNote || !strings.Contains(got[0].Text, "VIBEST_TEST_BUILTINS is set") {
+		t.Fatal(got)
 	}
 }

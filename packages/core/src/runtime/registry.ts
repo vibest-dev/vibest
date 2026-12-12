@@ -1,4 +1,4 @@
-import * as VibestPlugin from "@vibest/plugin/effect"
+import * as VibestPlugin from "@vibest/plugin/builtin"
 import { Host } from "@vibest/plugin/host"
 import { messageOf } from "@vibest/schema/error"
 import { NoRuntime } from "@vibest/schema/session"

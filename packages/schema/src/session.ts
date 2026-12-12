@@ -360,7 +360,7 @@ export class NoHarnessChosen extends GuidedError<NoHarnessChosen>()(
   (e) => ({
     message: `no harness to inherit${runnableNote(e.known)}`,
     action:
-      "Name a harness: `vibest run <harness> -- <prompt>` for a new session, or `vibest handoff <sessionId> --harness <harness>` for a handoff.",
+      "Name a harness: `vibest run --harness <harness> -- <prompt>` for a new session, or `vibest handoff <sessionId> --harness <harness>` for a handoff.",
   }),
 ) {}
 
@@ -531,7 +531,6 @@ export const AgentEntry = Schema.Struct({
   model: Schema.optional(Schema.String),
   mcpServers: Schema.optional(Schema.Array(Schema.String)),
   warnings: Schema.optional(Schema.Array(Schema.String)),
-  system: Schema.String,
 })
 
 export type AgentEntry = typeof AgentEntry.Type

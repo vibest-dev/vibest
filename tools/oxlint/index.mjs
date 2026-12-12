@@ -7,6 +7,7 @@ import { coreNoNode } from "./imports/core-no-node.mjs"
 import { machineTransport } from "./imports/machine-transport.mjs"
 import { nodeImportStyle } from "./imports/node-import-style.mjs"
 import { packageImports } from "./imports/package-imports.mjs"
+import { pluginBuiltin } from "./imports/plugin-builtin.mjs"
 import { actorName } from "./naming/actor-name.mjs"
 import { actorOf } from "./naming/actor-of.mjs"
 import { errorTag } from "./naming/error-tag.mjs"
@@ -37,6 +38,7 @@ export default {
     "no-src-tests": noSrcTests,
     "no-silent-cut": noSilentCut,
     "package-imports": packageImports,
+    "plugin-builtin": pluginBuiltin,
     "core-no-node": coreNoNode,
     "machine-transport": machineTransport,
     "id-suffix": idSuffix,

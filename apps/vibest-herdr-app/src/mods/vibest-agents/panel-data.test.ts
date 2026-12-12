@@ -4,6 +4,7 @@ import { ProjectFolder, projectNotesPath } from "@vibest/schema/project-folder"
 import { describe, expect, it } from "vitest"
 
 import type { ProjectGroup } from "../../shared/project-groups.ts"
+import { machineOf, projectOf, type SessionFields, sessionOf } from "../../shared/vibest-mock.ts"
 import { MODS_OUTDATED, REFUSED, type VibestMachine, type VibestSession } from "../../shared/vibest-model.ts"
 import type { VibestAttention, VibestIssue, VibestIssueStatus } from "../../shared/vibest-source.ts"
 import { emptyState } from "../../shared/watch-state.ts"
@@ -27,22 +28,23 @@ import {
   type ProjectBundle,
 } from "./panel-data.ts"
 
-const makeSession = (overrides: Partial<VibestSession> = {}): VibestSession => ({
-  id: "ses_1",
-  projectId: "prj_1",
-  machine: "local",
-  parentId: null,
-  name: "Coordinator",
-  agent: "coordinator",
-  harness: "pi",
-  status: "working",
-  branch: "main",
-  terminal: "t1",
-  lastActive: 1000,
-  finished: null,
-  to: [],
-  ...overrides,
-})
+const makeSession = (overrides: SessionFields = {}): VibestSession =>
+  sessionOf({
+    sessionId: "ses_1",
+    projectId: "prj_1",
+    machine: "local",
+    parentSessionId: null,
+    title: "Coordinator",
+    agent: "coordinator",
+    harness: "pi",
+    status: "working",
+    branch: "main",
+    address: "t1",
+    activeAt: 1000,
+    finishedTurns: null,
+    to: [],
+    ...overrides,
+  })
 
 const makeIssue = (number: number, status: VibestIssueStatus, overrides: Partial<VibestIssue> = {}): VibestIssue => ({
   issueId: Issue.ID.make(`iss_${String(number).padStart(12, "0")}IssueIssueIssu`),
@@ -63,23 +65,25 @@ const group: ProjectGroup = {
   members: [
     {
       machine: "local",
-      project: {
-        id: "prj_local",
+      project: projectOf({
+        projectId: "prj_local",
         machine: "local",
         directory: "/local/vibest",
         repositories: [],
+        archivedAt: null,
         changedAt: 0,
-      },
+      }),
     },
     {
       machine: "mac-mini",
-      project: {
-        id: "prj_remote",
+      project: projectOf({
+        projectId: "prj_remote",
         machine: "mac-mini",
         directory: "/remote/vibest",
         repositories: [],
+        archivedAt: null,
         changedAt: 0,
-      },
+      }),
     },
   ],
   tops: [],
@@ -135,7 +139,7 @@ describe("panel-data", () => {
   })
 
   it("resolves session chips from group sessions with short id fallback", () => {
-    const s = makeSession({ id: "ses_abc123456789", name: "Builder" })
+    const s = makeSession({ sessionId: "ses_abc123456789", title: "Builder" })
 
     expect(sessionChipInfo("ses_abc123456789", [s])).toEqual({ session: s, label: "Builder" })
     expect(sessionChipInfo("ses_missing99999", [s])).toEqual({ session: null, label: "ses_missin" })
@@ -170,23 +174,21 @@ describe("panel-data", () => {
 
   it("returns only disconnected machines that belong to the selected project group", () => {
     const machines: VibestMachine[] = [
-      { name: "local", state: "connected", why: "", kind: null },
-      { name: "mac-mini", state: "unreachable", why: "ssh timed out", kind: null },
-      { name: "work.home", state: "unreachable", why: "cannot reach 192.168.1.8", kind: null },
+      machineOf("local", "connected"),
+      machineOf("mac-mini", "unreachable", "ssh timed out"),
+      machineOf("work.home", "unreachable", "cannot reach 192.168.1.8"),
     ]
 
-    expect(projectOfflineMachines(group, machines)).toEqual([
-      { name: "mac-mini", state: "unreachable", why: "ssh timed out", kind: null },
-    ])
+    expect(projectOfflineMachines(group, machines)).toEqual([machineOf("mac-mini", "unreachable", "ssh timed out")])
     expect(projectOfflineMachines(null, machines)).toEqual([])
   })
 
   it("words a machine that is not connected by its state and why, and gives the login command when it needs one", () => {
-    expect(machineNote({ name: "mac-mini", state: "unreachable", why: "ssh timed out", kind: null })).toBe(
+    expect(machineNote(machineOf("mac-mini", "unreachable", "ssh timed out"))).toBe(
       "mac-mini · unreachable · ssh timed out",
     )
-    expect(machineNote({ name: "vps", state: "connecting", why: "", kind: null })).toBe("vps · connecting")
-    expect(machineNote({ name: "vps", state: "needs_login", why: "ssh refused the key", kind: null })).toBe(
+    expect(machineNote(machineOf("vps", "connecting"))).toBe("vps · connecting")
+    expect(machineNote(machineOf("vps", "needs_login", "ssh refused the key"))).toBe(
       "vps needs a login: run vibest machine login vps",
     )
   })
@@ -307,22 +309,37 @@ describe("agentCards", () => {
     const rows = [
       {
         session: makeSession({
-          id: "a",
-          name: "Helper A",
+          sessionId: "a",
+          title: "Helper A",
           agent: "helper",
-          parentId: "top",
+          parentSessionId: "top",
           status: "done",
-          lastActive: 5,
+          activeAt: 5,
         }),
         depth: 0,
       },
       {
-        session: makeSession({ id: "b", name: "Helper B", parentId: "top", status: "working", lastActive: 9 }),
+        session: makeSession({
+          sessionId: "b",
+          title: "Helper B",
+          parentSessionId: "top",
+          status: "working",
+          activeAt: 9,
+        }),
         depth: 0,
       },
-      { session: makeSession({ id: "c", name: "Reviewer", parentId: "b", status: "idle", lastActive: 7 }), depth: 1 },
       {
-        session: makeSession({ id: "d", name: "Helper D", parentId: "top", status: "blocked", lastActive: 1 }),
+        session: makeSession({ sessionId: "c", title: "Reviewer", parentSessionId: "b", status: "idle", activeAt: 7 }),
+        depth: 1,
+      },
+      {
+        session: makeSession({
+          sessionId: "d",
+          title: "Helper D",
+          parentSessionId: "top",
+          status: "blocked",
+          activeAt: 1,
+        }),
         depth: 0,
       },
     ]
@@ -354,8 +371,8 @@ describe("agentCards", () => {
 
     const cards = agentCards(rows, [issue(2, ["a"]), issue(1, ["b"]), issue(3, ["a"])], attention)
 
-    expect(cards.active.map((card) => card.session.id)).toEqual(["c", "d", "b"])
-    expect(cards.finished.map((card) => card.session.id)).toEqual(["a"])
+    expect(cards.active.map((card) => card.session.session.sessionId)).toEqual(["c", "d", "b"])
+    expect(cards.finished.map((card) => card.session.session.sessionId)).toEqual(["a"])
     expect(cards.active[0]).toMatchObject({ startedBy: "Helper B", issues: [], role: "coordinator" })
     expect(cards.active[0]?.asks.map((ask) => ask.summary)).toEqual(["Which branch?"])
     expect(cards.active[2]?.issues.map((each) => each.number)).toEqual([1])
@@ -402,7 +419,7 @@ describe("focusOf", () => {
   })
 
   const row = (id: string, name: string, status: VibestSession["status"]) => ({
-    session: makeSession({ id, name, parentId: "top", status }),
+    session: makeSession({ sessionId: id, title: name, parentSessionId: "top", status }),
     depth: 0,
   })
 
@@ -435,7 +452,7 @@ describe("focusOf", () => {
       ["Which branch?", "Asker"],
       ["Stuck is waiting for you", ""],
     ])
-    expect(focus.toReview.map((item) => [item.title, item.detail, item.session?.id])).toEqual([
+    expect(focus.toReview.map((item) => [item.title, item.detail, item.session?.session.sessionId])).toEqual([
       ["I-2 Issue 2", "In review", "d"],
       ["Finisher finished", "I-2", "d"],
     ])
@@ -453,18 +470,18 @@ describe("focusOf", () => {
 
 describe("a remote project's open panel", () => {
   const remote = group.members[1]!
-  const issue = makeIssue(4, "todo", { projectId: remote.project.id, title: "Old" })
+  const issue = makeIssue(4, "todo", { projectId: remote.project.project.projectId, title: "Old" })
 
   const bundle: ProjectBundle = {
-    memberKey: `${remote.machine}:${remote.project.id}`,
-    directory: remote.project.directory,
+    memberKey: `${remote.machine}:${remote.project.project.projectId}`,
+    directory: remote.project.project.directory,
     machine: remote.machine,
     loading: false,
     issues: [issue],
     failure: null,
     attention: [],
     info: {
-      directory: remote.project.directory,
+      directory: remote.project.project.directory,
       preferences: "preferences.md",
       notes: "notes.md",
       memory: "memory",
@@ -475,7 +492,9 @@ describe("a remote project's open panel", () => {
   }
 
   it("takes an issue update for a project on another machine", () => {
-    const next = withFeedIssues(bundle, remote.project.id, [{ ...issue, title: "New", updatedAt: issue.updatedAt + 1 }])
+    const next = withFeedIssues(bundle, remote.project.project.projectId, [
+      { ...issue, title: "New", updatedAt: issue.updatedAt + 1 },
+    ])
 
     expect(next?.issues.map((item) => item.title)).toEqual(["New"])
     expect(

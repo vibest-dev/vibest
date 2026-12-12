@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { HerdrError, type HerdrClient, type Method, type ParamsOf, type PushFrame } from "@vibest/herdr-sdk"
-import type { Runtime } from "@vibest/plugin/effect"
+import type { Runtime } from "@vibest/plugin/builtin"
 import { HerdrPool } from "@vibest/runtime-herdr/pool"
 import * as TerminalRuntime from "@vibest/runtime-herdr/terminal-runtime"
 import { fromPool } from "@vibest/runtime-herdr/terminal-runtime"

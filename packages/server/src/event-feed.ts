@@ -10,7 +10,7 @@ import {
   TerminalState,
 } from "@vibest/core/bus"
 import { EventDeliveryFailed } from "@vibest/protocol/errors"
-import { isPublicEventType, type PublicDurableEvent, PublicEvents } from "@vibest/schema/durable-event-manifest"
+import { type PublicDurableEvent, PublicEvents, toPublic } from "@vibest/schema/durable-event-manifest"
 import { EventStream } from "@vibest/schema/event-stream"
 import { Identifier } from "@vibest/schema/identifier"
 import { ProjectEvent } from "@vibest/schema/project-event"
@@ -54,7 +54,7 @@ const factFrame = (event: PublicDurableEvent) =>
     ),
   )
 
-const isFact = (event: BusEvent): event is PublicDurableEvent => "durable" in event && isPublicEventType(event.type)
+const factOf = (event: BusEvent) => ("durable" in event ? toPublic(event) : undefined)
 
 interface Subscriber {
   readonly queue: Queue.Queue<string, EventDeliveryFailed>
@@ -127,7 +127,13 @@ export const layer = Layer.effect(
           ? Effect.void
           : listing.watchDeltas(batch).pipe(
               Effect.flatMap((changes) => Effect.forEach(changes, item)),
-              Effect.tap(() => Effect.forEach(batch.filter(isFact), publishFact, { discard: true })),
+              Effect.tap(() =>
+                Effect.forEach(
+                  batch.flatMap((event) => factOf(event) ?? []),
+                  publishFact,
+                  { discard: true },
+                ),
+              ),
               Effect.flatMap((rows) => Effect.forEach(rows, publish, { discard: true })),
               Effect.catchCause((cause) =>
                 Cause.hasInterruptsOnly(cause)

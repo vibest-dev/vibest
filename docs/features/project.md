@@ -20,7 +20,7 @@ or when the old directory still exists. An agent may not run it.
 
 A Pi root session, a Pi subagent and a Claude subagent each write and read the Project's artifacts with their own file
 tools, without a permission prompt. Every Claude session also has all of Bash pre-approved (a rule the user sets to ask
-for Bash still asks). Custom path boundaries (such as refusing writes outside the project folder) can be enforced by a user `session.tool.execute.before` plugin (G21). Every session's system prompt carries
+for Bash still asks). Custom path boundaries (such as refusing writes outside the project folder) can be enforced by a user `tool.hook("experimental.execute.before")` plugin (G21). Every session's system prompt carries
 `preferences.md` and the curated memory index `memory/MEMORY.md` (capped at 100 lines and 8,000 bytes on a line
 boundary, with a warning when truncated to compact under 70 lines; bootstrapped once newest-first up to 70 lines and
 5,600 bytes when `MEMORY.md` is missing and `memory/` holds `.md` files), while topic file bodies in
@@ -118,6 +118,6 @@ and `vibest issue create` outside any repository is refused.
 `vibest project archive` hides a Project: `vibest project ls` no longer shows it (`--all` does, with `archivedAt`),
 its active automations are paused, exited unarchived sessions are archived (keeping any worktree that has changes), and
 its repository and Project folder stay byte-identical. It is refused while the Project has a live session, and that refusal names those sessions; a session whose archive fails is the same refusal naming that session, and a refusal that names no reason still means nothing was archived. `--force`
-archives live sessions too and names any worktree kept because it has changes. `vibest` in the Project's directory, `vibest run`, `vibest project add` and `vibest project move`, creating an issue, or opening an attention item brings back the same Project with its memory, issues and history. A read does not: `vibest issue ls`, `vibest issue get`, `vibest attention ls`, `vibest project info` and `vibest project search` leave it archived and still return its data. When vibestd starts,
+archives live sessions too and names any worktree kept because it has changes. `vibest` in the Project's directory, `vibest run`, `vibest project add` and `vibest project move`, creating an issue, or opening an attention item brings back the same Project with its memory, issues and history. A read does not: `vibest issue ls`, `vibest issue get`, `vibest attention ls`, `vibest api project.current` and `vibest api project.search` leave it archived and still return its data. When vibestd starts,
 a Project whose directory is gone (its parent still there) and that has no live session is archived the same way. An
 agent may not archive or list Projects.

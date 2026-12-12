@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/vibest-dev/vibest/go/api"
 	"github.com/vibest-dev/vibest/go/internal/testkit"
 	"github.com/vibest-dev/vibest/go/sock"
 )
@@ -28,12 +29,17 @@ func forbidCLIScript(sentinel string) string {
 }
 
 type mockStep struct {
-	status string
-	body   string
+	status    string
+	body      string
+	malformed bool
 }
 
 func reply(status, body string) *mockStep {
 	return &mockStep{status: status, body: body}
+}
+
+func malformed(status, body string) *mockStep {
+	return &mockStep{status: status, body: body, malformed: true}
 }
 
 func ok200(body string) *mockStep {
@@ -43,13 +49,32 @@ func ok200(body string) *mockStep {
 type mockServer struct {
 	listener net.Listener
 	done     chan []testkit.Request
+	problems chan []string
 }
 
 func (s *mockServer) wait(t testing.TB) []testkit.Request {
 	t.Helper()
 	captured := <-s.done
+	for _, problem := range <-s.problems {
+		t.Error(problem)
+	}
 	_ = s.listener.Close()
 	return captured
+}
+
+func contractProblem(method, target string, step *mockStep) string {
+	path, _, _ := strings.Cut(target, "?")
+	endpoint, ok := endpointOf(method, path)
+	if !ok {
+		return "the CLI called " + method + " " + path + ", which no endpoint of the contract has"
+	}
+	if step == nil || step.malformed || !strings.HasPrefix(step.status, "2") {
+		return ""
+	}
+	if _, err := api.DecodeAnswer(endpoint.ID, []byte(step.body)); err != nil {
+		return "the mock answer for " + endpoint.ID + " is not its contract type: " + err.Error()
+	}
+	return ""
 }
 
 const mockProject = "prj_mock0000"
@@ -60,10 +85,14 @@ func spawnScriptedServer(t testing.TB, socket string, steps ...*mockStep) *mockS
 	if err != nil {
 		t.Fatalf("bind mock server socket: %v", err)
 	}
-	server := &mockServer{listener: listener, done: make(chan []testkit.Request, 1)}
+	server := &mockServer{listener: listener, done: make(chan []testkit.Request, 1), problems: make(chan []string, 1)}
 	go func() {
 		var captured []testkit.Request
-		defer func() { server.done <- captured }()
+		var problems []string
+		defer func() {
+			server.done <- captured
+			server.problems <- problems
+		}()
 		_ = listener.(*net.UnixListener).SetDeadline(time.Now().Add(mockAcceptTimeout))
 		for _, step := range steps {
 			conn, err := listener.Accept()
@@ -80,6 +109,9 @@ func spawnScriptedServer(t testing.TB, socket string, steps ...*mockStep) *mockS
 				request, _ = testkit.ReadHTTPRequest(bufio.NewReader(conn))
 			}
 			captured = append(captured, request)
+			if problem := contractProblem(request.Method, request.Route, step); problem != "" {
+				problems = append(problems, problem)
+			}
 			if step != nil {
 				_ = testkit.WriteJSONResponse(conn, step.status, step.body)
 			}

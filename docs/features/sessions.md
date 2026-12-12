@@ -123,7 +123,7 @@ refuses nothing.
 ## S42. Agent definitions
 
 Every session runs as an agent definition: an id, a description and a system prompt, optionally with a harness, provider, model and MCP servers;
-guard rules come from plugins, not from the definition. The agent of a new session is the one `--agent` names, else it is chosen once, by the `session.agent.choose` hooks on the
+guard rules come from plugins, not from the definition. The agent of a new session is the one `--agent` names, else it is chosen once, by the `agent.hook("experimental.choose.before")` hooks on the
 machine that starts it: bare `vibest` starts a root session as `coordinator` and `vibest run` starts a `general` session (builtin
 `vibest.agent`) unless `--agent` names another registered id; a run on another machine sends the chosen id, which is looked up there. An
 id that is not registered is refused with the registered ids listed (or, for an invalid file, its error), before any
@@ -264,8 +264,7 @@ with a note when it is long. A stopped session only has its choice switched; its
 second handoff while one runs is refused ("a handoff is in progress"); a root session is refused (`vibest --resume <id>
 --harness <h>` switches it, recorded the same way); a handoff stays on the session's machine (machines.md M20). A
 vibestd restart during a handoff ends the unfinished new process and
-the session stays on its old harness. A plugin hands off with `ctx.session.handoff(id, choice)`, recorded as the
-plugin.
+the session stays on its old harness.
 
 ## S73. Handing a session back
 

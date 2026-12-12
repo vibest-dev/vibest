@@ -2,6 +2,7 @@ package cli
 
 import (
 	"math"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -35,6 +36,13 @@ type doctorSection struct {
 
 func doctorNote(text string) update.Finding {
 	return update.Finding{Mark: update.MarkNote, Text: text}
+}
+
+func testBuiltinsFindings(dirs string) []update.Finding {
+	if dirs == "" {
+		return nil
+	}
+	return []update.Finding{doctorNote("VIBEST_TEST_BUILTINS is set (test tooling only): plugins under " + dirs + " load with the built-in plugin context")}
 }
 
 func doctorProblem(text, fix string) update.Finding {
@@ -131,6 +139,9 @@ func pluginFindings(loaded *api.PluginListResponse, configPath string) []update.
 		findings = append(findings, doctorOK("active: "+strings.Join(active, ", ")))
 	}
 	for _, plugin := range loaded.Data {
+		if plugin.Status == api.PluginPageDataItemStatusActive && plugin.Crashed > 0 && plugin.LastError != nil {
+			findings = append(findings, doctorProblem(plugin.PluginId+": "+*plugin.LastError, "fix or remove "+plugin.Source))
+		}
 		if plugin.Status != api.PluginPageDataItemStatusFailed {
 			continue
 		}
@@ -218,6 +229,7 @@ type doctorReplies struct {
 	concurrency *api.ServerConcurrencyResponse
 	agents      *api.AgentListResponse
 	plugins     *api.PluginListResponse
+	mcp         *api.McpListResponse
 	codemode    *api.CodemodeDeclarationsResponse
 	requests    *api.ServerRequestsResponse
 }
@@ -251,6 +263,11 @@ func queryServer(client *api.Client, usable []string) doctorReplies {
 	group.Go(func() {
 		replies.plugins = fetched(func(out *api.PluginListResponse) error {
 			return client.GetJSON(api.EndpointPluginList.Path, out)
+		})
+	})
+	group.Go(func() {
+		replies.mcp = fetched(func(out *api.McpListResponse) error {
+			return client.GetJSON(api.EndpointMcpList.Path, out)
 		})
 	})
 	group.Go(func() {
@@ -302,6 +319,13 @@ func serverSections(home string, replies doctorReplies, width int) []doctorSecti
 		}
 		sections = append(sections, doctorSection{Title: "CodeMode (vibest.json)", Findings: findings})
 	}
+	if replies.mcp != nil && len(replies.mcp.Problems) > 0 {
+		var findings []update.Finding
+		for _, text := range replies.mcp.Problems {
+			findings = append(findings, doctorProblem(text, "edit "+home+"/mcp.json"))
+		}
+		sections = append(sections, doctorSection{Title: "MCP servers (mcp.json)", Findings: findings})
+	}
 	sections = append(sections,
 		doctorSection{Title: "Agent definitions", Findings: agentDefinitionFindings(replies.agents)},
 		doctorSection{Title: "Plugins", Findings: pluginFindings(replies.plugins, configPath)},
@@ -320,6 +344,7 @@ func doctorRun(m *Matches) int {
 		sections = append(sections, doctorSection{Title: "Installs (vibest on PATH)", Findings: installs})
 	}
 	serverFindings, ping := checkServer(home, client)
+	serverFindings = append(serverFindings, testBuiltinsFindings(os.Getenv("VIBEST_TEST_BUILTINS"))...)
 	talks := ping != nil && talksProtocol(*ping)
 	sections = append(sections, doctorSection{Title: "Background service (vibestd)", Findings: serverFindings})
 	harnessSection, usable, width := checkHarnesses(client, ping, talks)
@@ -336,8 +361,8 @@ func doctorRun(m *Matches) int {
 	if noticePing != nil && noticePing.Update != nil && noticePing.Update.Latest != nil {
 		latest = *noticePing.Update.Latest
 	}
-	if notice, ok := update.UpdateNoticeFromEnv(Version, latest); ok {
-		WriteStderrLine(notice)
+	if line, ok := update.UpdateNoticeFromEnv(Version, latest); ok {
+		notice(line)
 	}
 	return 0
 }

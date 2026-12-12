@@ -2,6 +2,7 @@ import type { CodeMode } from "@vibest/schema/codemode"
 import { ProjectId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import type { Mcp } from "@vibest/schema/mcp"
+import { Text } from "@vibest/schema/text"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, FileSystem, Layer, Option, Predicate, Schema } from "effect"
 
@@ -89,7 +90,7 @@ const sliceTextItems = <Item>(input: {
       continue
     }
 
-    if (remaining > 0) bounded.push(input.withText(item, text.slice(0, remaining)))
+    if (remaining > 0) bounded.push(input.withText(item, Text.cut(text, remaining, "")))
 
     if (!marked) bounded.push(input.makeMarker())
     remaining = 0

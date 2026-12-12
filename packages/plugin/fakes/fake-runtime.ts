@@ -1,6 +1,6 @@
 import { Context, Deferred, Effect, HashMap, Layer, Option, PubSub, Ref, Schema } from "effect"
 
-import { type Launch, Runtime as R } from "../src/effect/index.ts"
+import { type Launch, Runtime as R } from "../src/builtin/index.ts"
 
 type Runtime = R.RuntimeDefinition
 

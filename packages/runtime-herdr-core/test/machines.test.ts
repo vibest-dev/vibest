@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { type api, HcError, type HcClient, HcTransportError } from "@vibest/herdr-core-sdk"
-import { type Machine, type MachineNote, Plugin } from "@vibest/plugin/effect"
+import { type Machine, type MachineNote, Plugin } from "@vibest/plugin/builtin"
 import { machineHooks } from "@vibest/plugin/testing"
 import { Effect, Queue, Stream } from "effect"
 

@@ -3,11 +3,12 @@ import { exitedAt, terminalOf } from "@vibest/core/database/rows"
 import { Runtimes } from "@vibest/core/runtime/registry"
 import { Exits } from "@vibest/core/session/exits"
 import { Screen, shownTail } from "@vibest/core/session/screen"
+import { Spill } from "@vibest/core/spill"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { Layout } from "@vibest/schema/layout"
 import { makeRepository } from "@vibest/testkit/session"
 import { idleSession, sessionWorktree, runInput, runWorking, sqlNotices, test } from "@vibest/testkit/sessions-helpers"
-import { Effect, FileSystem, Path } from "effect"
+import { Effect, FileSystem, Layer, Path } from "effect"
 
 import { settled, until } from "../../core/fakes/observe.ts"
 import { KIND as RUNTIME } from "../../runtime-herdr/src/terminal-runtime.ts"
@@ -39,7 +40,7 @@ describe.concurrent("an exited session", () => {
     Effect.gen(function* () {
       const w = yield* runWorking(yield* makeRepository)
       const runtime = yield* (yield* Runtimes.Service).route(RUNTIME)
-      const exits = yield* Exits.make.pipe(Effect.provide(Screen.layer))
+      const exits = yield* Exits.make.pipe(Effect.provide(Screen.layer.pipe(Layer.provide(Spill.layer))))
       const screen = Array.from({ length: 40 }, (_, i) => `line${i}`.padEnd(65_536, "x")).join("\n")
       yield* exits.settle({ ...runtime, read: () => Effect.succeed(screen) }, w.id, w.row.process!.id)
       const [notice] = yield* sqlNotices(w.id)

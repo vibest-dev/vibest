@@ -10,10 +10,11 @@ import {
   Plugin,
   ToolRefused,
   type SessionStartBefore,
-  type SessionToolExecuteBefore,
+  type ToolExecuteBefore,
   type Registration,
-} from "@vibest/plugin/effect"
+} from "@vibest/plugin/builtin"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
+import { toBuiltin } from "@vibest/plugin/public/adapter"
 import { isPublicEventType, type PublicDurableEvent } from "@vibest/schema/durable-event-manifest"
 import { agentsLayer } from "@vibest/testkit/agents"
 import { memoryPluginHost } from "@vibest/testkit/bun"
@@ -154,7 +155,8 @@ describe("plugins: start hook", () => {
       plugins: [
         Plugin.define({
           id: "override",
-          effect: (ctx) => ctx.session.hook("agent.choose", (e) => Effect.sync(() => void (e.agent = "coordinator"))),
+          effect: (ctx) =>
+            ctx.agent.hook("experimental.choose.before", (e) => Effect.sync(() => void (e.agent = "coordinator"))),
         }),
       ],
     },
@@ -314,11 +316,14 @@ describe("plugins: start hook", () => {
           ["current", "active"],
         ],
       )
-      const supported = "session.agent.choose, session.start.before, session.tool.execute.before"
-      assert.include(listed[0]!.error, `unsupported hook "session.session.launch"; supported: ${supported}`)
-      assert.include(listed[1]!.error, `unsupported hook "session.worker.launch"`)
-      assert.include(listed[2]!.error, `unsupported hook "session.session.start"`)
-      assert.include(listed[3]!.error, `unsupported hook "session.toString"`)
+
+      const supported =
+        'session.hook("start.before"), agent.hook("experimental.choose.before"), tool.hook("experimental.execute.before"), machine.hook("connect.after"), machine.hook("remove.after")'
+
+      assert.include(listed[0]!.error, `unsupported hook session.hook("session.launch"); supported: ${supported}`)
+      assert.include(listed[1]!.error, `unsupported hook session.hook("worker.launch")`)
+      assert.include(listed[2]!.error, `unsupported hook session.hook("session.start")`)
+      assert.include(listed[3]!.error, `unsupported hook session.hook("toString")`)
     }),
   )
 
@@ -356,7 +361,7 @@ describe("plugins: start hook", () => {
             source: "pro",
             revision: "-",
             options: {},
-            plugin: PromisePlugin.define({ id: "pro", setup: () => new Promise(() => {}) }),
+            plugin: toBuiltin(PromisePlugin.define({ id: "pro", setup: () => new Promise(() => {}) })),
           },
         ]),
       )
@@ -371,6 +376,43 @@ describe("plugins: start hook", () => {
         [["pro", "failed", "setup timed out"]],
       )
     }),
+  )
+
+  onHost(
+    "an Effect form returning a Promise and a Promise setup that never settles fail by name without blocking the others",
+    () =>
+      Effect.gen(function* () {
+        const async: PromisePlugin.Plugin = { id: "async", effect: () => Effect.void }
+        Reflect.set(async, "effect", async () => ({}))
+
+        const building = yield* Effect.forkChild(
+          makePlugins([
+            { source: "async", revision: "-", options: {}, plugin: toBuiltin(async) },
+            {
+              source: "hang",
+              revision: "-",
+              options: {},
+              plugin: toBuiltin(PromisePlugin.define({ id: "hang", setup: () => new Promise(() => {}) })),
+            },
+            {
+              source: "fine",
+              revision: "-",
+              options: {},
+              plugin: toBuiltin(PromisePlugin.define({ id: "fine", setup: () => undefined })),
+            },
+          ]),
+        )
+
+        yield* TestClock.adjust("10 seconds")
+        const plugins = yield* Fiber.join(building)
+        const listed = (yield* plugins.list).map((p) => [p.pluginId, p.status, p.error?.split(":")[0]])
+
+        assert.deepStrictEqual(listed, [
+          ["async", "failed", "effect must return an Effect"],
+          ["hang", "failed", "setup timed out"],
+          ["fine", "active", undefined],
+        ])
+      }),
   )
 
   onHost(
@@ -423,13 +465,17 @@ const packageHome = Effect.gen(function* () {
   return dir
 })
 
-const source = (id: string, model: string) => `import { Plugin } from "@vibest/plugin/effect"
+const source = (id: string, model: string) => `import { Plugin } from "@vibest/plugin/builtin"
 import { Effect } from "effect"
 export default Plugin.define({ id: ${JSON.stringify(id)}, effect: (ctx) => ctx.session.hook("start.before", (e) => Effect.sync(() => { e.model = ${JSON.stringify(model)} })) })
 `
 
 const loaded = (dir: string) =>
-  supervise(dir, Layer.succeed(PluginLoader, { ...Platform.makePluginLoader(), prepare: Effect.void }), [])
+  supervise(
+    dir,
+    Layer.succeed(PluginLoader, { ...Platform.makePluginLoader(), prepare: Effect.void, builtin: () => true }),
+    [],
+  )
 
 const settledAfterLoad = (dir: string) =>
   loaded(dir).pipe(Effect.tap((plugins) => until(plugins.settled, (activated) => activated)))
@@ -587,11 +633,12 @@ describe("plugins: event.subscribe", () => {
         Effect.sync(() => held),
         (events) =>
           events.some(
-            (event) => event.durable.aggregateId === second.sessionId && event.type === "session.execution.allocated",
+            (event) => event.durable.aggregateId === second.sessionId && event.type === "session.inbox.delivered",
           ),
       )
 
       assert.isTrue(held.every((event) => isPublicEventType(event.type)))
+      assert.isFalse(held.some((event) => "runtime" in event.data || "processId" in event.data))
 
       for (const aggregate of new Set(held.map((event) => event.durable.aggregateId))) {
         const seqs = held.flatMap((event) => (event.durable.aggregateId === aggregate ? [event.durable.seq] : []))
@@ -607,7 +654,7 @@ describe("plugins: event.subscribe", () => {
 })
 
 describe("plugins: tool.execute.before hook", () => {
-  const sampleEvent: SessionToolExecuteBefore = {
+  const sampleEvent: ToolExecuteBefore = {
     session: {
       sessionId: "s1",
       agent: "general",
@@ -652,12 +699,12 @@ describe("plugins: tool.execute.before hook", () => {
       plugins: [
         Plugin.define({
           id: "crasher",
-          effect: (ctx) => ctx.session.hook("tool.execute.before", () => Effect.die("boom")),
+          effect: (ctx) => ctx.tool.hook("experimental.execute.before", () => Effect.die("boom")),
         }),
         Plugin.define({
           id: "effect-tool",
           effect: (ctx) =>
-            ctx.session.hook("tool.execute.before", (event) => {
+            ctx.tool.hook("experimental.execute.before", (event) => {
               assert.isTrue(Object.isFrozen(event))
               assert.isTrue(Object.isFrozen(event.session))
               assert.isTrue(Object.isFrozen(event.input))
@@ -667,15 +714,17 @@ describe("plugins: tool.execute.before hook", () => {
                 : Effect.void
             }),
         }),
-        PromisePlugin.define({
-          id: "promise-tool",
-          setup: async (ctx) => {
-            await ctx.session.hook("tool.execute.before", async (event) => {
-              if (event.tool === "Bash" && event.input.command === "danger")
-                throw new PromiseToolRefused({ reason: "promise blocked" })
-            })
-          },
-        }) as never,
+        toBuiltin(
+          PromisePlugin.define({
+            id: "promise-tool",
+            setup: async (ctx) => {
+              await ctx.tool.hook("experimental.execute.before", async (event) => {
+                if (event.tool === "Bash" && event.input.command === "danger")
+                  throw new PromiseToolRefused({ reason: "promise blocked" })
+              })
+            },
+          }),
+        ),
       ],
     },
   )
@@ -716,7 +765,7 @@ describe("plugins: tool.execute.before hook", () => {
         Plugin.define({
           id: "slow-tool",
           effect: (ctx) =>
-            ctx.session.hook("tool.execute.before", () =>
+            ctx.tool.hook("experimental.execute.before", () =>
               Effect.sync(() => (toolTimeoutEntered.value = true)).pipe(
                 Effect.andThen(Effect.uninterruptible(Effect.sleep(pastToolSleep))),
               ),
@@ -725,7 +774,7 @@ describe("plugins: tool.execute.before hook", () => {
         Plugin.define({
           id: "after-slow",
           effect: (ctx) =>
-            ctx.session.hook("tool.execute.before", () =>
+            ctx.tool.hook("experimental.execute.before", () =>
               Effect.fail(new ToolRefused({ reason: "after timeout refused" })),
             ),
         }),

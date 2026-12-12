@@ -1,4 +1,4 @@
-import type { InvalidAgent } from "@vibest/plugin/effect"
+import type { InvalidAgent } from "@vibest/plugin/builtin"
 import { AgentNotFound } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, Layer } from "effect"

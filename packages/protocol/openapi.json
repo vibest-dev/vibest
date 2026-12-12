@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "vibest HttpApi",
-    "version": "53",
-    "x-vibest-generation": 23
+    "version": "55",
+    "x-vibest-generation": 25
   },
   "paths": {
     "/api/project/location": {
@@ -2537,10 +2537,11 @@
           }
         },
         "summary": "List sessions",
+        "x-vibest-access": "agent",
         "x-cli": {
           "command": "ls",
           "brief": "List sessions that have not exited, as JSON",
-          "about": "Sessions that have not exited, as JSON: each session's agent, its state (waiting, running, idle, stopped or archived), the machine it runs on, its harness, provider and model, the sessions it links to, its task cut to 500 characters, and its latest result. The full task stays in the session's log; vibest ls --issue lists the sessions on an issue",
+          "about": "Sessions that have not exited, as JSON, one page at a time (more when cursor.next is set: pass it as --cursor), with every other machine and its connection state. A session's task is cut to 500 characters; the full task stays in the session's log; vibest ls --issue lists the sessions on an issue",
           "fields": {
             "stopped": {
               "help": "Include sessions that are not running, archived ones too",
@@ -2565,7 +2566,6 @@
           },
           "output": "page"
         },
-        "x-vibest-access": "agent",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -2782,10 +2782,11 @@
           }
         },
         "summary": "Get session",
+        "x-vibest-access": "agent",
         "x-cli": {
           "command": "result",
           "brief": "A session and its latest reply, as JSON",
-          "about": "A session and its latest reply, as JSON: { session, reply } (the session.get operation; the command is named for what it is read for). For an id that exists the object is always returned; reply is null until the first result. Test reply, not the object",
+          "about": "A session and its latest reply, as JSON (the session.get operation; the command is named for what it is read for). For an id that exists the object is always returned; its reply is null until the first result, so test the reply, not the object",
           "args": [
             "sessionId"
           ],
@@ -2797,7 +2798,6 @@
           },
           "output": "object"
         },
-        "x-vibest-access": "agent",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -3227,6 +3227,7 @@
           }
         },
         "summary": "Read session terminal",
+        "x-vibest-access": "owner",
         "x-cli": {
           "command": "read",
           "brief": "Print the last lines of a session's terminal",
@@ -3247,7 +3248,6 @@
           },
           "output": "terminal"
         },
-        "x-vibest-access": "owner",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -4541,6 +4541,10 @@
           },
           "required": true
         },
+        "x-vibest-access": [
+          "owner",
+          "session"
+        ],
         "x-cli": {
           "command": "send",
           "brief": "Queue a message for a session",
@@ -4569,10 +4573,6 @@
           ],
           "output": "object"
         },
-        "x-vibest-access": [
-          "owner",
-          "session"
-        ],
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -4804,6 +4804,7 @@
           }
         },
         "summary": "Interrupt session",
+        "x-vibest-access": "owner",
         "x-cli": {
           "command": "interrupt",
           "brief": "Stop a session's running execution",
@@ -4818,7 +4819,6 @@
             }
           }
         },
-        "x-vibest-access": "owner",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -5050,6 +5050,7 @@
           }
         },
         "summary": "Stop session process",
+        "x-vibest-access": "owner",
         "x-cli": {
           "command": "stop",
           "brief": "End a session process; the next send resumes it",
@@ -5064,7 +5065,6 @@
             }
           }
         },
-        "x-vibest-access": "owner",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -5343,6 +5343,7 @@
           },
           "required": true
         },
+        "x-vibest-access": "owner",
         "x-cli": {
           "command": "handoff",
           "about": "Hand this session over to another harness, provider or model; the session id and conversation continue",
@@ -5356,10 +5357,9 @@
             },
             "harness": "The harness to run the session on. Leave it out to keep the current one; then --provider and --model change only what you pass",
             "provider": "The provider. With --harness, leave it out for that harness's default",
-            "model": "The model. With --harness or --provider, leave it out for the default. See vibest harness models"
+            "model": "The model. With --harness or --provider, leave it out for the default. See vibest harness models <harness>"
           }
         },
-        "x-vibest-access": "owner",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -5691,6 +5691,7 @@
           },
           "required": true
         },
+        "x-vibest-access": "owner",
         "x-cli": {
           "command": "archive",
           "brief": "End a session for good and remove its clean worktree",
@@ -5709,7 +5710,6 @@
             }
           }
         },
-        "x-vibest-access": "owner",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -13812,10 +13812,11 @@
           }
         },
         "summary": "List automations",
+        "x-vibest-access": "agent",
         "x-cli": {
           "command": "automation ls",
           "output": "page",
-          "about": "This project's automations, or every project's outside a project, oldest first, a page at a time: {data, cursor}; pass cursor.next as --cursor for the next page",
+          "about": "This project's automations, or every project's outside a project, oldest first, a page at a time; pass cursor.next as --cursor for the next page",
           "fields": {
             "status": "Filter by status: active, paused, or done",
             "actorSessionId": {
@@ -13831,7 +13832,6 @@
             }
           }
         },
-        "x-vibest-access": "agent",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -14028,6 +14028,7 @@
           }
         },
         "summary": "Get one automation by id",
+        "x-vibest-access": "agent",
         "x-cli": {
           "command": "automation get",
           "output": "object",
@@ -14043,7 +14044,6 @@
             }
           }
         },
-        "x-vibest-access": "agent",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -14446,12 +14446,13 @@
           }
         },
         "summary": "Remove an automation",
+        "x-vibest-access": "agent",
         "x-cli": {
           "command": "automation remove",
           "aliases": [
             "rm"
           ],
-          "output": "removed",
+          "output": "none",
           "about": "Delete an automation",
           "args": [
             "automationId"
@@ -14463,7 +14464,6 @@
             }
           }
         },
-        "x-vibest-access": "agent",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -14660,6 +14660,7 @@
           }
         },
         "summary": "Pause an automation",
+        "x-vibest-access": "agent",
         "x-cli": {
           "command": "automation pause",
           "output": "object",
@@ -14674,7 +14675,6 @@
             }
           }
         },
-        "x-vibest-access": "agent",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -14878,6 +14878,7 @@
           }
         },
         "summary": "Resume a paused automation",
+        "x-vibest-access": "agent",
         "x-cli": {
           "command": "automation resume",
           "output": "object",
@@ -14892,7 +14893,6 @@
             }
           }
         },
-        "x-vibest-access": "agent",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -15096,6 +15096,7 @@
           }
         },
         "summary": "Run an automation once immediately",
+        "x-vibest-access": "agent",
         "x-cli": {
           "command": "automation run-now",
           "output": "object",
@@ -15111,7 +15112,6 @@
             }
           }
         },
-        "x-vibest-access": "agent",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -17132,6 +17132,211 @@
       }
     },
     "/api/secret/{secret}": {
+      "get": {
+        "tags": [
+          "secret"
+        ],
+        "operationId": "secret.get",
+        "parameters": [
+          {
+            "name": "secret",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "name": "vibest-protocol",
+            "in": "header",
+            "required": false,
+            "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-session-id",
+            "in": "header",
+            "required": false,
+            "description": "The calling session's id (optional parameter process); without it the caller is the user",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-harness",
+            "in": "header",
+            "required": false,
+            "description": "The calling harness (optional parameter session: its harness session)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-app",
+            "in": "header",
+            "required": false,
+            "description": "The app the user acts through (optional parameter session)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-directory",
+            "in": "header",
+            "required": false,
+            "description": "The caller's folder, percent-encoded UTF-8",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-machine",
+            "in": "header",
+            "required": false,
+            "description": "Send the call on to this machine (a name from machine.list); that machine's vibestd answers it",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-generation",
+            "in": "header",
+            "required": false,
+            "description": "The GENERATION of the calling machine's vibestd, sent with via; another is refused with ProtocolRejected",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "via",
+            "in": "header",
+            "required": false,
+            "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "SecretInfo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecretInfo"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "InvalidRequest",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden | InvalidCaller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ForbiddenEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidCallerEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "SecretNotFound | SessionNotFound | EndpointNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/SecretNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ProtocolRejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "UnsupportedMediaType",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unknown",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnknownEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ServiceUnavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Return one stored secret's name, description and update time, or auth/<integration>, without its value.",
+        "summary": "Get secret",
+        "x-vibest-access": "agent",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
+      },
       "put": {
         "tags": [
           "secret"
@@ -18588,6 +18793,7 @@
           },
           "required": true
         },
+        "x-vibest-access": "agent",
         "x-cli": {
           "command": "issue create",
           "output": "object",
@@ -18609,7 +18815,6 @@
             }
           }
         },
-        "x-vibest-access": "agent",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -18840,10 +19045,11 @@
           }
         },
         "summary": "List issues",
+        "x-vibest-access": "agent",
         "x-cli": {
           "command": "issue ls",
           "output": "page",
-          "about": "This project's issues by number, or every project's outside a project, a page at a time: {data, cursor}; pass cursor.next as --cursor for the next page",
+          "about": "This project's issues by number, or every project's outside a project, a page at a time; pass cursor.next as --cursor for the next page",
           "fields": {
             "status": "Only issues with this status",
             "limit": {
@@ -18855,7 +19061,6 @@
             }
           }
         },
-        "x-vibest-access": "agent",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -19090,6 +19295,7 @@
           },
           "required": true
         },
+        "x-vibest-access": "agent",
         "x-cli": {
           "command": "issue update",
           "output": "object",
@@ -19127,7 +19333,6 @@
             }
           }
         },
-        "x-vibest-access": "agent",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -19350,6 +19555,7 @@
           }
         },
         "summary": "Get one issue and its sessions",
+        "x-vibest-access": "agent",
         "x-cli": {
           "command": "issue get",
           "output": "object",
@@ -19365,7 +19571,6 @@
             }
           }
         },
-        "x-vibest-access": "agent",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -19581,6 +19786,7 @@
           },
           "required": true
         },
+        "x-vibest-access": "agent",
         "x-cli": {
           "command": "attention open",
           "output": "object",
@@ -19600,7 +19806,6 @@
             }
           }
         },
-        "x-vibest-access": "agent",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -19840,10 +20045,11 @@
           }
         },
         "summary": "List attention items",
+        "x-vibest-access": "agent",
         "x-cli": {
           "command": "attention ls",
           "output": "page",
-          "about": "This project's open items, or every project's outside a project, the most recently changed first, a page at a time: {data, cursor}; pass cursor.next as --cursor for the next page",
+          "about": "This project's open items, or every project's outside a project, the most recently changed first, a page at a time; pass cursor.next as --cursor for the next page",
           "fields": {
             "resolved": {
               "name": "all",
@@ -19859,7 +20065,6 @@
             }
           }
         },
-        "x-vibest-access": "agent",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -20321,6 +20526,7 @@
           },
           "required": true
         },
+        "x-vibest-access": "agent",
         "x-cli": {
           "command": "attention resolve",
           "output": "page",
@@ -20341,7 +20547,6 @@
             "all": "Every open item of this project (the user only)"
           }
         },
-        "x-vibest-access": "agent",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -22872,13 +23077,11 @@
                     "session.archived",
                     "session.linked",
                     "session.unlinked",
-                    "session.execution.allocated",
                     "session.execution.started",
                     "session.execution.succeeded",
                     "session.execution.failed",
                     "session.execution.interrupted",
                     "session.execution.unresolved",
-                    "session.execution.input.typed",
                     "session.inbox.enqueued",
                     "session.inbox.delivered",
                     "session.inbox.failed",
@@ -22913,13 +23116,11 @@
                       "session.archived",
                       "session.linked",
                       "session.unlinked",
-                      "session.execution.allocated",
                       "session.execution.started",
                       "session.execution.succeeded",
                       "session.execution.failed",
                       "session.execution.interrupted",
                       "session.execution.unresolved",
-                      "session.execution.input.typed",
                       "session.inbox.enqueued",
                       "session.inbox.delivered",
                       "session.inbox.failed",
@@ -24039,33 +24240,6 @@
                                     "type": "string",
                                     "minLength": 1
                                   },
-                                  "origin": {
-                                    "type": "object",
-                                    "properties": {
-                                      "machineId": {
-                                        "type": "string",
-                                        "minLength": 1
-                                      },
-                                      "projectId": {
-                                        "type": "string",
-                                        "minLength": 1
-                                      },
-                                      "sessionId": {
-                                        "type": "string",
-                                        "minLength": 1
-                                      }
-                                    },
-                                    "required": [
-                                      "machineId",
-                                      "projectId"
-                                    ],
-                                    "additionalProperties": false
-                                  },
-                                  "messageId": {
-                                    "type": "integer",
-                                    "maximum": 9007199254740991,
-                                    "exclusiveMinimum": 0
-                                  },
                                   "harness": {
                                     "type": "string"
                                   },
@@ -24076,9 +24250,6 @@
                                   "model": {
                                     "type": "string",
                                     "minLength": 1
-                                  },
-                                  "runtime": {
-                                    "type": "string"
                                   },
                                   "routing": {
                                     "type": "object",
@@ -24210,8 +24381,7 @@
                                   "agent",
                                   "title",
                                   "directory",
-                                  "harness",
-                                  "runtime"
+                                  "harness"
                                 ],
                                 "additionalProperties": false
                               }
@@ -24297,9 +24467,6 @@
                                   "model": {
                                     "type": "string",
                                     "minLength": 1
-                                  },
-                                  "runtime": {
-                                    "type": "string"
                                   },
                                   "routing": {
                                     "type": "object",
@@ -24424,11 +24591,6 @@
                                     ],
                                     "additionalProperties": false
                                   },
-                                  "processId": {
-                                    "type": "integer",
-                                    "maximum": 9007199254740991,
-                                    "exclusiveMinimum": 0
-                                  },
                                   "actor": {
                                     "anyOf": [
                                       {
@@ -24531,7 +24693,6 @@
                                 "required": [
                                   "sessionId",
                                   "harness",
-                                  "runtime",
                                   "actor"
                                 ],
                                 "additionalProperties": false
@@ -25279,98 +25440,6 @@
                               "type": {
                                 "type": "string",
                                 "enum": [
-                                  "session.execution.allocated"
-                                ]
-                              },
-                              "durable": {
-                                "type": "object",
-                                "properties": {
-                                  "aggregateId": {
-                                    "type": "string",
-                                    "minLength": 1
-                                  },
-                                  "seq": {
-                                    "type": "integer",
-                                    "minimum": 1,
-                                    "maximum": 9007199254740991
-                                  },
-                                  "version": {
-                                    "type": "integer",
-                                    "minimum": 1,
-                                    "maximum": 9007199254740991
-                                  }
-                                },
-                                "required": [
-                                  "aggregateId",
-                                  "seq",
-                                  "version"
-                                ],
-                                "additionalProperties": false
-                              },
-                              "data": {
-                                "type": "object",
-                                "properties": {
-                                  "sessionId": {
-                                    "type": "string",
-                                    "minLength": 1
-                                  },
-                                  "executionId": {
-                                    "type": "integer",
-                                    "maximum": 9007199254740991,
-                                    "exclusiveMinimum": 0
-                                  },
-                                  "processId": {
-                                    "type": "integer",
-                                    "maximum": 9007199254740991,
-                                    "exclusiveMinimum": 0
-                                  },
-                                  "typed": {
-                                    "type": "string",
-                                    "minLength": 1
-                                  }
-                                },
-                                "required": [
-                                  "sessionId",
-                                  "executionId"
-                                ],
-                                "additionalProperties": false
-                              }
-                            },
-                            "required": [
-                              "eventId",
-                              "createdAt",
-                              "type",
-                              "durable",
-                              "data"
-                            ],
-                            "additionalProperties": false
-                          },
-                          {
-                            "type": "object",
-                            "properties": {
-                              "eventId": {
-                                "type": "string",
-                                "pattern": "^evt_[0-9a-f]{12}[0-9A-Za-z]{14}$"
-                              },
-                              "createdAt": {
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                              },
-                              "machine": {
-                                "anyOf": [
-                                  {
-                                    "type": "string",
-                                    "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
-                              },
-                              "type": {
-                                "type": "string",
-                                "enum": [
                                   "session.execution.started"
                                 ]
                               },
@@ -25407,11 +25476,6 @@
                                     "minLength": 1
                                   },
                                   "executionId": {
-                                    "type": "integer",
-                                    "maximum": 9007199254740991,
-                                    "exclusiveMinimum": 0
-                                  },
-                                  "processId": {
                                     "type": "integer",
                                     "maximum": 9007199254740991,
                                     "exclusiveMinimum": 0
@@ -25982,94 +26046,6 @@
                               "type": {
                                 "type": "string",
                                 "enum": [
-                                  "session.execution.input.typed"
-                                ]
-                              },
-                              "durable": {
-                                "type": "object",
-                                "properties": {
-                                  "aggregateId": {
-                                    "type": "string",
-                                    "minLength": 1
-                                  },
-                                  "seq": {
-                                    "type": "integer",
-                                    "minimum": 1,
-                                    "maximum": 9007199254740991
-                                  },
-                                  "version": {
-                                    "type": "integer",
-                                    "minimum": 1,
-                                    "maximum": 9007199254740991
-                                  }
-                                },
-                                "required": [
-                                  "aggregateId",
-                                  "seq",
-                                  "version"
-                                ],
-                                "additionalProperties": false
-                              },
-                              "data": {
-                                "type": "object",
-                                "properties": {
-                                  "sessionId": {
-                                    "type": "string",
-                                    "minLength": 1
-                                  },
-                                  "executionId": {
-                                    "type": "integer",
-                                    "maximum": 9007199254740991,
-                                    "exclusiveMinimum": 0
-                                  },
-                                  "typed": {
-                                    "type": "string",
-                                    "minLength": 1
-                                  }
-                                },
-                                "required": [
-                                  "sessionId",
-                                  "executionId",
-                                  "typed"
-                                ],
-                                "additionalProperties": false
-                              }
-                            },
-                            "required": [
-                              "eventId",
-                              "createdAt",
-                              "type",
-                              "durable",
-                              "data"
-                            ],
-                            "additionalProperties": false
-                          },
-                          {
-                            "type": "object",
-                            "properties": {
-                              "eventId": {
-                                "type": "string",
-                                "pattern": "^evt_[0-9a-f]{12}[0-9A-Za-z]{14}$"
-                              },
-                              "createdAt": {
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                              },
-                              "machine": {
-                                "anyOf": [
-                                  {
-                                    "type": "string",
-                                    "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
-                              },
-                              "type": {
-                                "type": "string",
-                                "enum": [
                                   "session.inbox.enqueued"
                                 ]
                               },
@@ -26208,18 +26184,8 @@
                                       }
                                     ]
                                   },
-                                  "senderExecutionId": {
-                                    "type": "integer",
-                                    "maximum": 9007199254740991,
-                                    "exclusiveMinimum": 0
-                                  },
                                   "requestId": {
-                                    "type": "string",
-                                    "minLength": 1
-                                  },
-                                  "transferId": {
-                                    "type": "string",
-                                    "minLength": 1
+                                    "$ref": "#/components/schemas/RequestId"
                                   },
                                   "aboutSessionId": {
                                     "type": "string",
@@ -28691,6 +28657,12 @@
         ],
         "additionalProperties": false,
         "description": "How this vibestd reaches the machine"
+      },
+      "RequestId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 256,
+        "description": "An idempotency key chosen by the caller: a second request with the same key is not queued again."
       },
       "IssueInfo": {
         "type": "object",
@@ -32504,25 +32476,6 @@
         ],
         "additionalProperties": false
       },
-      "SecretPage": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/SecretInfo"
-            }
-          },
-          "cursor": {
-            "$ref": "#/components/schemas/PageCursor"
-          }
-        },
-        "required": [
-          "data",
-          "cursor"
-        ],
-        "additionalProperties": false
-      },
       "SecretInfo": {
         "type": "object",
         "properties": {
@@ -32560,6 +32513,25 @@
         },
         "required": [
           "name"
+        ],
+        "additionalProperties": false
+      },
+      "SecretPage": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SecretInfo"
+            }
+          },
+          "cursor": {
+            "$ref": "#/components/schemas/PageCursor"
+          }
+        },
+        "required": [
+          "data",
+          "cursor"
         ],
         "additionalProperties": false
       },
@@ -36364,11 +36336,18 @@
           },
           "cursor": {
             "$ref": "#/components/schemas/PageCursor"
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
           "data",
-          "cursor"
+          "cursor",
+          "problems"
         ],
         "additionalProperties": false
       },
@@ -37025,16 +37004,12 @@
                       "type": "null"
                     }
                   ]
-                },
-                "system": {
-                  "type": "string"
                 }
               },
               "required": [
                 "agentId",
                 "description",
-                "plugin",
-                "system"
+                "plugin"
               ],
               "additionalProperties": false
             }
@@ -37761,9 +37736,7 @@
           "requestId": {
             "anyOf": [
               {
-                "type": "string",
-                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
-                "format": "uuid"
+                "$ref": "#/components/schemas/RequestId"
               },
               {
                 "type": "null"
@@ -39399,7 +39372,7 @@
     },
     {
       "name": "secret",
-      "description": "Stored secrets: names, set, remove, reveal, and files read or written with placeholders"
+      "description": "Stored secrets: names, get, set, remove, reveal, and files read or written with placeholders"
     },
     {
       "name": "generate",

@@ -26,8 +26,8 @@ func TestUntaggedRepliesKeepStatusAndBody(t *testing.T) {
 		body   string
 		want   string
 	}{
-		{500, "<html>x</html", "HTTP 500: <html>x</html"},
-		{502, "", "HTTP 502"},
+		{500, "<html>x</html", "HttpError: HTTP 500: <html>x</html"},
+		{502, "", "HttpError: HTTP 502"},
 	}
 	for _, c := range cases {
 		if got := ApiErrorFromResponse(c.status, []byte(c.body)).Error(); got != c.want {
@@ -48,7 +48,7 @@ func TestHeaderValuesCarryUTF8AndRefuseControlCharacters(t *testing.T) {
 	}
 	caller.Directory = new("/tmp/a\x1bb")
 	_, err = caller.HeaderList()
-	if err == nil || err.Error() != "invalid HTTP header \"vibest-directory\" = \"/tmp/a\\u{1b}b\"" {
+	if err == nil || err.Error() != "InvalidHeader: \"vibest-directory\" = \"/tmp/a\\u{1b}b\"" {
 		t.Fatalf("got %v", err)
 	}
 }

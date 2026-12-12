@@ -48,7 +48,7 @@ export function described(summary: string, access: AccessLevel, details: Details
           identifier: endpoint.identifier,
           summary,
           description: details.description,
-          override: details.cli && { "x-cli": details.cli },
+          override: { "x-vibest-access": access, ...(details.cli && { "x-cli": details.cli }) },
         }),
         Context.make(AccessAnnotation, access).pipe(
           (annotations) =>

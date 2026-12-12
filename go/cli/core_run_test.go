@@ -73,12 +73,9 @@ func TestRunValidationAttachmentsCapabilityGatesAndHarnessGuard(t *testing.T) {
 	if stopped.Code != 1 || !strings.HasPrefix(stopped.Stderr, "ServerUnavailable: vibestd is unreachable on ") || h.sentinelRan() {
 		t.Errorf("%+v", stopped)
 	}
-	list := `{"data":[{"harnessId":"claude","binary":"claude","status":{"type":"available"},"listing":{"type":"listed","listedAt":1}}],"cursor":{}}`
-	server := spawnScriptedServer(t, h.sock, ok200(fullPing()), ok200(list))
-	guard := h.run(t, []string{"run", "claude"}, "VIBEST_SESSION_ID=ses_parent")
-	reqs := server.wait(t)
-	if len(reqs) != 2 || reqs[1].Route != "/api/harness" || guard.Code != 1 || guard.Stderr != "InvalidInput: the prompt is missing: claude is a harness\nNext: Give the prompt after it: `vibest run claude -- <prompt>`; nothing was started.\n" || h.sentinelRan() {
-		t.Errorf("%+v %+v", guard, reqs)
+	twoWords := h.run(t, []string{"run", "claude", "do work"}, "VIBEST_SESSION_ID=ses_parent")
+	if twoWords.Code != 2 || h.sentinelRan() {
+		t.Errorf("%+v", twoWords)
 	}
 }
 
@@ -87,10 +84,10 @@ func TestRunPostsFullPayloadBase64AttachmentsUUIDAndDropRetry(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(h.dir, "spec.bin"), []byte("\x00abc\xff"), 0o644)
 	_ = os.WriteFile(filepath.Join(h.dir, "b.txt"), []byte("second"), 0o644)
 	server := spawnScriptedServer(t, h.sock, ok200(fullPing()), nil, ok200(fullPing()), ok200(`{"sessionId":"ses_child","machine":"mini","harness":"claude","routing":{"decisions":{},"trace":[]}}`))
-	args := strings.Split("run claude - --title Fix --provider anthropic --model opus --env K=V --env=BAZ=a=b --worktree ses_dir --split ses_pane --runtime hc --machine mini --project prj_remote --agent reviewer --file spec.bin --file=b.txt --from ses_a --to ses_b --with ses_c --issue I-43 --runtime-session rt_1", " ")
+	args := strings.Split("run --harness claude - --title Fix --provider anthropic --model opus --env K=V --env=BAZ=a=b --worktree ses_dir --split ses_pane --runtime hc --machine mini --project prj_remote --agent reviewer --file spec.bin --file=b.txt --from ses_a --to ses_b --with ses_c --issue I-43 --runtime-session rt_1", " ")
 	out := h.cmd(args...).with("VIBEST_SESSION_ID=ses_parent", "HC_TERMINAL_ID=t1", "AWS_SECRET_ACCESS_KEY=secret").input([]byte("prompt from stdin\n")).run(t)
 	reqs := server.wait(t)
-	if out.Code != 0 || h.sentinelRan() || out.Stderr != "" || out.Stdout != "{\"sessionId\":\"ses_child\",\"machine\":\"mini\"}\n" || len(reqs) != 4 {
+	if out.Code != 0 || h.sentinelRan() || out.Stderr != "" || out.Stdout != "{\"sessionId\":\"ses_child\",\"machine\":\"mini\",\"harness\":\"claude\",\"routing\":{\"decisions\":{},\"trace\":[]}}\n" || len(reqs) != 4 {
 		t.Fatalf("%+v %d", out, len(reqs))
 	}
 	if reqs[1].Method != "POST" || reqs[1].Route != "/api/session/run" || reqs[3].Route != "/api/session/run" {
@@ -311,12 +308,12 @@ func TestStatusReportsStoppedNativelyWithoutStartingServer(t *testing.T) {
 	out := h.run(t, []string{"status"})
 	var parsed map[string]map[string]any
 	_ = json.Unmarshal([]byte(out.Stdout), &parsed)
-	if out.Code != 0 || out.Stderr != "" || h.sentinelRan() || parsed["client"]["version"] != cliVersion(t) || parsed["server"]["status"] != "stopped" || parsed["server"]["socket"] != h.sock || !strings.HasSuffix(out.Stdout, "\"runtimes\":null}\n") {
+	if out.Code != 0 || out.Stderr != "" || h.sentinelRan() || parsed["client"]["version"] != cliVersion(t) || parsed["server"] != nil || !strings.HasSuffix(out.Stdout, "\"server\":null,\"load\":null}\n") {
 		t.Errorf("%+v", out)
 	}
 }
 
-func TestStatusReportsRunningServerLoadRecordedPidAndUpdateNotice(t *testing.T) {
+func TestStatusPrintsPingAndLoadAndUpdateNotice(t *testing.T) {
 	h := harnessWithHomeAndWorkdir(t)
 	version := cliVersion(t)
 	_ = os.WriteFile(filepath.Join(h.home, "vibestd.json"), []byte(`{"pid":4242,"version":"`+version+`","socket":"`+h.sock+`","startedAt":1700000000000}`), 0o644)
@@ -331,34 +328,27 @@ func TestStatusReportsRunningServerLoadRecordedPidAndUpdateNotice(t *testing.T) 
 	if out.Stderr != "vibest 99.0.0 is available (current: "+version+"); upgrade with: vibest upgrade\n" {
 		t.Error(out.Stderr)
 	}
-	for _, want := range []string{`"status":"running","pid":4242`, `"recordedPid":4242`, `"sameVersion":true`, `"load":{"sampledAt":1700000001000,"cpu":{"count":8`, `"runtimes":[{"kind":"hc"`} {
-		if !strings.Contains(out.Stdout, want) {
-			t.Errorf("missing %s in %s", want, out.Stdout)
-		}
+	if want := `{"client":{"version":"` + version + `","command":`; !strings.HasPrefix(out.Stdout, want) || !strings.HasSuffix(out.Stdout, `"server":`+ping+`,"load":`+load+"}\n") {
+		t.Error(out.Stdout)
 	}
 }
 
-func TestStatusOmitsLoadWhenUnreadAndSuppressesNoticeInSession(t *testing.T) {
+func TestStatusLoadIsNullWhenUnreadAndNoticeSuppressedInSession(t *testing.T) {
 	h := harnessWithHomeAndWorkdir(t)
-	server := spawnOneShotServer(t, h.sock, "200 OK", `{"protocol":53,"version":"0.0.0","update":{"checked":1,"latest":"99.0.0","checking":false}}`)
+	server := spawnOneShotServer(t, h.sock, "200 OK", `{"protocol":55,"version":"0.0.0","update":{"checked":1,"latest":"99.0.0","checking":false}}`)
 	out := h.run(t, []string{"status"}, "VIBEST_SESSION_ID=ses_test")
 	req := server.one(t)
 	if out.Code != 0 || req.Route != "/api/server/ping" || out.Stderr != "" || h.sentinelRan() {
 		t.Fatalf("%+v", out)
 	}
-	for _, want := range []string{`"status":"running"`, `"sameVersion":false`, `"recordedPid":null`} {
-		if !strings.Contains(out.Stdout, want) {
-			t.Errorf("missing %s", want)
-		}
-	}
-	if strings.Contains(out.Stdout, `"load"`) {
+	if !strings.HasSuffix(out.Stdout, `"server":{"protocol":55,"version":"0.0.0","update":{"checked":1,"latest":"99.0.0","checking":false}},"load":null}`+"\n") {
 		t.Error(out.Stdout)
 	}
 }
 
 func TestStatusEmptySessionEnvDoesNotSuppressUpdateNotice(t *testing.T) {
 	h := harnessWithHomeAndWorkdir(t)
-	server := spawnOneShotServer(t, h.sock, "200 OK", `{"protocol":53,"version":"0.0.0","update":{"checked":1,"latest":"99.0.0","checking":false}}`)
+	server := spawnOneShotServer(t, h.sock, "200 OK", `{"protocol":55,"version":"0.0.0","update":{"checked":1,"latest":"99.0.0","checking":false}}`)
 	out := h.run(t, []string{"status"}, "VIBEST_SESSION_ID=")
 	req := server.one(t)
 	if out.Code != 0 || req.Route != "/api/server/ping" || h.sentinelRan() || out.Stderr != "vibest 99.0.0 is available (current: "+cliVersion(t)+"); upgrade with: vibest upgrade\n" {

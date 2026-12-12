@@ -99,6 +99,34 @@ export class InvalidDurableEvent extends Schema.TaggedError<InvalidDurableEvent>
   message: Schema.String,
 }) {}
 
+const definition = <
+  const Type extends string,
+  const Fields extends Schema.Struct.Fields,
+  const Aggregate extends string,
+  const V extends number,
+>(
+  type: Type,
+  meta: DurableMeta<Aggregate, V>,
+  data: Schema.Struct<Fields>,
+  previous: ReadonlyArray<Previous<Schema.Struct<Fields>["Type"]>>,
+) => {
+  const envelope = Schema.Struct({
+    aggregateId: Schema.NonEmptyString,
+    seq: Seq,
+    version: Schema.Literal(meta.version),
+  })
+
+  const schema = Schema.Struct({
+    id: ID,
+    type: Schema.Literal(type),
+    created: Schema.Int,
+    durable: envelope,
+    data,
+  })
+
+  return Object.assign(schema, { type, durability: "durable" as const, durable: meta, data, previous })
+}
+
 export const durable = <
   const Type extends string,
   const Fields extends Schema.Struct.Fields,
@@ -109,31 +137,18 @@ export const durable = <
   readonly durable: DurableMeta<Aggregate, V>
   readonly schema: Fields
   readonly previous?: ReadonlyArray<Previous<Schema.Struct<Fields>["Type"]>>
-}) => {
-  const data = Schema.Struct(input.schema)
+}) => definition(input.type, input.durable, Schema.Struct(input.schema), input.previous ?? [])
 
-  const envelope = Schema.Struct({
-    aggregateId: Schema.NonEmptyString,
-    seq: Seq,
-    version: Schema.Literal(input.durable.version),
-  })
-
-  const schema = Schema.Struct({
-    id: ID,
-    type: Schema.Literal(input.type),
-    created: Schema.Int,
-    durable: envelope,
-    data,
-  })
-
-  return Object.assign(schema, {
-    type: input.type,
-    durability: "durable" as const,
-    durable: input.durable,
-    data,
-    previous: input.previous ?? [],
-  })
-}
+export const omit = <
+  const Type extends string,
+  const Fields extends Schema.Struct.Fields,
+  const Aggregate extends string,
+  const V extends number,
+  const Keys extends ReadonlyArray<Exclude<keyof Fields, Aggregate>>,
+>(
+  stored: { readonly type: Type; readonly durable: DurableMeta<Aggregate, V>; readonly data: Schema.Struct<Fields> },
+  keys: Keys,
+) => definition(stored.type, stored.durable, stored.data.mapFields(Struct.omit(keys)), [])
 
 export const ephemeral = <const Type extends string, const Fields extends Schema.Struct.Fields>(input: {
   readonly type: Type

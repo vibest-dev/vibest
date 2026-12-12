@@ -44,9 +44,9 @@ func TestClassifyResponseRendersTaggedRepliesAsSentAndUntaggedByStatus(t *testin
 		{404, `{"_tag":"MachineNotFound","machine":"box","known":[],"message":"unknown machine \"box\"; none is added (vibest machine add)"}`, "MachineNotFound: unknown machine \"box\"; none is added (vibest machine add)"},
 		{404, `{"_tag":"MachineNotFound","machine":"box","known":["mini","studio"],"message":"unknown machine \"box\"; machines: mini, studio"}`, "MachineNotFound: unknown machine \"box\"; machines: mini, studio"},
 		{400, `{"_tag":"FutureError","code":123}`, "FutureError"},
-		{500, `{"message":"internal boom"}`, "HTTP 500: internal boom"},
-		{502, "bad gateway\n", "HTTP 502: bad gateway"},
-		{500, "", "HTTP 500"},
+		{500, `{"message":"internal boom"}`, "HttpError: HTTP 500: internal boom"},
+		{502, "bad gateway\n", "HttpError: HTTP 502: bad gateway"},
+		{500, "", "HttpError: HTTP 500"},
 	}
 	for _, c := range cases {
 		if got := rawErrorLine(api.ApiErrorFromResponse(c.status, []byte(c.body))); got != c.want {

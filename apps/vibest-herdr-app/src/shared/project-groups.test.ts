@@ -9,42 +9,40 @@ import {
   otherMachines,
   projectGroups,
 } from "./project-groups.ts"
-import { mockState } from "./vibest-mock.ts"
+import { mockState, projectOf, type ProjectFields, type SessionFields, sessionOf } from "./vibest-mock.ts"
 import { LOCAL, loudest, type VibestProject, type VibestSession } from "./vibest-model.ts"
 
 const NOW = 1_800_000_000_000
 
-const base: VibestProject = {
-  id: "x",
-  machine: LOCAL,
-  directory: "/a/b",
-  repositories: [],
-  changedAt: 0,
-}
+const base = (fields: ProjectFields = {}): VibestProject =>
+  projectOf({ projectId: "x", machine: LOCAL, directory: "/a/b", ...fields })
 
 describe("groupKey", () => {
   it("is the identity for one repository and the sorted identities for several", () => {
-    expect(groupKey({ ...base, repositories: [{ path: "/a/b", identity: "github.com/o/r" }] })).toBe("github.com/o/r")
+    expect(groupKey(base({ repositories: [{ path: "/a/b", identity: "github.com/o/r" }] }))).toBe("github.com/o/r")
     expect(
-      groupKey({
-        ...base,
-        repositories: [
-          { path: "/a/b/2", identity: "h/z" },
-          { path: "/a/b/1", identity: "h/a" },
-        ],
-      }),
+      groupKey(
+        base({
+          repositories: [
+            { path: "/a/b/2", identity: "h/z" },
+            { path: "/a/b/1", identity: "h/a" },
+          ],
+        }),
+      ),
     ).toBe("h/a+h/z")
   })
 
   it("falls back to machine and folder when a repository has no remote, or there is none", () => {
-    expect(groupKey({ ...base, repositories: [{ path: "/a/b", identity: null }] })).toBe("local:/a/b")
-    expect(groupKey({ ...base, machine: "mini" })).toBe("mini:/a/b")
+    expect(groupKey(base({ repositories: [{ path: "/a/b", identity: null }] }))).toBe("local:/a/b")
+    expect(groupKey(base({ machine: "mini" }))).toBe("mini:/a/b")
   })
 })
 
 describe("projectGroups", () => {
   const groups = projectGroups(mockState(NOW))
-  const byLabel = (label: string) => groups.find((g) => g.label === label && g.members[0]?.project.id !== "p-fork")
+
+  const byLabel = (label: string) =>
+    groups.find((g) => g.label === label && g.members[0]?.project.project.projectId !== "p-fork")
 
   it("merges one repository across machines, this machine first", () => {
     const vibest = groups.find((g) => g.key === "github.com/acme/vibest")
@@ -57,21 +55,15 @@ describe("projectGroups", () => {
   it("merges a project of several repositories however each machine lists them, and not one with another repository", () => {
     const web = { path: "/w", identity: "h/web" }
     const api = { path: "/a", identity: "h/api" }
-    const here: VibestProject = { ...base, id: "here", repositories: [web, api] }
+    const here = base({ projectId: "here", repositories: [web, api] })
 
-    const there: VibestProject = {
-      ...base,
-      id: "there",
-      machine: "mini",
-      repositories: [api, web, { ...web, path: "/w2" }],
-    }
+    const there = base({ projectId: "there", machine: "mini", repositories: [api, web, { ...web, path: "/w2" }] })
 
-    const more: VibestProject = {
-      ...base,
-      id: "more",
+    const more = base({
+      projectId: "more",
       machine: "air",
       repositories: [api, web, { path: "/d", identity: "h/docs" }],
-    }
+    })
 
     const merged = projectGroups({
       projects: [there, more, here],
@@ -81,7 +73,7 @@ describe("projectGroups", () => {
       note: "",
     })
 
-    expect(merged.map((g) => [g.key, g.members.map((m) => m.project.id)])).toEqual([
+    expect(merged.map((g) => [g.key, g.members.map((m) => m.project.project.projectId)])).toEqual([
       ["h/api+h/web", ["here", "there"]],
       ["h/api+h/docs+h/web", ["more"]],
     ])
@@ -97,7 +89,7 @@ describe("projectGroups", () => {
   it("names a project the way its folder spells it when the folder is the repository's name", () => {
     const labelOf = (directory: string, identity: string): string | undefined =>
       projectGroups({
-        projects: [{ ...base, directory, repositories: [{ path: directory, identity }] }],
+        projects: [base({ directory, repositories: [{ path: directory, identity }] })],
         sessions: [],
         machineKind: null,
         machines: [],
@@ -116,7 +108,7 @@ describe("projectGroups", () => {
   it("lists every machine's sessions newest first, and only shown root conversations as tops", () => {
     const vibest = groups.find((g) => g.key === "github.com/acme/vibest")
 
-    expect(vibest?.sessions.map((s) => s.name)).toEqual([
+    expect(vibest?.sessions.map((s) => s.session.title)).toEqual([
       "entry",
       "Loopback WebSocket for Watch",
       "Fix slow session list",
@@ -132,13 +124,13 @@ describe("projectGroups", () => {
 })
 
 describe("otherMachines", () => {
-  const far = (machine: string): VibestProject => ({
-    ...base,
-    id: `p-${machine}`,
-    machine,
-    directory: "/srv/tool",
-    repositories: [{ path: "/srv/tool", identity: "h/tool" }],
-  })
+  const far = (machine: string): VibestProject =>
+    base({
+      projectId: `p-${machine}`,
+      machine,
+      directory: "/srv/tool",
+      repositories: [{ path: "/srv/tool", identity: "h/tool" }],
+    })
 
   it("lists a project that only a remote machine has, and names that machine", () => {
     const [only] = projectGroups({ ...mockState(NOW), projects: [far("ant6")], sessions: [] })
@@ -164,29 +156,27 @@ describe("loudest", () => {
 })
 
 describe("mainSession", () => {
-  const root = (id: string, lastActive: number, terminal: string | null): VibestSession => ({
-    ...mockState(NOW).sessions[0]!,
-    id,
-    parentId: null,
-    lastActive,
-    terminal,
-  })
+  const root = (sessionId: string, activeAt: number, address: string | null, fields: SessionFields = {}) =>
+    sessionOf({ sessionId, parentSessionId: null, activeAt, address, ...fields })
 
   it("is the newest root conversation, preferring one with a terminal", () => {
-    expect(mainSession([root("old", 1, "t1"), root("new", 2, null)])?.id).toBe("old")
-    expect(mainSession([root("old", 1, "t1"), root("new", 2, "t2")])?.id).toBe("new")
-    expect(mainSession([{ ...root("far", 3, "t3"), machine: "mac-mini" }, root("here", 1, "t1")])?.id).toBe("here")
-    expect(mainSession([{ ...root("child", 3, "t3"), parentId: "old" }])).toBeNull()
+    expect(mainSession([root("old", 1, "t1"), root("new", 2, null)])?.session.sessionId).toBe("old")
+    expect(mainSession([root("old", 1, "t1"), root("new", 2, "t2")])?.session.sessionId).toBe("new")
+    expect(mainSession([root("far", 3, "t3", { machine: "mac-mini" }), root("here", 1, "t1")])?.session.sessionId).toBe(
+      "here",
+    )
+    expect(mainSession([root("child", 3, "t3", { parentSessionId: "old" })])).toBeNull()
   })
 })
 
 describe("agentTree", () => {
-  const s = (id: string, parentId: string | null): VibestSession => ({ ...mockState(NOW).sessions[0]!, id, parentId })
+  const s = (sessionId: string, parentSessionId: string | null): VibestSession =>
+    sessionOf({ sessionId, parentSessionId })
 
   it("lists only the sessions under one conversation, each nested under its parent", () => {
     const rows = agentTree([s("a", "main"), s("b", null), s("b1", "b"), s("a1", "a"), s("a11", "a1")], "main")
 
-    expect(rows.map((r) => [r.session.id, r.depth])).toEqual([
+    expect(rows.map((r) => [r.session.session.sessionId, r.depth])).toEqual([
       ["a", 0],
       ["a1", 1],
       ["a11", 2],
@@ -195,34 +185,28 @@ describe("agentTree", () => {
 })
 
 describe("groupAgents", () => {
-  const s = (id: string, machine: string, parentId: string | null, lastActive: number): VibestSession => ({
-    ...mockState(NOW).sessions[0]!,
-    id,
-    machine,
-    parentId,
-    lastActive,
-    terminal: "t1",
-  })
+  const s = (sessionId: string, machine: string, parentSessionId: string | null, activeAt: number): VibestSession =>
+    sessionOf({ sessionId, projectId: "p", machine, parentSessionId, activeAt, address: "t1" })
 
   it("shows the agents under the chosen root conversation, across machines, and nothing without one", () => {
     const state = {
       ...mockState(NOW),
       projects: [
-        { ...base, id: "p", machine: LOCAL, repositories: [{ path: "/a", identity: "h/r" }] },
-        { ...base, id: "p", machine: "mac-mini", repositories: [{ path: "/a", identity: "h/r" }] },
+        base({ projectId: "p", machine: LOCAL, repositories: [{ path: "/a", identity: "h/r" }] }),
+        base({ projectId: "p", machine: "mac-mini", repositories: [{ path: "/a", identity: "h/r" }] }),
       ],
       sessions: [
-        { ...s("main", LOCAL, null, 9), projectId: "p" },
-        { ...s("helper", LOCAL, "main", 8), projectId: "p" },
-        { ...s("remote-child", "mac-mini", "helper", 7), projectId: "p" },
-        { ...s("remote-root", "mac-mini", null, 6), projectId: "p" },
+        s("main", LOCAL, null, 9),
+        s("helper", LOCAL, "main", 8),
+        s("remote-child", "mac-mini", "helper", 7),
+        s("remote-root", "mac-mini", null, 6),
       ],
     }
 
     const [group] = projectGroups(state)
 
-    expect(group?.tops.map((t) => t.id)).toEqual(["main", "remote-root"])
-    expect(groupAgents(group!, group!.tops[0]!).map((r) => [r.session.id, r.depth])).toEqual([
+    expect(group?.tops.map((t) => t.session.sessionId)).toEqual(["main", "remote-root"])
+    expect(groupAgents(group!, group!.tops[0]!).map((r) => [r.session.session.sessionId, r.depth])).toEqual([
       ["helper", 0],
       ["remote-child", 1],
     ])
@@ -232,13 +216,8 @@ describe("groupAgents", () => {
 })
 
 describe("extraLinks", () => {
-  const s = (id: string, parentId: string | null, to: string[]): VibestSession => ({
-    ...mockState(NOW).sessions[0]!,
-    id,
-    name: id.toUpperCase(),
-    parentId,
-    to,
-  })
+  const s = (sessionId: string, parentSessionId: string | null, to: string[]): VibestSession =>
+    sessionOf({ sessionId, title: sessionId.toUpperCase(), parentSessionId, to: to.map((id) => ({ sessionId: id })) })
 
   it("names the sessions a session may message beyond its parent and children", () => {
     const sessions = [s("main", null, ["a"]), s("a", "main", ["main", "a1", "b", "gone-session"]), s("a1", "a", ["a"])]
