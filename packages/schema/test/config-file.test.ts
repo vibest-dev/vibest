@@ -95,7 +95,7 @@ describe("ConfigFile", () => {
   it("keeps applied provider options and names unread OpenCode fields without their values", () => {
     const secret = "sekret-value"
 
-    const found = diagnose({
+    const raw = {
       plugins: ["./plugin.ts"],
       providers: {
         local: {
@@ -133,8 +133,12 @@ describe("ConfigFile", () => {
           },
         },
       },
-    })
+    }
 
+    const found = diagnose(raw)
+    const decoded = Schema.decodeUnknownSync(ConfigFile)(raw)
+
+    assert.deepStrictEqual(decoded.providers, found.providers)
     assert.strictEqual(found.providersProblem, undefined)
     assert.deepStrictEqual(found.plugins, ["./plugin.ts"])
     assert.deepStrictEqual(JSON.parse(JSON.stringify(found.providers?.local)), {
