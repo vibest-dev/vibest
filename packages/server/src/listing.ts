@@ -64,7 +64,9 @@ export const sessionListing = (deps: {
 
   const filterOf = (scope: ListScope) =>
     Predicate.isTagged(scope, "Remote")
-      ? { remote: scope }
+      ? scope.project === "" && scope.session === undefined
+        ? {}
+        : { remote: scope }
       : Predicate.isTagged(scope, "Project")
         ? { projectId: scope.id }
         : {}

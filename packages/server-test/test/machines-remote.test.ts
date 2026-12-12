@@ -862,4 +862,70 @@ describe("vibest run --machine and remote sessions", () => {
         assert.isNotNull(row!.archivedAt)
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
+
+  it.effect("a forwarded unscoped issue stays on that machine, and a local user still reaches the next one", () =>
+    Effect.gen(function* () {
+      const { net, a, b } = yield* twoMachines()
+      const c = yield* repoStack(net)
+
+      net.route("c-host", c.layout.socket)
+      yield* b.cli(b.raw["server.machine"]["machine.add"]({ payload: { name: "mc", target: ssh("c-host") } }))
+
+      const localId = newSessionId()
+      const onC = newSessionId()
+      const row = (id: string) => ({ ...peerSession, id, name: id, createdAt: 1, lastActiveAt: 1 })
+
+      yield* b.db.session.insertSession(row(localId), b.project)
+      yield* c.db.session.insertSession(row(onC), c.project, {
+        origin: { machineId: b.id, projectId: b.project },
+      })
+
+      const onB = cliHeaders(b.project)
+
+      const issue = yield* withHeaders(
+        b.raw["server.issue"]["issue.create"]({
+          headers: {},
+          payload: { title: "Ship it", sessions: [localId, `mc/${onC}`] },
+        }),
+        onB,
+      )
+
+      const here = yield* withHeaders(
+        b.raw["server.session"]["session.list"]({ headers: {}, query: { issueId: issue.issueId } }),
+        onB,
+      )
+
+      assert.include(
+        here.data.map((session) => session.sessionId),
+        localId,
+      )
+      assert.include(
+        here.data.map((session) => session.sessionId),
+        `mc/${onC}`,
+      )
+
+      yield* Effect.forEach(net.routes.get("c-host")!.pipes, (pipe) => pipe.hold, { discard: true })
+
+      const forwarded = { ...cliHeaders(), [MACHINE_HEADER]: "mb" }
+
+      const listed = yield* withHeaders(
+        a.raw["server.session"]["session.list"]({ headers: {}, query: { issueId: issue.issueId } }),
+        forwarded,
+      )
+
+      const got = yield* withHeaders(
+        a.raw["server.issue"]["issue.get"]({ headers: {}, params: { issueId: issue.issueId } }),
+        forwarded,
+      )
+
+      const ids = [
+        ...listed.data.map((session) => session.sessionId),
+        ...got.sessions.map((session) => session.sessionId),
+      ]
+
+      assert.include(ids, `mb/${localId}`)
+      assert.notInclude(ids, `mc/${onC}`)
+      assert.notInclude(ids, onC)
+    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
 })
