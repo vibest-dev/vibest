@@ -16,7 +16,7 @@ func skillCommand() *Command {
 		Subcommands: []*Command{
 			{
 				Name:  "ls",
-				About: "Each built-in skill with its description, as JSON: {data, cursor}",
+				About: "Each built-in skill with its description, as JSON",
 				Run:   skillLs,
 			},
 			{

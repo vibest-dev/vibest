@@ -23,7 +23,7 @@ func authCommand() *Command {
 		Subcommands: []*Command{
 			{
 				Name:  "ls",
-				About: "Each integration with its methods and connections, as JSON: {data, cursor}",
+				About: "Each integration with its methods and connections, as JSON",
 				Run:   authLs,
 			},
 			{

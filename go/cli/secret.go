@@ -20,12 +20,12 @@ func secretCommand() *Command {
 		Subcommands: []*Command{
 			{
 				Name:  "ls",
-				About: "Each secret's name and description, never its value, as JSON: {data, cursor}",
+				About: "Each secret's name and description, never its value, as JSON",
 				Run:   secretLs,
 			},
 			{
 				Name:  "has",
-				About: "Check that secrets exist, as JSON: each name with true or false. Exit 0 when all exist; exit 1 with SecretNotFound naming the missing ones",
+				About: "Check that secrets exist, as JSON. Exit 0 when all exist; exit 1 with SecretNotFound naming the missing ones",
 				Args: []*Arg{
 					{ID: "names", Help: "Secret names", ValueName: "name", Action: Append, Min: 1, Max: Unbounded, Required: true},
 				},

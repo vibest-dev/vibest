@@ -18,17 +18,17 @@ func mcpCommand() *Command {
 		Subcommands: []*Command{
 			{
 				Name:  "ls",
-				About: "The configured MCP servers, as JSON: {data, cursor}",
+				About: "The configured MCP servers, as JSON",
 				Run:   mcpLs,
 			},
 			{
 				Name:  "get",
-				About: "One MCP server's tools as JSON: {data, cursor}; with --events or --skills its event types or skills instead; with a tool, that tool",
+				About: "One MCP server's tools as JSON; with --events or --skills its event types or skills instead; with a tool, that tool",
 				Args: []*Arg{
 					{ID: "server", Help: "Server name", ValueName: "server", Required: true, Validate: nonEmpty},
 					{ID: "tool", Help: "Tool name to describe", ValueName: "tool", Validate: nonEmpty},
-					{ID: "events", Long: "events", Help: "List only the server's SEP-3415 event types, as JSON: {data, cursor}", Action: SetTrue, Conflicts: []string{"tool", "skills"}},
-					{ID: "skills", Long: "skills", Help: "List only the server's SEP-2640 skills, as JSON: {data, cursor}", Action: SetTrue, Conflicts: []string{"tool"}},
+					{ID: "events", Long: "events", Help: "List only the server's SEP-3415 event types", Action: SetTrue, Conflicts: []string{"tool", "skills"}},
+					{ID: "skills", Long: "skills", Help: "List only the server's SEP-2640 skills", Action: SetTrue, Conflicts: []string{"tool"}},
 				},
 				Run: mcpGet,
 			},

@@ -8,7 +8,7 @@ func harnessCommand() *Command {
 		Subcommands: []*Command{
 			{
 				Name:  "ls",
-				About: "Each harness as JSON: id, binary, version, status (type available, or missing, outdated, setup or plugin with the message saying why it cannot start) and listing (type pending, listed with listedAt, or failed with listedAt and the message). Answers at once and never waits on model listing; vibest harness models lists the models. --machine lists another machine's. This is the whole machine",
+				About: "Each harness as JSON, with whether it can start (and why not) and how its model listing stands. Answers at once and never waits on model listing; vibest harness models <harness> lists the models. --machine lists another machine's. This is the whole machine",
 				Args: []*Arg{
 					{ID: "machine", Long: "machine", Help: "List another machine's harnesses. Asked each time", ValueName: "machine", Validate: nonEmpty},
 				},
@@ -16,7 +16,7 @@ func harnessCommand() *Command {
 			},
 			{
 				Name:  "models",
-				About: "The models a harness accepts, as the harness reports them, as JSON: {data, cursor}, each with id, name, default and provider when it has one. It fails with HarnessListingFailed and the reason when the harness's listing failed, or HarnessUnavailable when it cannot start. Lists are kept for 5 minutes (30 seconds after a failure) and listed again in the background when older; a harness's first listing after vibestd starts can take up to 15 seconds. Start a session with an entry's harness, provider and model id",
+				About: "The models a harness accepts, as the harness reports them, as JSON. It fails with HarnessListingFailed and the reason when the harness's listing failed, or HarnessUnavailable when it cannot start. Lists are kept for 5 minutes (30 seconds after a failure) and listed again in the background when older; a harness's first listing after vibestd starts can take up to 15 seconds. Pass a model's harness, provider and model to vibest run as --harness, --provider and --model",
 				Args: []*Arg{
 					{ID: "harness", Help: "The harness, as vibest harness ls names it", ValueName: "harness", Required: true},
 					{ID: "provider", Long: "provider", Help: "Only this provider's models. A harness with no provider option refuses it", ValueName: "provider"},

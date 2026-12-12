@@ -125,6 +125,16 @@ func TestEveryWrittenCommandLineParses(t *testing.T) {
 	}
 }
 
+var keyList = regexp.MustCompile(`\{ ?\w+(, \w+)+ ?\}|as JSON: \w+, `)
+
+func TestHelpLeavesTheOutputShapeToTheGeneratedType(t *testing.T) {
+	for _, text := range helpTexts(rootCommand()) {
+		if found := keyList.FindString(text); found != "" {
+			t.Errorf("help text lists output keys by hand (%s): %s", found, text)
+		}
+	}
+}
+
 func markdownCommandLines(text string) []string {
 	var lines []string
 	for _, match := range codeSpan.FindAllStringSubmatch(text, -1) {
