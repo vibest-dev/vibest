@@ -8,7 +8,7 @@ import { ChildProcessSpawner } from "effect/process"
 import { archived, exitedAt, type SessionRow, terminalOf } from "../database/rows.ts"
 import { PlatformNode } from "../effect/platform.ts"
 import { InboxStore } from "../inbox/store.ts"
-import { unseenDone } from "../project/activity.ts"
+import { unseenTurn } from "../project/activity.ts"
 import { workspaceGit } from "../project/create.ts"
 import { ProjectStore } from "../project/store.ts"
 import { RemoteStore } from "../remote/store.ts"
@@ -127,7 +127,7 @@ export const make = Effect.gen(function* () {
     Effect.all([seenOf(row), gitOf(row)], { concurrency: 2 }).pipe(
       Effect.map(([seen, sessionGit]): SessionSchema.Status => ({
         sessionId: row.id,
-        status: unseenDone(row.status, seen),
+        status: unseenTurn(row.status, seen),
         finishedTurns: seen?.finishedTurns ?? null,
         git: sessionGit,
       })),

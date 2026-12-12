@@ -199,7 +199,7 @@ describe("the event stream", () => {
   )
 
   test(
-    "an execution that ends unwatched is done until Session.Seen raises the mark to it",
+    "an execution that ends unwatched is unseen_turn until Session.Seen raises the mark to it",
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
       const sessionStore = yield* SessionStore.Service
@@ -224,7 +224,7 @@ describe("the event stream", () => {
 
       yield* next((e): e is WatchEvent => isSession("idle", 0)(e))
       yield* herdr.countFinished(terminal["id"]!)
-      yield* next((e): e is WatchEvent => isSession("done", 1)(e))
+      yield* next((e): e is WatchEvent => isSession("unseen_turn", 1)(e))
 
       yield* c["server.session"]["session.seen"]({ params: { sessionId: id }, payload: { finishedTurns: 2 } })
       yield* c["server.session"]["session.seen"]({ params: { sessionId: id }, payload: { finishedTurns: 0 } })

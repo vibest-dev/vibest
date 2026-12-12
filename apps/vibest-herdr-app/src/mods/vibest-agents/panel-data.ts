@@ -319,7 +319,7 @@ export const focusOf = (
   )
 
   const finished = all.flatMap((card) =>
-    quiet(card, "done") ? [agentItem(card, `${card.session.session.title} finished`)] : [],
+    quiet(card, "unseen_turn") ? [agentItem(card, `${card.session.session.title} has an unseen turn`)] : [],
   )
 
   const working = all.flatMap((card) => (quiet(card, "working") ? [agentItem(card, card.session.session.title)] : []))

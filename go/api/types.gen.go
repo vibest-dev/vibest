@@ -7229,11 +7229,11 @@ type SessionStatusStatus string
 const SessionStatusStatusIdle SessionStatusStatus = "idle"
 const SessionStatusStatusWorking SessionStatusStatus = "working"
 const SessionStatusStatusBlocked SessionStatusStatus = "blocked"
-const SessionStatusStatusDone SessionStatusStatus = "done"
+const SessionStatusStatusUnseenTurn SessionStatusStatus = "unseen_turn"
 const SessionStatusStatusUnknown SessionStatusStatus = "unknown"
 
 func (v SessionStatusStatus) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SessionStatusStatus", variants: []string{"idle", "working", "blocked", "done", "unknown"}}
+	return serdeEnum{name: "SessionStatusStatus", variants: []string{"idle", "working", "blocked", "unseen_turn", "unknown"}}
 }
 
 func (v *SessionStatusStatus) UnmarshalJSON(data []byte) error {

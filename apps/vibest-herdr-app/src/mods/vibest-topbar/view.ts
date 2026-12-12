@@ -44,9 +44,9 @@ const panelButton = (t: Theme, on: boolean): Element =>
   })
 
 const statusDot = (t: Theme, status: string | null): Element | null => {
-  if (status !== "working" && status !== "blocked" && status !== "done") return null
+  if (status !== "working" && status !== "blocked" && status !== "done" && status !== "unseen_turn") return null
 
-  const color = t[status] ?? t.foreground
+  const color = t[status === "unseen_turn" ? "done" : status] ?? t.foreground
 
   return div().size(DOT).flex_none().rounded_full().bg(color)
 }

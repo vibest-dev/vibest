@@ -374,7 +374,7 @@ const checks: ReadonlyArray<Check> = [
 
             const status = statuses[entry]?.status
 
-            return status === "idle" || status === "done"
+            return status === "idle" || status === "unseen_turn"
           },
           90_000,
         ).catch((e: Error) => failing("start", e))

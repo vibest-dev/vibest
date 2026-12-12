@@ -480,7 +480,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S36",
     title:
-      "herdr-core runtime: a subagent execution that ended unwatched is done on the event stream; Session.Seen raises herdr.seen to that execution and it is idle",
+      "herdr-core runtime: a subagent execution that ended unwatched is unseen_turn on the event stream; Session.Seen raises herdr.seen to that execution and it is idle",
     run: async (w) => {
       needs("pi", "hc")
       const model = delegatingModel("pi")
@@ -523,8 +523,8 @@ const checks: ReadonlyArray<Check> = [
         const status = () => events.view.statuses.get(sub)
 
         await until(
-          "the subagent done on the event stream after its execution",
-          async () => status()?.status === "done" && (status()?.finishedTurns ?? 0) >= 1,
+          "the subagent unseen_turn on the event stream after its execution",
+          async () => status()?.status === "unseen_turn" && (status()?.finishedTurns ?? 0) >= 1,
           180_000,
         ).catch(async (e: Error) => {
           throw new Error(`${e.message}; status: ${JSON.stringify(status())}\nterminals:\n${await core.screens()}`)

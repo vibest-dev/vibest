@@ -80,7 +80,7 @@ export const switcherCard = (group: ProjectGroup, replies: readonly SessionReply
   machine: [...new Set(group.members.map((m) => (m.machine === LOCAL ? HERE : m.machine)))].join(", "),
   working: count(group, ["working"]),
   blocked: count(group, ["blocked"]),
-  idle: count(group, ["idle", "done"]),
+  idle: count(group, ["idle", "unseen_turn"]),
   latest: group.sessions[0]?.session.title ?? null,
   reply: lastReply(group, replies),
 })

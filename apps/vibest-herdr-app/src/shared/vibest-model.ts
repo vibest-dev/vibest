@@ -72,7 +72,10 @@ export interface WatchedState extends VibestState {
   readonly replies: readonly SessionReply[]
 }
 
-const RANK = { blocked: 4, working: 3, done: 2, idle: 1, unknown: 0 } as const satisfies Record<AgentStatus, number>
+const RANK = { blocked: 4, working: 3, unseen_turn: 2, idle: 1, unknown: 0 } as const satisfies Record<
+  AgentStatus,
+  number
+>
 
 export const loudest = (statuses: readonly AgentStatus[]): Activity =>
   statuses.reduce<Activity>(

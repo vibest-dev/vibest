@@ -910,7 +910,11 @@ const exits: ReadonlyArray<Check> = [
         const before = await statusOf()
         expect(before === "working" || before === "blocked", `status while the model is held: ${before}`)
         p.model.release()
-        await until("the session is idle", async () => ["idle", "done"].includes((await statusOf()) ?? ""), 3_000)
+        await until(
+          "the session is idle",
+          async () => ["idle", "unseen_turn"].includes((await statusOf()) ?? ""),
+          3_000,
+        )
       } finally {
         await p.close()
       }

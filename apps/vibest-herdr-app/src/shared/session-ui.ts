@@ -53,8 +53,8 @@ const labelOf = (status: string): string | null => {
       return "Working"
     case "blocked":
       return "Needs you"
-    case "done":
-      return "Done"
+    case "unseen_turn":
+      return "Unseen"
     default:
       return null
   }
@@ -68,7 +68,7 @@ export const statusText = (t: Theme, status: string): Element | null => {
     : div()
         .flex_none()
         .text_size(SMALL())
-        .text_color(t[status] ?? t.foreground)
+        .text_color(t[status === "unseen_turn" ? "done" : status] ?? t.foreground)
         .child(label)
 }
 
@@ -840,7 +840,7 @@ export const seeFinished = (sessions: readonly VibestSession[], seenSent: Set<st
   const drawn = drawnTerminals()
 
   for (const s of sessions) {
-    if (s.machine !== LOCAL || s.status !== "done" || s.finishedTurns === null) continue
+    if (s.machine !== LOCAL || s.status !== "unseen_turn" || s.finishedTurns === null) continue
 
     const key = `${s.session.sessionId}:${s.finishedTurns}`
 
