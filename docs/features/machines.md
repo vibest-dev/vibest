@@ -44,7 +44,7 @@ third machine through A: a send to a session on another machine B did not hear f
 An unknown machine, vibest missing on the target, ssh failing, the target being this vibestd, a different vibestd
 behind the target, a commit the target does not have, and agents running `connect`, `machine add` or `machine login`:
 each fails with its own message. A failed `machine add` says which state the machine would be in: `MachineIncompatible`
-when it needs an update (another generation, or vibest missing there), `MachineUnavailable` with `state`
+when it needs an update (another generation, or vibest missing there), `MachineUnavailable` with `status`
 `needs_login` or `unreachable` otherwise. vibest on the target is found where the person's interactive login shell
 finds it, so one installed with bun or npm, which put their folder on `PATH` in the shell's rc file, is found; a login
 shell whose rc files never finish is given up after 8 s.
@@ -74,7 +74,7 @@ even when B keeps that checkout inside a project folder.
 
 Machines connect when their vibest has the same generation, whatever their releases. A B of another generation is
 `needs_update` in `vibest machine ls`, with a `why` naming B's release and the side to update: `run vibest machine
-update <B>` when B is older, `update this machine` when B is newer, `install one release on both machines` when the
+upgrade <B>` when B is older, `update this machine` (`vibest upgrade`) when B is newer, `install one release on both machines` when the
 releases are equal. A connected B whose release lacks an operation A asks for refuses that one call the same way and
 keeps the others. A `vibest run --machine` to an incompatible B fails with that note and B starts nothing. A keeps
 trying such a B, and once B runs a release of the same generation A connects again by itself.

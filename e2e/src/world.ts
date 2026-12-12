@@ -120,10 +120,20 @@ export const releaseStandIn = () =>
     port: 0,
     hostname: "127.0.0.1",
     fetch: (req) => {
-      const at = new URL(req.url).pathname
+      const at = decodeURIComponent(new URL(req.url).pathname)
+      const tags = { latest: buildVersion, beta: buildVersion }
 
-      if (at.endsWith("/-/package/@vibest/cli/dist-tags"))
-        return Response.json({ latest: buildVersion, beta: buildVersion })
+      const versions = {
+        [buildVersion]: {
+          name: "@vibest/cli",
+          version: buildVersion,
+          dist: { shasum: "0000000000000000000000000000000000000000", tarball: "http://127.0.0.1/unused.tgz" },
+        },
+      }
+
+      if (at.endsWith("/-/package/@vibest/cli/dist-tags")) return Response.json(tags)
+
+      if (at === "/@vibest/cli") return Response.json({ name: "@vibest/cli", "dist-tags": tags, versions })
 
       return new Response("not found", { status: 404 })
     },

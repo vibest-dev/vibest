@@ -9,7 +9,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -248,16 +250,14 @@ func TestResolvesBetaAtomPinnedURLNpmDistTagsAndRejectsDevCheckout(t *testing.T)
 		"<entry><link href=\"https://github.com/vibest-dev/vibest/releases/tag/v0.2.0\"/></entry>\n" +
 		"</feed>\n"
 	baseURL := spawnMockServer(t, map[string]route{
-		"/releases.atom":                   {200, "application/atom+xml", []byte(atom)},
-		"/pinned/version":                  {200, "text/plain", []byte("0.4.0-beta.1\n")},
-		"/bad/version":                     {200, "text/plain", []byte("nope\n")},
-		"/-/package/@vibest/cli/dist-tags": {200, "application/json", []byte("{\"latest\":\"0.2.0\",\"beta\":\"0.3.0-beta.10\"}")},
+		"/releases.atom":  {200, "application/atom+xml", []byte(atom)},
+		"/pinned/version": {200, "text/plain", []byte("0.4.0-beta.1\n")},
+		"/bad/version":    {200, "text/plain", []byte("nope\n")},
 	})
 	client := BuildHTTPClient(10 * time.Second)
 
 	betaConfig := DefaultReleaseConfig()
 	betaConfig.ReleasesURL = baseURL + "/releases"
-	betaConfig.NpmRegistryURL = baseURL
 	beta, err := ResolveCurlRelease(client, betaConfig, Beta, target)
 	if err != nil || beta.Version != "0.3.0-beta.10" {
 		t.Fatalf("beta = %+v, %v", beta, err)
@@ -283,17 +283,176 @@ func TestResolvesBetaAtomPinnedURLNpmDistTagsAndRejectsDevCheckout(t *testing.T)
 		t.Fatalf("stable 404: %v", err)
 	}
 
-	if version, err := ResolveNpmLatest(client, baseURL, Stable, 5*time.Second); err != nil || version != "0.2.0" {
-		t.Fatalf("npm stable = %q, %v", version, err)
-	}
-	npmBeta, err := ResolveLatest(client, InstallMethod{Kind: InstallNpm, Manager: PackageManager{Kind: ManagerNpmDefault}}, Beta, betaConfig, target)
-	if err != nil || npmBeta.Version() != "0.3.0-beta.10" {
-		t.Fatalf("npm beta = %+v, %v", npmBeta, err)
-	}
-
 	_, err = ResolveLatest(client, InstallMethod{Kind: InstallDevCheckout}, Stable, betaConfig, target)
 	if updateErrorKind(err) != KindUnsupportedInstallMethod || err.Error() != "this vibest was not installed by npm or install.sh; nothing to install" {
 		t.Fatalf("dev checkout: %v", err)
+	}
+}
+
+func managerScript(absentLatest string) string {
+	return "#!/bin/sh\n" +
+		"case \"$*\" in\n" +
+		"*@vibest/cli@latest*)\n" + absentLatest + "\n" +
+		";;\n" +
+		"*@vibest/cli@beta*)\n" +
+		"printf '%s\\n' '\"0.3.0-beta.10\"'\n" +
+		";;\n" +
+		"*)\n" +
+		"echo \"unexpected $*\" >&2\nexit 2\n" +
+		";;\nesac\n"
+}
+
+func resolveAt(t *testing.T, real string, channel Channel) (ResolvedRelease, error) {
+	t.Helper()
+	method := DetectInstallMethod([]string{real}, real)
+	config := DefaultReleaseConfig()
+	config.Timeout = 5 * time.Second
+	return ResolveLatest(BuildHTTPClient(config.Timeout), method, channel, config, FindTarget("linux-x64"))
+}
+
+func TestBetaOnlyRegistryForEachManager(t *testing.T) {
+	t.Setenv("npm_config_registry", "http://mirror.example/registry")
+	cases := []struct {
+		name   string
+		place  func(dir string) (program, real string)
+		absent string
+	}{
+		{
+			name:   "npm 11 prints nothing",
+			absent: "exit 0",
+			place: func(dir string) (string, string) {
+				return filepath.Join(dir, "bin", "npm"), filepath.Join(dir, "lib", "node_modules", "@vibest", "cli", "bin", "vibest")
+			},
+		},
+		{
+			name:   "pnpm 12 no matching version",
+			absent: "echo \"No matching version found for @vibest/cli@latest\" >&2; exit 1",
+			place: func(dir string) (string, string) {
+				return filepath.Join(dir, "pnpm"), filepath.Join(dir, "global", "5", ".pnpm", "@vibest+cli@0.1.0", "node_modules", "@vibest", "cli", "bin", "vibest")
+			},
+		},
+		{
+			name:   "bun 1.4.5 Dist-tag not found",
+			absent: "printf '%s\\n' '{\"error\":\"Dist-tag not found\",\"version\":\"@vibest/cli@latest\"}'; exit 1",
+			place: func(dir string) (string, string) {
+				return filepath.Join(dir, "bin", "bun"), filepath.Join(dir, "install", "global", "node_modules", "@vibest", "cli", "bin", "vibest")
+			},
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			program, real := c.place(dir)
+			if err := os.MkdirAll(filepath.Dir(program), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(program, []byte(managerScript(c.absent)), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			beta, err := resolveAt(t, real, Beta)
+			if err != nil || beta.Version() != "0.3.0-beta.10" {
+				t.Fatalf("beta = %+v, %v", beta, err)
+			}
+			stable, err := resolveAt(t, real, Stable)
+			if err == nil || !strings.Contains(err.Error(), "no stable vibest release") {
+				t.Fatalf("stable = %+v, %v", stable, err)
+			}
+		})
+	}
+}
+
+func TestNpm11EmptyExitIsAMissingTag(t *testing.T) {
+	if !tagMissing(nil, "", "") {
+		t.Fatal("npm 11 prints nothing and exits 0")
+	}
+}
+
+func TestNpm11NoMatchFoundForVersionIsAMissingTag(t *testing.T) {
+	if !tagMissing(errors.New("exit"), "", "No match found for version beta") {
+		t.Fatal("npm 11")
+	}
+}
+
+func TestPnpm12NoMatchingVersionIsAMissingTag(t *testing.T) {
+	if !tagMissing(errors.New("exit"), "", "No matching version found for @vibest/cli@beta") {
+		t.Fatal("pnpm 12")
+	}
+}
+
+func TestBun145DistTagNotFoundIsAMissingTag(t *testing.T) {
+	out := `{"error":"Dist-tag not found","version":"@vibest/cli@beta"}`
+	if !tagMissing(errors.New("exit"), out, "") {
+		t.Fatal("bun 1.4.5")
+	}
+}
+
+func TestBun145LatestOnlyRegistryIsVisibleOnBeta(t *testing.T) {
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "bin")
+	if err := os.Mkdir(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	script := "#!/bin/sh\n" +
+		"case \"$*\" in\n" +
+		"*@vibest/cli@latest*) printf '%s\\n' '\"0.4.0\"' ;;\n" +
+		"*@vibest/cli@beta*) printf '%s\\n' '{\"error\":\"Dist-tag not found\",\"version\":\"@vibest/cli@beta\"}'; exit 1 ;;\n" +
+		"*) echo \"unexpected $*\" >&2; exit 2 ;;\n" +
+		"esac\n"
+	if err := os.WriteFile(filepath.Join(bin, "bun"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	real := filepath.Join(dir, "install", "global", "node_modules", "@vibest", "cli", "bin", "vibest")
+	found, err := resolveAt(t, real, Beta)
+	if err != nil || found.Version() != "0.4.0" {
+		t.Fatalf("beta channel = %+v, %v", found, err)
+	}
+}
+
+func TestNpmRegistryFailureIsNotAMissingTag(t *testing.T) {
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "bin")
+	if err := os.Mkdir(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	script := "#!/bin/sh\necho ENOTFOUND registry.example >&2\nexit 1\n"
+	if err := os.WriteFile(filepath.Join(bin, "npm"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	real := filepath.Join(dir, "lib", "node_modules", "@vibest", "cli", "bin", "vibest")
+	_, err := resolveAt(t, real, Beta)
+	if err == nil || !strings.Contains(err.Error(), "ENOTFOUND") || strings.Contains(err.Error(), "no vibest release") {
+		t.Fatal(err)
+	}
+}
+
+func TestNpmBothTagsUsesTheNewer(t *testing.T) {
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "bin")
+	if err := os.Mkdir(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	registryFile := filepath.Join(dir, "registry")
+	script := "#!/bin/sh\nprintf '%s' \"$npm_config_registry\" > " + strconv.Quote(registryFile) + "\n" +
+		"case \"$*\" in\n" +
+		"*@latest*) printf '%s\\n' '\"0.2.0\"' ;;\n" +
+		"*@beta*) printf '%s\\n' '\"0.3.0-beta.10\"' ;;\n" +
+		"esac\n"
+	if err := os.WriteFile(filepath.Join(bin, "npm"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("npm_config_registry", "http://mirror.example/registry")
+	real := filepath.Join(dir, "lib", "node_modules", "@vibest", "cli", "bin", "vibest")
+	beta, err := resolveAt(t, real, Beta)
+	if err != nil || beta.Version() != "0.3.0-beta.10" {
+		t.Fatalf("beta = %+v, %v", beta, err)
+	}
+	stable, err := resolveAt(t, real, Stable)
+	if err != nil || stable.Version() != "0.2.0" {
+		t.Fatalf("stable = %+v, %v", stable, err)
+	}
+	got, err := os.ReadFile(registryFile)
+	if err != nil || string(got) != "http://mirror.example/registry" {
+		t.Fatalf("registry seen by npm = %q, %v", got, err)
 	}
 }
 

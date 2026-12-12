@@ -42,6 +42,7 @@ type InstallMethod struct {
 	Kind     InstallKind
 	ShareDir string
 	Manager  PackageManager
+	Binary   string
 }
 
 type GlobalBin struct {
@@ -115,7 +116,7 @@ func DetectInstallMethod(selfArgv []string, realPath string) InstallMethod {
 		if !ok {
 			manager = PackageManager{Kind: ManagerNpmDefault}
 		}
-		return InstallMethod{Kind: InstallNpm, Manager: manager}
+		return InstallMethod{Kind: InstallNpm, Manager: manager, Binary: candidate}
 	}
 	if shareDir, ok := extractCurlShareDir(self); ok {
 		return InstallMethod{Kind: InstallCurl, ShareDir: shareDir}
@@ -173,6 +174,35 @@ func installCommand(realPath, version string, target *PlatformTarget, exists fun
 		Args:    []string{"install", "-g", pkg},
 		Bin:     GlobalBin{Ask: true, Args: []string{"prefix", "-g"}, Then: "bin"},
 	}
+}
+
+func DistTagsCommand(realPath, tag string) PackageInstall {
+	view := []string{"view", "@vibest/cli@" + tag, "version", "--json"}
+	manager, ok := OwnerOf(realPath)
+	if !ok {
+		return PackageInstall{Program: "npm", Args: view}
+	}
+	switch manager.Kind {
+	case ManagerBun:
+		return PackageInstall{
+			Program: managerIn(joinPath(manager.Home, "bin"), true, "bun", isFile),
+			Args:    append([]string{"pm"}, view...),
+			Env:     []EnvVar{{Name: "BUN_INSTALL", Value: manager.Home}},
+		}
+	case ManagerPnpm:
+		home, _, found := strings.Cut(realPath, "/global/")
+		install := PackageInstall{Program: managerIn(home, found, "pnpm", isFile), Args: view}
+		if found {
+			install.Env = pnpmHomeEnv(home)
+		}
+		return install
+	case ManagerNpm:
+		return PackageInstall{
+			Program: managerIn(joinPath(manager.Prefix, "bin"), true, "npm", isFile),
+			Args:    append(append([]string{}, view...), "--prefix", manager.Prefix),
+		}
+	}
+	return PackageInstall{Program: "npm", Args: view}
 }
 
 func managerIn(dir string, hasDir bool, name string, exists func(string) bool) string {
