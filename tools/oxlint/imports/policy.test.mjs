@@ -1,89 +1,125 @@
 import { describe, expect, it } from "vitest"
 
-import { oxlintFindings } from "../findings.mjs"
+import { oxlintFindingsOf } from "../findings.mjs"
 
 describe("import policy", () => {
   const importing = (specifier) => `import * as m from "${specifier}"\nexport const v = m\n`
   const herdr = importing("@vibest/herdr-sdk")
   const bun = importing("bun:sqlite")
   const core = importing("@vibest/core/x")
-  const scopedFindings = (source, file) => oxlintFindings(source, file, { scoped: true })
+  const scoped = (files) => oxlintFindingsOf(files, { scoped: true })
+  const each = (files, source) => Object.fromEntries(files.map((file) => [file, source]))
+  const expected = (files, findings) => Object.fromEntries(files.map((file) => [file, findings(file)]))
   const refused = ["1 eslint(no-restricted-imports)"]
   const outside = ["1 vibest(package-imports)"]
+  const sources = ["a.ts", "bun.ts", "a.bun.ts", "platform/a.ts"]
 
   it("neutral packages refuse herdr and Bun; bun.ts, *.bun.ts and platform/ accept Bun but not herdr", () => {
-    for (const file of ["a.ts", "bun.ts", "a.bun.ts", "platform/a.ts"]) {
-      const path = `packages/core/src/${file}`
-      expect(scopedFindings(herdr, path)).toEqual(outside)
-      expect(scopedFindings(bun, path)).toEqual(
-        file === "a.ts" ? ["1 eslint(no-restricted-imports)", "1 vibest(core-no-node)"] : ["1 vibest(core-no-node)"],
-      )
-    }
+    const files = sources.map((file) => `packages/core/src/${file}`)
+    expect(scoped(each(files, herdr))).toEqual(expected(files, () => outside))
+    expect(scoped(each(files, bun))).toEqual(
+      expected(files, (file) =>
+        file.endsWith("/src/a.ts")
+          ? ["1 eslint(no-restricted-imports)", "1 vibest(core-no-node)"]
+          : ["1 vibest(core-no-node)"],
+      ),
+    )
   })
 
   it.each(["harness-claude", "plugin-harnesses", "runtime-herdr", "runtime-herdr-core"])(
     "%s refuses @vibest/core and Bun; bun.ts, *.bun.ts and platform/ accept only Bun",
     (root) => {
-      for (const file of ["a.ts", "bun.ts", "a.bun.ts", "platform/a.ts"]) {
-        const path = `packages/${root}/src/${file}`
-        expect(scopedFindings(core, path)).toEqual(outside)
-        expect(scopedFindings(bun, path)).toEqual(file === "a.ts" ? refused : [])
-      }
+      const files = sources.map((file) => `packages/${root}/src/${file}`)
+      expect(scoped(each(files, core))).toEqual(expected(files, () => outside))
+      expect(scoped(each(files, bun))).toEqual(expected(files, (file) => (file.endsWith("/src/a.ts") ? refused : [])))
     },
   )
 
   it("the herdr SDKs and tools/verify refuse Bun outside bun.ts, *.bun.ts and platform/", () => {
-    for (const file of ["packages/herdr-sdk/src/bun.ts", "packages/herdr-core-sdk/src/platform/a.ts"])
-      expect(scopedFindings(bun, file)).toEqual([])
-
-    for (const file of ["packages/herdr-sdk/src/a.ts", "tools/verify/src/a.ts"])
-      expect(scopedFindings(bun, file)).toEqual(refused)
+    expect(
+      scoped(
+        each(
+          [
+            "packages/herdr-sdk/src/bun.ts",
+            "packages/herdr-core-sdk/src/platform/a.ts",
+            "packages/herdr-sdk/src/a.ts",
+            "tools/verify/src/a.ts",
+          ],
+          bun,
+        ),
+      ),
+    ).toEqual({
+      "packages/herdr-sdk/src/bun.ts": [],
+      "packages/herdr-core-sdk/src/platform/a.ts": [],
+      "packages/herdr-sdk/src/a.ts": refused,
+      "tools/verify/src/a.ts": refused,
+    })
   })
 
   it("platform-bun accepts Bun in any source file", () => {
-    expect(scopedFindings(bun, "packages/platform-bun/src/helper.ts")).toEqual([])
+    expect(scoped({ "packages/platform-bun/src/helper.ts": bun })).toEqual({
+      "packages/platform-bun/src/helper.ts": [],
+    })
   })
 
   it("util refuses every workspace package and Bun", () => {
-    expect(scopedFindings(importing("@vibest/schema/id"), "packages/util/src/a.ts")).toEqual(outside)
-    expect(scopedFindings(bun, "packages/util/src/a.ts")).toEqual(refused)
+    expect(
+      scoped({ "packages/util/src/schema.ts": importing("@vibest/schema/id"), "packages/util/src/bun-sqlite.ts": bun }),
+    ).toEqual({ "packages/util/src/schema.ts": outside, "packages/util/src/bun-sqlite.ts": refused })
   })
 
   it("mcp imports only @vibest/util, @vibest/schema, and @vibest/core and refuses server and Bun", () => {
-    expect(scopedFindings(importing("@vibest/schema/mcp"), "packages/mcp/src/a.ts")).toEqual([])
-    expect(scopedFindings(importing("@vibest/util/keyed-mutex"), "packages/mcp/src/a.ts")).toEqual([])
-    expect(scopedFindings(core, "packages/mcp/src/a.ts")).toEqual([])
-    expect(scopedFindings(importing("@vibest/server/server"), "packages/mcp/src/a.ts")).toEqual(outside)
-    expect(scopedFindings(bun, "packages/mcp/src/a.ts")).toEqual(refused)
+    expect(
+      scoped({
+        "packages/mcp/src/schema.ts": importing("@vibest/schema/mcp"),
+        "packages/mcp/src/util.ts": importing("@vibest/util/keyed-mutex"),
+        "packages/mcp/src/core.ts": core,
+        "packages/mcp/src/server.ts": importing("@vibest/server/server"),
+        "packages/mcp/src/sqlite.ts": bun,
+      }),
+    ).toEqual({
+      "packages/mcp/src/schema.ts": [],
+      "packages/mcp/src/util.ts": [],
+      "packages/mcp/src/core.ts": [],
+      "packages/mcp/src/server.ts": outside,
+      "packages/mcp/src/sqlite.ts": refused,
+    })
   })
 
   it("codemode imports only @vibest/util and @vibest/schema and refuses core and Bun", () => {
-    expect(scopedFindings(importing("@vibest/schema/codemode"), "packages/codemode/src/a.ts")).toEqual([])
-    expect(scopedFindings(importing("@vibest/util/layer-node"), "packages/codemode/src/a.ts")).toEqual([])
-    expect(scopedFindings(core, "packages/codemode/src/a.ts")).toEqual(outside)
-    expect(scopedFindings(bun, "packages/codemode/src/a.ts")).toEqual(refused)
+    expect(
+      scoped({
+        "packages/codemode/src/schema.ts": importing("@vibest/schema/codemode"),
+        "packages/codemode/src/util.ts": importing("@vibest/util/layer-node"),
+        "packages/codemode/src/core.ts": core,
+        "packages/codemode/src/sqlite.ts": bun,
+      }),
+    ).toEqual({
+      "packages/codemode/src/schema.ts": [],
+      "packages/codemode/src/util.ts": [],
+      "packages/codemode/src/core.ts": outside,
+      "packages/codemode/src/sqlite.ts": refused,
+    })
   })
 
   it("the CLI refuses @vibest/core and herdr in every source file", () => {
-    expect(scopedFindings(core, "packages/cli/src/a.ts")).toEqual(outside)
-    expect(scopedFindings(herdr, "packages/cli/src/a.ts")).toEqual(outside)
-    expect(scopedFindings(core, "packages/cli/src/commands/handlers/a.ts")).toEqual(outside)
+    expect(
+      scoped({
+        "packages/cli/src/core.ts": core,
+        "packages/cli/src/herdr.ts": herdr,
+        "packages/cli/src/commands/handlers/a.ts": core,
+      }),
+    ).toEqual({
+      "packages/cli/src/core.ts": outside,
+      "packages/cli/src/herdr.ts": outside,
+      "packages/cli/src/commands/handlers/a.ts": outside,
+    })
   })
 
   it("database migrations allow only effect, @vibest/schema/*, ../migration.ts, ../schema.sql.ts, and local helpers", () => {
-    const migration = "packages/core/src/database/migration/fixture.ts"
+    const allowed = ["effect", "effect/sql", "@vibest/schema/id", "../migration.ts", "../schema.sql.ts", "./rewrite.ts"]
 
-    for (const allowed of [
-      "effect",
-      "effect/sql",
-      "@vibest/schema/id",
-      "../migration.ts",
-      "../schema.sql.ts",
-      "./rewrite.ts",
-    ])
-      expect(scopedFindings(importing(allowed), migration)).toEqual([])
-
-    for (const blocked of [
+    const blocked = [
       "../database.ts",
       "../bus.ts",
       "../../session/store.ts",
@@ -92,9 +128,23 @@ describe("import policy", () => {
       "bun:sqlite",
       "@effect/platform-bun",
       "@vibest/util/id",
-    ])
-      expect(scopedFindings(importing(blocked), migration)).toEqual(
-        blocked === "bun:sqlite" ? ["1 eslint(no-restricted-imports)", "1 vibest(core-no-node)"] : refused,
-      )
+    ]
+
+    const migration = (specifier) =>
+      `packages/core/src/database/migration/fixture-${[...allowed, ...blocked].indexOf(specifier)}.ts`
+
+    const files = Object.fromEntries(
+      [...allowed, ...blocked].map((specifier) => [migration(specifier), importing(specifier)]),
+    )
+
+    expect(scoped(files)).toEqual(
+      Object.fromEntries([
+        ...allowed.map((specifier) => [migration(specifier), []]),
+        ...blocked.map((specifier) => [
+          migration(specifier),
+          specifier === "bun:sqlite" ? ["1 eslint(no-restricted-imports)", "1 vibest(core-no-node)"] : refused,
+        ]),
+      ]),
+    )
   })
 })
