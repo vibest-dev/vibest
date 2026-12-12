@@ -16,6 +16,7 @@ import * as Server from "@vibest/server/server"
 import { CLAUDE, makeRepository, newSessionId, projectOf, testLayer } from "@vibest/testkit/fakes"
 import { peerSession, twoMachines } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
+import { SchemaType } from "@vibest/util/schema-type"
 import { Effect, Layer } from "effect"
 
 const served = () =>
@@ -47,6 +48,12 @@ const call = (socketPath: string, method: string, path: string, headers: Record<
   )
 
 const GO_ENDPOINTS = fs.readFileSync(path.resolve(import.meta.dirname, "../../../go/cli/endpoints.gen.go"), "utf8")
+
+const declaredOutput = (operationId: string) => {
+  const root = Output.document()
+
+  return SchemaType.declareAt(Output.all(root).get(operationId)?.schema, root, Output.COMPONENTS)
+}
 
 const helpType = (operationId: string): string | undefined => {
   const found = new RegExp(`\\{ID: "${operationId.replaceAll(".", "\\.")}",.*?Returns: ("(?:[^"\\\\]|\\\\.)*")`).exec(
@@ -116,7 +123,8 @@ describe("an answer over SPILL_BYTES", () => {
       )
 
       assert.strictEqual(path.dirname(asAgent.outputFile), path.join(layout.scratchpadDir(projectId), sessionId))
-      assert.strictEqual(spilled.outputType, Output.ofApi().get("issue.list")?.type)
+      const issueList = declaredOutput("issue.list")
+      assert.strictEqual(spilled.outputType, issueList === undefined ? undefined : SchemaType.text(issueList))
       assert.strictEqual(spilled.outputType, helpType("issue.list"))
       assert.deepStrictEqual(JSON.parse(fs.readFileSync(spilled.outputFile, "utf8")), JSON.parse(whole.text))
 
@@ -188,10 +196,10 @@ describe("an operation's output type", () => {
         (yield* call(layout.socket, "GET", "/api/experimental/codemode/declarations", headers)).text,
       ).declarations
 
-      const stated = Output.ofApi().get("automation.list")?.output
+      const stated = declaredOutput("automation.list")
       assert.isDefined(stated)
       assert.strictEqual(helpType("automation.list"), spilled.outputType)
-      assert.strictEqual(Output.text(stated!), spilled.outputType)
+      assert.strictEqual(SchemaType.text(stated!), spilled.outputType)
       assert.include(declarations, `automation_list(`)
       assert.include(declarations, `Promise<${stated?.type}>;`)
 

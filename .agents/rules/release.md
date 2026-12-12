@@ -3,7 +3,7 @@
 1. **The version committed on `main` is the release.** Only `packages/cli/package.json`, `packages/plugin/package.json` and `packages/schema/package.json`
    carry it, all the same. The root and every private package, including apps, harnesses and tools, have no `version`.
    The six platform packages are generated at pack time with the CLI version; they are not committed. There is no separate
-   development version. Bump the two published manifests together, then merge that commit to `main` before publishing.
+   development version. Bump the three published manifests together, then merge that commit to `main` before publishing.
    The `0.0.3` triple is that backfill.
 
    `pnpm exec bumpp packages/cli/package.json packages/plugin/package.json packages/schema/package.json --release <x.y.z|x.y.z-beta.n> --no-commit --no-tag --no-push --yes`

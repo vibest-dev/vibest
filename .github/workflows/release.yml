@@ -17,7 +17,7 @@ name: Release
 # It never pushes to main. plan decides the commit and the version. The release gate is pnpm verify, whose stages run as
 # parallel jobs on that commit at its committed version (no job changes the tree): build builds once and packs what ships
 # (the linux-x64 curl archive and every npm tarball), checks the tarballs and records the SHA-256 of every file;
-# typecheck and test run the unit gates; e2e calls .github/workflows/e2e.yml for the curl and npm checks of
+# typecheck and test run the unit gates; e2e calls .github/workflows/e2e.yml, which downloads e2e-linux, for the curl and npm checks of
 # build's exact bytes. darwin
 # (macos-latest) builds the darwin-arm64 archive on the same commit and keeps it, checks build's tarballs, then checks that
 # archive with --version and --help and records its SHA-256, and starts the darwin-x64 archive's binaries under Rosetta.
@@ -248,11 +248,26 @@ jobs:
           cd "$RUNNER_TEMP/release"
           find npm github -type f | LC_ALL=C sort | xargs shasum -a 256 > SHA256SUMS-linux
           { echo '```'; cat SHA256SUMS-linux; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-      # Kept long enough to finish a release that stopped partway by re-running its publish job.
+      # Kept 90 days so a failed publish or install job can be re-run. e2e-linux is only the
+      # linux-x64 archive and the two CLI tarballs the install jobs download. Schema and plugin
+      # tarballs stay in the release artifact with everything else.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: e2e-linux
+          path: |
+            ${{ runner.temp }}/release/github/vibest-linux-x64.tar.gz
+            ${{ runner.temp }}/release/npm/vibest-cli-${{ env.VERSION }}.tgz
+            ${{ runner.temp }}/release/npm/vibest-cli-linux-x64-${{ env.VERSION }}.tgz
+          if-no-files-found: error
+          retention-days: 90
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: release
-          path: ${{ runner.temp }}/release
+          path: |
+            ${{ runner.temp }}/release
+            !${{ runner.temp }}/release/github/vibest-linux-x64.tar.gz
+            !${{ runner.temp }}/release/npm/vibest-cli-${{ env.VERSION }}.tgz
+            !${{ runner.temp }}/release/npm/vibest-cli-linux-x64-${{ env.VERSION }}.tgz
           if-no-files-found: error
           retention-days: 90
 
@@ -298,7 +313,7 @@ jobs:
     uses: ./.github/workflows/e2e.yml
     with:
       sha: ${{ needs.plan.outputs.sha }}
-      artifact: release
+      artifact: e2e-linux
       release-gate: true
 
   # On a GitHub-hosted arm64 Mac: build the darwin-arm64 archive on the same commit (Linux excludes it) and keep it,
@@ -321,6 +336,10 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: release
+          path: ${{ runner.temp }}/release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: e2e-linux
           path: ${{ runner.temp }}/release
       - uses: ./.github/actions/setup
       - run: pnpm run verify --no-cache --stage build,archive --keep-archive "$RUNNER_TEMP/darwin/github"
@@ -375,6 +394,11 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: release
+          path: ${{ runner.temp }}/release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        if: matrix.arch == 'x64'
+        with:
+          name: e2e-linux
           path: ${{ runner.temp }}/release
       - name: Pull plain Alpine and build an Alpine image with libstdc++ and libgcc for the musl vibestd
         run: |
@@ -456,6 +480,10 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: release
+          path: ${{ runner.temp }}/release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: e2e-linux
           path: ${{ runner.temp }}/release
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:

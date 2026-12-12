@@ -6,6 +6,7 @@ import type { CallerIdentity } from "@vibest/protocol/middleware"
 import { Output } from "@vibest/protocol/output"
 import { MINIMAL_ANSWER, PREFER_HEADER } from "@vibest/schema/headers"
 import { Spilled } from "@vibest/schema/spill"
+import { SchemaType } from "@vibest/util/schema-type"
 import { Data, Effect, Predicate, Schema } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 
@@ -17,6 +18,19 @@ const decoder = new TextDecoder()
 const JSON_TYPE = /^application\/json/
 
 const encodeSpilled = Schema.encodeSync(Spilled)
+
+const outputTypes = (): ReadonlyMap<string, string> => {
+  const root = Output.document()
+  const types = new Map<string, string>()
+
+  for (const [operationId, stated] of Output.all(root)) {
+    const declared = SchemaType.declareAt(stated.schema, root, Output.COMPONENTS)
+
+    if (declared !== undefined) types.set(operationId, SchemaType.text(declared))
+  }
+
+  return types
+}
 
 const preferences = (value: string | undefined) => (value ?? "").split(",").map((part) => part.trim())
 
@@ -34,7 +48,7 @@ const make = (callerOf: CallerOf) =>
       const secrets = yield* Secret.Service
       const sessionStore = yield* SessionStore.Service
       const remoteStore = yield* RemoteStore.Service
-      const outputs = yield* Effect.cached(Effect.sync(Output.ofApi))
+      const outputs = yield* Effect.cached(Effect.sync(outputTypes))
 
       const spill = (request: HttpServerRequest.HttpServerRequest, response: HttpServerResponse.HttpServerResponse) =>
         Effect.gen(function* () {
@@ -56,7 +70,7 @@ const make = (callerOf: CallerOf) =>
           const spilled = yield* toolOutput.spillAnswer({
             text: body.text ?? decoder.decode(body.body),
             label: method,
-            outputType: Effect.map(outputs, (all) => all.get(method)?.type ?? "unknown"),
+            outputType: Effect.map(outputs, (all) => all.get(method) ?? "unknown"),
             redact: agent ? secrets.redactJson : undefined,
             session: Predicate.isTagged(caller, "Session")
               ? { projectId: caller.projectId, sessionId: caller.sessionId }

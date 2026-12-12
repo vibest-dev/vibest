@@ -3,7 +3,7 @@ name: E2E
 # The curl and npm gate. release.yml and ci.yml (started by hand) call it; it has no trigger of its own.
 # release-gate is the release run: --no-cache, the owner check, evidence only when a job fails, and an unchanged tree.
 # The checkout already carries the committed version. This workflow does not stamp one.
-# It still downloads the full release artifact. Splitting that bundle is left for the release artifact partition.
+# The release gate downloads e2e-linux. Manual CI downloads cli-build.
 on:
   workflow_call:
     inputs:
@@ -12,7 +12,7 @@ on:
         required: true
         type: string
       artifact:
-        description: cli-build for manual CI, release for the release gate
+        description: cli-build for manual CI, e2e-linux for the release gate
         required: true
         type: string
       release-gate:
