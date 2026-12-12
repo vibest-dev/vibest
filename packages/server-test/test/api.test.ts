@@ -384,7 +384,7 @@ describe("vibest.sock", () => {
       )!.execution
 
       assert.strictEqual(after?.outcome, "succeeded")
-      assert.strictEqual(after?.summary, "fixed it")
+      assert.strictEqual(after?.summary, "fixed it…")
       assert.isNumber(after?.endedAt)
       yield* c["server.session"]["session.send"]({ params: { sessionId: id }, payload: { text: "follow up" } })
       assert.strictEqual(

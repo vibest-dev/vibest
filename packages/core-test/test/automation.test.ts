@@ -180,6 +180,35 @@ describe("Automation core", () => {
     }),
   )
 
+  it.effect("keeps a run's whole failure message in a file and stores a marked preview naming it", () =>
+    Effect.gen(function* () {
+      const message = Array.from({ length: 2_100 }, (_, i) => `cause ${i}`).join("\n")
+      const harness = makeHarness({ executeCode: () => Effect.die(new Error(message)) })
+
+      yield* Effect.gen(function* () {
+        const automation = yield* Automation.Service
+        const fs = yield* FileSystem.FileSystem
+
+        const created = yield* automation.create({
+          name: "broken",
+          projectId: PROJECT_ID,
+          actor: { type: "session", sessionId: SESSION_ID },
+          trigger: { type: "every", every: "1 minute" },
+          action: { type: "code", code: "return null" },
+        })
+
+        yield* TestClock.setTime((yield* Clock.currentTimeMillis) + 60_000)
+        yield* automation.tick
+        const after = yield* automation.get(created.automationId)
+        const savedTo = /full output saved to (\S+)\]$/.exec(after.lastOutput ?? "")?.[1]
+
+        assert.strictEqual(after.lastOutcome, "failed")
+        assert.isDefined(savedTo)
+        assert.strictEqual(yield* fs.readFileString(savedTo!), message)
+      }).pipe(Effect.provide(Layer.merge(harness.layer, bunServices)))
+    }),
+  )
+
   it.effect(
     "coalesces 5 missed intervals during downtime into 1 run and does not commit state on failed delivery",
     () =>

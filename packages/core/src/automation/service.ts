@@ -249,13 +249,14 @@ export const make = Effect.gen(function* () {
                 const error = Cause.squash(cause)
 
                 return Effect.logWarning("automation failed to run", { automationId: row.id, cause }).pipe(
-                  Effect.andThen(
+                  Effect.andThen(kept(row, error instanceof Error ? error.message : String(error))),
+                  Effect.flatMap((lastOutput) =>
                     store.settle(row, {
                       failures: row.failures + 1,
                       retryAt: now + FAILED_RETRY,
                       lastRunAt: now,
                       lastOutcome: "failed",
-                      lastOutput: error instanceof Error ? error.message : String(error),
+                      lastOutput,
                       timeUpdated: now,
                     }),
                   ),

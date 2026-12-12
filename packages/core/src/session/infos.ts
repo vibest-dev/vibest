@@ -42,7 +42,7 @@ const executionOf = (row: SessionRow): SessionSchema.Execution | null => {
     : {
         executionId: last.id,
         outcome: last.outcome,
-        summary: last.reply?.trim().split("\n")[0] ?? "",
+        summary: Text.firstLine(last.reply?.trim() ?? ""),
         endedAt: last.endedAt,
       }
 }
