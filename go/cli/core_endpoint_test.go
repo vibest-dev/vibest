@@ -218,7 +218,7 @@ func TestMutatingCommandsFormat4xx5xxDisconnectAndProtocolMismatchNatively(t *te
 	checkErr(t, h, []string{"attention", "resolve", "att_1", "yes"}, "403 Forbidden", `{"_tag":"Forbidden","method":"attention.resolve","message":"user only"}`, "Forbidden: user only\n")
 	checkContractErr(t, h, []string{"attention", "resolve", "att_1", "yes"}, "ServerStopping")
 	checkContractErr(t, h, []string{"attention", "resolve", "att_9"}, "AttentionNotFound")
-	checkErr(t, h, []string{"issue", "create", "bad"}, "400 Bad Request", "plain bad request", "HTTP 400: plain bad request\n")
+	checkErr(t, h, []string{"issue", "create", "bad"}, "400 Bad Request", "plain bad request", "HttpError: HTTP 400: plain bad request\n")
 
 	_ = os.Remove(h.sock)
 	listener, err := net.Listen("unix", h.sock)
@@ -315,7 +315,7 @@ func TestMutatingErrorsAndActionDropsNeverRetryOrFallBack(t *testing.T) {
 		{[]string{"stop", "ses_1"}, false, "403 Forbidden", `{"_tag":"Forbidden","method":"session.stop","message":"not started by this session"}`, "Forbidden: not started by this session\n"},
 		{[]string{"archive", "ses_1"}, false, "503 Service Unavailable", `{"_tag":"RuntimeUnreachable","session":"ses_1","message":"herdr offline"}`, "RuntimeUnreachable: herdr offline\n"},
 		{[]string{"archive", "ses_1"}, false, "400 Bad Request", `{"_tag":"FutureTag","code":7}`, "FutureTag\n"},
-		{[]string{"send", "ses_1", "hi"}, true, "500 Internal Server Error", "plain server crash", "HTTP 500: plain server crash\n"},
+		{[]string{"send", "ses_1", "hi"}, true, "500 Internal Server Error", "plain server crash", "HttpError: HTTP 500: plain server crash\n"},
 		{[]string{"stop", "ses_1"}, false, "200 OK", "not-json", malformedResponse + "\n"},
 	}
 	for _, c := range cases {

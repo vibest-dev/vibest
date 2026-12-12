@@ -105,32 +105,32 @@ func secretHas(m *Matches) int {
 
 func secretGet(m *Matches) int {
 	name, _ := m.Value("name")
-	return finishAuth(secretGetRun(name, m.Flag("reveal")))
+	return exitWith(secretGetRun(name, m.Flag("reveal")))
 }
 
 func secretSet(m *Matches) int {
 	name, _ := m.Value("name")
-	return finishAuth(secretSetRun(name, m.Optional("description")))
+	return exitWith(secretSetRun(name, m.Optional("description")))
 }
 
 func secretRemoveRun(m *Matches) int {
 	name, _ := m.Value("name")
-	return finishAuth(secretRemove(name))
+	return exitWith(secretRemove(name))
 }
 
 func secretImport(m *Matches) int {
 	path, _ := m.Value("file")
-	return finishAuth(secretImportRun(path))
+	return exitWith(secretImportRun(path))
 }
 
 func secretRead(m *Matches) int {
 	path, _ := m.Value("file")
-	return finishAuth(secretReadRun(path))
+	return exitWith(secretReadRun(path))
 }
 
 func secretWrite(m *Matches) int {
 	path, _ := m.Value("file")
-	return finishAuth(secretWriteRun(path, m.Optional("content")))
+	return exitWith(secretWriteRun(path, m.Optional("content")))
 }
 
 func secretRoute(name string) string {
@@ -202,7 +202,7 @@ func secretGetRun(name string, reveal bool) error {
 }
 
 func missingSecret(name string) string {
-	return "Secret not found: " + name + ". Ask the user to run in a terminal of their own: vibest secret set " + name
+	return guidance("SecretNotFound", "no secret named "+name, "Ask the user to run in a terminal of their own: vibest secret set "+name, "user")
 }
 
 func readStdinText() (string, error) {
@@ -211,7 +211,7 @@ func readStdinText() (string, error) {
 		return "", errors.New(sock.OSErrorText(err))
 	}
 	if !utf8.Valid(data) {
-		return "", errors.New("stream did not contain valid UTF-8")
+		return "", failure("InvalidInput", "the input is not valid UTF-8")
 	}
 	return string(data), nil
 }
@@ -222,11 +222,11 @@ func readSecretValue(name string) (string, error) {
 	}
 	value, err := readStdinText()
 	if err != nil {
-		return "", errors.New("Could not read the value from stdin: " + err.Error())
+		return "", failure("StdinReadFailed", err.Error())
 	}
 	value = strings.TrimRight(value, "\r\n")
 	if value == "" {
-		return "", errors.New("No value on stdin")
+		return "", failure("InvalidInput", "no value on stdin")
 	}
 	return value, nil
 }
@@ -258,7 +258,7 @@ func secretSetRun(name string, description *string) error {
 		return err
 	}
 	if exists && !confirmed("Overwrite the value of "+name+"?") {
-		return errors.New("Cancelled")
+		return errCancelled
 	}
 	if err := storeSecret(name, value, description); err != nil {
 		return err
@@ -271,7 +271,7 @@ func secretRemove(name string) error {
 		return err
 	}
 	if !confirmed("Remove " + name + "?") {
-		return errors.New("Cancelled")
+		return errCancelled
 	}
 	if _, err := requestJSON("DELETE", secretRoute(name), nil); err != nil {
 		return err
@@ -323,7 +323,7 @@ func readTextFile(path string) (string, error) {
 		return "", errors.New(sock.OSErrorText(err))
 	}
 	if !utf8.Valid(data) {
-		return "", errors.New("stream did not contain valid UTF-8")
+		return "", failure("InvalidInput", "the input is not valid UTF-8")
 	}
 	return string(data), nil
 }
@@ -334,7 +334,7 @@ func secretImportRun(path string) error {
 	}
 	content, err := readTextFile(path)
 	if err != nil {
-		return errors.New("Could not read " + path + ": " + err.Error())
+		return failure("FileReadFailed", "cannot read "+path+": "+err.Error())
 	}
 	var kept []envEntry
 	for _, entry := range parseDotEnv(content) {
@@ -352,7 +352,7 @@ func secretImportRun(path string) error {
 		WriteStdoutLine("Import " + entry.name)
 	}
 	if !confirmed("Import " + strconv.Itoa(len(kept)) + " secrets?") {
-		return errors.New("Cancelled")
+		return errCancelled
 	}
 	for _, entry := range kept {
 		if err := storeSecret(entry.name, entry.value, nil); err != nil {
@@ -365,7 +365,7 @@ func secretImportRun(path string) error {
 
 func absolutePath(path string) (string, error) {
 	if path == "" {
-		return "", errors.New("Could not resolve " + path + ": cannot make an empty path absolute")
+		return "", failure("InvalidInput", "cannot make an empty path absolute")
 	}
 	base := ""
 	switch {
@@ -376,7 +376,7 @@ func absolutePath(path string) (string, error) {
 	default:
 		cwd, err := syscall.Getwd()
 		if err != nil {
-			return "", errors.New("Could not resolve " + path + ": " + sock.OSErrorText(err))
+			return "", failure("InvalidInput", "cannot resolve "+path+": "+sock.OSErrorText(err))
 		}
 		base = cwd
 	}
@@ -428,11 +428,11 @@ func secretWriteRun(path string, given *string) error {
 	case !isTerminal(os.Stdin.Fd()):
 		read, err := readStdinText()
 		if err != nil {
-			return errors.New("Could not read the content from stdin: " + err.Error())
+			return failure("StdinReadFailed", err.Error())
 		}
 		content = read
 	default:
-		return errors.New("Provide the content with --content or on stdin")
+		return failure("InvalidInput", "give the content with --content or on stdin")
 	}
 	resolved, err := absolutePath(path)
 	if err != nil {

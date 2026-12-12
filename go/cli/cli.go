@@ -30,7 +30,7 @@ func connectRun(m *Matches) int {
 func Main(args []string) int {
 	for _, arg := range args {
 		if !utf8.ValidString(arg) {
-			WriteStderrLine("vibest: arguments must be valid UTF-8")
+			WriteStderrLine("Error: arguments must be valid UTF-8")
 			return 2
 		}
 	}
@@ -46,7 +46,7 @@ func Main(args []string) int {
 }
 
 func currentExeError(err error) string {
-	return "vibest: could not locate current executable: " + sock.OSErrorText(err)
+	return "ServerUnavailable: could not locate current executable: " + sock.OSErrorText(err)
 }
 
 func execVibestd() int {
@@ -57,7 +57,7 @@ func execVibestd() int {
 	}
 	target, err := api.ResolveVibestdExecFrom(selfExe)
 	if err != nil {
-		WriteStderrLine("vibest: " + err.Error())
+		WriteStderrLine("ServerUnavailable: " + err.Error())
 		return 127
 	}
 	env := harnessdetect.Without(os.Environ())
@@ -65,7 +65,7 @@ func execVibestd() int {
 		env = append(env, "VIBEST_CLI_PATH="+selfExe)
 	}
 	err = syscall.Exec(target, []string{selfExe}, env)
-	WriteStderrLine("vibest: failed to exec " + target + ": " + sock.OSErrorText(err))
+	WriteStderrLine("ServerUnavailable: failed to exec " + target + ": " + sock.OSErrorText(err))
 	if errors.Is(err, syscall.ENOENT) {
 		return 127
 	}

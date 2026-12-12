@@ -313,7 +313,7 @@ func send(client *api.Client, endpoint *Endpoint, request endpointRequest, reque
 
 func emptyAnswer(endpoint *Endpoint, request endpointRequest) string {
 	if endpoint.Preflight {
-		return "failed to decode JSON response for " + request.path + ": EOF while parsing a value at line 1 column 0"
+		return "InvalidResponse: failed to decode JSON response for " + request.path + ": EOF while parsing a value at line 1 column 0"
 	}
 	return malformedResponse
 }

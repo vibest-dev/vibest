@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -23,6 +24,12 @@ import (
 const parityFixture = "testdata/argv_parity.jsonl"
 
 const stopLine = "STOP / HTTP/1.1"
+
+var taggedFailure = regexp.MustCompile(`^[A-Z][A-Za-z0-9]*: \S`)
+
+func execsVibestd(argv []string) bool {
+	return len(argv) == 2 && argv[0] == "server" && argv[1] == "--foreground"
+}
 
 var updateParity = flag.Bool("update", false, "rewrite the expected stdout and stderr of testdata/argv_parity.jsonl with what the binary prints")
 
@@ -416,6 +423,9 @@ func parityDifferences(c *parityCase, got parityResult) []string {
 	actual, _ := json.Marshal(got.requests)
 	if !reflect.DeepEqual(requestSet(c, decodeJSON(c.Reqs)), requestSet(c, decodeJSON(actual))) {
 		out = append(out, fmt.Sprintf("requests: want %s got %s", c.Reqs, actual))
+	}
+	if first, _, _ := strings.Cut(got.stderr, "\n"); got.code == 1 && !execsVibestd(c.Argv) && !taggedFailure.MatchString(first) {
+		out = append(out, fmt.Sprintf("stderr: a failure's first line is <Tag>: <message>, got %q", first))
 	}
 	streams := []string{got.stdout, got.stderr}
 	textOnly := c.Code != nil && (*c.Code == 2 || *c.Code == 0 && asksHelp(c.Argv))

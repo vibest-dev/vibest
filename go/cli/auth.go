@@ -70,23 +70,15 @@ func authLs(m *Matches) int {
 }
 
 func authLogin(m *Matches) int {
-	return finishAuth(login(m.Optional("target"), m.Optional("method"), m.Values("answers")))
+	return exitWith(login(m.Optional("target"), m.Optional("method"), m.Values("answers")))
 }
 
 func authRemove(m *Matches) int {
-	return finishAuth(account(removeAccount, m.Optional("target"), m.Optional("credential")))
+	return exitWith(account(removeAccount, m.Optional("target"), m.Optional("credential")))
 }
 
 func authActivate(m *Matches) int {
-	return finishAuth(account(activateAccount, m.Optional("target"), m.Optional("credential")))
-}
-
-func finishAuth(err error) int {
-	if err != nil {
-		WriteStderrLine(err.Error())
-		return 1
-	}
-	return 0
+	return exitWith(account(activateAccount, m.Optional("target"), m.Optional("credential")))
 }
 
 func stringAt(value any, key string) string {
@@ -165,7 +157,7 @@ func requireInteractive(message string) error {
 	if isInteractive() {
 		return nil
 	}
-	return errors.New(message)
+	return failure("InvalidInput", message)
 }
 
 func idsOf(items []any) string {
@@ -193,9 +185,9 @@ func resolveIntegration(integrations []any, target string) (any, error) {
 	case 1:
 		return matches[0], nil
 	case 0:
-		return nil, errors.New("Integration not found: " + target)
+		return nil, failure("IntegrationNotFound", "no integration "+target)
 	}
-	return nil, errors.New("Integration name \"" + target + "\" is ambiguous: " + idsOf(matches))
+	return nil, failure("AmbiguousName", "integration name \""+target+"\" matches "+idsOf(matches))
 }
 
 func login(target, method *string, answers []string) error {
@@ -228,9 +220,9 @@ func login(target, method *string, answers []string) error {
 	}
 	if len(answers) > 0 {
 		if index := strings.IndexByte(answers[0], '='); index > 0 {
-			return errors.New("Unknown form field: " + answers[0][:index])
+			return failure("InvalidInput", "unknown form field "+answers[0][:index])
 		}
-		return errors.New("Expected --answer key=value")
+		return failure("InvalidInput", "expected --answer key=value")
 	}
 	if stringAt(chosen, "type") == "oauth" {
 		return loginOAuth(integration, name)
@@ -249,7 +241,6 @@ func login(target, method *string, answers []string) error {
 	WriteStdoutLine("Saving credential...")
 	route := "/api/integration/" + sock.EncodeURIComponent(stringAt(integration, "id")) + "/connect/key"
 	if _, err := requestJSON("POST", route, sock.NewObject().Set("key", key)); err != nil {
-		WriteStderrLine("Authentication failed")
 		return err
 	}
 	WriteStdoutLine("Connected to " + name)
@@ -284,7 +275,7 @@ func chooseMethod(integration any, name string, wanted *string) (any, error) {
 		for i, method := range methods {
 			available[i] = stringAt(method, "type")
 		}
-		return nil, errors.New("Authentication method not found: " + *wanted + ". Available: " + strings.Join(available, ", "))
+		return nil, failure("MethodNotFound", "no authentication method "+*wanted+"; available: "+strings.Join(available, ", "))
 	}
 	if len(methods) == 1 {
 		return methods[0], nil
@@ -298,7 +289,7 @@ func chooseMethod(integration any, name string, wanted *string) (any, error) {
 	}
 	picked, ok := askChoice("Select login method", labels)
 	if !ok {
-		return nil, errors.New("Cancelled")
+		return nil, errCancelled
 	}
 	return methods[picked], nil
 }
@@ -370,9 +361,9 @@ func loginOAuth(integration any, name string) error {
 			WriteStdoutLine("Done")
 			return nil
 		case "failed":
-			return errors.New("Authentication failed: " + stringAt(status, "message"))
+			return failure("AuthenticationFailed", stringAt(status, "message"))
 		case "expired":
-			return errors.New("Authentication expired")
+			return failure("AuthenticationExpired", "the sign-in was not finished in time")
 		}
 		time.Sleep(300 * time.Millisecond)
 	}
@@ -393,7 +384,7 @@ func pickLoginIntegration(integrations []any) (any, error) {
 		}
 	}
 	if len(choices) == 0 {
-		return nil, errors.New("No authentication integrations are available")
+		return nil, failure("IntegrationNotFound", "no authentication integrations are available")
 	}
 	labels := make([]string, len(choices))
 	for i, integration := range choices {
@@ -401,7 +392,7 @@ func pickLoginIntegration(integrations []any) (any, error) {
 	}
 	picked, ok := askChoice("Select integration", labels)
 	if !ok {
-		return nil, errors.New("Cancelled")
+		return nil, errCancelled
 	}
 	return choices[picked], nil
 }
@@ -421,7 +412,7 @@ func readSecret(prompt string) (string, error) {
 		line, err := reader.ReadString('\n')
 		WriteStdout("\n")
 		if (err != nil && line == "") || (err != nil && err != io.EOF) || !utf8.ValidString(line) {
-			return "", errors.New("Cancelled")
+			return "", errCancelled
 		}
 		line = strings.TrimRight(line, "\r\n")
 		if line != "" {
@@ -506,7 +497,7 @@ func pickStoredIntegration(integrations []any) (any, error) {
 		}
 	}
 	if len(configured) == 0 {
-		return nil, errors.New("No stored credentials found")
+		return nil, failure("CredentialNotFound", "no stored credentials")
 	}
 	labels := make([]string, len(configured))
 	for i, integration := range configured {
@@ -519,7 +510,7 @@ func pickStoredIntegration(integrations []any) (any, error) {
 	}
 	picked, ok := askChoice("Select integration", labels)
 	if !ok {
-		return nil, errors.New("Cancelled")
+		return nil, errCancelled
 	}
 	return configured[picked], nil
 }
@@ -537,7 +528,7 @@ func chooseCredential(integration any, kind accountKind, action string, target *
 		if len(environment) > 0 && kind == removeAccount {
 			return "", errors.New(name + " is authenticated through " + strings.Join(environment, ", ") + "; unset the environment variable to disconnect")
 		}
-		return "", errors.New("No stored credentials for " + name)
+		return "", failure("CredentialNotFound", "no stored credentials for "+name)
 	}
 	if target != nil {
 		for _, credential := range credentials {
@@ -555,9 +546,9 @@ func chooseCredential(integration any, kind accountKind, action string, target *
 		case 1:
 			return stringAt(matches[0], "id"), nil
 		case 0:
-			return "", errors.New("Credential not found for " + name + ": " + *target)
+			return "", failure("CredentialNotFound", "no credential "+*target+" for "+name)
 		}
-		return "", errors.New("Credential label \"" + *target + "\" is ambiguous. Use an id: " + idsOf(matches))
+		return "", failure("AmbiguousName", "credential label \""+*target+"\" matches "+idsOf(matches)+"; use an id")
 	}
 	labels := make([]string, len(credentials))
 	for i, credential := range credentials {
@@ -570,7 +561,7 @@ func chooseCredential(integration any, kind accountKind, action string, target *
 	}
 	picked, ok := askChoice("Select "+name+" account to "+action, labels)
 	if !ok {
-		return "", errors.New("Cancelled")
+		return "", errCancelled
 	}
 	return stringAt(credentials[picked], "id"), nil
 }

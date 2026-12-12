@@ -246,7 +246,7 @@ func TestStructuredAPIErrorsDecodeTaggedAndPlainResponses(t *testing.T) {
 		{409, "ProtocolRejected: mismatch\nNext: vibest upgrade", true},
 		{409, "ServerBusy: vibestd was not stopped; still in use by:\n  ses_1: running\nNext (the user): Let the listed work finish or stop it, then stop vibestd again.", false},
 		{426, "ProtocolRejected: upgrade required\nNext: vibest upgrade", true},
-		{500, "boom", false},
+		{500, "HttpError: HTTP 500: boom", false},
 	}
 	for i, c := range cases {
 		var out any
@@ -342,20 +342,20 @@ func TestTransportErrorsReadLikeReqwest(t *testing.T) {
 	serve(t, listener, 1, func(net.Conn, capturedRequest) {})
 	var out any
 	err := Unix(path+".missing").GetJSON("/api/x", &out).(*ApiError)
-	if err.Error() != "HTTP transport error: error sending request for url (http://vibest/api/x)" || !err.IsConnectError() || err.IsTimeout() {
+	if err.Error() != "ConnectionLost: HTTP transport error: error sending request for url (http://vibest/api/x)" || !err.IsConnectError() || err.IsTimeout() {
 		t.Fatalf("missing: %v", err)
 	}
 	err = Unix(path).GetJSON("/api/close", &out).(*ApiError)
-	if err.Error() != "HTTP transport error: error sending request for url (http://vibest/api/close)" || err.IsConnectError() {
+	if err.Error() != "ConnectionLost: HTTP transport error: error sending request for url (http://vibest/api/close)" || err.IsConnectError() {
 		t.Fatalf("closed: %v", err)
 	}
 }
 
 func TestDecodeErrorsReadLikeSerde(t *testing.T) {
 	cases := map[string]string{
-		"hello": "failed to decode JSON response for /api/x: expected value at line 1 column 1",
-		"":      "failed to decode JSON response for /api/x: EOF while parsing a value at line 1 column 0",
-		"{} {}": "failed to decode JSON response for /api/x: trailing characters at line 1 column 4",
+		"hello": "InvalidResponse: failed to decode JSON response for /api/x: expected value at line 1 column 1",
+		"":      "InvalidResponse: failed to decode JSON response for /api/x: EOF while parsing a value at line 1 column 0",
+		"{} {}": "InvalidResponse: failed to decode JSON response for /api/x: trailing characters at line 1 column 4",
 	}
 	for body, want := range cases {
 		var out any

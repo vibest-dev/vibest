@@ -168,7 +168,7 @@ func TestAnArgumentThatIsNotUTF8Exits2BeforeAnyFastPath(t *testing.T) {
 		{"send", "ses_1", bad},
 	} {
 		got := invocation{bin: vibestBin, args: argv, env: env, stdin: []byte{}}.run(t)
-		if got != (outcome{Code: 2, Stderr: "vibest: arguments must be valid UTF-8\n"}) {
+		if got != (outcome{Code: 2, Stderr: "Error: arguments must be valid UTF-8\n"}) {
 			t.Fatalf("%q: %+v", argv, got)
 		}
 	}

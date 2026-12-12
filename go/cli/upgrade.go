@@ -59,7 +59,7 @@ func upgradeRun(m *Matches) int {
 	request := upgradeRequest{beta: m.Flag("beta"), stable: m.Flag("stable"), yes: m.Flag("yes"), installed: installed}
 	if pid, ok := m.Int("restart_agents_after"); ok {
 		if pid < 0 || pid > math.MaxUint32 {
-			WriteStderrLine("vibest: invalid command arguments")
+			WriteStderrLine("Error: invalid --restart-agents-after")
 			return 2
 		}
 		request.restartAfter, request.afterPid = true, uint32(pid)

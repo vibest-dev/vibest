@@ -311,7 +311,7 @@ func TestUpdateRestartAgentsAfterRejectsAPidOutsideU32(t *testing.T) {
 	h := harnessWithHomeAndWorkdir(t)
 	for _, pid := range []string{"-1", "4294967296"} {
 		out := h.run(t, []string{"upgrade", "--restart-agents-after", pid})
-		if out != (outcome{Code: 2, Stderr: "vibest: invalid command arguments\n"}) {
+		if out != (outcome{Code: 2, Stderr: "Error: invalid --restart-agents-after\n"}) {
 			t.Fatalf("%s: %+v", pid, out)
 		}
 	}

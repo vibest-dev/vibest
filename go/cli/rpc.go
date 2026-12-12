@@ -360,32 +360,11 @@ func apiErrorLine(err error) string {
 	return incompatibleServerFromBody(socket, body)
 }
 
-func httpStatusLine(status int, body string) string {
-	message := ""
-	if parsed, err := sock.ParseJSON([]byte(body)); err == nil {
-		if object, ok := parsed.(*sock.Object); ok {
-			if value, ok := object.Get("message"); ok {
-				message, _ = value.(string)
-			}
-		}
-	}
-	trimmed := strings.TrimSpace(body)
-	switch {
-	case message != "":
-		return fmt.Sprintf("HTTP %d: %s", status, message)
-	case trimmed == "":
-		return fmt.Sprintf("HTTP %d", status)
-	}
-	return fmt.Sprintf("HTTP %d: %s", status, trimmed)
-}
-
 func rawErrorLine(err error) string {
 	if apiErr, ok := asAPIError(err); ok {
 		switch {
 		case apiErr.Kind == api.ErrDecode:
 			return malformedResponse
-		case apiErr.Kind == api.ErrStatus && !apiErr.IsProtocolRejected():
-			return httpStatusLine(apiErr.Status, apiErr.Body)
 		}
 	}
 	return apiErrorLine(err)
