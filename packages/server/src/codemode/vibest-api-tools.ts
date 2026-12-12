@@ -11,7 +11,7 @@ import { Json } from "@vibest/schema/json"
 import { Layout } from "@vibest/schema/layout"
 import { PROTOCOL } from "@vibest/schema/version"
 import { LayerNode } from "@vibest/util/layer-node"
-import type { SchemaType } from "@vibest/util/schema-type"
+import { SchemaType } from "@vibest/util/schema-type"
 import { Effect, FileSystem, Layer, Option, Path, Predicate, Result, Schema } from "effect"
 import { HttpClientRequest } from "effect/http"
 import { OpenApi } from "effect/http-api"
@@ -274,6 +274,8 @@ const compileAllReadOnlyPlans = (): ReadonlyArray<OperationPlan> => {
         ...(required.length > 0 && { required }),
       }
 
+      const stated = Output.stated(decodedSpec.value, op)
+
       plans.push({
         toolName: op.operationId.replaceAll(".", "_"),
         operationId: op.operationId,
@@ -284,7 +286,7 @@ const compileAllReadOnlyPlans = (): ReadonlyArray<OperationPlan> => {
         hasJsonBody,
         ...(description !== undefined && { description }),
         inputSchema,
-        output: Output.stated(decodedSpec.value, op).output,
+        output: SchemaType.declareAt(stated.schema, decodedSpec.value, Output.COMPONENTS),
       })
     }
   }

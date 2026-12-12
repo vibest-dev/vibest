@@ -1,11 +1,13 @@
 import path from "node:path"
 
 import { CALLER_ENV_KEYS, SESSION_ENV_KEYS } from "@vibest/schema/caller-env"
+import { CLI_OUTPUTS } from "@vibest/schema/cli-output"
 import { ConfigDefaults } from "@vibest/schema/config-file"
 import { MINIMAL_ANSWER, PROJECT_HEADER } from "@vibest/schema/headers"
 import { LOCAL_PATH_FORMAT } from "@vibest/schema/local-path"
 import { SPILL_BYTES } from "@vibest/schema/spill"
 import { PROTOCOL } from "@vibest/schema/version"
+import { SchemaType } from "@vibest/util/schema-type"
 import { Predicate, Schema } from "effect"
 import { OpenApi } from "effect/http-api"
 
@@ -889,6 +891,7 @@ const renderOperation = (root: Json, routePath: string, method: string, operatio
 
   const summary = text(member(operation, "summary")) ?? id
   const stated = Output.stated(root, operation)
+  const returned = SchemaType.declareAt(stated.schema, root, Output.COMPONENTS)
   const success = member(member(member(operation, "responses"), "200"), "content")
 
   const parts = [
@@ -909,7 +912,7 @@ const renderOperation = (root: Json, routePath: string, method: string, operatio
       : []),
     ...(member(operation, "x-vibest-here") === undefined && !names.has("machine") ? ["Machine: true"] : []),
     ...(fields.length > 0 ? [`Fields: []Field{${fields.join(", ")}}`] : []),
-    ...(stated.type === undefined ? [] : [`Returns: ${JSON.stringify(stated.type)}`]),
+    ...(returned === undefined ? [] : [`Returns: ${JSON.stringify(SchemaType.text(returned))}`]),
     ...(stated.paged ? ["Paged: true"] : []),
     ...(stated.errors.length > 0 ? [`Errors: ${goStrings(stated.errors)}`] : []),
   ]
@@ -923,6 +926,16 @@ const operationsTagged = (root: Json, tag: string): ReadonlyArray<Json> =>
       .filter(([, operation]) => texts(member(operation, "tags"))[0] === tag)
       .map(([, operation]) => operation),
   )
+
+const cliType = (schema: Schema.Top): string => {
+  const document = Schema.toJsonSchemaDocument(schema)
+  const defs: Schema.JsonObject = JSON.parse(JSON.stringify({ ...document.schema, $defs: document.definitions }))
+
+  return SchemaType.text(SchemaType.declare(defs, defs, "#/$defs/"))
+}
+
+const cliOutputs = (): ReadonlyArray<readonly [string, string]> =>
+  Object.entries(CLI_OUTPUTS).map(([name, schema]) => [name, cliType(schema)])
 
 export const renderGoEndpoints = (root: Json): string => {
   const lines = ["package cli", "", "var Endpoints = []Endpoint{"]
@@ -959,7 +972,7 @@ export const renderGoEndpoints = (root: Json): string => {
     "",
     `const SpillBytes = ${SPILL_BYTES}`,
     "",
-    `var CLIOutputs = map[string]string{${Output.cliOutputs()
+    `var CLIOutputs = map[string]string{${cliOutputs()
       .map(([name, type]) => `${JSON.stringify(name)}: ${JSON.stringify(type)}`)
       .join(", ")}}`,
     "",

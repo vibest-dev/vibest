@@ -307,6 +307,11 @@ export const declare = (schema: Schema.Json | undefined, root: Schema.JsonObject
   return { type, declarations }
 }
 
+export const text = (declared: Declared): string => [declared.type, ...declared.declarations].join("\n\n")
+
+export const declareAt = (schema: Schema.Json | undefined, root: Schema.Json, prefix: string): Declared | undefined =>
+  schema === undefined ? undefined : declare(schema, isJsonObject(root) ? root : {}, prefix)
+
 export const renderToolSignature = (inputSchema: Schema.JsonObject | undefined): string => {
   if (!isJsonObject(inputSchema)) return "Record<string, unknown>"
   const rendered = schemaToType(inputSchema)
