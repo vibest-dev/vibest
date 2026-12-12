@@ -283,9 +283,6 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
 
       if (disabled !== undefined) return { ...base, failure: disabled, setupFailed: true }
 
-      if ("error" in plugin && !unchanged)
-        yield* Effect.logWarning(`plugin ${candidate.source} failed to load: ${plugin.error}`)
-
       const outcome =
         "error" in plugin
           ? plugin.error
@@ -335,6 +332,17 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
     const activate = (incoming: ReadonlyArray<Candidate>, contextFor: ContextFor) =>
       Registry.batch(
         Effect.gen(function* () {
+          for (const candidate of incoming) {
+            const known = slots.some(
+              (slot) =>
+                slot.candidate.source === candidate.source &&
+                (slot.importFailed?.revision === candidate.revision || keyOf(slot.candidate) === keyOf(candidate)),
+            )
+
+            if ("error" in candidate.plugin && !known)
+              yield* Effect.logWarning(`plugin ${candidate.source} failed to load: ${candidate.plugin.error}`)
+          }
+
           const { candidates, failures } = keepRunning(incoming)
           pending = candidates.map(idOf)
           loading = []

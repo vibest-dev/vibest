@@ -100,20 +100,27 @@ describe("plugins: activation", () => {
       ),
   )
 
-  it.effect("a failed import is logged once per revision, naming the plugin and the error", () => {
+  it.effect("a failed import is logged once per revision, on first load and on an edit of a running plugin", () => {
     const warnings: Array<string> = []
     const logger = Logger.make(({ message }) => void warnings.push(String(message)))
+    const failedLoads = () => warnings.filter((w) => w.includes("failed to load"))
     const broken = candidate("a", "2", { error: "import failed: SyntaxError" })
+    const edited = candidate("b", "2", { error: "import failed: SyntaxError" })
 
     return host((h) =>
       Effect.gen(function* () {
         yield* h.activate([broken, b1])
         yield* h.activate([broken, b1])
+        assert.deepStrictEqual(failedLoads(), ["plugin a failed to load: import failed: SyntaxError"])
+        yield* h.activate([broken, edited])
+        yield* h.activate([broken, edited])
         yield* takeEvents
-        assert.deepStrictEqual(
-          warnings.filter((w) => w.includes("failed to load")),
-          ["plugin a failed to load: import failed: SyntaxError"],
-        )
+        assert.deepStrictEqual(failedLoads(), [
+          "plugin a failed to load: import failed: SyntaxError",
+          "plugin b failed to load: import failed: SyntaxError",
+        ])
+        const [, b] = yield* h.service.list
+        assert.deepInclude(b, { pluginId: "b", status: "active" })
       }),
     ).pipe(Effect.provideService(References.CurrentLoggers, new Set([logger])))
   })
