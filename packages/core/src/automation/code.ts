@@ -16,7 +16,6 @@ export const MAX_OUTPUT_BYTES = 32 * 1024
 const CODE_LIMITS: CodeModeSchema.ExecutionLimits = {
   timeoutMs: TIMEOUT_MS,
   maxToolCalls: MAX_TOOL_CALLS,
-  maxLogBytes: MAX_OUTPUT_BYTES,
 }
 
 const FORBIDDEN_TOOLS = new Set([

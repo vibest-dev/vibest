@@ -34889,18 +34889,6 @@
                 "type": "null"
               }
             ]
-          },
-          "maxLogBytes": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "minimum": 1,
-                "maximum": 262144
-              },
-              {
-                "type": "null"
-              }
-            ]
           }
         },
         "additionalProperties": false

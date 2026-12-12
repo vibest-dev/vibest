@@ -124,27 +124,23 @@ describe("@vibest/codemode psychoscript sandbox", () => {
     }),
   )
 
-  it.effect("bounds console log capture to maxLogBytes", () =>
+  it.effect("keeps every console log line whole; size is the spill's to handle", () =>
     Effect.gen(function* () {
       const runtime = yield* CodeModeRuntime.make()
 
       const result = yield* runtime.execute({
         code: `
           for (let i = 0; i < 200; i++) {
-            console.log("x".repeat(500));
+            console.log(i + ":" + "x".repeat(500));
           }
           return true;
         `,
         tools: [],
-        limits: { maxLogBytes: 2048 },
       })
 
       assert.strictEqual(result.outcome, "succeeded")
-
-      if (result.outcome === "succeeded") {
-        const totalBytes = result.logs.reduce((sum, line) => sum + Buffer.byteLength(line, "utf8"), 0)
-        assert.isAtMost(totalBytes, 2048 + 256)
-      }
+      assert.strictEqual(result.logs.length, 200)
+      assert.strictEqual(result.logs[199], `199:${"x".repeat(500)}`)
     }),
   )
 
@@ -367,7 +363,6 @@ describe("@vibest/codemode psychoscript sandbox", () => {
       assert.isTrue(Option.isNone(decodeLimits({ timeoutMs: Number.NaN })))
       assert.isTrue(Option.isNone(decodeLimits({ timeoutMs: 0 })))
       assert.isTrue(Option.isNone(decodeLimits({ maxToolCalls: 1e9 })))
-      assert.isTrue(Option.isNone(decodeLimits({ maxLogBytes: 1e12 })))
       assert.isTrue(Option.isSome(decodeLimits({ timeoutMs: 5_000, maxToolCalls: 10 })))
 
       const runtime = yield* CodeModeRuntime.make()

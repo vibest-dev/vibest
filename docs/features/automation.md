@@ -18,8 +18,7 @@ next to `action.codeFile`, and archiving the session does not break the automati
 from the same folder by the same rule.
 
 Code actions are checked at creation via `CodeMode.check(code)` (see AUTO9) and execute
-inside the confined `@vibest/codemode` `psychoscript/effect` bytecode VM (`30s` timeout, `20` max MCP tool calls, `32 KiB`
-log cap) with bindings `{ input, state, now, runs, args, event? }` and lazy `Host.namespace` `@vibest/mcp` tool
+inside the confined `@vibest/codemode` `psychoscript/effect` bytecode VM (`30s` timeout, `20` max MCP tool calls) with bindings `{ input, state, now, runs, args, event? }` and lazy `Host.namespace` `@vibest/mcp` tool
 dispatch. A runtime `allowTool` policy guard forbids `shell` and recursive `automation.*` / `*.automation_*` tools (except the read-only `vibest.automation_list` and
 `vibest.automation_get`) before
 any invocation, immediately pausing the automation with error kind `tool_denied` if attempted. Return values are decoded strictly

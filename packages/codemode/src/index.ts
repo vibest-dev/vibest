@@ -13,7 +13,6 @@ export const SuspendError = Runtime.SuspendError
 
 export {
   CodeModeRuntime,
-  DEFAULT_MAX_LOG_BYTES,
   DEFAULT_MAX_TOOL_CALLS,
   DEFAULT_TIMEOUT_MS,
   layer,
