@@ -1,0 +1,293 @@
+import { Cause, Context as Services, Effect, Exit, Fiber, Logger, Option, References, Scope, Stream } from "effect"
+import { expect, test } from "vitest"
+
+import type { Context } from "../src/builtin/index.ts"
+import { SessionRefused, SessionSendFailed, type SessionStartBefore } from "../src/domain.ts"
+import { fromPublic } from "../src/public/adapter.ts"
+import type { Plugin, StartBefore } from "../src/public/plugin.ts"
+
+const registration = { dispose: Effect.void }
+
+const hostWith = (
+  onStart: (callback: Parameters<Context["session"]["hook"]>[1]) => void,
+  failed: Context["failed"] = () => undefined,
+): Context => ({
+  options: {},
+  failed,
+  agent: { hook: () => Effect.succeed(registration), transform: () => Effect.succeed(registration) },
+  tool: { hook: () => Effect.succeed(registration) },
+  machine: { hook: () => Effect.succeed(registration) },
+  runtime: { transform: () => Effect.succeed(registration) },
+  harness: { transform: () => Effect.succeed(registration) },
+  subscription: { report: () => Effect.void },
+  event: { subscribe: () => Stream.never },
+  session: {
+    hook: (_, callback) => Effect.sync(() => (onStart(callback), registration)),
+    list: () => Effect.succeed([]),
+    get: () => Effect.succeed(undefined),
+    status: () => Effect.succeed(undefined),
+    sentIn: () => Effect.succeed(0),
+    send: () => Effect.void,
+    stop: () => Effect.succeed(false),
+  },
+})
+
+const startEvent = (): SessionStartBefore => ({
+  directory: "/repo",
+  parentSessionId: undefined,
+  harnesses: [{ harnessId: "pi", binary: "/bin/pi", status: { type: "available" }, listing: { type: "none" } }],
+  subscriptions: [],
+  agent: "general",
+  prompt: "hello",
+  files: [],
+  harness: undefined,
+  provider: undefined,
+  model: undefined,
+  machine: "local",
+  runtime: undefined,
+  parentRuntime: undefined,
+})
+
+const runStart = async (decide: (event: StartBefore) => void) => {
+  let hook: Parameters<Context["session"]["hook"]>[1] | undefined
+  const scope = Scope.makeUnsafe()
+  await Effect.runPromise(
+    fromPublic({
+      id: "t",
+      setup: async (ctx) => {
+        await ctx.session.hook("start.before", decide)
+      },
+    })(hostWith((callback) => (hook = callback))).pipe(Scope.provide(scope)),
+  )
+  const event = startEvent()
+  const exit = await Effect.runPromiseExit(hook!(event))
+  await Effect.runPromise(Scope.close(scope, Exit.void))
+
+  return { event, exit }
+}
+
+const failure = (exit: Exit.Exit<void, unknown>) => (Exit.isFailure(exit) ? String(Cause.squash(exit.cause)) : "")
+
+test("start.before sees only the picked fields and its routing writes reach the event", async () => {
+  let seen: ReadonlyArray<string> = []
+
+  const { event, exit } = await runStart((e) => {
+    seen = [...Object.keys(e), ...Object.keys(e.harnesses[0]!)]
+    e.harness = "pi"
+    e.model = "m"
+  })
+
+  expect(Exit.isSuccess(exit)).toBe(true)
+  expect(seen.toSorted()).toEqual(
+    [
+      "agent",
+      "directory",
+      "harness",
+      "harnessId",
+      "harnesses",
+      "model",
+      "parentSessionId",
+      "prompt",
+      "provider",
+      "status",
+    ].toSorted(),
+  )
+  expect([event.harness, event.model, event.machine]).toEqual(["pi", "m", "local"])
+})
+
+test("start.before fails loudly on a field it may not write, naming the field", async () => {
+  const unknown = await runStart((e) => {
+    Object.assign(e, { machine: "m2" })
+  })
+
+  const readOnly = await runStart((e) => {
+    Object.assign(e, { agent: "other" })
+  })
+
+  const wrongType = await runStart((e) => {
+    Object.assign(e, { harness: 5 })
+  })
+
+  expect(failure(unknown.exit)).toContain("machine")
+  expect(failure(readOnly.exit)).toContain("agent")
+  expect(failure(wrongType.exit)).toContain('["harness"]')
+  expect(wrongType.event.harness).toBeUndefined()
+})
+
+test("an iterator the plugin closed is not returned again when the plugin unloads", async () => {
+  const returns: Array<number> = []
+  const scope = Scope.makeUnsafe()
+
+  await Effect.runPromise(
+    fromPublic({
+      id: "t",
+      setup: async (ctx) => {
+        for (let i = 0; i < 2; i++) {
+          const iterator = ctx.event.subscribe()[Symbol.asyncIterator]()
+          const close = iterator.return!
+          returns.push(0)
+          iterator.return = () => {
+            returns[i]!++
+
+            return close()
+          }
+
+          await iterator.return()
+        }
+      },
+    })(hostWith(() => {})).pipe(Scope.provide(scope)),
+  )
+  await Effect.runPromise(Scope.close(scope, Exit.void))
+
+  expect(returns).toEqual([1, 1])
+})
+
+test("session.send and session.stop decode their input and name the wrong field; an unknown hook lists the supported ones", async () => {
+  const sent: Array<unknown> = []
+  const host = hostWith(() => {})
+  const scope = Scope.makeUnsafe()
+  const outcomes: Array<string> = []
+
+  await Effect.runPromise(
+    fromPublic({
+      id: "t",
+      setup: async (ctx) => {
+        const id = "ses_0123456789abABCDEFGHIJKLMN"
+        await ctx.session.send(id, { text: "hi" })
+        await ctx.session.send(id, JSON.parse('{ "text": 42 }')).catch((e: Error) => outcomes.push(e.message))
+        await ctx.session.stop("not-a-session").catch((e: Error) => outcomes.push(e.message))
+        await Promise.resolve()
+          .then(() => ctx.session.hook(JSON.parse('"end.after"'), () => {}))
+          .catch((e: Error) => outcomes.push(e.message))
+      },
+    })({
+      ...host,
+      session: { ...host.session, send: (sessionId, input) => Effect.sync(() => void sent.push([sessionId, input])) },
+    }).pipe(Scope.provide(scope)),
+  )
+  await Effect.runPromise(Scope.close(scope, Exit.void))
+
+  expect(sent).toEqual([["ses_0123456789abABCDEFGHIJKLMN", { text: "hi" }]])
+  expect(outcomes[0]).toContain("session.send")
+  expect(outcomes[0]).toContain('["input"]["text"]')
+  expect(outcomes[1]).toContain('["sessionId"]')
+  expect(outcomes[2]).toContain('supported: session.hook("start.before")')
+})
+
+class Internal extends Services.Service<Internal, { readonly secret: string }>()("vibest/Test/Internal") {}
+
+test("a user Effect plugin runs with only Scope: a built-in service is not reachable even when vibestd has it", async () => {
+  const seen: Array<boolean> = []
+  const scope = Scope.makeUnsafe()
+
+  await Effect.runPromise(
+    fromPublic({
+      id: "t",
+      effect: () => Effect.map(Effect.serviceOption(Internal), (found) => void seen.push(Option.isSome(found))),
+    })(hostWith(() => {})).pipe(Scope.provide(scope), Effect.provideService(Internal, { secret: "s" })),
+  )
+  await Effect.runPromise(Scope.close(scope, Exit.void))
+
+  expect(seen).toEqual([false])
+})
+
+const failuresOf = async (plugin: Plugin, decorate: (host: Context) => Context = (host) => host) => {
+  const failures: Array<string> = []
+  let hook: Parameters<Context["session"]["hook"]>[1] | undefined
+  const scope = Scope.makeUnsafe()
+
+  const host = hostWith(
+    (callback) => (hook = callback),
+    (cause) => void failures.push(String(Cause.squash(cause))),
+  )
+
+  await Effect.runPromise(fromPublic(plugin)(decorate(host)).pipe(Scope.provide(scope)))
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  const hookExit = hook === undefined ? undefined : await Effect.runPromiseExit(hook(startEvent()))
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  await Effect.runPromise(Scope.close(scope, Exit.void))
+
+  return { failures, hookExit }
+}
+
+test("a fiber forked into the plugin's scope that fails is reported once to vibestd, naming the error", async () => {
+  const { failures } = await failuresOf({
+    id: "t",
+    effect: () =>
+      Effect.forkScoped(Effect.andThen(Effect.yieldNow, Effect.die(new Error("loop broke")))).pipe(Effect.asVoid),
+  })
+
+  expect(failures).toEqual(["Error: loop broke"])
+})
+
+test("a failure somebody observes is not reported: caught after a timeout, joined, or a hook's own result", async () => {
+  const caught = await failuresOf(
+    {
+      id: "t",
+      effect: ({ session }) =>
+        session.send("ses_0123456789abABCDEFGHIJKLMN", { text: "hi" }).pipe(
+          Effect.timeout("1 second"),
+          Effect.catch(() => Effect.void),
+        ),
+    },
+    (host) => ({
+      ...host,
+      session: { ...host.session, send: () => Effect.fail(new SessionSendFailed({ message: "no such session" })) },
+    }),
+  )
+
+  const joined = await failuresOf({
+    id: "t",
+    effect: () =>
+      Effect.forkScoped(Effect.andThen(Effect.yieldNow, Effect.fail("joined"))).pipe(
+        Effect.flatMap(Fiber.join),
+        Effect.catch(() => Effect.void),
+      ),
+  })
+
+  const refused = await failuresOf({
+    id: "t",
+    effect: ({ session }) =>
+      session
+        .hook("start.before", () => Effect.fail(new SessionRefused({ reason: "no" })).pipe(Effect.timeout("1 second")))
+        .pipe(Effect.asVoid),
+  })
+
+  const crashed = await failuresOf({
+    id: "t",
+    effect: ({ session }) =>
+      session.hook("start.before", () => Effect.die(new Error("hook broke"))).pipe(Effect.asVoid),
+  })
+
+  expect([caught.failures, joined.failures, refused.failures, crashed.failures]).toEqual([[], [], [], []])
+  expect(refused.hookExit !== undefined && failure(refused.hookExit)).toContain("SessionRefused")
+  expect(crashed.hookExit !== undefined && failure(crashed.hookExit)).toContain("hook broke")
+})
+
+test("an Effect form whose effect returns a Promise fails at activation, naming the mistake", async () => {
+  const plugin: Plugin = { id: "t", effect: () => Effect.void }
+  Reflect.set(plugin, "effect", async () => ({}))
+  const exit = await Effect.runPromiseExit(fromPublic(plugin)(hostWith(() => undefined)).pipe(Effect.scoped))
+
+  expect(failure(exit)).toContain("effect must return an Effect")
+})
+
+test("the Promise form logs through the same loggers as the Effect form", async () => {
+  const logged: Array<string> = []
+  const logger = Logger.make(({ logLevel, message }) => void logged.push(`${logLevel} ${String(message)}`))
+
+  await Effect.runPromise(
+    fromPublic({
+      id: "t",
+      setup: ({ log }) => {
+        log.info("ready")
+        log.warn("slow")
+      },
+    })(hostWith(() => undefined)).pipe(
+      Effect.scoped,
+      Effect.provideService(References.CurrentLoggers, new Set([logger])),
+    ),
+  )
+
+  expect(logged).toEqual(["Info ready", "Warn slow"])
+})

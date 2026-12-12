@@ -1,4 +1,4 @@
-import { Harness } from "@vibest/plugin/effect"
+import { Harness } from "@vibest/plugin/builtin"
 import { Schema } from "effect"
 
 import { findMessage, jsonLines, opt, withConfigured } from "./models.ts"

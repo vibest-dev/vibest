@@ -1,4 +1,4 @@
-import type * as VibestPlugin from "@vibest/plugin/effect"
+import type * as VibestPlugin from "@vibest/plugin/builtin"
 import { Config, Effect, Option, Path, Predicate, Schema } from "effect"
 
 import { Plugins } from "../plugin.ts"
@@ -32,7 +32,7 @@ const decodePreToolUse = Schema.decodeUnknownEffect(
 )
 
 export const check = Effect.fn("Guard.check")(function* (
-  session: VibestPlugin.SessionToolExecuteBefore["session"],
+  session: VibestPlugin.ToolExecuteBefore["session"],
   raw: string,
 ) {
   const input = yield* decodePreToolUse(raw)

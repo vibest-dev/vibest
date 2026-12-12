@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import type { HerdrClient } from "@vibest/herdr-sdk"
-import type { Machine, MachineNote } from "@vibest/plugin/effect"
+import type { Machine, MachineNote } from "@vibest/plugin/builtin"
 import { type Cli, link, locate, type Profile } from "@vibest/runtime-herdr/machines"
 import * as Mirror from "@vibest/runtime-herdr/mirror"
 import { HerdrPool } from "@vibest/runtime-herdr/pool"

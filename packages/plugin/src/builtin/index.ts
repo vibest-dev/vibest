@@ -6,7 +6,7 @@ export * as Plugin from "./plugin.ts"
 
 export * as Runtime from "./runtime.ts"
 
-export type { AgentDomain, Context, MachineDomain, SessionDomain } from "./plugin.ts"
+export type { AgentDomain, Context, MachineDomain, SessionDomain, ToolDomain } from "./plugin.ts"
 
 export type { EventDomain } from "./event.ts"
 

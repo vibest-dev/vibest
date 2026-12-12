@@ -4,7 +4,7 @@ import os from "node:os"
 import path from "node:path"
 
 import { assert, describe, it } from "@effect/vitest"
-import { Harness } from "@vibest/plugin/effect"
+import { Harness } from "@vibest/plugin/builtin"
 import type { Schema } from "effect"
 
 import { agy as agyWith, agyModels } from "../src/agy.ts"

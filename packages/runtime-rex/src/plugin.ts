@@ -1,7 +1,7 @@
 import os from "node:os"
 import path from "node:path"
 
-import * as VibestPlugin from "@vibest/plugin/effect"
+import * as VibestPlugin from "@vibest/plugin/builtin"
 import { Config, Effect, Option } from "effect"
 
 import { connect } from "./client.ts"

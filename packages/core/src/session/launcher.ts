@@ -1,4 +1,4 @@
-import { Harness as PluginHarness } from "@vibest/plugin/effect"
+import { Harness as PluginHarness } from "@vibest/plugin/builtin"
 import { SESSION_ID_ENV, SECRETS_KEY_ENV } from "@vibest/schema/caller-env"
 import { messageOf } from "@vibest/schema/error"
 import { randomId } from "@vibest/schema/id"

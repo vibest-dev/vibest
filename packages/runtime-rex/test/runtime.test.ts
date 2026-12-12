@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import type * as VibestPlugin from "@vibest/plugin/effect"
+import type * as VibestPlugin from "@vibest/plugin/builtin"
 import { Effect, Queue, Ref, Stream } from "effect"
 import { TestClock } from "effect/testing"
 
