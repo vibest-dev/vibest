@@ -505,6 +505,7 @@ const checks: ReadonlyArray<Check> = [
               "run",
               "--machine",
               "mb",
+              "--harness",
               "pi",
               "--file",
               notes,

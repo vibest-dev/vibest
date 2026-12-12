@@ -29,6 +29,6 @@ agent's `auth login` is refused, and `activate` and `remove` report as OpenCode 
 `vibest auth login <server>` signs in to a remote MCP server: it prints the authorization URL (and opens the browser in
 a terminal), then finishes through the loopback callback or through the redirect URL the user pastes. The server
 connects with the saved token, which vibestd refreshes; a refresh the authorization server rejects removes the login,
-and calls name `vibest auth login <server>` for the user. `vibest mcp auth` no longer exists. Working means both the
+and calls name `vibest auth login <server>` for the user. There is no `mcp auth` subcommand any more. Working means both the
 loopback and the pasted sign-in connect the server, a revoked grant leaves it signed out, and no token is in plain text
 on disk.

@@ -587,7 +587,7 @@ const harness: ReadonlyArray<Check> = [
       const entryId = (await w.entryOf(w.repository))!
       const before = row<{ n: number }>(w, "SELECT count(*) AS n FROM session")?.n ?? 0
 
-      const ran = await w.vibest(["run", "oldie", "--", "nope"], {
+      const ran = await w.vibest(["run", "--harness", "oldie", "--", "nope"], {
         env: { PATH: pathEnv, VIBEST_SESSION_ID: entryId },
       })
 
@@ -777,7 +777,7 @@ export default Plugin.define({
         await w.entry({ processEnv: { PATH: pathEnv } })
         const entryId = (await w.entryOf(w.repository))!
 
-        const running = w.vibest(["run", "sleeper", "--", "hold"], {
+        const running = w.vibest(["run", "--harness", "sleeper", "--", "hold"], {
           env: { PATH: pathEnv, VIBEST_SESSION_ID: entryId },
           timeoutMs: 180_000,
         })
