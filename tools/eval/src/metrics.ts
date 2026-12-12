@@ -1,6 +1,19 @@
+import { VibestApi } from "@vibest/protocol/api"
 import { Predicate, Schema } from "effect"
 
 import type { HttpRequestCount, ToolCallTrace, TranscriptMetrics, TurnTrace } from "./types.ts"
+
+const endpoints = new Map(
+  Object.values(VibestApi.groups).flatMap((group) =>
+    Object.values(group.endpoints).map(
+      (endpoint) =>
+        [`${endpoint.method} ${endpoint.path}`, { group: group.identifier, operation: endpoint.identifier }] as const,
+    ),
+  ),
+)
+
+export const endpointOf = (row: Pick<HttpRequestCount, "method" | "route">) =>
+  endpoints.get(`${row.method} ${row.route}`)
 
 const isJsonObject = Schema.is(Schema.JsonObject)
 
@@ -226,11 +239,13 @@ export const parsePiTranscript = (
   for (const row of httpRequests) {
     if (row.status >= 400) httpErrorCount += row.count
 
-    if (row.route.startsWith("/api/mcp")) httpMcpCalls += row.count
+    const group = endpointOf(row)?.group
 
-    if (row.route.startsWith("/api/experimental/codemode")) httpCodeModeCalls += row.count
+    if (group === "server.mcp") httpMcpCalls += row.count
 
-    if (row.route.startsWith("/api/automation")) httpAutomationCalls += row.count
+    if (group === "server.codemode") httpCodeModeCalls += row.count
+
+    if (group === "server.automation") httpAutomationCalls += row.count
   }
 
   const metrics: TranscriptMetrics = {

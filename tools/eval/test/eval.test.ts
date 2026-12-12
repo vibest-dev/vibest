@@ -136,6 +136,7 @@ describe("@vibest/eval zero-hint real user stories", () => {
       JSON.stringify({
         data: [
           { method: "GET", route: "/api/mcp", status: 200, count: 1 },
+          { method: "POST", route: "/api/experimental/mcp/server/:server/resource/read", status: 200, count: 3 },
           { method: "POST", route: "/api/experimental/codemode/execute", status: 200, count: 2 },
           { method: "GET", route: "/api/server/ping", status: 200, count: 9 },
         ],
@@ -150,9 +151,9 @@ describe("@vibest/eval zero-hint real user stories", () => {
     assert.strictEqual(parsed.metrics.mcpListCalls, 1)
     assert.strictEqual(parsed.metrics.codeModeExecCalls, 1)
     assert.strictEqual(parsed.metrics.totalTokens, 5380)
-    assert.strictEqual(parsed.metrics.httpMcpCalls, 1)
+    assert.strictEqual(parsed.metrics.httpMcpCalls, 4)
     assert.strictEqual(parsed.metrics.httpCodeModeCalls, 2)
-    assert.strictEqual(parsed.metrics.httpRequestsTotal, 3)
+    assert.strictEqual(parsed.metrics.httpRequestsTotal, 6)
     assert.notInclude(parsed.turns[0]!.thinking, "sk-secret1234567890abcd")
     assert.include(parsed.turns[0]!.toolCalls[0]!.resultPreview ?? "", "Bearer [REDACTED]")
     assert.include(redactSecrets('{"apiKey":"abc123456789"}'), "[REDACTED]")
