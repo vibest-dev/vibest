@@ -74,7 +74,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
         command: "ls",
         brief: "List sessions that have not exited, as JSON",
         about:
-          "Sessions that have not exited, as JSON: each session's agent, its state (waiting, running, idle, stopped or archived), the machine it runs on, its harness, provider and model, the sessions it links to, its task cut to 500 characters, and its latest result. The full task stays in the session's log; vibest ls --issue lists the sessions on an issue",
+          "Sessions that have not exited, as JSON: {data, cursor, machines}, one page of sessions (more when cursor.next is set: pass it as --cursor) and every other machine with its connection state. Each session has its agent, its state (waiting, running, idle, stopped or archived), the machine it runs on, its harness, provider and model, the sessions it links to, its task cut to 500 characters, and its latest result. The full task stays in the session's log; vibest ls --issue lists the sessions on an issue",
         fields: {
           stopped: {
             help: "Include sessions that are not running, archived ones too",

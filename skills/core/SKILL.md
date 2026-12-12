@@ -29,7 +29,7 @@ vibest runs coding agents (sessions) in terminal panes, one worktree each, and c
 | Move to another harness  | `vibest handoff <id> --harness <harness>`                                                      |
 | Issues                   | `vibest issue create`, `update`, `ls`, `get`                                                   |
 | Ask the user             | `vibest attention open '<summary>'`                                                            |
-| Harnesses and models     | `vibest harness ls`, `vibest harness models`                                                   |
+| Harnesses and models     | `vibest harness ls`, `vibest harness models <harness>`                                         |
 | Agent definitions        | `vibest agent ls`                                                                              |
 | MCP and automations      | `vibest mcp …`, `vibest automation …`                                                          |
 | Skills                   | `vibest skill ls`, `vibest skill get <name>`                                                   |

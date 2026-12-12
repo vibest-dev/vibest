@@ -60,7 +60,7 @@ each. Whether this machine can start one is checked only when it is asked for: a
 
 ## H9. Antigravity (agy)
 
-`agy` appears in `vibest harness ls` and its models in `vibest harness models`, read from the agy CLI without a model turn.
+`agy` appears in `vibest harness ls` and its models in `vibest harness models agy`, read from the agy CLI without a model turn.
 The usage list (`usage.list`) has no agy data: vibest runs no background usage probe for agy, because agy's print mode starts
 an interactive OAuth in the browser when it is signed out. vibest never reads agy's own config or credential files and never
 signs in.
@@ -117,7 +117,7 @@ names no update command), and a session on it does not start. A version that can
 
 ## H16. Grok Build (grok)
 
-`grok` appears in `vibest harness ls` and its models in `vibest harness models`, read from `grok models` without a model
+`grok` appears in `vibest harness ls` and its models in `vibest harness models grok`, read from `grok models` without a model
 turn. The usage list (`usage.list`) has no grok data: vibest runs no background usage probe, because `grok usage` starts
 grok's background service. vibest never reads grok's own config or credential files and never signs in.
 
@@ -138,7 +138,7 @@ run. Prompts and turn ends of grok's own subagents are not reported as the sessi
 ## H18. OpenCode (opencode)
 
 `opencode` appears in `vibest harness ls` with its version (at least 2.4.5; `opencode upgrade` updates it) and its models in
-`vibest harness models`, read from `opencode models --standalone` as `<provider>/<model>`. vibest never reads or writes
+`vibest harness models opencode`, read from `opencode models --standalone` as `<provider>/<model>`. vibest never reads or writes
 OpenCode's own config or credential files and never signs in.
 
 ## H19. An OpenCode session runs on vibest's plugin
