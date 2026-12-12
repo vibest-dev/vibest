@@ -23,16 +23,14 @@ const configAt = (dir, rules = {}) => {
 
 export const isAntiSlop = (code) => code.startsWith("anti-slop")
 
-export const oxlintFindings = (
-  source,
-  file = "fixture.ts",
-  { scoped = false, rules, keep = (code) => !isAntiSlop(code) } = {},
-) => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-oxlint-"))
+export const oxlintFindingsOf = (files, { scoped = false, rules, keep = (code) => !isAntiSlop(code) } = {}) => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "vibest-oxlint-")))
 
   try {
-    fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true })
-    fs.writeFileSync(path.join(dir, file), source)
+    for (const [file, source] of Object.entries(files)) {
+      fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true })
+      fs.writeFileSync(path.join(dir, file), source)
+    }
 
     const run = childProcess.spawnSync(
       path.join(root, "node_modules/.bin/oxlint"),
@@ -40,10 +38,21 @@ export const oxlintFindings = (
       { encoding: "utf8" },
     )
 
-    return JSON.parse(run.stdout)
-      .diagnostics.flatMap((d) => (keep(d.code) ? [`${d.labels[0].span.line} ${d.code}`] : []))
-      .sort()
+    const findings = Object.fromEntries(Object.keys(files).map((file) => [file, []]))
+
+    for (const d of JSON.parse(run.stdout).diagnostics)
+      if (keep(d.code))
+        findings[path.relative(dir, path.resolve(dir, d.filename)).replaceAll("\\", "/")].push(
+          `${d.labels[0].span.line} ${d.code}`,
+        )
+
+    for (const list of Object.values(findings)) list.sort()
+
+    return findings
   } finally {
     fs.rmSync(dir, { recursive: true, force: true })
   }
 }
+
+export const oxlintFindings = (source, file = "fixture.ts", options) =>
+  oxlintFindingsOf({ [file]: source }, options)[file]
