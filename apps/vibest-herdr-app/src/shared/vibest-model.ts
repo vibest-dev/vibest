@@ -1,7 +1,7 @@
 import type { Issue } from "@vibest/schema/issue"
-import type { MachineKind, MachineStatus } from "@vibest/schema/machine"
+import type { Machine, MachineKind } from "@vibest/schema/machine"
 import type { Project } from "@vibest/schema/project"
-import type { AgentStatus, HarnessStatus } from "@vibest/schema/session"
+import type { AgentStatus, HarnessStatus, Session } from "@vibest/schema/session"
 
 import type { TurnReply } from "./turn-replies.ts"
 
@@ -22,35 +22,22 @@ export const refusalNote = (tag: string): string => (tag === "ProtocolRejected" 
 export type Activity = Exclude<AgentStatus, "unknown">
 
 export interface VibestProject {
-  readonly id: string
+  readonly project: Project.Info
   readonly machine: string
-  readonly directory: string
-  readonly repositories: readonly Project.Repository[]
   readonly changedAt: number
 }
 
 export interface VibestSession {
-  readonly id: string
-  readonly projectId: string
+  readonly session: Session.Info
   readonly machine: string
-  readonly parentId: string | null
-  readonly name: string
-  readonly agent: string
-  readonly harness: string
+  readonly parent: string | null
+  readonly address: string | null
   readonly status: AgentStatus
+  readonly finishedTurns: number | null
   readonly branch: string
-  readonly terminal: string | null
-  readonly lastActive: number | null
-  readonly finished: number | null
-  readonly to: readonly string[]
 }
 
-export interface VibestMachine {
-  readonly name: string
-  readonly state: MachineStatus
-  readonly why: string
-  readonly kind: MachineKind | null
-}
+export type VibestMachine = Machine.Info
 
 export const loginCommand = (name: string): string => `vibest machine login ${name}`
 

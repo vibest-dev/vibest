@@ -62,7 +62,7 @@ const firstLines = (text: string): string =>
     .join("\n")
 
 const lastReply = (group: ProjectGroup, replies: readonly SessionReply[]): string | null => {
-  const ids = new Set(group.sessions.map((s) => s.id))
+  const ids = new Set(group.sessions.map((s) => s.session.sessionId))
 
   const newest = replies
     .filter((r) => ids.has(r.sessionId))
@@ -81,7 +81,7 @@ export const switcherCard = (group: ProjectGroup, replies: readonly SessionReply
   working: count(group, ["working"]),
   blocked: count(group, ["blocked"]),
   idle: count(group, ["idle", "done"]),
-  latest: group.sessions[0]?.name ?? null,
+  latest: group.sessions[0]?.session.title ?? null,
   reply: lastReply(group, replies),
 })
 

@@ -1,14 +1,10 @@
 import { describe, expect, it } from "vitest"
 
+import { machineOf } from "../../shared/vibest-mock.ts"
 import type { VibestMachine } from "../../shared/vibest-model.ts"
 import { machineLinkRows, machineLinks, openAttempts, sshTarget, refusedAttempt } from "./machine-links.ts"
 
-const added = (name: string, state: VibestMachine["state"], why = ""): VibestMachine => ({
-  name,
-  state,
-  why,
-  kind: null,
-})
+const added = (name: string, status: VibestMachine["status"], why = ""): VibestMachine => machineOf(name, status, why)
 
 describe("machineLinks", () => {
   it("says a machine herdr knows and vibest does not is not added", () => {
