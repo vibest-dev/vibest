@@ -1,0 +1,161 @@
+import { assert, describe, it } from "@effect/vitest"
+import { Address } from "@vibest/core/machine/address"
+import { Event } from "@vibest/schema/event"
+import { EventStream } from "@vibest/schema/event-stream"
+import { SessionId } from "@vibest/schema/id"
+import { Session } from "@vibest/schema/session"
+import { Effect, Schema } from "effect"
+
+const ID = "ses_0123456789abABCDEFGHIJ0123"
+const OTHER = "ses_0123456789abABCDEFGHIJ0124"
+const QUALIFIED = `kept/${ID}`
+
+const parents = (local: ReadonlyArray<string> = []) => {
+  const calls: Array<ReadonlyArray<string>> = []
+
+  return {
+    calls,
+    store: {
+      sessionParents: (ids: ReadonlyArray<string>) => {
+        calls.push(ids)
+        const rows: Array<[string, null]> = []
+
+        for (const id of local) {
+          if (ids.includes(id)) rows.push([id, null])
+        }
+
+        return Effect.succeed(new Map(rows))
+      },
+    },
+  }
+}
+
+const at = (machine: string, id: string) => `${machine}/${id}`
+
+describe("localization rewrites declared session references only", () => {
+  it.effect("a relayed fact qualifies references and aggregate ids, and leaves the same id in text", () =>
+    Effect.gen(function* () {
+      const seen = parents()
+
+      const shown = yield* Address.localized(seen.store, "box2", EventStream.Item, {
+        eventId: "evt_00000000000aAddress00000000",
+        createdAt: 1,
+        type: "session.execution.succeeded",
+        durable: { aggregateId: ID, seq: 1, version: 1 },
+        data: {
+          sessionId: ID,
+          executionId: 1,
+          reply: ID,
+          actor: { type: "session", sessionId: OTHER, title: OTHER },
+        },
+      })
+
+      assert.strictEqual(shown.type, "session.execution.succeeded")
+
+      if (shown.type !== "session.execution.succeeded") return
+      assert.strictEqual(shown.data.sessionId, at("box2", ID))
+      assert.strictEqual(shown.durable.aggregateId, at("box2", ID))
+      assert.strictEqual(shown.data.reply, ID)
+      assert.deepStrictEqual(callsOf(seen.calls), [ID])
+    }),
+  )
+
+  it.effect("nested actors, links and already-qualified ids are checked once", () =>
+    Effect.gen(function* () {
+      const seen = parents([OTHER])
+
+      const shown = yield* Address.localized(seen.store, "box2", EventStream.Item, {
+        eventId: "evt_00000000000aAddress00000001",
+        createdAt: 1,
+        type: "session.linked",
+        durable: { aggregateId: ID, seq: 1, version: 3 },
+        data: {
+          sessionId: ID,
+          toSessionId: QUALIFIED,
+          actor: { type: "session", sessionId: OTHER, title: OTHER },
+        },
+      })
+
+      assert.strictEqual(shown.type, "session.linked")
+
+      if (shown.type !== "session.linked") return
+      assert.strictEqual(shown.data.sessionId, at("box2", ID))
+      assert.strictEqual(shown.durable.aggregateId, at("box2", ID))
+      assert.strictEqual(shown.data.toSessionId, QUALIFIED)
+      assert.strictEqual(shown.data.actor?.type === "session" ? shown.data.actor.sessionId : "", OTHER)
+      assert.strictEqual(shown.data.actor?.type === "session" ? shown.data.actor.title : "", OTHER)
+      assert.deepStrictEqual(callsOf(seen.calls), [ID, OTHER].sort())
+    }),
+  )
+
+  it.effect("status keys qualify, and tool json, metadata and a stored payload keep the same id", () =>
+    Effect.gen(function* () {
+      const seen = parents()
+
+      const Row = Schema.Struct({
+        sessionId: SessionId,
+        title: Schema.String,
+        metadata: Schema.Unknown,
+        input: Schema.Json,
+      })
+
+      const statuses = yield* Address.localized(seen.store, "box2", Session.Statuses, {
+        [ID]: { sessionId: ID, status: "idle", finishedTurns: null, git: null },
+        [QUALIFIED]: { sessionId: QUALIFIED, status: "working", finishedTurns: 1, git: null },
+      })
+
+      const row = yield* Address.localized(seen.store, "box2", Row, {
+        sessionId: ID,
+        title: ID,
+        metadata: { sessionId: ID, note: `see "${ID}"` },
+        input: { sessionId: ID, text: ID },
+      })
+
+      const stored = yield* Address.localized(seen.store, "box2", Event.Stored, {
+        eventId: "evt_00000000000aAddress00000002",
+        type: "session.execution.succeeded",
+        createdAt: 1,
+        durable: { aggregateId: ID, seq: 1, version: 1 },
+        data: { sessionId: ID, executionId: 1, reply: ID, tool: { sessionId: ID } },
+      })
+
+      assert.strictEqual(
+        Object.entries(statuses).find(([key]) => key === at("box2", ID))?.[1].sessionId,
+        at("box2", ID),
+      )
+      assert.strictEqual(Object.entries(statuses).find(([key]) => key === QUALIFIED)?.[1].sessionId, QUALIFIED)
+      assert.strictEqual(row.sessionId, at("box2", ID))
+      assert.strictEqual(row.title, ID)
+      assert.deepStrictEqual(row.metadata, { sessionId: ID, note: `see "${ID}"` })
+      assert.deepStrictEqual(row.input, { sessionId: ID, text: ID })
+      assert.strictEqual(stored.durable.aggregateId, at("box2", ID))
+      assert.deepStrictEqual(stored.data, {
+        sessionId: at("box2", ID),
+        executionId: 1,
+        reply: ID,
+        tool: { sessionId: ID },
+      })
+    }),
+  )
+
+  it.effect("an error qualifies its session matches and leaves the same id in the message", () =>
+    Effect.gen(function* () {
+      const seen = parents()
+
+      const error = yield* Address.localized(
+        seen.store,
+        "mb",
+        Session.AmbiguousSession,
+        new Session.AmbiguousSession({
+          prefix: "ses_756c38b6",
+          matches: [ID, OTHER],
+        }),
+      )
+
+      assert.deepStrictEqual(error.matches, [at("mb", ID), at("mb", OTHER)])
+      assert.strictEqual(error.message, `ses_756c38b6 matches ${ID}, ${OTHER}`)
+    }),
+  )
+})
+
+const callsOf = (calls: ReadonlyArray<ReadonlyArray<string>>) => calls.flat().sort()

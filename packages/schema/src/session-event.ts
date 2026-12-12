@@ -1,7 +1,7 @@
 import { Schema, SchemaTransformation } from "effect"
 
 import { Event, ExecutionFailure, ExecutionObservation, PositiveInt, Actor, StoredActor } from "./event.ts"
-import { RequestId } from "./id.ts"
+import { RequestId, sessionSlot } from "./id.ts"
 import { Routing, StoredRouting } from "./plugin.ts"
 import { Attachments, Delivery } from "./session.ts"
 
@@ -10,7 +10,7 @@ export * as SessionEvent from "./session-event.ts"
 const Text = Schema.NonEmptyString
 const optional = <S extends Schema.Top>(schema: S) => Schema.optionalKey(schema)
 
-const Base = { sessionId: Text }
+const Base = { sessionId: sessionSlot(Text) }
 
 export const SessionStart = Schema.Struct({
   projectId: optional(Text),
@@ -45,7 +45,7 @@ const next = { durable: { aggregate: "sessionId", version: 2 } } as const
 
 const third = { durable: { aggregate: "sessionId", version: 3 } } as const
 
-const Origin = Schema.Struct({ machineId: Text, projectId: Text, sessionId: optional(Text) })
+const Origin = Schema.Struct({ machineId: Text, projectId: Text, sessionId: optional(sessionSlot(Text)) })
 
 const created = {
   ...Base,
@@ -53,7 +53,7 @@ const created = {
   agent: Text,
   title: Text,
   directory: Schema.String,
-  parentSessionId: optional(Text),
+  parentSessionId: optional(sessionSlot(Text)),
   origin: optional(Origin),
   messageId: optional(PositiveInt),
   harness: Schema.String,
@@ -129,7 +129,7 @@ export type Archived = Event.Payload<typeof Archived>
 
 const linked = {
   ...Base,
-  toSessionId: Text,
+  toSessionId: sessionSlot(Text),
   toMachineId: optional(Text),
   actor: optional(Actor),
 }
@@ -153,7 +153,7 @@ export type Linked = Event.Payload<typeof Linked>
 
 const unlinked = {
   ...Base,
-  toSessionId: Text,
+  toSessionId: sessionSlot(Text),
   toMachineId: optional(Text),
   actor: optional(Actor),
 }
@@ -277,7 +277,7 @@ const enqueuedCommon = {
   senderExecutionId: optional(PositiveInt),
   requestId: optional(RequestId),
   transferId: optional(Text),
-  aboutSessionId: optional(Text),
+  aboutSessionId: optional(sessionSlot(Text)),
 }
 
 const inboxEnqueued = { ...enqueuedCommon, text: Schema.String, delivery: Delivery }

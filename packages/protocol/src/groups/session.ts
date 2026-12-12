@@ -1,6 +1,7 @@
 import { ArchiveOutcome } from "@vibest/schema/archive"
 import { Entry } from "@vibest/schema/entry"
 import { Event } from "@vibest/schema/event"
+import { sessionSlot } from "@vibest/schema/id"
 import { Issue } from "@vibest/schema/issue"
 import {
   Machine,
@@ -43,6 +44,10 @@ import { ProjectHeaders } from "../protocol.ts"
 import { BooleanFromQuery, IntFromQuery, NonNegativeIntFromQuery } from "../schemas.ts"
 
 const LINE_ERRORS = [MachineNotFound, MachineUnavailable, MachineIncompatible] as const
+
+const sessionParam = sessionSlot(Schema.String)
+
+const sessionParamHelp = sessionSlot(Schema.String.annotate({ description: SESSION_ID_HELP }))
 
 const PROCESS_ERRORS = [
   Forbidden,
@@ -96,7 +101,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
     }),
   ),
   HttpApiEndpoint.get("session.get", "/api/session/:sessionId", {
-    params: Schema.Struct({ sessionId: Schema.String.annotate({ description: SESSION_ID_HELP }) }),
+    params: Schema.Struct({ sessionId: sessionParamHelp }),
     success: Session.Result,
     error: [Forbidden, SessionNotFound, AmbiguousSession, ...LINE_ERRORS],
   }).pipe(
@@ -124,7 +129,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
     ),
   ),
   HttpApiEndpoint.get("session.read", "/api/session/:sessionId/read", {
-    params: Schema.Struct({ sessionId: Schema.String }),
+    params: Schema.Struct({ sessionId: sessionParam }),
     query: Schema.Struct({ lines: Schema.optional(IntFromQuery) }),
     success: Session.Screen,
     error: [Forbidden, SessionNotFound, AmbiguousSession, NoRuntime, RuntimeUnreachable, ...LINE_ERRORS],
@@ -242,7 +247,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
     .middleware(AdmissionMiddleware)
     .pipe(described("Start a new root session, or reopen one, in the calling terminal (bare vibest)", "agent")),
   HttpApiEndpoint.post("session.send", "/api/session/:sessionId/send", {
-    params: Schema.Struct({ sessionId: Schema.String }),
+    params: Schema.Struct({ sessionId: sessionParam }),
     payload: Session.SendInput,
     success: Session.Ack,
     error: [...PROCESS_ERRORS],
@@ -271,7 +276,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
       }),
     ),
   HttpApiEndpoint.post("session.interrupt", "/api/session/:sessionId/interrupt", {
-    params: Schema.Struct({ sessionId: Schema.String }),
+    params: Schema.Struct({ sessionId: sessionParam }),
     success: Session.Ack,
     error: [...PROCESS_ERRORS],
   })
@@ -288,7 +293,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
       }),
     ),
   HttpApiEndpoint.post("session.stop", "/api/session/:sessionId/stop", {
-    params: Schema.Struct({ sessionId: Schema.String }),
+    params: Schema.Struct({ sessionId: sessionParam }),
     success: Session.Ack,
     error: [...PROCESS_ERRORS],
   })
@@ -305,7 +310,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
       }),
     ),
   HttpApiEndpoint.post("session.handoff", "/api/session/:sessionId/handoff", {
-    params: Schema.Struct({ sessionId: Schema.String.annotate({ description: SESSION_ID_HELP }) }),
+    params: Schema.Struct({ sessionId: sessionParamHelp }),
     payload: Session.HandoffInput,
     success: Session.Ack,
     error: [
@@ -339,7 +344,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
       }),
     ),
   HttpApiEndpoint.post("session.archive", "/api/session/:sessionId/archive", {
-    params: Schema.Struct({ sessionId: Schema.String }),
+    params: Schema.Struct({ sessionId: sessionParam }),
     payload: Session.ArchiveInput,
     success: ArchiveOutcome,
     error: [...PROCESS_ERRORS],
@@ -377,7 +382,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
     .middleware(AdmissionMiddleware)
     .pipe(described("Unlink sessions", "agent")),
   HttpApiEndpoint.post("session.seen", "/api/session/:sessionId/seen", {
-    params: Schema.Struct({ sessionId: Schema.String }),
+    params: Schema.Struct({ sessionId: sessionParam }),
     payload: Session.SeenInput,
     success: HttpApiSchema.NoContent,
     error: [Forbidden, SessionNotFound, RuntimeUnreachable],
@@ -385,7 +390,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
     .middleware(AdmissionMiddleware)
     .pipe(described("Mark session seen", "agent")),
   HttpApiEndpoint.get("experimental.session.log", "/api/experimental/session/:sessionId/log", {
-    params: Schema.Struct({ sessionId: Schema.String }),
+    params: Schema.Struct({ sessionId: sessionParam }),
     query: Schema.Struct({
       after: Schema.optional(NonNegativeIntFromQuery).annotateKey({
         description: "Only events after this sequence number: 0 or left out reads from the start, cursor.next reads on",

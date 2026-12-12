@@ -2,7 +2,7 @@ import { Schema } from "effect"
 
 import { GuidedError } from "./error.ts"
 import { Actor, ephemeral, ExecutionOutcome, SessionActor } from "./event.ts"
-import { address, MachineName, ProjectId, RequestId, SessionId } from "./id.ts"
+import { address, MachineName, ProjectId, RequestId, SessionId, sessionSlot } from "./id.ts"
 import { MachineNote } from "./machine.ts"
 import { Routing } from "./plugin.ts"
 import { SessionRef, Terminal } from "./terminal.ts"
@@ -220,7 +220,7 @@ export const addPluginHint =
 export class RuntimeUnreachable extends GuidedError<RuntimeUnreachable>()(
   "RuntimeUnreachable",
   {
-    sessionId: Schema.String,
+    sessionId: sessionSlot(Schema.String),
     message: Schema.String,
   },
   503,
@@ -236,7 +236,7 @@ export class NoRuntime extends GuidedError<NoRuntime>()("NoRuntime", { message: 
 export class RuntimeIncompatible extends GuidedError<RuntimeIncompatible>()(
   "RuntimeIncompatible",
   {
-    sessionId: Schema.String,
+    sessionId: sessionSlot(Schema.String),
     message: Schema.String,
   },
   409,
@@ -249,7 +249,7 @@ export class RuntimeIncompatible extends GuidedError<RuntimeIncompatible>()(
 export class SessionNotFound extends GuidedError<SessionNotFound>()(
   "SessionNotFound",
   {
-    sessionId: Schema.String,
+    sessionId: sessionSlot(Schema.String),
     message: Schema.String,
   },
   404,
@@ -260,7 +260,7 @@ export class AmbiguousSession extends GuidedError<AmbiguousSession>()(
   "AmbiguousSession",
   {
     prefix: Schema.String,
-    matches: Schema.Array(Schema.String),
+    matches: Schema.Array(sessionSlot(Schema.String)),
   },
   409,
   (e) => ({
@@ -293,7 +293,7 @@ export class ExecutionAllocationFailed extends GuidedError<ExecutionAllocationFa
 export class SessionBusy extends GuidedError<SessionBusy>()(
   "SessionBusy",
   {
-    sessionId: Schema.String,
+    sessionId: sessionSlot(Schema.String),
     message: Schema.String,
   },
   409,
@@ -305,7 +305,7 @@ export class SessionBusy extends GuidedError<SessionBusy>()(
 export class HandoffRefused extends GuidedError<HandoffRefused>()(
   "HandoffRefused",
   {
-    sessionId: Schema.String,
+    sessionId: sessionSlot(Schema.String),
     message: Schema.String,
   },
   422,
@@ -315,7 +315,7 @@ export class HandoffRefused extends GuidedError<HandoffRefused>()(
 export class NotReady extends GuidedError<NotReady>()(
   "NotReady",
   {
-    sessionId: Schema.String,
+    sessionId: sessionSlot(Schema.String),
     message: Schema.String,
   },
   503,

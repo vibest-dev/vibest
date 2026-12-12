@@ -3,10 +3,10 @@ import { Layout } from "@vibest/schema/layout"
 import { type Machine, MachineFailed, PROMPT_MAX, PromptTooLarge } from "@vibest/schema/machine"
 import { MAX_LIMIT } from "@vibest/schema/page"
 import { ProjectCloneFailed } from "@vibest/schema/project"
-import type { Session } from "@vibest/schema/session"
+import { Session } from "@vibest/schema/session"
 import type { SessionStart } from "@vibest/schema/session-event"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Context, Data, Duration, Effect, FileSystem, Layer, Option, Path, Predicate, Stream } from "effect"
+import { Context, Data, Duration, Effect, FileSystem, Layer, Option, Path, Predicate, Schema, Stream } from "effect"
 
 import { callerKind } from "../caller.ts"
 import { PlatformNode } from "../effect/platform.ts"
@@ -79,7 +79,9 @@ const make = Effect.gen(function* () {
     )
 
   const view = (name: string, rows: ReadonlyArray<Session.Info>) =>
-    Effect.flatMap(machines.viewSessions(name, rows), (shown) => Address.localized(sessionStore, name, shown))
+    Effect.flatMap(machines.viewSessions(name, rows), (shown) =>
+      Address.localized(sessionStore, name, Schema.Array(Session.Info), shown),
+    )
 
   const pin = Effect.fn("Remote.pin")(
     function* (projectId: string) {

@@ -1,6 +1,6 @@
 import { Schema, SchemaTransformation, Struct } from "effect"
 
-import { generatedId } from "./id.ts"
+import { generatedId, sessionSlot } from "./id.ts"
 
 export * as Event from "./event.ts"
 
@@ -253,7 +253,7 @@ const SessionFields = {
 
 export const SessionActor = Schema.Struct({
   type: Schema.Literal("session"),
-  sessionId: Schema.String,
+  sessionId: sessionSlot(Schema.String),
   ...SessionFields,
 })
 

@@ -16,6 +16,10 @@ const templates = Object.values(VibestApi.groups)
       identifier: endpoint.identifier,
       method: endpoint.method,
       path: endpoint.path,
+      params: endpoint.params,
+      query: endpoint.query,
+      success: endpoint.success,
+      error: endpoint.error,
       pattern: new RegExp(`^${endpoint.path.replace(/:[^/]+/g, "[^/]+")}$`),
     })),
   )

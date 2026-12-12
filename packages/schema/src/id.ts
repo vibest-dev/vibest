@@ -1,4 +1,4 @@
-import { Schema } from "effect"
+import { Schema, SchemaAST } from "effect"
 
 export const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 
@@ -19,14 +19,18 @@ export const ProjectId = Schema.String.check(Schema.isPattern(generatedId("prj")
 
 export type ProjectId = typeof ProjectId.Type
 
-export const SessionId = Schema.String.check(
-  Schema.isPattern(new RegExp(`^(?:${MACHINE_NAME}/)?ses${GENERATED}$`, "u")),
+export const SESSION_REFERENCE = "sessionReference"
+
+export const sessionSlot = <S extends Schema.Top>(schema: S) => schema.annotate({ [SESSION_REFERENCE]: true })
+
+export const SessionId = sessionSlot(
+  Schema.String.check(Schema.isPattern(new RegExp(`^(?:${MACHINE_NAME}/)?ses${GENERATED}$`, "u"))),
 )
 
 export type SessionId = typeof SessionId.Type
 
-export const SessionReference = Schema.String.check(
-  Schema.isPattern(new RegExp(`^(?:${MACHINE_NAME}/)?ses_[0-9A-Za-z]{1,26}$`, "u")),
+export const SessionReference = sessionSlot(
+  Schema.String.check(Schema.isPattern(new RegExp(`^(?:${MACHINE_NAME}/)?ses_[0-9A-Za-z]{1,26}$`, "u"))),
 )
 
 export const MachineName = Schema.String.check(Schema.isPattern(MachineNamePattern))
@@ -60,3 +64,25 @@ export const entryLabel = (directory: string) => {
 declare const crypto: { readonly randomUUID: () => string }
 
 export const randomId = (): string => crypto.randomUUID()
+
+const typeOf = (ast: SchemaAST.AST, expanding = new Set<SchemaAST.AST>()): SchemaAST.AST => {
+  if (expanding.has(ast)) return ast
+  const type = SchemaAST.toType(ast)
+
+  if (!SchemaAST.isSuspend(type) || expanding.has(type)) return type
+  expanding.add(type)
+
+  return typeOf(type.thunk(), expanding)
+}
+
+export const isSessionReference = (ast: SchemaAST.AST, seen = new Set<SchemaAST.AST>()): boolean => {
+  const node = typeOf(ast)
+
+  if (seen.has(node)) return false
+  seen.add(node)
+
+  return (
+    SchemaAST.resolveAt<boolean>(SESSION_REFERENCE)(node) === true ||
+    (SchemaAST.isUnion(node) && node.types.some((type) => isSessionReference(type, seen)))
+  )
+}

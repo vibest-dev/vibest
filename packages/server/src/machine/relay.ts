@@ -39,7 +39,7 @@ const make = Effect.gen(function* () {
   const relayed = (name: string, item: EventStream.Item): Effect.Effect<EventStream.Item | undefined> =>
     item.type.startsWith("machine.")
       ? Effect.succeed(undefined)
-      : Effect.flatMap(viewed(name, item), (shown) => Address.localized(sessionStore, name, shown))
+      : Effect.flatMap(viewed(name, item), (shown) => Address.localized(sessionStore, name, EventStream.Item, shown))
 
   const open = (
     item: (change: EventStream.Change) => Effect.Effect<EventStream.Item>,

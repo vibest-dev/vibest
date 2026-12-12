@@ -1,9 +1,11 @@
 import { Schema } from "effect"
 
+import { sessionSlot } from "./id.ts"
+
 export * as Agent from "./agent.ts"
 
 export const Outdated = Schema.Struct({
-  sessionId: Schema.String,
+  sessionId: sessionSlot(Schema.String),
   agent: Schema.String,
   harness: Schema.String,
   integration: Schema.NullOr(Schema.String),

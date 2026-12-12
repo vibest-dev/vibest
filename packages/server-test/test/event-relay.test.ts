@@ -32,7 +32,7 @@ import type { HarnessInfo } from "@vibest/schema/session"
 import { PROTOCOL } from "@vibest/schema/version"
 import { CallerGuardsLive } from "@vibest/server/gates"
 import { makeRepository, newSessionId, projectOf, tempDirectory, until, untilVirtual } from "@vibest/testkit/fakes"
-import { Net, served, ssh } from "@vibest/testkit/machines-fakes"
+import { failureTag, Net, served, ssh } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
 import { Deferred, Effect, Layer, Queue, Schema, Stream } from "effect"
 import { Etag, HttpPlatform, HttpRouter } from "effect/http"
@@ -271,7 +271,7 @@ describe("the event stream with remote machines", () => {
                 agent: "general",
                 harnessId: "pi",
                 harnessSessionId: null,
-                name: "remote-worker",
+                name: bSub,
                 runtime: "herdr",
                 terminal: { id: "b/p2" },
                 status: "working",
@@ -299,6 +299,7 @@ describe("the event stream with remote machines", () => {
         )
 
         assert.strictEqual(added.data.session.projectId, bProject)
+        assert.strictEqual(added.data.session.title, bSub)
 
         const aStarted = newSessionId()
         const aChild = newSessionId()
@@ -344,6 +345,7 @@ describe("the event stream with remote machines", () => {
           [bEntry.sessionId, bSub, aStarted, aChild].map((id) => `box2/${id}`).sort(),
         )
         assert.isTrue(forwarded.data.every((session) => session.machine === "box2"))
+        assert.strictEqual(forwarded.data.find((session) => session.sessionId === `box2/${bSub}`)?.title, bSub)
 
         const statuses = yield* withHeaders(a.raw["server.session"]["session.status"]({ headers: {} }), {
           ...cliHeaders(),
@@ -364,6 +366,18 @@ describe("the event stream with remote machines", () => {
         )
 
         assert.strictEqual(archived.durable.aggregateId, `box2/${bSub}`)
+
+        const searched = yield* Effect.exit(
+          withHeaders(
+            a.raw["server.project"]["project.search"]({
+              headers: {},
+              query: { query: `missingbox/${bSub}` },
+            }),
+            cliHeaders(),
+          ),
+        )
+
+        assert.notStrictEqual(failureTag(searched), "MachineNotFound")
 
         yield* a.cli(a.raw["server.machine"]["machine.remove"]({ params: { machine: "box2" } }))
 

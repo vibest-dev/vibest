@@ -1,5 +1,7 @@
 import { Schema } from "effect"
 
+import { sessionSlot } from "./id.ts"
+
 export const RepositoryStatus = Schema.Literals(["clean", "dirty", "unsaved", "unknown"])
 
 export type RepositoryStatus = typeof RepositoryStatus.Type
@@ -15,7 +17,7 @@ export const WorktreeRepository = Schema.Struct({
 export type WorktreeRepository = typeof WorktreeRepository.Type
 
 export const WorktreeSession = Schema.Struct({
-  sessionId: Schema.String,
+  sessionId: sessionSlot(Schema.String),
   title: Schema.String,
   status: Schema.Literals(["live", "archived"]),
 })
