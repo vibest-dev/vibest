@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 
-import { MachineName, sessionSlot } from "./id.ts"
+import { MachineName } from "./id.ts"
 
 export const TerminalTarget = Schema.Record(Schema.NonEmptyString, Schema.NonEmptyString).check(
   Schema.makeFilter((record) => Object.keys(record).length > 0, {
@@ -36,7 +36,7 @@ export const Terminal = Schema.Struct({
 export type Terminal = typeof Terminal.Type
 
 export const SessionRef = Schema.Struct({
-  sessionId: sessionSlot(Schema.NonEmptyString),
+  sessionId: Schema.NonEmptyString,
   machine: Schema.optional(MachineName),
 })
 

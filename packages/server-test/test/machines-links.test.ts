@@ -21,7 +21,7 @@ const threeMachinesLinked = (
   options: { readonly a?: TestOptions; readonly b?: TestOptions; readonly c?: TestOptions } = {},
 ) =>
   Effect.gen(function* () {
-    const { net, a, b, asEntry } = yield* twoMachines(options)
+    const { net, a, b, entryId, asEntry } = yield* twoMachines(options)
     const c = yield* repoStack(net, options.c)
     net.route("c-host", c.layout.socket)
     yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mc", target: ssh("c-host") } }))
@@ -56,7 +56,7 @@ const threeMachinesLinked = (
       }),
     )
 
-    return { net, a, b, c, rbId, rcId, asEntry }
+    return { net, a, b, c, rbId, rcId, asEntry, entryId }
   })
 
 describe("cross-machine directed session graph", () => {
@@ -620,6 +620,44 @@ describe("cross-machine directed session graph", () => {
           { from: { sessionId: peer.sessionId }, to: { sessionId: remoteCollidingId, machine: "mb" } },
         ])
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
+
+  it.effect("A reads B's link to C as that machine and the bare session id", () =>
+    Effect.gen(function* () {
+      const { a, asEntry, entryId, rbId, rcId } = yield* threeMachinesLinked()
+
+      const got = yield* a.cli(a.raw["server.session"]["session.get"]({ params: { sessionId: `mb/${rbId}` } }))
+
+      const toC = got.session.to.find((ref) => ref.sessionId === rcId)
+
+      const byId = (left: { readonly sessionId: string }, right: { readonly sessionId: string }) =>
+        left.sessionId.localeCompare(right.sessionId)
+
+      assert.strictEqual(got.session.sessionId, `mb/${rbId}`)
+      assert.deepStrictEqual(
+        [...got.session.to].sort(byId),
+        [{ sessionId: entryId }, { sessionId: rcId, machine: "mc" }].sort(byId),
+      )
+      assert.deepStrictEqual(toC, { sessionId: rcId, machine: "mc" })
+
+      if (toC === undefined) return
+
+      const round = yield* asEntry(
+        a.raw["server.session"]["session.link"]({
+          headers: {},
+          payload: {
+            spec: EdgeDirected.make({
+              from: [{ sessionId: rbId, machine: "mb" }],
+              to: [toC],
+            }),
+          },
+        }),
+      )
+
+      assert.deepStrictEqual(round.edges, [
+        { from: { sessionId: rbId, machine: "mb" }, to: { sessionId: rcId, machine: "mc" } },
+      ])
+    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
   it.effect("a session on mb sending to a session on mc is refused on mb: nothing goes through A to mc", () =>

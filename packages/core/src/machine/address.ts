@@ -2,8 +2,6 @@ import { AllDurableDefinitions } from "@vibest/schema/durable-event-manifest"
 import { address, isSessionReference, SESSION_REFERENCE } from "@vibest/schema/id"
 import { Effect, Option, Predicate, Schema, SchemaAST } from "effect"
 
-import type { SessionStore } from "../session/store.ts"
-
 export * as Address from "./address.ts"
 
 const BARE = /^ses_[0-9A-Za-z]{1,26}$/
@@ -11,8 +9,6 @@ const BARE = /^ses_[0-9A-Za-z]{1,26}$/
 const durableData = new Map<string, { readonly ast: SchemaAST.AST }>(
   AllDurableDefinitions.map((definition) => [definition.type, definition.data]),
 )
-
-type Parents = Pick<SessionStore.Interface, "sessionParents">
 
 type Edit = (id: string) => string
 
@@ -109,7 +105,7 @@ const choose = (ast: SchemaAST.Union, value: Json, seen: Set<SchemaAST.AST>): Sc
 const elementAt = (ast: SchemaAST.Arrays, index: number) =>
   index < ast.elements.length ? ast.elements[index] : ast.rest[0]
 
-const walkArray = (ast: SchemaAST.Arrays, value: Json, edit: Edit): Json => {
+const walkArray = (ast: SchemaAST.Arrays, value: Json, edit: Edit, machine: string): Json => {
   if (!Array.isArray(value)) return value
   let changed = false
 
@@ -117,7 +113,7 @@ const walkArray = (ast: SchemaAST.Arrays, value: Json, edit: Edit): Json => {
     const element = elementAt(ast, index)
 
     if (element === undefined) return item
-    const next = walk(element, item, edit)
+    const next = walk(element, item, edit, machine)
 
     if (next !== item) changed = true
 
@@ -127,7 +123,7 @@ const walkArray = (ast: SchemaAST.Arrays, value: Json, edit: Edit): Json => {
   return changed ? out : value
 }
 
-const walkObject = (ast: SchemaAST.Objects, value: Json, edit: Edit): Json => {
+const walkObject = (ast: SchemaAST.Objects, value: Json, edit: Edit, machine: string): Json => {
   if (!isJsonObject(value)) return value
   const props = new Map(ast.propertySignatures.map((prop) => [String(prop.name), prop.type]))
   const index = ast.indexSignatures.find((sig) => isSessionReference(sig.parameter)) ?? ast.indexSignatures[0]
@@ -139,10 +135,12 @@ const walkObject = (ast: SchemaAST.Objects, value: Json, edit: Edit): Json => {
     let nextKey = key
     let nextChild = child
 
-    if (prop !== undefined) nextChild = walkChild(prop, key, child, value, edit)
+    const slot = ownedElsewhere(key, value, machine) ? unchanged : edit
+
+    if (prop !== undefined) nextChild = walkChild(prop, key, child, value, slot, machine)
     else if (index !== undefined) {
-      if (isSessionReference(index.parameter)) nextKey = edit(key)
-      nextChild = walk(index.type, child, edit)
+      if (isSessionReference(index.parameter)) nextKey = slot(key)
+      nextChild = walk(index.type, child, slot, machine)
     }
 
     if (nextKey !== key || nextChild !== child) changed = true
@@ -174,75 +172,74 @@ const walkObject = (ast: SchemaAST.Objects, value: Json, edit: Edit): Json => {
   return { ...listed, durable: { ...nextDurable, aggregateId: updated } }
 }
 
-const walkChild = (ast: SchemaAST.AST, key: string, value: Json, parent: Schema.JsonObject, edit: Edit): Json => {
+const walkChild = (
+  ast: SchemaAST.AST,
+  key: string,
+  value: Json,
+  parent: Schema.JsonObject,
+  edit: Edit,
+  machine: string,
+): Json => {
   const node = typeOf(ast)
 
   if ((SchemaAST.isUnknown(node) || SchemaAST.isAny(node)) && key === "data" && Predicate.isString(parent.type)) {
     const found = durableData.get(parent.type)
 
-    if (found !== undefined) return walk(found.ast, value, edit)
+    if (found !== undefined) return walk(found.ast, value, edit, machine)
   }
 
-  return walk(ast, value, edit)
+  return walk(ast, value, edit, machine)
 }
 
-const walk = (ast: SchemaAST.AST, value: Json, edit: Edit): Json => {
+const walk = (ast: SchemaAST.AST, value: Json, edit: Edit, machine: string): Json => {
   const node = typeOf(ast)
 
   if (isSlot(node)) return Predicate.isString(value) ? edit(value) : value
   const inner = declared(node)
 
-  if (inner !== undefined) return walk(inner, value, edit)
+  if (inner !== undefined) return walk(inner, value, edit, machine)
 
   if (SchemaAST.isUnknown(node) || SchemaAST.isAny(node)) return value
 
   if (SchemaAST.isUnion(node)) {
     const chosen = choose(node, value, new Set())
 
-    return chosen === undefined ? value : walk(chosen, value, edit)
+    return chosen === undefined ? value : walk(chosen, value, edit, machine)
   }
 
-  if (SchemaAST.isArrays(node)) return walkArray(node, value, edit)
+  if (SchemaAST.isArrays(node)) return walkArray(node, value, edit, machine)
 
-  if (SchemaAST.isObjects(node)) return walkObject(node, value, edit)
+  if (SchemaAST.isObjects(node)) return walkObject(node, value, edit, machine)
 
   return value
 }
 
-const rewritten = (sessionStore: Parents, machine: string, schema: { readonly ast: SchemaAST.AST }, value: Json) =>
-  Effect.gen(function* () {
-    const ids: Array<string> = []
-    const seen = new Set<string>()
+const unchanged = (id: string) => id
 
-    const collect = (id: string) => {
-      if (BARE.test(id) && !seen.has(id)) {
-        seen.add(id)
-        ids.push(id)
-      }
+const ownedElsewhere = (key: string, value: Schema.JsonObject, machine: string) => {
+  if (key === "toSessionId") return textOf(value.toMachineId) !== undefined
 
-      return id
-    }
+  if (key !== "sessionId") return false
+  const named = textOf(value.machine)
 
-    walk(schema.ast, value, collect)
+  if (named !== undefined && named !== machine) return true
 
-    const own = ids.length === 0 ? new Set<string>() : new Set((yield* sessionStore.sessionParents(ids)).keys())
-    const qualify = (id: string) => (BARE.test(id) && !own.has(id) ? address(machine, id) : id)
+  return textOf(value.machineId) !== undefined && value.projectId !== undefined
+}
 
-    return walk(schema.ast, value, qualify)
-  })
+const rewritten = (machine: string, schema: { readonly ast: SchemaAST.AST }, value: Json) => {
+  const qualify = (id: string) => (BARE.test(id) ? address(machine, id) : id)
 
-export const localized = <A>(
-  sessionStore: Parents,
-  machine: string,
-  schema: { readonly ast: SchemaAST.AST },
-  value: A,
-) =>
-  Effect.gen(function* () {
+  return walk(schema.ast, value, qualify, machine)
+}
+
+export const localized = <A>(machine: string, schema: { readonly ast: SchemaAST.AST }, value: A) =>
+  Effect.sync(() => {
     const encoded = JSON.stringify(value)
     const json = Option.getOrUndefined(Schema.decodeUnknownOption(Schema.Json)(JSON.parse(encoded)))
 
     if (json === undefined) return value
-    const next = yield* rewritten(sessionStore, machine, schema, json)
+    const next = rewritten(machine, schema, json)
 
     if (next === json) return value
     const restored: A = JSON.parse(JSON.stringify(next))

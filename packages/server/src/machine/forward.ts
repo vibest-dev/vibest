@@ -190,7 +190,7 @@ const make = (callerOf: CallerOf) =>
         if (schemas.length === 0) return Effect.succeed(value)
         const schema = schemas.length === 1 ? schemas[0]! : Schema.Union(schemas)
 
-        return Address.localized(sessionStore, name, schema, value)
+        return Address.localized(name, schema, value)
       }
 
       const localizeText = (name: string, schemas: ReadonlyArray<Schema.Top>, text: string) =>

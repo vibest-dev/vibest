@@ -1,5 +1,5 @@
 import { type Runtime } from "@vibest/plugin/builtin"
-import { MachineNamePattern } from "@vibest/schema/id"
+import { address, MachineNamePattern } from "@vibest/schema/id"
 import {
   type Machine,
   MachineAlreadyAdded,
@@ -537,14 +537,26 @@ const make = Effect.gen(function* () {
     name: string,
     rows: ReadonlyArray<R>,
   ) =>
-    Effect.map(viewTerminals(name, rows), (placed) =>
-      rows.map((row, i): R => ({
+    Effect.gen(function* () {
+      const placed = yield* viewTerminals(name, rows)
+      const names = new Map((yield* remoteStore.machines).map((row) => [row.machineId, row.name]))
+
+      return rows.map((row, i): R => ({
         ...row,
         machine: name,
         terminal: placed[i]!.terminal,
-        to: row.to.map((ref) => (ref.machine === self.id ? { sessionId: ref.sessionId } : ref)),
-      })),
-    )
+        to: row.to.map((ref) => {
+          const known = ref.machine === undefined ? undefined : (names.get(ref.machine) ?? ref.machine)
+
+          if (known === undefined)
+            return { sessionId: ref.sessionId.includes("/") ? ref.sessionId : address(name, ref.sessionId) }
+
+          if (known === self.id || known === self.name) return { sessionId: ref.sessionId }
+
+          return { sessionId: ref.sessionId, machine: known }
+        }),
+      }))
+    })
 
   const offers = (link: Link.Link, op: string) =>
     link.offered.has(op)

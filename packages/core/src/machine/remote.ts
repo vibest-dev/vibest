@@ -60,7 +60,6 @@ type Away = {
 
 const make = Effect.gen(function* () {
   const projectStore = yield* ProjectStore.Service
-  const sessionStore = yield* SessionStore.Service
   const machines = yield* Machines.Service
   const self = yield* Identity.Service
   const git = yield* Git.Service
@@ -80,7 +79,7 @@ const make = Effect.gen(function* () {
 
   const view = (name: string, rows: ReadonlyArray<Session.Info>) =>
     Effect.flatMap(machines.viewSessions(name, rows), (shown) =>
-      Address.localized(sessionStore, name, Schema.Array(Session.Info), shown),
+      Address.localized(name, Schema.Array(Session.Info), shown),
     )
 
   const pin = Effect.fn("Remote.pin")(
