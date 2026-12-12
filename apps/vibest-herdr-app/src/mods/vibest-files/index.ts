@@ -1,3 +1,4 @@
+import { Text } from "@vibest/schema/text"
 import { Editor, type EditorState, h_flex, h_resizable, Input, InputState, resizable_panel, v_flex } from "gpui-base"
 import {
   type AsyncContext,
@@ -39,7 +40,7 @@ import { type Theme, themeColors } from "../../shared/theme-colors.ts"
 import { RADIUS, RADIUS_SMALL } from "../../shared/tokens.ts"
 import { viewState } from "../../shared/view-state.ts"
 import { Folder } from "./folder.ts"
-import { PER_FOLDER, TOTAL } from "./tree.ts"
+import { PER_FOLDER, REPO_FILES_LIMIT, TOTAL } from "./tree.ts"
 
 const REFRESH_MS = 10_000
 const TOOLBAR_H = 36
@@ -616,17 +617,28 @@ export default class Files extends View {
     const folder = this.folder
     const cwd = folder.where.cwd ?? ""
     const root = cwd.length > 1 ? cwd.replace(/\/+$/, "") : cwd
-    const matches = filterRepoFiles(folder.allFiles, this.filter, FILTER_LIMIT)
+
+    const { shown: matches, more } = Text.cap(
+      filterRepoFiles(folder.allFiles, this.filter, FILTER_LIMIT + 1),
+      FILTER_LIMIT,
+    )
+
+    const notes = [
+      ...(more > 0 ? [`Showing the first ${FILTER_LIMIT} matches; type more to narrow them`] : []),
+      ...(folder.allFilesMore > 0
+        ? [`Search covers the first ${REPO_FILES_LIMIT.toLocaleString("en-US")} files of this folder`]
+        : []),
+    ].map((note) => div().px(ROW_X).py(ROW_Y).text_size(SMALL()).text_color(t.dim).child(note))
 
     if (folder.allFilesLoading && folder.allFiles.length === 0) {
       return [div().px(ROW_X).py(ROW_Y).text_size(SMALL()).text_color(t.dim).child("Indexing files…")]
     }
 
     if (matches.length === 0) {
-      return [div().px(ROW_X).py(ROW_Y).text_size(SMALL()).text_color(t.dim).child("No matching files")]
+      return [div().px(ROW_X).py(ROW_Y).text_size(SMALL()).text_color(t.dim).child("No matching files"), ...notes]
     }
 
-    return matches.map((relPath) => {
+    const rows = matches.map((relPath) => {
       const full = `${root}/${relPath}`
       const parent = dirOf(relPath)
       const mark = folder.marks[full]
@@ -666,6 +678,8 @@ export default class Files extends View {
           ),
         )
     })
+
+    return [...rows, ...notes]
   }
 
   treePanel(t: Theme, file: PanelFile | null): Element {
@@ -769,13 +783,18 @@ export default class Files extends View {
     const root = cwd ? (cwd.length > 1 ? cwd.replace(/\/+$/, "") : cwd) : ""
     const prefix = root ? `${root}/` : ""
 
-    const changed = root
-      ? Object.entries(folder.marks)
-          .filter(([full]) => full.startsWith(prefix))
-          .map(([full, mark]) => ({ full, rel: full.slice(prefix.length), mark }))
-          .sort((a, b) => a.rel.localeCompare(b.rel))
-          .slice(0, CHANGED_LIMIT)
-      : []
+    const { shown: changed, more } = Text.cap(
+      root
+        ? Object.entries(folder.marks)
+            .filter(([full]) => full.startsWith(prefix))
+            .map(([full, mark]) => ({ full, rel: full.slice(prefix.length), mark }))
+            .sort((a, b) => a.rel.localeCompare(b.rel))
+        : [],
+      CHANGED_LIMIT,
+    )
+
+    const total = changed.length + more
+    const counted = folder.marksMore > 0 ? `${total}+` : `${total}`
 
     if (changed.length > 0) {
       return v_flex()
@@ -796,11 +815,7 @@ export default class Files extends View {
                 .items_center()
                 .child(svg(icon("git-compare")).size(ICON).flex_none().text_color(t.muted))
                 .child(
-                  div()
-                    .font_semibold()
-                    .text_size(TEXT())
-                    .text_color(t.foreground)
-                    .child(`Changed files (${changed.length})`),
+                  div().font_semibold().text_size(TEXT()).text_color(t.foreground).child(`Changed files (${counted})`),
                 ),
             )
             .child(
@@ -847,6 +862,15 @@ export default class Files extends View {
                   )
               }),
             ),
+        )
+        .when(more > 0 || folder.marksMore > 0, (el) =>
+          el.child(
+            div()
+              .px(8)
+              .text_size(SMALL())
+              .text_color(t.dim)
+              .child(`Showing ${changed.length} of ${counted}; Open diff shows them all`),
+          ),
         )
     }
 

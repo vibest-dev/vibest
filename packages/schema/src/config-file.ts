@@ -162,12 +162,12 @@ export const ConfigFile = Schema.Struct({
 
 export type ConfigFile = typeof ConfigFile.Type
 
-const firstLine = (message: string) => message.split("\n")[0] ?? message
+const oneLine = (message: string) => message.replaceAll(/\s*\n\s*/g, " ")
 
 const failure = <A>(schema: Schema.Decoder<A>, value: Schema.Json): string | undefined => {
   const result = Schema.decodeUnknownResult(schema)(value)
 
-  return Result.isFailure(result) ? firstLine(result.failure.message) : undefined
+  return Result.isFailure(result) ? oneLine(result.failure.message) : undefined
 }
 
 const success = <A>(schema: Schema.Decoder<A>, value: Schema.Json): A | undefined => {
@@ -246,7 +246,7 @@ const entryOf = (value: Schema.Json, index: number): ReadEntry => {
   )
 
   if (Result.isFailure(decoded)) {
-    problems.push(`vibest.json ${label}: ${firstLine(decoded.failure.message)}`)
+    problems.push(`vibest.json ${label}: ${oneLine(decoded.failure.message)}`)
 
     return { entry: undefined, problems }
   }
@@ -341,7 +341,7 @@ export const diagnose = (raw: Schema.Json): DiagnosedConfig => {
 
       const decoded = Schema.decodeUnknownResult(ProvidersConfig)(raw.providers)
 
-      if (Result.isFailure(decoded)) providersProblem = `vibest.json providers: ${firstLine(decoded.failure.message)}`
+      if (Result.isFailure(decoded)) providersProblem = `vibest.json providers: ${oneLine(decoded.failure.message)}`
       else providers = decoded.success
     }
 
@@ -364,7 +364,7 @@ export const diagnose = (raw: Schema.Json): DiagnosedConfig => {
       const decoded = Schema.decodeUnknownResult(CodemodeConfig)({ vibest: raw.codemode.vibest })
 
       if (Result.isFailure(decoded))
-        codemodeProblem = `vibest.json codemode: ${firstLine(decoded.failure.message)}; the allowlist is not applied`
+        codemodeProblem = `vibest.json codemode: ${oneLine(decoded.failure.message)}; the allowlist is not applied`
       else codemode = decoded.success
     }
 

@@ -8,7 +8,6 @@ export * as CodeMode from "./codemode.ts"
 
 export const MAX_TIMEOUT_MS = 300_000
 export const MAX_TOOL_CALLS = 100
-export const MAX_LOG_BYTES = 256 * 1024
 
 const boundedInt = (max: number) =>
   Schema.Finite.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(1), Schema.isLessThanOrEqualTo(max))
@@ -16,7 +15,6 @@ const boundedInt = (max: number) =>
 export const ExecutionLimits = Schema.Struct({
   timeoutMs: Schema.optional(boundedInt(MAX_TIMEOUT_MS)),
   maxToolCalls: Schema.optional(boundedInt(MAX_TOOL_CALLS)),
-  maxLogBytes: Schema.optional(boundedInt(MAX_LOG_BYTES)),
 }).annotate({ identifier: "CodeModeExecutionLimits" })
 
 export type ExecutionLimits = typeof ExecutionLimits.Type

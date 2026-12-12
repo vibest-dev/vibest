@@ -36,7 +36,7 @@ a literal `!`).
 
 ## MCP2. Stdio transport, NpxResolver, and process-group cleanup
 
-A local stdio server is spawned with a 16 MiB frame guard, bounded outgoing queue, and stderr tail capture. When its
+A local stdio server is spawned with a 16 MiB frame guard, bounded outgoing queue, and its stderr kept whole up to 1 MiB (past that its start is kept and the rest is counted). When it exits, the error carries that stderr; a caller that receives an error too long to show gets a marked preview, and all of it is saved, secrets redacted, in the caller's project scratchpad. When its
 command is `npx` or `npm exec`, `NpxResolver` resolves the cached `~/.npm/_npx/` binary or JS entrypoint directly (using
 a 24-hour cache in `<vibestHome>/cache/npx-bin-cache.json` invalidated on exact semver mismatch) to skip the outer `npm`
 parent process. Closing the connection or vibestd terminates the entire child process group (`SIGTERM` escalating to

@@ -4,9 +4,9 @@ import { executionStateOf, exitedAt, terminalOf } from "@vibest/core/database/ro
 import { Integration } from "@vibest/core/harness/integration"
 import { Harnesses } from "@vibest/core/harness/registry"
 import type { HarnessDefinition } from "@vibest/core/plugin/domains"
-import { shownTail } from "@vibest/core/runtime/registry"
 import { Session } from "@vibest/core/session"
 import { unwrapped } from "@vibest/core/session/replies"
+import { shownTail } from "@vibest/core/session/screen"
 import { SessionStore } from "@vibest/core/session/store"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { makeRepository } from "@vibest/testkit/session"
@@ -254,9 +254,10 @@ describe.concurrent("Session", () => {
       const reply = (yield* sessionStore.latestReply(id))!
       assert.strictEqual(reply.outcome, "not_started")
       assert.include(reply.failure, "did not start working on its first message")
-      assert.include(reply.failure, `Its terminal shows:\n\n${shownTail(longScreen)}`)
+      assert.include(reply.failure, `lines read are saved to `)
+      assert.include(reply.failure, `):\n\n${shownTail(longScreen)}`)
       const notice = (yield* sqlNotices(id)).find((message) => message.includes("did not start working"))
-      assert.include(notice, `Its terminal shows:\n\n${shownTail(longScreen)}`)
+      assert.include(notice, `):\n\n${shownTail(longScreen)}`)
     }),
     { promptsIgnored: true, hooked: ["pi"], screen: longScreen },
   )

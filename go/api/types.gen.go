@@ -1504,7 +1504,6 @@ func (v *CodeModeExecutionFailure) UnmarshalJSON(data []byte) error {
 type CodeModeExecutionLimits struct {
 	TimeoutMs    *int64 `json:"timeoutMs,omitzero"`
 	MaxToolCalls *int64 `json:"maxToolCalls,omitzero"`
-	MaxLogBytes  *int64 `json:"maxLogBytes,omitzero"`
 }
 
 func (v CodeModeExecutionLimits) MarshalJSON() ([]byte, error) {
@@ -10338,7 +10337,6 @@ type RemoteOutboxEvent struct {
 	Type               RemoteOutboxEventType   `json:"type"`
 	Text               string                  `json:"text"`
 	Actor              *RemoteOutboxEventActor `json:"actor,omitzero"`
-	Truncated          *bool                   `json:"truncated,omitzero"`
 }
 
 func (v RemoteOutboxEvent) MarshalJSON() ([]byte, error) {

@@ -36,4 +36,22 @@ describe("@vibest/codemode renderDeclarations", () => {
     assert.include(dts, "get_user(args?: { id: string; }): Promise<unknown>;")
     assert.include(dts, "declare function store(key: string, value: unknown): void;")
   })
+
+  it("names the command that shows a schema too long to render as a type", () => {
+    const properties = Object.fromEntries(Array.from({ length: 2_000 }, (_, i) => [`field_${i}`, { type: "string" }]))
+
+    const dts = renderDeclarations([
+      {
+        server: "big",
+        name: "wide-tool",
+        inputSchema: { type: "object", properties },
+        outputSchema: { type: "string" },
+      },
+    ])
+
+    assert.match(
+      dts,
+      /wide_tool\(args\?: unknown \/\* its schema is \d+ characters as a type, too long to show: vibest mcp get big wide-tool \*\/\): Promise<string>;/,
+    )
+  })
 })

@@ -2,6 +2,7 @@ import os from "node:os"
 import path from "node:path"
 
 import { deserializeMessage, serializeMessage, type JSONRPCMessage, type Transport } from "@modelcontextprotocol/client"
+import { Text } from "@vibest/schema/text"
 import { Cause, Duration, Effect, Fiber, FileSystem, Option, Path, Queue, Result, Scope, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 
@@ -14,7 +15,7 @@ const FORCE_KILL_AFTER = Duration.seconds(2)
 const OUTGOING_CAPACITY = 64
 const MAX_FRAME_BYTES = 16 * 1024 * 1024
 const EXIT_WAIT = Duration.seconds(1)
-const STDERR_TAIL = 1_000
+const STDERR_KEPT = 1024 * 1024
 
 export interface Options {
   readonly server: string
@@ -33,6 +34,7 @@ interface StdioState {
   pending: Array<Uint8Array>
   pendingBytes: number
   stderr: string
+  stderrDropped: number
 }
 
 export const resolveCwd = (directory: string, cwd: string | undefined): string => {
@@ -60,7 +62,25 @@ export const make = Effect.fn("McpStdio.make")(function* (options: Options) {
     pending: [],
     pendingBytes: 0,
     stderr: "",
+    stderrDropped: 0,
   }
+
+  const keepStderr = (output: string) => {
+    if (state.stderrDropped > 0) {
+      state.stderrDropped += output.length
+
+      return
+    }
+
+    const kept = Text.cut(state.stderr + output, STDERR_KEPT, "")
+    state.stderrDropped = state.stderr.length + output.length - kept.length
+    state.stderr = kept
+  }
+
+  const stderrText = () =>
+    state.stderrDropped === 0
+      ? state.stderr
+      : `${state.stderr}\n[the first ${state.stderr.length} characters of its stderr; ${state.stderrDropped} more were not kept]`
 
   const decoder = new TextDecoder()
 
@@ -220,7 +240,7 @@ export const make = Effect.fn("McpStdio.make")(function* (options: Options) {
           Stream.decodeText(),
           Stream.runForEach((output) =>
             Effect.sync(() => {
-              state.stderr = (state.stderr + output).slice(-STDERR_TAIL)
+              keepStderr(output)
             }),
           ),
           Effect.ignore,
@@ -252,7 +272,7 @@ export const make = Effect.fn("McpStdio.make")(function* (options: Options) {
                   onSome: (exitCode) => `MCP server process exited with code ${exitCode}`,
                 })
 
-                const output = state.stderr.trim()
+                const output = stderrText().trim()
                 transport.onerror?.(new Error(output ? `${exited}: ${output}` : exited))
                 yield* Effect.promise(close)
               }

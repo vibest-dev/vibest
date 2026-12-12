@@ -124,27 +124,40 @@ describe("@vibest/codemode psychoscript sandbox", () => {
     }),
   )
 
-  it.effect("bounds console log capture to maxLogBytes", () =>
+  it.effect("keeps every console log line whole; size is the spill's to handle", () =>
     Effect.gen(function* () {
       const runtime = yield* CodeModeRuntime.make()
 
       const result = yield* runtime.execute({
         code: `
           for (let i = 0; i < 200; i++) {
-            console.log("x".repeat(500));
+            console.log(i + ":" + "x".repeat(500));
           }
           return true;
         `,
         tools: [],
-        limits: { maxLogBytes: 2048 },
       })
 
       assert.strictEqual(result.outcome, "succeeded")
+      assert.strictEqual(result.logs.length, 200)
+      assert.strictEqual(result.logs[199], `199:${"x".repeat(500)}`)
+    }),
+  )
 
-      if (result.outcome === "succeeded") {
-        const totalBytes = result.logs.reduce((sum, line) => sum + Buffer.byteLength(line, "utf8"), 0)
-        assert.isAtMost(totalBytes, 2048 + 256)
-      }
+  it.effect("keeps logs past 16 MiB whole, so the spill has all of them to save", () =>
+    Effect.gen(function* () {
+      const runtime = yield* CodeModeRuntime.make()
+
+      const result = yield* runtime.execute({
+        code: `const line = "x".repeat(4 * 1024 * 1024); for (let i = 0; i < 5; i++) console.log(line); return "done";`,
+        tools: [],
+      })
+
+      assert.deepStrictEqual(result.outcome === "failed" ? result.error : null, null)
+      assert.deepStrictEqual(
+        result.logs.map((line) => line.length),
+        Array.from({ length: 5 }, () => 4 * 1024 * 1024),
+      )
     }),
   )
 
@@ -367,7 +380,6 @@ describe("@vibest/codemode psychoscript sandbox", () => {
       assert.isTrue(Option.isNone(decodeLimits({ timeoutMs: Number.NaN })))
       assert.isTrue(Option.isNone(decodeLimits({ timeoutMs: 0 })))
       assert.isTrue(Option.isNone(decodeLimits({ maxToolCalls: 1e9 })))
-      assert.isTrue(Option.isNone(decodeLimits({ maxLogBytes: 1e12 })))
       assert.isTrue(Option.isSome(decodeLimits({ timeoutMs: 5_000, maxToolCalls: 10 })))
 
       const runtime = yield* CodeModeRuntime.make()

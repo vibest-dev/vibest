@@ -1,6 +1,7 @@
 import { Mcp } from "@vibest/core/mcp"
 import { ToolOutput } from "@vibest/core/tool-output"
 import { VibestApi } from "@vibest/protocol/api"
+import { Mcp as McpSchema } from "@vibest/schema/mcp"
 import { pageReply } from "@vibest/schema/page"
 import { Effect, Option } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
@@ -14,16 +15,33 @@ export const McpHandler = HttpApiBuilder.group(VibestApi, "server.mcp", (handler
     const toolOutput = yield* ToolOutput.Service
     const checks = yield* CallerChecks.Service
 
+    const boundedInfo = (info: McpSchema.ServerInfo) =>
+      agentOutput.pipe(Effect.flatMap(({ projectId }) => toolOutput.boundServerInfo(info, projectId)))
+
+    const boundedErrors = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+      Effect.catchIf(
+        effect,
+        (error): error is Extract<E, McpSchema.ToolCallError> => error instanceof McpSchema.ToolCallError,
+        (error) =>
+          agentOutput.pipe(
+            Effect.flatMap(({ projectId }) =>
+              toolOutput.boundText({ text: error.message, label: `${error.server}_${error.tool}_error`, projectId }),
+            ),
+            Effect.flatMap((message) =>
+              Effect.fail(new McpSchema.ToolCallError({ server: error.server, tool: error.tool, message })),
+            ),
+          ),
+      )
+
     return handlers
       .handle("mcp.list", () =>
         Effect.gen(function* () {
           const scope = yield* checks.mcpScope
           const items = yield* mcp.list()
+          const visible = Option.isSome(scope) ? items.filter((item) => scope.value.allowed.has(item.name)) : items
 
           return {
-            ...pageReply({
-              data: Option.isSome(scope) ? items.filter((item) => scope.value.allowed.has(item.name)) : items,
-            }),
+            ...pageReply({ data: yield* Effect.forEach(visible, boundedInfo) }),
             problems: Option.isSome(scope) ? [] : yield* mcp.configProblems,
           }
         }),
@@ -31,7 +49,9 @@ export const McpHandler = HttpApiBuilder.group(VibestApi, "server.mcp", (handler
       .handle("mcp.add", ({ params, payload }) => mcp.add(params.server, payload))
       .handle("mcp.remove", ({ params }) => mcp.remove(params.server))
       .handle("mcp.connect", ({ params }) =>
-        checks.requireMcpServer("mcp.connect", params.server).pipe(Effect.andThen(mcp.connect(params.server))),
+        checks
+          .requireMcpServer("mcp.connect", params.server)
+          .pipe(Effect.andThen(mcp.connect(params.server)), Effect.flatMap(boundedInfo)),
       )
       .handle("mcp.disconnect", ({ params }) =>
         checks.requireMcpServer("mcp.disconnect", params.server).pipe(Effect.andThen(mcp.disconnect(params.server))),
@@ -76,6 +96,7 @@ export const McpHandler = HttpApiBuilder.group(VibestApi, "server.mcp", (handler
               args: payload.arguments,
             }),
           ),
+          boundedErrors,
           Effect.flatMap((result) =>
             agentOutput.pipe(
               Effect.flatMap(({ redact, projectId }) =>
@@ -95,12 +116,14 @@ export const McpHandler = HttpApiBuilder.group(VibestApi, "server.mcp", (handler
       .handle("mcp.events", ({ params }) =>
         checks.requireMcpServer("mcp.events", params.server).pipe(
           Effect.andThen(mcp.events(params.server)),
+          boundedErrors,
           Effect.map((data) => pageReply({ data })),
         ),
       )
       .handle("mcp.skills", ({ params }) =>
         checks.requireMcpServer("mcp.skills", params.server).pipe(
           Effect.andThen(mcp.skills(params.server)),
+          boundedErrors,
           Effect.map((data) => pageReply({ data })),
         ),
       )
@@ -112,6 +135,7 @@ export const McpHandler = HttpApiBuilder.group(VibestApi, "server.mcp", (handler
               uri: payload.uri,
             }),
           ),
+          boundedErrors,
           Effect.flatMap((result) =>
             agentOutput.pipe(
               Effect.flatMap(({ redact, projectId }) =>

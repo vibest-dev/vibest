@@ -21,7 +21,7 @@ const PLACEHOLDERS: ReadonlyArray<readonly [string, RegExp]> = [
   ["billing", /(?<=x-anthropic-billing-header: )[^\n]*/g],
   ["platform", /(?<=Platform: )\S+|(?<=Shell: )\S+|(?<=OS Version: )[^\n]+|(?<=Commands run on )\S+ using \S+/g],
   ["day", /\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{2} \d{4}\b/g],
-  ["terminal", /(?<=Its terminal shows:\n)[\s\S]*?(?=\n<\/message>|$)/g],
+  ["terminal", /(?<=Its terminal shows[^\n]*:\n)[\s\S]*?(?=\n<\/message>|$)/g],
   ["assets", /(?<=\/cache\/assets\/)[^/"\s\\]+/g],
   ["worktree", /(?<=worktrees\/[^/\s"]+\/)[0-9a-f]{4}\b/g],
   ["uuid", /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi],

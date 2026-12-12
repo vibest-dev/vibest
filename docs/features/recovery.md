@@ -17,7 +17,8 @@ read its terminal and resume it, and the text of every send that was queued for 
 ## S22. Harness killed
 
 When a session's harness process is killed, the same happens as in S21, and the notice ends with the last lines its
-terminal showed (at most 10, each cut to 200 characters, 2000 in all). vibest then closes that pane (S68), so a day of
+terminal showed (at most 10, each cut to 200 characters with a mark). When anything was left out, the notice says so and
+names the file in the project's scratchpad that holds every line read (up to 500). vibest then closes that pane (S68), so a day of
 exits leaves no terminals open behind it.
 
 ## S23. vibestd restarted or killed around an execution end

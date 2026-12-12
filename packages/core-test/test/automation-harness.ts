@@ -22,6 +22,7 @@ import { FakeGit } from "../../core/fakes/fake-git.ts"
 
 export const SESSION_ID = "ses_000000000001SessionLeadAAA"
 export const PROJECT_ID = "prj_000000000001ProjectAAAAAAA"
+export const VAULT = "vault-value-7f3a9c2e5b1d"
 
 interface FakeSentMessage {
   readonly id: string
@@ -151,9 +152,10 @@ export const makeHarness = (options: HarnessOptions = {}) => {
     restart: () => Effect.void,
   }
 
-  const tempLayout = Layer.effect(Layout, tempDirectory("vibest-auto-home-").pipe(Effect.flatMap(Layout.make))).pipe(
-    Layer.provide(bunServices),
-  )
+  const tempLayout = Layer.effect(
+    Layout,
+    tempDirectory("vibest-auto-home-").pipe(Effect.flatMap((home) => Layout.make(home, `${home}/scratch`))),
+  ).pipe(Layer.provide(bunServices))
 
   const layer = LayerNode.compile(
     LayerNode.group([Automation.node, AutomationStore.node, Bus.node, Database.node, ProjectStore.node]),
@@ -166,8 +168,15 @@ export const makeHarness = (options: HarnessOptions = {}) => {
         Session.node.replace(Layer.succeed(Session.Service, fakeSession)),
         PlatformNode.path.replace(bunServices),
         PlatformNode.fileSystem.replace(bunServices),
+        PlatformNode.digest.replace(bunServices),
         PlatformNode.layout.replace(tempLayout),
-        Secret.node.replace(Layer.succeed(Secret.Service, inertSecret)),
+        Secret.node.replace(
+          Layer.succeed(Secret.Service, {
+            ...inertSecret,
+            redact: (text) => text.replaceAll(VAULT, "<vibest-secret:vault>"),
+            redactJson: (text) => text.replaceAll(VAULT, "<vibest-secret:vault>"),
+          }),
+        ),
       ],
     },
   )
