@@ -26,6 +26,7 @@
     "vibest/sql-boundary": "error",
     "vibest/no-module-let": "error",
     "vibest/no-src-tests": "error",
+    "vibest/no-silent-cut": "error",
     "vibest/package-imports": "error",
     "vibest/core-no-node": "error",
     "vibest/machine-transport": "error",

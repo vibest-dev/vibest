@@ -19,6 +19,7 @@ import { noEntityBuild } from "./protocol/no-entity-build.mjs"
 import { noComments } from "./source/no-comments.mjs"
 import { noModuleLet } from "./source/no-module-let.mjs"
 import { noRestrictedDisable } from "./source/no-restricted-disable.mjs"
+import { noSilentCut } from "./source/no-silent-cut.mjs"
 import { noSrcTests } from "./source/no-src-tests.mjs"
 
 export default {
@@ -34,6 +35,7 @@ export default {
     "sql-boundary": sqlBoundary,
     "no-module-let": noModuleLet,
     "no-src-tests": noSrcTests,
+    "no-silent-cut": noSilentCut,
     "package-imports": packageImports,
     "core-no-node": coreNoNode,
     "machine-transport": machineTransport,

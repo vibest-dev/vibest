@@ -1,3 +1,5 @@
+import { Text } from "@vibest/schema/text"
+
 import type { ProjectGroup } from "../../shared/project-groups.ts"
 import { LOCAL, type SessionReply } from "../../shared/vibest-model.ts"
 
@@ -53,13 +55,17 @@ export const firstPick = (keys: readonly string[], current: string | null, back:
 export const stepPick = (pick: number, count: number, by: number): number =>
   count === 0 ? 0 : (((pick + by) % count) + count) % count
 
-const firstLines = (text: string): string =>
-  text
-    .split("\n")
-    .map((line) => line.trim())
-    .filter((line) => line !== "")
-    .slice(0, REPLY_LINES)
-    .join("\n")
+const firstLines = (text: string): string => {
+  const { shown, more } = Text.cap(
+    text
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line !== ""),
+    REPLY_LINES,
+  )
+
+  return `${shown.join("\n")}${more > 0 ? Text.MARK : ""}`
+}
 
 const lastReply = (group: ProjectGroup, replies: readonly SessionReply[]): string | null => {
   const ids = new Set(group.sessions.map((s) => s.id))

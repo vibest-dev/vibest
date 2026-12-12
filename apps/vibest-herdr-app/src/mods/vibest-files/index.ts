@@ -617,11 +617,14 @@ export default class Files extends View {
     const folder = this.folder
     const cwd = folder.where.cwd ?? ""
     const root = cwd.length > 1 ? cwd.replace(/\/+$/, "") : cwd
-    const found = filterRepoFiles(folder.allFiles, this.filter, FILTER_LIMIT + 1)
-    const matches = found.slice(0, FILTER_LIMIT)
+
+    const { shown: matches, more } = Text.cap(
+      filterRepoFiles(folder.allFiles, this.filter, FILTER_LIMIT + 1),
+      FILTER_LIMIT,
+    )
 
     const notes = [
-      ...(found.length > FILTER_LIMIT ? [`Showing the first ${FILTER_LIMIT} matches; type more to narrow them`] : []),
+      ...(more > 0 ? [`Showing the first ${FILTER_LIMIT} matches; type more to narrow them`] : []),
       ...(folder.allFilesMore > 0
         ? [`Search covers the first ${REPO_FILES_LIMIT.toLocaleString("en-US")} files of this folder`]
         : []),

@@ -1,3 +1,5 @@
+import { Text } from "@vibest/schema/text"
+
 const LONG_LINE = 80
 
 export interface ComposerToken {
@@ -56,7 +58,7 @@ export const inlineQuote = (selected: string): InlineQuote => {
 
   return {
     text: `"${flat}"`,
-    label: flat.length > LABEL_LENGTH ? `${flat.slice(0, LABEL_LENGTH)}…` : flat,
+    label: Text.cut(flat, LABEL_LENGTH + 1),
   }
 }
 

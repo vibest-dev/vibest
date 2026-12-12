@@ -1,3 +1,4 @@
+import { Text } from "@vibest/schema/text"
 import { EditorState, TextView, v_flex } from "gpui-base"
 import { type Color, type Element } from "gpui-kit"
 import { theme } from "herdr"
@@ -63,7 +64,7 @@ export const editorState = (path: string, text: string, options?: EditorStateOpt
     readonly: true,
     font_family: terminalFont(),
     font_size: terminalFontSize(),
-    value: text.length > MAX_CHARS ? `${text.slice(0, MAX_CHARS)}\n… (file truncated)` : text,
+    value: Text.cut(text, MAX_CHARS, "\n… (file truncated)"),
     soft_wrap: options?.softWrap ?? true,
     syntax: {
       keyword: t.ansi5,

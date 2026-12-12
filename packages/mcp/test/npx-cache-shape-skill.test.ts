@@ -231,11 +231,13 @@ describe("ToolOutput unified exit guard", () => {
           expect(resMarker?.text).toContain(guardedResource.outputFile!)
 
           const automationOutput = `${"👋🏽".repeat(20_000)}\nend`
+
           const bounded = yield* toolOutput.boundText({
             text: automationOutput,
             label: "automation_x",
             projectId: "prj_test",
           })
+
           const savedTo = /full output saved to (\S+)\]$/.exec(bounded)?.[1]
 
           expect(savedTo).toBeDefined()
