@@ -8,9 +8,18 @@ import { Project } from "@vibest/core/project"
 import { Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import { agy as agyHarness } from "@vibest/plugin-harnesses"
-import { sessionHeaders, type SessionIdentity } from "@vibest/protocol/protocol"
+import { GENERATION, peerHeaders, sessionHeaders, type SessionIdentity } from "@vibest/protocol/protocol"
 import { OPENAPI_JSON } from "@vibest/protocol/script/contract"
 import { KIND as RUNTIME } from "@vibest/runtime-herdr/terminal-runtime"
+import {
+  GENERATION_HEADER,
+  PROJECT_HEADER,
+  PROTOCOL_HEADER,
+  SESSION_HEADER,
+  VIA_HEADER,
+  viaOf,
+} from "@vibest/schema/headers"
+import { randomId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import { PROTOCOL } from "@vibest/schema/version"
 import * as Server from "@vibest/server/server"
@@ -83,6 +92,60 @@ const postUnix = (socketPath: string, path: string, headers: Record<string, stri
         req.on("error", reject)
         req.write(body)
         req.end()
+      }),
+  )
+
+interface Document {
+  readonly paths: Record<
+    string,
+    Record<
+      string,
+      {
+        readonly operationId: string
+        readonly parameters: ReadonlyArray<{ readonly name: string; readonly in: string; readonly required: boolean }>
+      }
+    >
+  >
+}
+
+const send = (socketPath: string, method: string, path: string, headers: Record<string, string>, body: string) =>
+  Effect.promise(
+    () =>
+      new Promise<{
+        readonly status: number
+        readonly tag?: string | undefined
+        readonly message?: string | undefined
+      }>((resolve, reject) => {
+        const req = http.request(
+          { socketPath, method, path, headers: { "content-type": "application/json", ...headers } },
+          (res) => {
+            const status = res.statusCode ?? 0
+
+            if (status < 400) {
+              res.destroy()
+              resolve({ status })
+
+              return
+            }
+
+            let text = ""
+            res.setEncoding("utf8")
+            res.on("data", (chunk: string) => {
+              text += chunk
+            })
+            res.on("end", () => {
+              const error = JSON.parse(text) as { _tag?: string; message?: string }
+              resolve({ status, tag: error._tag, message: error.message })
+            })
+          },
+        )
+
+        req.setTimeout(3000, () => {
+          req.destroy()
+          resolve({ status: 0 })
+        })
+        req.on("error", reject)
+        req.end(method === "GET" || method === "DELETE" ? undefined : body)
       }),
   )
 
@@ -325,6 +388,66 @@ describe("vibestd's unified HTTP API", () => {
       )
 
       assert.deepStrictEqual(JSON.parse(served), JSON.parse(fs.readFileSync(OPENAPI_JSON, "utf8")))
+    }),
+  )
+  test(
+    "every operation: exactly its documented required headers pass the header and access middleware, and leaving any one out is refused",
+    Effect.gen(function* () {
+      const { worker, projectId, sessionStore } = yield* project
+      const layout = yield* Layout
+      yield* until(sessionStore.getSession(worker), (s) => (s?.process?.placedAt ?? null) !== null)
+      const machineId = randomId()
+
+      const values = new Map([
+        [PROTOCOL_HEADER, String(PROTOCOL)],
+        [GENERATION_HEADER, String(GENERATION)],
+        [VIA_HEADER, viaOf(machineId)],
+        [SESSION_HEADER, worker],
+        [PROJECT_HEADER, String(projectId)],
+      ])
+
+      const hello = yield* send(
+        layout.socket,
+        "POST",
+        "/api/remote/hello",
+        peerHeaders(machineId),
+        JSON.stringify({ machineId, name: "peer", callsMe: "local" }),
+      )
+
+      assert.strictEqual(hello.status, 200)
+
+      const document = JSON.parse(fs.readFileSync(OPENAPI_JSON, "utf8")) as Document
+
+      const refused = (answer: { readonly tag?: string | undefined; readonly message?: string | undefined }) =>
+        answer.tag === "ProtocolRejected" ||
+        answer.tag === "InvalidCaller" ||
+        (answer.tag === "Forbidden" && /is an agent's own|^only the user runs/.test(answer.message ?? ""))
+
+      for (const [route, item] of Object.entries(document.paths))
+        for (const [method, operation] of Object.entries(item)) {
+          const path = route.replace(/\{(\w+)\}/g, (_, name: string) => (name === "harness" ? "claude" : "x"))
+          const required = operation.parameters.filter((p) => p.in === "header" && p.required).map((p) => p.name)
+
+          const headers = (names: ReadonlyArray<string>) =>
+            Object.fromEntries(names.map((name) => [name, values.get(name)!]))
+
+          const answered = (names: ReadonlyArray<string>) =>
+            send(layout.socket, method.toUpperCase(), path, headers(names), "null")
+
+          const full = yield* answered(required)
+          assert.isFalse(
+            refused(full),
+            `${operation.operationId} with ${required.join(", ")}: ${full.tag} ${full.message}`,
+          )
+
+          for (const missing of required) {
+            const without = yield* answered(required.filter((name) => name !== missing))
+            assert.isTrue(
+              refused(without),
+              `${operation.operationId} without ${missing}: ${without.tag} ${without.message}`,
+            )
+          }
+        }
     }),
   )
 })

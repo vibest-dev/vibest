@@ -14,7 +14,7 @@ import { Context, Option } from "effect"
 import { HttpApi, type HttpApiGroup, type HttpApiMiddleware, OpenApi } from "effect/http-api"
 
 import { AccessAnnotation, type AccessLevel, type Here, HereAnnotation } from "./endpoint.ts"
-import { ProtocolMiddleware } from "./middleware.ts"
+import { AgentMiddleware, ProtocolMiddleware } from "./middleware.ts"
 import { GENERATION } from "./protocol.ts"
 
 const CALLER_HEADERS = [SESSION_HEADER, HARNESS_HEADER, APP_HEADER, DIRECTORY_HEADER]
@@ -36,8 +36,8 @@ interface Declared {
   readonly extensions: { readonly "x-vibest-access": AccessLevel; readonly "x-vibest-here"?: Here }
 }
 
-const checksProtocol = (middleware: ReadonlySet<HttpApiMiddleware.AnyService>) =>
-  [...middleware].some((service) => service.key === ProtocolMiddleware.key)
+const runs = (middleware: ReadonlySet<HttpApiMiddleware.AnyService>, wanted: { readonly key: string }) =>
+  [...middleware].some((service) => service.key === wanted.key)
 
 const declared = <Id extends string, Groups extends HttpApiGroup.Constraint>(api: HttpApi.HttpApi<Id, Groups>) => {
   const operations = new Map<string, Declared>()
@@ -49,13 +49,15 @@ const declared = <Id extends string, Groups extends HttpApiGroup.Constraint>(api
       const here = Option.getOrUndefined(Context.getOption(endpoint.annotations, HereAnnotation))
       const remote = here === undefined || [access].flat().includes("remote")
       const ping = endpoint.identifier === "server.ping"
+      const peer = access === "remote"
+      const agent = runs(middleware, AgentMiddleware)
 
       operations.set(endpoint.identifier, {
         headers: [
-          ...(checksProtocol(middleware) ? [parameter(PROTOCOL_HEADER, true)] : []),
-          ...(ping ? [] : CALLER_HEADERS.map((name) => parameter(name, false))),
+          ...(runs(middleware, ProtocolMiddleware) && !peer ? [parameter(PROTOCOL_HEADER, true)] : []),
+          ...(ping ? [] : CALLER_HEADERS.map((name) => parameter(name, agent && name === SESSION_HEADER))),
           ...(here === undefined ? [parameter(MACHINE_HEADER, false)] : []),
-          ...(remote && !ping ? PEER_HEADERS.map((name) => parameter(name, false)) : []),
+          ...(remote && !ping ? PEER_HEADERS.map((name) => parameter(name, peer)) : []),
         ],
         extensions: { "x-vibest-access": access, ...(here !== undefined && { "x-vibest-here": here }) },
       })

@@ -6431,7 +6431,7 @@
           {
             "name": "vibest-session-id",
             "in": "header",
-            "required": false,
+            "required": true,
             "description": "The calling session's id (optional parameter process); without it the caller is the user",
             "schema": {
               "type": "string"
@@ -6753,7 +6753,7 @@
           {
             "name": "vibest-session-id",
             "in": "header",
-            "required": false,
+            "required": true,
             "description": "The calling session's id (optional parameter process); without it the caller is the user",
             "schema": {
               "type": "string"
@@ -6953,7 +6953,7 @@
           {
             "name": "vibest-session-id",
             "in": "header",
-            "required": false,
+            "required": true,
             "description": "The calling session's id (optional parameter process); without it the caller is the user",
             "schema": {
               "type": "string"
@@ -7236,7 +7236,7 @@
           {
             "name": "vibest-session-id",
             "in": "header",
-            "required": false,
+            "required": true,
             "description": "The calling session's id (optional parameter process); without it the caller is the user",
             "schema": {
               "type": "string"
@@ -7854,7 +7854,7 @@
           {
             "name": "vibest-session-id",
             "in": "header",
-            "required": false,
+            "required": true,
             "description": "The calling session's id (optional parameter process); without it the caller is the user",
             "schema": {
               "type": "string"
@@ -20746,15 +20746,6 @@
         "operationId": "remote.hello",
         "parameters": [
           {
-            "name": "vibest-protocol",
-            "in": "header",
-            "required": true,
-            "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
             "name": "vibest-session-id",
             "in": "header",
             "required": false,
@@ -20793,7 +20784,7 @@
           {
             "name": "vibest-generation",
             "in": "header",
-            "required": false,
+            "required": true,
             "description": "The GENERATION of the calling machine's vibestd, sent with via; another is refused with ProtocolRejected",
             "schema": {
               "type": "string"
@@ -20802,7 +20793,7 @@
           {
             "name": "via",
             "in": "header",
-            "required": false,
+            "required": true,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
             "schema": {
               "type": "string"
@@ -20924,15 +20915,6 @@
         "operationId": "remote.run",
         "parameters": [
           {
-            "name": "vibest-protocol",
-            "in": "header",
-            "required": true,
-            "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
             "name": "vibest-session-id",
             "in": "header",
             "required": false,
@@ -20971,7 +20953,7 @@
           {
             "name": "vibest-generation",
             "in": "header",
-            "required": false,
+            "required": true,
             "description": "The GENERATION of the calling machine's vibestd, sent with via; another is refused with ProtocolRejected",
             "schema": {
               "type": "string"
@@ -20980,7 +20962,7 @@
           {
             "name": "via",
             "in": "header",
-            "required": false,
+            "required": true,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
             "schema": {
               "type": "string"
@@ -21174,15 +21156,6 @@
         "operationId": "remote.outbox",
         "parameters": [
           {
-            "name": "vibest-protocol",
-            "in": "header",
-            "required": true,
-            "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
             "name": "vibest-session-id",
             "in": "header",
             "required": false,
@@ -21221,7 +21194,7 @@
           {
             "name": "vibest-generation",
             "in": "header",
-            "required": false,
+            "required": true,
             "description": "The GENERATION of the calling machine's vibestd, sent with via; another is refused with ProtocolRejected",
             "schema": {
               "type": "string"
@@ -21230,7 +21203,7 @@
           {
             "name": "via",
             "in": "header",
-            "required": false,
+            "required": true,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
             "schema": {
               "type": "string"
@@ -21519,15 +21492,6 @@
         "operationId": "remote.ack",
         "parameters": [
           {
-            "name": "vibest-protocol",
-            "in": "header",
-            "required": true,
-            "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
             "name": "vibest-session-id",
             "in": "header",
             "required": false,
@@ -21566,7 +21530,7 @@
           {
             "name": "vibest-generation",
             "in": "header",
-            "required": false,
+            "required": true,
             "description": "The GENERATION of the calling machine's vibestd, sent with via; another is refused with ProtocolRejected",
             "schema": {
               "type": "string"
@@ -21575,7 +21539,7 @@
           {
             "name": "via",
             "in": "header",
-            "required": false,
+            "required": true,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
             "schema": {
               "type": "string"
@@ -21690,15 +21654,6 @@
         "operationId": "remote.link",
         "parameters": [
           {
-            "name": "vibest-protocol",
-            "in": "header",
-            "required": true,
-            "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
             "name": "vibest-session-id",
             "in": "header",
             "required": false,
@@ -21737,7 +21692,7 @@
           {
             "name": "vibest-generation",
             "in": "header",
-            "required": false,
+            "required": true,
             "description": "The GENERATION of the calling machine's vibestd, sent with via; another is refused with ProtocolRejected",
             "schema": {
               "type": "string"
@@ -21746,7 +21701,7 @@
           {
             "name": "via",
             "in": "header",
-            "required": false,
+            "required": true,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
             "schema": {
               "type": "string"
@@ -21885,15 +21840,6 @@
         "operationId": "remote.unlink",
         "parameters": [
           {
-            "name": "vibest-protocol",
-            "in": "header",
-            "required": true,
-            "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
             "name": "vibest-session-id",
             "in": "header",
             "required": false,
@@ -21932,7 +21878,7 @@
           {
             "name": "vibest-generation",
             "in": "header",
-            "required": false,
+            "required": true,
             "description": "The GENERATION of the calling machine's vibestd, sent with via; another is refused with ProtocolRejected",
             "schema": {
               "type": "string"
@@ -21941,7 +21887,7 @@
           {
             "name": "via",
             "in": "header",
-            "required": false,
+            "required": true,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
             "schema": {
               "type": "string"
