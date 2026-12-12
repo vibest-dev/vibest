@@ -408,9 +408,10 @@ export const runStoryEval = async (story: StorySpec, opts: EvalCliOptions): Prom
       if (first === undefined) continue
       const status = await runVibest(["api", "session.status"], worldRoot)
 
+      if (status.code !== 0) continue
       const reported = decodeStatus(JSON.parse(status.stdout)[first.sessionId]?.status)
 
-      if (status.code === 0 && Option.isSome(reported) && readyForPrompt[reported.value]) {
+      if (Option.isSome(reported) && readyForPrompt[reported.value]) {
         sessionId = first.sessionId
         break
       }
