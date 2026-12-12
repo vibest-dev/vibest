@@ -313,7 +313,7 @@ describe("agentCards", () => {
           title: "Helper A",
           agent: "helper",
           parentSessionId: "top",
-          status: "done",
+          status: "unseen_turn",
           activeAt: 5,
         }),
         depth: 0,
@@ -440,7 +440,7 @@ describe("focusOf", () => {
       },
     ]
 
-    const rows = [row("w", "Asker", "working"), row("b", "Stuck", "blocked"), row("d", "Finisher", "done")]
+    const rows = [row("w", "Asker", "working"), row("b", "Stuck", "blocked"), row("d", "Finisher", "unseen_turn")]
 
     const focus = focusOf(
       agentCards([...rows, row("i", "Old", "idle"), row("r", "Runner", "working")], issues, attention),
@@ -454,7 +454,7 @@ describe("focusOf", () => {
     ])
     expect(focus.toReview.map((item) => [item.title, item.detail, item.session?.session.sessionId])).toEqual([
       ["I-2 Issue 2", "In review", "d"],
-      ["Finisher finished", "I-2", "d"],
+      ["Finisher has an unseen turn", "I-2", "d"],
     ])
     expect(focus.working.map((item) => item.title)).toEqual(["Runner"])
     expect(focus.headline).toBe("2 waiting for you")

@@ -497,7 +497,7 @@ Experimental because tool names and inputs differ per harness and are passed thr
 type SessionStatus = {
   readonly sessionId: string
   readonly machine?: string | null
-  readonly status: "idle" | "working" | "blocked" | "done" | "unknown"
+  readonly status: "idle" | "working" | "blocked" | "unseen_turn" | "unknown"
   readonly finishedTurns: number | null
   readonly git:
     | {

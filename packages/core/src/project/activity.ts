@@ -1,9 +1,9 @@
 import type { Runtime } from "@vibest/plugin/builtin"
 import type { AgentStatus } from "@vibest/schema/session"
 
-export const unseenDone = (status: AgentStatus, seen: Runtime.Seen | undefined): AgentStatus =>
+export const unseenTurn = (status: AgentStatus, seen: Runtime.Seen | undefined): AgentStatus =>
   status === "idle" && seen !== undefined && seen.seenTurn !== null && seen.finishedTurns > seen.seenTurn
-    ? "done"
+    ? "unseen_turn"
     : status
 
 export const raisesSeen = (now: Runtime.Seen, finished: number) =>

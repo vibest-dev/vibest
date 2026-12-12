@@ -270,9 +270,9 @@ AgentDefinition    Harness    Subscription    Machine
 the Run's result so far goes to the entry session as one Message (the way a V2 subagent result wakes its parent).
 The Run ends when all its Agents have ended.
 
-**Agent status is `AgentStatus`.** vibest's schema defines `idle | working | blocked | done | unknown`, the same five
-values herdr reports; `runtime-herdr` passes herdr's status through, and another runtime maps its own to them.
-vibest adds no status values and no state machine over it. What herdr cannot
+**Agent status is `AgentStatus`.** A runtime reports `idle | working | blocked | unknown` (herdr's `done` is `idle`).
+`unseen_turn` is an idle session whose finished turn is newer than the turn last seen; it is not task completion.
+What herdr cannot
 know is told by other fields, not by extra statuses:
 
 | Question                                | Field                                                                        |
@@ -1250,10 +1250,9 @@ prompt from the entry session or from vibest's own delivery is ignored). Of the 
   project moved meanwhile.
 - `event.subscribe` and `Session.Seen` (`projects` capability) serve the desktop, and any caller may call them; a seen
   mark records no event and nothing of who raised it. A session row carries `finished` (the
-  runtime's count of finished executions, null without `seen`) and `status` `done` when it is idle and its finished count is past
+  runtime's count of finished executions, null without `seen`) and `status` `unseen_turn` when it is idle and its finished count is past
   the runtime's seen mark. A project row is the stored `Project.Info` and carries no activity: the desktop shows the
-  first of blocked, done, working its sessions show, else idle (herdr's order: a finished agent waiting for the user
-  outranks a busy one). `Session.Seen({id, finished})`
+  first of blocked, working, unseen_turn its sessions show, else idle. `Session.Seen({id, finished})`
   raises that mark to `finished` only when it rises and no further than the runtime's count; anything else writes nothing.
 - `event.subscribe` (optional `types`) is one live stream (an agent session's carries only its own project's rows and
   facts, beside machine and harness rows, and no other machine's): `server.connected` with only the stream id

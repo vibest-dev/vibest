@@ -5,7 +5,8 @@ import fsPromises from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 
-import { Predicate, Schema } from "effect"
+import { AgentStatus } from "@vibest/schema/session"
+import { Option, Predicate, Schema } from "effect"
 
 import { PROTOCOL_HEADER } from "../../../packages/schema/src/headers.ts"
 import { PROTOCOL } from "../../../packages/schema/src/version.ts"
@@ -28,6 +29,16 @@ const VIBEST_BIN = path.join(REPO_ROOT, "packages/cli/dist/vibest")
 const shSingle = (s: string): string => `'${s.replaceAll("'", `'\\''`)}'`
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+
+const readyForPrompt = {
+  idle: true,
+  working: false,
+  blocked: false,
+  unseen_turn: true,
+  unknown: false,
+} as const satisfies Record<typeof AgentStatus.Type, boolean>
+
+const decodeStatus = Schema.decodeUnknownOption(AgentStatus)
 
 const REVIEW_SQL =
   "SELECT id || '|' || (SELECT COUNT(*) FROM inbox i WHERE i.recipient_session_id = session.id) FROM session WHERE agent = 'reviewer'"
@@ -397,7 +408,10 @@ export const runStoryEval = async (story: StorySpec, opts: EvalCliOptions): Prom
       if (first === undefined) continue
       const status = await runVibest(["api", "session.status"], worldRoot)
 
-      if (status.code === 0 && ["idle", "done"].includes(JSON.parse(status.stdout)[first.sessionId]?.status)) {
+      if (status.code !== 0) continue
+      const reported = decodeStatus(JSON.parse(status.stdout)[first.sessionId]?.status)
+
+      if (Option.isSome(reported) && readyForPrompt[reported.value]) {
         sessionId = first.sessionId
         break
       }

@@ -9,7 +9,7 @@ import { EDGE } from "../../shared/metrics.ts"
 import { TEXT } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { cardTab, RADIUS, RADIUS_SMALL } from "../../shared/tokens.ts"
-import { LOCAL } from "../../shared/vibest-model.ts"
+import { isAgentStatus, LOCAL, SHOWS_MARK, STATUS_TONE } from "../../shared/vibest-model.ts"
 import type { TopbarState, TopbarTab } from "./topbar-state.ts"
 
 export interface TopbarWindow {
@@ -44,11 +44,16 @@ const panelButton = (t: Theme, on: boolean): Element =>
   })
 
 const statusDot = (t: Theme, status: string | null): Element | null => {
-  if (status !== "working" && status !== "blocked" && status !== "done") return null
+  const tone =
+    status === "done"
+      ? "done"
+      : status !== null && isAgentStatus(status) && SHOWS_MARK[status]
+        ? STATUS_TONE[status]
+        : null
 
-  const color = t[status] ?? t.foreground
+  if (tone === null) return null
 
-  return div().size(DOT).flex_none().rounded_full().bg(color)
+  return div().size(DOT).flex_none().rounded_full().bg(t[tone])
 }
 
 const closeButton = (t: Theme, id: string, onClose: (cx: Context) => void): Element =>
