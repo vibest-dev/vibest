@@ -450,7 +450,7 @@ const digest = ${JSON.stringify(skillDigest)}`,
           )
 
           assert.deepStrictEqual(
-            provider.list().map((t) => t.name),
+            (yield* provider.allowlist).tools.map((tool) => tool.name),
             ["session_list"],
           )
 
@@ -587,5 +587,45 @@ const digest = ${JSON.stringify(skillDigest)}`,
         assert.ok(unreadable.problems.some((problem) => problem.includes("could not be read")))
         fs.rmSync(file, { recursive: true })
       }).pipe(Effect.provide(servedOnTestLayer())),
+  )
+
+  it.effect("automation validation reads the current codemode.vibest allowlist", () =>
+    Effect.gen(function* () {
+      const layout = yield* Layout
+      const file = path.join(layout.home, "vibest.json")
+      const repo = yield* makeRepository
+      const client = yield* asCli(yield* connect(layout.socket), repo)
+      const { projectId } = yield* client["server.project"]["project.add"]({ payload: { directory: repo } })
+
+      fs.writeFileSync(file, JSON.stringify({ codemode: { vibest: ["plugin.list"] } }))
+      yield* writeCodeFile(projectId, undefined, "list.js", "return await tools.vibest.plugin_list({});")
+
+      const created = yield* client["server.automation"]["automation.create"]({
+        headers: {},
+        payload: {
+          name: "see-plugins",
+          trigger: { type: "every", every: "5 minutes" },
+          action: { type: "code", codeFile: "list.js" },
+        },
+      })
+
+      assert.strictEqual(created.status, "active")
+
+      fs.writeFileSync(file, JSON.stringify({ codemode: { vibest: ["session.list"] } }))
+
+      const refused = yield* Effect.flip(
+        client["server.automation"]["automation.create"]({
+          headers: {},
+          payload: {
+            name: "stale",
+            trigger: { type: "every", every: "5 minutes" },
+            action: { type: "code", codeFile: "list.js" },
+          },
+        }),
+      )
+
+      assert.strictEqual(refused._tag, "InvalidAutomation")
+      assert.include(refused.message, "plugin_list")
+    }).pipe(Effect.provide(servedOnTestLayer())),
   )
 })

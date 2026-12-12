@@ -320,7 +320,7 @@ export const make = Effect.fn("VibestApiTools.make")(function* (): Effect.fn.Ret
   let current: Allowlist = { operations: new Set(), problems: [] }
   let settled = false
 
-  const reload: Effect.Effect<void> = Effect.gen(function* () {
+  const offer = Effect.fn("VibestApiTools.offer")(function* () {
     const read = yield* readConfiguredAllowlist(fs, path, layout.home)
 
     current = read.retain
@@ -328,16 +328,27 @@ export const make = Effect.fn("VibestApiTools.make")(function* (): Effect.fn.Ret
       : { operations: read.operations, problems: read.problems }
 
     if (!read.retain) settled = true
+
+    return { plans: buildOperationPlans(current.operations), problems: current.problems }
   })
 
-  yield* reload
+  const toolOf = (plan: OperationPlan): CodeModeTool => ({
+    server: VIBEST_NAMESPACE,
+    name: plan.toolName,
+    ...(plan.description !== undefined && { description: plan.description }),
+    inputSchema: plan.inputSchema,
+    execute: (args) => execute({ tool: plan.toolName, args }),
+  })
 
-  const plansNow = () => buildOperationPlans(current.operations)
+  const allowlist = Effect.gen(function* () {
+    const offered = yield* offer()
+
+    return { tools: offered.plans.map(toolOf), problems: offered.problems }
+  })
 
   const execute: BuiltinToolsProvider["execute"] = ({ tool, args, headers }) =>
     Effect.gen(function* () {
-      yield* reload
-      const plan = new Map(plansNow().map((item) => [item.toolName, item])).get(tool)
+      const plan = (yield* offer()).plans.find((item) => item.toolName === tool)
 
       if (!plan) {
         return yield* Effect.fail({ message: `Unknown built-in tool "${VIBEST_NAMESPACE}.${tool}"` })
@@ -418,22 +429,9 @@ export const make = Effect.fn("VibestApiTools.make")(function* (): Effect.fn.Ret
       return Option.isSome(decoded) ? decoded.value : text
     })
 
-  const list = (): ReadonlyArray<CodeModeTool> =>
-    plansNow().map((plan) => ({
-      server: VIBEST_NAMESPACE,
-      name: plan.toolName,
-      ...(plan.description !== undefined && { description: plan.description }),
-      inputSchema: plan.inputSchema,
-      execute: (args) => execute({ tool: plan.toolName, args }),
-    }))
-
   return {
     namespace: VIBEST_NAMESPACE,
-    get problems() {
-      return current.problems
-    },
-    reload,
-    list,
+    allowlist,
     execute,
   }
 })

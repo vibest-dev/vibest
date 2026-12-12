@@ -71,7 +71,7 @@ is absent without that entry and returns the decision result with it.
 An entry in `codemode.vibest` that is not an operation CodeMode can offer is ignored, and reported: vibestd logs a
 warning when it starts, `GET /api/codemode/declarations` returns it in `problems` (for the `vibest` server), and
 `vibest doctor` shows it under "CodeMode (vibest.json)" with the list of valid keys. A comment or trailing comma in
-`vibest.json` does not replace an explicit allowlist with the default. The allowlist is read again when `vibest doctor`
-or a CodeMode script runs. An invalid `codemode` value keeps the last allowlist that decoded, and doctor names it. A
+`vibest.json` does not replace an explicit allowlist with the default. Declarations, a script, and automation validation all read that allowlist through one effect, so an edit is
+visible to the next of those without a prior reload. An invalid `codemode` value keeps the last allowlist that decoded, and doctor names it. A
 missing file uses the default allowlist. A file that cannot be read does not: the last allowlist stays, and doctor
 names the read error. Working means `vibest doctor` names an unknown key and the valid ones.
