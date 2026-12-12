@@ -26,7 +26,7 @@ const endpoints = HttpApiGroup.make("server.mcp").add(
   HttpApiEndpoint.delete("mcp.remove", "/api/mcp/server/:server", {
     params: ServerPath,
     success: Schema.Void,
-    error: [Forbidden, Mcp.McpServerNotFound],
+    error: [Forbidden, Mcp.McpServerNotFound, Mcp.ConfigError],
   })
     .middleware(UserMiddleware)
     .pipe(described("Remove an MCP server", "user")),
