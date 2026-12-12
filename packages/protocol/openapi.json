@@ -1,6 +1,6 @@
 {
-  "protocol": 52,
-  "generation": 22,
+  "protocol": 53,
+  "generation": 23,
   "capabilities": {
     "http": true,
     "requests": true,
@@ -148,7 +148,7 @@
     "openapi": "3.1.0",
     "info": {
       "title": "vibest HttpApi",
-      "version": "52"
+      "version": "53"
     },
     "paths": {
       "/api/project/location": {
@@ -285,7 +285,8 @@
               }
             },
             "required": true
-          }
+          },
+          "x-vibest-access": "user"
         },
         "get": {
           "tags": [
@@ -403,7 +404,8 @@
               }
             }
           },
-          "summary": "Find the project of a folder"
+          "summary": "Find the project of a folder",
+          "x-vibest-access": "user"
         },
         "patch": {
           "tags": [
@@ -521,7 +523,8 @@
               }
             },
             "required": true
-          }
+          },
+          "x-vibest-access": "user"
         }
       },
       "/api/project": {
@@ -645,7 +648,8 @@
               }
             },
             "required": true
-          }
+          },
+          "x-vibest-access": "user"
         },
         "get": {
           "tags": [
@@ -782,7 +786,8 @@
               }
             }
           },
-          "summary": "List projects"
+          "summary": "List projects",
+          "x-vibest-access": "user"
         }
       },
       "/api/project/{projectId}/archive": {
@@ -908,7 +913,8 @@
               }
             },
             "required": true
-          }
+          },
+          "x-vibest-access": "user"
         }
       },
       "/api/project/current": {
@@ -1017,7 +1023,8 @@
               }
             }
           },
-          "summary": "The project folder: its directory and its preferences, notes, memory and artifacts paths"
+          "summary": "The project folder: its directory and its preferences, notes, memory and artifacts paths",
+          "x-vibest-access": "agent"
         }
       },
       "/api/project/current/search": {
@@ -1146,7 +1153,8 @@
               }
             }
           },
-          "summary": "Search the project folder's memory and artifacts for text"
+          "summary": "Search the project folder's memory and artifacts for text",
+          "x-vibest-access": "agent"
         }
       },
       "/api/project/clone": {
@@ -1627,7 +1635,8 @@
               }
             },
             "required": true
-          }
+          },
+          "x-vibest-access": "agent"
         }
       },
       "/api/session": {
@@ -1818,6 +1827,7 @@
             }
           },
           "summary": "List sessions",
+          "x-vibest-access": "agent",
           "x-cli": {
             "command": "ls",
             "brief": "List sessions that have not exited, as JSON",
@@ -1976,6 +1986,7 @@
             }
           },
           "summary": "Get session",
+          "x-vibest-access": "agent",
           "x-cli": {
             "command": "result",
             "brief": "A session and its latest reply, as JSON",
@@ -2099,7 +2110,8 @@
               }
             }
           },
-          "summary": "Get session statuses: a map from session id to the agent's observed status, finished turns and git state"
+          "summary": "Get session statuses: a map from session id to the agent's observed status, finished turns and git state",
+          "x-vibest-access": "agent"
         }
       },
       "/api/session/{sessionId}/read": {
@@ -2247,6 +2259,7 @@
             }
           },
           "summary": "Read session terminal",
+          "x-vibest-access": "owner",
           "x-cli": {
             "command": "read",
             "brief": "Print the last lines of a session's terminal",
@@ -2479,7 +2492,8 @@
               }
             },
             "required": true
-          }
+          },
+          "x-vibest-access": "agent"
         }
       },
       "/api/session/launch": {
@@ -2644,7 +2658,8 @@
               }
             },
             "required": true
-          }
+          },
+          "x-vibest-access": "user"
         }
       },
       "/api/session/attach": {
@@ -2790,7 +2805,8 @@
               }
             },
             "required": true
-          }
+          },
+          "x-vibest-access": "cli"
         }
       },
       "/api/session/claim": {
@@ -2969,7 +2985,8 @@
               }
             },
             "required": true
-          }
+          },
+          "x-vibest-access": "cli"
         }
       },
       "/api/session/{sessionId}/send": {
@@ -3125,6 +3142,10 @@
             },
             "required": true
           },
+          "x-vibest-access": [
+            "owner",
+            "session"
+          ],
           "x-cli": {
             "command": "send",
             "brief": "Queue a message for a session",
@@ -3298,6 +3319,7 @@
             }
           },
           "summary": "Interrupt session",
+          "x-vibest-access": "owner",
           "x-cli": {
             "command": "interrupt",
             "brief": "Stop a session's running execution",
@@ -3457,6 +3479,7 @@
             }
           },
           "summary": "Stop session process",
+          "x-vibest-access": "owner",
           "x-cli": {
             "command": "stop",
             "brief": "End a session process; the next send resumes it",
@@ -3663,6 +3686,7 @@
             },
             "required": true
           },
+          "x-vibest-access": "owner",
           "x-cli": {
             "command": "handoff",
             "about": "Hand this session over to another harness, provider or model; the session id and conversation continue",
@@ -3928,6 +3952,7 @@
             },
             "required": true
           },
+          "x-vibest-access": "owner",
           "x-cli": {
             "command": "archive",
             "brief": "End a session for good and remove its clean worktree",
@@ -4094,7 +4119,8 @@
               }
             },
             "required": true
-          }
+          },
+          "x-vibest-access": "agent"
         }
       },
       "/api/session/unlink": {
@@ -4243,7 +4269,8 @@
               }
             },
             "required": true
-          }
+          },
+          "x-vibest-access": "agent"
         }
       },
       "/api/session/{sessionId}/seen": {
@@ -4369,7 +4396,8 @@
               }
             },
             "required": true
-          }
+          },
+          "x-vibest-access": "user"
         }
       },
       "/api/experimental/session/{sessionId}/log": {
@@ -4522,7 +4550,8 @@
             }
           },
           "description": "Read one session's stored facts in order, internal ones included, a page at a time: cursor.next is the after of the next page. A read, not a subscription: live facts are on event.subscribe.",
-          "summary": "Read the session log"
+          "summary": "Read the session log",
+          "x-vibest-access": "user"
         }
       },
       "/api/inbox/take": {
@@ -4765,7 +4794,8 @@
               }
             }
           },
-          "summary": "Take next inbox batch"
+          "summary": "Take next inbox batch",
+          "x-vibest-access": "session"
         }
       },
       "/api/inbox/wait": {
@@ -4886,7 +4916,8 @@
               }
             }
           },
-          "summary": "Wait until an inbox batch can be taken or vibestd interrupts the session"
+          "summary": "Wait until an inbox batch can be taken or vibestd interrupts the session",
+          "x-vibest-access": "session"
         }
       },
       "/api/inbox/subscribe": {
@@ -5082,7 +5113,8 @@
               }
             }
           },
-          "summary": "Subscribe to inbox wakeups and interrupts"
+          "summary": "Subscribe to inbox wakeups and interrupts",
+          "x-vibest-access": "session"
         }
       },
       "/api/hook/{harness}/ready": {
@@ -5198,7 +5230,8 @@
               }
             },
             "required": true
-          }
+          },
+          "x-vibest-access": "session"
         }
       },
       "/api/hook/{harness}/prompt": {
@@ -5352,7 +5385,8 @@
               }
             },
             "required": true
-          }
+          },
+          "x-vibest-access": "session"
         }
       },
       "/api/hook/{harness}/execution-end": {
@@ -5475,7 +5509,8 @@
               }
             },
             "required": true
-          }
+          },
+          "x-vibest-access": "session"
         }
       },
       "/api/hook/{harness}/guard": {
@@ -5600,7 +5635,8 @@
               }
             },
             "required": true
-          }
+          },
+          "x-vibest-access": "session"
         }
       },
       "/api/worktree": {
@@ -5729,7 +5765,8 @@
               }
             }
           },
-          "summary": "List worktrees"
+          "summary": "List worktrees",
+          "x-vibest-access": "open"
         }
       },
       "/api/agent": {
@@ -5843,7 +5880,8 @@
               }
             }
           },
-          "summary": "List agent definitions"
+          "summary": "List agent definitions",
+          "x-vibest-access": "open"
         }
       },
       "/api/agent/outdated": {
@@ -5940,7 +5978,8 @@
               }
             }
           },
-          "summary": "List outdated agents"
+          "summary": "List outdated agents",
+          "x-vibest-access": "user"
         }
       },
       "/api/agent/restart": {
@@ -6040,7 +6079,8 @@
               }
             },
             "required": true
-          }
+          },
+          "x-vibest-access": "user"
         }
       },
       "/api/harness": {
@@ -6154,7 +6194,8 @@
               }
             }
           },
-          "summary": "List harnesses: whether each can start and the state of its model list"
+          "summary": "List harnesses: whether each can start and the state of its model list",
+          "x-vibest-access": "open"
         }
       },
       "/api/harness/{harness}": {
@@ -6280,7 +6321,8 @@
               }
             }
           },
-          "summary": "Get one harness"
+          "summary": "Get one harness",
+          "x-vibest-access": "open"
         }
       },
       "/api/harness/{harness}/model": {
@@ -6434,7 +6476,8 @@
               }
             }
           },
-          "summary": "List a harness's models from the kept list; waits only for the harness's first listing, at most 15 seconds"
+          "summary": "List a harness's models from the kept list; waits only for the harness's first listing, at most 15 seconds",
+          "x-vibest-access": "open"
         }
       },
       "/api/harness/{harness}/setup": {
@@ -6550,7 +6593,8 @@
               }
             }
           },
-          "summary": "List the setup changes a harness still needs"
+          "summary": "List the setup changes a harness still needs",
+          "x-vibest-access": "user"
         },
         "post": {
           "tags": [
@@ -6667,7 +6711,8 @@
               }
             },
             "required": true
-          }
+          },
+          "x-vibest-access": "user"
         }
       },
       "/api/runtime/doctor": {
@@ -6760,7 +6805,8 @@
               }
             },
             "required": true
-          }
+          },
+          "x-vibest-access": "open"
         }
       },
       "/api/plugin": {
@@ -6843,7 +6889,8 @@
               }
             }
           },
-          "summary": "List loaded plugins"
+          "summary": "List loaded plugins",
+          "x-vibest-access": "open"
         }
       },
       "/api/mcp": {
@@ -6940,7 +6987,8 @@
               }
             }
           },
-          "summary": "List configured MCP servers"
+          "summary": "List configured MCP servers",
+          "x-vibest-access": "agent"
         }
       },
       "/api/mcp/server/{server}": {
@@ -7063,7 +7111,8 @@
               }
             },
             "required": true
-          }
+          },
+          "x-vibest-access": "user"
         },
         "delete": {
           "tags": [
@@ -7163,7 +7212,8 @@
               }
             }
           },
-          "summary": "Remove an MCP server"
+          "summary": "Remove an MCP server",
+          "x-vibest-access": "user"
         }
       },
       "/api/mcp/server/{server}/connect": {
@@ -7272,7 +7322,8 @@
               }
             }
           },
-          "summary": "Connect an MCP server"
+          "summary": "Connect an MCP server",
+          "x-vibest-access": "agent"
         }
       },
       "/api/mcp/server/{server}/disconnect": {
@@ -7374,7 +7425,8 @@
               }
             }
           },
-          "summary": "Disconnect an MCP server"
+          "summary": "Disconnect an MCP server",
+          "x-vibest-access": "agent"
         }
       },
       "/api/mcp/tool": {
@@ -7483,7 +7535,8 @@
               }
             }
           },
-          "summary": "List MCP tools"
+          "summary": "List MCP tools",
+          "x-vibest-access": "agent"
         }
       },
       "/api/mcp/tool/search": {
@@ -7589,7 +7642,8 @@
               }
             }
           },
-          "summary": "Search MCP tools"
+          "summary": "Search MCP tools",
+          "x-vibest-access": "agent"
         }
       },
       "/api/mcp/server/{server}/tool/{tool}": {
@@ -7709,7 +7763,8 @@
               }
             }
           },
-          "summary": "Describe an MCP tool"
+          "summary": "Describe an MCP tool",
+          "x-vibest-access": "agent"
         }
       },
       "/api/mcp/server/{server}/tool/{tool}/call": {
@@ -7856,7 +7911,8 @@
               }
             },
             "required": true
-          }
+          },
+          "x-vibest-access": "agent"
         }
       },
       "/api/mcp/server/{server}/event": {
@@ -7975,7 +8031,8 @@
               }
             }
           },
-          "summary": "List MCP server event types"
+          "summary": "List MCP server event types",
+          "x-vibest-access": "agent"
         }
       },
       "/api/mcp/server/{server}/skill": {
@@ -8094,7 +8151,8 @@
               }
             }
           },
-          "summary": "List SEP-2640 skills advertised by an MCP server"
+          "summary": "List SEP-2640 skills advertised by an MCP server",
+          "x-vibest-access": "agent"
         }
       },
       "/api/mcp/server/{server}/resource/read": {
@@ -8233,7 +8291,8 @@
               }
             },
             "required": true
-          }
+          },
+          "x-vibest-access": "agent"
         }
       },
       "/api/codemode/execute": {
@@ -8355,7 +8414,8 @@
               }
             },
             "required": true
-          }
+          },
+          "x-vibest-access": "agent"
         }
       },
       "/api/codemode/declarations": {
@@ -8461,7 +8521,8 @@
               }
             }
           },
-          "summary": "Render TypeScript declarations for MCP tools available in CodeMode"
+          "summary": "Render TypeScript declarations for MCP tools available in CodeMode",
+          "x-vibest-access": "agent"
         }
       },
       "/api/automation": {
@@ -8590,7 +8651,8 @@
               }
             },
             "required": true
-          }
+          },
+          "x-vibest-access": "agent"
         },
         "get": {
           "tags": [
@@ -8744,6 +8806,7 @@
             }
           },
           "summary": "List automations",
+          "x-vibest-access": "agent",
           "x-cli": {
             "command": "automation ls",
             "output": "page",
@@ -8873,6 +8936,7 @@
             }
           },
           "summary": "Get one automation by id",
+          "x-vibest-access": "agent",
           "x-cli": {
             "command": "automation get",
             "output": "object",
@@ -9015,7 +9079,8 @@
               }
             },
             "required": true
-          }
+          },
+          "x-vibest-access": "agent"
         },
         "delete": {
           "tags": [
@@ -9117,6 +9182,7 @@
             }
           },
           "summary": "Remove an automation",
+          "x-vibest-access": "agent",
           "x-cli": {
             "command": "automation remove",
             "aliases": [
@@ -9244,6 +9310,7 @@
             }
           },
           "summary": "Pause an automation",
+          "x-vibest-access": "agent",
           "x-cli": {
             "command": "automation pause",
             "output": "object",
@@ -9375,6 +9442,7 @@
             }
           },
           "summary": "Resume a paused automation",
+          "x-vibest-access": "agent",
           "x-cli": {
             "command": "automation resume",
             "output": "object",
@@ -9478,7 +9546,8 @@
               }
             }
           },
-          "summary": "Trigger all due automations immediately"
+          "summary": "Trigger all due automations immediately",
+          "x-vibest-access": "agent"
         }
       },
       "/api/automation/{automationId}/run-now": {
@@ -9596,6 +9665,7 @@
             }
           },
           "summary": "Run an automation once immediately",
+          "x-vibest-access": "agent",
           "x-cli": {
             "command": "automation run-now",
             "output": "object",
@@ -9718,7 +9788,8 @@
             }
           },
           "description": "Retrieve available integrations and their authentication methods.",
-          "summary": "List integrations"
+          "summary": "List integrations",
+          "x-vibest-access": "agent"
         }
       },
       "/api/integration/{integrationId}/connect/key": {
@@ -9841,7 +9912,8 @@
               }
             },
             "required": true
-          }
+          },
+          "x-vibest-access": "user"
         }
       },
       "/api/integration/{integrationId}/connect/oauth": {
@@ -9964,7 +10036,8 @@
             }
           },
           "description": "Start an OAuth attempt and return the authorization details.",
-          "summary": "Begin OAuth connection"
+          "summary": "Begin OAuth connection",
+          "x-vibest-access": "user"
         }
       },
       "/api/integration/{integrationId}/connect/oauth/{attemptId}": {
@@ -10082,7 +10155,8 @@
             }
           },
           "description": "Poll the current status of an OAuth attempt.",
-          "summary": "Get OAuth attempt status"
+          "summary": "Get OAuth attempt status",
+          "x-vibest-access": "user"
         },
         "delete": {
           "tags": [
@@ -10188,7 +10262,8 @@
             }
           },
           "description": "Cancel an OAuth attempt and release its resources.",
-          "summary": "Cancel OAuth connection"
+          "summary": "Cancel OAuth connection",
+          "x-vibest-access": "user"
         }
       },
       "/api/integration/{integrationId}/connect/oauth/{attemptId}/complete": {
@@ -10309,7 +10384,8 @@
               }
             },
             "required": true
-          }
+          },
+          "x-vibest-access": "user"
         }
       },
       "/api/credential": {
@@ -10417,7 +10493,8 @@
             }
           },
           "description": "List every stored integration credential without its secret value.",
-          "summary": "List credentials"
+          "summary": "List credentials",
+          "x-vibest-access": "agent"
         }
       },
       "/api/credential/{credentialId}/activate": {
@@ -10527,7 +10604,8 @@
             }
           },
           "description": "Activate a stored integration credential.",
-          "summary": "Activate credential"
+          "summary": "Activate credential",
+          "x-vibest-access": "user"
         }
       },
       "/api/credential/{credentialId}": {
@@ -10637,7 +10715,8 @@
             }
           },
           "description": "Remove a stored integration credential.",
-          "summary": "Remove credential"
+          "summary": "Remove credential",
+          "x-vibest-access": "user"
         }
       },
       "/api/secret": {
@@ -10745,7 +10824,8 @@
             }
           },
           "description": "List stored secret names, descriptions and update times, and auth/<integration> for active keys, without values.",
-          "summary": "List secrets"
+          "summary": "List secrets",
+          "x-vibest-access": "agent"
         }
       },
       "/api/secret/{secret}": {
@@ -10865,7 +10945,8 @@
               }
             },
             "required": true
-          }
+          },
+          "x-vibest-access": "user"
         },
         "delete": {
           "tags": [
@@ -10976,7 +11057,8 @@
             }
           },
           "description": "Remove a stored secret.",
-          "summary": "Remove secret"
+          "summary": "Remove secret",
+          "x-vibest-access": "user"
         }
       },
       "/api/secret/{secret}/value": {
@@ -11096,7 +11178,8 @@
             }
           },
           "description": "Return a stored secret value or the active key of auth/<integration>; the user only.",
-          "summary": "Reveal secret"
+          "summary": "Reveal secret",
+          "x-vibest-access": "user"
         }
       },
       "/api/secret/file/read": {
@@ -11214,7 +11297,8 @@
               }
             },
             "required": true
-          }
+          },
+          "x-vibest-access": "agent"
         }
       },
       "/api/secret/file/write": {
@@ -11332,7 +11416,8 @@
               }
             },
             "required": true
-          }
+          },
+          "x-vibest-access": "agent"
         }
       },
       "/api/experimental/generate/decisions": {
@@ -11473,7 +11558,8 @@
               }
             },
             "required": true
-          }
+          },
+          "x-vibest-access": "agent"
         }
       },
       "/api/issue": {
@@ -11603,6 +11689,7 @@
             },
             "required": true
           },
+          "x-vibest-access": "agent",
           "x-cli": {
             "command": "issue create",
             "output": "object",
@@ -11768,6 +11855,7 @@
             }
           },
           "summary": "List issues",
+          "x-vibest-access": "agent",
           "x-cli": {
             "command": "issue ls",
             "output": "page",
@@ -11931,6 +12019,7 @@
             },
             "required": true
           },
+          "x-vibest-access": "agent",
           "x-cli": {
             "command": "issue update",
             "output": "object",
@@ -12104,6 +12193,7 @@
             }
           },
           "summary": "Get one issue and its sessions",
+          "x-vibest-access": "agent",
           "x-cli": {
             "command": "issue get",
             "output": "object",
@@ -12248,6 +12338,7 @@
             },
             "required": true
           },
+          "x-vibest-access": "agent",
           "x-cli": {
             "command": "attention open",
             "output": "object",
@@ -12420,6 +12511,7 @@
             }
           },
           "summary": "List attention items",
+          "x-vibest-access": "agent",
           "x-cli": {
             "command": "attention ls",
             "output": "page",
@@ -12577,7 +12669,8 @@
             }
           },
           "description": "The A2UI v1.0 messages of an open item's ui, compiled from the source its agent wrote. A client that cannot draw them shows the summary",
-          "summary": "Compile an open item's ui"
+          "summary": "Compile an open item's ui",
+          "x-vibest-access": "agent"
         }
       },
       "/api/attention/resolve": {
@@ -12727,6 +12820,7 @@
             },
             "required": true
           },
+          "x-vibest-access": "agent",
           "x-cli": {
             "command": "attention resolve",
             "output": "page",
@@ -12829,7 +12923,8 @@
               }
             }
           },
-          "summary": "List harness accounts and their usage limits"
+          "summary": "List harness accounts and their usage limits",
+          "x-vibest-access": "open"
         }
       },
       "/api/machine": {
@@ -12926,7 +13021,8 @@
               }
             }
           },
-          "summary": "List machines"
+          "summary": "List machines",
+          "x-vibest-access": "open"
         },
         "post": {
           "tags": [
@@ -13061,7 +13157,8 @@
               }
             },
             "required": true
-          }
+          },
+          "x-vibest-access": "user"
         }
       },
       "/api/machine/load": {
@@ -13319,7 +13416,8 @@
               }
             }
           },
-          "summary": "Read machine load"
+          "summary": "Read machine load",
+          "x-vibest-access": "open"
         }
       },
       "/api/machine/{machine}/connect": {
@@ -13429,7 +13527,8 @@
               }
             }
           },
-          "summary": "Connect to machine now"
+          "summary": "Connect to machine now",
+          "x-vibest-access": "user"
         }
       },
       "/api/machine/{machine}": {
@@ -13539,7 +13638,8 @@
               }
             }
           },
-          "summary": "Remove machine"
+          "summary": "Remove machine",
+          "x-vibest-access": "user"
         }
       },
       "/api/remote/hello": {
@@ -13646,7 +13746,8 @@
               }
             },
             "required": true
-          }
+          },
+          "x-vibest-access": "remote"
         }
       },
       "/api/remote/run": {
@@ -13825,7 +13926,8 @@
               }
             },
             "required": true
-          }
+          },
+          "x-vibest-access": "remote"
         }
       },
       "/api/remote/outbox": {
@@ -14099,7 +14201,8 @@
               }
             }
           },
-          "summary": "Stream remote outbox"
+          "summary": "Stream remote outbox",
+          "x-vibest-access": "remote"
         }
       },
       "/api/remote/ack": {
@@ -14199,7 +14302,8 @@
               }
             },
             "required": true
-          }
+          },
+          "x-vibest-access": "remote"
         }
       },
       "/api/remote/link": {
@@ -14323,7 +14427,8 @@
               }
             },
             "required": true
-          }
+          },
+          "x-vibest-access": "remote"
         }
       },
       "/api/remote/unlink": {
@@ -14447,7 +14552,8 @@
               }
             },
             "required": true
-          }
+          },
+          "x-vibest-access": "remote"
         }
       },
       "/api/event": {
@@ -14486,13 +14592,11 @@
                       "session.archived",
                       "session.linked",
                       "session.unlinked",
-                      "session.execution.allocated",
                       "session.execution.started",
                       "session.execution.succeeded",
                       "session.execution.failed",
                       "session.execution.interrupted",
                       "session.execution.unresolved",
-                      "session.execution.input.typed",
                       "session.inbox.enqueued",
                       "session.inbox.delivered",
                       "session.inbox.failed",
@@ -14527,13 +14631,11 @@
                         "session.archived",
                         "session.linked",
                         "session.unlinked",
-                        "session.execution.allocated",
                         "session.execution.started",
                         "session.execution.succeeded",
                         "session.execution.failed",
                         "session.execution.interrupted",
                         "session.execution.unresolved",
-                        "session.execution.input.typed",
                         "session.inbox.enqueued",
                         "session.inbox.delivered",
                         "session.inbox.failed",
@@ -15576,33 +15678,6 @@
                                       "type": "string",
                                       "minLength": 1
                                     },
-                                    "origin": {
-                                      "type": "object",
-                                      "properties": {
-                                        "machineId": {
-                                          "type": "string",
-                                          "minLength": 1
-                                        },
-                                        "projectId": {
-                                          "type": "string",
-                                          "minLength": 1
-                                        },
-                                        "sessionId": {
-                                          "type": "string",
-                                          "minLength": 1
-                                        }
-                                      },
-                                      "required": [
-                                        "machineId",
-                                        "projectId"
-                                      ],
-                                      "additionalProperties": false
-                                    },
-                                    "messageId": {
-                                      "type": "integer",
-                                      "maximum": 9007199254740991,
-                                      "exclusiveMinimum": 0
-                                    },
                                     "harness": {
                                       "type": "string"
                                     },
@@ -15613,9 +15688,6 @@
                                     "model": {
                                       "type": "string",
                                       "minLength": 1
-                                    },
-                                    "runtime": {
-                                      "type": "string"
                                     },
                                     "routing": {
                                       "type": "object",
@@ -15747,8 +15819,7 @@
                                     "agent",
                                     "title",
                                     "directory",
-                                    "harness",
-                                    "runtime"
+                                    "harness"
                                   ],
                                   "additionalProperties": false
                                 }
@@ -15834,9 +15905,6 @@
                                     "model": {
                                       "type": "string",
                                       "minLength": 1
-                                    },
-                                    "runtime": {
-                                      "type": "string"
                                     },
                                     "routing": {
                                       "type": "object",
@@ -15961,11 +16029,6 @@
                                       ],
                                       "additionalProperties": false
                                     },
-                                    "processId": {
-                                      "type": "integer",
-                                      "maximum": 9007199254740991,
-                                      "exclusiveMinimum": 0
-                                    },
                                     "actor": {
                                       "anyOf": [
                                         {
@@ -16068,7 +16131,6 @@
                                   "required": [
                                     "sessionId",
                                     "harness",
-                                    "runtime",
                                     "actor"
                                   ],
                                   "additionalProperties": false
@@ -16816,98 +16878,6 @@
                                 "type": {
                                   "type": "string",
                                   "enum": [
-                                    "session.execution.allocated"
-                                  ]
-                                },
-                                "durable": {
-                                  "type": "object",
-                                  "properties": {
-                                    "aggregateId": {
-                                      "type": "string",
-                                      "minLength": 1
-                                    },
-                                    "seq": {
-                                      "type": "integer",
-                                      "minimum": 1,
-                                      "maximum": 9007199254740991
-                                    },
-                                    "version": {
-                                      "type": "integer",
-                                      "minimum": 1,
-                                      "maximum": 9007199254740991
-                                    }
-                                  },
-                                  "required": [
-                                    "aggregateId",
-                                    "seq",
-                                    "version"
-                                  ],
-                                  "additionalProperties": false
-                                },
-                                "data": {
-                                  "type": "object",
-                                  "properties": {
-                                    "sessionId": {
-                                      "type": "string",
-                                      "minLength": 1
-                                    },
-                                    "executionId": {
-                                      "type": "integer",
-                                      "maximum": 9007199254740991,
-                                      "exclusiveMinimum": 0
-                                    },
-                                    "processId": {
-                                      "type": "integer",
-                                      "maximum": 9007199254740991,
-                                      "exclusiveMinimum": 0
-                                    },
-                                    "typed": {
-                                      "type": "string",
-                                      "minLength": 1
-                                    }
-                                  },
-                                  "required": [
-                                    "sessionId",
-                                    "executionId"
-                                  ],
-                                  "additionalProperties": false
-                                }
-                              },
-                              "required": [
-                                "eventId",
-                                "createdAt",
-                                "type",
-                                "durable",
-                                "data"
-                              ],
-                              "additionalProperties": false
-                            },
-                            {
-                              "type": "object",
-                              "properties": {
-                                "eventId": {
-                                  "type": "string",
-                                  "pattern": "^evt_[0-9a-f]{12}[0-9A-Za-z]{14}$"
-                                },
-                                "createdAt": {
-                                  "type": "integer",
-                                  "minimum": -9007199254740991,
-                                  "maximum": 9007199254740991
-                                },
-                                "machine": {
-                                  "anyOf": [
-                                    {
-                                      "type": "string",
-                                      "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                                    },
-                                    {
-                                      "type": "null"
-                                    }
-                                  ]
-                                },
-                                "type": {
-                                  "type": "string",
-                                  "enum": [
                                     "session.execution.started"
                                   ]
                                 },
@@ -16944,11 +16914,6 @@
                                       "minLength": 1
                                     },
                                     "executionId": {
-                                      "type": "integer",
-                                      "maximum": 9007199254740991,
-                                      "exclusiveMinimum": 0
-                                    },
-                                    "processId": {
                                       "type": "integer",
                                       "maximum": 9007199254740991,
                                       "exclusiveMinimum": 0
@@ -17519,94 +17484,6 @@
                                 "type": {
                                   "type": "string",
                                   "enum": [
-                                    "session.execution.input.typed"
-                                  ]
-                                },
-                                "durable": {
-                                  "type": "object",
-                                  "properties": {
-                                    "aggregateId": {
-                                      "type": "string",
-                                      "minLength": 1
-                                    },
-                                    "seq": {
-                                      "type": "integer",
-                                      "minimum": 1,
-                                      "maximum": 9007199254740991
-                                    },
-                                    "version": {
-                                      "type": "integer",
-                                      "minimum": 1,
-                                      "maximum": 9007199254740991
-                                    }
-                                  },
-                                  "required": [
-                                    "aggregateId",
-                                    "seq",
-                                    "version"
-                                  ],
-                                  "additionalProperties": false
-                                },
-                                "data": {
-                                  "type": "object",
-                                  "properties": {
-                                    "sessionId": {
-                                      "type": "string",
-                                      "minLength": 1
-                                    },
-                                    "executionId": {
-                                      "type": "integer",
-                                      "maximum": 9007199254740991,
-                                      "exclusiveMinimum": 0
-                                    },
-                                    "typed": {
-                                      "type": "string",
-                                      "minLength": 1
-                                    }
-                                  },
-                                  "required": [
-                                    "sessionId",
-                                    "executionId",
-                                    "typed"
-                                  ],
-                                  "additionalProperties": false
-                                }
-                              },
-                              "required": [
-                                "eventId",
-                                "createdAt",
-                                "type",
-                                "durable",
-                                "data"
-                              ],
-                              "additionalProperties": false
-                            },
-                            {
-                              "type": "object",
-                              "properties": {
-                                "eventId": {
-                                  "type": "string",
-                                  "pattern": "^evt_[0-9a-f]{12}[0-9A-Za-z]{14}$"
-                                },
-                                "createdAt": {
-                                  "type": "integer",
-                                  "minimum": -9007199254740991,
-                                  "maximum": 9007199254740991
-                                },
-                                "machine": {
-                                  "anyOf": [
-                                    {
-                                      "type": "string",
-                                      "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                                    },
-                                    {
-                                      "type": "null"
-                                    }
-                                  ]
-                                },
-                                "type": {
-                                  "type": "string",
-                                  "enum": [
                                     "session.inbox.enqueued"
                                   ]
                                 },
@@ -17745,16 +17622,7 @@
                                         }
                                       ]
                                     },
-                                    "senderExecutionId": {
-                                      "type": "integer",
-                                      "maximum": 9007199254740991,
-                                      "exclusiveMinimum": 0
-                                    },
                                     "requestId": {
-                                      "type": "string",
-                                      "minLength": 1
-                                    },
-                                    "transferId": {
                                       "type": "string",
                                       "minLength": 1
                                     },
@@ -18425,7 +18293,8 @@
             }
           },
           "description": "One live stream of every public event. The first event, server.connected, carries only this stream's id; then project, session, machine, harness and issue rows (*.updated, *.removed) and the public stored facts arrive as they commit. A client reads the current state from the list endpoints after server.connected, keeps the events that arrive while a read is in flight and applies them after its answer, in order. Each connected machine's events follow with machine set, starting with its own server.connected, the signal to read that machine's lists. Volatile: a reader that falls behind is failed with EventDeliveryFailed and nothing is replayed; subscribe again and read again.",
-          "summary": "Subscribe to events"
+          "summary": "Subscribe to events",
+          "x-vibest-access": "user"
         }
       },
       "/api/debug/heap-dump": {
@@ -18550,7 +18419,8 @@
               }
             },
             "required": true
-          }
+          },
+          "x-vibest-access": "agent"
         }
       },
       "/api/server/ping": {
@@ -18583,7 +18453,11 @@
               }
             }
           },
-          "summary": "Ping server"
+          "summary": "Ping server",
+          "x-vibest-access": [
+            "open",
+            "remote"
+          ]
         }
       },
       "/api/server/concurrency": {
@@ -18666,7 +18540,8 @@
               }
             }
           },
-          "summary": "How many sessions may run at once, and problems in the concurrency rules"
+          "summary": "How many sessions may run at once, and problems in the concurrency rules",
+          "x-vibest-access": "open"
         }
       },
       "/api/server/requests": {
@@ -18749,7 +18624,8 @@
               }
             }
           },
-          "summary": "Requests answered since vibestd started"
+          "summary": "Requests answered since vibestd started",
+          "x-vibest-access": "open"
         }
       },
       "/api/server/stop": {
@@ -18846,7 +18722,8 @@
               }
             },
             "required": true
-          }
+          },
+          "x-vibest-access": "cli"
         }
       }
     },

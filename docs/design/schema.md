@@ -176,8 +176,10 @@ handoff notice (`request_id` `handoff:…`, taken first so the next carrier gets
 
 `packages/schema/src/event.ts` provides `Event.durable` and `Event.ephemeral`. The durable event definitions live in
 domain modules (`project-event.ts`, `session-event.ts`, `process-event.ts`, `machine-event.ts`), whose definitions are
-the field lists, and are registered in `packages/schema/src/durable-event-manifest.ts`; plugins subscribe only to the
-public ones (`PublicEvents`), the others are internal bookkeeping and transport. Each
+the field lists, and are registered in `packages/schema/src/durable-event-manifest.ts`. The public event set
+(`PublicEvents`) is what plugins and the HTTP event stream get: each entry is a stored definition, or a view of one
+(`Event.omit`) that leaves out fields describing how vibest works inside; `toPublic` turns a stored event into it. The
+others are internal bookkeeping and transport. Each
 durable definition carries `durable: { aggregate: "<field>", version: 1 }` (stored as `versionedType = "<name>.<version>"`)
 and a `schema`. `Bus.publish` reads `aggregate_id` from `data[def.durable.aggregate]` — every entity id
 (`projectId`, `sessionId`, `processId`, `messageId`, `machineId`) is explicit inside `data`. A key marked optional is absent,

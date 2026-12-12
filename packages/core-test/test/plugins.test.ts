@@ -564,11 +564,12 @@ describe("plugins: event.subscribe", () => {
         Effect.sync(() => held),
         (events) =>
           events.some(
-            (event) => event.durable.aggregateId === second.sessionId && event.type === "session.execution.allocated",
+            (event) => event.durable.aggregateId === second.sessionId && event.type === "session.inbox.delivered",
           ),
       )
 
       assert.isTrue(held.every((event) => isPublicEventType(event.type)))
+      assert.isFalse(held.some((event) => "runtime" in event.data || "processId" in event.data))
 
       for (const aggregate of new Set(held.map((event) => event.durable.aggregateId))) {
         const seqs = held.flatMap((event) => (event.durable.aggregateId === aggregate ? [event.durable.seq] : []))

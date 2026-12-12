@@ -401,6 +401,25 @@ export const HandedOff = Event.durable({
 export type HandedOff = Event.Payload<typeof HandedOff>
 
 export const Public = Event.inventory(
+  Event.omit(Created, ["origin", "messageId", "runtime"]),
+  Event.omit(HandedOff, ["runtime", "processId"]),
+  Renamed,
+  DirectoryChanged,
+  Archived,
+  Linked,
+  Unlinked,
+  Event.omit(ExecutionStarted, ["processId"]),
+  ExecutionSucceeded,
+  ExecutionFailed,
+  ExecutionInterrupted,
+  ExecutionUnresolved,
+  Event.omit(InboxEnqueued, ["senderExecutionId", "transferId"]),
+  InboxDelivered,
+  InboxFailed,
+  InboxDropped,
+)
+
+export const Durable = Event.inventory(
   Created,
   HandedOff,
   Renamed,
@@ -416,9 +435,8 @@ export const Public = Event.inventory(
   ExecutionUnresolved,
   ExecutionInputTyped,
   InboxEnqueued,
+  InboxDeliveryStarted,
   InboxDelivered,
   InboxFailed,
   InboxDropped,
 )
-
-export const Internal = Event.inventory(InboxDeliveryStarted)

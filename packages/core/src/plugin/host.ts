@@ -5,13 +5,14 @@ import {
   type PublicEventOf,
   PublicEvents,
   type PublicEventType,
+  toPublic,
 } from "@vibest/schema/durable-event-manifest"
 import { messageOf } from "@vibest/schema/error"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Effect, Layer, type Scope, Stream } from "effect"
+import { Effect, Layer, Predicate, type PubSub, type Scope, Stream } from "effect"
 
 import { Agents } from "../agent/registry.ts"
-import { Bus } from "../bus.ts"
+import { Bus, type BusEvent } from "../bus.ts"
 import { Admission } from "../dispatch/admission.ts"
 import { Dispatch } from "../dispatch/dispatch.ts"
 import { PlatformNode } from "../effect/platform.ts"
@@ -49,6 +50,12 @@ const hooksIn =
   (name, callback) =>
     Object.hasOwn(table, name) ? table[name](callback) : unsupported(domain, name)
 
+const facts = (subscription: PubSub.Subscription<BusEvent>) =>
+  Stream.fromSubscription(subscription).pipe(
+    Stream.map((event) => ("durable" in event ? toPublic(event) : undefined)),
+    Stream.filter(Predicate.isNotUndefined),
+  )
+
 export const factsFor = (bus: Bus.Interface, plugin: string): VibestPlugin.EventDomain["subscribe"] => {
   function subscribe<T extends PublicEventType = PublicEventType>(input?: {
     readonly types?: ReadonlyArray<T>
@@ -67,13 +74,10 @@ export const factsFor = (bus: Bus.Interface, plugin: string): VibestPlugin.Event
 
     if (known.size > 0)
       return Stream.unwrap(
-        Effect.andThen(
-          warned,
-          Effect.map(bus.subscribe([...known].map((type) => ({ type }))), Stream.fromSubscription),
-        ),
+        Effect.andThen(warned, Effect.map(bus.subscribe([...known].map((type) => ({ type }))), facts)),
       )
 
-    return Stream.unwrap(Effect.map(bus.subscribe(PublicEvents), Stream.fromSubscription))
+    return Stream.unwrap(Effect.map(bus.subscribe(PublicEvents), facts))
   }
 
   return subscribe
