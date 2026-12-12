@@ -2,18 +2,6 @@ package api
 
 import "encoding/json"
 
-const CapabilityAutomation = "automation"
-const CapabilityCodemode = "codemode"
-const CapabilityEvents = "events"
-const CapabilityHarnessSetup = "harnessSetup"
-const CapabilityHeapDump = "heapDump"
-const CapabilityHttp = "http"
-const CapabilityMcp = "mcp"
-const CapabilityProjects = "projects"
-const CapabilityRequests = "requests"
-const CapabilityStop = "stop"
-const CapabilityWatch = "watch"
-
 type Endpoint struct {
 	ID     string
 	Method string

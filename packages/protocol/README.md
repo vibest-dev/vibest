@@ -22,7 +22,7 @@ local vibestd with the machine header. When the client stops reading, the stream
 instead of buffering without bound; on that or any other end, subscribe again and read again. One session's stored facts are read a page at a time with
 `GET /api/experimental/session/{sessionId}/log?after=<seq>`.
 
-With capability `projects`: each project has `activity` (`blocked`, `done`, `working` or `idle`), and each session
+Each project has `activity` (`blocked`, `done`, `working` or `idle`), and each session
 `finished` (null: its runtime counts nothing) and may have `status` `done` (idle with a finished execution nobody looked at).
 A `Project` comes again whenever one of its sessions changes. Show these as they are. When a session's terminal is
 drawn in the focused window, send `POST /api/session/{sessionId}/seen` `{finished}` with the `finished` the stream last gave it, once per

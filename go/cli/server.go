@@ -203,7 +203,7 @@ func heapDump(file *string) error {
 	if err != nil {
 		return errors.New("vibestd is not running on " + socket)
 	}
-	if !pingHasCapability(ping, api.CapabilityHeapDump) {
+	if !pingMatchesProtocol(ping) {
 		return errors.New(described(ping) + " cannot write a heap snapshot; run vibest server restart to replace it with this vibest")
 	}
 	var reply api.DebugHeapDumpResponse

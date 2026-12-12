@@ -76,7 +76,7 @@ func TestPingResultFields(t *testing.T) {
 	if err := decodeInto([]byte(raw), &ping); err != nil {
 		t.Fatal(err)
 	}
-	if *ping.Protocol != 22 || ping.Version != "0.0.2-dev" || *ping.Pid != 1234 || *ping.Instance != "inst_1" || !ping.Capabilities[CapabilityEvents] {
+	if *ping.Protocol != 22 || ping.Version != "0.0.2-dev" || *ping.Pid != 1234 || *ping.Instance != "inst_1" || !ping.Capabilities["events"] {
 		t.Fatalf("decoded %+v", ping)
 	}
 }

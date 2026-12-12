@@ -125,42 +125,6 @@ describe("vibest.sock legacy and edge cases", () => {
       )
       assert.include(olderClient, `To keep vibest ${VERSION} instead`)
       assert.include(olderClient, "kill -TERM <pid>")
-      const needs = { capability: "harnesses", method: "harness.list" }
-      const lacking = yield* serve({ protocol: PROTOCOL, version: "0.9.0", runtimes: [], capabilities: {} })
-
-      const lackRefused = yield* Effect.exit(
-        withVibest(Claim.cli({}), () => Effect.die("must not call"), {
-          start: false,
-          needs,
-        }).pipe(Effect.provideService(Layout, lacking.layout)),
-      )
-
-      assert.strictEqual(failureTag(lackRefused), "IncompatibleServer")
-      const lackSaid = String(Exit.isFailure(lackRefused) && Cause.pretty(lackRefused.cause))
-      assert.include(lackSaid, "vibestd is older (0.9.0); run vibest upgrade")
-      assert.include(lackSaid, "has no harness.list")
-      assert.include(lackSaid, "vibest server restart")
-      assert.strictEqual(
-        yield* withVibest(Claim.cli({}), () => Effect.succeed("no need"), {
-          start: false,
-        }).pipe(Effect.provideService(Layout, lacking.layout)),
-        "no need",
-      )
-
-      const having = yield* serve({
-        protocol: PROTOCOL,
-        version: "0.9.0",
-        runtimes: [],
-        capabilities: { harnesses: true },
-      })
-
-      assert.strictEqual(
-        yield* withVibest(Claim.cli({}), () => Effect.succeed("ok"), {
-          start: false,
-          needs,
-        }).pipe(Effect.provideService(Layout, having.layout)),
-        "ok",
-      )
     }),
   )
 })

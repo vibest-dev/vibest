@@ -8,7 +8,6 @@ import { Predicate, Schema } from "effect"
 import { OpenApi } from "effect/http-api"
 
 import { VibestApi } from "../src/api.ts"
-import { CAPABILITIES } from "../src/protocol.ts"
 import {
   COMPONENT_REF_PREFIX,
   HEADER_CONSTANTS,
@@ -527,17 +526,7 @@ export const renderGoTypes = (): string => {
 
   for (const allocate of state.pending) allocate()
 
-  const header = [
-    "package api",
-    "",
-    'import "encoding/json"',
-    "",
-    ...Object.keys(CAPABILITIES)
-      .sort(asciiCompare)
-      .map((key) => `const Capability${toPascalCase(key)} = ${JSON.stringify(key)}`),
-    "",
-    ...endpointLines(endpoints),
-  ]
+  const header = ["package api", "", 'import "encoding/json"', "", ...endpointLines(endpoints)]
 
   return [header.join("\n"), ...state.thunks.map((thunk) => thunk())].join("\n\n") + "\n"
 }
