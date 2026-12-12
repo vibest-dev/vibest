@@ -3,7 +3,6 @@ package cli
 import (
 	"os"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -121,7 +120,7 @@ func TestApiOperationHelpShowsTheDescriptionFieldsAndAnExample(t *testing.T) {
 	for _, want := range []string{
 		"Update an issue\n",
 		"PATCH /api/issue/{issueId}",
-		"--issue-id          string, required  An issue: its number",
+		"--issue-id          string, required  An issue in this project: its number",
 		"--add-sessions      string[]  Link a session to it. Repeat for each",
 		"--status            string, one of: backlog,",
 		"Example:\n  vibest api issue.update --issue-id <issue-id>\n",
@@ -184,10 +183,78 @@ func TestApiResolvesLocalPathsAgainstTheCallerDirectoryAndSendsMachine(t *testin
 	}
 }
 
-func TestApiOffersMachineOnEveryOperationThatForwardsAndHasNoMachineFieldOfItsOwn(t *testing.T) {
-	for _, op := range Operations {
-		if op.Machine == slices.Contains([]string{"server.ping", "server.stop", "machine.add", "machine.connect", "machine.remove", "experimental.machine.load", "session.run"}, op.ID) {
-			t.Errorf("%s: Machine %v", op.ID, op.Machine)
+func TestApiOffersMachineOnlyWhenTheCallForwardsWithoutALocalProject(t *testing.T) {
+	c := readContract(t)
+	here := map[string]bool{}
+	project := map[string]bool{}
+	for _, methods := range c.Paths {
+		for _, operation := range methods {
+			here[operation.ID] = operation.Here != ""
+			for _, parameter := range operation.Parameters {
+				if parameter.In == "header" && parameter.Name == "vibest-project-id" {
+					project[operation.ID] = true
+				}
+			}
 		}
+	}
+	for _, op := range Operations {
+		own := false
+		for _, field := range op.Fields {
+			if field.Name == "machine" {
+				own = true
+			}
+		}
+		want := !here[op.ID] && !project[op.ID] && !own
+		if op.Machine != want {
+			t.Errorf("%s: Machine %v, want %v", op.ID, op.Machine, want)
+		}
+	}
+}
+
+func TestApiHidesHookInboxAttachAndClaimButKeepsTheirOutput(t *testing.T) {
+	hidden := []string{"hook.ready", "hook.prompt", "hook.executionEnd", "hook.guard", "inbox.take", "inbox.wait", "inbox.subscribe", "session.attach", "session.claim"}
+	offered := map[string]bool{}
+	for _, sub := range apiCommand().Subcommands {
+		offered[sub.Name] = true
+	}
+	listed := apiCase(t, "api")
+	session := apiCase(t, "api", "session")
+	if listed.code != 0 || session.code != 0 || !strings.Contains(session.stdout, "session.launch") || strings.Contains(listed.stdout, "hook") || strings.Contains(listed.stdout, "inbox") {
+		t.Fatalf("list %+v session %+v", listed, session)
+	}
+	for _, id := range hidden {
+		if offered[id] || operationNamed(id) == nil {
+			t.Errorf("%s offered %v metadata %v", id, offered[id], operationNamed(id) != nil)
+		}
+		searched := apiCase(t, "api", "--search", id)
+		ran := apiCase(t, "api", id)
+		if searched.stdout != "" || strings.Contains(session.stdout, id) || ran.code != 2 || !strings.Contains(ran.stderr, "unknown command") {
+			t.Errorf("%s search %q run %+v", id, searched.stdout, ran)
+		}
+	}
+	for _, id := range []string{"session.launch", "session.run", "debug.heapDump"} {
+		if !offered[id] {
+			t.Errorf("dropped %s", id)
+		}
+	}
+}
+
+func TestApiHelpUsesTheRequestShapeNotCuratedInputInstructions(t *testing.T) {
+	send := apiCase(t, "api", "session.send", "--help")
+	if send.code != 0 || strings.Contains(send.stdout, "or - to read") || !strings.Contains(send.stdout, "taken literally") {
+		t.Fatalf("send %+v", send)
+	}
+	attention := apiCase(t, "api", "attention.open", "--help")
+	if attention.code != 0 || strings.Contains(attention.stdout, "A file") || !strings.Contains(attention.stdout, `"type":"a2ui"`) {
+		t.Fatalf("attention %+v", attention)
+	}
+	added := apiCase(t, "api", "mcp.add", "--help")
+	if added.code != 0 || !strings.Contains(added.stdout, `'{"type":"local","command":["<command>"]}'`) {
+		t.Fatalf("mcp.add %+v", added)
+	}
+	updated := apiCase(t, "api", "issue.update", "--help")
+	got := apiCase(t, "api", "issue.get", "--help")
+	if strings.Contains(updated.stdout, "outside a project") || !strings.Contains(got.stdout, "outside a project") {
+		t.Fatalf("update %+v get %+v", updated, got)
 	}
 }

@@ -36,7 +36,9 @@ func apiCommand() *Command {
 		cmd.Subcommands = append(cmd.Subcommands, groupCommand(group))
 	}
 	for i := range Operations {
-		cmd.Subcommands = append(cmd.Subcommands, operationCommand(&Operations[i]))
+		if Operations[i].Raw {
+			cmd.Subcommands = append(cmd.Subcommands, operationCommand(&Operations[i]))
+		}
 	}
 	return cmd
 }
@@ -44,7 +46,7 @@ func apiCommand() *Command {
 func groupOperations(group string) []*Operation {
 	var out []*Operation
 	for i := range Operations {
-		if Operations[i].Group == group {
+		if Operations[i].Group == group && Operations[i].Raw {
 			out = append(out, &Operations[i])
 		}
 	}
@@ -80,6 +82,9 @@ func searchOperations(words string) []*Operation {
 	var out []*Operation
 	for i := range Operations {
 		op := &Operations[i]
+		if !op.Raw {
+			continue
+		}
 		text := strings.ToLower(op.ID + " " + op.Summary + " " + op.About)
 		if !slices.ContainsFunc(terms, func(term string) bool { return !strings.Contains(text, term) }) {
 			out = append(out, op)
@@ -124,7 +129,7 @@ func operationCommand(op *Operation) *Command {
 		About:     op.Summary,
 		Hide:      true,
 		LongAbout: operationHelp(op),
-		AfterHelp: "Example:\n  " + operationExample(op),
+		AfterHelp: "Example:\n  " + op.Example,
 		Returns:   []string{op.ID},
 		Run: func(m *Matches) int {
 			return apiRun(op, m)
@@ -206,45 +211,6 @@ func operationHelp(op *Operation) string {
 		}
 	}
 	return text
-}
-
-func operationExample(op *Operation) string {
-	parts := []string{"vibest api " + op.ID}
-	data := sock.NewObject()
-	for _, field := range op.Fields {
-		switch {
-		case !field.Required:
-		case !isFlag(field):
-			data.Set(field.Name, emptyValue(field))
-		case field.Kind == KindBool && !field.List:
-			parts = append(parts, "--"+flagName(field.Name))
-		default:
-			parts = append(parts, "--"+flagName(field.Name), exampleValue(field))
-		}
-	}
-	if data.Len() > 0 {
-		parts = append(parts, "--data", "'"+sock.JSON(data)+"'")
-	}
-	return strings.Join(parts, " ")
-}
-
-func emptyValue(field Field) any {
-	if strings.HasSuffix(field.Type, "[]") {
-		return []any{}
-	}
-	return sock.NewObject()
-}
-
-func exampleValue(field Field) string {
-	switch {
-	case len(field.Choices) > 0:
-		return field.Choices[0]
-	case field.Kind == KindInt || field.Kind == KindNumber:
-		return "1"
-	case field.Kind == KindBool:
-		return "true"
-	}
-	return "<" + flagName(field.Name) + ">"
 }
 
 func apiList(m *Matches) int {

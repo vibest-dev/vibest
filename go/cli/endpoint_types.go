@@ -62,6 +62,8 @@ type Operation struct {
 	HasBody bool
 	Project bool
 	Machine bool
+	Raw     bool
+	Example string
 	Fields  []Field
 	Returns string
 	Paged   bool

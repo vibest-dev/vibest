@@ -19,6 +19,8 @@ type contractSchema struct {
 type contractOperation struct {
 	ID         string `json:"operationId"`
 	Access     any    `json:"x-vibest-access"`
+	Raw        *bool  `json:"x-vibest-raw"`
+	Here       string `json:"x-vibest-here"`
 	Parameters []struct {
 		Name string `json:"name"`
 		In   string `json:"in"`
@@ -92,6 +94,12 @@ func TestEveryOperationInTheContractIsReachableThroughVibestApiWithEachField(t *
 			if remoteOnly(contractOp.Access) {
 				if op != nil || cmd != nil {
 					t.Errorf("%s: only another vibestd may call it, yet vibest api offers it", id)
+				}
+				continue
+			}
+			if contractOp.Raw != nil && !*contractOp.Raw {
+				if cmd != nil || op == nil || op.Raw {
+					t.Errorf("%s: internal operation must stay in output metadata and out of vibest api", id)
 				}
 				continue
 			}

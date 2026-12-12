@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "vibest HttpApi",
-    "version": "60",
-    "x-vibest-generation": 30
+    "version": "61",
+    "x-vibest-generation": 31
   },
   "paths": {
     "/api/project/location": {
@@ -3269,7 +3269,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": false,
+            "required": true,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -3307,33 +3307,6 @@
             "in": "header",
             "required": false,
             "description": "The caller's folder, percent-encoded UTF-8",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "vibest-machine",
-            "in": "header",
-            "required": false,
-            "description": "Send the call on to this machine (a name from machine.list); that machine's vibestd answers it",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "vibest-generation",
-            "in": "header",
-            "required": false,
-            "description": "The GENERATION of the calling machine's vibestd, sent with via; another is refused with ProtocolRejected",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "via",
-            "in": "header",
-            "required": false,
-            "description": "1.1 <machineId>: the machine a call between machines comes from",
             "schema": {
               "type": "string"
             }
@@ -3537,6 +3510,7 @@
             }
           }
         },
+        "description": "Runs on the calling session's machine. machine in the body starts the new session on that machine; this call is not forwarded.",
         "summary": "Run session",
         "requestBody": {
           "content": {
@@ -3549,15 +3523,7 @@
           "required": true
         },
         "x-vibest-access": "agent",
-        "x-vibest-header-sets": [
-          [
-            "vibest-protocol"
-          ],
-          [
-            "vibest-generation",
-            "via"
-          ]
-        ]
+        "x-vibest-here": "process"
       }
     },
     "/api/session/launch": {
@@ -3830,7 +3796,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": false,
+            "required": true,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -3868,33 +3834,6 @@
             "in": "header",
             "required": false,
             "description": "The caller's folder, percent-encoded UTF-8",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "vibest-machine",
-            "in": "header",
-            "required": false,
-            "description": "Send the call on to this machine (a name from machine.list); that machine's vibestd answers it",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "vibest-generation",
-            "in": "header",
-            "required": false,
-            "description": "The GENERATION of the calling machine's vibestd, sent with via; another is refused with ProtocolRejected",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "via",
-            "in": "header",
-            "required": false,
-            "description": "1.1 <machineId>: the machine a call between machines comes from",
             "schema": {
               "type": "string"
             }
@@ -4034,15 +3973,8 @@
           "required": true
         },
         "x-vibest-access": "agent",
-        "x-vibest-header-sets": [
-          [
-            "vibest-protocol"
-          ],
-          [
-            "vibest-generation",
-            "via"
-          ]
-        ]
+        "x-vibest-raw": false,
+        "x-vibest-here": "process"
       }
     },
     "/api/session/claim": {
@@ -4063,7 +3995,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": false,
+            "required": true,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -4101,33 +4033,6 @@
             "in": "header",
             "required": false,
             "description": "The caller's folder, percent-encoded UTF-8",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "vibest-machine",
-            "in": "header",
-            "required": false,
-            "description": "Send the call on to this machine (a name from machine.list); that machine's vibestd answers it",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "vibest-generation",
-            "in": "header",
-            "required": false,
-            "description": "The GENERATION of the calling machine's vibestd, sent with via; another is refused with ProtocolRejected",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "via",
-            "in": "header",
-            "required": false,
-            "description": "1.1 <machineId>: the machine a call between machines comes from",
             "schema": {
               "type": "string"
             }
@@ -4300,15 +4205,8 @@
           "required": true
         },
         "x-vibest-access": "agent",
-        "x-vibest-header-sets": [
-          [
-            "vibest-protocol"
-          ],
-          [
-            "vibest-generation",
-            "via"
-          ]
-        ]
+        "x-vibest-raw": false,
+        "x-vibest-here": "process"
       }
     },
     "/api/session/{sessionId}/send": {
@@ -6656,7 +6554,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": false,
+            "required": true,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -6694,33 +6592,6 @@
             "in": "header",
             "required": false,
             "description": "The caller's folder, percent-encoded UTF-8",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "vibest-machine",
-            "in": "header",
-            "required": false,
-            "description": "Send the call on to this machine (a name from machine.list); that machine's vibestd answers it",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "vibest-generation",
-            "in": "header",
-            "required": false,
-            "description": "The GENERATION of the calling machine's vibestd, sent with via; another is refused with ProtocolRejected",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "via",
-            "in": "header",
-            "required": false,
-            "description": "1.1 <machineId>: the machine a call between machines comes from",
             "schema": {
               "type": "string"
             }
@@ -6966,15 +6837,8 @@
         },
         "summary": "Take next inbox batch",
         "x-vibest-access": "session",
-        "x-vibest-header-sets": [
-          [
-            "vibest-protocol"
-          ],
-          [
-            "vibest-generation",
-            "via"
-          ]
-        ]
+        "x-vibest-raw": false,
+        "x-vibest-here": "process"
       }
     },
     "/api/inbox/wait": {
@@ -6987,7 +6851,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": false,
+            "required": true,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -7025,33 +6889,6 @@
             "in": "header",
             "required": false,
             "description": "The caller's folder, percent-encoded UTF-8",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "vibest-machine",
-            "in": "header",
-            "required": false,
-            "description": "Send the call on to this machine (a name from machine.list); that machine's vibestd answers it",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "vibest-generation",
-            "in": "header",
-            "required": false,
-            "description": "The GENERATION of the calling machine's vibestd, sent with via; another is refused with ProtocolRejected",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "via",
-            "in": "header",
-            "required": false,
-            "description": "1.1 <machineId>: the machine a call between machines comes from",
             "schema": {
               "type": "string"
             }
@@ -7175,15 +7012,8 @@
         },
         "summary": "Wait until an inbox batch can be taken or vibestd interrupts the session",
         "x-vibest-access": "session",
-        "x-vibest-header-sets": [
-          [
-            "vibest-protocol"
-          ],
-          [
-            "vibest-generation",
-            "via"
-          ]
-        ]
+        "x-vibest-raw": false,
+        "x-vibest-here": "process"
       }
     },
     "/api/inbox/subscribe": {
@@ -7196,7 +7026,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": false,
+            "required": true,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -7234,33 +7064,6 @@
             "in": "header",
             "required": false,
             "description": "The caller's folder, percent-encoded UTF-8",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "vibest-machine",
-            "in": "header",
-            "required": false,
-            "description": "Send the call on to this machine (a name from machine.list); that machine's vibestd answers it",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "vibest-generation",
-            "in": "header",
-            "required": false,
-            "description": "The GENERATION of the calling machine's vibestd, sent with via; another is refused with ProtocolRejected",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "via",
-            "in": "header",
-            "required": false,
-            "description": "1.1 <machineId>: the machine a call between machines comes from",
             "schema": {
               "type": "string"
             }
@@ -7459,15 +7262,8 @@
         },
         "summary": "Subscribe to inbox wakeups and interrupts",
         "x-vibest-access": "session",
-        "x-vibest-header-sets": [
-          [
-            "vibest-protocol"
-          ],
-          [
-            "vibest-generation",
-            "via"
-          ]
-        ]
+        "x-vibest-raw": false,
+        "x-vibest-here": "process"
       }
     },
     "/api/hook/{harness}/ready": {
@@ -7488,7 +7284,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": false,
+            "required": true,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -7526,33 +7322,6 @@
             "in": "header",
             "required": false,
             "description": "The caller's folder, percent-encoded UTF-8",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "vibest-machine",
-            "in": "header",
-            "required": false,
-            "description": "Send the call on to this machine (a name from machine.list); that machine's vibestd answers it",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "vibest-generation",
-            "in": "header",
-            "required": false,
-            "description": "The GENERATION of the calling machine's vibestd, sent with via; another is refused with ProtocolRejected",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "via",
-            "in": "header",
-            "required": false,
-            "description": "1.1 <machineId>: the machine a call between machines comes from",
             "schema": {
               "type": "string"
             }
@@ -7662,15 +7431,8 @@
           "required": true
         },
         "x-vibest-access": "session",
-        "x-vibest-header-sets": [
-          [
-            "vibest-protocol"
-          ],
-          [
-            "vibest-generation",
-            "via"
-          ]
-        ]
+        "x-vibest-raw": false,
+        "x-vibest-here": "process"
       }
     },
     "/api/hook/{harness}/prompt": {
@@ -7691,7 +7453,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": false,
+            "required": true,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -7729,33 +7491,6 @@
             "in": "header",
             "required": false,
             "description": "The caller's folder, percent-encoded UTF-8",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "vibest-machine",
-            "in": "header",
-            "required": false,
-            "description": "Send the call on to this machine (a name from machine.list); that machine's vibestd answers it",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "vibest-generation",
-            "in": "header",
-            "required": false,
-            "description": "The GENERATION of the calling machine's vibestd, sent with via; another is refused with ProtocolRejected",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "via",
-            "in": "header",
-            "required": false,
-            "description": "1.1 <machineId>: the machine a call between machines comes from",
             "schema": {
               "type": "string"
             }
@@ -7903,15 +7638,8 @@
           "required": true
         },
         "x-vibest-access": "session",
-        "x-vibest-header-sets": [
-          [
-            "vibest-protocol"
-          ],
-          [
-            "vibest-generation",
-            "via"
-          ]
-        ]
+        "x-vibest-raw": false,
+        "x-vibest-here": "process"
       }
     },
     "/api/hook/{harness}/execution-end": {
@@ -7961,33 +7689,6 @@
             "in": "header",
             "required": false,
             "description": "The caller's folder, percent-encoded UTF-8",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "vibest-machine",
-            "in": "header",
-            "required": false,
-            "description": "Send the call on to this machine (a name from machine.list); that machine's vibestd answers it",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "vibest-generation",
-            "in": "header",
-            "required": false,
-            "description": "The GENERATION of the calling machine's vibestd, sent with via; another is refused with ProtocolRejected",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "via",
-            "in": "header",
-            "required": false,
-            "description": "1.1 <machineId>: the machine a call between machines comes from",
             "schema": {
               "type": "string"
             }
@@ -8103,7 +7804,9 @@
           },
           "required": true
         },
-        "x-vibest-access": "session"
+        "x-vibest-access": "session",
+        "x-vibest-raw": false,
+        "x-vibest-here": "process"
       }
     },
     "/api/hook/{harness}/guard": {
@@ -8124,7 +7827,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": false,
+            "required": true,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -8162,33 +7865,6 @@
             "in": "header",
             "required": false,
             "description": "The caller's folder, percent-encoded UTF-8",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "vibest-machine",
-            "in": "header",
-            "required": false,
-            "description": "Send the call on to this machine (a name from machine.list); that machine's vibestd answers it",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "vibest-generation",
-            "in": "header",
-            "required": false,
-            "description": "The GENERATION of the calling machine's vibestd, sent with via; another is refused with ProtocolRejected",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "via",
-            "in": "header",
-            "required": false,
-            "description": "1.1 <machineId>: the machine a call between machines comes from",
             "schema": {
               "type": "string"
             }
@@ -8307,15 +7983,8 @@
           "required": true
         },
         "x-vibest-access": "session",
-        "x-vibest-header-sets": [
-          [
-            "vibest-protocol"
-          ],
-          [
-            "vibest-generation",
-            "via"
-          ]
-        ]
+        "x-vibest-raw": false,
+        "x-vibest-here": "process"
       }
     },
     "/api/worktree": {
@@ -18877,7 +18546,7 @@
             "in": "path",
             "schema": {
               "type": "string",
-              "description": "An issue: its number (1 or I-1) in this project, its id (iss_…), or a unique prefix of the id; outside a project only the id or its prefix"
+              "description": "An issue in this project: its number (1 or I-1), its id (iss_…), or a unique prefix of the id"
             },
             "required": true
           },
@@ -19099,7 +18768,7 @@
           "fields": {
             "issueId": {
               "name": "id",
-              "help": "An issue: its number (1 or I-1) in this project, its id (iss_…), or a unique prefix of the id; outside a project only the id or its prefix",
+              "help": "An issue in this project: its number (1 or I-1), its id (iss_…), or a unique prefix of the id",
               "nonEmpty": false
             },
             "title": "Its new title",
@@ -26420,7 +26089,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": false,
+            "required": true,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -26458,33 +26127,6 @@
             "in": "header",
             "required": false,
             "description": "The caller's folder, percent-encoded UTF-8",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "vibest-machine",
-            "in": "header",
-            "required": false,
-            "description": "Send the call on to this machine (a name from machine.list); that machine's vibestd answers it",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "vibest-generation",
-            "in": "header",
-            "required": false,
-            "description": "The GENERATION of the calling machine's vibestd, sent with via; another is refused with ProtocolRejected",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "via",
-            "in": "header",
-            "required": false,
-            "description": "1.1 <machineId>: the machine a call between machines comes from",
             "schema": {
               "type": "string"
             }
@@ -26612,15 +26254,7 @@
           "required": true
         },
         "x-vibest-access": "agent",
-        "x-vibest-header-sets": [
-          [
-            "vibest-protocol"
-          ],
-          [
-            "vibest-generation",
-            "via"
-          ]
-        ]
+        "x-vibest-here": "process"
       }
     },
     "/api/server/ping": {
@@ -30845,7 +30479,8 @@
           "type",
           "source"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "JSON {\"type\":\"a2ui\",\"source\":\"<source>\"}: the A2UI Express the agent wrote"
       },
       "AttentionId": {
         "type": "string",
@@ -37262,7 +36897,8 @@
         "type": "object",
         "properties": {
           "text": {
-            "type": "string"
+            "type": "string",
+            "description": "The message text, taken literally"
           },
           "requestId": {
             "anyOf": [

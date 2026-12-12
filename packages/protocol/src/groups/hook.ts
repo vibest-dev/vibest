@@ -17,7 +17,7 @@ const endpoints = HttpApiGroup.make("server.hook").add(
     .middleware(AgentMiddleware)
     .middleware(CallerMiddleware)
     .middleware(ProtocolMiddleware)
-    .pipe(described("Report harness session ready", "session")),
+    .pipe(described("Report harness session ready", "session", { here: "process", raw: false })),
   HttpApiEndpoint.post("hook.prompt", "/api/hook/:harness/prompt", {
     params: Schema.Struct({ harness: Schema.String }),
     payload: Hook.Report.pipe(HttpApiSchema.asText()),
@@ -26,7 +26,7 @@ const endpoints = HttpApiGroup.make("server.hook").add(
   })
     .middleware(AdmissionMiddleware)
     .middleware(ProtocolMiddleware)
-    .pipe(described("Report harness prompt hook", "session")),
+    .pipe(described("Report harness prompt hook", "session", { here: "process", raw: false })),
   HttpApiEndpoint.post("hook.executionEnd", "/api/hook/:harness/execution-end", {
     params: Schema.Struct({ harness: Schema.String }),
     payload: Hook.Report.pipe(HttpApiSchema.asText()),
@@ -34,7 +34,7 @@ const endpoints = HttpApiGroup.make("server.hook").add(
     error: [Forbidden, HarnessUnavailable],
   })
     .middleware(AdmissionMiddleware)
-    .pipe(described("Report harness execution-end hook", "session")),
+    .pipe(described("Report harness execution-end hook", "session", { here: "process", raw: false })),
   HttpApiEndpoint.post("hook.guard", "/api/hook/:harness/guard", {
     params: Schema.Struct({ harness: Schema.String }),
     payload: Hook.Report.pipe(HttpApiSchema.asText()),
@@ -44,7 +44,7 @@ const endpoints = HttpApiGroup.make("server.hook").add(
     .middleware(AgentMiddleware)
     .middleware(CallerMiddleware)
     .middleware(ProtocolMiddleware)
-    .pipe(described("Check harness tool call guard", "session")),
+    .pipe(described("Check harness tool call guard", "session", { here: "process", raw: false })),
 )
 
 export type HookEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
