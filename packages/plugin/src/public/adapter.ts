@@ -1,3 +1,5 @@
+import { SessionId } from "@vibest/schema/id"
+import { PluginContext } from "@vibest/schema/plugin-context"
 import { Effect, Predicate, Schema, type Scope, Stream } from "effect"
 
 import type { Context as BuiltinContext } from "../builtin/index.ts"
@@ -83,9 +85,19 @@ const chooseBefore = {
   writes: Schema.decodeUnknownSync(ChooseWrites),
 }
 
+const SUPPORTED = [
+  'session.hook("start.before")',
+  'agent.hook("experimental.choose.before")',
+  'tool.hook("experimental.execute.before")',
+].join(", ")
+
 const unsupported = (domain: string, name: PropertyKey): never => {
-  throw new Error(`unsupported hook ${domain}.hook(${JSON.stringify(String(name))})`)
+  throw new Error(`unsupported hook ${domain}.hook(${JSON.stringify(String(name))}); supported: ${SUPPORTED}`)
 }
+
+const sendCall = Schema.decodeUnknownSync(Schema.Struct({ sessionId: SessionId, input: PluginContext.SendInput }))
+
+const stopCall = Schema.decodeUnknownSync(Schema.Struct({ sessionId: SessionId }))
 
 export const fromPublic =
   (plugin: Plugin) =>
@@ -93,6 +105,15 @@ export const fromPublic =
     Effect.gen(function* () {
       const scope = yield* Effect.context<Scope.Scope>()
       const run = Effect.runPromiseWith(scope)
+
+      const call = <A>(operation: string, work: () => Promise<A>) =>
+        Promise.resolve()
+          .then(work)
+          .catch((cause: Error) =>
+            Promise.reject(
+              Object.assign(new Error(`${operation}: ${cause.message}`, { cause }), { pluginId: plugin.id }),
+            ),
+          )
 
       const register = (registering: Effect.Effect<BuiltinRegistration, never, Scope.Scope>) =>
         run(registering).then((registration): Registration => ({ dispose: () => run(registration.dispose) }))
@@ -138,10 +159,19 @@ export const fromPublic =
                   host.session.hook("start.before", (event) => decides("start.before", startBefore, event, callback)),
                 )
               : unsupported("session", name),
-          list: () => run(host.session.list()).then((sessions) => sessions.map((session) => info(session))),
-          get: (sessionId) => run(host.session.get(sessionId)).then((s) => (s === undefined ? undefined : info(s))),
-          send: (sessionId, input) => run(host.session.send(sessionId, input)),
-          stop: (sessionId) => run(host.session.stop(sessionId)),
+          list: () =>
+            call("session.list", () => run(host.session.list())).then((sessions) => sessions.map((s) => info(s))),
+          get: (sessionId) =>
+            call("session.get", () => run(host.session.get(sessionId))).then((s) =>
+              s === undefined ? undefined : info(s),
+            ),
+          send: (sessionId, input) =>
+            call("session.send", () => {
+              const checked = sendCall({ sessionId, input })
+
+              return run(host.session.send(checked.sessionId, checked.input))
+            }),
+          stop: (sessionId) => call("session.stop", () => run(host.session.stop(stopCall({ sessionId }).sessionId))),
         },
         event: { subscribe: (input) => iterable(host.event.subscribe(input)) },
         agent: {

@@ -25,7 +25,6 @@ const hostWith = (onStart: (callback: Parameters<Context["session"]["hook"]>[1])
     sentIn: () => Effect.succeed(0),
     send: () => Effect.void,
     stop: () => Effect.succeed(false),
-    handoff: () => Effect.succeed(""),
   },
 })
 
@@ -137,4 +136,36 @@ test("an iterator the plugin closed is not returned again when the plugin unload
   await Effect.runPromise(Scope.close(scope, Exit.void))
 
   expect(returns).toEqual([1, 1])
+})
+
+test("session.send and session.stop decode their input and name the wrong field; an unknown hook lists the supported ones", async () => {
+  const sent: Array<unknown> = []
+  const host = hostWith(() => {})
+  const scope = Scope.makeUnsafe()
+  const outcomes: Array<string> = []
+
+  await Effect.runPromise(
+    fromPublic({
+      id: "t",
+      setup: async (ctx) => {
+        const id = "ses_0123456789abABCDEFGHIJKLMN"
+        await ctx.session.send(id, { text: "hi" })
+        await ctx.session.send(id, JSON.parse('{ "text": 42 }')).catch((e: Error) => outcomes.push(e.message))
+        await ctx.session.stop("not-a-session").catch((e: Error) => outcomes.push(e.message))
+        await Promise.resolve()
+          .then(() => ctx.session.hook(JSON.parse('"end.after"'), () => {}))
+          .catch((e: Error) => outcomes.push(e.message))
+      },
+    })({
+      ...host,
+      session: { ...host.session, send: (sessionId, input) => Effect.sync(() => void sent.push([sessionId, input])) },
+    }).pipe(Scope.provide(scope)),
+  )
+  await Effect.runPromise(Scope.close(scope, Exit.void))
+
+  expect(sent).toEqual([["ses_0123456789abABCDEFGHIJKLMN", { text: "hi" }]])
+  expect(outcomes[0]).toContain("session.send")
+  expect(outcomes[0]).toContain('["input"]["text"]')
+  expect(outcomes[1]).toContain('["sessionId"]')
+  expect(outcomes[2]).toContain('supported: session.hook("start.before")')
 })

@@ -1,8 +1,7 @@
 import type { Machine } from "@vibest/schema/machine"
-import { Session } from "@vibest/schema/session"
-import { SessionEvent } from "@vibest/schema/session-event"
-import { Subscription, type SubscriptionLimit } from "@vibest/schema/subscription"
-import { Schema, Struct } from "effect"
+import { PluginContext } from "@vibest/schema/plugin-context"
+import type { SubscriptionLimit } from "@vibest/schema/subscription"
+import { Schema } from "effect"
 
 export type { Machine } from "@vibest/schema/machine"
 
@@ -20,16 +19,11 @@ export class SessionStopFailed extends Schema.TaggedError<SessionStopFailed>()("
   message: Schema.String,
 }) {}
 
-export const SendInput = Session.SendInput.mapFields((fields) => ({
-  ...Struct.pick(fields, ["text"]),
-  ...Struct.pick(SessionEvent.InboxEnqueued.data.fields, ["requestId"]),
-}))
+export const SendInput = PluginContext.SendInput
 
-export type SessionSend = typeof SendInput.Type
+export type SessionSend = PluginContext.SendInput
 
-export interface SessionStop {
-  readonly idleSinceAt?: number
-}
+export type SessionStop = PluginContext.StopInput
 
 export interface SubscriptionReport {
   readonly harness: string
@@ -44,64 +38,18 @@ export interface MachineNote {
 
 export type Writable<T, K extends keyof T> = Omit<T, K> & { -readonly [P in K]: T[P] }
 
-export const IssueRef = Schema.Struct({ ref: Schema.String, title: Schema.String })
+export const { IssueRef, SessionCarrier, AgentChoice, SessionStart, ToolExecution } = PluginContext
 
-export type IssueRef = typeof IssueRef.Type
+export type IssueRef = PluginContext.IssueRef
 
-export const SessionCarrier = Schema.Struct({
-  harness: Schema.String,
-  provider: Schema.optional(Schema.String),
-  model: Schema.optional(Schema.String),
-})
-
-export type SessionCarrier = typeof SessionCarrier.Type
-
-export const AgentChoice = Schema.Struct({
-  directory: Schema.String,
-  parentSessionId: Schema.UndefinedOr(Schema.String),
-  prompt: Schema.String,
-  files: Schema.Array(Schema.String),
-  issues: Schema.optional(Schema.Array(IssueRef)),
-  agent: Schema.UndefinedOr(Schema.String),
-})
+export type SessionCarrier = PluginContext.SessionCarrier
 
 export type AgentChooseBefore = Writable<typeof AgentChoice.Type, "agent">
-
-export const SessionStart = Schema.Struct({
-  directory: Schema.String,
-  parentSessionId: Schema.UndefinedOr(Schema.String),
-  harnesses: Schema.Array(Session.HarnessInfo),
-  subscriptions: Schema.Array(Subscription),
-  agent: Schema.String,
-  prompt: Schema.String,
-  files: Schema.Array(Schema.String),
-  harness: Schema.UndefinedOr(Schema.String),
-  provider: Schema.UndefinedOr(Schema.String),
-  model: Schema.UndefinedOr(Schema.String),
-  machine: Schema.String,
-  runtime: Schema.UndefinedOr(Schema.String),
-  parentRuntime: Schema.UndefinedOr(Schema.String),
-  issues: Schema.optional(Schema.Array(IssueRef)),
-  handoff: Schema.optional(Schema.Struct({ from: SessionCarrier })),
-})
 
 export type SessionStartBefore = Writable<
   typeof SessionStart.Type,
   "prompt" | "harness" | "provider" | "model" | "machine" | "runtime"
 >
-
-export const ToolExecution = Schema.Struct({
-  session: Schema.Struct({
-    sessionId: Schema.String,
-    agent: Schema.String,
-    projectId: Schema.String,
-    projectDir: Schema.String,
-    directory: Schema.String,
-  }),
-  tool: Schema.String,
-  input: Schema.JsonObject,
-  cwd: Schema.String,
-})
 
 export type ToolExecuteBefore = typeof ToolExecution.Type
 
