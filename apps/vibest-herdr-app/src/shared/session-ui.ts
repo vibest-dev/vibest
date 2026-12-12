@@ -315,10 +315,10 @@ const paneOf = (terminal: string): PaneInfo | undefined => panes().find((p) => p
 const spaceOfTab = (tab: string): SpaceInfo | undefined => spaces().find((s) => s.tabs.some((t) => t.id === tab))
 
 const placed = (pane: PaneInfo, s: VibestSession): boolean =>
-  local(spaceOfTab(pane.tab)?.id ?? "") === projectSpace(s.projectId) && local(pane.tab) === sessionTab(s)
+  local(spaceOfTab(pane.tab)?.id ?? "") === projectSpace(s.session.projectId) && local(pane.tab) === sessionTab(s)
 
 const place = (terminal: string, s: VibestSession): void => {
-  hc(["label", terminal, `herdr.space=${projectSpace(s.projectId)}`, `herdr.tab=${sessionTab(s)}`]).catch(
+  hc(["label", terminal, `herdr.space=${projectSpace(s.session.projectId)}`, `herdr.tab=${sessionTab(s)}`]).catch(
     (): undefined => undefined,
   )
 }
@@ -817,9 +817,17 @@ const awaited = (group: ProjectGroup, start: StartRequest | null): VibestSession
 const keepSpaces = (groups: readonly ProjectGroup[], moving: Set<string>, cx: Context): void => {
   const placedSessions = groups.flatMap((g) =>
     g.sessions.flatMap((s) =>
-      s.terminal === null
+      s.address === null
         ? []
-        : [{ terminal: s.terminal, projectId: s.projectId, title: s.name, projectLabel: g.label, session: s }],
+        : [
+            {
+              terminal: s.address,
+              projectId: s.session.projectId,
+              title: s.session.title,
+              projectLabel: g.label,
+              session: s,
+            },
+          ],
     ),
   )
 
