@@ -342,7 +342,7 @@ const checks: ReadonlyArray<Check> = [
         expect(
           ran.code !== 0 &&
             ran.stderr.includes("ProjectNotFound") &&
-            ran.stderr.includes("Next (the user): Ask the user to add it (`vibest project add "),
+            ran.stderr.includes("Next: Add it (`vibest project add "),
           `vibest ${argv.join(" ")} in a repository that is no project: ${ran.code} ${ran.stderr}${ran.stdout}`,
         )
       }
@@ -370,7 +370,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "P9",
     title:
-      "vibest project create through vibestd: relative --from against the CLI directory; an agent is refused; a non-empty target is left untouched",
+      "vibest project create through vibestd: relative --from against the CLI directory; a non-empty target is left untouched",
     run: async (w) => {
       const root = path.join(w.root, "p9")
       const cwd = path.join(root, "work")
@@ -399,19 +399,6 @@ const checks: ReadonlyArray<Check> = [
       expect((await fs.realpath(created.directory)) === (await fs.realpath(path.join(cwd, "combo"))), created.directory)
       expect(created.folders.map((folder) => folder.name).join(",") === "a,b", JSON.stringify(created.folders))
 
-      const agent = await w.vibest(["project", "create", "agent", "--from", "../a"], {
-        cwd,
-        env: { VIBEST_SESSION_ID: "abcd1234-abcd-4abc-8abc-abcd1234abcd" },
-      })
-
-      expect(agent.code !== 0 && agent.stderr.includes("Forbidden"), agent.stderr)
-      expect(
-        !(await fs.stat(path.join(cwd, "agent")).then(
-          () => true,
-          () => false,
-        )),
-        "an agent created a project",
-      )
       const full = path.join(cwd, "full")
       await fs.mkdir(full)
       await fs.writeFile(path.join(full, "keep"), "keep\n")

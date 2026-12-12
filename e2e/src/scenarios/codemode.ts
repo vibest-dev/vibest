@@ -34,8 +34,8 @@ const checks: ReadonlyArray<Check> = [
         const scratchpad = `/${project!.projectId}/scratchpad`
 
         for (const args of [
-          ["mcp", "call", "echo", "big", "{}"],
-          ["mcp", "exec", "return await tools.echo.big({})"],
+          ["mcp", "call", "echo", "big", "{}", "--full"],
+          ["mcp", "exec", "return await tools.echo.big({})", "--full"],
         ]) {
           const out = await w.okViaEntry(args)
           const file = outputFile(out)
