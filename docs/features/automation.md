@@ -40,7 +40,7 @@ Automations live in a single operational SQLite table (`automation`, created by 
 
 ## AUTO6. Failure backoff and auto-pause protection
 
-Transient failures in scheduled CodeMode runs back off by 1 minute and auto-pause after 3 consecutive failures (`MAX_CODE_FAILURES = 3`). Invalid code errors (parse errors, forbidden tools, invalid return shapes), failed delivery handoffs, and event-stream invalidations pause immediately with a bounded diagnostic in `lastOutput`. Every automatic pause sends the repair notice of AUTO10.
+Transient failures in scheduled CodeMode runs back off by 1 minute and auto-pause after 3 consecutive failures (`MAX_CODE_FAILURES = 3`). Invalid code errors (parse errors, forbidden tools, invalid return shapes), failed delivery handoffs, and event-stream invalidations pause immediately with the diagnostic in `lastOutput`. An output or reason over 2,000 lines or 50 KiB is stored as its first part with a marker that names the file in the project's scratchpad holding it whole. Every automatic pause sends the repair notice of AUTO10.
 
 ## AUTO7. HttpApi surface, server capability, and `vibest automation` CLI
 

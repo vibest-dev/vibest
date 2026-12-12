@@ -150,9 +150,10 @@ export const makeHarness = (options: HarnessOptions = {}) => {
     restart: () => Effect.void,
   }
 
-  const tempLayout = Layer.effect(Layout, tempDirectory("vibest-auto-home-").pipe(Effect.flatMap(Layout.make))).pipe(
-    Layer.provide(bunServices),
-  )
+  const tempLayout = Layer.effect(
+    Layout,
+    tempDirectory("vibest-auto-home-").pipe(Effect.flatMap((home) => Layout.make(home, `${home}/scratch`))),
+  ).pipe(Layer.provide(bunServices))
 
   const layer = LayerNode.compile(
     LayerNode.group([Automation.node, AutomationStore.node, Bus.node, Database.node, ProjectStore.node]),

@@ -31,6 +31,7 @@ import { logFailure } from "../reactor.ts"
 import { Secret } from "../secret/secret.ts"
 import { Session } from "../session.ts"
 import { SessionStore } from "../session/store.ts"
+import { ToolOutput } from "../tool-output.ts"
 import { AutomationCode } from "./code.ts"
 import { AutomationEventStream } from "./event.ts"
 import { FAILED_RETRY, LATE_AFTER, createExecutor } from "./execute.ts"
@@ -95,6 +96,7 @@ export const make = Effect.gen(function* () {
   const attention = yield* AttentionStore.Service
   const secrets = yield* Secret.Service
   const codemode = yield* CodeMode.Service
+  const toolOutput = yield* ToolOutput.Service
   const mcp = yield* Mcp.Service
   const sessions = yield* Session.Service
   const sessionStore = yield* SessionStore.Service
@@ -180,10 +182,11 @@ export const make = Effect.gen(function* () {
     return directory
   })
 
-  const { pauseWith, executeRow } = createExecutor({
+  const { pauseWith, executeRow, kept } = createExecutor({
     store,
     notifyPaused,
     codemode,
+    toolOutput,
     sessions,
     resolveMcpScope,
     folderOf,
@@ -299,11 +302,7 @@ export const make = Effect.gen(function* () {
 
     if (row === undefined) return
 
-    yield* pauseWith(
-      row,
-      yield* Clock.currentTimeMillis,
-      AutomationCode.boundedOutput(`Paused: ${misfitReason(checked.failure)}`),
-    )
+    yield* pauseWith(row, yield* Clock.currentTimeMillis, yield* kept(row, `Paused: ${misfitReason(checked.failure)}`))
   })
 
   const pauseMisfits = store
@@ -604,6 +603,7 @@ export const node = LayerNode.make({
     AutomationStore.node,
     AttentionStore.node,
     CodeMode.node,
+    ToolOutput.node,
     Mcp.node,
     Session.node,
     SessionStore.node,

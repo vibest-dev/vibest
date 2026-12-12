@@ -32,6 +32,7 @@ export interface ExecuteDeps {
     cause: AutomationNotice.Cause,
   ) => Effect.Effect<void>
   readonly codemode: CodeMode.Interface
+  readonly toolOutput: ToolOutput.Interface
   readonly sessions: Session.Interface
   readonly resolveMcpScope: (sessionId: string) => Effect.Effect<Option.Option<AgentMcpScope>>
   readonly folderOf: (info: Automation.Info) => Effect.Effect<string, Automation.InvalidError>
@@ -56,11 +57,15 @@ export const createExecutor = ({
   store,
   notifyPaused,
   codemode,
+  toolOutput,
   sessions,
   resolveMcpScope,
   folderOf,
   checkTarget,
 }: ExecuteDeps) => {
+  const kept = (row: AutomationRow, text: string) =>
+    toolOutput.boundText({ text, label: `automation_${row.id}`, projectId: row.projectId })
+
   const pauseWith = Effect.fn("Automation.pauseWith")(function* (
     row: AutomationRow,
     now: number,
@@ -179,10 +184,10 @@ export const createExecutor = ({
     const ended = yield* Clock.currentTimeMillis
     const strikes = row.failures + 1
     const reason = outcome.output === undefined ? outcome.error : `${outcome.error}\n${outcome.output}`
-    const formatOutput = (prefix = "") => AutomationCode.boundedOutput(prefix + reason)
+    const formatOutput = (prefix = "") => kept(row, prefix + reason)
 
     if (info.trigger.type === "event") {
-      yield* pauseWith(row, now, formatOutput(), { failures: strikes, lastRunAt: now }, cause)
+      yield* pauseWith(row, now, yield* formatOutput(), { failures: strikes, lastRunAt: now }, cause)
 
       return
     }
@@ -196,7 +201,7 @@ export const createExecutor = ({
           failures: strikes,
           lastRunAt: now,
           lastOutcome: "failed",
-          lastOutput: formatOutput(),
+          lastOutput: yield* formatOutput(),
           ...(row.status === "active" && !manual && { retryAt: ended + CODE_FAILED_RETRY }),
           timeUpdated: ended,
         },
@@ -209,7 +214,7 @@ export const createExecutor = ({
     yield* pauseWith(
       row,
       ended,
-      formatOutput(outcome.invalid ? "Paused: " : `Paused after ${strikes} failed runs: `),
+      yield* formatOutput(outcome.invalid ? "Paused: " : `Paused after ${strikes} failed runs: `),
       { failures: strikes, lastRunAt: now },
       cause,
     )
@@ -356,7 +361,7 @@ export const createExecutor = ({
         lastRunAt: now,
         ...(lastMessageId !== undefined && { lastMessageId }),
         lastOutcome: outcomeTag,
-        lastOutput: finalOutput,
+        lastOutput: finalOutput === null ? null : yield* kept(row, finalOutput),
         ...(codeOutcome.state !== undefined && { state: codeOutcome.state }),
         timeUpdated: ended,
         ...next,
@@ -365,5 +370,5 @@ export const createExecutor = ({
     )
   })
 
-  return { pauseWith, executeRow }
+  return { pauseWith, executeRow, kept }
 }

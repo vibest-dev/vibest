@@ -55,15 +55,6 @@ export const byteBoundary = (text: string, budget: number): number => {
   return start + (graphemes.segment(text.slice(start, index + 2)).containing(index - start)?.index ?? index - start)
 }
 
-export const truncateInline = (text: string, maxBytes: number = MAX_BYTES): string => {
-  if (utf8ByteLength(text) <= maxBytes) return text
-  const suffix = "…"
-  const suffixBytes = utf8ByteLength(suffix)
-  const end = byteBoundary(text, Math.max(0, maxBytes - suffixBytes))
-
-  return text.slice(0, end) + suffix
-}
-
 const decodeBase64Option = Schema.decodeUnknownOption(Schema.Uint8ArrayFromBase64)
 
 const decodeBase64 = (raw: string): Uint8Array =>
@@ -188,6 +179,12 @@ export interface TruncateResourceInput {
   readonly projectId?: string | undefined
 }
 
+export interface BoundTextInput {
+  readonly text: string
+  readonly label: string
+  readonly projectId: string
+}
+
 export interface TruncateExecutionOptions {
   readonly redact?: Redaction | undefined
   readonly projectId?: string | undefined
@@ -200,6 +197,7 @@ export interface Interface {
     result: CodeMode.ExecutionResult,
     options?: TruncateExecutionOptions,
   ) => Effect.Effect<CodeMode.ExecutionResult>
+  readonly boundText: (input: BoundTextInput) => Effect.Effect<string>
 }
 
 export class Service extends Context.Service<Service, Interface>()("vibest/ToolOutput") {}
@@ -496,7 +494,20 @@ export const layer = Layer.effect(
       }
     })
 
-    return Service.of({ truncateCallResult, truncateResourceResult, truncateExecutionResult })
+    const boundText = Effect.fn("ToolOutput.boundText")(function* (input: BoundTextInput) {
+      if (countLines(input.text) <= MAX_LINES && utf8ByteLength(input.text) <= MAX_BYTES) return input.text
+
+      const { shown, marker } = yield* spillText({
+        text: input.text,
+        maxBytes: MAX_BYTES,
+        targetDir: directoryFor(input.projectId),
+        label: input.label,
+      })
+
+      return shown.length > 0 ? `${shown}\n\n${marker}` : marker
+    })
+
+    return Service.of({ truncateCallResult, truncateResourceResult, truncateExecutionResult, boundText })
   }),
 )
 

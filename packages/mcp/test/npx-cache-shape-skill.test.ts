@@ -229,12 +229,27 @@ describe("ToolOutput unified exit guard", () => {
           expect(fs.readFileSync(guardedResource.outputFile!, "utf8")).toBe(hugeText)
           const resMarker = guardedResource.contents.find((item) => item.text?.includes("saved"))
           expect(resMarker?.text).toContain(guardedResource.outputFile!)
+
+          const automationOutput = `${"👋🏽".repeat(20_000)}\nend`
+          const bounded = yield* toolOutput.boundText({
+            text: automationOutput,
+            label: "automation_x",
+            projectId: "prj_test",
+          })
+          const savedTo = /full output saved to (\S+)\]$/.exec(bounded)?.[1]
+
+          expect(savedTo).toBeDefined()
+          expect(path.dirname(savedTo!)).toBe(scratchpadDir)
+          expect(fs.readFileSync(savedTo!, "utf8")).toBe(automationOutput)
+          expect(automationOutput.startsWith(bounded.slice(0, bounded.indexOf("\n\n[showing")))).toBe(true)
+          expect(Buffer.byteLength(bounded.slice(0, bounded.indexOf("\n\n[showing")), "utf8")).toBeLessThanOrEqual(
+            ToolOutput.MAX_BYTES,
+          )
+          expect(yield* toolOutput.boundText({ text: "short", label: "automation_x", projectId: "prj_test" })).toBe(
+            "short",
+          )
         }).pipe(Effect.provide(toolOutputLayer)),
       )
-
-      const emojiCut = ToolOutput.truncateInline("👋🏽👋🏽👋🏽", 12)
-      expect(Buffer.byteLength(emojiCut, "utf8")).toBeLessThanOrEqual(12)
-      expect(emojiCut.endsWith("…")).toBe(true)
     })
   })
 
