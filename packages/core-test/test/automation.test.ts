@@ -32,7 +32,7 @@ import {
 } from "effect"
 import { TestClock } from "effect/testing"
 
-import { makeHarness, PROJECT_ID, SESSION_ID } from "./automation-harness.ts"
+import { makeHarness, PROJECT_ID, SESSION_ID, VAULT } from "./automation-harness.ts"
 
 describe("Automation core", () => {
   it("parses relative, ISO offset, and zoned wall-clock times, coalesces missed every slots, and guards DST fallback", () => {
@@ -144,6 +144,7 @@ describe("Automation core", () => {
   it.effect("keeps a code run's whole output in a file and stores a marked preview naming it", () =>
     Effect.gen(function* () {
       const logs = Array.from({ length: 2_100 }, (_, i) => `line ${i} ${"é".repeat(20)}`)
+      logs[2_050] = `token ${VAULT}`
 
       const harness = makeHarness({
         executeCode: () =>
@@ -175,14 +176,17 @@ describe("Automation core", () => {
 
         assert.isDefined(savedTo)
         assert.isTrue(output.startsWith("line 0 "))
-        assert.strictEqual(yield* fs.readFileString(savedTo!), logs.join("\n"))
+        assert.strictEqual(yield* fs.readFileString(savedTo!), logs.join("\n").replace(VAULT, "<vibest-secret:vault>"))
       }).pipe(Effect.provide(Layer.merge(harness.layer, bunServices)))
     }),
   )
 
   it.effect("keeps a run's whole failure message in a file and stores a marked preview naming it", () =>
     Effect.gen(function* () {
-      const message = Array.from({ length: 2_100 }, (_, i) => `cause ${i}`).join("\n")
+      const message = Array.from({ length: 2_100 }, (_, i) => (i === 2_050 ? `token ${VAULT}` : `cause ${i}`)).join(
+        "\n",
+      )
+
       const harness = makeHarness({ executeCode: () => Effect.die(new Error(message)) })
 
       yield* Effect.gen(function* () {
@@ -204,7 +208,7 @@ describe("Automation core", () => {
 
         assert.strictEqual(after.lastOutcome, "failed")
         assert.isDefined(savedTo)
-        assert.strictEqual(yield* fs.readFileString(savedTo!), message)
+        assert.strictEqual(yield* fs.readFileString(savedTo!), message.replace(VAULT, "<vibest-secret:vault>"))
       }).pipe(Effect.provide(Layer.merge(harness.layer, bunServices)))
     }),
   )

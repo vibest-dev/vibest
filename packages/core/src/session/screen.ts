@@ -1,9 +1,7 @@
-import { Layout } from "@vibest/schema/layout"
 import { Text } from "@vibest/schema/text"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, Layer } from "effect"
 
-import { PlatformNode } from "../effect/platform.ts"
 import { paneTail, readHint, type Runtime, type Terminal } from "../runtime/registry.ts"
 import { Spill } from "../spill.ts"
 
@@ -29,7 +27,6 @@ export interface Owner {
 
 export const make = Effect.gen(function* () {
   const spill = yield* Spill.Service
-  const layout = yield* Layout
 
   const lastLines = Effect.fn("Screen.lastLines")(function* (h: Runtime, terminal: Terminal | undefined, owner: Owner) {
     const screen = yield* paneTail(h, terminal, READ_LINES)
@@ -40,7 +37,7 @@ export const make = Effect.gen(function* () {
     if (shown === screen) return `\n\nIts terminal shows:\n\n${shown}`
 
     const { file, failure } = yield* spill.save({
-      directory: layout.scratchpadDir(owner.projectId),
+      projectId: owner.projectId,
       label: `${owner.id}_terminal`,
       extension: ".txt",
       content: screen,
@@ -66,5 +63,5 @@ export const layer = Layer.effect(Service, make)
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [Spill.node, PlatformNode.layout],
+  deps: [Spill.node],
 })

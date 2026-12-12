@@ -1,8 +1,10 @@
+import { Layout } from "@vibest/schema/layout"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Clock, Context, Duration, Effect, FiberSet, FileSystem, Layer, Option, Path } from "effect"
+import { Clock, Context, Duration, Effect, FiberSet, FileSystem, Layer, Option, Path, Predicate } from "effect"
 
 import { PlatformNode } from "./effect/platform.ts"
 import { PrivateFile } from "./effect/private-file.ts"
+import { Secret } from "./secret/secret.ts"
 
 export * as Spill from "./spill.ts"
 
@@ -14,7 +16,7 @@ const LABEL_LIMIT = 64
 const SPILLED = /^spill_[0-9a-f]{11,}_[0-9a-z]{8}_/
 
 export interface Input {
-  readonly directory: string
+  readonly projectId: string | undefined
   readonly label: string
   readonly extension: string
   readonly content: string | Uint8Array
@@ -46,6 +48,8 @@ export const layer = Layer.effect(
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
+    const secrets = yield* Secret.Service
+    const layout = yield* Layout
     const sweeps = yield* FiberSet.makeRuntime<never, void, never>()
     const directories = new Set<string>()
     const state = { lastCleanupAt: yield* Clock.currentTimeMillis }
@@ -92,9 +96,11 @@ export const layer = Layer.effect(
     })
 
     const save = Effect.fn("Spill.save")(function* (input: Input): Effect.fn.Return<Saved> {
-      const file = path.join(input.directory, fileName(yield* Clock.currentTimeMillis, input.label, input.extension))
+      const directory = input.projectId === undefined ? layout.toolOutput : layout.scratchpadDir(input.projectId)
+      const file = path.join(directory, fileName(yield* Clock.currentTimeMillis, input.label, input.extension))
+      const content = Predicate.isString(input.content) ? secrets.redact(input.content) : input.content
 
-      const failure = yield* PrivateFile.writePrivateAtomic(fs, path, file, input.content).pipe(
+      const failure = yield* PrivateFile.writePrivateAtomic(fs, path, file, content).pipe(
         Effect.as(undefined),
         Effect.catch((error) =>
           Effect.logWarning("could not write the spill file; delivering inline", { file, error: error.message }).pipe(
@@ -103,7 +109,7 @@ export const layer = Layer.effect(
         ),
       )
 
-      yield* scheduleCleanup(input.directory)
+      yield* scheduleCleanup(directory)
 
       return { file, failure }
     })
@@ -115,5 +121,5 @@ export const layer = Layer.effect(
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [PlatformNode.fileSystem, PlatformNode.path],
+  deps: [Secret.node, PlatformNode.fileSystem, PlatformNode.path, PlatformNode.layout],
 })

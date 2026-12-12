@@ -262,4 +262,54 @@ describe("vibestd /api/mcp endpoints", () => {
       }).pipe(Effect.provide(servedOnTestLayer())),
     30_000,
   )
+
+  it.effect(
+    "a server that exits with a long stderr: the session sees its start, and all of it, its secret redacted, is saved in its project scratchpad",
+    () =>
+      Effect.gen(function* () {
+        const layout = yield* Layout
+        const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "vibest-mcp-stderr-")))
+        const project = path.join(root, "project")
+        const script = path.join(root, "crash.mjs")
+        const vault = "vault-value-7f3a9c2e5b1d"
+        const stderr = `CAUSE: bad config\n${"noise line\n".repeat(3_000)}token ${vault}\nlast words`
+        fs.mkdirSync(project)
+        fs.writeFileSync(script, `process.stderr.write(${JSON.stringify(stderr)}, () => process.exit(3))\n`)
+
+        try {
+          const raw = yield* connect(layout.socket)
+          const projectId = yield* projectOf(project)
+          const person = yield* asCli(raw, project)
+
+          yield* person["server.secret"]["secret.set"]({ params: { secret: "deploy-key" }, payload: { value: vault } })
+          yield* person["server.mcp"]["mcp.add"]({
+            params: { server: "crash" },
+            payload: { type: "local", command: [process.execPath, script], protocol: "legacy", pool: false },
+          })
+
+          const session = yield* (yield* SessionStore.Service).startRoot(
+            projectId,
+            "pi",
+            { runtime: "herdr", target: { id: "test/mcp-stderr" } },
+            { agent: "coordinator", projectDirectory: project },
+          )
+
+          const agent = yield* asSession(raw, session.sessionId)
+          yield* Effect.exit(agent["server.mcp"]["mcp.connect"]({ params: { server: "crash" } }))
+          const listed = (yield* agent["server.mcp"]["mcp.list"]({})).data.find((info) => info.name === "crash")
+          const error = listed?.status.type === "failed" ? listed.status.error : ""
+          const savedTo = /full output saved to (\S+)\]$/.exec(error)?.[1]
+
+          assert.include(error.split("\n")[0], "MCP server process exited with code 3: CAUSE: bad config")
+          assert.isDefined(savedTo)
+          assert.isTrue(savedTo!.startsWith(layout.scratchpadDir(projectId)))
+          const kept = fs.readFileSync(savedTo!, "utf8")
+          assert.notInclude(kept, vault)
+          assert.include(kept, "token <vibest-secret:deploy-key>\nlast words")
+        } finally {
+          fs.rmSync(root, { recursive: true, force: true })
+        }
+      }).pipe(Effect.provide(servedOnTestLayer())),
+    30_000,
+  )
 })

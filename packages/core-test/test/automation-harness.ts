@@ -22,6 +22,7 @@ import { FakeGit } from "../../core/fakes/fake-git.ts"
 
 export const SESSION_ID = "ses_000000000001SessionLeadAAA"
 export const PROJECT_ID = "prj_000000000001ProjectAAAAAAA"
+export const VAULT = "vault-value-7f3a9c2e5b1d"
 
 interface FakeSentMessage {
   readonly id: string
@@ -168,7 +169,12 @@ export const makeHarness = (options: HarnessOptions = {}) => {
         PlatformNode.path.replace(bunServices),
         PlatformNode.fileSystem.replace(bunServices),
         PlatformNode.layout.replace(tempLayout),
-        Secret.node.replace(Layer.succeed(Secret.Service, inertSecret)),
+        Secret.node.replace(
+          Layer.succeed(Secret.Service, {
+            ...inertSecret,
+            redact: (text) => text.replaceAll(VAULT, "<vibest-secret:vault>"),
+          }),
+        ),
       ],
     },
   )

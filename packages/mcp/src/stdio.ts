@@ -2,7 +2,6 @@ import os from "node:os"
 import path from "node:path"
 
 import { deserializeMessage, serializeMessage, type JSONRPCMessage, type Transport } from "@modelcontextprotocol/client"
-import type { Spill } from "@vibest/core/spill"
 import { Text } from "@vibest/schema/text"
 import { Cause, Duration, Effect, Fiber, FileSystem, Option, Path, Queue, Result, Scope, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
@@ -16,8 +15,7 @@ const FORCE_KILL_AFTER = Duration.seconds(2)
 const OUTGOING_CAPACITY = 64
 const MAX_FRAME_BYTES = 16 * 1024 * 1024
 const EXIT_WAIT = Duration.seconds(1)
-const STDERR_KEPT = 512 * 1024
-const STDERR_SHOWN = 2_000
+const STDERR_KEPT = 1024 * 1024
 
 export interface Options {
   readonly server: string
@@ -26,7 +24,6 @@ export interface Options {
   readonly cwd: string
   readonly environment: Readonly<Record<string, string>>
   readonly vibestHome?: string | undefined
-  readonly saveStderr?: ((text: string) => Effect.Effect<Spill.Saved>) | undefined
 }
 
 interface StdioState {
@@ -37,7 +34,6 @@ interface StdioState {
   pending: Array<Uint8Array>
   pendingBytes: number
   stderr: string
-  stderrTail: string
   stderrDropped: number
 }
 
@@ -66,36 +62,25 @@ export const make = Effect.fn("McpStdio.make")(function* (options: Options) {
     pending: [],
     pendingBytes: 0,
     stderr: "",
-    stderrTail: "",
     stderrDropped: 0,
   }
 
   const keepStderr = (output: string) => {
-    const room = Math.max(0, STDERR_KEPT - state.stderr.length)
-    state.stderr += output.slice(0, room)
-    const rest = output.slice(room)
+    if (state.stderrDropped > 0) {
+      state.stderrDropped += output.length
 
-    if (rest === "") return
-    const tail = state.stderrTail + rest
-    const over = Math.max(0, tail.length - STDERR_KEPT)
-    state.stderrTail = tail.slice(over)
-    state.stderrDropped += over
+      return
+    }
+
+    const kept = Text.cut(state.stderr + output, STDERR_KEPT, "")
+    state.stderrDropped = state.stderr.length + output.length - kept.length
+    state.stderr = kept
   }
 
   const stderrText = () =>
     state.stderrDropped === 0
-      ? state.stderr + state.stderrTail
-      : `${state.stderr}\n[… ${state.stderrDropped} characters of stderr not kept …]\n${state.stderrTail}`
-
-  const stderrReport = (output: string) =>
-    Effect.gen(function* () {
-      if (output.length <= STDERR_SHOWN || options.saveStderr === undefined) return output
-      const { file, failure } = yield* options.saveStderr(output)
-
-      return failure === undefined
-        ? `${Text.cut(output, STDERR_SHOWN)}\n[its stderr is ${output.length} characters; all of it is saved to ${file}]`
-        : output
-    })
+      ? state.stderr
+      : `${state.stderr}\n[the first ${state.stderr.length} characters of its stderr; ${state.stderrDropped} more were not kept]`
 
   const decoder = new TextDecoder()
 
@@ -288,8 +273,7 @@ export const make = Effect.fn("McpStdio.make")(function* (options: Options) {
                 })
 
                 const output = stderrText().trim()
-                const shown = yield* stderrReport(output)
-                transport.onerror?.(new Error(output ? `${exited}: ${shown}` : exited))
+                transport.onerror?.(new Error(output ? `${exited}: ${output}` : exited))
                 yield* Effect.promise(close)
               }
 
