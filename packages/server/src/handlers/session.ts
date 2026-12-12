@@ -27,7 +27,7 @@ import { HttpApiBuilder } from "effect/http-api"
 import * as Listing from "../listing.ts"
 import * as CallerChecks from "./caller.ts"
 import type { MethodOf } from "./caller.ts"
-import { Routing } from "./remote.ts"
+import { issueScope, Routing } from "./remote.ts"
 
 export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", (handlers) =>
   Effect.gen(function* () {
@@ -157,7 +157,6 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           const reached = yield* listScope(allProjects)
 
           if (issue !== undefined) {
-            const away = yield* remoteService.list(reached, true)
             const project = yield* readProject("session.list")
 
             const { projectId, sessions } =
@@ -165,12 +164,22 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
 
             const named = new Set(sessions)
 
+            const away = yield* remoteService.list(
+              issueScope(reached, projectId),
+              true,
+              { limit: page.limit, cursor },
+              sessions,
+            )
+
             return {
               ...pageReply(
                 Listing.mergedPage(
                   [
                     ...(yield* listing.onIssue(projectId, sessions, page)),
-                    ...away.sessions.filter((session) => named.has(session.sessionId)),
+                    ...Listing.afterAnchor(
+                      away.sessions.filter((session) => named.has(session.sessionId)),
+                      page.after,
+                    ),
                   ],
                   [],
                   page.limit,
@@ -181,6 +190,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           }
 
           const away = yield* remoteService.list(reached, stopped, { limit: page.limit, cursor })
+
           const local = yield* listing.listed(reached, stopped === true, false, page)
 
           return {
@@ -196,7 +206,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           return yield* sessions.result(resolved)
         }),
       )
-      .handle("session.status", () => Effect.flatMap(listScope(true), listing.statuses))
+      .handle("session.status", () => Effect.flatMap(listScope(undefined), listing.statuses))
       .handle("session.read", ({ params: { sessionId: id }, query: { lines } }) =>
         managed("session.read", id).pipe(
           Effect.flatMap((resolved) => sessions.read(resolved, lines ?? 30)),
