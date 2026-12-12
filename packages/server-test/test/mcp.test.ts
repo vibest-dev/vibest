@@ -5,13 +5,14 @@ import path from "node:path"
 
 import { assert, describe, it } from "@effect/vitest"
 import { cliHeaders, connect } from "@vibest/client/client"
+import { Agents } from "@vibest/core/agent/registry"
 import { projectOf } from "@vibest/core/fakes/directory"
 import { SessionStore } from "@vibest/core/session/store"
 import { Layout } from "@vibest/schema/layout"
 import { authed } from "@vibest/testkit/fakes"
 import { asCli, asSession, servedOnTestLayer } from "@vibest/testkit/rpc-helpers"
 import { fakeMcpScript } from "@vibest/util/fakes/fake-mcp"
-import { Effect, Exit } from "effect"
+import { Effect, Exit, Predicate } from "effect"
 
 const VALID_SKILL_BODY = "# PDF Processing Skill\nUse this skill to extract text from PDFs."
 const VALID_SKILL_DIGEST = `sha256:${crypto.createHash("sha256").update(VALID_SKILL_BODY, "utf8").digest("hex")}`
@@ -264,48 +265,123 @@ describe("vibestd /api/mcp endpoints", () => {
   )
 
   it.effect(
-    "a server that exits with a long stderr: the session sees its start, and all of it, its secret redacted, is saved in its project scratchpad",
+    "a server that exits with a long stderr: each caller gets its start for what it may see, and all of it, its secret redacted, in its project scratchpad",
     () =>
       Effect.gen(function* () {
         const layout = yield* Layout
+        const agents = yield* Agents.Service
         const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "vibest-mcp-stderr-")))
         const project = path.join(root, "project")
         const script = path.join(root, "crash.mjs")
         const vault = "vault-value-7f3a9c2e5b1d"
         const stderr = `CAUSE: bad config\n${"noise line\n".repeat(3_000)}token ${vault}\nlast words`
+        const die = `process.stderr.write(${JSON.stringify(stderr)}, () => process.exit(3))`
         fs.mkdirSync(project)
-        fs.writeFileSync(script, `process.stderr.write(${JSON.stringify(stderr)}, () => process.exit(3))\n`)
+        fs.writeFileSync(script, `${die}\n`)
+
+        const diesOn = (method: string) => {
+          const file = path.join(root, `dies-on-${method.replace("/", "-")}.mjs`)
+
+          fs.writeFileSync(
+            file,
+            fakeMcpScript({
+              capabilities: {
+                tools: {},
+                extensions: {
+                  "io.modelcontextprotocol/events": {},
+                  "io.modelcontextprotocol/skills": { directoryRead: false },
+                },
+              },
+              serverInfo: { name: "dies", version: "1.0.0" },
+              tools: [],
+              handlers: `
+  if (msg.method === ${JSON.stringify(method)}) {
+    ${die}
+    return
+  }`,
+            }),
+          )
+
+          return file
+        }
+
+        const savedFile = (text: string) => {
+          const savedTo = /full output saved to (\S+)\]$/.exec(text)?.[1]
+          assert.isDefined(savedTo, text.slice(0, 200))
+
+          return savedTo!
+        }
+
+        const assertKept = (text: string, projectId: string) => {
+          assert.include(text.split("\n")[0], "MCP server process exited with code 3: CAUSE: bad config")
+          const savedTo = savedFile(text)
+          assert.isTrue(savedTo.startsWith(layout.scratchpadDir(projectId)))
+          const kept = fs.readFileSync(savedTo, "utf8")
+          assert.notInclude(kept, vault)
+          assert.include(kept, "token <vibest-secret:deploy-key>\nlast words")
+        }
+
+        const saved = (projectId: string, label: string) =>
+          (fs.existsSync(layout.scratchpadDir(projectId))
+            ? fs.readdirSync(layout.scratchpadDir(projectId))
+            : []
+          ).filter((name) => name.includes(label))
 
         try {
+          yield* agents.transformFor("test-stderr")((editor) => {
+            editor.add({
+              id: "only-visible",
+              description: "only visible",
+              system: "Visible only.",
+              mcpServers: ["visible", "events", "skills"],
+            })
+          })
+
           const raw = yield* connect(layout.socket)
           const projectId = yield* projectOf(project)
           const person = yield* asCli(raw, project)
 
           yield* person["server.secret"]["secret.set"]({ params: { secret: "deploy-key" }, payload: { value: vault } })
-          yield* person["server.mcp"]["mcp.add"]({
-            params: { server: "crash" },
-            payload: { type: "local", command: [process.execPath, script], protocol: "legacy", pool: false },
-          })
+
+          for (const [server, command] of [
+            ["visible", script],
+            ["other", script],
+            ["events", diesOn("events/list")],
+            ["skills", diesOn("skills/list")],
+          ] as const)
+            yield* person["server.mcp"]["mcp.add"]({
+              params: { server },
+              payload: { type: "local", command: [process.execPath, command], protocol: "legacy", pool: false },
+            })
 
           const session = yield* (yield* SessionStore.Service).startRoot(
             projectId,
             "pi",
             { runtime: "herdr", target: { id: "test/mcp-stderr" } },
-            { agent: "coordinator", projectDirectory: project },
+            { agent: "only-visible", projectDirectory: project },
           )
 
           const agent = yield* asSession(raw, session.sessionId)
-          yield* Effect.exit(agent["server.mcp"]["mcp.connect"]({ params: { server: "crash" } }))
-          const listed = (yield* agent["server.mcp"]["mcp.list"]({})).data.find((info) => info.name === "crash")
-          const error = listed?.status.type === "failed" ? listed.status.error : ""
-          const savedTo = /full output saved to (\S+)\]$/.exec(error)?.[1]
 
-          assert.include(error.split("\n")[0], "MCP server process exited with code 3: CAUSE: bad config")
-          assert.isDefined(savedTo)
-          assert.isTrue(savedTo!.startsWith(layout.scratchpadDir(projectId)))
-          const kept = fs.readFileSync(savedTo!, "utf8")
-          assert.notInclude(kept, vault)
-          assert.include(kept, "token <vibest-secret:deploy-key>\nlast words")
+          for (const server of ["visible", "other", "events", "skills"])
+            yield* Effect.exit(authed(raw, cliHeaders())["server.mcp"]["mcp.connect"]({ params: { server } }))
+
+          const listed = (yield* agent["server.mcp"]["mcp.list"]({})).data.filter((info) => info.name === "visible")
+          assert.deepStrictEqual(
+            (yield* agent["server.mcp"]["mcp.list"]({})).data.map((info) => info.name).toSorted(),
+            ["events", "skills", "visible"],
+          )
+          assertKept(listed[0]?.status.type === "failed" ? listed[0].status.error : "", projectId)
+          assert.deepStrictEqual(saved(projectId, "other_error"), [], "a server the session may not see is not saved")
+
+          for (const failed of [
+            yield* Effect.flip(agent["server.mcp"]["mcp.events"]({ params: { server: "events" } })),
+            yield* Effect.flip(agent["server.mcp"]["mcp.skills"]({ params: { server: "skills" } })),
+          ])
+            assertKept(Predicate.isTagged(failed, "McpToolCallFailed") ? failed.message : "", projectId)
+
+          const byPerson = (yield* person["server.mcp"]["mcp.list"]({})).data.find((info) => info.name === "other")
+          assertKept(byPerson?.status.type === "failed" ? byPerson.status.error : "", projectId)
         } finally {
           fs.rmSync(root, { recursive: true, force: true })
         }

@@ -16,29 +16,33 @@ export const McpHandler = HttpApiBuilder.group(VibestApi, "server.mcp", (handler
     const toolOutput = yield* ToolOutput.Service
     const checks = yield* CallerChecks.Service
 
-    const bounded = (text: string, label: string) =>
-      agentOutput.pipe(Effect.flatMap(({ projectId }) => toolOutput.boundText({ text, label, projectId })))
-
     const boundedInfo = (info: McpSchema.ServerInfo) =>
       agentOutput.pipe(Effect.flatMap(({ projectId }) => toolOutput.boundServerInfo(info, projectId)))
 
-    const boundedCallError = (error: McpSchema.ToolCallError) =>
-      bounded(error.message, `${error.server}_${error.tool}_error`).pipe(
-        Effect.flatMap((message) =>
-          Effect.fail(new McpSchema.ToolCallError({ server: error.server, tool: error.tool, message })),
-        ),
+    const boundedErrors = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+      Effect.catchIf(
+        effect,
+        (error): error is Extract<E, McpSchema.ToolCallError> => error instanceof McpSchema.ToolCallError,
+        (error) =>
+          agentOutput.pipe(
+            Effect.flatMap(({ projectId }) =>
+              toolOutput.boundText({ text: error.message, label: `${error.server}_${error.tool}_error`, projectId }),
+            ),
+            Effect.flatMap((message) =>
+              Effect.fail(new McpSchema.ToolCallError({ server: error.server, tool: error.tool, message })),
+            ),
+          ),
       )
 
     return handlers
       .handle("mcp.list", () =>
         Effect.gen(function* () {
           const scope = yield* checks.mcpScope
-          const items = yield* Effect.forEach(yield* mcp.list(), boundedInfo)
+          const items = yield* mcp.list()
+          const visible = Option.isSome(scope) ? items.filter((item) => scope.value.allowed.has(item.name)) : items
 
           return {
-            ...pageReply({
-              data: Option.isSome(scope) ? items.filter((item) => scope.value.allowed.has(item.name)) : items,
-            }),
+            ...pageReply({ data: yield* Effect.forEach(visible, boundedInfo) }),
             problems: Option.isSome(scope) ? [] : yield* mcp.configProblems,
           }
         }),
@@ -93,7 +97,7 @@ export const McpHandler = HttpApiBuilder.group(VibestApi, "server.mcp", (handler
               args: payload.arguments,
             }),
           ),
-          Effect.catchTag("McpToolCallFailed", boundedCallError),
+          boundedErrors,
           Effect.flatMap((result) =>
             agentOutput.pipe(
               Effect.flatMap(({ redact, projectId }) =>
@@ -113,12 +117,14 @@ export const McpHandler = HttpApiBuilder.group(VibestApi, "server.mcp", (handler
       .handle("mcp.events", ({ params }) =>
         checks.requireMcpServer("mcp.events", params.server).pipe(
           Effect.andThen(mcp.events(params.server)),
+          boundedErrors,
           Effect.map((data) => pageReply({ data })),
         ),
       )
       .handle("mcp.skills", ({ params }) =>
         checks.requireMcpServer("mcp.skills", params.server).pipe(
           Effect.andThen(mcp.skills(params.server)),
+          boundedErrors,
           Effect.map((data) => pageReply({ data })),
         ),
       )
@@ -130,7 +136,7 @@ export const McpHandler = HttpApiBuilder.group(VibestApi, "server.mcp", (handler
               uri: payload.uri,
             }),
           ),
-          Effect.catchTag("McpToolCallFailed", boundedCallError),
+          boundedErrors,
           Effect.flatMap((result) =>
             agentOutput.pipe(
               Effect.flatMap(({ redact, projectId }) =>
