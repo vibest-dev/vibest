@@ -78,6 +78,7 @@ export class Projects implements ProjectsUi {
   marks: Record<string, MarkChoice>
   favicons: Map<string, string | null>
   seenSent: Set<string>
+  moving: Set<string>
   pendingArchiveKey: string | null = null
   addedProjectId: string | null = null
   connectAttempts: ConnectAttempts = new Map()
@@ -90,6 +91,7 @@ export class Projects implements ProjectsUi {
     this.marks = { ...viewState.projectMarks.get() }
     this.favicons = new Map()
     this.seenSent = new Set()
+    this.moving = new Set()
     this.pendingArchiveKey = null
     this.addedProjectId = null
     this.connectAttempts = new Map()
@@ -296,7 +298,7 @@ export class Projects implements ProjectsUi {
     this.selected = viewMode() === "project" ? selected(groups) : null
 
     if (!checking()) {
-      followProjects(groups, this.cx)
+      followProjects(groups, this.moving, this.cx)
       onSwitch(groups)
       followSpace()
       this.findFavicons(groups)
