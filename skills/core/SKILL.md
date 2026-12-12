@@ -5,7 +5,7 @@ description: How vibest works and which vibest command or skill to use. Read it 
 
 # vibest core
 
-vibest runs coding agents (sessions) in terminal panes, each in its own worktree unless `vibest run --worktree` shares another session's directory, and carries messages between them. This is the map; the specialised skills hold the procedures.
+vibest runs coding agents (sessions) in terminal panes and carries messages between them. Session facts say which directory this one is in. A bare root may be the user's own checkout. A session started with `vibest run` gets its own worktree unless `--worktree` shares another session's directory. This is the map; the specialised skills hold the procedures.
 
 ## Mental model
 
