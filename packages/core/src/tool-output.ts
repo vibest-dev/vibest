@@ -102,8 +102,6 @@ const sliceTextItems = <Item>(input: {
   return bounded
 }
 
-const baseMime = (mimeType: string) => mimeType.split(";")[0]?.trim().toLowerCase() ?? ""
-
 const MIME_EXTENSIONS = new Map([
   ["image/png", ".png"],
   ["image/jpeg", ".jpg"],
@@ -117,7 +115,7 @@ const MIME_EXTENSIONS = new Map([
   ["text/html", ".html"],
 ])
 
-const extensionForMime = (mimeType: string): string => MIME_EXTENSIONS.get(baseMime(mimeType)) ?? ".bin"
+const extensionForMime = (mimeType: string): string => MIME_EXTENSIONS.get(Spill.baseMime(mimeType)) ?? ".bin"
 
 const stripTrailingLineBreak = (text: string, end: number): string =>
   text.slice(0, text.endsWith("\r\n", end) ? end - 2 : text.endsWith("\n", end) ? end - 1 : end)
@@ -137,39 +135,6 @@ export interface TruncateCallInput {
 export type Redaction = (text: string) => string
 
 const unredacted: Redaction = (text) => text
-
-const TEXT_MIME = /^text\/|[+/](json|xml|yaml|javascript)$/
-
-const decoder = new TextDecoder()
-
-const UTF8_BOM = [0xef, 0xbb, 0xbf]
-
-const decodeKeepingBom = (bytes: Uint8Array) =>
-  (UTF8_BOM.every((byte, index) => bytes[index] === byte) ? "\u{FEFF}" : "") + decoder.decode(bytes)
-
-const strictUtf8 = (bytes: Uint8Array) => {
-  const text = decodeKeepingBom(bytes)
-  const again = encoder.encode(text)
-
-  return again.length === bytes.length && again.every((byte, index) => byte === bytes[index]) ? text : undefined
-}
-
-const CHARSET = /;\s*charset\s*=\s*"?([^";\s]+)/i
-
-const isUtf8 = (mimeType: string) => /^utf-?8$/i.test(CHARSET.exec(mimeType)?.[1] ?? "utf-8")
-
-const withheld = (mimeType: string) =>
-  `[Text resource (${mimeType}) withheld: only UTF-8 text can be checked for stored secrets]`
-
-const blobBytes = (base64: string, mimeType: string, redact: Redaction | undefined) => {
-  const bytes = decodeBase64(base64)
-
-  if (redact === undefined || !TEXT_MIME.test(baseMime(mimeType))) return bytes
-
-  const text = isUtf8(mimeType) ? strictUtf8(bytes) : undefined
-
-  return text === undefined ? undefined : encoder.encode(redact(text))
-}
 
 export interface TruncateResourceInput {
   readonly redact?: Redaction | undefined
@@ -223,7 +188,7 @@ export const layer = Layer.effect(
     )
 
     const saveMedia = (projectId: string | undefined, label: string, bytes: Uint8Array, mimeType: string) =>
-      spill.save({ projectId, label, extension: extensionForMime(mimeType), content: bytes }).pipe(
+      spill.save({ projectId, label, extension: extensionForMime(mimeType), content: { bytes, mimeType } }).pipe(
         Effect.map(({ file, failure }) =>
           failure === undefined
             ? { file, text: `[Binary resource (${mimeType}, ${bytes.byteLength} bytes) saved to ${file}]` }
@@ -294,14 +259,13 @@ export const layer = Layer.effect(
 
       for (const item of input.result.content) {
         if (item.type === "media") {
-          const bytes = blobBytes(item.data, item.mimeType, input.redact)
+          const saved = yield* saveMedia(
+            input.projectId,
+            `${input.server}_${input.tool}`,
+            decodeBase64(item.data),
+            item.mimeType,
+          )
 
-          if (bytes === undefined) {
-            normalizedContent.push({ type: "text", text: withheld(item.mimeType) })
-            continue
-          }
-
-          const saved = yield* saveMedia(input.projectId, `${input.server}_${input.tool}`, bytes, item.mimeType)
           savedMediaFile ??= saved.file
           normalizedContent.push({ type: "text", text: saved.text })
           continue
@@ -374,15 +338,7 @@ export const layer = Layer.effect(
       for (const item of input.result.contents) {
         if (item.blob !== undefined) {
           const mimeType = item.mimeType ?? "application/octet-stream"
-
-          const bytes = blobBytes(item.blob, mimeType, input.redact)
-
-          if (bytes === undefined) {
-            normalizedContents.push({ uri: item.uri, mimeType: "text/plain", text: withheld(mimeType) })
-            continue
-          }
-
-          const saved = yield* saveMedia(input.projectId, `${input.server}_resource`, bytes, mimeType)
+          const saved = yield* saveMedia(input.projectId, `${input.server}_resource`, decodeBase64(item.blob), mimeType)
           savedBlobFile ??= saved.file
           normalizedContents.push({ uri: item.uri, mimeType: "text/plain", text: saved.text })
           continue

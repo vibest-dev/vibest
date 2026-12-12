@@ -9,6 +9,7 @@ import { Agents } from "@vibest/core/agent/registry"
 import { projectOf } from "@vibest/core/fakes/directory"
 import { SessionStore } from "@vibest/core/session/store"
 import { Layout } from "@vibest/schema/layout"
+import { Mcp as McpSchema } from "@vibest/schema/mcp"
 import { authed } from "@vibest/testkit/fakes"
 import { asCli, asSession, servedOnTestLayer } from "@vibest/testkit/rpc-helpers"
 import { fakeMcpScript } from "@vibest/util/fakes/fake-mcp"
@@ -382,6 +383,77 @@ describe("vibestd /api/mcp endpoints", () => {
 
           const byPerson = (yield* person["server.mcp"]["mcp.list"]({})).data.find((info) => info.name === "other")
           assertKept(byPerson?.status.type === "failed" ? byPerson.status.error : "", projectId)
+        } finally {
+          fs.rmSync(root, { recursive: true, force: true })
+        }
+      }).pipe(Effect.provide(servedOnTestLayer())),
+    30_000,
+  )
+  it.effect(
+    "a text resource that arrives as a blob is saved redacted for every caller; true binary bytes are saved as they are",
+    () =>
+      Effect.gen(function* () {
+        const layout = yield* Layout
+        const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "vibest-mcp-blob-")))
+        const project = path.join(root, "project")
+        const script = path.join(root, "blob.mjs")
+        const vault = "vault-value-7f3a9c2e5b1d"
+        const text = `config\ntoken ${vault}\n`
+        fs.mkdirSync(project)
+
+        fs.writeFileSync(
+          script,
+          fakeMcpScript({
+            capabilities: { tools: {}, resources: {} },
+            serverInfo: { name: "blob", version: "1.0.0" },
+            tools: [],
+            handlers: `
+  if (msg.method === "resources/read") {
+    const binary = msg.params?.uri === "file:///binary"
+    send({
+      jsonrpc: "2.0",
+      id: msg.id,
+      result: {
+        contents: [{
+          uri: msg.params?.uri,
+          mimeType: binary ? "image/png" : "text/plain",
+          blob: Buffer.from(${JSON.stringify(text)}).toString("base64"),
+        }],
+      },
+    })
+    return
+  }`,
+          }),
+        )
+
+        const savedFile = (result: McpSchema.ReadResourceResult) => {
+          const shown = result.contents.map((item) => item.text ?? "").join("\n")
+          const savedTo = /saved to ([^\]\s]+)\]/.exec(shown)?.[1]
+          assert.isDefined(savedTo, shown)
+
+          return savedTo!
+        }
+
+        try {
+          const raw = yield* connect(layout.socket)
+          const projectId = yield* projectOf(project)
+          const person = yield* asCli(raw, project)
+
+          yield* person["server.secret"]["secret.set"]({ params: { secret: "deploy-key" }, payload: { value: vault } })
+          yield* person["server.mcp"]["mcp.add"]({
+            params: { server: "blob" },
+            payload: { type: "local", command: [process.execPath, script], protocol: "legacy" },
+          })
+
+          const read = (uri: string) =>
+            person["server.mcp"]["mcp.read"]({ params: { server: "blob" }, payload: { uri } })
+
+          const textFile = savedFile(yield* read("file:///text"))
+          assert.isTrue(textFile.startsWith(layout.scratchpadDir(projectId)))
+          assert.strictEqual(fs.readFileSync(textFile, "utf8"), "config\ntoken <vibest-secret:deploy-key>\n")
+
+          const binaryFile = savedFile(yield* read("file:///binary"))
+          assert.strictEqual(fs.readFileSync(binaryFile, "utf8"), text)
         } finally {
           fs.rmSync(root, { recursive: true, force: true })
         }

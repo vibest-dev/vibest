@@ -15,11 +15,16 @@ const CLEANUP_CONCURRENCY = 8
 const LABEL_LIMIT = 64
 const SPILLED = /^spill_[0-9a-f]{11,}_[0-9a-z]{8}_/
 
+export interface Media {
+  readonly bytes: Uint8Array
+  readonly mimeType: string
+}
+
 export interface Input {
   readonly projectId: string | undefined
   readonly label: string
   readonly extension: string
-  readonly content: string | Uint8Array
+  readonly content: string | Media
 }
 
 export interface Saved {
@@ -33,6 +38,30 @@ export interface Interface {
 }
 
 export class Service extends Context.Service<Service, Interface>()("vibest/Spill") {}
+
+export const baseMime = (mimeType: string) => mimeType.split(";")[0]?.trim().toLowerCase() ?? ""
+
+const TEXT_MIME = /^text\/|[+/](json|xml|yaml|javascript)$/
+
+const CHARSET = /;\s*charset\s*=\s*"?([^";\s]+)/i
+
+const UTF8_BOM = [0xef, 0xbb, 0xbf]
+
+const encoder = new TextEncoder()
+
+const decoder = new TextDecoder()
+
+const strictUtf8 = (bytes: Uint8Array) => {
+  const text = (UTF8_BOM.every((byte, index) => bytes[index] === byte) ? "\u{FEFF}" : "") + decoder.decode(bytes)
+  const again = encoder.encode(text)
+
+  return again.length === bytes.length && again.every((byte, index) => byte === bytes[index]) ? text : undefined
+}
+
+const textOf = (media: Media) =>
+  /^utf-?8$/i.test(CHARSET.exec(media.mimeType)?.[1] ?? "utf-8") ? strictUtf8(media.bytes) : undefined
+
+const NOT_CHECKABLE = "only UTF-8 text can be checked for stored secrets"
 
 const sanitize = (value: string): string =>
   value
@@ -95,10 +124,22 @@ export const layer = Layer.effect(
       sweeps(Effect.forEach([...directories], sweep, { discard: true }))
     })
 
+    const redacted = (content: string | Media) => {
+      if (Predicate.isString(content)) return secrets.redact(content)
+
+      if (!TEXT_MIME.test(baseMime(content.mimeType))) return content.bytes
+
+      const text = textOf(content)
+
+      return text === undefined ? undefined : encoder.encode(secrets.redact(text))
+    }
+
     const save = Effect.fn("Spill.save")(function* (input: Input): Effect.fn.Return<Saved> {
       const directory = input.projectId === undefined ? layout.toolOutput : layout.scratchpadDir(input.projectId)
       const file = path.join(directory, fileName(yield* Clock.currentTimeMillis, input.label, input.extension))
-      const content = Predicate.isString(input.content) ? secrets.redact(input.content) : input.content
+      const content = redacted(input.content)
+
+      if (content === undefined) return { file, failure: NOT_CHECKABLE }
 
       const failure = yield* PrivateFile.writePrivateAtomic(fs, path, file, content).pipe(
         Effect.as(undefined),
