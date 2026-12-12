@@ -47,7 +47,7 @@ agents keep running in their terminals meanwhile. A refused Stop leaves the old 
 
 After `vibest upgrade` installs another version and vibestd answers Ping with that version, the old process does not
 offer the agent restarts itself: across a protocol change vibestd refuses it (`IncompatibleServer`). It runs the
-installed binary as `<installed vibest> update --restart-agents-after <pid> [--yes]` on the same terminal and exits
+installed binary as `<installed vibest> upgrade --restart-agents-after <pid> [--yes]` on the same terminal and exits
 with its status. The child runs only the restart offer, with `--yes` deciding as for `vibest upgrade`, and passes
 `<pid>` (the parent's) to `agent.restart` as `after`, so an entry session whose terminal the user ran it in is restarted only once
 the outer command has exited. This hidden flag is a contract between versions: the old binary writes the call, the
