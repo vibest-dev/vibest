@@ -21,7 +21,9 @@ export class Folder {
   open = new Set<string>()
   pending = new Set<string>()
   marks: Record<string, string> = {}
+  marksMore = 0
   allFiles: string[] = []
+  allFilesMore = 0
   allFilesLoaded = false
   allFilesLoading = false
   watched: string | null = null
@@ -105,7 +107,9 @@ export class Folder {
       this.open = new Set(this.saved.get(next.key))
       this.pending = new Set()
       this.marks = {}
+      this.marksMore = 0
       this.allFiles = []
+      this.allFilesMore = 0
       this.allFilesLoaded = false
       this.allFilesLoading = false
       this.watched = null
@@ -129,16 +133,18 @@ export class Folder {
           await this.loadFolder(path, where)
         }
 
-        const marks = await gitMarks(where.cwd, where.on)
+        const { marks, more } = await gitMarks(where.cwd, where.on)
 
         if (!this.current(where)) return
         this.marks = marks
+        this.marksMore = more
 
         if (reloadIndex) {
-          const files = await repoFiles(where.cwd, where.on)
+          const { files, more: filesMore } = await repoFiles(where.cwd, where.on)
 
           if (!this.current(where)) return
           this.allFiles = files
+          this.allFilesMore = filesMore
           this.allFilesLoaded = true
         }
 
@@ -161,10 +167,11 @@ export class Folder {
     this.allFilesLoading = true
     cx.spawn(async (spawned) => {
       try {
-        const files = await repoFiles(where.cwd, where.on)
+        const { files, more } = await repoFiles(where.cwd, where.on)
 
         if (!this.current(where)) return
         this.allFiles = files
+        this.allFilesMore = more
         this.allFilesLoaded = true
       } finally {
         if (this.where === where) this.allFilesLoading = false

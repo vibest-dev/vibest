@@ -2,10 +2,9 @@ export * as Text from "./text.ts"
 
 export const MARK = "…"
 
-const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" })
-
 const clusterStart = (text: string, index: number) =>
-  graphemes.segment(text.slice(0, index + 2)).containing(index)?.index ?? index
+  new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text.slice(0, index + 2)).containing(index)
+    ?.index ?? index
 
 export const cut = (text: string, max: number, mark: string = MARK): string =>
   text.length <= max ? text : `${text.slice(0, clusterStart(text, Math.max(0, max - mark.length)))}${mark}`
