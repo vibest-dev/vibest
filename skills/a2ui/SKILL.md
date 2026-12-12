@@ -5,9 +5,11 @@ description: Write a ui as A2UI Express for the components vibest compiles. Read
 
 # A2UI
 
+Only these components work: Column, Row, Card, Divider, Text, Button, TextField, CheckBox, ChoicePicker. Only these functions work: formatString, required, and, or, not. Every action is `Event("reply", userMessage=...)`. The compiler rejects any other component, function or action, including a name the rules below mention.
+
 The ui is one file of A2UI Express: the block the rules below describe. Pass that file to the command that asks for a ui. A markdown fence is not Express and does not compile.
 
-Every action is `Event("reply", userMessage=...)`. `userMessage` is the text sent back as the answer: write it as the instruction you want to receive, and put what they chose or typed into it with `formatString`. The compiler rejects any other action.
+`userMessage` is the text sent back as the answer: write it as the instruction you want to receive, and put what they chose or typed into it with `formatString`.
 
 # A2UI Express DSL Output Contract
 
@@ -146,77 +148,6 @@ Use these exact positional signatures to instantiate check rules or logic functi
 • required(value)
   - Description: Checks that the value is not null, undefined, or empty.
   - value: The value to check.
-
-## Catalog Instructions
-
-For layout, use the Row and Column components to organize other components.
-
-## Catalog Guidelines
-
-1. String Concatenation & Formatting: A2UI does not support binary operators like '+' or formatting symbols. To concatenate strings or dynamically inject data bindings into text, you must use the catalog function `formatString(value)` where the value string contains placeholders formatted as `${expression}`:
-   formatString("Hello ${/user/name}")
-
-2. Strict Hierarchy: You must strictly adhere to the requested component nesting and hierarchy. If the prompt specifies that a component is 'inside' or 'contained in' another component, you MUST place it as a child of that specific component, not as a sibling or in a different container.
-
-3. Validation Checks: When components support validation checks, specify any custom error messages directly as the 'message' inside the check. Do NOT create separate text-display components to display validation errors.
-
-## Examples
-
-Example 1: Dynamic text form
-```
-<a2ui>
-surface("main")
-$/form/rep = "John Doe"
-$/form/value = 1500.0
-root = Column([repField, valueField])
-repField = TextField("Representative", $/form/rep, "Enter name")
-valueField = TextField("Deal Value", $/form/value, "0.00", "number", ?required("Deal value is required."))
-</a2ui>
-```
-
-Example 2: Dynamic list with templates
-```json
-[
-  {
-    "version": "1.0",
-    "createSurface": {
-      "surfaceId": "main",
-      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
-      "components": [
-        {
-          "id": "root",
-          "component": "Card",
-          "child": "breedList"
-        },
-        {
-          "id": "breedList",
-          "component": "List",
-          "children": {
-            "path": "/breeds",
-            "componentId": "breedTemplate"
-          },
-          "direction": "horizontal"
-        },
-        {
-          "id": "breedTemplate",
-          "component": "Image",
-          "url": {"@path": "url"}
-        }
-      ],
-      "dataModel": {
-        "breeds": [
-          {
-            "url": "https://example.com/poodle.jpg"
-          },
-          {
-            "url": "https://example.com/lab.jpg"
-          }
-        ]
-      }
-    }
-  }
-]
-```
 
 ### Examples:
 
