@@ -1,10 +1,59 @@
 package cli
 
 import (
+	"bytes"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/vibest-dev/vibest/go/sock"
 )
+
+func TestAutomationEmptyPromptPrintsUsageAndExits2Once(t *testing.T) {
+	env := isolatedEnv(t)
+	cases := []struct {
+		argv  []string
+		stdin []byte
+	}{
+		{[]string{"automation", "create", "job", "--every", "1h", "--", ""}, nil},
+		{[]string{"automation", "update", "aut_1", "--", ""}, nil},
+		{[]string{"automation", "create", "job", "--every", "1h", "--", "-"}, []byte{}},
+		{[]string{"automation", "update", "aut_1", "--", "-"}, []byte{}},
+	}
+	for _, c := range cases {
+		t.Run(strings.Join(c.argv, " "), func(t *testing.T) {
+			got := invocation{bin: vibestBin, args: c.argv, env: env, stdin: c.stdin}.run(t)
+			if got.Code != 2 || got.Stdout != "" || strings.Count(got.Stderr, "InvalidInput: the prompt is empty") != 1 || strings.Count(got.Stderr, "\nUsage:\n") != 1 {
+				t.Fatalf("%+v", got)
+			}
+		})
+	}
+}
+
+func TestAutomationStdinReadFailureExits1Once(t *testing.T) {
+	file, err := os.OpenFile(filepath.Join(t.TempDir(), "in"), os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = file.Close() })
+	cmd := exec.Command(vibestBin, "automation", "create", "job", "--every", "1h", "--", "-")
+	cmd.Env = isolatedEnv(t)
+	cmd.Stdin = file
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	err = cmd.Run()
+	var exit *exec.ExitError
+	if err != nil && !errors.As(err, &exit) {
+		t.Fatal(err)
+	}
+	got := stderr.String()
+	if cmd.ProcessState.ExitCode() != 1 || stdout.Len() != 0 || strings.Count(got, "StdinReadFailed:") != 1 || strings.Contains(got, "Usage:") {
+		t.Fatalf("code %d stdout %q stderr %q", cmd.ProcessState.ExitCode(), stdout.String(), got)
+	}
+}
 
 func TestBuildCreateInputValidatesTriggersTargetsAndActions(t *testing.T) {
 	base := automationCreateOptions{name: "job", prompt: new("ping")}

@@ -23,7 +23,7 @@ after a failure) and lists again in the background when someone asks after that;
 problem under it, and ends with a verdict: one line per harness, and a herdr line for each harness that can run. Each
 runtime shows its name and version (`herdr 0.9.5`, `herdr-core 0.1.22`). When one runtime is online with nothing failing,
 a runtime that is not installed or not started is a note, not a problem, so a machine with only one of them is
-`Ready.`; with none online, each is a problem.
+`Ready.`; with none online, each is a problem. A check vibestd does not answer is named as not checked, and that report does not end `Ready.`. The command still exits 0; the verdict is the last line of the report.
 
 ## H5. A run inherits the caller's harness
 

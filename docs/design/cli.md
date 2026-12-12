@@ -27,7 +27,7 @@ command tree into [cobra](https://github.com/spf13/cobra) commands with [pflag](
 help, usage errors, command suggestions and the bash, zsh and fish completion scripts are cobra's own, with its
 layout and wording. A switch is turned on by its name and off with `--<switch>=false`; a repeated flag that takes one
 value keeps the last; a positional that starts with `-` goes after `--`. A usage error exits 2 with cobra's error and
-the command's usage on stderr; control characters in it are escaped, so a crafted argument cannot write an escape
+the command's usage on stderr; a local `vibest mcp` or `vibest automation` check that rejects the command before calling vibestd exits 2 as well, and a failure from vibestd still exits 1. Control characters in a usage error are escaped, so a crafted argument cannot write an escape
 sequence to the terminal. `-h`/`--help` works on every command and `help <command>` prints the same page;
 `-v`/`--version` is on the root only. `go/cli/help_facts_test.go` checks that every command, flag, alias and
 description is on its page, not the layout. The root page has PATHS and FOR AI AGENTS before the command list. A command that is one vibestd call is generated: `packages/protocol/script/gen-go.ts` reads
@@ -155,13 +155,13 @@ Definitions are the builtin ones, one file `~/.vibest/agents/<id>.md` each, and 
 
 Another machine's vibestd is reached over ssh.
 
-| Command                              | For                                                                                                                 |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
-| `vibest machine add <name> <target>` | Connect once and keep the machine. `<target>` is `user@host`, `user@host:port`, or a Host from the ssh config.      |
-| `vibest machine ls`                  | Connection, runtimes, whether this machine shows their terminals, and their load. JSON.                             |
-| `vibest machine upgrade <name>`      | Install this vibest's version there over ssh, restart its vibestd, reconnect. `add --install` does it while adding. |
-| `vibest machine rm <name>`           | Forget the machine and stop the connection. Agents there keep running; adding it again delivers their results.      |
-| `vibest connect`                     | What the other machine's vibestd runs over ssh. Not for direct use.                                                 |
+| Command                              | For                                                                                                                                                                        |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `vibest machine add <name> <target>` | Connect once and keep the machine, and print the added machine and its notes as one JSON line. `<target>` is `user@host`, `user@host:port`, or a Host from the ssh config. |
+| `vibest machine ls`                  | Connection, runtimes, whether this machine shows their terminals, and their load. JSON.                                                                                    |
+| `vibest machine upgrade <name>`      | Install this vibest's version there over ssh, restart its vibestd, reconnect. `add --install` does it while adding.                                                        |
+| `vibest machine rm <name>`           | Forget the machine and stop the connection. Agents there keep running; adding it again delivers their results.                                                             |
+| `vibest connect`                     | What the other machine's vibestd runs over ssh. Not for direct use.                                                                                                        |
 
 `vibest run --machine` starts a session there. The session keeps one id on both machines, and this machine knows where each of its sessions runs, so `send`, `result`, `read`, `interrupt`, `stop`, `archive` and `session link` take the id alone. `ls` takes no id; its list includes sessions on other machines. `--machine` remains on `run`, `project clone`, `harness ls` and `agent ls`.
 
@@ -171,7 +171,7 @@ Another machine's vibestd is reached over ssh.
 | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
 | `vibest status`             | This vibest, whether vibestd is running, this machine's load when it is, and the terminal runtimes it has. Does not start vibestd.                                                                                                                                                                                    | User or agent |
 | `vibest onboard`            | Choose where agents run (offering to install herdr-core when no runtime is found) and which harness starts, and save them as `defaultRuntime` and `defaultHarness` in `vibest.json`; offers `vibest harness setup` for an installed harness that needs it. Works outside a git repository.                            | User or agent |
-| `vibest doctor`             | Whether vibest can work here. Each problem says how to fix it. Starts vibestd when it is not running.                                                                                                                                                                                                                 | User or agent |
+| `vibest doctor`             | Whether vibest can work here. Each problem says how to fix it. A check vibestd does not answer is named as not checked, and the report does not end Ready. Exits 0; the verdict is the last line. Starts vibestd when it is not running.                                                                              | User or agent |
 | `vibest completion <shell>` | The completion script for `bash`, `zsh` or `fish`, generated natively by `bin/vibest` from the command tree. Hidden commands are left out.                                                                                                                                                                            | User          |
 | `vibest server start`       | Start vibestd in the background. Exits 0 when it is already running.                                                                                                                                                                                                                                                  | User or agent |
 | `vibest server stop`        | Stop vibestd. Agents keep running in their terminals. May refuse while work is still finishing. Exits 0 when it is not running.                                                                                                                                                                                       | User or agent |

@@ -17,7 +17,7 @@ working.
 - `vibest mcp get <server> <tool>`: shows full metadata, compact TypeScript signature, and `inputSchema` for `<tool>`.
 
 `vibest mcp search <query>` searches cached tools across configured servers; `vibest mcp read <server> <uri>` reads a
-`skill://` or standard MCP resource URI; `vibest mcp call` accepts both `<server> <tool> [json]` and `<server.tool> [json]`.
+`skill://` or standard MCP resource URI; `vibest mcp call <server> <tool> [json]` calls that tool, and `<server>` may contain dots. `<server.tool> [json]` remains the shorthand: one argument splits on the first dot, and a second argument is the tool's JSON only when it is a JSON object.
 `~/.vibest/mcp.json` is the only MCP configuration; a project `.mcp.json` is not read. Adding or removing a server changes only that one entry. Every other top-level key, and every other server with
 whatever fields it has, is written back as it was parsed. The file is left unchanged when it is not JSON, or when
 `mcpServers` is present and not an object; the command fails and names the file and what is wrong. A missing file, or one

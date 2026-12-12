@@ -46,18 +46,18 @@ func secretCommand() *Command {
 				Name:  "set",
 				About: "Store a secret, read with echo off or from stdin",
 				Args: []*Arg{
-					{ID: "name", Help: "Secret name (lowercase letters, digits and -; auth/<integration> for an integration key)", ValueName: "name", Required: true},
+					{ID: "name", Help: "Stored secret name (lowercase letters, digits and -). Not auth/<integration>", ValueName: "name", Required: true},
 					{ID: "description", Long: "description", Help: "What the secret is for", ValueName: "description"},
 				},
 				Run:    secretSet,
-				Prints: "plain text: a confirmation; the value is read from the terminal or stdin and never printed",
+				Prints: "nothing; the value is read from the terminal or stdin and never printed; exit status 0 means it was stored",
 			},
 			{
 				Name:    "remove",
 				About:   "Remove a secret",
 				Aliases: []string{"rm"},
 				Args: []*Arg{
-					{ID: "name", Help: "Secret name (lowercase letters, digits and -; auth/<integration> for an integration key)", ValueName: "name", Required: true},
+					{ID: "name", Help: "Stored secret name (lowercase letters, digits and -). Not auth/<integration>", ValueName: "name", Required: true},
 				},
 				Run:    secretRemoveRun,
 				Prints: "nothing; exit status 0 means it was removed",

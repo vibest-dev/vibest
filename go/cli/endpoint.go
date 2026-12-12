@@ -216,7 +216,12 @@ func textValue(param Param, raw string) (any, bool) {
 		return fileValue(param, raw)
 	}
 	if param.Stdin {
-		return readTextInput(raw, param.Name)
+		text, err := readTextInput(raw, param.Name)
+		if err != nil {
+			exitWith(err)
+			return nil, false
+		}
+		return text, true
 	}
 	return raw, true
 }
@@ -231,9 +236,13 @@ func fileValue(param Param, raw string) (any, bool) {
 		}
 		text = lossyString(data)
 	}
-	content, ok := readTextInput(text, param.Name)
-	if !ok || param.Into == "" {
-		return content, ok
+	content, err := readTextInput(text, param.Name)
+	if err != nil {
+		exitWith(err)
+		return nil, false
+	}
+	if param.Into == "" {
+		return content, true
 	}
 	fixed, _ := sock.ParseJSON([]byte(param.Fixed))
 	object, _ := fixed.(*sock.Object)
