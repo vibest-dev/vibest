@@ -14,7 +14,7 @@ when it counts as working.
 old directory there: the same Project, with its new path, its memory, its sessions and the worktrees vibest made
 still working. vibest never detects a move itself: `vibest` at an unknown place is a new Project. The command is
 refused, changing nothing, when no Project is recorded at the old directory, when a Project is already recorded here,
-or when the old directory still exists. An agent may not run it.
+or when the old directory still exists.
 
 ## P8. Agents use the Project folder and receive the curated memory index
 
@@ -30,8 +30,8 @@ its one-line entry in `memory/MEMORY.md`, updating or removing stale entries ins
 
 ## P9. Creating a Project
 
-`vibest project create` makes a Project through vibestd, from relative paths too: both folders exist afterwards. An
-agent may not create one, and a directory that is not empty is kept as it was.
+`vibest project create` makes a Project through vibestd, from relative paths too: both folders exist afterwards. A
+directory that is not empty is kept as it was.
 
 ## P10. Issues
 
@@ -52,8 +52,9 @@ An agent asks the user with `vibest attention open <summary>`, optionally with a
 (`--ui <file>`, the `attention` skill says how); every open is its own
 item, so an agent may have several open, and one that wants to replace an item resolves it and opens a new one. A ui that does not compile is refused with the compiler's message and nothing is
 recorded; `attention.ui` compiles an open item's ui into the A2UI messages a client draws, and a client that cannot draw
-them shows the summary. Only the user answers: `vibest attention resolve <id> '<message>'` sends the message to the
-agent as the user's and resolves the item, whose ui is then gone. An agent can withdraw only its own item. An item also resolves when the user sends that agent a message or types into its terminal, when its issue
+them shows the summary. `vibest attention resolve <id> '<message>'` answers: it sends the message to the agent as the
+caller's (the user's, or a session's) and resolves the item, whose ui is then gone. Without a message an agent withdraws its own item, and
+anyone else dismisses it; `--all` dismisses every open item. An item also resolves when the user sends that agent a message or types into its terminal, when its issue
 becomes done or canceled, and when its agent is archived; `vibest attention ls --all` shows resolved items with
 when they were resolved. When an item of an agent ends without an answer because the user dismissed it or its issue
 closed, vibest tells that agent with a notice naming the item (its id and summary) and the reason; an item the agent
@@ -120,4 +121,4 @@ its active automations are paused, exited unarchived sessions are archived (keep
 its repository and Project folder stay byte-identical. It is refused while the Project has a live session, and that refusal names those sessions; a session whose archive fails is the same refusal naming that session, and a refusal that names no reason still means nothing was archived. `--force`
 archives live sessions too and names any worktree kept because it has changes. `vibest` in the Project's directory, `vibest run`, `vibest project add` and `vibest project move`, creating an issue, or opening an attention item brings back the same Project with its memory, issues and history. A read does not: `vibest issue ls`, `vibest issue get`, `vibest attention ls`, `vibest project info` and `vibest project search` leave it archived and still return its data. When vibestd starts,
 a Project whose directory is gone (its parent still there) and that has no live session is archived the same way. An
-agent may not archive or list Projects.
+agent archives and lists Projects as the user does.

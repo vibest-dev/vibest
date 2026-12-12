@@ -54,9 +54,8 @@ linked machine is already trusted, and what matters is who calls. Two kinds are 
 process itself (`server.ping`, `server.stop`), and `link`, the machine link itself (`machine.add`, `machine.connect`,
 `machine.remove`, `remote.*`). A refuses to forward those, B refuses a remote caller on them except the `remote.*` calls
 and `Ping` the line makes, and a request that arrived with `via` is never forwarded again. B applies to a forwarded call
-exactly the rules of a local call: an endpoint only the user calls admits a forwarded user and refuses a forwarded
-session; an endpoint only a session calls refuses a forwarded user, and a forwarded session too, since that session runs
-on A, not on B. A session `X` reaches
+exactly the rules of a local call: an endpoint only a session calls refuses a forwarded user, and a forwarded session
+too, since that session runs on A, not on B. A session `X` reaches
 on B only the sessions whose `origin_session` is `X` (`List`, `Get`, `Send`, `Interrupt`, `Stop`, `Archive`, `Read`), and what it
 sends them is signed with `X`; `user` reaches every session A's project started there. A session list the user asks
 for with no project (`session.list` through the machine header, as a client reads B's lists after B's relayed
@@ -66,9 +65,6 @@ scopes by mistake, not by trust: whoever can run the ssh command already acts as
 `Remote.Hello { id, name, callsMe }` answers B's `{ id, name, version, kind?, runtimes? }` and upserts the `remote` row with `id` and `name`
 (not for B's own id: A refuses dialing itself), with `callsMe`, the name A uses for B, in `calls_me`. As in herdr-core, B has no command to show
 or forget the vibestds that dial it: the `remote` table is the line's own record, and the user manages machines from A (`vibest machine`).
-
-`vibest connect` and `vibest machine` are the user's: `userOnly` refuses them for agents, and the
-guard refuses them in an agent's shell.
 
 ## Machine kind
 
@@ -87,7 +83,7 @@ Exposure:
 
 ## Machines: A dials B
 
-`vibest machine add <name> <ssh target>` (user only) connects once, with a 30 s limit: `Ping` (the generation must be
+`vibest machine add <name> <ssh target>` connects once, with a 30 s limit: `Ping` (the generation must be
 this one, else `MachineIncompatible` "<name> runs vibest <v> (generation <n>, this machine <m>); <advice>", the advice
 naming the older side: `run vibest machine upgrade <name>`, `update this machine`, or `install one release on both
 machines`), then
@@ -141,7 +137,7 @@ A call (`Machines.link`) to a machine that is `connecting` waits until it leaves
 login <m>`, `<m> is unreachable: <why>; vibest machine ls shows when it comes back`) or `MachineIncompatible`
 (`needs_upgrade`, its `why`).
 
-`vibest machine login <name>` (user only, `go/cli/machine_update.go`) runs `ssh -S <the shared login> -o
+`vibest machine login <name>` (`go/cli/machine_update.go`) runs `ssh -S <the shared login> -o
 ControlMaster=auto -o ControlPersist=600 -o BatchMode=no [-p <port>] -- <target> exit` in the person's terminal with
 `SSH_ASKPASS` removed, so ssh asks there, then `machine.connect`, and prints `logged in to <m>: <state>` (herdr-core's
 `login`, machines.rs:221-235, and cli/machine.rs:111-136). vibestd's own ssh calls then ride that login for the next
@@ -150,7 +146,7 @@ of a saved machine that wants one is `needs_login`.
 
 ### Updating B from A
 
-`vibest machine upgrade <name>` (user only) follows `hc machine update` and herdr-core's `install()` (`docs/machines.md`
+`vibest machine upgrade <name>` follows `hc machine update` and herdr-core's `install()` (`docs/machines.md`
 156-169, `crates/herdr-core/src/cli/machine.rs` 138-155, `crates/herdr-core/src/machines.rs` 501-585): the CLI, not
 vibestd, runs ssh to the saved target, so it works when the line is down, B speaks another generation or B's vibestd
 does not answer, and a B with no vibest or an install.sh one needs only ssh, sh, tar and curl, not a working vibest nor
@@ -226,7 +222,7 @@ Then B checks every commit before creating anything (`Git.hasCommit`: `git cat-f
 `Session.run` under the request id `<A's id>:<request>`, so the same request from A answers the same session: a single repository whose checkout is the project folder gets the worktree detached at its commit;
 a list, or a single repository inside a project folder, gets the multi-repository layout, one detached worktree per repository at A's commit under A's folder name, so paths in the task stay valid.
 Folder names that are not safe directory names, or repeat, are refused. B never clones, fetches or pulls. B learns a checkout with
-`vibest project add [dir]` (user only). The session is an ordinary B session with no parent and no report-to: it runs as
+`vibest project add [dir]`. The session is an ordinary B session with no parent and no report-to: it runs as
 the agent A's `session.agent.choose` hooks chose (or `--agent` named), B's own `session.start.before` hooks choose its harness, B's admission limit queues it, and B starts it, and resumes it after its
 own restart, as it does a local session. Who started it is the `origin` of its `session.created` fact (remote,
 project, reportTo), kept in the session's `origin_*` columns (`reportTo` as `origin_session`): the session on A that
