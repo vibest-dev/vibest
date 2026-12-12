@@ -4,14 +4,17 @@ import path from "node:path"
 
 import { assert, describe, it } from "@effect/vitest"
 import { Project } from "@vibest/core/project"
+import { SessionStore } from "@vibest/core/session/store"
 import { Output } from "@vibest/protocol/output"
+import { sessionHeaders } from "@vibest/protocol/protocol"
 import { MACHINE_HEADER, MINIMAL_ANSWER, PREFER_HEADER, PROJECT_HEADER, PROTOCOL_HEADER } from "@vibest/schema/headers"
+import { ProjectId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import { SPILL_BYTES } from "@vibest/schema/spill"
 import { PROTOCOL } from "@vibest/schema/version"
 import * as Server from "@vibest/server/server"
-import { CLAUDE, makeRepository, projectOf, testLayer } from "@vibest/testkit/fakes"
-import { twoMachines } from "@vibest/testkit/machines-fakes"
+import { CLAUDE, makeRepository, newSessionId, projectOf, testLayer } from "@vibest/testkit/fakes"
+import { peerSession, twoMachines } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
 import { Effect, Layer } from "effect"
 
@@ -80,7 +83,39 @@ describe("an answer over SPILL_BYTES", () => {
       assert.strictEqual(spilled.truncated, true)
       assert.strictEqual(spilled.itemCount, 40)
       assert.strictEqual(spilled.byteCount, Buffer.byteLength(whole.text))
-      assert.isTrue(spilled.outputFile.startsWith(layout.scratchpadDir(projectId)))
+      assert.isTrue(spilled.outputFile.startsWith(layout.toolOutput))
+
+      const again = JSON.parse(
+        (yield* call(layout.socket, "GET", "/api/issue?limit=500", { ...headers, [PREFER_HEADER]: MINIMAL_ANSWER }))
+          .text,
+      )
+
+      assert.strictEqual(again.outputFile, spilled.outputFile)
+
+      const sessionId = newSessionId()
+
+      yield* Effect.flatMap(SessionStore.Service, (sessionStore) =>
+        sessionStore.insertSession(
+          {
+            ...peerSession,
+            id: sessionId,
+            name: "asker",
+            createdAt: 1000,
+            lastActiveAt: 1000,
+          },
+          ProjectId.make(projectId),
+          {},
+        ),
+      )
+
+      const asAgent = JSON.parse(
+        (yield* call(layout.socket, "GET", "/api/issue?limit=500", {
+          ...sessionHeaders({ sessionId, projectId }),
+          [PREFER_HEADER]: MINIMAL_ANSWER,
+        })).text,
+      )
+
+      assert.strictEqual(path.dirname(asAgent.outputFile), path.join(layout.scratchpadDir(projectId), sessionId))
       assert.strictEqual(spilled.outputType, Output.ofApi().get("issue.list")?.type)
       assert.strictEqual(spilled.outputType, helpType("issue.list"))
       assert.deepStrictEqual(JSON.parse(fs.readFileSync(spilled.outputFile, "utf8")), JSON.parse(whole.text))
@@ -122,22 +157,45 @@ describe("an answer over SPILL_BYTES", () => {
 })
 
 describe("an operation's output type", () => {
-  it.live("reads the same in --help, in the CodeMode declarations and in a spilled answer", () =>
+  it.live("reads the same in --help, in the CodeMode declarations and in the spilled answer of that operation", () =>
     Effect.gen(function* () {
       const layout = yield* Layout
       const projectId = String(yield* projectOf(yield* makeRepository))
       const headers = { [PROTOCOL_HEADER]: String(PROTOCOL), [PROJECT_HEADER]: projectId }
-      const answer = yield* call(layout.socket, "GET", "/api/codemode/declarations", headers)
-      const declarations: string = JSON.parse(answer.text).declarations
 
-      for (const operationId of ["session.list", "session.get", "harness.models", "agent.list"]) {
-        const stated = Output.ofApi().get(operationId)
-        assert.isDefined(stated?.output)
-        assert.strictEqual(helpType(operationId), stated?.type)
-        assert.include(declarations, `Promise<${stated?.output?.type}>;`)
+      fs.mkdirSync(layout.codemodeFolder(projectId), { recursive: true })
+      fs.writeFileSync(path.join(layout.codemodeFolder(projectId), "a.js"), "return 1")
 
-        for (const declaration of stated?.output?.declarations ?? []) assert.include(declarations, declaration)
+      for (let index = 0; index < 15; index++) {
+        const automation = {
+          name: `${index}-${"n".repeat(2_000)}`,
+          trigger: { type: "every", every: "5 minutes" },
+          action: { type: "code", codeFile: "a.js" },
+        }
+
+        const created = yield* call(layout.socket, "POST", "/api/automation", headers, JSON.stringify(automation))
+        assert.strictEqual(created.status, 200, created.text)
       }
+
+      const spilled = JSON.parse(
+        (yield* call(layout.socket, "GET", "/api/automation?limit=500", {
+          ...headers,
+          [PREFER_HEADER]: MINIMAL_ANSWER,
+        })).text,
+      )
+
+      const declarations: string = JSON.parse(
+        (yield* call(layout.socket, "GET", "/api/codemode/declarations", headers)).text,
+      ).declarations
+
+      const stated = Output.ofApi().get("automation.list")?.output
+      assert.isDefined(stated)
+      assert.strictEqual(helpType("automation.list"), spilled.outputType)
+      assert.strictEqual(Output.text(stated!), spilled.outputType)
+      assert.include(declarations, `automation_list(`)
+      assert.include(declarations, `Promise<${stated?.type}>;`)
+
+      for (const declaration of stated?.declarations ?? []) assert.include(declarations, declaration)
     }).pipe(Effect.scoped, Effect.provide(served())),
   )
 })

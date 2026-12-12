@@ -21,7 +21,6 @@ import { HttpBody, HttpClientRequest, HttpRouter, HttpServerRequest, HttpServerR
 import * as Headers from "effect/http/Headers"
 
 import { checkProtocol, protocolRejected, reader, resolveCaller, userProject } from "../gates.ts"
-import { largeAnswers } from "../middleware/spill.ts"
 import { Requests } from "../requests.ts"
 
 export * as Forward from "./forward.ts"
@@ -123,7 +122,6 @@ const make = (callerOf: CallerOf) =>
       const sessionStore = yield* SessionStore.Service
       const remoteStore = yield* RemoteStore.Service
       const { version } = yield* App.Service
-      const spill = yield* largeAnswers
 
       const withTerminal = (name: string, text: string, row: Session.Info | undefined) =>
         Effect.gen(function* () {
@@ -303,7 +301,7 @@ const make = (callerOf: CallerOf) =>
               Effect.orElseSucceed(() => undefined),
             )
 
-          return yield* answer(at.machine, method, response, get).pipe(Effect.flatMap(spill(caller, method)))
+          return yield* answer(at.machine, method, response, get)
         })
 
       return (effect) =>

@@ -223,7 +223,12 @@ const renderSchema = (schema: Schema.Json | undefined, ctx: RenderContext): stri
     return "unknown[]"
   }
 
-  if (schema.type === "object" || isJsonObject(schema.properties) || schema.additionalProperties !== undefined) {
+  if (
+    schema.type === "object" ||
+    isJsonObject(schema.properties) ||
+    isJsonObject(schema.patternProperties) ||
+    schema.additionalProperties !== undefined
+  ) {
     const props = isJsonObject(schema.properties) ? schema.properties : undefined
 
     const requiredSet = new Set(
@@ -245,6 +250,13 @@ const renderSchema = (schema: Schema.Json | undefined, ctx: RenderContext): stri
 
       lines.push(`${comment}${lead}${formatPropertyKey(key)}${optional}: ${renderSchema(value, inner)};`)
     }
+
+    const patterns = isJsonObject(schema.patternProperties) ? Object.values(schema.patternProperties) : []
+
+    if (patterns.length > 0)
+      lines.push(
+        `${lead}[key: string]: ${[...new Set(patterns.map((value) => renderSchema(value, inner)))].join(" | ")};`,
+      )
 
     if (isJsonObject(schema.additionalProperties)) {
       lines.push(`${lead}[key: string]: ${renderSchema(schema.additionalProperties, inner)};`)

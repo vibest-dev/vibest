@@ -25,7 +25,7 @@ func authCommand() *Command {
 				Name:    "ls",
 				About:   "Each integration with its methods and connections",
 				Run:     authLs,
-				Returns: []string{"integration.list"},
+				Returns: []string{"integration.list"}, Spills: true,
 			},
 			{
 				Name:  "login",
@@ -79,13 +79,7 @@ func loginCommand() *Command {
 }
 
 func authLs(m *Matches) int {
-	listed, err := requestJSON("GET", "/api/integration", nil)
-	if err != nil {
-		WriteStderrLine(err.Error())
-		return 1
-	}
-	writeJSONLine(listed)
-	return 0
+	return executeGetJSONLine(m, "/api/integration", func(value any) (any, bool) { return value, true })
 }
 
 func authLogin(m *Matches) int {

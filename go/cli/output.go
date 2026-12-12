@@ -38,7 +38,7 @@ func returnedHelp(spec *Command, name string) string {
 	text := ""
 	switch {
 	case op.Returns == "":
-		return "nothing; exit status 0 means it was done (" + op.ID + " answers no body)"
+		text = "nothing; exit status 0 means it was done (" + op.ID + " answers no body)"
 	case op.Stream:
 		text = "one JSON line per event, until interrupted; each event of " + op.ID + ", as TypeScript:\n\n" + indented(op.Returns)
 	default:

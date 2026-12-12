@@ -41,8 +41,6 @@ import { Data, Effect, Layer, Option, Predicate, Schema } from "effect"
 import * as Headers from "effect/http/Headers"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
 
-import { largeAnswers } from "./middleware/spill.ts"
-
 const SETTLEMENTS: ReadonlySet<string> = new Set(["hook.executionEnd", "hook.prompt"])
 
 export type Read = (name: string) => string | undefined
@@ -368,16 +366,11 @@ const callerOf = Effect.gen(function* () {
 export const CallerMiddlewareLive = Layer.mergeAll(
   Layer.effect(
     CallerMiddleware,
-    Effect.gen(function* () {
-      const caller = yield* callerOf
-      const spill = yield* largeAnswers
-
-      return CallerMiddleware.of((effect, { endpoint }) =>
-        Effect.flatMap(caller(endpoint.identifier), (c) =>
-          Effect.provideService(effect, Caller, c).pipe(Effect.flatMap(spill(c, endpoint.identifier))),
-        ),
-      )
-    }),
+    Effect.map(callerOf, (caller) =>
+      CallerMiddleware.of((effect, { endpoint }) =>
+        Effect.flatMap(caller(endpoint.identifier), (c) => Effect.provideService(effect, Caller, c)),
+      ),
+    ),
   ),
   Layer.effect(
     StableCallerMiddleware,

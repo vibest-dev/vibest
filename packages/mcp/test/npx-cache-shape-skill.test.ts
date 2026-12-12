@@ -8,6 +8,7 @@ import { Layout } from "@vibest/schema/layout"
 import { Mcp } from "@vibest/schema/mcp"
 import { SchemaType } from "@vibest/util/schema-type"
 import { Effect, Layer, Schema } from "effect"
+import { Digest } from "effect/crypto"
 import { describe, expect, it } from "vitest"
 
 import { McpMetadataCache } from "../src/metadata-cache.ts"
@@ -188,7 +189,7 @@ describe("ToolOutput unified exit guard", () => {
 
       const toolOutputLayer = ToolOutput.layer.pipe(
         Layer.provideMerge(Spill.layer),
-        Layer.provide(Layer.mergeAll(BunServices.layer, layoutLayer, noSecrets)),
+        Layer.provide(Layer.mergeAll(BunServices.layer, layoutLayer, noSecrets, Digest.layerWebCrypto)),
       )
 
       await Effect.runPromise(
@@ -268,7 +269,7 @@ describe("ToolOutput unified exit guard", () => {
 
       const toolOutputLayer = ToolOutput.layer.pipe(
         Layer.provideMerge(Spill.layer),
-        Layer.provide(Layer.mergeAll(BunServices.layer, layoutLayer, noSecrets)),
+        Layer.provide(Layer.mergeAll(BunServices.layer, layoutLayer, noSecrets, Digest.layerWebCrypto)),
       )
 
       await Effect.runPromise(
