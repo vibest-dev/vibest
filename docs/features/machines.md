@@ -187,8 +187,8 @@ events, as the user on B would. B refuses a session on A where it refuses a sess
 message, which only the user sends. The calls about a vibestd itself (`server.stop`) and about the machine link (`machine add`,
 `rm`, `connect`) are not sent on, and a call that arrived from another machine is not sent further.
 
-## M20. No handoff to another machine yet
+## M20. A handoff stays on the session's machine
 
-`vibest handoff <id> --machine <other>` for a session that runs on one machine and would move to another is refused
-with a non-zero exit saying a handoff to another machine is not supported yet; the session stays where it runs and its
-process keeps running. A handoff on the machine the session runs on (another harness, provider or model) works.
+A session is handed over on the machine it runs on (another harness, provider or model). `vibest handoff` takes no
+machine: `vibest handoff <id> --machine <other>` fails at the parser with a non-zero exit (`unknown flag: --machine`),
+nothing is sent, the session stays where it runs and its process keeps running.

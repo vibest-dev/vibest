@@ -606,11 +606,6 @@ export const HandoffInput = Schema.Struct({
         "The model. With --harness or --provider, leave it out for the default. See vibest api harness.models",
     }),
   ),
-  machine: Schema.optional(
-    MachineName.annotate({
-      description: "The machine the session runs on; a handoff to another machine is refused",
-    }),
-  ),
 }).annotate({ identifier: "SessionHandoffInput" })
 
 export const ArchiveInput = Schema.Struct({ keepWorktree: Schema.optional(Schema.Boolean) }).annotate({

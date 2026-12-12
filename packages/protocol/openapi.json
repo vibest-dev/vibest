@@ -3675,11 +3675,7 @@
               },
               "harness": "The harness to run the session on. Leave it out to keep the current one; then --provider and --model change only what you pass",
               "provider": "The provider. With --harness, leave it out for that harness's default",
-              "model": "The model. With --harness or --provider, leave it out for the default. See vibest harness models",
-              "machine": {
-                "help": "The machine the session runs on; a handoff to another machine is refused",
-                "nonEmpty": true
-              }
+              "model": "The model. With --harness or --provider, leave it out for the default. See vibest harness models"
             }
           }
         }
@@ -28835,18 +28831,6 @@
                 {
                   "type": "string",
                   "description": "The model. With --harness or --provider, leave it out for the default. See vibest api harness.models"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "machine": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$",
-                  "description": "The machine the session runs on; a handoff to another machine is refused"
                 },
                 {
                   "type": "null"

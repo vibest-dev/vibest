@@ -6321,7 +6321,6 @@ type SessionHandoffInput struct {
 	Harness  *string `json:"harness,omitzero"`
 	Provider *string `json:"provider,omitzero"`
 	Model    *string `json:"model,omitzero"`
-	Machine  *string `json:"machine,omitzero"`
 }
 
 func (v SessionHandoffInput) MarshalJSON() ([]byte, error) {

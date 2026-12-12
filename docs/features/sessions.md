@@ -252,7 +252,7 @@ issues the session is on, the messages it received and sent, each execution's re
 previous harness and who handed it over, and a request to run git status and git diff; the oldest entries are cut first
 with a note when it is long. A stopped session only has its choice switched; its next input starts the new harness. A
 second handoff while one runs is refused ("a handoff is in progress"); a root session is refused (`vibest --resume <id>
---harness <h>` switches it, recorded the same way); a handoff to another machine is refused (machines.md M20). A
+--harness <h>` switches it, recorded the same way); a handoff stays on the session's machine (machines.md M20). A
 vibestd restart during a handoff ends the unfinished new process and
 the session stays on its old harness. A plugin hands off with `ctx.session.handoff(id, choice)`, recorded as the
 plugin.
