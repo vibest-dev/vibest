@@ -19,7 +19,7 @@ type Fixtures = {
 
 const fixtures: Fixtures = JSON.parse(fs.readFileSync(new URL("../fixtures/headers.json", import.meta.url), "utf8"))
 
-const STANDARD = new Set(["authorization", "user-agent", "via"])
+const STANDARD = new Set(["authorization", "user-agent", "via", "prefer"])
 const NAME = /^vibest-[a-z]+(-[a-z]+)*$/
 
 describe("request headers", () => {

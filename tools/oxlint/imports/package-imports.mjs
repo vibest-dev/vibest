@@ -8,7 +8,7 @@ const allowed = {
   schema: [],
   a2ui: [],
   plugin: ["@vibest/schema"],
-  protocol: ["@vibest/schema"],
+  protocol: ["@vibest/util", "@vibest/schema"],
   client: ["@vibest/schema", "@vibest/protocol"],
   mcp: ["@vibest/util", "@vibest/schema", "@vibest/core"],
   codemode: ["@vibest/util", "@vibest/schema"],

@@ -814,6 +814,9 @@ importers:
       '@vibest/schema':
         specifier: workspace:*
         version: link:../schema
+      '@vibest/util':
+        specifier: workspace:*
+        version: link:../util
       effect:
         specifier: 4.1.7
         version: 4.1.7

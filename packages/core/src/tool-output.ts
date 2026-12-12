@@ -2,6 +2,7 @@ import type { CodeMode } from "@vibest/schema/codemode"
 import { ProjectId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import type { Mcp } from "@vibest/schema/mcp"
+import { SPILL_BYTES, type Spilled } from "@vibest/schema/spill"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, FileSystem, Layer, Option, Predicate, Schema } from "effect"
 
@@ -11,7 +12,7 @@ import { Spill } from "./spill.ts"
 export * as ToolOutput from "./tool-output.ts"
 
 export const MAX_LINES = 2_000
-export const MAX_BYTES = 50 * 1024
+export const MAX_BYTES = SPILL_BYTES
 
 const encoder = new TextEncoder()
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" })
@@ -193,7 +194,24 @@ export interface TruncateExecutionOptions {
   readonly projectId?: string | undefined
 }
 
+export interface SpillAnswerInput {
+  readonly text: string
+  readonly label: string
+  readonly outputType: Effect.Effect<string>
+  readonly redact?: Redaction | undefined
+  readonly projectId?: string | undefined
+}
+
+const itemCount = (text: string): number | undefined => {
+  const value: unknown = JSON.parse(text)
+
+  if (Array.isArray(value)) return value.length
+
+  return Predicate.hasProperty(value, "data") && Array.isArray(value.data) ? value.data.length : undefined
+}
+
 export interface Interface {
+  readonly spillAnswer: (input: SpillAnswerInput) => Effect.Effect<Spilled | undefined>
   readonly truncateCallResult: (input: TruncateCallInput) => Effect.Effect<Mcp.CallResult>
   readonly truncateResourceResult: (input: TruncateResourceInput) => Effect.Effect<Mcp.ReadResourceResult>
   readonly truncateExecutionResult: (
@@ -496,7 +514,32 @@ export const layer = Layer.effect(
       }
     })
 
-    return Service.of({ truncateCallResult, truncateResourceResult, truncateExecutionResult })
+    const spillAnswer = Effect.fn("ToolOutput.spillAnswer")(function* (
+      input: SpillAnswerInput,
+    ): Effect.fn.Return<Spilled | undefined> {
+      if (utf8ByteLength(input.text) <= SPILL_BYTES) return undefined
+      const text = (input.redact ?? unredacted)(input.text)
+
+      const { file, failure } = yield* spill.save({
+        directory: directoryFor(input.projectId),
+        label: input.label,
+        extension: ".json",
+        content: text,
+      })
+
+      if (failure !== undefined) return undefined
+      const count = itemCount(text)
+
+      return {
+        truncated: true,
+        outputFile: file,
+        byteCount: utf8ByteLength(text),
+        outputType: yield* input.outputType,
+        ...(count !== undefined && { itemCount: count }),
+      }
+    })
+
+    return Service.of({ spillAnswer, truncateCallResult, truncateResourceResult, truncateExecutionResult })
   }),
 )
 

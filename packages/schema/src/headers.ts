@@ -9,8 +9,10 @@ export const MACHINE_HEADER = "vibest-machine"
 export const AUTHORIZATION_HEADER = "authorization"
 export const USER_AGENT_HEADER = "user-agent"
 export const VIA_HEADER = "via"
+export const PREFER_HEADER = "prefer"
+export const MINIMAL_ANSWER = "return=minimal"
 
-export type Grammar = "integer" | "token" | "item" | "path" | "machine" | "bearer" | "products" | "via"
+export type Grammar = "integer" | "token" | "item" | "path" | "machine" | "bearer" | "products" | "via" | "preference"
 
 export type Header = {
   readonly name: string
@@ -99,6 +101,14 @@ export const HEADERS: ReadonlyArray<Header> = [
     forwarded: false,
     tcp: false,
     description: "1.1 <machineId>: the machine a call between machines comes from",
+  },
+  {
+    name: PREFER_HEADER,
+    grammar: "preference",
+    forwarded: false,
+    tcp: true,
+    description:
+      "return=minimal (RFC 7240): a JSON answer over SPILL_BYTES is written to a file and answered with Spilled in its place; without it the whole answer comes back",
   },
 ]
 
