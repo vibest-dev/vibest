@@ -3,8 +3,10 @@ import module from "node:module"
 import os from "node:os"
 import path from "node:path"
 import url from "node:url"
+import vm from "node:vm"
 
-const nativeRequire = module.createRequire(import.meta.url)
+import { Predicate } from "effect"
+
 const SCANNED = /\.[cm]?[jt]sx?$/
 const LOCAL = /^(\.{1,2}\/|\/|file:\/\/)/
 
@@ -111,49 +113,47 @@ export const graph = (entry: string, provided: ReadonlySet<string>) => {
   return { files: [...files], unresolved: [...unresolved] }
 }
 
-const LOAD = /\?vibest-load=\d+$/
+const TOP_LEVEL_AWAIT = /"await" can only be used inside an "async" function/
 
-export const pluginLoads = () => {
-  let loads = 0
-  const loadOf = new Map<string, number>()
+const PROVIDED = new Set(["effect", "@vibest/plugin"])
 
-  const keyLocalImports = (build: Bun.PluginBuilder) =>
-    build.onResolve({ filter: LOCAL }, (args) => {
-      const n = loadOf.get(args.importer)
+const buildFailure = (logs: ReadonlyArray<{ readonly message: string }>) =>
+  logs.some((log) => TOP_LEVEL_AWAIT.test(log.message))
+    ? "a plugin cannot use top-level await: move it into effect or setup"
+    : logs.map((log) => log.message).join("; ")
 
-      if (n === undefined) return undefined
-      const resolved = resolveLocal(args.path, path.dirname(args.importer))
+export const evaluate = async (entry: string, provided: ReadonlyMap<string, unknown>) => {
+  const built = await Bun.build({
+    entrypoints: [entry],
+    format: "cjs",
+    target: "bun",
+    packages: "external",
+    throw: false,
+  })
 
-      if (!("file" in resolved)) return undefined
+  const output = built.outputs[0]
 
-      return {
-        path: resolved.file.split(path.sep).includes("node_modules")
-          ? resolved.file
-          : `${resolved.file}?vibest-load=${n}`,
-      }
-    })
+  if (!built.success || output === undefined) throw new Error(buildFailure(built.logs))
+  const run: unknown = vm.runInThisContext((await output.text()).replace(/^\/\/ @bun[^\n]*\n/, ""), { filename: entry })
 
-  const load = (entry: string, files: ReadonlyArray<string>) => {
-    const loading = new Set(
-      files.flatMap((file) => {
-        try {
-          return [file, fs.realpathSync(file)]
-        } catch {
-          return [file]
-        }
-      }),
-    )
+  if (!Predicate.isFunction(run)) throw new Error("the plugin did not build to a CommonJS function")
+  const nativeRequire = module.createRequire(entry)
 
-    for (const key of Object.keys(nativeRequire.cache))
-      if (loading.has(key.replace(LOAD, ""))) delete nativeRequire.cache[key]
-    const n = ++loads
+  const require = (id: string) => {
+    if (provided.has(id)) return provided.get(id)
 
-    for (const file of loading) loadOf.set(file, n)
+    if (PROVIDED.has(packageName(id)))
+      throw new Error(
+        `Cannot find package '${packageName(id)}' for '${id}': vibestd provides @vibest/plugin, effect and effect/<Module>`,
+      )
 
-    return import(`${entry}?vibest-load=${n}`)
+    return nativeRequire(id)
   }
 
-  return { keyLocalImports, load }
+  const loaded = { exports: {} }
+  run(loaded.exports, require, loaded, entry, path.dirname(entry))
+
+  return loaded.exports
 }
 
 export const watch = (directory: string, changed: (name: string) => void, failed: (error: Error) => void) => {

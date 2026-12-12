@@ -98,10 +98,13 @@ ones. Bun 1.4 remembers a package lookup that failed (the directory without `nod
 folder) for the life of the process, so once the graph finds a package installed it makes Bun forget the directory
 holding that `node_modules` and the package folder, by resolving a missing absolute path in each (a miss makes Bun
 drop the directory's cached listing and retry); without that the plugin's next import fails again until a restart.
-`packages/cli/test/plugin-source.test.ts` fails when Bun changes this. Each load imports the entry and its local imports under keys of their own (`<file>?vibest-load=<n>`), after
-dropping the previous and current graph from the module registry, so a changed transitive import is evaluated again
-and old revisions do not pile up: since Bun 1.4.3 a module whose top-level await never settled stays in the
-registry under its path, outside `require.cache`, and every later import of that path waits for it. `node_modules`
-keeps its plain keys, so it is shared and never reloaded. Bun hands `onResolve` the importer without its query, so
-each file remembers the load that last imported it, and a later `import("./lazy.ts")` from a running plugin gets that
-plugin's key. A watched directory that goes away closes its watcher; the next read watches what still exists.
+`packages/platform-bun/test/plugin-source.test.ts` fails when Bun changes this. Each load builds the entry with
+`Bun.build` (CommonJS, `packages: "external"`, so local files are inlined and packages are not) and evaluates the
+output with `vm.runInThisContext`, calling it with a `require` that returns vibestd's own `effect`, `effect/<Module>`
+and `@vibest/plugin` (plus the built-in modules for an entry under the test built-in folders), refuses any other
+`effect` or `@vibest/plugin` path, and hands the rest to `module.createRequire(entry)`. Nothing of a revision is kept
+in a module registry, so a reload frees it: Bun never frees an ESM record, nor a CommonJS one dropped from
+`require.cache`, and a re-import per revision grew vibestd by about 1.2 times the plugin's size each time. The
+same test reloads a 1 MB plugin 150 times and fails when RSS grows by 40 MB. `node_modules` is required normally, so
+it is shared and never reloaded. Top-level `await` cannot build to CommonJS; the import error says to move it into
+`effect` or `setup`. A watched directory that goes away closes its watcher; the next read watches what still exists.
