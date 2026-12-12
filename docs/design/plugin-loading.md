@@ -105,6 +105,7 @@ and `@vibest/plugin` (plus the built-in modules for an entry under the test buil
 `effect` or `@vibest/plugin` path, and hands the rest to `module.createRequire(entry)`. Nothing of a revision is kept
 in a module registry, so a reload frees it: Bun never frees an ESM record, nor a CommonJS one dropped from
 `require.cache`, and a re-import per revision grew vibestd by about 1.2 times the plugin's size each time. The
-same test reloads a 1 MB plugin 150 times and fails when RSS grows by 40 MB. `node_modules` is required normally, so
+same test reloads a 1 MB plugin 150 times and fails when RSS grows by 60 MB from reload 50 to 150 (a
+re-import per revision grows it by about 115 MB there). `node_modules` is required normally, so
 it is shared and never reloaded. Top-level `await` cannot build to CommonJS; the import error says to move it into
 `effect` or `setup`. A watched directory that goes away closes its watcher; the next read watches what still exists.

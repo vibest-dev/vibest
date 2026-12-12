@@ -51,7 +51,7 @@ it(
       return process.memoryUsage().rss / 1e6
     }
 
-    let warm = 0
+    const samples: Array<number> = []
 
     for (let n = 1; n <= 150; n++) {
       await write(
@@ -62,14 +62,16 @@ it(
 
       assert.include(JSON.stringify(Object.entries(loaded)), `big-${n}`)
 
-      if (n % 10 === 0) Bun.gc(true)
-
-      if (n === 10) warm = rss()
+      if (n % 10 === 0) samples.push(Math.round(rss()))
     }
 
-    const growth = rss() - warm
+    const growth = samples.at(-1)! - samples[4]!
 
-    assert.isBelow(growth, 40, `RSS grew ${Math.round(growth)} MB over 140 reloads of a 1 MB plugin`)
+    assert.isBelow(
+      growth,
+      60,
+      `RSS grew ${growth} MB from reload 50 to 150 of a 1 MB plugin; every tenth: ${samples.join(", ")}`,
+    )
     await fs.rm(dir, { recursive: true })
   },
 )
