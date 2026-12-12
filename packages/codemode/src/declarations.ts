@@ -2,7 +2,7 @@ import { SchemaType } from "@vibest/util/schema-type"
 import type { Schema } from "effect"
 
 const INDENT = "  "
-const INPUT_SCHEMA_MAX_CHARS = 16_000
+const SCHEMA_TYPE_MAX_CHARS = 16_000
 
 export interface DeclarationTool {
   readonly server: string
@@ -12,10 +12,12 @@ export interface DeclarationTool {
   readonly outputSchema?: Schema.JsonObject | undefined
 }
 
-export const schemaToType = (schema: Schema.JsonObject): string => {
+const schemaToType = (schema: Schema.JsonObject, tool: DeclarationTool): string => {
   const rendered = SchemaType.schemaToType(schema)
 
-  return rendered.length <= INPUT_SCHEMA_MAX_CHARS ? rendered : "unknown"
+  return rendered.length <= SCHEMA_TYPE_MAX_CHARS
+    ? rendered
+    : `unknown /* its schema is ${rendered.length} characters as a type, too long to show: vibest mcp get ${tool.server} ${tool.name} */`
 }
 
 const docComment = (description: string | undefined, indent: string): string => {
@@ -30,8 +32,8 @@ const docComment = (description: string | undefined, indent: string): string => 
 }
 
 export const renderToolSignature = (tool: DeclarationTool): string => {
-  const input = tool.inputSchema === undefined ? "unknown" : schemaToType(tool.inputSchema)
-  const output = tool.outputSchema === undefined ? "unknown" : schemaToType(tool.outputSchema)
+  const input = tool.inputSchema === undefined ? "unknown" : schemaToType(tool.inputSchema, tool)
+  const output = tool.outputSchema === undefined ? "unknown" : schemaToType(tool.outputSchema, tool)
 
   return `${SchemaType.toIdentifier(tool.name)}(args?: ${input}): Promise<${output}>;`
 }

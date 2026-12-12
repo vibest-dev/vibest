@@ -3,7 +3,7 @@ import { Runtime } from "psychoscript/effect"
 
 export { checkToolCalls } from "./check.ts"
 
-export { renderDeclarations, renderToolSignature, schemaToType, type DeclarationTool } from "./declarations.ts"
+export { renderDeclarations, renderToolSignature, type DeclarationTool } from "./declarations.ts"
 
 export const toCodeModeIdentifier = SchemaType.toIdentifier
 
