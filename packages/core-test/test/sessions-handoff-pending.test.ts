@@ -2,6 +2,7 @@ import { assert } from "@effect/vitest"
 import { exitedAt } from "@vibest/core/database/rows"
 import { Admission } from "@vibest/core/dispatch/admission"
 import { InboxStore } from "@vibest/core/inbox/store"
+import { IssueStore } from "@vibest/core/issue/store"
 import { Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
@@ -74,8 +75,16 @@ test(
     const repo = yield* makeRepository
     yield* runtime.seedAgent("test/coord")
     const input = yield* runInput(repo, "pi")
+    yield* (yield* IssueStore.Service).create(input.projectId, { title: "Ship the waiting plan" }, { type: "user" })
     yield* (yield* Admission.Service).configure([{ max: 1 }])
-    const { sessionId: id } = yield* sessions.run({ ...input, prompt: "waiting-task-marker" })
+
+    const { sessionId: id } = yield* sessions.run({
+      ...input,
+      prompt: "waiting-task-marker",
+      issue: "I-1",
+      files: [{ name: "plan.md", content: new TextEncoder().encode("# plan\n") }],
+    })
+
     yield* until(sessionStore.waitQueue(id), (ids) => ids.length === 1)
     yield* readyCandidates
 
@@ -110,9 +119,16 @@ test(
     const handoff = inputs.find((text) => text.includes("handed over to you"))!
     const boot = inputs.find((text) => text.includes("## Session facts"))!
 
+    const joined = inputs.join("\n\n")
     assert.strictEqual(inputs.filter((text) => text.includes("## Session facts")).length, 1)
+    assert.strictEqual(times(joined, "waiting-task-marker"), 1)
+    assert.strictEqual(times(joined, "files/plan.md"), 1)
     assert.include(boot, "waiting-task-marker")
     assert.notInclude(handoff, "## Session facts")
+    assert.notInclude(handoff, "waiting-task-marker")
+    assert.notInclude(handoff, "First task")
+    assert.include(handoff, "not the user speaking now")
+    assert.include(handoff, "Ship the waiting plan")
   }),
   { hooked: ["pi", "grok"] },
 )

@@ -236,6 +236,8 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
 
             const issues = (yield* issueStore.list(session.projectId)).filter((issue) => issue.sessions.includes(id))
 
+            const carried = (yield* inboxStore.untakenTask(id)) !== undefined
+
             const recordText = handoffInput({
               id,
               agent: session.agent,
@@ -243,13 +245,12 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
               actor: actorLabel(actor),
               interrupted: candidate !== undefined && before?.openExecution != null,
               resumed,
-              task: record.task?.text,
-              taskFrom: record.task?.from,
+              task: carried ? undefined : record.task?.text,
+              taskFrom: carried ? undefined : record.task?.from,
               issues: issues.map((issue) => ({ ref: `I-${issue.number}`, title: issue.title })),
               entries: record.entries,
             })
 
-            const carried = (yield* inboxStore.untakenTask(id)) !== undefined
             const notice = noticeEnvelope(recordText)
 
             const bootstrap = !resumed && !carried && (yield* harnesses.get(choice.harness)).systemPromptInPrompt
