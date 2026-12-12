@@ -87,10 +87,10 @@ export default Plugin.define({
 })
 `
 
-const showSystem = async (w: World, id: string) =>
-  (await w.api<{ data: Array<{ agentId: string; system: string }> }>("/api/agent")).data.find(
+const shownDescription = async (w: World, id: string) =>
+  (await w.api<{ data: Array<{ agentId: string; description: string }> }>("/api/agent")).data.find(
     (agent) => agent.agentId === id,
-  )?.system
+  )?.description
 
 const blockingObserver = (dir: string) => `import fs from "node:fs"
 import { Effect } from "effect"
@@ -114,20 +114,20 @@ export default Plugin.define({
 const registersWhatIsOnDisk = async (w: World) => {
   const dir = path.join(w.root, "slow-teardown")
   await fs.mkdir(dir, { recursive: true })
-  const prompt = (text: string) => writeAgent(w, "racer.md", `---\ndescription: races\n---\n${text}\n`)
+  const prompt = (text: string) => writeAgent(w, "racer.md", `---\ndescription: ${text}\n---\n${text}\n`)
   await prompt("OLD")
   await fs.mkdir(path.join(w.vibestHome, "plugins"), { recursive: true })
   await fs.writeFile(path.join(w.vibestHome, "plugins", "slow-teardown.ts"), blockingObserver(dir))
   const readyCount = async () => (await fs.readFile(path.join(dir, "ready"), "utf8").catch(() => "")).length
   await until("the slow plugin active", async () => (await readyCount()) >= 1, 30_000)
-  await until("racer listed", async () => (await showSystem(w, "racer")) === "OLD", 20_000)
+  await until("racer listed", async () => (await shownDescription(w, "racer")) === "OLD", 20_000)
   await prompt("A")
   await until("the slow plugin closing", () => Bun.file(path.join(dir, "closing")).exists(), 20_000)
   await prompt("B")
   await fs.writeFile(path.join(dir, "continue"), "")
   await until("the slow plugin active again", async () => (await readyCount()) >= 2, 20_000)
   await prompt("A")
-  await until("the registered prompt is the file's A", async () => (await showSystem(w, "racer")) === "A", 20_000)
+  await until("the registered agent is the file's A", async () => (await shownDescription(w, "racer")) === "A", 20_000)
 }
 
 const invalidOverrideRefuses = async (w: World) => {

@@ -11,7 +11,7 @@ Use `vibest mcp` to discover and invoke MCP servers (configured in `~/.vibest/mc
 
 - `vibest mcp add <name> -- npx -y @modelcontextprotocol/server-filesystem /dir` — add a local stdio MCP server (use `--` before command arguments like `-y`), or `vibest mcp add <name> --url <url>` for a remote HTTP MCP server.
 - `vibest mcp ls` — list configured MCP servers and their status.
-- `vibest mcp get <server>` — list tools (with compact TypeScript input signatures), remote skills, and events on `<server>`.
+- `vibest mcp get <server>` — list the tools on `<server>` (with compact TypeScript input signatures), as `{data, cursor}`.
 - `vibest mcp get <server> <tool>` — full JSON Schema and details for a single tool.
 - `vibest mcp types [server]` — emit TypeScript `declare const tools` declarations for CodeMode (`vibest mcp types vibest` shows built-in read-only `tools.vibest.*`).
 - `vibest mcp get <server> --skills` — list SEP-2640 remote `skill://` documents advertised by `<server>`.

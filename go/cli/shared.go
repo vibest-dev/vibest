@@ -123,14 +123,6 @@ func isASCIIAlnum(b byte) bool {
 	return b >= '0' && b <= '9' || b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z'
 }
 
-func stripNullFields(object *sock.Object, keys ...string) {
-	for _, key := range keys {
-		if value, ok := object.Get(key); ok && value == nil {
-			object.Remove(key)
-		}
-	}
-}
-
 func probePing(socket string) (*sock.Object, bool) {
 	response, err := sock.Get(socket, "/api/server/ping", nil, pingTimeout)
 	if err != nil || !response.IsSuccess() {

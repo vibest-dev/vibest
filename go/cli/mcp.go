@@ -23,7 +23,7 @@ func mcpCommand() *Command {
 			},
 			{
 				Name:  "get",
-				About: "Inspect one MCP server (its tools, skills and events), or describe one of its tools",
+				About: "One MCP server's tools as JSON: {data, cursor}; with --events or --skills its event types or skills instead; with a tool, that tool",
 				Args: []*Arg{
 					{ID: "server", Help: "Server name", ValueName: "server", Required: true, Validate: nonEmpty},
 					{ID: "tool", Help: "Tool name to describe", ValueName: "tool", Validate: nonEmpty},
@@ -108,116 +108,13 @@ func mcpCommand() *Command {
 
 const maxCodeModeTimeoutMs = 300_000
 
-func stripObjectNulls(value any, keys ...string) (*sock.Object, bool) {
-	entry, ok := value.(*sock.Object)
-	if ok {
-		stripNullFields(entry, keys...)
-	}
-	return entry, ok
-}
-
-func stripListNulls(value any, keys ...string) (any, bool) {
-	if _, ok := value.([]any); !ok {
-		return nil, false
-	}
-	return value, stripEachNulls(value, keys...)
-}
-
-func stripNestedNulls(entry *sock.Object, key string, keys ...string) {
-	if nested, ok := entry.Get(key); ok {
-		stripObjectNulls(nested, keys...)
-	}
-}
-
-func stripNestedListNulls(entry *sock.Object, key string, keys ...string) bool {
-	nested, _ := entry.Get(key)
-	return stripEachNulls(nested, keys...)
-}
-
-func transformServerInfo(value any) (any, bool) {
-	entry, ok := stripObjectNulls(value, "title", "instructions", "capabilities", "pool", "codemode", "disabled", "url", "command")
-	if ok {
-		stripNestedNulls(entry, "status", "requiredScope")
-	}
-	return value, ok
-}
-
-func transformServerList(value any) (any, bool) {
-	list, ok := member(value, "data").([]any)
-	if !ok {
-		return nil, false
-	}
-	for _, item := range list {
-		if _, ok := transformServerInfo(item); !ok {
-			return nil, false
-		}
-	}
-	return value, true
-}
-
-func wholePage(transform func(any) (any, bool)) func(any) (any, bool) {
-	return func(value any) (any, bool) {
-		_, ok := transform(value)
-		return value, ok
-	}
-}
-
-func transformToolInfo(value any) (any, bool) {
-	_, ok := stripObjectNulls(value, "title", "description", "outputSchema", "annotations")
-	return value, ok
-}
-
-func transformToolList(value any) (any, bool) {
-	return stripListNulls(member(value, "data"), "title", "description", "outputSchema", "annotations")
-}
-
-func transformEventList(value any) (any, bool) {
-	return stripListNulls(member(value, "data"), "description", "delivery", "inputSchema", "payloadSchema")
-}
-
-func transformSkillList(value any) (any, bool) {
-	list, ok := member(value, "data").([]any)
-	if !ok {
-		return nil, false
-	}
-	for _, item := range list {
-		entry, ok := item.(*sock.Object)
-		if !ok {
-			return nil, false
-		}
-		stripNestedNulls(entry, "frontmatter", "description")
-		if !stripNestedListNulls(entry, "resources", "digest", "size") {
-			return nil, false
-		}
-	}
-	return list, true
-}
-
-func transformReadResult(value any) (any, bool) {
-	entry, ok := stripObjectNulls(value, "truncated", "outputFile")
-	return value, ok && stripNestedListNulls(entry, "contents", "mimeType", "text", "blob")
-}
-
-func transformCallResult(value any) (any, bool) {
-	entry, ok := stripObjectNulls(value, "truncated", "outputFile")
-	return value, ok && stripNestedListNulls(entry, "content", "uri")
-}
-
-func transformExecResult(value any) (any, bool) {
-	entry, ok := stripObjectNulls(value, "truncated", "outputFile")
-	if ok {
-		stripNestedNulls(entry, "error", "name", "stack")
-	}
-	return value, ok
-}
-
 func invalidInput(message string) int {
 	WriteStderrLine("InvalidInput: " + message)
 	return 1
 }
 
 func mcpLs(m *Matches) int {
-	return executeGetJSONLine("/api/mcp", transformServerList)
+	return executeGetJSONLine("/api/mcp", expectPage)
 }
 
 func mcpTypes(m *Matches) int {
@@ -243,58 +140,16 @@ func mcpGet(m *Matches) int {
 	case tool != nil && (events || skills):
 		return invalidInput("--events and --skills cannot be combined with a <tool> argument")
 	}
-	caller, ok := callerFromEnv()
-	if !ok {
-		WriteStderrLine(noCurrentDir)
-		return 1
-	}
 	encoded := sock.EncodeURIComponent(server)
 	switch {
 	case tool != nil:
-		return executeGetJSONLine("/api/mcp/server/"+encoded+"/tool/"+sock.EncodeURIComponent(*tool), transformToolInfo)
+		return executeGetJSONLine("/api/mcp/server/"+encoded+"/tool/"+sock.EncodeURIComponent(*tool), expectObject)
 	case events:
 		return executeGetJSONLine("/api/mcp/server/"+encoded+"/event", expectPage)
 	case skills:
-		return executeGetJSONLine("/api/mcp/server/"+encoded+"/skill", wholePage(transformSkillList))
+		return executeGetJSONLine("/api/mcp/server/"+encoded+"/skill", expectPage)
 	}
-	return mcpInspect(caller, server)
-}
-
-func mcpInspect(caller CallerContext, server string) int {
-	encoded := sock.EncodeURIComponent(server)
-	body, err := requestAt(caller, "GET", buildQuery("/api/mcp/tool", queryParam{"server", &server}))
-	if err != nil {
-		WriteStderrLine(err.Error())
-		return 1
-	}
-	parsed, err := sock.ParseJSON(body)
-	tools, ok := transformToolList(parsed)
-	if err != nil || !ok {
-		WriteStderrLine("InvalidResponse: unexpected tool list payload")
-		return 1
-	}
-	optional := func(route string, transform func(any) (any, bool)) (any, bool) {
-		body, err := requestAt(caller, "GET", route)
-		if err != nil {
-			return []any{}, true
-		}
-		parsed, err := sock.ParseJSON(body)
-		if err != nil {
-			return nil, false
-		}
-		return transform(parsed)
-	}
-	skillItems, ok := optional("/api/mcp/server/"+encoded+"/skill", transformSkillList)
-	var eventItems any
-	if ok {
-		eventItems, ok = optional("/api/mcp/server/"+encoded+"/event", transformEventList)
-	}
-	if !ok {
-		WriteStderrLine(unexpectedPayload)
-		return 1
-	}
-	writeJSONLine(sock.NewObject().Set("server", server).Set("tools", tools).Set("skills", skillItems).Set("events", eventItems))
-	return 0
+	return executeGetJSONLine(buildQuery("/api/mcp/tool", queryParam{"server", &server}), expectPage)
 }
 
 func mcpAddPayload(server mcpAddOptions) (api.McpServerConfig, string) {
@@ -345,7 +200,7 @@ func mcpAdd(m *Matches) int {
 		if err := client.PutJSON(route, payload, &raw); err != nil {
 			return 1, err
 		}
-		return writeTransformedJSON(raw, transformServerInfo)
+		return writeTransformedJSON(raw, expectObject)
 	})
 }
 
@@ -364,7 +219,7 @@ func mcpSearch(m *Matches) int {
 		if err := client.GetJSONQuery(api.EndpointMcpSearch.Path, params, &raw); err != nil {
 			return 1, err
 		}
-		return writeTransformedJSON(raw, wholePage(transformToolList))
+		return writeTransformedJSON(raw, expectPage)
 	})
 }
 
@@ -381,7 +236,7 @@ func mcpRead(m *Matches) int {
 		if err := client.PostJSON(route, payload, &raw); err != nil {
 			return 1, err
 		}
-		return writeTransformedJSON(raw, transformReadResult)
+		return writeTransformedJSON(raw, expectObject)
 	})
 }
 
@@ -441,7 +296,7 @@ func mcpCall(m *Matches) int {
 		if err := client.PostJSON(route, payload, &raw); err != nil {
 			return 1, err
 		}
-		return writeTransformedJSON(raw, transformCallResult)
+		return writeTransformedJSON(raw, expectObject)
 	})
 }
 
@@ -480,7 +335,7 @@ func mcpExec(m *Matches) int {
 		if err := client.WithTimeout(httpTimeout).PostJSON(api.EndpointCodemodeExecute.Path, payload, &raw); err != nil {
 			return 1, err
 		}
-		return writeTransformedJSON(raw, transformExecResult)
+		return writeTransformedJSON(raw, expectObject)
 	}
 	if codeFile == nil {
 		return runVibest(run)
@@ -494,19 +349,4 @@ func mcpExec(m *Matches) int {
 		return 1
 	}
 	return runVibestWithHeaders(caller.apiHeaders(), !caller.isSession(), run)
-}
-
-func stripEachNulls(items any, keys ...string) bool {
-	list, ok := items.([]any)
-	if !ok {
-		return true
-	}
-	for _, item := range list {
-		entry, ok := item.(*sock.Object)
-		if !ok {
-			return false
-		}
-		stripNullFields(entry, keys...)
-	}
-	return true
 }

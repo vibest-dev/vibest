@@ -536,7 +536,6 @@ export const AgentEntry = Schema.Struct({
   model: Schema.optional(Schema.String),
   mcpServers: Schema.optional(Schema.Array(Schema.String)),
   warnings: Schema.optional(Schema.Array(Schema.String)),
-  system: Schema.String,
 })
 
 export type AgentEntry = typeof AgentEntry.Type

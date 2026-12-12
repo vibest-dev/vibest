@@ -197,8 +197,8 @@ func TestResourceListsHarnessAndAgentMatchQueriesAndTransforms(t *testing.T) {
 	if out.Code != 0 || req.Route != "/api/harness" || req.Headers["vibest-machine"] != "mini" || out.Stdout != `{"data":`+data+`,"cursor":{}}`+"\n" {
 		t.Errorf("%+v %+v", out, req)
 	}
-	agents := `{"data":[{"agentId":"general","description":"Worker","plugin":"builtin","harness":null,"provider":null,"model":null,"mcpServers":null,"warnings":null,"system":"HIDDEN"}],"invalid":[{"agentId":null,"source":"/bad.md","error":"invalid frontmatter","plugin":"vibest.agent-files"}],"cursor":{}}`
-	if got := checkOK(t, h, "agent ls --machine=studio", "GET", "/api/agent", "", agents); got != "{\"data\":[{\"agentId\":\"general\",\"description\":\"Worker\",\"plugin\":\"builtin\"}],\"invalid\":[{\"source\":\"/bad.md\",\"error\":\"invalid frontmatter\",\"plugin\":\"vibest.agent-files\"}],\"cursor\":{}}\n" {
+	agents := `{"data":[{"agentId":"general","description":"Worker","plugin":"builtin"}],"invalid":[{"source":"/bad.md","error":"invalid frontmatter","plugin":"vibest.agent-files"}],"cursor":{}}`
+	if got := checkOK(t, h, "agent ls --machine=studio", "GET", "/api/agent", "", agents); got != agents+"\n" {
 		t.Error(got)
 	}
 }

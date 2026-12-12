@@ -149,7 +149,7 @@ func TestProjectCloneStreamsSSEProgressAndHandlesFailures(t *testing.T) {
 		"data: {\"projectId\":\"prj_clone1234\",\"directory\":\"/code/repo\"}\n\n")
 	out := h.run(t, []string{"project", "clone", "https://example.com/repo.git", "--machine", "mini", "--directory", "custom"})
 	seen := <-done
-	configWant(t, out, 0, "{\"projectId\":\"prj_clone1234\",\"directory\":\"/code/repo\",\"machine\":\"mini\"}\n", "Cloning into 'repo'...\nReceiving objects: 100%\n")
+	configWant(t, out, 0, "{\"projectId\":\"prj_clone1234\",\"directory\":\"/code/repo\"}\n", "Cloning into 'repo'...\nReceiving objects: 100%\n")
 	if len(seen) != 2 || seen[1].Method != "POST" || seen[1].Route != "/api/project/clone" || seen[1].Body != `{"url":"https://example.com/repo.git","directory":"custom"}` || seen[1].Headers["vibest-machine"] != "mini" {
 		t.Fatalf("clone requests %+v", seen)
 	}

@@ -286,7 +286,6 @@ type AgentPageDataItem struct {
 	Model       *string  `json:"model,omitzero"`
 	McpServers  []string `json:"mcpServers,omitzero"`
 	Warnings    []string `json:"warnings,omitzero"`
-	System      string   `json:"system"`
 }
 
 func (v AgentPageDataItem) MarshalJSON() ([]byte, error) {

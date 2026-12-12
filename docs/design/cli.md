@@ -145,11 +145,11 @@ Definitions are the builtin ones, one file `~/.vibest/agents/<id>.md` each, and 
 
 ### Harnesses and models
 
-| Command                             | For                                                                                                                                                                                                                                                     | Who           |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
-| `vibest harness ls`                 | Each harness: binary, whether it can start, default model, and why not when it cannot. `--machine` asks another machine. vibest does not read a repository's own harness settings.                                                                      | User or agent |
-| `vibest harness models [<harness>]` | Models each harness reports, or one harness's. A row's harness, provider and model are what `vibest run` takes. Provider null means leave it out.                                                                                                       | User or agent |
-| `vibest harness setup [<harness>]`  | Set up an installed harness that needs a change outside vibest (agy: its `~/.gemini/config/plugins.json`): shows the file and diff, asks `[y/N]`, and writes only on `y`. Without a harness, every installed one that needs it. Refused off a terminal. | User          |
+| Command                            | For                                                                                                                                                                                                                                                     | Who           |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
+| `vibest harness ls`                | Each harness: binary, whether it can start, default model, and why not when it cannot. `--machine` asks another machine. vibest does not read a repository's own harness settings.                                                                      | User or agent |
+| `vibest harness models <harness>`  | The models one harness reports, as `{data, cursor}`. A row's harness, provider and model are what `vibest run` takes. Provider null means leave it out.                                                                                                 | User or agent |
+| `vibest harness setup [<harness>]` | Set up an installed harness that needs a change outside vibest (agy: its `~/.gemini/config/plugins.json`): shows the file and diff, asks `[y/N]`, and writes only on `y`. Without a harness, every installed one that needs it. Refused off a terminal. | User          |
 
 ### Machines
 

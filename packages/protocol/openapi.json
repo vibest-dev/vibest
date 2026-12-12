@@ -37047,16 +37047,12 @@
                       "type": "null"
                     }
                   ]
-                },
-                "system": {
-                  "type": "string"
                 }
               },
               "required": [
                 "agentId",
                 "description",
-                "plugin",
-                "system"
+                "plugin"
               ],
               "additionalProperties": false
             }

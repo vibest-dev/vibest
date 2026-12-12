@@ -2,7 +2,7 @@ import fs from "node:fs/promises"
 import path from "node:path"
 
 import type { Check } from "../check.ts"
-import { type HarnessInfo, type HarnessModels, usable, whyNot } from "../harness-info.ts"
+import { type HarnessInfo, type HarnessModel, usable, whyNot } from "../harness-info.ts"
 import { compiled, expect, harnesses, herdr, row, rows, runId, SESSIONS, Skip, until, type World } from "../world.ts"
 import { useAgyBinary } from "../world/plugins.ts"
 import { isolatedCore } from "./hc.ts"
@@ -151,13 +151,13 @@ const checks: ReadonlyArray<Check> = [
       expect(usable(found) && found?.binary === binary, `harness ls: ${JSON.stringify(list)}`)
 
       const models = (
-        await w.json<{ data: HarnessModels }>(["harness", "models"], {
+        await w.json<{ data: Array<HarnessModel> }>(["harness", "models", "agy"], {
           timeoutMs: 120_000,
         })
       ).data
 
       expect(
-        models.some((m) => m.harness === "agy" && m.data?.some((model) => model.modelId !== "") === true),
+        models.some((model) => model.modelId !== ""),
         `models: ${JSON.stringify(models).slice(0, 500)}`,
       )
 

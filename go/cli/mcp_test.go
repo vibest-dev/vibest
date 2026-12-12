@@ -7,44 +7,6 @@ import (
 	"github.com/vibest-dev/vibest/go/sock"
 )
 
-func configTransformed(t *testing.T, transform func(any) (any, bool), raw string) string {
-	t.Helper()
-	value, err := sock.ParseJSON([]byte(raw))
-	if err != nil {
-		t.Fatal(err)
-	}
-	shaped, ok := transform(value)
-	if !ok {
-		t.Fatalf("transform refused %s", raw)
-	}
-	return sock.JSON(shaped)
-}
-
-func TestStripOptionalNullFieldsAcrossMcpLsPayloads(t *testing.T) {
-	cases := []struct {
-		transform func(any) (any, bool)
-		raw, want string
-	}{
-		{transformServerList,
-			`{"data":[{"name":"fs","type":"local","exposure":"skill","status":{"type":"needs_auth","error":"login","requiredScope":null},"title":null,"instructions":null,"toolCount":1,"capabilities":null,"pool":null,"codemode":true,"disabled":null,"url":null,"command":["npx"]}],"cursor":{}}`,
-			`{"data":[{"name":"fs","type":"local","exposure":"skill","status":{"type":"needs_auth","error":"login"},"toolCount":1,"codemode":true,"command":["npx"]}],"cursor":{}}`},
-		{transformToolInfo,
-			`{"server":"fs","name":"read","title":null,"description":"Read","signature":"read()","inputSchema":{},"outputSchema":null,"annotations":null}`,
-			`{"server":"fs","name":"read","description":"Read","signature":"read()","inputSchema":{}}`},
-		{transformEventList,
-			`{"data":[{"name":"push","description":null,"delivery":["sse"],"inputSchema":null,"payloadSchema":null}],"cursor":{}}`,
-			`[{"name":"push","delivery":["sse"]}]`},
-		{transformSkillList,
-			`{"data":[{"uri":"skill://a","frontmatter":{"name":"a","description":null},"resources":[{"uri":"skill://a/r","digest":null,"size":42}]}],"cursor":{}}`,
-			`[{"uri":"skill://a","frontmatter":{"name":"a"},"resources":[{"uri":"skill://a/r","size":42}]}]`},
-	}
-	for _, c := range cases {
-		if got := configTransformed(t, c.transform, c.raw); got != c.want {
-			t.Errorf("got %s, want %s", got, c.want)
-		}
-	}
-}
-
 func TestMcpAddPayloadValidatesMutuallyExclusiveInputs(t *testing.T) {
 	if _, problem := mcpAddPayload(mcpAddOptions{args: []string{"npx"}, url: new("https://example.com")}); problem != "Provide either --url or a local command, not both" {
 		t.Errorf("both kinds: %q", problem)
@@ -94,15 +56,6 @@ func TestParseCallTargetHandlesDottedAndPositionalForms(t *testing.T) {
 	}
 }
 
-func TestTransformExecAndCallPreserveExplicitNullValues(t *testing.T) {
-	if got, want := configTransformed(t, transformExecResult, `{"outcome":"succeeded","value":null,"logs":[],"calls":[],"storeWrites":{"set":{},"delete":[]},"truncated":null,"outputFile":null}`), `{"outcome":"succeeded","value":null,"logs":[],"calls":[],"storeWrites":{"set":{},"delete":[]}}`; got != want {
-		t.Errorf("exec %s", got)
-	}
-	if got, want := configTransformed(t, transformCallResult, `{"isError":false,"structured":null,"content":[{"type":"media","data":"AA==","mimeType":"image/png","uri":null}],"truncated":null,"outputFile":null}`), `{"isError":false,"structured":null,"content":[{"type":"media","data":"AA==","mimeType":"image/png"}]}`; got != want {
-		t.Errorf("call %s", got)
-	}
-}
-
 func TestMcpGetTypesInputErrorsAndRemoveMatchContract(t *testing.T) {
 	h := newHarness(t, false)
 	for _, c := range []struct {
@@ -121,13 +74,11 @@ func TestMcpGetTypesInputErrorsAndRemoveMatchContract(t *testing.T) {
 		t.Fatalf("route %q", req.Route)
 	}
 
-	inspect, requests := h.mockScript(t, []string{"mcp", "get", "fs"},
-		ok200(`{"data":[{"server":"fs","name":"read","title":null,"description":"Read file","signature":"read()","inputSchema":{},"outputSchema":null,"annotations":null}],"cursor":{}}`),
-		reply("502 Bad Gateway", `{"_tag":"McpToolCallFailed","server":"fs","tool":"skills","message":"unsupported"}`),
-		ok200(`{"data":[{"name":"changed","description":null,"delivery":["sse"],"inputSchema":null,"payloadSchema":null}],"cursor":{}}`))
-	configWant(t, inspect, 0, `{"server":"fs","tools":[{"server":"fs","name":"read","description":"Read file","signature":"read()","inputSchema":{}}],"skills":[],"events":[{"name":"changed","delivery":["sse"]}]}`+"\n", "")
-	if len(requests) != 3 || requests[0].Route != "/api/mcp/tool?server=fs" || requests[1].Route != "/api/mcp/server/fs/skill" || requests[2].Route != "/api/mcp/server/fs/event" {
-		t.Fatalf("requests %+v", requests)
+	tools := `{"data":[{"server":"fs","name":"read","description":"Read file","signature":"read()","inputSchema":{}}],"cursor":{}}`
+	listed, req := h.mockOne(t, []string{"mcp", "get", "fs"}, "200 OK", tools)
+	configWant(t, listed, 0, tools+"\n", "")
+	if req.Route != "/api/mcp/tool?server=fs" {
+		t.Fatalf("route %q", req.Route)
 	}
 
 	removed, req := h.mockOne(t, []string{"mcp", "rm", "fs"}, "204 No Content", "")
@@ -153,7 +104,7 @@ func TestMcpEventListPrintsThePage(t *testing.T) {
 func TestMcpOpsCommandsMatchContract(t *testing.T) {
 	h := newHarness(t, false)
 	out, req := h.configCall(t, []string{"mcp", "add", "fs", "--working-directory", "/work", "--", "npx", "-y", "srv"}, "200 OK",
-		`{"name":"fs","type":"local","exposure":"skill","status":{"type":"pending"},"title":null,"toolCount":0,"command":["npx","-y","srv"]}`)
+		`{"name":"fs","type":"local","exposure":"skill","status":{"type":"pending"},"toolCount":0,"command":["npx","-y","srv"]}`)
 	configWant(t, out, 0, `{"name":"fs","type":"local","exposure":"skill","status":{"type":"pending"},"toolCount":0,"command":["npx","-y","srv"]}`+"\n", "")
 	if req.Method != "PUT" || req.Route != "/api/mcp/server/fs" || req.Body != `{"type":"local","command":["npx","-y","srv"],"directory":"/work"}` {
 		t.Fatalf("add request %+v", req)
@@ -166,7 +117,7 @@ func TestMcpOpsCommandsMatchContract(t *testing.T) {
 	}
 
 	out, req = h.configCall(t, []string{"mcp", "read", "fs", "skill://fs/doc"}, "200 OK",
-		`{"uri":"skill://fs/doc","contents":[{"uri":"skill://fs/doc","mimeType":"text/markdown","text":"hi","blob":null}],"truncated":null}`)
+		`{"uri":"skill://fs/doc","contents":[{"uri":"skill://fs/doc","mimeType":"text/markdown","text":"hi"}]}`)
 	configWant(t, out, 0, `{"uri":"skill://fs/doc","contents":[{"uri":"skill://fs/doc","mimeType":"text/markdown","text":"hi"}]}`+"\n", "")
 	if req.Method != "POST" || req.Route != "/api/mcp/server/fs/resource/read" {
 		t.Fatalf("read request %+v", req)

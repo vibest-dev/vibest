@@ -12,8 +12,8 @@ working.
 
 - `vibest mcp ls`: lists configured servers with type, status, cached tool count, and supported capabilities, as a page `{ data, cursor }`.
 - `vibest mcp types [server]`: the TypeScript `declare const tools` declarations CodeMode offers.
-- `vibest mcp get <server>`: inspects `<server>` (tools with compact `renderTsShape` signatures, SEP-2640 skills, and SEP-3415 events).
-- `vibest mcp get <server> --skills` / `--events`: filters to only skills or only events.
+- `vibest mcp get <server>`: lists `<server>`'s tools with compact `renderTsShape` signatures, as `{data, cursor}`.
+- `vibest mcp get <server> --skills` / `--events`: lists its SEP-2640 skills or its SEP-3415 events instead, as `{data, cursor}`.
 - `vibest mcp get <server> <tool>`: shows full metadata, compact TypeScript signature, and `inputSchema` for `<tool>`.
 
 `vibest mcp search <query>` searches cached tools across configured servers; `vibest mcp read <server> <uri>` reads a

@@ -553,10 +553,10 @@ const checks: ReadonlyArray<Check> = [
         const cloned = await s.onA(["project", "clone", url, "--machine", "mb", "--directory", target])
 
         expect(cloned.code === 0, `project clone --machine mb: ${cloned.stderr}${cloned.stdout}`)
-        const added = JSON.parse(cloned.stdout) as { projectId: string; directory: string; machine: string }
+        const added = JSON.parse(cloned.stdout) as { projectId: string; directory: string }
         const there = path.join(await fs.realpath(clones), "tools")
         expect(
-          added.machine === "mb" && added.directory === there && cloned.stderr.includes(`cloning ${url}`),
+          added.directory === there && cloned.stderr.includes(`cloning ${url}`),
           `project clone printed ${cloned.stdout} and ${cloned.stderr}`,
         )
         const recorded = s.bDb<{ directory: string }>("SELECT directory FROM project WHERE id = ?", added.projectId)

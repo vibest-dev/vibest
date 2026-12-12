@@ -165,16 +165,8 @@ func projectClone(m *Matches) int {
 		if last == nil || last.ProjectId == nil {
 			return 1, bridgeError("ProjectCloneFailed: the clone ended without a project")
 		}
-		return printJSON(cloneOutput(last.ProjectId.ProjectId, last.ProjectId.Directory, machine))
+		return printJSON(last.ProjectId)
 	})
-}
-
-func cloneOutput(projectID, directory string, machine *string) *sock.Object {
-	out := sock.NewObject().Set("projectId", projectID).Set("directory", directory)
-	if machine != nil {
-		out.Set("machine", *machine)
-	}
-	return out
 }
 
 func projectAdd(m *Matches) int {

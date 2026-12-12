@@ -15,8 +15,7 @@ reason). A harness whose CLI is missing says so. `status` is worked out again on
 
 `vibest harness models <harness>` lists a non-empty set of models for an installed harness (`id`, `name`, `default` and
 `provider` when it has one). A harness whose listing failed is refused with `HarnessListingFailed`: the reason (`timeout`, `no_list` or `failed`), the
-harness's own text, and `retryAt`, when a request next lists it again; its `listing` shows the same; one that cannot start is refused with `HarnessUnavailable`. `vibest harness models` asks every
-available harness at once and prints one entry per harness: its models, or the error that refused them. vibestd lists every harness's models once when it starts, keeps a list for 5 minutes (30 seconds
+harness's own text, and `retryAt`, when a request next lists it again; its `listing` shows the same; one that cannot start is refused with `HarnessUnavailable`. vibestd lists every harness's models once when it starts, keeps a list for 5 minutes (30 seconds
 after a failure) and lists again in the background when someone asks after that; a reader gets the kept list at once.
 
 ## H3. Doctor
