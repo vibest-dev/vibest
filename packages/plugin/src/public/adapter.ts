@@ -1,5 +1,4 @@
 import { SessionId } from "@vibest/schema/id"
-import { PluginContext } from "@vibest/schema/plugin-context"
 import {
   Cause,
   Context as Services,
@@ -16,8 +15,16 @@ import {
 } from "effect"
 
 import type { Context as BuiltinContext } from "../builtin/index.ts"
-import type { SessionRefused, ToolRefused } from "../domain.ts"
-import { ChooseBefore, ChooseWrites, ExecuteBefore, SessionInfo, StartBefore, StartWrites } from "./events.ts"
+import {
+  ChooseBefore,
+  ChooseWrites,
+  ExecuteBefore,
+  SendInput,
+  SessionInfo,
+  StartBefore,
+  StartWrites,
+} from "./events.ts"
+import type { SessionRefused, ToolRefused } from "./failures.ts"
 import type {
   Cleanup,
   Context,
@@ -118,7 +125,7 @@ const SUPPORTED = [
 const unsupported = (domain: string, name: PropertyKey) =>
   Effect.die(new Error(`unsupported hook ${domain}.hook(${JSON.stringify(String(name))}); supported: ${SUPPORTED}`))
 
-const sendCall = Schema.decodeUnknownSync(Schema.Struct({ sessionId: SessionId, input: PluginContext.SendInput }))
+const sendCall = Schema.decodeUnknownSync(Schema.Struct({ sessionId: SessionId, input: SendInput }))
 
 const stopCall = Schema.decodeUnknownSync(Schema.Struct({ sessionId: SessionId }))
 

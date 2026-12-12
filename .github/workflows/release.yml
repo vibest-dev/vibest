@@ -1,26 +1,24 @@
 name: Release
 
 # The only way to release (.agents/rules/release.md, which also lists the GitHub and npm settings it needs). Trunk-based:
-# main never carries a release version; its package.json files hold the development version 0.0.2-dev, and the tag
-# v<version> is the only record of a release. The owner starts this workflow on main from the Actions page, or
-#   gh workflow run release.yml -R vibest-dev/vibest --ref main [-f commit=<sha>] [-f bump=beta|patch|minor|major]
+# the selected commit already carries its release version in packages/cli, packages/plugin and packages/schema. The tag
+# v<version> records the release. The owner starts this workflow on main from the Actions page, or
+#   gh workflow run release.yml -R vibest-dev/vibest --ref main [-f commit=<sha>]
 #     [-f version=<exact version>] [-f release_notes=<markdown>] [-f provenance=false]
 # commit: the known-good commit of main to release, empty for main's head; it must be an ancestor of main. Every job
-# builds, verifies, tags and publishes exactly that commit. The version comes from the tags only: bump beta (the
-# default) is the next x.y.z-beta.n after the highest tag; patch, minor and major bump the highest stable tag (with no
-# stable yet, the base of the highest beta: 0.0.1-beta.20 with patch is 0.0.1). version overrides the bump with an exact
-# version. Either way it must be newer than every release: x.y.z-beta.n is a beta, x.y.z is stable. bumpp sets it in
-# every package.json of VERSIONED, in each job's own checkout only. A stable release needs notes (release_notes, or a
-# CHANGELOG.md section for the version); a beta's are optional. During Public Beta, a stable release goes to npm's
+# builds, verifies, tags and publishes exactly that commit, at the version in packages/cli/package.json. No job rewrites a
+# manifest or commits. version, when set, must be that version; with no version input the committed one is used. It must
+# be newer than every release: x.y.z-beta.n is a beta, x.y.z is stable. A stable release needs notes
+# (release_notes, or a CHANGELOG.md section for the version); a beta's are optional. During Public Beta, a stable release goes to npm's
 # `latest` and `beta` and is GitHub's Latest; a beta goes only to npm's `beta` and is a GitHub prerelease
 # (.agents/rules/release.md section 4).
 # Started by hand, not by a push to main: the owner chooses when. The file name stays release.yml: npm trusted
 # publishing binds each package to it.
 # It never pushes to main. plan decides the commit and the version. The release gate is pnpm verify, whose stages run as
-# parallel jobs on that commit with the version set (no job changes the tree): build builds once and packs what ships
+# parallel jobs on that commit at its committed version (no job changes the tree): build builds once and packs what ships
 # (the linux-x64 curl archive and every npm tarball), checks the tarballs and records the SHA-256 of every file;
-# typecheck and test run the unit gates; e2e runs every E2E check of the gate on the curl install (the archive) of
-# build's exact bytes, the suites in e2e.yml, and that workflow's npm install and launch checks. darwin
+# typecheck and test run the unit gates; e2e calls .github/workflows/e2e.yml, which downloads e2e-linux, for the curl and npm checks of
+# build's exact bytes. darwin
 # (macos-latest) builds the darwin-arm64 archive on the same commit and keeps it, checks build's tarballs, then checks that
 # archive with --version and --help and records its SHA-256, and starts the darwin-x64 archive's binaries under Rosetta.
 # It installs nothing and runs no E2E check. linux starts every Linux archive's binaries on a runner of their
@@ -47,14 +45,8 @@ on:
         required: false
         default: ""
         type: string
-      bump:
-        description: "beta: the next x.y.z-beta.n after the highest tag; patch, minor, major: a stable x.y.z from the highest stable tag"
-        required: true
-        default: beta
-        type: choice
-        options: [beta, patch, minor, major]
       version:
-        description: "An exact version instead of the bump, beta (0.1.0-beta.2) or stable (0.1.0)"
+        description: "Optional. When set, must equal packages/cli/package.json. Empty uses that version."
         required: false
         default: ""
         type: string
@@ -89,9 +81,6 @@ defaults:
 
 # What pnpm verify's E2E checks drive is pinned in .github/actions/e2e-tools.
 env:
-  # Every workspace package moves together: workspace:* resolves to it, and the binary and plugins embed it. A run sets
-  # the release version in each, in its own checkout.
-  VERSIONED: packages/*/package.json skills/package.json tools/tsconfig/package.json tools/verify/package.json
   # A runner is a dedicated VM: turbo uses all of its cores, where turbo.json's 2 keeps a shared development machine
   # responsive.
   TURBO_CONCURRENCY: 100%
@@ -139,18 +128,19 @@ jobs:
         id: version
         env:
           DRY_RUN: ${{ inputs.dry_run }}
-          BUMP: ${{ inputs.bump }}
           INPUT: ${{ inputs.version }}
           NOTES: ${{ inputs.release_notes }}
         run: |
           repo="https://github.com/$GITHUB_REPOSITORY.git"
-          same() {
-            for f in $VERSIONED; do
-              v=$(node -p "require('./$f').version")
-              if [ "$v" != "$1" ]; then echo "::error::$f is $v, not $1"; exit 1; fi
-            done
-          }
-          same "$(node -p 'require("./packages/cli/package.json").version')"
+          version=$(jq -er '.version | select(type == "string" and length > 0)' packages/cli/package.json)
+          for manifest in packages/plugin/package.json packages/schema/package.json; do
+            got=$(jq -er '.version | select(type == "string" and length > 0)' "$manifest")
+            if [ "$got" != "$version" ]; then echo "::error::$manifest is $got, not $version"; exit 1; fi
+          done
+          if [ -n "$INPUT" ] && [ "$INPUT" != "$version" ]; then
+            echo "::error::this commit is $version; the input selects $INPUT"
+            exit 1
+          fi
           # The newest of the release versions on stdin (x.y.z and x.y.z-beta.n; a release sorts after its betas).
           newest() {
             sed -n -e 's/^\([0-9][0-9]*\)\.\([0-9][0-9]*\)\.\([0-9][0-9]*\)$/\1 \2 \3 1 0 &/p' \
@@ -160,34 +150,6 @@ jobs:
           tags=$(git ls-remote --tags "$repo" 'v*' | sed -n 's#^[0-9a-f]*\trefs/tags/v\([^^]*\)$#\1#p')
           # The newest release of either channel: a new one follows it, so Latest and the dist-tags never move backwards.
           last=$(newest <<<"$tags")
-          if [ -n "$INPUT" ]; then
-            version=$INPUT
-          elif [ "$BUMP" = beta ]; then
-            if [ -z "$last" ]; then echo "::error::no release tag to follow; pass -f version=<version>"; exit 1; fi
-            case "$last" in
-              *-beta.*) version="${last%.*}.$((${last##*.} + 1))" ;;
-              *) version="${last%.*}.$((${last##*.} + 1))-beta.0" ;;
-            esac
-          else
-            from=$(grep -v -e '-' <<<"$tags" | newest || true)
-            if [ -z "$from" ]; then
-              base=${last%-beta.*}
-              if [ -z "$base" ]; then echo "::error::no release tag to bump; pass -f version=<version>"; exit 1; fi
-              IFS=. read -r major minor patch <<<"$base"
-              case "$BUMP" in
-                major) [ "$minor.$patch" = 0.0 ] || major=$((major + 1)); minor=0 patch=0 ;;
-                minor) [ "$patch" = 0 ] || minor=$((minor + 1)); patch=0 ;;
-              esac
-            else
-              IFS=. read -r major minor patch <<<"$from"
-              case "$BUMP" in
-                major) major=$((major + 1)) minor=0 patch=0 ;;
-                minor) minor=$((minor + 1)) patch=0 ;;
-                patch) patch=$((patch + 1)) ;;
-              esac
-            fi
-            version="$major.$minor.$patch"
-          fi
           if [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-beta\.[0-9]+$ ]]; then
             channel=beta dist_tag=beta
           elif [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
@@ -196,7 +158,7 @@ jobs:
             echo "::error::$version is neither a beta (x.y.z-beta.n) nor a stable version (x.y.z)"; exit 1
           fi
           if [ -n "$last" ] && [ "$version" != "$last" ] && [ "$(printf '%s\n%s\n' "$last" "$version" | newest)" != "$version" ]; then
-            echo "::error::$version is older than the newest release, $last; pass a newer -f version"; exit 1
+            echo "::error::$version is older than the newest release, $last"; exit 1
           fi
           # A stable release says what changed: the release_notes input, or the CHANGELOG.md section headed with it.
           section=$(awk -v v="$version" '/^## /{ h = $2; sub(/^v/, "", h); on = (h == v); next } on' CHANGELOG.md 2>/dev/null || true)
@@ -233,8 +195,7 @@ jobs:
 
   # The release gate is pnpm verify (tools/verify/src/verify.ts), whose stages run as parallel jobs on the same tree:
   # this job builds once (build, archive, pack) and keeps the bytes that ship; typecheck and test are jobs of their own;
-  # e2e.yml runs every check of the gate on the curl install of those exact bytes, one job per suite, and the npm
-  # install and launch checks.
+  # e2e calls .github/workflows/e2e.yml for the curl and npm checks of those exact bytes.
   # --no-cache everywhere, so every check runs.
   build:
     needs: plan
@@ -251,9 +212,6 @@ jobs:
           ref: ${{ needs.plan.outputs.sha }}
           persist-credentials: false
       - uses: ./.github/actions/setup
-      - uses: ./.github/actions/set-version
-        with:
-          version: ${{ env.VERSION }}
       # What ships: the curl archives for all targets except darwin-arm64 (built natively on macOS), and every npm
       # package tarball, packed once. The e2e jobs install from these files, not from anything they build.
       - run: >-
@@ -290,9 +248,9 @@ jobs:
           cd "$RUNNER_TEMP/release"
           find npm github -type f | LC_ALL=C sort | xargs shasum -a 256 > SHA256SUMS-linux
           { echo '```'; cat SHA256SUMS-linux; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-      # Kept 90 days so a failed publish or install job can be re-run. e2e-linux is the only
-      # copy of the linux-x64 archive and the two tarballs the install jobs download. The release
-      # upload excludes those paths and holds every other file.
+      # Kept 90 days so a failed publish or install job can be re-run. e2e-linux is only the
+      # linux-x64 archive and the two CLI tarballs the install jobs download. Schema and plugin
+      # tarballs stay in the release artifact with everything else.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: e2e-linux
@@ -326,9 +284,6 @@ jobs:
           ref: ${{ needs.plan.outputs.sha }}
           persist-credentials: false
       - uses: ./.github/actions/setup
-      - uses: ./.github/actions/set-version
-        with:
-          version: ${{ needs.plan.outputs.version }}
       - run: pnpm run verify --no-cache --stage typecheck
       - uses: ./.github/actions/tree-unchanged
 
@@ -345,9 +300,6 @@ jobs:
           ref: ${{ needs.plan.outputs.sha }}
           persist-credentials: false
       - uses: ./.github/actions/setup
-      - uses: ./.github/actions/set-version
-        with:
-          version: ${{ needs.plan.outputs.version }}
       - uses: ./.github/actions/e2e-tools
       - run: pnpm run verify --no-cache --stage build,test
       - uses: ./.github/actions/tree-unchanged
@@ -361,7 +313,6 @@ jobs:
     uses: ./.github/workflows/e2e.yml
     with:
       sha: ${{ needs.plan.outputs.sha }}
-      version: ${{ needs.plan.outputs.version }}
       artifact: e2e-linux
       release-gate: true
 
@@ -391,9 +342,6 @@ jobs:
           name: e2e-linux
           path: ${{ runner.temp }}/release
       - uses: ./.github/actions/setup
-      - uses: ./.github/actions/set-version
-        with:
-          version: ${{ env.VERSION }}
       - run: pnpm run verify --no-cache --stage build,archive --keep-archive "$RUNNER_TEMP/darwin/github"
       - name: Check the tarballs
         run: bun tools/verify/src/release-artifacts.ts "$VERSION" --from "$RUNNER_TEMP/release/npm"

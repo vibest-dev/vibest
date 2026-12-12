@@ -1,6 +1,5 @@
 {
   "name": "@vibest/harness-grok",
-  "version": "0.0.2-dev",
   "private": true,
   "description": "vibest's Grok Build plugin: a session's execution-end result and the tool guard, loaded with `grok --plugin-dir`.",
   "license": "Apache-2.0",

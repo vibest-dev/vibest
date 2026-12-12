@@ -2,16 +2,13 @@ name: E2E
 
 # The curl and npm gate. release.yml and ci.yml (started by hand) call it; it has no trigger of its own.
 # release-gate is the release run: --no-cache, the owner check, evidence only when a job fails, and an unchanged tree.
+# The checkout already carries the committed version. This workflow does not stamp one.
 # The release gate downloads e2e-linux. Manual CI downloads cli-build.
 on:
   workflow_call:
     inputs:
       sha:
         description: The commit to check out
-        required: true
-        type: string
-      version:
-        description: The version the build stamped into the files this job installs
         required: true
         type: string
       artifact:
@@ -25,10 +22,6 @@ on:
 
 permissions:
   contents: read
-
-env:
-  # Same globs as ci.yml and release.yml. Delete this and the set-version step together when stamping goes.
-  VERSIONED: packages/*/package.json skills/package.json tools/tsconfig/package.json tools/verify/package.json
 
 jobs:
   # Every area is in one curl suite (e2e/test/suites.test.ts). A slow area is split with shard.
@@ -67,9 +60,6 @@ jobs:
           ref: ${{ inputs.sha }}
           persist-credentials: false
       - uses: ./.github/actions/setup
-      - uses: ./.github/actions/set-version
-        with:
-          version: ${{ inputs.version }}
       - if: inputs.release-gate
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:

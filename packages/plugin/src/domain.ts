@@ -1,27 +1,37 @@
+import { Session } from "@vibest/schema"
 import type { Machine } from "@vibest/schema/machine"
 import { PluginContext } from "@vibest/schema/plugin-context"
 import type { SubscriptionLimit } from "@vibest/schema/subscription"
-import { Schema } from "effect"
+
+import {
+  SessionRefused,
+  SessionSendFailed,
+  SessionStopFailed,
+  ToolRefused,
+  type AgentFailures,
+  type SessionFailures,
+  type ToolFailures,
+  type Writable,
+} from "./public/failures.ts"
 
 export type { Machine } from "@vibest/schema/machine"
 
 export type { Session } from "@vibest/schema/session"
 
-export class SessionRefused extends Schema.TaggedError<SessionRefused>()("SessionRefused", { reason: Schema.String }) {}
+export {
+  SessionRefused,
+  SessionSendFailed,
+  SessionStopFailed,
+  ToolRefused,
+  type AgentFailures,
+  type SessionFailures,
+  type ToolFailures,
+  type Writable,
+}
 
-export class ToolRefused extends Schema.TaggedError<ToolRefused>()("ToolRefused", { reason: Schema.String }) {}
+export const SendInput = Session.SendInput
 
-export class SessionSendFailed extends Schema.TaggedError<SessionSendFailed>()("SessionSendFailed", {
-  message: Schema.String,
-}) {}
-
-export class SessionStopFailed extends Schema.TaggedError<SessionStopFailed>()("SessionStopFailed", {
-  message: Schema.String,
-}) {}
-
-export const SendInput = PluginContext.SendInput
-
-export type SessionSend = PluginContext.SendInput
+export type SessionSend = typeof SendInput.Type
 
 export type SessionStop = PluginContext.StopInput
 
@@ -35,8 +45,6 @@ export interface MachineNote {
   readonly message: string
   readonly fix?: string
 }
-
-export type Writable<T, K extends keyof T> = Omit<T, K> & { -readonly [P in K]: T[P] }
 
 export const { IssueRef, SessionCarrier, AgentChoice, SessionStart, ToolExecution } = PluginContext
 
@@ -57,24 +65,12 @@ export interface SessionHooks {
   readonly "start.before": SessionStartBefore
 }
 
-export interface SessionFailures extends Record<keyof SessionHooks, unknown> {
-  readonly "start.before": SessionRefused
-}
-
 export interface AgentHooks {
   readonly "experimental.choose.before": AgentChooseBefore
 }
 
-export interface AgentFailures extends Record<keyof AgentHooks, unknown> {
-  readonly "experimental.choose.before": SessionRefused
-}
-
 export interface ToolHooks {
   readonly "experimental.execute.before": ToolExecuteBefore
-}
-
-export interface ToolFailures extends Record<keyof ToolHooks, unknown> {
-  readonly "experimental.execute.before": ToolRefused
 }
 
 export interface AgentDefinition {
@@ -120,4 +116,4 @@ export interface MachineHookOptions {
   readonly runtime?: string
 }
 
-export type PluginOptions = Schema.JsonObject
+export type { PluginOptions } from "./public/failures.ts"

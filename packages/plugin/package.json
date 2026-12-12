@@ -1,6 +1,6 @@
 {
   "name": "@vibest/plugin",
-  "version": "0.0.2-dev",
+  "version": "0.0.3",
   "description": "Authoring API for vibest plugins (experimental). vibestd provides this module to plugins at runtime.",
   "license": "Apache-2.0",
   "repository": {
@@ -9,9 +9,10 @@
     "directory": "packages/plugin"
   },
   "files": [
-    "src",
+    "dist",
     "LICENSE",
-    "NOTICE"
+    "NOTICE",
+    "README.md"
   ],
   "type": "module",
   "exports": {
@@ -24,10 +25,22 @@
     "./fakes/*": "./fakes/*.ts"
   },
   "publishConfig": {
+    "exports": {
+      ".": {
+        "types": "./dist/public/index.d.ts",
+        "import": "./dist/public/index.js"
+      },
+      "./builtin": null,
+      "./builtin/launch": null,
+      "./host": null,
+      "./public/adapter": null,
+      "./testing": null,
+      "./fakes/*": null
+    },
     "access": "public"
   },
   "scripts": {
-    "pack:npm": "bun script/pack.ts",
+    "pack:npm": "bun ../../tools/pack-library.ts",
     "typecheck": "tsrs --noEmit --fast && tsrs --noEmit --fast -p fakes/tsconfig.json",
     "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/plugin/",
     "lint": "cd ../.. && oxlint packages/plugin"

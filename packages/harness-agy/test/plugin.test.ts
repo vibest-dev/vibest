@@ -7,8 +7,10 @@ import { PROTOCOL } from "@vibest/schema/version"
 import { hookServer } from "@vibest/util/fakes/hook-server"
 import { assert, describe, it } from "vitest"
 
-import pkg from "../package.json" with { type: "json" }
-import { files, PLUGIN } from "../src/plugin.ts"
+import release from "../../cli/package.json" with { type: "json" }
+import { PLUGIN, files as writeFiles } from "../src/plugin.ts"
+
+const files = writeFiles(release.version)
 
 describe("@vibest/harness-agy", () => {
   const { dir, recorded, respond } = hookServer(files, "vibest-agy-")
@@ -56,7 +58,7 @@ describe("@vibest/harness-agy", () => {
     assert.strictEqual(recorded[0]!.method, "POST")
     assert.strictEqual(recorded[0]!.path, "/api/hook/agy/prompt")
     assert.strictEqual(recorded[0]!.headers["vibest-protocol"], String(PROTOCOL))
-    assert.strictEqual(recorded[0]!.headers["user-agent"], `vibest-agy/${pkg.version}`)
+    assert.strictEqual(recorded[0]!.headers["user-agent"], `vibest-agy/${release.version}`)
     assert.strictEqual(recorded[0]!.headers["vibest-session-id"], `${agent.VIBEST_SESSION_ID};process=3`)
     assert.isUndefined(recorded[0]!.headers["vibest-project-id"])
     assert.strictEqual(recorded[0]!.headers["vibest-harness"], "agy")

@@ -7,8 +7,11 @@ import { PROTOCOL } from "@vibest/schema/version"
 import { hookServer } from "@vibest/util/fakes/hook-server"
 import { assert, describe, it } from "vitest"
 
+import release from "../../cli/package.json" with { type: "json" }
 import pkg from "../package.json" with { type: "json" }
-import { files } from "../src/plugin.ts"
+import { files as writeFiles } from "../src/plugin.ts"
+
+const files = writeFiles(release.version)
 
 interface Command {
   readonly command: string
@@ -74,7 +77,7 @@ describe("@vibest/harness-grok", () => {
     assert.isTrue(hooks.PreToolUse![0]!.hooks[0]!.failClosed)
     assert.deepStrictEqual(JSON.parse(files["plugin.json"]), {
       name: "vibest",
-      version: pkg.version,
+      version: release.version,
       description: pkg.description,
     })
   })
@@ -91,7 +94,7 @@ describe("@vibest/harness-grok", () => {
     assert.strictEqual(recorded[0]!.path, "/api/hook/grok/guard")
     assert.strictEqual(recorded[0]!.body, body)
     assert.strictEqual(recorded[0]!.headers["vibest-protocol"], String(PROTOCOL))
-    assert.strictEqual(recorded[0]!.headers["user-agent"], `vibest-grok/${pkg.version}`)
+    assert.strictEqual(recorded[0]!.headers["user-agent"], `vibest-grok/${release.version}`)
     assert.strictEqual(recorded[0]!.headers["vibest-session-id"], `${agent.VIBEST_SESSION_ID};process=7`)
     assert.isUndefined(recorded[0]!.headers["vibest-project-id"])
     assert.strictEqual(recorded[0]!.headers["vibest-harness"], "grok")

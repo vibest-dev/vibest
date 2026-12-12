@@ -1,6 +1,5 @@
 {
   "name": "@vibest/docs",
-  "version": "0.0.2-dev",
   "private": true,
   "type": "module",
   "devDependencies": {

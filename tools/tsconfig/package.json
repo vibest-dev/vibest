@@ -1,6 +1,5 @@
 {
   "name": "@vibest/tsconfig",
-  "version": "0.0.2-dev",
   "private": true,
   "description": "The TypeScript compiler options every vibest package extends: `\"extends\": \"@vibest/tsconfig/base.json\"`.",
   "license": "Apache-2.0",

@@ -35,9 +35,11 @@ const run = (argv: ReadonlyArray<string>, cwd: string, env: NodeJS.ProcessEnv = 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-release-"))
 const packs = path.resolve(flagDir)
 
+const libraries = ["@vibest/schema", "@vibest/plugin"]
+
 const published: ReadonlyArray<string> = [
+  ...libraries,
   "@vibest/cli",
-  "@vibest/plugin",
   ...PLATFORM_TARGETS.map((t) => `@vibest/cli-${t.id}`),
 ]
 
@@ -54,6 +56,13 @@ const Manifest = Schema.Struct({
   dependencies: Dependencies,
   optionalDependencies: Dependencies,
   peerDependencies: Dependencies,
+  repository: Schema.optional(
+    Schema.Struct({
+      type: Schema.String,
+      url: Schema.String,
+      directory: Schema.optional(Schema.String),
+    }),
+  ),
 })
 
 type Manifest = typeof Manifest.Type
@@ -84,6 +93,9 @@ for (const tgz of fs.readdirSync(packs).filter((f) => f.endsWith(".tgz"))) {
 
   if (manifest.version !== version) errors.push(`${manifest.name}: packed version ${manifest.version}, not ${version}`)
 
+  if (manifest.repository?.url !== "git+https://github.com/vibest-dev/vibest.git")
+    errors.push(`${manifest.name}: repository.url is not git+https://github.com/vibest-dev/vibest.git`)
+
   for (const f of manifest.files ?? []) has(f, "files entry")
 
   for (const f of Predicate.isString(manifest.bin) ? [manifest.bin] : Object.values(manifest.bin ?? {})) has(f, "bin")
@@ -112,19 +124,48 @@ for (const tgz of fs.readdirSync(packs).filter((f) => f.endsWith(".tgz"))) {
     has("libexec/vibestd", "vibestd binary")
   }
 
-  if (manifest.name === "@vibest/plugin") {
-    if (targets(manifest.exports).length === 0) errors.push("@vibest/plugin: exports names no entry point")
+  if (libraries.includes(manifest.name)) {
+    if (targets(manifest.exports).length === 0) errors.push(`${manifest.name}: exports names no entry point`)
 
     for (const f of targets(manifest.exports))
       if (!/^\.\/dist\/.+\.(js|d\.ts)$/.test(f))
-        errors.push(`@vibest/plugin: exports target ${f} is not a compiled file in dist/`)
+        errors.push(`${manifest.name}: exports target ${f} is not a compiled file in dist/`)
 
-    if (files.some((f) => f.startsWith("dist/builtin/")))
-      errors.push("@vibest/plugin: the internal built-in context dist/builtin/ must not be published")
+    for (const leaked of [
+      "src/",
+      "script/",
+      "fakes/",
+      "test/",
+      "dist/builtin/",
+      "dist/_schema/",
+      "dist/host.",
+      "dist/testing.",
+      "dist/public/adapter.",
+    ])
+      if (files.some((f) => f.startsWith(leaked))) errors.push(`${manifest.name}: ${leaked} must not be published`)
 
-    if (manifest.dependencies && "@vibest/schema" in manifest.dependencies)
-      errors.push("@vibest/plugin: packed dependencies must not include private @vibest/schema")
+    const specs = Object.values({
+      ...manifest.dependencies,
+      ...manifest.optionalDependencies,
+      ...manifest.peerDependencies,
+    })
+
+    for (const spec of specs)
+      if (spec.includes("workspace:") || spec.includes("catalog:") || /^[\^~*]/.test(spec))
+        errors.push(`${manifest.name}: dependency ${spec} is not an exact version`)
+
+    for (const [dep, spec] of Object.entries({ ...manifest.dependencies, ...manifest.peerDependencies }))
+      if (dep.startsWith("@vibest/") && spec !== version)
+        errors.push(`${manifest.name}: ${dep} is ${spec}, not ${version}`)
+
+    for (const target of targets(manifest.exports))
+      if (target.includes("*")) errors.push(`${manifest.name}: export target ${target} is a wildcard`)
   }
+
+  if (manifest.name === "@vibest/plugin" && manifest.dependencies?.["@vibest/schema"] !== version)
+    errors.push(
+      `@vibest/plugin: depends on @vibest/schema ${manifest.dependencies?.["@vibest/schema"] ?? "nothing"}, not ${version}`,
+    )
 }
 
 const missing = published.filter((name) => !tarballs.has(name))

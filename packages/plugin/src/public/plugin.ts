@@ -1,17 +1,6 @@
-import type { PublicEventOf as EventOf, PublicEventType as EventType } from "@vibest/schema/durable-event-manifest"
-import type { Session } from "@vibest/schema/session"
+import type { PublicEventOf as EventOf, PublicEventType as EventType, Session } from "@vibest/schema"
 import type { Effect, Scope, Stream } from "effect"
 
-import type {
-  AgentFailures,
-  PluginOptions,
-  SessionFailures,
-  SessionSend,
-  SessionSendFailed,
-  SessionStopFailed,
-  ToolFailures,
-  Writable,
-} from "../domain.ts"
 import type {
   ChooseBefore as Choose,
   ChooseWrites,
@@ -20,8 +9,19 @@ import type {
   StartBefore as Start,
   StartWrites,
 } from "./events.ts"
+import type {
+  AgentFailures,
+  PluginOptions,
+  SessionFailures,
+  SessionSendFailed,
+  SessionStopFailed,
+  ToolFailures,
+  Writable,
+} from "./failures.ts"
 
 export type { EventOf, EventType }
+
+type SessionSend = Session.SendInput
 
 export type StartBefore = Writable<typeof Start.Type, keyof typeof StartWrites.fields>
 
