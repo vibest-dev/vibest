@@ -156,6 +156,8 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           const page = yield* pageRequest({ limit, cursor })
           const reached = yield* listScope(allProjects)
 
+          const source = Listing.sourcePage(page)
+
           if (issue !== undefined) {
             const away = yield* remoteService.list(reached, true)
             const project = yield* readProject("session.list")
@@ -169,8 +171,11 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
               ...pageReply(
                 Listing.mergedPage(
                   [
-                    ...(yield* listing.onIssue(projectId, sessions, page)),
-                    ...away.sessions.filter((session) => named.has(session.sessionId)),
+                    ...(yield* listing.onIssue(projectId, sessions, source)),
+                    ...Listing.afterAnchor(
+                      away.sessions.filter((session) => named.has(session.sessionId)),
+                      page.after,
+                    ),
                   ],
                   [],
                   page.limit,
@@ -180,8 +185,12 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
             }
           }
 
-          const away = yield* remoteService.list(reached, stopped, { limit: page.limit, cursor })
-          const local = yield* listing.listed(reached, stopped === true, false, page)
+          const away = yield* remoteService.list(reached, stopped, {
+            limit: page.limit,
+            cursor: Listing.sourceCursor(page),
+          })
+
+          const local = yield* listing.listed(reached, stopped === true, false, source)
 
           return {
             ...pageReply(Listing.mergedPage([...local, ...away.sessions], away.ends, page.limit)),
@@ -196,7 +205,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           return yield* sessions.result(resolved)
         }),
       )
-      .handle("session.status", () => Effect.flatMap(listScope(true), listing.statuses))
+      .handle("session.status", () => Effect.flatMap(listScope(undefined), listing.statuses))
       .handle("session.read", ({ params: { sessionId: id }, query: { lines } }) =>
         managed("session.read", id).pipe(
           Effect.flatMap((resolved) => sessions.read(resolved, lines ?? 30)),

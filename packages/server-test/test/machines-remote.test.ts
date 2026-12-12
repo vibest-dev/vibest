@@ -707,6 +707,63 @@ describe("vibest run --machine and remote sessions", () => {
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
+  it.effect("limit 1 does not repeat mb/ses_X, and an issue page does not take that remote row again", () =>
+    Effect.gen(function* () {
+      const { a, b, asEntry } = yield* twoMachines()
+      const remoteId = newSessionId()
+      const localId = newSessionId()
+      const qualified = `mb/${remoteId}`
+      const inserted = (id: string) => ({ ...peerSession, id, name: id, createdAt: 1, lastActiveAt: 1 })
+      const bare = (id: string) => id.slice(id.indexOf("/") + 1)
+      const byBare = (left: string, right: string) => (bare(left) < bare(right) ? -1 : bare(left) > bare(right) ? 1 : 0)
+
+      yield* b.db.session.insertSession(inserted(remoteId), b.project, {
+        origin: { machineId: a.id, projectId: a.project },
+      })
+      yield* a.db.session.insertSession(inserted(localId), a.project)
+
+      const pages = (query: { readonly issueId?: string }) =>
+        Effect.gen(function* () {
+          const seen: Array<string> = []
+          let cursor: string | undefined
+
+          for (let i = 0; i < 8 && seen.length < 8; i++) {
+            const listed = yield* asEntry(
+              a.raw["server.session"]["session.list"]({
+                headers: {},
+                query: { limit: 1, ...query, ...(cursor !== undefined && { cursor }) },
+              }),
+            )
+
+            const id = listed.data[0]?.sessionId
+
+            if (id !== undefined) seen.push(id)
+
+            cursor = listed.cursor.next
+
+            if (cursor === undefined) break
+          }
+
+          return seen
+        })
+
+      const listed = yield* pages({})
+      const ours = listed.filter((id) => id === localId || id === qualified)
+
+      assert.strictEqual(new Set(listed).size, listed.length)
+      assert.deepStrictEqual(ours, [localId, qualified].sort(byBare))
+
+      yield* asEntry(
+        a.raw["server.issue"]["issue.create"]({
+          headers: {},
+          payload: { title: "Ship it", sessions: [localId, qualified] },
+        }),
+      )
+
+      assert.deepStrictEqual(yield* pages({ issueId: "I-1" }), [localId, qualified].sort(byBare))
+    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
+
   it.effect(
     "project archive with vibest-machine mb archives B's project for the user on A; an A session's archive is refused there",
     () =>
