@@ -156,7 +156,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "G6",
     title:
-      "a user plugin's harness.transform points Pi at another binary: `vibest harness ls` shows it, the next `vibest run pi` starts it, and removing the plugin restores the builtin `pi`",
+      "a built-in plugin's harness.transform points Pi at another binary: `vibest harness ls` shows it, the next `vibest run pi` starts it, and removing the plugin restores the builtin `pi`",
     run: async (w) => {
       needs("pi", "herdr")
       const { model, dir } = await fakePi(w, "wrap")

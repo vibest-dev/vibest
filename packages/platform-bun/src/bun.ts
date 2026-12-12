@@ -214,14 +214,17 @@ const builtinModules = new Map<string, ModuleExports>([
   ),
 ])
 
-const testBuiltins = (process.env.VIBEST_TEST_BUILTINS ?? "").split(path.delimiter).filter((dir) => dir !== "")
+const testBuiltins = (process.env.VIBEST_TEST_BUILTINS ?? "")
+  .split(path.delimiter)
+  .filter((dir) => dir !== "")
+  .map((dir) => fs.realpathSync(dir))
 
 const provided = testBuiltins.length === 0 ? publicModules : builtinModules
 
 const providedPackages: ReadonlySet<string> = new Set(provided.keys().map(packageName))
 
 const isTestBuiltin = (file: string) =>
-  testBuiltins.some((dir) => file === dir || file.startsWith(dir.endsWith(path.sep) ? dir : dir + path.sep))
+  testBuiltins.some((dir) => fs.realpathSync(file).startsWith(dir.endsWith(path.sep) ? dir : dir + path.sep))
 
 export const parseJsonc = (text: string) => Schema.decodeUnknownSync(Schema.Json)(Bun.JSONC.parse(text))
 
