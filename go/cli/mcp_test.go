@@ -79,7 +79,7 @@ func TestMcpGetTypesInputErrorsAndRemoveMatchContract(t *testing.T) {
 
 	types, req := h.mockOne(t, []string{"mcp", "types"}, "200 OK", `{"declarations":"declare const x: number;","servers":[],"toolCount":0,"problems":[]}`)
 	configWant(t, types, 0, "declare const x: number;\n", "")
-	if req.Route != "/api/codemode/declarations" {
+	if req.Route != "/api/experimental/codemode/declarations" {
 		t.Fatalf("route %q", req.Route)
 	}
 
@@ -105,7 +105,7 @@ func TestMcpEventListPrintsThePage(t *testing.T) {
 	body := `{"data":[{"name":"push","description":null,"delivery":["sse"],"inputSchema":null,"payloadSchema":null}],"cursor":{"next":"n"}}`
 	out, req := h.mockOne(t, []string{"mcp", "get", "fs", "--events"}, "200 OK", body)
 	configWant(t, out, 0, body+"\n", "")
-	if req.Method != "GET" || req.Route != "/api/mcp/server/fs/event" || h.sentinelRan() {
+	if req.Method != "GET" || req.Route != "/api/experimental/mcp/server/fs/event" || h.sentinelRan() {
 		t.Fatalf("%+v", req)
 	}
 }
@@ -128,7 +128,7 @@ func TestMcpOpsCommandsMatchContract(t *testing.T) {
 	out, req = h.configCall(t, []string{"mcp", "read", "fs", "skill://fs/doc"}, "200 OK",
 		`{"uri":"skill://fs/doc","contents":[{"uri":"skill://fs/doc","mimeType":"text/markdown","text":"hi"}]}`)
 	configWant(t, out, 0, `{"uri":"skill://fs/doc","contents":[{"uri":"skill://fs/doc","mimeType":"text/markdown","text":"hi"}]}`+"\n", "")
-	if req.Method != "POST" || req.Route != "/api/mcp/server/fs/resource/read" {
+	if req.Method != "POST" || req.Route != "/api/experimental/mcp/server/fs/resource/read" {
 		t.Fatalf("read request %+v", req)
 	}
 
@@ -139,7 +139,7 @@ func TestMcpOpsCommandsMatchContract(t *testing.T) {
 
 	out, req = h.configCall(t, []string{"mcp", "exec", "--code-file", "script.js", "--input", `{"n":41}`, "--server", "fs", "--timeout-ms", "5000"}, "200 OK",
 		`{"outcome":"succeeded","value":42,"logs":[],"calls":[],"storeWrites":{"set":{},"delete":[]}}`)
-	if out.Code != 0 || req.Method != "POST" || req.Route != "/api/codemode/execute" {
+	if out.Code != 0 || req.Method != "POST" || req.Route != "/api/experimental/codemode/execute" {
 		t.Fatalf("exec %+v %+v", out, req)
 	}
 	if configField(t, req.Body, "codeFile") != "script.js" || configJSON(t, req.Body, "bindings", "input", "n") != "41" ||

@@ -136,7 +136,7 @@ describe("@vibest/eval zero-hint real user stories", () => {
       JSON.stringify({
         data: [
           { method: "GET", route: "/api/mcp", status: 200, count: 1 },
-          { method: "POST", route: "/api/codemode/execute", status: 200, count: 2 },
+          { method: "POST", route: "/api/experimental/codemode/execute", status: 200, count: 2 },
           { method: "GET", route: "/api/server/ping", status: 200, count: 9 },
         ],
         cursor: {},

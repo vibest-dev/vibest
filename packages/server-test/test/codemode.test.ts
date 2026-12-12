@@ -95,7 +95,7 @@ describe("vibestd /api/codemode endpoints", () => {
             },
           })
 
-          const decls = yield* client["server.codemode"]["codemode.declarations"]({ query: {} })
+          const decls = yield* client["server.codemode"]["experimental.codemode.declarations"]({ query: {} })
 
           assert.sameMembers([...decls.servers], ["vibest", "issues", "notify"])
           assert.isAtLeast(decls.toolCount, 12)
@@ -104,11 +104,11 @@ describe("vibestd /api/codemode endpoints", () => {
           assert.include(decls.declarations, "session_list")
           assert.include(decls.declarations, "session_get")
           assert.include(decls.declarations, "project_search")
-          assert.include(decls.declarations, "mcp_skills")
-          assert.include(decls.declarations, "mcp_read")
+          assert.include(decls.declarations, "experimental_mcp_skills")
+          assert.include(decls.declarations, "experimental_mcp_read")
           assert.notInclude(decls.declarations, "hidden")
 
-          const execResult = yield* client["server.codemode"]["codemode.execute"]({
+          const execResult = yield* client["server.codemode"]["experimental.codemode.execute"]({
             headers: {},
             payload: {
               code: `
@@ -129,7 +129,7 @@ describe("vibestd /api/codemode endpoints", () => {
             assert.strictEqual(execResult.calls[1]?.path, "notify.summarize")
           }
 
-          const hiddenResult = yield* client["server.codemode"]["codemode.execute"]({
+          const hiddenResult = yield* client["server.codemode"]["experimental.codemode.execute"]({
             headers: {},
             payload: {
               code: 'return await tools.hidden.summarize({ title: "secret" });',
@@ -149,7 +149,7 @@ describe("vibestd /api/codemode endpoints", () => {
   )
 
   it.effect(
-    "does not eagerly spawn uncalled MCP servers during codemode.execute",
+    "does not eagerly spawn uncalled MCP servers during experimental.codemode.execute",
     () =>
       Effect.gen(function* () {
         const layout = yield* Layout
@@ -188,7 +188,7 @@ describe("vibestd /api/codemode endpoints", () => {
             },
           })
 
-          const execResult = yield* client["server.codemode"]["codemode.execute"]({
+          const execResult = yield* client["server.codemode"]["experimental.codemode.execute"]({
             headers: {},
             payload: {
               code: 'const open = await tools.issues.list_issues({ state: "open" }); return open.length;',
@@ -282,7 +282,7 @@ const digest = ${JSON.stringify(skillDigest)}`,
           },
         })
 
-        const vibestDecls = yield* cli["server.codemode"]["codemode.declarations"]({
+        const vibestDecls = yield* cli["server.codemode"]["experimental.codemode.declarations"]({
           query: { server: "vibest" },
         })
 
@@ -290,9 +290,9 @@ const digest = ${JSON.stringify(skillDigest)}`,
         assert.include(vibestDecls.declarations, "session_list")
         assert.include(vibestDecls.declarations, "session_get")
         assert.include(vibestDecls.declarations, "project_search")
-        assert.include(vibestDecls.declarations, "mcp_read")
+        assert.include(vibestDecls.declarations, "experimental_mcp_read")
 
-        const execResult = yield* cli["server.codemode"]["codemode.execute"]({
+        const execResult = yield* cli["server.codemode"]["experimental.codemode.execute"]({
           headers: {},
           payload: {
             bindings: { targetId: claimed.sessionId, repoDir: repo },
@@ -301,8 +301,8 @@ const digest = ${JSON.stringify(skillDigest)}`,
                 tools.vibest.session_list({}),
                 tools.vibest.session_get({ sessionId: targetId }),
                 tools.vibest.project_search({ query: "single source of truth" }),
-                tools.vibest.mcp_skills({ server: "docs-mcp" }),
-                tools.vibest.mcp_read({ server: "docs-mcp", uri: "skill://release/SKILL.md" }),
+                tools.vibest.experimental_mcp_skills({ server: "docs-mcp" }),
+                tools.vibest.experimental_mcp_read({ server: "docs-mcp", uri: "skill://release/SKILL.md" }),
               ]);
               return {
                 sessionCount: listed.data.length,
@@ -374,7 +374,7 @@ const digest = ${JSON.stringify(skillDigest)}`,
             },
           })
 
-          const cmRes = yield* client["server.codemode"]["codemode.execute"]({
+          const cmRes = yield* client["server.codemode"]["experimental.codemode.execute"]({
             headers: {},
             payload: {
               code: `
@@ -402,7 +402,7 @@ const digest = ${JSON.stringify(skillDigest)}`,
           const parsedSaved = JSON.parse(saved) as Array<{ readonly id: number }>
           assert.strictEqual(parsedSaved.length, 1500)
 
-          const unfilteredCm = yield* client["server.codemode"]["codemode.execute"]({
+          const unfilteredCm = yield* client["server.codemode"]["experimental.codemode.execute"]({
             headers: {},
             payload: {
               code: "return await tools.big.dump_items({});",
@@ -467,7 +467,7 @@ const digest = ${JSON.stringify(skillDigest)}`,
             },
           })
 
-          const hyphenRes = yield* client["server.codemode"]["codemode.execute"]({
+          const hyphenRes = yield* client["server.codemode"]["experimental.codemode.execute"]({
             headers: {},
             payload: {
               servers: ["docs-mcp"],
@@ -481,7 +481,7 @@ const digest = ${JSON.stringify(skillDigest)}`,
             assert.strictEqual(hyphenRes.value, 2)
           }
 
-          const deniedExternal = yield* client["server.codemode"]["codemode.execute"]({
+          const deniedExternal = yield* client["server.codemode"]["experimental.codemode.execute"]({
             headers: {},
             payload: {
               servers: ["vibest"],
@@ -495,7 +495,7 @@ const digest = ${JSON.stringify(skillDigest)}`,
             assert.include(deniedExternal.error.message, "not included in the allowed servers list")
           }
 
-          const allowedBuiltin = yield* client["server.codemode"]["codemode.execute"]({
+          const allowedBuiltin = yield* client["server.codemode"]["experimental.codemode.execute"]({
             headers: {},
             payload: {
               servers: ["vibest"],
@@ -525,7 +525,7 @@ const digest = ${JSON.stringify(skillDigest)}`,
         const { projectId } = yield* client["server.project"]["project.add"]({ payload: { directory: repo } })
         yield* writeCodeFile(projectId, undefined, "one.js", "return 1;")
 
-        const ran = yield* client["server.codemode"]["codemode.execute"]({
+        const ran = yield* client["server.codemode"]["experimental.codemode.execute"]({
           headers: {},
           payload: { codeFile: "one.js" },
         })
@@ -533,14 +533,14 @@ const digest = ${JSON.stringify(skillDigest)}`,
         assert.deepStrictEqual(ran.outcome === "succeeded" && ran.value, 1)
 
         const missing = yield* Effect.flip(
-          client["server.codemode"]["codemode.execute"]({ headers: {}, payload: { codeFile: "two.js" } }),
+          client["server.codemode"]["experimental.codemode.execute"]({ headers: {}, payload: { codeFile: "two.js" } }),
         )
 
         assert.strictEqual(missing._tag, "CodeFileNotFound")
         assert.include(missing.message, layout.codemodeFolder(projectId))
 
         const both = yield* Effect.flip(
-          client["server.codemode"]["codemode.execute"]({
+          client["server.codemode"]["experimental.codemode.execute"]({
             headers: {},
             payload: { code: "return 1;", codeFile: "one.js" },
           }),
@@ -561,7 +561,7 @@ const digest = ${JSON.stringify(skillDigest)}`,
           const rawClient = yield* connect(layout.socket)
           const client = yield* asCli(rawClient, layout.home)
 
-          return yield* client["server.codemode"]["codemode.declarations"]({ query: { server: "vibest" } })
+          return yield* client["server.codemode"]["experimental.codemode.declarations"]({ query: { server: "vibest" } })
         })
 
         const initial = yield* declarations

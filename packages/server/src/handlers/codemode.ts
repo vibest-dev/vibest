@@ -52,10 +52,10 @@ export const CodeModeHandler = HttpApiBuilder.group(VibestApi, "server.codemode"
     const checks = yield* CallerChecks.Service
 
     return handlers
-      .handle("codemode.execute", ({ payload }) =>
+      .handle("experimental.codemode.execute", ({ payload }) =>
         Effect.gen(function* () {
           const scope = yield* checks.mcpScope
-          yield* assertAllowedServers(scope, "codemode.execute", payload.servers)
+          yield* assertAllowedServers(scope, "experimental.codemode.execute", payload.servers)
 
           const request = yield* HttpServerRequest.HttpServerRequest
           const headers = extractCallerHeaders(request.headers)
@@ -70,7 +70,7 @@ export const CodeModeHandler = HttpApiBuilder.group(VibestApi, "server.codemode"
             codeFile === undefined
               ? inline
               : yield* readCodeFile(
-                  (yield* checks.project("codemode.execute")).id,
+                  (yield* checks.project("experimental.codemode.execute")).id,
                   CallerChecks.callingSession(yield* Caller)?.sessionId,
                   codeFile,
                 )
@@ -86,11 +86,11 @@ export const CodeModeHandler = HttpApiBuilder.group(VibestApi, "server.codemode"
           return yield* toolOutput.truncateExecutionResult(result, yield* agentOutput)
         }),
       )
-      .handle("codemode.declarations", ({ query }) =>
+      .handle("experimental.codemode.declarations", ({ query }) =>
         Effect.gen(function* () {
           const scope = yield* checks.mcpScope
           const servers = query.server !== undefined ? [query.server] : undefined
-          yield* assertAllowedServers(scope, "codemode.declarations", servers)
+          yield* assertAllowedServers(scope, "experimental.codemode.declarations", servers)
 
           const allowedExternalServers = Option.isSome(scope) ? [...scope.value.allowed] : undefined
 

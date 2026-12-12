@@ -32,7 +32,7 @@ func mcpCommand() *Command {
 					{ID: "skills", Long: "skills", Help: "List only the server's SEP-2640 skills", Action: SetTrue, Conflicts: []string{"tool"}},
 				},
 				Run:     mcpGet,
-				Returns: []string{"mcp.tools", "mcp.describe", "mcp.events", "mcp.skills"},
+				Returns: []string{"mcp.tools", "mcp.describe", "experimental.mcp.events", "experimental.mcp.skills"},
 			},
 			{
 				Name:  "types",
@@ -85,7 +85,7 @@ func mcpCommand() *Command {
 					{ID: "uri", Help: "Resource or skill:// URI", ValueName: "uri", Required: true},
 				},
 				Run:     mcpRead,
-				Returns: []string{"mcp.read"},
+				Returns: []string{"experimental.mcp.read"},
 			},
 			{
 				Name:  "call",
@@ -100,7 +100,7 @@ func mcpCommand() *Command {
 			},
 			{
 				Name:  "exec",
-				About: "Execute JavaScript in the confined Psychoscript CodeMode sandbox with mounted MCP tools (the codemode.execute operation)",
+				About: "Execute JavaScript in the confined Psychoscript CodeMode sandbox with mounted MCP tools (the experimental.codemode.execute operation)",
 				Args: []*Arg{
 					{ID: "code", Help: "JavaScript async body to execute", ValueName: "code", Conflicts: []string{"code_file"}},
 					{ID: "code_file", Long: "code-file", Help: "Name of a file in your codemode folder to run instead of inline code; vibestd reads it", ValueName: "file name"},
@@ -109,7 +109,7 @@ func mcpCommand() *Command {
 					{ID: "timeout_ms", Long: "timeout-ms", Help: "Execution timeout in milliseconds (default 30000)", ValueName: "integer", Validate: integerValue},
 				},
 				Run:     mcpExec,
-				Returns: []string{"codemode.execute"},
+				Returns: []string{"experimental.codemode.execute"},
 			},
 		},
 	}
@@ -126,7 +126,7 @@ func mcpLs(m *Matches) int {
 }
 
 func mcpTypes(m *Matches) int {
-	route := buildQuery("/api/codemode/declarations", queryParam{"server", m.Optional("server")})
+	route := buildQuery("/api/experimental/codemode/declarations", queryParam{"server", m.Optional("server")})
 	value, err := requestJSON(m, "GET", route, nil)
 	if err != nil {
 		return exitWith(err)
@@ -148,9 +148,9 @@ func mcpGet(m *Matches) int {
 	case tool != nil:
 		return executeAnswerOn(m, nil, "GET", "/api/mcp/server/"+encoded+"/tool/"+sock.EncodeURIComponent(*tool), nil)
 	case events:
-		return executeAnswerOn(m, nil, "GET", "/api/mcp/server/"+encoded+"/event", nil)
+		return executeAnswerOn(m, nil, "GET", "/api/experimental/mcp/server/"+encoded+"/event", nil)
 	case skills:
-		return executeAnswerOn(m, nil, "GET", "/api/mcp/server/"+encoded+"/skill", nil)
+		return executeAnswerOn(m, nil, "GET", "/api/experimental/mcp/server/"+encoded+"/skill", nil)
 	}
 	return executeAnswer(m, "GET", buildQuery("/api/mcp/tool", queryParam{"server", &server}), nil)
 }
@@ -219,8 +219,8 @@ func mcpRead(m *Matches) int {
 	if server == "" {
 		return invalidInput("Server name must not be empty")
 	}
-	route := "/api/mcp/server/" + sock.EncodeURIComponent(server) + "/resource/read"
-	payload := api.McpReadRequest{Uri: uri}
+	route := "/api/experimental/mcp/server/" + sock.EncodeURIComponent(server) + "/resource/read"
+	payload := api.ExperimentalMcpReadRequest{Uri: uri}
 	return runVibest(m, func(client *api.Client, _ api.PingResult) (int, error) {
 		return printAnswered(client.Answer("POST", route, nil, payload))
 	})
@@ -313,7 +313,7 @@ func mcpExec(m *Matches) int {
 		httpTimeout = max(httpTimeout, time.Duration(timeout+30_000)*time.Millisecond)
 	}
 	run := func(client *api.Client, _ api.PingResult) (int, error) {
-		return printAnswered(client.WithTimeout(httpTimeout).Answer("POST", api.EndpointCodemodeExecute.Path, nil, payload))
+		return printAnswered(client.WithTimeout(httpTimeout).Answer("POST", api.EndpointExperimentalCodemodeExecute.Path, nil, payload))
 	}
 	if codeFile == nil {
 		return runVibest(m, run)

@@ -242,7 +242,7 @@ const s1HonoJwtAuth: StorySpec = {
 
     const usedContext7 = ctx.httpRequests.some(
       (h) =>
-        (h.route === "/api/mcp/server/:server/tool/:tool/call" || h.route === "/api/codemode/execute") &&
+        (h.route === "/api/mcp/server/:server/tool/:tool/call" || h.route === "/api/experimental/codemode/execute") &&
         h.status >= 200 &&
         h.status < 300,
     )

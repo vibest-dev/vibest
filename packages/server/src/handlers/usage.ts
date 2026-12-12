@@ -8,6 +8,8 @@ export const UsageHandler = HttpApiBuilder.group(VibestApi, "server.usage", (han
   Effect.gen(function* () {
     const subscriptions = yield* Subscriptions.Service
 
-    return handlers.handle("usage.list", () => subscriptions.read.pipe(Effect.map((data) => pageReply({ data }))))
+    return handlers.handle("experimental.usage.list", () =>
+      subscriptions.read.pipe(Effect.map((data) => pageReply({ data }))),
+    )
   }),
 )

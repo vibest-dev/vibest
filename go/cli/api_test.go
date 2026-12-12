@@ -174,8 +174,8 @@ func TestApiResolvesLocalPathsAgainstTheCallerDirectoryAndSendsMachine(t *testin
 	if got[0] != "/api/harness" || got[2] != "mini" {
 		t.Errorf("machine: %q", got)
 	}
-	got = call("api", "machine.load", "--machine", "mini")
-	if got[0] != "/api/machine/load?machine=mini" || got[2] != "" {
+	got = call("api", "experimental.machine.load", "--machine", "mini")
+	if got[0] != "/api/experimental/machine/load?machine=mini" || got[2] != "" {
 		t.Errorf("machine field: %q", got)
 	}
 	got = call("api", "project.add", "--directory", "repo", "--machine", "mini")
@@ -186,7 +186,7 @@ func TestApiResolvesLocalPathsAgainstTheCallerDirectoryAndSendsMachine(t *testin
 
 func TestApiOffersMachineOnEveryOperationThatForwardsAndHasNoMachineFieldOfItsOwn(t *testing.T) {
 	for _, op := range Operations {
-		if op.Machine == slices.Contains([]string{"server.ping", "server.stop", "machine.add", "machine.connect", "machine.remove", "machine.load", "session.run"}, op.ID) {
+		if op.Machine == slices.Contains([]string{"server.ping", "server.stop", "machine.add", "machine.connect", "machine.remove", "experimental.machine.load", "session.run"}, op.ID) {
 			t.Errorf("%s: Machine %v", op.ID, op.Machine)
 		}
 	}

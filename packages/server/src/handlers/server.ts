@@ -67,10 +67,10 @@ export const ServerHandler = HttpApiBuilder.group(VibestApi, "server.server", (h
           })),
         ),
       )
-      .handle("server.concurrency", () =>
+      .handle("experimental.server.concurrency", () =>
         Effect.map(concurrency.rules, (rules) => ({ ...rules, max: rules.max ?? null })),
       )
-      .handle("server.requests", () => Requests.list.pipe(Effect.map((data) => pageReply({ data }))))
+      .handle("experimental.server.requests", () => Requests.list.pipe(Effect.map((data) => pageReply({ data }))))
       .handle("server.stop", ({ payload: { instance } }) =>
         Effect.gen(function* () {
           const c = yield* Caller

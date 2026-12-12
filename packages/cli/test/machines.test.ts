@@ -514,7 +514,7 @@ describe("machine add, ls and rm", () => {
         const late = yield* Effect.forkChild(Effect.flip(harnesses))
 
         const load = yield* Effect.forkChild(
-          Effect.flip(a.cli(a.raw["server.machine"]["machine.load"]({ query: { machine: "mb" } }))),
+          Effect.flip(a.cli(a.raw["server.machine"]["experimental.machine.load"]({ query: { machine: "mb" } }))),
         )
 
         yield* yieldToIo

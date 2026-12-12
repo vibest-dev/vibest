@@ -287,9 +287,9 @@ func TestUpdateReplacesRunningServerAndChecksOutdatedAgents(t *testing.T) {
 		case method == "POST" && route == "/api/server/stop":
 			stopped.Store(true)
 			return "200 OK", `{"instance":"inst_old"}`
-		case method == "GET" && route == "/api/agent/outdated":
+		case method == "GET" && route == "/api/experimental/agent/outdated":
 			return "200 OK", `{"data":[{"sessionId":"ses_old1","agent":"general","harness":"pi","integration":"0.0.0","working":false,"blocked":null}],"cursor":{}}`
-		case method == "POST" && route == "/api/agent/restart":
+		case method == "POST" && route == "/api/experimental/agent/restart":
 			restarted.Store(true)
 			return "204 No Content", ""
 		}
@@ -325,9 +325,9 @@ func TestUpgradeRestartAgentsAfterPassesThePid(t *testing.T) {
 		switch {
 		case method == "GET" && route == "/api/server/ping":
 			return "200 OK", `{"protocol":` + sock.Protocol + `,"version":"` + version + `","pid":1001,"instance":"inst","command":["/bin/vibest"]}`
-		case method == "GET" && route == "/api/agent/outdated":
+		case method == "GET" && route == "/api/experimental/agent/outdated":
 			return "200 OK", `{"data":[{"sessionId":"ses_old1","agent":"general","harness":"pi","integration":"0.0.2-beta.17","working":false,"blocked":null}],"cursor":{}}`
-		case method == "POST" && route == "/api/agent/restart":
+		case method == "POST" && route == "/api/experimental/agent/restart":
 			restartBody.Store(body)
 			return "204 No Content", ""
 		}

@@ -160,19 +160,23 @@ describe("vibestd /api/mcp endpoints", () => {
           assert.isString(truncated.outputFile)
           assert.strictEqual(fs.readFileSync(truncated.outputFile!, "utf8").length, 4096)
 
-          const { data: events } = yield* client["server.mcp"]["mcp.events"]({ params: { server: "demo" } })
+          const { data: events } = yield* client["server.mcp"]["experimental.mcp.events"]({
+            params: { server: "demo" },
+          })
 
           assert.strictEqual(events.length, 1)
           assert.strictEqual(events[0]?.name, "ping.event")
 
-          const { data: skills } = yield* client["server.mcp"]["mcp.skills"]({ params: { server: "demo" } })
+          const { data: skills } = yield* client["server.mcp"]["experimental.mcp.skills"]({
+            params: { server: "demo" },
+          })
 
           assert.strictEqual(skills.length, 1)
           assert.strictEqual(skills[0]?.uri, "skill://pdf-processing/SKILL.md")
           assert.strictEqual(skills[0]?.frontmatter.name, "pdf-processing")
           assert.strictEqual(skills[0]?.resources.length, 2)
 
-          const readOk = yield* client["server.mcp"]["mcp.read"]({
+          const readOk = yield* client["server.mcp"]["experimental.mcp.read"]({
             params: { server: "demo" },
             payload: { uri: "skill://pdf-processing/SKILL.md" },
           })
@@ -180,7 +184,7 @@ describe("vibestd /api/mcp endpoints", () => {
           assert.strictEqual(readOk.contents[0]?.text, VALID_SKILL_BODY)
 
           const readTampered = yield* client["server.mcp"]
-            ["mcp.read"]({
+            ["experimental.mcp.read"]({
               params: { server: "demo" },
               payload: { uri: "skill://pdf-processing/tampered.md" },
             })

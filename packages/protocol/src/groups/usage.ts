@@ -6,7 +6,7 @@ import { ProtocolMiddleware } from "../middleware.ts"
 import { Page } from "../page.ts"
 
 const endpoints = HttpApiGroup.make("server.usage").add(
-  HttpApiEndpoint.get("usage.list", "/api/usage", {
+  HttpApiEndpoint.get("experimental.usage.list", "/api/experimental/usage", {
     success: Page("UsagePage", Subscription),
   }).pipe(described("List harness accounts and their usage limits", "open", { codemode: "offered" })),
 )

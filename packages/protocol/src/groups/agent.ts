@@ -14,13 +14,13 @@ const endpoints = HttpApiGroup.make("server.agent").add(
     success: Page("AgentPage", AgentEntry, { invalid: Schema.Array(InvalidAgent) }),
     error: [Forbidden, MachineNotFound, MachineUnavailable, MachineIncompatible],
   }).pipe(described("List agent definitions", "open", { codemode: "default" })),
-  HttpApiEndpoint.get("agent.outdated", "/api/agent/outdated", {
+  HttpApiEndpoint.get("experimental.agent.outdated", "/api/experimental/agent/outdated", {
     success: Page("OutdatedAgentPage", Agent.Outdated),
     error: [Forbidden],
   })
     .middleware(CallerMiddleware)
     .pipe(described("List outdated agents", "agent", { codemode: "offered" })),
-  HttpApiEndpoint.post("agent.restart", "/api/agent/restart", {
+  HttpApiEndpoint.post("experimental.agent.restart", "/api/experimental/agent/restart", {
     payload: Agent.RestartInput,
     success: HttpApiSchema.NoContent,
     error: [Forbidden],

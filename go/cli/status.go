@@ -59,7 +59,7 @@ func readRecordedPid(home string) any {
 
 func fetchLoad(socket string) any {
 	headers := sock.VibestHeaders{}.ToHeaders()
-	response, err := sock.Get(socket, "/api/machine/load", headers, loadTimeout)
+	response, err := sock.Get(socket, "/api/experimental/machine/load", headers, loadTimeout)
 	if err != nil || !response.IsSuccess() {
 		return nil
 	}

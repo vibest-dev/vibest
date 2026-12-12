@@ -185,7 +185,7 @@ describe("an operation's output type", () => {
       )
 
       const declarations: string = JSON.parse(
-        (yield* call(layout.socket, "GET", "/api/codemode/declarations", headers)).text,
+        (yield* call(layout.socket, "GET", "/api/experimental/codemode/declarations", headers)).text,
       ).declarations
 
       const stated = Output.ofApi().get("automation.list")?.output

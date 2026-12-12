@@ -61,7 +61,7 @@ export const AgentHandler = HttpApiBuilder.group(VibestApi, "server.agent", (han
           }
         }),
       )
-      .handle("agent.outdated", () =>
+      .handle("experimental.agent.outdated", () =>
         Effect.gen(function* () {
           const own = yield* ownProject
           const all = yield* sessions.outdated
@@ -76,10 +76,10 @@ export const AgentHandler = HttpApiBuilder.group(VibestApi, "server.agent", (han
           return pageReply({ data })
         }),
       )
-      .handle("agent.restart", ({ payload: { sessionIds, afterPid } }) =>
-        Effect.forEach(sessionIds, (id) => sessionInOwnProject("agent.restart", id), { discard: true }).pipe(
-          Effect.andThen(sessions.restart(sessionIds, afterPid)),
-        ),
+      .handle("experimental.agent.restart", ({ payload: { sessionIds, afterPid } }) =>
+        Effect.forEach(sessionIds, (id) => sessionInOwnProject("experimental.agent.restart", id), {
+          discard: true,
+        }).pipe(Effect.andThen(sessions.restart(sessionIds, afterPid))),
       )
   }),
 )

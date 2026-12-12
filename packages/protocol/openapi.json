@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "vibest HttpApi",
-    "version": "57",
-    "x-vibest-generation": 27
+    "version": "58",
+    "x-vibest-generation": 28
   },
   "paths": {
     "/api/project/location": {
@@ -8736,12 +8736,12 @@
         ]
       }
     },
-    "/api/agent/outdated": {
+    "/api/experimental/agent/outdated": {
       "get": {
         "tags": [
           "agent"
         ],
-        "operationId": "agent.outdated",
+        "operationId": "experimental.agent.outdated",
         "parameters": [
           {
             "name": "vibest-protocol",
@@ -8921,12 +8921,12 @@
         ]
       }
     },
-    "/api/agent/restart": {
+    "/api/experimental/agent/restart": {
       "post": {
         "tags": [
           "agent"
         ],
-        "operationId": "agent.restart",
+        "operationId": "experimental.agent.restart",
         "parameters": [
           {
             "name": "vibest-protocol",
@@ -9765,12 +9765,12 @@
         ]
       }
     },
-    "/api/harness/{harness}/setup": {
+    "/api/experimental/harness/{harness}/setup": {
       "get": {
         "tags": [
           "harness"
         ],
-        "operationId": "harness.setup",
+        "operationId": "experimental.harness.setup",
         "parameters": [
           {
             "name": "harness",
@@ -9971,7 +9971,7 @@
         "tags": [
           "harness"
         ],
-        "operationId": "harness.install",
+        "operationId": "experimental.harness.install",
         "parameters": [
           {
             "name": "harness",
@@ -10172,12 +10172,12 @@
         ]
       }
     },
-    "/api/runtime/doctor": {
+    "/api/experimental/runtime/doctor": {
       "post": {
         "tags": [
           "runtime"
         ],
-        "operationId": "runtime.doctor",
+        "operationId": "experimental.runtime.doctor",
         "parameters": [
           {
             "name": "vibest-protocol",
@@ -12328,12 +12328,12 @@
         ]
       }
     },
-    "/api/mcp/server/{server}/event": {
+    "/api/experimental/mcp/server/{server}/event": {
       "get": {
         "tags": [
           "mcp"
         ],
-        "operationId": "mcp.events",
+        "operationId": "experimental.mcp.events",
         "parameters": [
           {
             "name": "server",
@@ -12534,12 +12534,12 @@
         ]
       }
     },
-    "/api/mcp/server/{server}/skill": {
+    "/api/experimental/mcp/server/{server}/skill": {
       "get": {
         "tags": [
           "mcp"
         ],
-        "operationId": "mcp.skills",
+        "operationId": "experimental.mcp.skills",
         "parameters": [
           {
             "name": "server",
@@ -12740,12 +12740,12 @@
         ]
       }
     },
-    "/api/mcp/server/{server}/resource/read": {
+    "/api/experimental/mcp/server/{server}/resource/read": {
       "post": {
         "tags": [
           "mcp"
         ],
-        "operationId": "mcp.read",
+        "operationId": "experimental.mcp.read",
         "parameters": [
           {
             "name": "server",
@@ -12966,12 +12966,12 @@
         ]
       }
     },
-    "/api/codemode/execute": {
+    "/api/experimental/codemode/execute": {
       "post": {
         "tags": [
           "codemode"
         ],
-        "operationId": "codemode.execute",
+        "operationId": "experimental.codemode.execute",
         "parameters": [
           {
             "name": "vibest-project-id",
@@ -13175,12 +13175,12 @@
         ]
       }
     },
-    "/api/codemode/declarations": {
+    "/api/experimental/codemode/declarations": {
       "get": {
         "tags": [
           "codemode"
         ],
-        "operationId": "codemode.declarations",
+        "operationId": "experimental.codemode.declarations",
         "parameters": [
           {
             "name": "server",
@@ -19869,12 +19869,12 @@
         ]
       }
     },
-    "/api/attention/{attentionId}/ui": {
+    "/api/experimental/attention/{attentionId}/ui": {
       "get": {
         "tags": [
           "attention"
         ],
-        "operationId": "attention.ui",
+        "operationId": "experimental.attention.ui",
         "parameters": [
           {
             "name": "attentionId",
@@ -20351,12 +20351,12 @@
         ]
       }
     },
-    "/api/usage": {
+    "/api/experimental/usage": {
       "get": {
         "tags": [
           "usage"
         ],
-        "operationId": "usage.list",
+        "operationId": "experimental.usage.list",
         "parameters": [
           {
             "name": "vibest-protocol",
@@ -20895,12 +20895,12 @@
         "x-vibest-here": "link"
       }
     },
-    "/api/machine/load": {
+    "/api/experimental/machine/load": {
       "get": {
         "tags": [
           "machine"
         ],
-        "operationId": "machine.load",
+        "operationId": "experimental.machine.load",
         "parameters": [
           {
             "name": "machine",
@@ -26926,12 +26926,12 @@
         "x-vibest-here": "process"
       }
     },
-    "/api/server/concurrency": {
+    "/api/experimental/server/concurrency": {
       "get": {
         "tags": [
           "server"
         ],
-        "operationId": "server.concurrency",
+        "operationId": "experimental.server.concurrency",
         "parameters": [
           {
             "name": "vibest-protocol",
@@ -27097,12 +27097,12 @@
         ]
       }
     },
-    "/api/server/requests": {
+    "/api/experimental/server/requests": {
       "get": {
         "tags": [
           "server"
         ],
-        "operationId": "server.requests",
+        "operationId": "experimental.server.requests",
         "parameters": [
           {
             "name": "vibest-protocol",

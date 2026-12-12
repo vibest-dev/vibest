@@ -725,7 +725,7 @@ const make = Effect.gen(function* () {
 
     reading: Effect.fn("Machines.reading")(function* (name: string) {
       return yield* link(name).pipe(
-        Effect.flatMap((found) => askLink(found, "machine.load", (l) => l.load)),
+        Effect.flatMap((found) => askLink(found, "experimental.machine.load", (l) => l.load)),
         Effect.catchTag("SessionNotFound", (e) =>
           Effect.fail(new MachineUnavailable({ machine: name, status: "connected", message: e.message })),
         ),

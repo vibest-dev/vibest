@@ -138,8 +138,8 @@ const fakeRemoteSocket = (options: {
           }),
         )
         .handle("server.stop", () => Effect.die("unused"))
-        .handle("server.concurrency", () => Effect.die("unused"))
-        .handle("server.requests", () => Effect.die("unused")),
+        .handle("experimental.server.concurrency", () => Effect.die("unused"))
+        .handle("experimental.server.requests", () => Effect.die("unused")),
     )
 
     const remoteHandlers = HttpApiBuilder.group(FakeRemoteApi, "server.remote", (handlers) =>
@@ -163,8 +163,8 @@ const fakeRemoteSocket = (options: {
         .handle("harness.list", () => Effect.die("unused"))
         .handle("harness.get", () => Effect.die("unused"))
         .handle("harness.models", () => Effect.die("unused"))
-        .handle("harness.setup", () => Effect.die("unused"))
-        .handle("harness.install", () => Effect.die("unused")),
+        .handle("experimental.harness.setup", () => Effect.die("unused"))
+        .handle("experimental.harness.install", () => Effect.die("unused")),
     )
 
     const noopMiddleware = Layer.mergeAll(

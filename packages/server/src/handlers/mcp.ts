@@ -92,20 +92,20 @@ export const McpHandler = HttpApiBuilder.group(VibestApi, "server.mcp", (handler
           ),
         ),
       )
-      .handle("mcp.events", ({ params }) =>
-        checks.requireMcpServer("mcp.events", params.server).pipe(
+      .handle("experimental.mcp.events", ({ params }) =>
+        checks.requireMcpServer("experimental.mcp.events", params.server).pipe(
           Effect.andThen(mcp.events(params.server)),
           Effect.map((data) => pageReply({ data })),
         ),
       )
-      .handle("mcp.skills", ({ params }) =>
-        checks.requireMcpServer("mcp.skills", params.server).pipe(
+      .handle("experimental.mcp.skills", ({ params }) =>
+        checks.requireMcpServer("experimental.mcp.skills", params.server).pipe(
           Effect.andThen(mcp.skills(params.server)),
           Effect.map((data) => pageReply({ data })),
         ),
       )
-      .handle("mcp.read", ({ params, payload }) =>
-        checks.requireMcpServer("mcp.read", params.server).pipe(
+      .handle("experimental.mcp.read", ({ params, payload }) =>
+        checks.requireMcpServer("experimental.mcp.read", params.server).pipe(
           Effect.andThen(
             mcp.read({
               server: params.server,

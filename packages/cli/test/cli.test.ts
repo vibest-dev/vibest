@@ -36,7 +36,7 @@ describe("vibest CLI without vibestd", () => {
           return replyJson(res, out)
         }
 
-        if (req.method === "GET" && url.pathname === "/api/machine/load" && load === "unknown")
+        if (req.method === "GET" && url.pathname === "/api/experimental/machine/load" && load === "unknown")
           return replyJson(res, { error: "NotFound" }, 404)
       })
 

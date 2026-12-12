@@ -76,7 +76,8 @@ const RequestCounts = Schema.Struct({
 export const parseRequestCounts = (json: string): ReadonlyArray<HttpRequestCount> => {
   try {
     return Schema.decodeUnknownSync(RequestCounts)(JSON.parse(json)).data.filter(
-      (r) => r.route !== "/api/server/ping" && r.route !== "/api/server/requests" && r.route !== "/api/session",
+      (r) =>
+        r.route !== "/api/server/ping" && r.route !== "/api/experimental/server/requests" && r.route !== "/api/session",
     )
   } catch {
     return []
@@ -227,7 +228,7 @@ export const parsePiTranscript = (
 
     if (row.route.startsWith("/api/mcp")) httpMcpCalls += row.count
 
-    if (row.route.startsWith("/api/codemode")) httpCodeModeCalls += row.count
+    if (row.route.startsWith("/api/experimental/codemode")) httpCodeModeCalls += row.count
 
     if (row.route.startsWith("/api/automation")) httpAutomationCalls += row.count
   }

@@ -116,10 +116,10 @@
 {"type":"ProjectAddResponse","input":"[\"p\",\"d\",]","want":"ERR trailing comma at line 1 column 10"}
 {"type":"ProjectAddResponse","input":"[\"p\"]","want":"ERR invalid length 1, expected struct ProjectInfo with 5 elements at line 1 column 5"}
 {"type":"ProjectAddResponse","input":"[\"p\",1]","want":"ERR invalid type: integer `1`, expected a string at line 1 column 6"}
-{"type":"HarnessSetupResponse","input":"{\"ok\":true}","want":"ERR missing field `data` at line 1 column 11"}
-{"type":"HarnessSetupResponse","input":"{\"data\":[{\"harness\":\"h\",\"description\":\"d\",\"file\":\"f\",\"after\":\"a\"}],\"cursor\":{}}","want":"OK"}
-{"type":"HarnessSetupResponse","input":"{\"data\":[{\"harness\":\"h\",\"description\":\"d\",\"file\":\"f\",\"after\":\"a\",\"before\":1}],\"cursor\":{}}","want":"ERR invalid type: integer `1`, expected a string at line 1 column 75"}
-{"type":"HarnessSetupResponse","input":"{\"data\":[{\"harness\":\"h\",\"description\":\"d\",\"file\":\"f\"}],\"cursor\":{}}","want":"ERR missing field `after` at line 1 column 53"}
+{"type":"ExperimentalHarnessSetupResponse","input":"{\"ok\":true}","want":"ERR missing field `data` at line 1 column 11"}
+{"type":"ExperimentalHarnessSetupResponse","input":"{\"data\":[{\"harness\":\"h\",\"description\":\"d\",\"file\":\"f\",\"after\":\"a\"}],\"cursor\":{}}","want":"OK"}
+{"type":"ExperimentalHarnessSetupResponse","input":"{\"data\":[{\"harness\":\"h\",\"description\":\"d\",\"file\":\"f\",\"after\":\"a\",\"before\":1}],\"cursor\":{}}","want":"ERR invalid type: integer `1`, expected a string at line 1 column 75"}
+{"type":"ExperimentalHarnessSetupResponse","input":"{\"data\":[{\"harness\":\"h\",\"description\":\"d\",\"file\":\"f\"}],\"cursor\":{}}","want":"ERR missing field `after` at line 1 column 53"}
 {"type":"SessionAttachResponse","input":"{\"ok\":true}","want":"ERR missing field `projectId` at line 1 column 11"}
 {"type":"SessionAttachResponse","input":"{\"projectId\":\"p\",\"directory\":\"d\",\"place\":{\"type\":\"launch\",\"runtime\":\"r\"}}","want":"OK"}
 {"type":"SessionAttachResponse","input":"{\"projectId\":\"p\",\"directory\":\"d\",\"place\":{\"type\":\"nope\"}}","want":"ERR unknown variant `nope`, expected `terminal` or `launch` at line 1 column 55"}
