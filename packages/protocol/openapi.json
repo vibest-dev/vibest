@@ -16,7 +16,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -219,7 +219,16 @@
           },
           "required": true
         },
-        "x-vibest-access": "user"
+        "x-vibest-access": "user",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       },
       "get": {
         "tags": [
@@ -239,7 +248,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -415,7 +424,16 @@
           }
         },
         "summary": "Find the project of a folder",
-        "x-vibest-access": "user"
+        "x-vibest-access": "user",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       },
       "patch": {
         "tags": [
@@ -426,7 +444,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -612,7 +630,16 @@
           },
           "required": true
         },
-        "x-vibest-access": "user"
+        "x-vibest-access": "user",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/project": {
@@ -625,7 +652,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -815,7 +842,16 @@
           },
           "required": true
         },
-        "x-vibest-access": "user"
+        "x-vibest-access": "user",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       },
       "get": {
         "tags": [
@@ -860,7 +896,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -1030,7 +1066,16 @@
           }
         },
         "summary": "List projects",
-        "x-vibest-access": "user"
+        "x-vibest-access": "user",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/project/{projectId}/archive": {
@@ -1051,7 +1096,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -1234,7 +1279,16 @@
           },
           "required": true
         },
-        "x-vibest-access": "user"
+        "x-vibest-access": "user",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/project/current": {
@@ -1255,7 +1309,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -1421,7 +1475,16 @@
           }
         },
         "summary": "The project folder: its directory and its preferences, notes, memory and artifacts paths",
-        "x-vibest-access": "agent"
+        "x-vibest-access": "agent",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/project/current/search": {
@@ -1462,7 +1525,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -1628,7 +1691,16 @@
           }
         },
         "summary": "Search the project folder's memory and artifacts for text",
-        "x-vibest-access": "agent"
+        "x-vibest-access": "agent",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/project/clone": {
@@ -1641,7 +1713,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -2188,7 +2260,16 @@
           },
           "required": true
         },
-        "x-vibest-access": "agent"
+        "x-vibest-access": "agent",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/session": {
@@ -2263,7 +2344,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -2484,7 +2565,16 @@
           },
           "output": "page"
         },
-        "x-vibest-access": "agent"
+        "x-vibest-access": "agent",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/session/{sessionId}": {
@@ -2506,7 +2596,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -2707,7 +2797,16 @@
           },
           "output": "object"
         },
-        "x-vibest-access": "agent"
+        "x-vibest-access": "agent",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/session/status": {
@@ -2728,7 +2827,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -2894,7 +2993,16 @@
           }
         },
         "summary": "Get session statuses: a map from session id to the agent's observed status, finished turns and git state",
-        "x-vibest-access": "agent"
+        "x-vibest-access": "agent",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/session/{sessionId}/read": {
@@ -2923,7 +3031,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -3139,7 +3247,16 @@
           },
           "output": "terminal"
         },
-        "x-vibest-access": "owner"
+        "x-vibest-access": "owner",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/session/run": {
@@ -3152,7 +3269,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -3431,7 +3548,16 @@
           },
           "required": true
         },
-        "x-vibest-access": "agent"
+        "x-vibest-access": "agent",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/session/launch": {
@@ -3452,7 +3578,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -3674,7 +3800,16 @@
           },
           "required": true
         },
-        "x-vibest-access": "user"
+        "x-vibest-access": "user",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/session/attach": {
@@ -3695,7 +3830,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -3898,7 +4033,16 @@
           },
           "required": true
         },
-        "x-vibest-access": "cli"
+        "x-vibest-access": "cli",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/session/claim": {
@@ -3919,7 +4063,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -4155,7 +4299,16 @@
           },
           "required": true
         },
-        "x-vibest-access": "cli"
+        "x-vibest-access": "cli",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/session/{sessionId}/send": {
@@ -4176,7 +4329,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -4419,6 +4572,15 @@
         "x-vibest-access": [
           "owner",
           "session"
+        ],
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
         ]
       }
     },
@@ -4440,7 +4602,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -4656,7 +4818,16 @@
             }
           }
         },
-        "x-vibest-access": "owner"
+        "x-vibest-access": "owner",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/session/{sessionId}/stop": {
@@ -4677,7 +4848,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -4893,7 +5064,16 @@
             }
           }
         },
-        "x-vibest-access": "owner"
+        "x-vibest-access": "owner",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/session/{sessionId}/handoff": {
@@ -4915,7 +5095,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -5179,7 +5359,16 @@
             "model": "The model. With --harness or --provider, leave it out for the default. See vibest harness models"
           }
         },
-        "x-vibest-access": "owner"
+        "x-vibest-access": "owner",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/session/{sessionId}/archive": {
@@ -5200,7 +5389,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -5520,7 +5709,16 @@
             }
           }
         },
-        "x-vibest-access": "owner"
+        "x-vibest-access": "owner",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/session/link": {
@@ -5541,7 +5739,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -5747,7 +5945,16 @@
           },
           "required": true
         },
-        "x-vibest-access": "agent"
+        "x-vibest-access": "agent",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/session/unlink": {
@@ -5768,7 +5975,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -5974,7 +6181,16 @@
           },
           "required": true
         },
-        "x-vibest-access": "agent"
+        "x-vibest-access": "agent",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/session/{sessionId}/seen": {
@@ -5995,7 +6211,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -6178,7 +6394,16 @@
           },
           "required": true
         },
-        "x-vibest-access": "user"
+        "x-vibest-access": "user",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/experimental/session/{sessionId}/log": {
@@ -6225,7 +6450,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -6409,7 +6634,16 @@
         },
         "description": "Read one session's stored facts in order, internal ones included, a page at a time: cursor.next is the after of the next page. A read, not a subscription: live facts are on event.subscribe.",
         "summary": "Read the session log",
-        "x-vibest-access": "user"
+        "x-vibest-access": "user",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/inbox/take": {
@@ -6422,7 +6656,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -6731,7 +6965,16 @@
           }
         },
         "summary": "Take next inbox batch",
-        "x-vibest-access": "session"
+        "x-vibest-access": "session",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/inbox/wait": {
@@ -6744,7 +6987,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -6931,7 +7174,16 @@
           }
         },
         "summary": "Wait until an inbox batch can be taken or vibestd interrupts the session",
-        "x-vibest-access": "session"
+        "x-vibest-access": "session",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/inbox/subscribe": {
@@ -6944,7 +7196,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -7206,7 +7458,16 @@
           }
         },
         "summary": "Subscribe to inbox wakeups and interrupts",
-        "x-vibest-access": "session"
+        "x-vibest-access": "session",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/hook/{harness}/ready": {
@@ -7227,7 +7488,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -7400,7 +7661,16 @@
           },
           "required": true
         },
-        "x-vibest-access": "session"
+        "x-vibest-access": "session",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/hook/{harness}/prompt": {
@@ -7421,7 +7691,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -7632,7 +7902,16 @@
           },
           "required": true
         },
-        "x-vibest-access": "session"
+        "x-vibest-access": "session",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/hook/{harness}/execution-end": {
@@ -7845,7 +8124,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -8027,7 +8306,16 @@
           },
           "required": true
         },
-        "x-vibest-access": "session"
+        "x-vibest-access": "session",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/worktree": {
@@ -8048,7 +8336,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -8234,7 +8522,16 @@
           }
         },
         "summary": "List worktrees",
-        "x-vibest-access": "open"
+        "x-vibest-access": "open",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/agent": {
@@ -8247,7 +8544,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -8427,7 +8724,16 @@
           }
         },
         "summary": "List agent definitions",
-        "x-vibest-access": "open"
+        "x-vibest-access": "open",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/agent/outdated": {
@@ -8440,7 +8746,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -8603,7 +8909,16 @@
           }
         },
         "summary": "List outdated agents",
-        "x-vibest-access": "user"
+        "x-vibest-access": "user",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/agent/restart": {
@@ -8616,7 +8931,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -8782,7 +9097,16 @@
           },
           "required": true
         },
-        "x-vibest-access": "user"
+        "x-vibest-access": "user",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/harness": {
@@ -8795,7 +9119,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -8975,7 +9299,16 @@
           }
         },
         "summary": "List harnesses: whether each can start and the state of its model list",
-        "x-vibest-access": "open"
+        "x-vibest-access": "open",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/harness/{harness}": {
@@ -8996,7 +9329,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -9179,7 +9512,16 @@
           }
         },
         "summary": "Get one harness",
-        "x-vibest-access": "open"
+        "x-vibest-access": "open",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/harness/{harness}/model": {
@@ -9208,7 +9550,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -9411,7 +9753,16 @@
           }
         },
         "summary": "List a harness's models from the kept list; waits only for the harness's first listing, at most 15 seconds",
-        "x-vibest-access": "open"
+        "x-vibest-access": "open",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/harness/{harness}/setup": {
@@ -9432,7 +9783,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -9605,7 +9956,16 @@
           }
         },
         "summary": "List the setup changes a harness still needs",
-        "x-vibest-access": "user"
+        "x-vibest-access": "user",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       },
       "post": {
         "tags": [
@@ -9624,7 +9984,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -9800,7 +10160,16 @@
           },
           "required": true
         },
-        "x-vibest-access": "user"
+        "x-vibest-access": "user",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/runtime/doctor": {
@@ -9813,7 +10182,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -9972,7 +10341,16 @@
           },
           "required": true
         },
-        "x-vibest-access": "open"
+        "x-vibest-access": "open",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/plugin": {
@@ -9985,7 +10363,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -10134,7 +10512,16 @@
           }
         },
         "summary": "List loaded plugins",
-        "x-vibest-access": "open"
+        "x-vibest-access": "open",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/mcp": {
@@ -10147,7 +10534,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -10310,7 +10697,16 @@
           }
         },
         "summary": "List configured MCP servers",
-        "x-vibest-access": "agent"
+        "x-vibest-access": "agent",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/mcp/server/{server}": {
@@ -10331,7 +10727,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -10511,7 +10907,16 @@
           },
           "required": true
         },
-        "x-vibest-access": "user"
+        "x-vibest-access": "user",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       },
       "delete": {
         "tags": [
@@ -10530,7 +10935,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -10696,7 +11101,16 @@
           }
         },
         "summary": "Remove an MCP server",
-        "x-vibest-access": "user"
+        "x-vibest-access": "user",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/mcp/server/{server}/connect": {
@@ -10717,7 +11131,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -10883,7 +11297,16 @@
           }
         },
         "summary": "Connect an MCP server",
-        "x-vibest-access": "agent"
+        "x-vibest-access": "agent",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/mcp/server/{server}/disconnect": {
@@ -10904,7 +11327,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -11063,7 +11486,16 @@
           }
         },
         "summary": "Disconnect an MCP server",
-        "x-vibest-access": "agent"
+        "x-vibest-access": "agent",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/mcp/tool": {
@@ -11084,7 +11516,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -11250,7 +11682,16 @@
           }
         },
         "summary": "List MCP tools",
-        "x-vibest-access": "agent"
+        "x-vibest-access": "agent",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/mcp/tool/search": {
@@ -11271,7 +11712,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -11434,7 +11875,16 @@
           }
         },
         "summary": "Search MCP tools",
-        "x-vibest-access": "agent"
+        "x-vibest-access": "agent",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/mcp/server/{server}/tool/{tool}": {
@@ -11463,7 +11913,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -11632,7 +12082,16 @@
           }
         },
         "summary": "Describe an MCP tool",
-        "x-vibest-access": "agent"
+        "x-vibest-access": "agent",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/mcp/server/{server}/tool/{tool}/call": {
@@ -11661,7 +12120,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -11857,7 +12316,16 @@
           },
           "required": true
         },
-        "x-vibest-access": "agent"
+        "x-vibest-access": "agent",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/mcp/server/{server}/event": {
@@ -11878,7 +12346,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -12054,7 +12522,16 @@
           }
         },
         "summary": "List MCP server event types",
-        "x-vibest-access": "agent"
+        "x-vibest-access": "agent",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/mcp/server/{server}/skill": {
@@ -12075,7 +12552,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -12251,7 +12728,16 @@
           }
         },
         "summary": "List SEP-2640 skills advertised by an MCP server",
-        "x-vibest-access": "agent"
+        "x-vibest-access": "agent",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/mcp/server/{server}/resource/read": {
@@ -12272,7 +12758,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -12468,7 +12954,16 @@
           },
           "required": true
         },
-        "x-vibest-access": "agent"
+        "x-vibest-access": "agent",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/codemode/execute": {
@@ -12489,7 +12984,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -12668,7 +13163,16 @@
           },
           "required": true
         },
-        "x-vibest-access": "agent"
+        "x-vibest-access": "agent",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/codemode/declarations": {
@@ -12689,7 +13193,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -12852,7 +13356,16 @@
           }
         },
         "summary": "Render TypeScript declarations for MCP tools available in CodeMode",
-        "x-vibest-access": "agent"
+        "x-vibest-access": "agent",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/automation": {
@@ -12873,7 +13386,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -13059,7 +13572,16 @@
           },
           "required": true
         },
-        "x-vibest-access": "agent"
+        "x-vibest-access": "agent",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       },
       "get": {
         "tags": [
@@ -13117,7 +13639,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -13309,7 +13831,16 @@
             }
           }
         },
-        "x-vibest-access": "agent"
+        "x-vibest-access": "agent",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/automation/{automationId}": {
@@ -13331,7 +13862,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -13512,7 +14043,16 @@
             }
           }
         },
-        "x-vibest-access": "agent"
+        "x-vibest-access": "agent",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       },
       "patch": {
         "tags": [
@@ -13532,7 +14072,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -13718,7 +14258,16 @@
           },
           "required": true
         },
-        "x-vibest-access": "agent"
+        "x-vibest-access": "agent",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       },
       "delete": {
         "tags": [
@@ -13738,7 +14287,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -13914,7 +14463,16 @@
             }
           }
         },
-        "x-vibest-access": "agent"
+        "x-vibest-access": "agent",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/automation/{automationId}/pause": {
@@ -13936,7 +14494,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -14116,7 +14674,16 @@
             }
           }
         },
-        "x-vibest-access": "agent"
+        "x-vibest-access": "agent",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/automation/{automationId}/resume": {
@@ -14138,7 +14705,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -14325,7 +14892,16 @@
             }
           }
         },
-        "x-vibest-access": "agent"
+        "x-vibest-access": "agent",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/automation/{automationId}/run-now": {
@@ -14347,7 +14923,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -14535,7 +15111,16 @@
             }
           }
         },
-        "x-vibest-access": "agent"
+        "x-vibest-access": "agent",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/integration": {
@@ -14548,7 +15133,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -14722,7 +15307,16 @@
         },
         "description": "Retrieve available integrations and their authentication methods.",
         "summary": "List integrations",
-        "x-vibest-access": "agent"
+        "x-vibest-access": "agent",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/integration/{integrationId}/connect/key": {
@@ -14743,7 +15337,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -14923,7 +15517,16 @@
           },
           "required": true
         },
-        "x-vibest-access": "user"
+        "x-vibest-access": "user",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/integration/{integrationId}/connect/oauth": {
@@ -14944,7 +15547,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -15124,7 +15727,16 @@
         },
         "description": "Start an OAuth attempt and return the authorization details.",
         "summary": "Begin OAuth connection",
-        "x-vibest-access": "user"
+        "x-vibest-access": "user",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/integration/{integrationId}/connect/oauth/{attemptId}": {
@@ -15153,7 +15765,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -15320,7 +15932,16 @@
         },
         "description": "Poll the current status of an OAuth attempt.",
         "summary": "Get OAuth attempt status",
-        "x-vibest-access": "user"
+        "x-vibest-access": "user",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       },
       "delete": {
         "tags": [
@@ -15347,7 +15968,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -15504,7 +16125,16 @@
         },
         "description": "Cancel an OAuth attempt and release its resources.",
         "summary": "Cancel OAuth connection",
-        "x-vibest-access": "user"
+        "x-vibest-access": "user",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/integration/{integrationId}/connect/oauth/{attemptId}/complete": {
@@ -15533,7 +16163,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -15703,7 +16333,16 @@
           },
           "required": true
         },
-        "x-vibest-access": "user"
+        "x-vibest-access": "user",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/credential": {
@@ -15716,7 +16355,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -15890,7 +16529,16 @@
         },
         "description": "List every stored integration credential without its secret value.",
         "summary": "List credentials",
-        "x-vibest-access": "agent"
+        "x-vibest-access": "agent",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/credential/{credentialId}/activate": {
@@ -15911,7 +16559,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -16078,7 +16726,16 @@
         },
         "description": "Activate a stored integration credential.",
         "summary": "Activate credential",
-        "x-vibest-access": "user"
+        "x-vibest-access": "user",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/credential/{credentialId}": {
@@ -16099,7 +16756,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -16266,7 +16923,16 @@
         },
         "description": "Remove a stored integration credential.",
         "summary": "Remove credential",
-        "x-vibest-access": "user"
+        "x-vibest-access": "user",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/secret": {
@@ -16279,7 +16945,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -16453,7 +17119,16 @@
         },
         "description": "List stored secret names, descriptions and update times, and auth/<integration> for active keys, without values.",
         "summary": "List secrets",
-        "x-vibest-access": "agent"
+        "x-vibest-access": "agent",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/secret/{secret}": {
@@ -16474,7 +17149,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -16651,7 +17326,16 @@
           },
           "required": true
         },
-        "x-vibest-access": "user"
+        "x-vibest-access": "user",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       },
       "delete": {
         "tags": [
@@ -16670,7 +17354,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -16840,7 +17524,16 @@
         },
         "description": "Remove a stored secret.",
         "summary": "Remove secret",
-        "x-vibest-access": "user"
+        "x-vibest-access": "user",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/secret/{secret}/value": {
@@ -16861,7 +17554,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -17038,7 +17731,16 @@
         },
         "description": "Return a stored secret value or the active key of auth/<integration>; the user only.",
         "summary": "Reveal secret",
-        "x-vibest-access": "user"
+        "x-vibest-access": "user",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/secret/file/read": {
@@ -17051,7 +17753,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -17235,7 +17937,16 @@
           },
           "required": true
         },
-        "x-vibest-access": "agent"
+        "x-vibest-access": "agent",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/secret/file/write": {
@@ -17248,7 +17959,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -17432,7 +18143,16 @@
           },
           "required": true
         },
-        "x-vibest-access": "agent"
+        "x-vibest-access": "agent",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/experimental/generate/decisions": {
@@ -17445,7 +18165,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -17652,7 +18372,16 @@
           },
           "required": true
         },
-        "x-vibest-access": "agent"
+        "x-vibest-access": "agent",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/issue": {
@@ -17673,7 +18402,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -17880,7 +18609,16 @@
             }
           }
         },
-        "x-vibest-access": "agent"
+        "x-vibest-access": "agent",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       },
       "get": {
         "tags": [
@@ -17929,7 +18667,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -18117,7 +18855,16 @@
             }
           }
         },
-        "x-vibest-access": "agent"
+        "x-vibest-access": "agent",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/issue/{issueId}": {
@@ -18147,7 +18894,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -18380,7 +19127,16 @@
             }
           }
         },
-        "x-vibest-access": "agent"
+        "x-vibest-access": "agent",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       },
       "get": {
         "tags": [
@@ -18408,7 +19164,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -18609,7 +19365,16 @@
             }
           }
         },
-        "x-vibest-access": "agent"
+        "x-vibest-access": "agent",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/attention": {
@@ -18630,7 +19395,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -18835,7 +19600,16 @@
             }
           }
         },
-        "x-vibest-access": "agent"
+        "x-vibest-access": "agent",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       },
       "get": {
         "tags": [
@@ -18893,7 +19667,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -19085,7 +19859,16 @@
             }
           }
         },
-        "x-vibest-access": "agent"
+        "x-vibest-access": "agent",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/attention/{attentionId}/ui": {
@@ -19115,7 +19898,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -19302,7 +20085,16 @@
         },
         "description": "The A2UI v1.0 messages of an open item's ui, compiled from the source its agent wrote. A client that cannot draw them shows the summary",
         "summary": "Compile an open item's ui",
-        "x-vibest-access": "agent"
+        "x-vibest-access": "agent",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/attention/resolve": {
@@ -19323,7 +20115,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -19549,7 +20341,16 @@
             "all": "Every open item of this project (the user only)"
           }
         },
-        "x-vibest-access": "agent"
+        "x-vibest-access": "agent",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/usage": {
@@ -19562,7 +20363,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -19711,7 +20512,16 @@
           }
         },
         "summary": "List harness accounts and their usage limits",
-        "x-vibest-access": "open"
+        "x-vibest-access": "open",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/machine": {
@@ -19724,7 +20534,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -19887,7 +20697,16 @@
           }
         },
         "summary": "List machines",
-        "x-vibest-access": "open"
+        "x-vibest-access": "open",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       },
       "post": {
         "tags": [
@@ -20097,7 +20916,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -20411,7 +21230,16 @@
           }
         },
         "summary": "Read machine load",
-        "x-vibest-access": "open"
+        "x-vibest-access": "open",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/machine/{machine}/connect": {
@@ -22119,7 +22947,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -26071,7 +26899,16 @@
         },
         "description": "One live stream of every public event. The first event, server.connected, carries only this stream's id; then project, session, machine, harness and issue rows (*.updated, *.removed) and the public stored facts arrive as they commit. A client reads the current state from the list endpoints after server.connected, keeps the events that arrive while a read is in flight and applies them after its answer, in order. Each connected machine's events follow with machine set, starting with its own server.connected, the signal to read that machine's lists. Volatile: a reader that falls behind is failed with EventDeliveryFailed and nothing is replayed; subscribe again and read again.",
         "summary": "Subscribe to events",
-        "x-vibest-access": "user"
+        "x-vibest-access": "user",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/debug/heap-dump": {
@@ -26084,7 +26921,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -26275,7 +27112,16 @@
           },
           "required": true
         },
-        "x-vibest-access": "agent"
+        "x-vibest-access": "agent",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/server/ping": {
@@ -26331,7 +27177,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -26480,7 +27326,16 @@
           }
         },
         "summary": "How many sessions may run at once, and problems in the concurrency rules",
-        "x-vibest-access": "open"
+        "x-vibest-access": "open",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/server/requests": {
@@ -26493,7 +27348,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": true,
+            "required": false,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -26642,7 +27497,16 @@
           }
         },
         "summary": "Requests answered since vibestd started",
-        "x-vibest-access": "open"
+        "x-vibest-access": "open",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
       }
     },
     "/api/server/stop": {

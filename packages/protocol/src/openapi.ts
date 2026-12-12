@@ -33,7 +33,11 @@ const parameter = (name: string, required: boolean): OpenApi.OpenAPISpecParamete
 
 interface Declared {
   readonly headers: ReadonlyArray<OpenApi.OpenAPISpecParameter>
-  readonly extensions: { readonly "x-vibest-access": AccessLevel; readonly "x-vibest-here"?: Here }
+  readonly extensions: {
+    readonly "x-vibest-access": AccessLevel
+    readonly "x-vibest-here"?: Here
+    readonly "x-vibest-header-sets"?: ReadonlyArray<ReadonlyArray<string>>
+  }
 }
 
 const runs = (middleware: ReadonlySet<HttpApiMiddleware.AnyService>, wanted: { readonly key: string }) =>
@@ -51,15 +55,21 @@ const declared = <Id extends string, Groups extends HttpApiGroup.Constraint>(api
       const ping = endpoint.identifier === "server.ping"
       const peer = access === "remote"
       const agent = runs(middleware, AgentMiddleware)
+      const protocol = runs(middleware, ProtocolMiddleware) && !peer
+      const either = protocol && remote && !ping
 
       operations.set(endpoint.identifier, {
         headers: [
-          ...(runs(middleware, ProtocolMiddleware) && !peer ? [parameter(PROTOCOL_HEADER, true)] : []),
+          ...(protocol ? [parameter(PROTOCOL_HEADER, !either)] : []),
           ...(ping ? [] : CALLER_HEADERS.map((name) => parameter(name, agent && name === SESSION_HEADER))),
           ...(here === undefined ? [parameter(MACHINE_HEADER, false)] : []),
           ...(remote && !ping ? PEER_HEADERS.map((name) => parameter(name, peer)) : []),
         ],
-        extensions: { "x-vibest-access": access, ...(here !== undefined && { "x-vibest-here": here }) },
+        extensions: {
+          "x-vibest-access": access,
+          ...(here !== undefined && { "x-vibest-here": here }),
+          ...(either && { "x-vibest-header-sets": [[PROTOCOL_HEADER], PEER_HEADERS] }),
+        },
       })
     },
   })

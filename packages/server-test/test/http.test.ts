@@ -102,6 +102,7 @@ interface Document {
       string,
       {
         readonly operationId: string
+        readonly "x-vibest-header-sets"?: ReadonlyArray<ReadonlyArray<string>>
         readonly parameters: ReadonlyArray<{ readonly name: string; readonly in: string; readonly required: boolean }>
       }
     >
@@ -434,18 +435,31 @@ describe("vibestd's unified HTTP API", () => {
           const answered = (names: ReadonlyArray<string>) =>
             send(layout.socket, method.toUpperCase(), path, headers(names), "null")
 
-          const full = yield* answered(required)
-          assert.isFalse(
-            refused(full),
-            `${operation.operationId} with ${required.join(", ")}: ${full.tag} ${full.message}`,
-          )
+          const sets = operation["x-vibest-header-sets"]
 
-          for (const missing of required) {
-            const without = yield* answered(required.filter((name) => name !== missing))
-            assert.isTrue(
-              refused(without),
-              `${operation.operationId} without ${missing}: ${without.tag} ${without.message}`,
+          for (const set of sets ?? [[]]) {
+            const names = [...required, ...set]
+            const full = yield* answered(names)
+
+            assert.isFalse(
+              refused(full),
+              `${operation.operationId} with ${names.join(", ")}: ${full.tag} ${full.message}`,
             )
+
+            for (const missing of names) {
+              const without = yield* answered(names.filter((name) => name !== missing))
+
+              assert.isTrue(
+                refused(without),
+                `${operation.operationId} with ${names.join(", ")} but ${missing}: ${without.tag} ${without.message}`,
+              )
+            }
+          }
+
+          if (sets !== undefined) {
+            const neither = yield* answered(required)
+
+            assert.isTrue(refused(neither), `${operation.operationId} with neither header set: ${neither.tag}`)
           }
         }
     }),
