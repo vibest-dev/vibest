@@ -15,8 +15,8 @@ type automationCreateOptions struct {
 	sendTo, runAgent                               *string
 }
 
-func automationInvalid(message string) int {
-	return exitText("InvalidAutomation: " + message)
+func automationInvalid(m *Matches, message string) int {
+	return localUsage(m, "InvalidAutomation: "+message)
 }
 
 func automationTarget(sendTo, runAgent *string) (*api.AutomationTarget, error) {
@@ -136,7 +136,7 @@ func automationCreate(m *Matches) int {
 	}
 	payload, err := buildCreateInput(opts)
 	if err != nil {
-		return automationInvalid(err.Error())
+		return automationInvalid(m, err.Error())
 	}
 	if !caller.locateProject() {
 		return 1
@@ -195,7 +195,7 @@ func automationUpdate(m *Matches) int {
 	}
 	payload, err := buildUpdateInput(opts)
 	if err != nil {
-		return automationInvalid(err.Error())
+		return automationInvalid(m, err.Error())
 	}
 	id, _ := m.Value("id")
 	route := "/api/automation/" + sock.EncodeURIComponent(id)
