@@ -290,11 +290,26 @@ jobs:
           cd "$RUNNER_TEMP/release"
           find npm github -type f | LC_ALL=C sort | xargs shasum -a 256 > SHA256SUMS-linux
           { echo '```'; cat SHA256SUMS-linux; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-      # Kept long enough to finish a release that stopped partway by re-running its publish job.
+      # Kept 90 days so a failed publish or install job can be re-run. e2e-linux is the only
+      # copy of the linux-x64 archive and the two tarballs the install jobs download. The release
+      # upload excludes those paths and holds every other file.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: e2e-linux
+          path: |
+            ${{ runner.temp }}/release/github/vibest-linux-x64.tar.gz
+            ${{ runner.temp }}/release/npm/vibest-cli-${{ env.VERSION }}.tgz
+            ${{ runner.temp }}/release/npm/vibest-cli-linux-x64-${{ env.VERSION }}.tgz
+          if-no-files-found: error
+          retention-days: 90
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: release
-          path: ${{ runner.temp }}/release
+          path: |
+            ${{ runner.temp }}/release
+            !${{ runner.temp }}/release/github/vibest-linux-x64.tar.gz
+            !${{ runner.temp }}/release/npm/vibest-cli-${{ env.VERSION }}.tgz
+            !${{ runner.temp }}/release/npm/vibest-cli-linux-x64-${{ env.VERSION }}.tgz
           if-no-files-found: error
           retention-days: 90
 
@@ -347,7 +362,7 @@ jobs:
     with:
       sha: ${{ needs.plan.outputs.sha }}
       version: ${{ needs.plan.outputs.version }}
-      artifact: release
+      artifact: e2e-linux
       release-gate: true
 
   # On a GitHub-hosted arm64 Mac: build the darwin-arm64 archive on the same commit (Linux excludes it) and keep it,
@@ -370,6 +385,10 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: release
+          path: ${{ runner.temp }}/release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: e2e-linux
           path: ${{ runner.temp }}/release
       - uses: ./.github/actions/setup
       - uses: ./.github/actions/set-version
@@ -427,6 +446,11 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: release
+          path: ${{ runner.temp }}/release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        if: matrix.arch == 'x64'
+        with:
+          name: e2e-linux
           path: ${{ runner.temp }}/release
       - name: Pull plain Alpine and build an Alpine image with libstdc++ and libgcc for the musl vibestd
         run: |
@@ -508,6 +532,10 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: release
+          path: ${{ runner.temp }}/release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: e2e-linux
           path: ${{ runner.temp }}/release
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:

@@ -53,7 +53,7 @@ test("Release and CI, started by hand, run that workflow", async () => {
     )
   }
 
-  expect(await gate(release)).toEqual([[true, "release"]])
+  expect(await gate(release)).toEqual([[true, "e2e-linux"]])
   expect(await gate(ci)).toEqual([[false, "cli-build"]])
 })
 
