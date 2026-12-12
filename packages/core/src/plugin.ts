@@ -573,9 +573,25 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
     })
 
     const list = Effect.sync(() => slots.map(info))
+
+    const crashed = (pluginId: string, error: string) =>
+      Effect.sync(() => {
+        const stats = slots.find((slot) => slot.running?.candidate.plugin.id === pluginId)?.stats
+
+        if (stats === undefined) return
+        stats.crashed++
+        stats.lastError = error
+      })
+
     const importing = (sources: ReadonlyArray<string>) => Effect.sync(() => void (loading = sources))
 
-    return { service: Service.of({ agent, start, guard, list, settled, machine }), activate, holdNow, importing }
+    return {
+      service: Service.of({ agent, start, guard, list, settled, machine }),
+      activate,
+      holdNow,
+      importing,
+      crashed,
+    }
   })
 
 export type Host = Effect.Success<ReturnType<typeof makeHost>>

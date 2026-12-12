@@ -139,6 +139,9 @@ func pluginFindings(loaded *api.PluginListResponse) []update.Finding {
 		findings = append(findings, doctorOK("active: "+strings.Join(active, ", ")))
 	}
 	for _, plugin := range loaded.Data {
+		if plugin.Status == api.PluginPageDataItemStatusActive && plugin.Crashed > 0 && plugin.LastError != nil {
+			findings = append(findings, doctorProblem(plugin.PluginId+": "+*plugin.LastError, "fix or remove "+plugin.Source))
+		}
 		if plugin.Status != api.PluginPageDataItemStatusFailed {
 			continue
 		}

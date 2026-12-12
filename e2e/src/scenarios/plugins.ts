@@ -158,6 +158,75 @@ const checks: ReadonlyArray<Check> = [
     },
   },
   {
+    id: "G22",
+    title:
+      "a rejection escaping a plugin's fire-and-forget code (the README notifier, throwing) does not stop vibestd: vibest doctor names the plugin and the rejection, and vibestd keeps running",
+    run: async (w) => {
+      await write(
+        path.join(w.vibestHome, "plugins", "failure-notifier.ts"),
+        `import { Plugin } from "@vibest/plugin"
+
+export default Plugin.define({
+  id: "failure-notifier",
+  setup: ({ session, event }) => {
+    void (async () => {
+      for await (const fact of event.subscribe({ types: ["project.created"] })) {
+        await session.send(fact.data.projectId, { text: "a project was added" })
+      }
+    })()
+  },
+})
+`,
+      )
+      await until("the notifier active", async () => (await w.activePlugins()).includes("failure-notifier"))
+      const pid = await w.serverPid()
+      await w.ok(["project", "add"], { cwd: w.repository })
+      await until("vibest doctor names the rejection", async () => {
+        const doctor = await w.ok(["doctor"], { timeoutMs: 120_000 })
+
+        return doctor
+          .split("\n")
+          .some((line) => line.includes("failure-notifier") && line.includes("unhandled rejection"))
+      })
+      expect((await w.serverPid()) === pid, "vibestd restarted")
+      expect((await w.activePlugins()).includes("failure-notifier"), "the notifier is no longer active")
+    },
+  },
+  {
+    id: "G23",
+    title:
+      "a file plugin outside the test built-in folders that imports effect is refused, while one inside them gets it; a listed folder that does not exist does not stop vibestd",
+    run: async (w) => {
+      const outside = `${w.root}-outside`
+      const file = path.join(outside, "outside-effect.ts")
+
+      try {
+        await write(
+          file,
+          `import { Effect } from "effect"
+import { Plugin } from "@vibest/plugin"
+export default Plugin.define({ id: "outside-effect", setup: () => void Effect.void })
+`,
+        )
+        await write(path.join(w.vibestHome, "plugins", "inside.ts"), plugin("inside"))
+        await write(path.join(w.vibestHome, "vibest.json"), JSON.stringify({ plugins: [file] }))
+        await w.freshServer({ env: { VIBEST_TEST_BUILTINS: `${w.root}:${path.join(w.root, "missing")}` } })
+        await until("the inside plugin active and the outside one failed", async () => {
+          const all = await list(w)
+
+          return (
+            all.some((p) => p.pluginId === "inside" && p.status === "active") &&
+            all.some((p) => p.source === file && p.status === "failed")
+          )
+        })
+        const refused = (await list(w)).find((p) => p.source === file)
+        expect(refused?.error?.includes("effect") === true, `the outside plugin's error: ${JSON.stringify(refused)}`)
+      } finally {
+        await fs.rm(outside, { recursive: true, force: true })
+      }
+    },
+  },
+  {
     id: "G3",
     title: "a plugin that fails to load is reported; the others stay active",
     run: async (w) => {

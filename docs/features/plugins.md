@@ -139,3 +139,16 @@ plugin keeps no state of its own: it reads each session's last activity, so a vi
 ## G21. Tool calls are guarded with `tool.hook("experimental.execute.before")`
 
 The built-in `vibest.guard` registers `tool.hook("experimental.execute.before")` and enforces only `VIBEST_SESSION_ID` tampering and direct `vibest.sock` requests; other commands are allowed by default unless a plugin refuses them. A built-in plugin receives `{ session: { sessionId, agent, projectId, projectDir, directory }, tool, input, cwd }`; a user plugin, through the experimental public hook, receives the picked `{ session: { sessionId, agent, directory }, tool, input, cwd }`. Either refuses a tool call with `ToolRefused({ reason })` (surfacing that exact reason to the harness pre-tool hook), and each increments `calls` and `refused` in vibestd's plugin list (`GET /api/plugin`).
+
+## G22. A rejection escaping a plugin does not stop vibestd
+
+A rejection that nothing handles, such as one thrown inside a plugin's `void (async () => { ... })()` loop, is caught
+at the process boundary: vibestd keeps running, logs it, and when the rejection came from a plugin's own code or from a
+call it made through its context, counts it in that plugin's `crashed` with `lastError` "unhandled rejection: ...";
+`vibest doctor` shows that error beside the plugin, which stays active.
+
+## G23. Test fixtures with the built-in context load only from the listed folders
+
+The E2E world's test switch (`.agents/rules/testing.md` rule 6) gives the built-in plugin context and modules
+(`effect`, `@vibest/plugin/builtin`) only to plugin files under the folders it lists; a plugin file anywhere else is
+loaded as a user plugin, and one that imports `effect` fails to load. A listed folder that does not exist is skipped.

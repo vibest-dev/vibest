@@ -51,6 +51,7 @@ import {
   FileSystem,
   Layer,
   Predicate,
+  Queue,
   Schedule,
   Schema,
   type Scope,
@@ -216,15 +217,52 @@ const builtinModules = new Map<string, ModuleExports>([
 
 const testBuiltins = (process.env.VIBEST_TEST_BUILTINS ?? "")
   .split(path.delimiter)
-  .filter((dir) => dir !== "")
+  .filter((dir) => dir !== "" && fs.existsSync(dir))
   .map((dir) => fs.realpathSync(dir))
 
-const provided = testBuiltins.length === 0 ? publicModules : builtinModules
+const publicPackages: ReadonlySet<string> = new Set(publicModules.keys().map(packageName))
 
-const providedPackages: ReadonlySet<string> = new Set(provided.keys().map(packageName))
+const builtinPackages: ReadonlySet<string> = new Set(builtinModules.keys().map(packageName))
 
-const isTestBuiltin = (file: string) =>
-  testBuiltins.some((dir) => fs.realpathSync(file).startsWith(dir.endsWith(path.sep) ? dir : dir + path.sep))
+const underTestBuiltins = (file: string) =>
+  testBuiltins.some((dir) => file.startsWith(dir.endsWith(path.sep) ? dir : dir + path.sep))
+
+const isTestBuiltin = (file: string) => underTestBuiltins(fs.realpathSync(file))
+
+const TEST_BUILTIN = "vibest-test-builtin:"
+
+const BUILTIN_IMPORT = /(\bfrom\s*|\bimport\s*\(?\s*)(["'])(effect(?:\/[A-Za-z/]+)?|@vibest\/plugin\/[a-z]+)\2/g
+
+const SOURCE = /\.([cm]?[jt]sx?)(\?.*)?$/
+
+const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+
+const loaderOf = (extension: string) =>
+  extension.includes("ts") ? (extension.endsWith("x") ? "tsx" : "ts") : extension.endsWith("x") ? "jsx" : "js"
+
+const withTestBuiltins = (build: Bun.PluginBuilder) => {
+  if (testBuiltins.length === 0) return
+
+  for (const [name, value] of builtinModules)
+    build.module(TEST_BUILTIN + name, () => ({ exports: value, loader: "object" }))
+
+  const filter = new RegExp(
+    `^(${testBuiltins.map((dir) => escaped(dir + path.sep)).join("|")})(?!.*/node_modules/).*${SOURCE.source}`,
+  )
+
+  build.onLoad({ filter }, (args) => {
+    const file = args.path.replace(/\?.*$/, "")
+
+    return {
+      contents: fs
+        .readFileSync(file, "utf8")
+        .replace(BUILTIN_IMPORT, (whole, before: string, quote: string, name: string) =>
+          builtinModules.has(name) ? before + quote + TEST_BUILTIN + name + quote : whole,
+        ),
+      loader: loaderOf(SOURCE.exec(file)?.[1] ?? "ts"),
+    }
+  })
+}
 
 export const parseJsonc = (text: string) => Schema.decodeUnknownSync(Schema.Json)(Bun.JSONC.parse(text))
 
@@ -241,14 +279,27 @@ export const makePluginLoader = (): PluginLoader["Service"] => {
         setup(build) {
           const object = (exports: ModuleExports) => () => ({ exports, loader: "object" as const })
 
-          for (const [name, value] of provided) build.module(name, object(value))
+          for (const [name, value] of publicModules) build.module(name, object(value))
           keyLocalImports(build)
+          withTestBuiltins(build)
         },
       })
     }),
     parseJsonc,
-    graph: (entry) => graph(entry, providedPackages),
+    graph: (entry) => graph(entry, isTestBuiltin(entry) ? builtinPackages : publicPackages),
     builtin: isTestBuiltin,
+    rejections: Stream.callback<unknown>((queue) =>
+      Effect.acquireRelease(
+        Effect.sync(() => {
+          const rejected: NodeJS.UnhandledRejectionListener = (reason) => void Queue.offerUnsafe(queue, reason)
+
+          process.on("unhandledRejection", rejected)
+
+          return rejected
+        }),
+        (rejected) => Effect.sync(() => void process.off("unhandledRejection", rejected)),
+      ),
+    ),
     load,
     watch,
   }

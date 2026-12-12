@@ -4,7 +4,7 @@ import { ConfigFile } from "@vibest/schema/config-file"
 import { messageOf } from "@vibest/schema/error"
 import { Layout } from "@vibest/schema/layout"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Context, Duration, Effect, FileSystem, Option, Path, Predicate, Result, Schema } from "effect"
+import { Context, Duration, Effect, FileSystem, Option, Path, Predicate, Result, Schema, type Stream } from "effect"
 import { Digest } from "effect/crypto"
 
 export class PluginLoader extends Context.Service<
@@ -18,6 +18,7 @@ export class PluginLoader extends Context.Service<
     }
     readonly load: (entry: string, files: ReadonlyArray<string>) => Promise<object>
     readonly builtin: (file: string) => boolean
+    readonly rejections: Stream.Stream<unknown>
     readonly watch: (directory: string, changed: (name: string) => void, failed: (error: Error) => void) => () => void
   }
 >()("vibest/PluginLoader") {}

@@ -8,7 +8,7 @@ import {
   toPublic,
 } from "@vibest/schema/durable-event-manifest"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Effect, Layer, Predicate, type PubSub, type Scope, Stream } from "effect"
+import { Effect, FileSystem, Layer, Predicate, type PubSub, type Scope, Stream } from "effect"
 
 import { Agents } from "../agent/registry.ts"
 import { Bus, type BusEvent } from "../bus.ts"
@@ -163,10 +163,32 @@ export const withContexts = (host: Host) =>
     activate: (candidates: ReadonlyArray<Candidate>) => host.activate(candidates, contextFor),
   }))
 
+const rejected = (host: Host, fs: FileSystem.FileSystem) => (cause: unknown) =>
+  Effect.gen(function* () {
+    const message = cause instanceof Error ? cause.message : String(cause)
+    const stack = cause instanceof Error ? (cause.stack ?? message) : message
+
+    const owner =
+      Predicate.hasProperty(cause, "pluginId") && Predicate.isString(cause.pluginId) ? cause.pluginId : undefined
+
+    for (const plugin of yield* host.service.list) {
+      const real = yield* fs.realPath(plugin.source).pipe(Effect.orElseSucceed(() => plugin.source))
+
+      if (plugin.pluginId !== owner && !stack.includes(real) && !stack.includes(plugin.source)) continue
+      yield* host.crashed(plugin.pluginId, `unhandled rejection: ${message}`)
+
+      return yield* Effect.logError(`plugin ${plugin.pluginId}: unhandled rejection`, cause)
+    }
+
+    yield* Effect.logError("unhandled rejection", cause)
+  })
+
 export const layer = Layer.effectDiscard(
   Effect.gen(function* () {
-    yield* (yield* PluginLoader).prepare
+    const loader = yield* PluginLoader
+    yield* loader.prepare
     const { host, opened } = yield* Activation
+    yield* loader.rejections.pipe(Stream.runForEach(rejected(host, yield* FileSystem.FileSystem)), Effect.forkScoped)
     const bound = yield* withContexts(host)
     const concurrency = yield* Admission.Service
     const sources = yield* openSources(DEFAULT_TIMEOUT)
