@@ -25,7 +25,7 @@ func TestParsesEnvFilesIntoSecretNames(t *testing.T) {
 
 func TestSecretHasTellsAMissingSecretFromAFailedCall(t *testing.T) {
 	h := newHarness(t, false)
-	listed := spawnScriptedServer(t, h.sock, ok200(`{"data":[{"name":"stripe-key"}]}`))
+	listed := spawnScriptedServer(t, h.sock, ok200(`{"data":[{"name":"stripe-key"}],"cursor":{}}`))
 	missing := h.run(t, []string{"secret", "has", "stripe-key", "gone"})
 	listed.wait(t)
 	if missing.Code != 1 || missing.Stdout != `{"stripe-key":true,"gone":false}`+"\n" || missing.Stderr != "SecretNotFound: no secret named gone\n" {

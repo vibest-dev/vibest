@@ -7,116 +7,117 @@ type Endpoint struct {
 	Method string
 	Path   string
 	SSE    bool
+	JSON   bool
 }
 
-var EndpointAgentList = Endpoint{ID: "agent.list", Method: "GET", Path: "/api/agent", SSE: false}
-var EndpointAgentOutdated = Endpoint{ID: "agent.outdated", Method: "GET", Path: "/api/agent/outdated", SSE: false}
-var EndpointAgentRestart = Endpoint{ID: "agent.restart", Method: "POST", Path: "/api/agent/restart", SSE: false}
-var EndpointAttentionList = Endpoint{ID: "attention.list", Method: "GET", Path: "/api/attention", SSE: false}
-var EndpointAttentionOpen = Endpoint{ID: "attention.open", Method: "POST", Path: "/api/attention", SSE: false}
-var EndpointAttentionResolve = Endpoint{ID: "attention.resolve", Method: "POST", Path: "/api/attention/resolve", SSE: false}
-var EndpointAttentionUi = Endpoint{ID: "attention.ui", Method: "GET", Path: "/api/attention/{attentionId}/ui", SSE: false}
-var EndpointAutomationList = Endpoint{ID: "automation.list", Method: "GET", Path: "/api/automation", SSE: false}
-var EndpointAutomationCreate = Endpoint{ID: "automation.create", Method: "POST", Path: "/api/automation", SSE: false}
-var EndpointAutomationGet = Endpoint{ID: "automation.get", Method: "GET", Path: "/api/automation/{automationId}", SSE: false}
-var EndpointAutomationUpdate = Endpoint{ID: "automation.update", Method: "PATCH", Path: "/api/automation/{automationId}", SSE: false}
-var EndpointAutomationRemove = Endpoint{ID: "automation.remove", Method: "DELETE", Path: "/api/automation/{automationId}", SSE: false}
-var EndpointAutomationPause = Endpoint{ID: "automation.pause", Method: "POST", Path: "/api/automation/{automationId}/pause", SSE: false}
-var EndpointAutomationResume = Endpoint{ID: "automation.resume", Method: "POST", Path: "/api/automation/{automationId}/resume", SSE: false}
-var EndpointAutomationRunNow = Endpoint{ID: "automation.runNow", Method: "POST", Path: "/api/automation/{automationId}/run-now", SSE: false}
-var EndpointCodemodeDeclarations = Endpoint{ID: "codemode.declarations", Method: "GET", Path: "/api/codemode/declarations", SSE: false}
-var EndpointCodemodeExecute = Endpoint{ID: "codemode.execute", Method: "POST", Path: "/api/codemode/execute", SSE: false}
-var EndpointCredentialList = Endpoint{ID: "credential.list", Method: "GET", Path: "/api/credential", SSE: false}
-var EndpointCredentialRemove = Endpoint{ID: "credential.remove", Method: "DELETE", Path: "/api/credential/{credentialId}", SSE: false}
-var EndpointCredentialActivate = Endpoint{ID: "credential.activate", Method: "POST", Path: "/api/credential/{credentialId}/activate", SSE: false}
-var EndpointDebugHeapDump = Endpoint{ID: "debug.heapDump", Method: "POST", Path: "/api/debug/heap-dump", SSE: false}
-var EndpointEventSubscribe = Endpoint{ID: "event.subscribe", Method: "GET", Path: "/api/event", SSE: true}
-var EndpointExperimentalGenerateDecisions = Endpoint{ID: "experimental.generate.decisions", Method: "POST", Path: "/api/experimental/generate/decisions", SSE: false}
-var EndpointExperimentalSessionLog = Endpoint{ID: "experimental.session.log", Method: "GET", Path: "/api/experimental/session/{sessionId}/log", SSE: false}
-var EndpointHarnessList = Endpoint{ID: "harness.list", Method: "GET", Path: "/api/harness", SSE: false}
-var EndpointHarnessGet = Endpoint{ID: "harness.get", Method: "GET", Path: "/api/harness/{harness}", SSE: false}
-var EndpointHarnessModels = Endpoint{ID: "harness.models", Method: "GET", Path: "/api/harness/{harness}/model", SSE: false}
-var EndpointHarnessSetup = Endpoint{ID: "harness.setup", Method: "GET", Path: "/api/harness/{harness}/setup", SSE: false}
-var EndpointHarnessInstall = Endpoint{ID: "harness.install", Method: "POST", Path: "/api/harness/{harness}/setup", SSE: false}
-var EndpointHookExecutionEnd = Endpoint{ID: "hook.executionEnd", Method: "POST", Path: "/api/hook/{harness}/execution-end", SSE: false}
-var EndpointHookGuard = Endpoint{ID: "hook.guard", Method: "POST", Path: "/api/hook/{harness}/guard", SSE: false}
-var EndpointHookPrompt = Endpoint{ID: "hook.prompt", Method: "POST", Path: "/api/hook/{harness}/prompt", SSE: false}
-var EndpointHookReady = Endpoint{ID: "hook.ready", Method: "POST", Path: "/api/hook/{harness}/ready", SSE: false}
-var EndpointInboxSubscribe = Endpoint{ID: "inbox.subscribe", Method: "GET", Path: "/api/inbox/subscribe", SSE: true}
-var EndpointInboxTake = Endpoint{ID: "inbox.take", Method: "POST", Path: "/api/inbox/take", SSE: false}
-var EndpointInboxWait = Endpoint{ID: "inbox.wait", Method: "POST", Path: "/api/inbox/wait", SSE: false}
-var EndpointIntegrationList = Endpoint{ID: "integration.list", Method: "GET", Path: "/api/integration", SSE: false}
-var EndpointIntegrationConnectKey = Endpoint{ID: "integration.connectKey", Method: "POST", Path: "/api/integration/{integrationId}/connect/key", SSE: false}
-var EndpointIntegrationConnectOAuth = Endpoint{ID: "integration.connectOAuth", Method: "POST", Path: "/api/integration/{integrationId}/connect/oauth", SSE: false}
-var EndpointIntegrationOauthStatus = Endpoint{ID: "integration.oauthStatus", Method: "GET", Path: "/api/integration/{integrationId}/connect/oauth/{attemptId}", SSE: false}
-var EndpointIntegrationOauthCancel = Endpoint{ID: "integration.oauthCancel", Method: "DELETE", Path: "/api/integration/{integrationId}/connect/oauth/{attemptId}", SSE: false}
-var EndpointIntegrationOauthComplete = Endpoint{ID: "integration.oauthComplete", Method: "POST", Path: "/api/integration/{integrationId}/connect/oauth/{attemptId}/complete", SSE: false}
-var EndpointIssueList = Endpoint{ID: "issue.list", Method: "GET", Path: "/api/issue", SSE: false}
-var EndpointIssueCreate = Endpoint{ID: "issue.create", Method: "POST", Path: "/api/issue", SSE: false}
-var EndpointIssueGet = Endpoint{ID: "issue.get", Method: "GET", Path: "/api/issue/{issueId}", SSE: false}
-var EndpointIssueUpdate = Endpoint{ID: "issue.update", Method: "PATCH", Path: "/api/issue/{issueId}", SSE: false}
-var EndpointMachineList = Endpoint{ID: "machine.list", Method: "GET", Path: "/api/machine", SSE: false}
-var EndpointMachineAdd = Endpoint{ID: "machine.add", Method: "POST", Path: "/api/machine", SSE: false}
-var EndpointMachineLoad = Endpoint{ID: "machine.load", Method: "GET", Path: "/api/machine/load", SSE: false}
-var EndpointMachineRemove = Endpoint{ID: "machine.remove", Method: "DELETE", Path: "/api/machine/{machine}", SSE: false}
-var EndpointMachineConnect = Endpoint{ID: "machine.connect", Method: "POST", Path: "/api/machine/{machine}/connect", SSE: false}
-var EndpointMcpList = Endpoint{ID: "mcp.list", Method: "GET", Path: "/api/mcp", SSE: false}
-var EndpointMcpAdd = Endpoint{ID: "mcp.add", Method: "PUT", Path: "/api/mcp/server/{server}", SSE: false}
-var EndpointMcpRemove = Endpoint{ID: "mcp.remove", Method: "DELETE", Path: "/api/mcp/server/{server}", SSE: false}
-var EndpointMcpConnect = Endpoint{ID: "mcp.connect", Method: "POST", Path: "/api/mcp/server/{server}/connect", SSE: false}
-var EndpointMcpDisconnect = Endpoint{ID: "mcp.disconnect", Method: "POST", Path: "/api/mcp/server/{server}/disconnect", SSE: false}
-var EndpointMcpEvents = Endpoint{ID: "mcp.events", Method: "GET", Path: "/api/mcp/server/{server}/event", SSE: false}
-var EndpointMcpRead = Endpoint{ID: "mcp.read", Method: "POST", Path: "/api/mcp/server/{server}/resource/read", SSE: false}
-var EndpointMcpSkills = Endpoint{ID: "mcp.skills", Method: "GET", Path: "/api/mcp/server/{server}/skill", SSE: false}
-var EndpointMcpDescribe = Endpoint{ID: "mcp.describe", Method: "GET", Path: "/api/mcp/server/{server}/tool/{tool}", SSE: false}
-var EndpointMcpCall = Endpoint{ID: "mcp.call", Method: "POST", Path: "/api/mcp/server/{server}/tool/{tool}/call", SSE: false}
-var EndpointMcpTools = Endpoint{ID: "mcp.tools", Method: "GET", Path: "/api/mcp/tool", SSE: false}
-var EndpointMcpSearch = Endpoint{ID: "mcp.search", Method: "GET", Path: "/api/mcp/tool/search", SSE: false}
-var EndpointPluginList = Endpoint{ID: "plugin.list", Method: "GET", Path: "/api/plugin", SSE: false}
-var EndpointProjectList = Endpoint{ID: "project.list", Method: "GET", Path: "/api/project", SSE: false}
-var EndpointProjectCreate = Endpoint{ID: "project.create", Method: "POST", Path: "/api/project", SSE: false}
-var EndpointProjectClone = Endpoint{ID: "project.clone", Method: "POST", Path: "/api/project/clone", SSE: true}
-var EndpointProjectCurrent = Endpoint{ID: "project.current", Method: "GET", Path: "/api/project/current", SSE: false}
-var EndpointProjectSearch = Endpoint{ID: "project.search", Method: "GET", Path: "/api/project/current/search", SSE: false}
-var EndpointProjectLocate = Endpoint{ID: "project.locate", Method: "GET", Path: "/api/project/location", SSE: false}
-var EndpointProjectAdd = Endpoint{ID: "project.add", Method: "POST", Path: "/api/project/location", SSE: false}
-var EndpointProjectMove = Endpoint{ID: "project.move", Method: "PATCH", Path: "/api/project/location", SSE: false}
-var EndpointProjectArchive = Endpoint{ID: "project.archive", Method: "POST", Path: "/api/project/{projectId}/archive", SSE: false}
-var EndpointRemoteAck = Endpoint{ID: "remote.ack", Method: "POST", Path: "/api/remote/ack", SSE: false}
-var EndpointRemoteHello = Endpoint{ID: "remote.hello", Method: "POST", Path: "/api/remote/hello", SSE: false}
-var EndpointRemoteLink = Endpoint{ID: "remote.link", Method: "POST", Path: "/api/remote/link", SSE: false}
-var EndpointRemoteOutbox = Endpoint{ID: "remote.outbox", Method: "GET", Path: "/api/remote/outbox", SSE: true}
-var EndpointRemoteRun = Endpoint{ID: "remote.run", Method: "POST", Path: "/api/remote/run", SSE: false}
-var EndpointRemoteUnlink = Endpoint{ID: "remote.unlink", Method: "POST", Path: "/api/remote/unlink", SSE: false}
-var EndpointRuntimeDoctor = Endpoint{ID: "runtime.doctor", Method: "POST", Path: "/api/runtime/doctor", SSE: false}
-var EndpointSecretList = Endpoint{ID: "secret.list", Method: "GET", Path: "/api/secret", SSE: false}
-var EndpointSecretReadFile = Endpoint{ID: "secret.readFile", Method: "POST", Path: "/api/secret/file/read", SSE: false}
-var EndpointSecretWriteFile = Endpoint{ID: "secret.writeFile", Method: "POST", Path: "/api/secret/file/write", SSE: false}
-var EndpointSecretSet = Endpoint{ID: "secret.set", Method: "PUT", Path: "/api/secret/{secret}", SSE: false}
-var EndpointSecretRemove = Endpoint{ID: "secret.remove", Method: "DELETE", Path: "/api/secret/{secret}", SSE: false}
-var EndpointSecretReveal = Endpoint{ID: "secret.reveal", Method: "GET", Path: "/api/secret/{secret}/value", SSE: false}
-var EndpointServerConcurrency = Endpoint{ID: "server.concurrency", Method: "GET", Path: "/api/server/concurrency", SSE: false}
-var EndpointServerPing = Endpoint{ID: "server.ping", Method: "GET", Path: "/api/server/ping", SSE: false}
-var EndpointServerRequests = Endpoint{ID: "server.requests", Method: "GET", Path: "/api/server/requests", SSE: false}
-var EndpointServerStop = Endpoint{ID: "server.stop", Method: "POST", Path: "/api/server/stop", SSE: false}
-var EndpointSessionList = Endpoint{ID: "session.list", Method: "GET", Path: "/api/session", SSE: false}
-var EndpointSessionAttach = Endpoint{ID: "session.attach", Method: "POST", Path: "/api/session/attach", SSE: false}
-var EndpointSessionClaim = Endpoint{ID: "session.claim", Method: "POST", Path: "/api/session/claim", SSE: false}
-var EndpointSessionLaunch = Endpoint{ID: "session.launch", Method: "POST", Path: "/api/session/launch", SSE: false}
-var EndpointSessionLink = Endpoint{ID: "session.link", Method: "POST", Path: "/api/session/link", SSE: false}
-var EndpointSessionRun = Endpoint{ID: "session.run", Method: "POST", Path: "/api/session/run", SSE: false}
-var EndpointSessionStatus = Endpoint{ID: "session.status", Method: "GET", Path: "/api/session/status", SSE: false}
-var EndpointSessionUnlink = Endpoint{ID: "session.unlink", Method: "POST", Path: "/api/session/unlink", SSE: false}
-var EndpointSessionGet = Endpoint{ID: "session.get", Method: "GET", Path: "/api/session/{sessionId}", SSE: false}
-var EndpointSessionArchive = Endpoint{ID: "session.archive", Method: "POST", Path: "/api/session/{sessionId}/archive", SSE: false}
-var EndpointSessionHandoff = Endpoint{ID: "session.handoff", Method: "POST", Path: "/api/session/{sessionId}/handoff", SSE: false}
-var EndpointSessionInterrupt = Endpoint{ID: "session.interrupt", Method: "POST", Path: "/api/session/{sessionId}/interrupt", SSE: false}
-var EndpointSessionRead = Endpoint{ID: "session.read", Method: "GET", Path: "/api/session/{sessionId}/read", SSE: false}
-var EndpointSessionSeen = Endpoint{ID: "session.seen", Method: "POST", Path: "/api/session/{sessionId}/seen", SSE: false}
-var EndpointSessionSend = Endpoint{ID: "session.send", Method: "POST", Path: "/api/session/{sessionId}/send", SSE: false}
-var EndpointSessionStop = Endpoint{ID: "session.stop", Method: "POST", Path: "/api/session/{sessionId}/stop", SSE: false}
-var EndpointUsageList = Endpoint{ID: "usage.list", Method: "GET", Path: "/api/usage", SSE: false}
-var EndpointWorktreeList = Endpoint{ID: "worktree.list", Method: "GET", Path: "/api/worktree", SSE: false}
+var EndpointAgentList = Endpoint{ID: "agent.list", Method: "GET", Path: "/api/agent", SSE: false, JSON: true}
+var EndpointAgentOutdated = Endpoint{ID: "agent.outdated", Method: "GET", Path: "/api/agent/outdated", SSE: false, JSON: true}
+var EndpointAgentRestart = Endpoint{ID: "agent.restart", Method: "POST", Path: "/api/agent/restart", SSE: false, JSON: false}
+var EndpointAttentionList = Endpoint{ID: "attention.list", Method: "GET", Path: "/api/attention", SSE: false, JSON: true}
+var EndpointAttentionOpen = Endpoint{ID: "attention.open", Method: "POST", Path: "/api/attention", SSE: false, JSON: true}
+var EndpointAttentionResolve = Endpoint{ID: "attention.resolve", Method: "POST", Path: "/api/attention/resolve", SSE: false, JSON: true}
+var EndpointAttentionUi = Endpoint{ID: "attention.ui", Method: "GET", Path: "/api/attention/{attentionId}/ui", SSE: false, JSON: true}
+var EndpointAutomationList = Endpoint{ID: "automation.list", Method: "GET", Path: "/api/automation", SSE: false, JSON: true}
+var EndpointAutomationCreate = Endpoint{ID: "automation.create", Method: "POST", Path: "/api/automation", SSE: false, JSON: true}
+var EndpointAutomationGet = Endpoint{ID: "automation.get", Method: "GET", Path: "/api/automation/{automationId}", SSE: false, JSON: true}
+var EndpointAutomationUpdate = Endpoint{ID: "automation.update", Method: "PATCH", Path: "/api/automation/{automationId}", SSE: false, JSON: true}
+var EndpointAutomationRemove = Endpoint{ID: "automation.remove", Method: "DELETE", Path: "/api/automation/{automationId}", SSE: false, JSON: false}
+var EndpointAutomationPause = Endpoint{ID: "automation.pause", Method: "POST", Path: "/api/automation/{automationId}/pause", SSE: false, JSON: true}
+var EndpointAutomationResume = Endpoint{ID: "automation.resume", Method: "POST", Path: "/api/automation/{automationId}/resume", SSE: false, JSON: true}
+var EndpointAutomationRunNow = Endpoint{ID: "automation.runNow", Method: "POST", Path: "/api/automation/{automationId}/run-now", SSE: false, JSON: true}
+var EndpointCodemodeDeclarations = Endpoint{ID: "codemode.declarations", Method: "GET", Path: "/api/codemode/declarations", SSE: false, JSON: true}
+var EndpointCodemodeExecute = Endpoint{ID: "codemode.execute", Method: "POST", Path: "/api/codemode/execute", SSE: false, JSON: true}
+var EndpointCredentialList = Endpoint{ID: "credential.list", Method: "GET", Path: "/api/credential", SSE: false, JSON: true}
+var EndpointCredentialRemove = Endpoint{ID: "credential.remove", Method: "DELETE", Path: "/api/credential/{credentialId}", SSE: false, JSON: false}
+var EndpointCredentialActivate = Endpoint{ID: "credential.activate", Method: "POST", Path: "/api/credential/{credentialId}/activate", SSE: false, JSON: false}
+var EndpointDebugHeapDump = Endpoint{ID: "debug.heapDump", Method: "POST", Path: "/api/debug/heap-dump", SSE: false, JSON: true}
+var EndpointEventSubscribe = Endpoint{ID: "event.subscribe", Method: "GET", Path: "/api/event", SSE: true, JSON: false}
+var EndpointExperimentalGenerateDecisions = Endpoint{ID: "experimental.generate.decisions", Method: "POST", Path: "/api/experimental/generate/decisions", SSE: false, JSON: true}
+var EndpointExperimentalSessionLog = Endpoint{ID: "experimental.session.log", Method: "GET", Path: "/api/experimental/session/{sessionId}/log", SSE: false, JSON: true}
+var EndpointHarnessList = Endpoint{ID: "harness.list", Method: "GET", Path: "/api/harness", SSE: false, JSON: true}
+var EndpointHarnessGet = Endpoint{ID: "harness.get", Method: "GET", Path: "/api/harness/{harness}", SSE: false, JSON: true}
+var EndpointHarnessModels = Endpoint{ID: "harness.models", Method: "GET", Path: "/api/harness/{harness}/model", SSE: false, JSON: true}
+var EndpointHarnessSetup = Endpoint{ID: "harness.setup", Method: "GET", Path: "/api/harness/{harness}/setup", SSE: false, JSON: true}
+var EndpointHarnessInstall = Endpoint{ID: "harness.install", Method: "POST", Path: "/api/harness/{harness}/setup", SSE: false, JSON: false}
+var EndpointHookExecutionEnd = Endpoint{ID: "hook.executionEnd", Method: "POST", Path: "/api/hook/{harness}/execution-end", SSE: false, JSON: false}
+var EndpointHookGuard = Endpoint{ID: "hook.guard", Method: "POST", Path: "/api/hook/{harness}/guard", SSE: false, JSON: true}
+var EndpointHookPrompt = Endpoint{ID: "hook.prompt", Method: "POST", Path: "/api/hook/{harness}/prompt", SSE: false, JSON: true}
+var EndpointHookReady = Endpoint{ID: "hook.ready", Method: "POST", Path: "/api/hook/{harness}/ready", SSE: false, JSON: true}
+var EndpointInboxSubscribe = Endpoint{ID: "inbox.subscribe", Method: "GET", Path: "/api/inbox/subscribe", SSE: true, JSON: false}
+var EndpointInboxTake = Endpoint{ID: "inbox.take", Method: "POST", Path: "/api/inbox/take", SSE: false, JSON: true}
+var EndpointInboxWait = Endpoint{ID: "inbox.wait", Method: "POST", Path: "/api/inbox/wait", SSE: false, JSON: true}
+var EndpointIntegrationList = Endpoint{ID: "integration.list", Method: "GET", Path: "/api/integration", SSE: false, JSON: true}
+var EndpointIntegrationConnectKey = Endpoint{ID: "integration.connectKey", Method: "POST", Path: "/api/integration/{integrationId}/connect/key", SSE: false, JSON: false}
+var EndpointIntegrationConnectOAuth = Endpoint{ID: "integration.connectOAuth", Method: "POST", Path: "/api/integration/{integrationId}/connect/oauth", SSE: false, JSON: true}
+var EndpointIntegrationOauthStatus = Endpoint{ID: "integration.oauthStatus", Method: "GET", Path: "/api/integration/{integrationId}/connect/oauth/{attemptId}", SSE: false, JSON: true}
+var EndpointIntegrationOauthCancel = Endpoint{ID: "integration.oauthCancel", Method: "DELETE", Path: "/api/integration/{integrationId}/connect/oauth/{attemptId}", SSE: false, JSON: false}
+var EndpointIntegrationOauthComplete = Endpoint{ID: "integration.oauthComplete", Method: "POST", Path: "/api/integration/{integrationId}/connect/oauth/{attemptId}/complete", SSE: false, JSON: false}
+var EndpointIssueList = Endpoint{ID: "issue.list", Method: "GET", Path: "/api/issue", SSE: false, JSON: true}
+var EndpointIssueCreate = Endpoint{ID: "issue.create", Method: "POST", Path: "/api/issue", SSE: false, JSON: true}
+var EndpointIssueGet = Endpoint{ID: "issue.get", Method: "GET", Path: "/api/issue/{issueId}", SSE: false, JSON: true}
+var EndpointIssueUpdate = Endpoint{ID: "issue.update", Method: "PATCH", Path: "/api/issue/{issueId}", SSE: false, JSON: true}
+var EndpointMachineList = Endpoint{ID: "machine.list", Method: "GET", Path: "/api/machine", SSE: false, JSON: true}
+var EndpointMachineAdd = Endpoint{ID: "machine.add", Method: "POST", Path: "/api/machine", SSE: false, JSON: true}
+var EndpointMachineLoad = Endpoint{ID: "machine.load", Method: "GET", Path: "/api/machine/load", SSE: false, JSON: true}
+var EndpointMachineRemove = Endpoint{ID: "machine.remove", Method: "DELETE", Path: "/api/machine/{machine}", SSE: false, JSON: true}
+var EndpointMachineConnect = Endpoint{ID: "machine.connect", Method: "POST", Path: "/api/machine/{machine}/connect", SSE: false, JSON: true}
+var EndpointMcpList = Endpoint{ID: "mcp.list", Method: "GET", Path: "/api/mcp", SSE: false, JSON: true}
+var EndpointMcpAdd = Endpoint{ID: "mcp.add", Method: "PUT", Path: "/api/mcp/server/{server}", SSE: false, JSON: true}
+var EndpointMcpRemove = Endpoint{ID: "mcp.remove", Method: "DELETE", Path: "/api/mcp/server/{server}", SSE: false, JSON: false}
+var EndpointMcpConnect = Endpoint{ID: "mcp.connect", Method: "POST", Path: "/api/mcp/server/{server}/connect", SSE: false, JSON: true}
+var EndpointMcpDisconnect = Endpoint{ID: "mcp.disconnect", Method: "POST", Path: "/api/mcp/server/{server}/disconnect", SSE: false, JSON: false}
+var EndpointMcpEvents = Endpoint{ID: "mcp.events", Method: "GET", Path: "/api/mcp/server/{server}/event", SSE: false, JSON: true}
+var EndpointMcpRead = Endpoint{ID: "mcp.read", Method: "POST", Path: "/api/mcp/server/{server}/resource/read", SSE: false, JSON: true}
+var EndpointMcpSkills = Endpoint{ID: "mcp.skills", Method: "GET", Path: "/api/mcp/server/{server}/skill", SSE: false, JSON: true}
+var EndpointMcpDescribe = Endpoint{ID: "mcp.describe", Method: "GET", Path: "/api/mcp/server/{server}/tool/{tool}", SSE: false, JSON: true}
+var EndpointMcpCall = Endpoint{ID: "mcp.call", Method: "POST", Path: "/api/mcp/server/{server}/tool/{tool}/call", SSE: false, JSON: true}
+var EndpointMcpTools = Endpoint{ID: "mcp.tools", Method: "GET", Path: "/api/mcp/tool", SSE: false, JSON: true}
+var EndpointMcpSearch = Endpoint{ID: "mcp.search", Method: "GET", Path: "/api/mcp/tool/search", SSE: false, JSON: true}
+var EndpointPluginList = Endpoint{ID: "plugin.list", Method: "GET", Path: "/api/plugin", SSE: false, JSON: true}
+var EndpointProjectList = Endpoint{ID: "project.list", Method: "GET", Path: "/api/project", SSE: false, JSON: true}
+var EndpointProjectCreate = Endpoint{ID: "project.create", Method: "POST", Path: "/api/project", SSE: false, JSON: true}
+var EndpointProjectClone = Endpoint{ID: "project.clone", Method: "POST", Path: "/api/project/clone", SSE: true, JSON: false}
+var EndpointProjectCurrent = Endpoint{ID: "project.current", Method: "GET", Path: "/api/project/current", SSE: false, JSON: true}
+var EndpointProjectSearch = Endpoint{ID: "project.search", Method: "GET", Path: "/api/project/current/search", SSE: false, JSON: true}
+var EndpointProjectLocate = Endpoint{ID: "project.locate", Method: "GET", Path: "/api/project/location", SSE: false, JSON: true}
+var EndpointProjectAdd = Endpoint{ID: "project.add", Method: "POST", Path: "/api/project/location", SSE: false, JSON: true}
+var EndpointProjectMove = Endpoint{ID: "project.move", Method: "PATCH", Path: "/api/project/location", SSE: false, JSON: true}
+var EndpointProjectArchive = Endpoint{ID: "project.archive", Method: "POST", Path: "/api/project/{projectId}/archive", SSE: false, JSON: true}
+var EndpointRemoteAck = Endpoint{ID: "remote.ack", Method: "POST", Path: "/api/remote/ack", SSE: false, JSON: false}
+var EndpointRemoteHello = Endpoint{ID: "remote.hello", Method: "POST", Path: "/api/remote/hello", SSE: false, JSON: true}
+var EndpointRemoteLink = Endpoint{ID: "remote.link", Method: "POST", Path: "/api/remote/link", SSE: false, JSON: true}
+var EndpointRemoteOutbox = Endpoint{ID: "remote.outbox", Method: "GET", Path: "/api/remote/outbox", SSE: true, JSON: false}
+var EndpointRemoteRun = Endpoint{ID: "remote.run", Method: "POST", Path: "/api/remote/run", SSE: false, JSON: true}
+var EndpointRemoteUnlink = Endpoint{ID: "remote.unlink", Method: "POST", Path: "/api/remote/unlink", SSE: false, JSON: true}
+var EndpointRuntimeDoctor = Endpoint{ID: "runtime.doctor", Method: "POST", Path: "/api/runtime/doctor", SSE: false, JSON: true}
+var EndpointSecretList = Endpoint{ID: "secret.list", Method: "GET", Path: "/api/secret", SSE: false, JSON: true}
+var EndpointSecretReadFile = Endpoint{ID: "secret.readFile", Method: "POST", Path: "/api/secret/file/read", SSE: false, JSON: true}
+var EndpointSecretWriteFile = Endpoint{ID: "secret.writeFile", Method: "POST", Path: "/api/secret/file/write", SSE: false, JSON: true}
+var EndpointSecretSet = Endpoint{ID: "secret.set", Method: "PUT", Path: "/api/secret/{secret}", SSE: false, JSON: false}
+var EndpointSecretRemove = Endpoint{ID: "secret.remove", Method: "DELETE", Path: "/api/secret/{secret}", SSE: false, JSON: false}
+var EndpointSecretReveal = Endpoint{ID: "secret.reveal", Method: "GET", Path: "/api/secret/{secret}/value", SSE: false, JSON: true}
+var EndpointServerConcurrency = Endpoint{ID: "server.concurrency", Method: "GET", Path: "/api/server/concurrency", SSE: false, JSON: true}
+var EndpointServerPing = Endpoint{ID: "server.ping", Method: "GET", Path: "/api/server/ping", SSE: false, JSON: true}
+var EndpointServerRequests = Endpoint{ID: "server.requests", Method: "GET", Path: "/api/server/requests", SSE: false, JSON: true}
+var EndpointServerStop = Endpoint{ID: "server.stop", Method: "POST", Path: "/api/server/stop", SSE: false, JSON: true}
+var EndpointSessionList = Endpoint{ID: "session.list", Method: "GET", Path: "/api/session", SSE: false, JSON: true}
+var EndpointSessionAttach = Endpoint{ID: "session.attach", Method: "POST", Path: "/api/session/attach", SSE: false, JSON: true}
+var EndpointSessionClaim = Endpoint{ID: "session.claim", Method: "POST", Path: "/api/session/claim", SSE: false, JSON: true}
+var EndpointSessionLaunch = Endpoint{ID: "session.launch", Method: "POST", Path: "/api/session/launch", SSE: false, JSON: true}
+var EndpointSessionLink = Endpoint{ID: "session.link", Method: "POST", Path: "/api/session/link", SSE: false, JSON: true}
+var EndpointSessionRun = Endpoint{ID: "session.run", Method: "POST", Path: "/api/session/run", SSE: false, JSON: true}
+var EndpointSessionStatus = Endpoint{ID: "session.status", Method: "GET", Path: "/api/session/status", SSE: false, JSON: true}
+var EndpointSessionUnlink = Endpoint{ID: "session.unlink", Method: "POST", Path: "/api/session/unlink", SSE: false, JSON: true}
+var EndpointSessionGet = Endpoint{ID: "session.get", Method: "GET", Path: "/api/session/{sessionId}", SSE: false, JSON: true}
+var EndpointSessionArchive = Endpoint{ID: "session.archive", Method: "POST", Path: "/api/session/{sessionId}/archive", SSE: false, JSON: true}
+var EndpointSessionHandoff = Endpoint{ID: "session.handoff", Method: "POST", Path: "/api/session/{sessionId}/handoff", SSE: false, JSON: true}
+var EndpointSessionInterrupt = Endpoint{ID: "session.interrupt", Method: "POST", Path: "/api/session/{sessionId}/interrupt", SSE: false, JSON: true}
+var EndpointSessionRead = Endpoint{ID: "session.read", Method: "GET", Path: "/api/session/{sessionId}/read", SSE: false, JSON: true}
+var EndpointSessionSeen = Endpoint{ID: "session.seen", Method: "POST", Path: "/api/session/{sessionId}/seen", SSE: false, JSON: false}
+var EndpointSessionSend = Endpoint{ID: "session.send", Method: "POST", Path: "/api/session/{sessionId}/send", SSE: false, JSON: true}
+var EndpointSessionStop = Endpoint{ID: "session.stop", Method: "POST", Path: "/api/session/{sessionId}/stop", SSE: false, JSON: true}
+var EndpointUsageList = Endpoint{ID: "usage.list", Method: "GET", Path: "/api/usage", SSE: false, JSON: true}
+var EndpointWorktreeList = Endpoint{ID: "worktree.list", Method: "GET", Path: "/api/worktree", SSE: false, JSON: true}
 
 var AllEndpoints = []Endpoint{
 	EndpointAgentList,
@@ -227,6 +228,287 @@ var AllEndpoints = []Endpoint{
 	EndpointSessionStop,
 	EndpointUsageList,
 	EndpointWorktreeList,
+}
+
+type Route[T any] struct{ Endpoint }
+
+var RouteAgentList = Route[AgentListResponse]{EndpointAgentList}
+var RouteAgentOutdated = Route[AgentOutdatedResponse]{EndpointAgentOutdated}
+var RouteAttentionList = Route[AttentionListResponse]{EndpointAttentionList}
+var RouteAttentionOpen = Route[AttentionOpenResponse]{EndpointAttentionOpen}
+var RouteAttentionResolve = Route[AttentionResolveResponse]{EndpointAttentionResolve}
+var RouteAttentionUi = Route[AttentionUiResponse]{EndpointAttentionUi}
+var RouteAutomationList = Route[AutomationListResponse]{EndpointAutomationList}
+var RouteAutomationCreate = Route[AutomationCreateResponse]{EndpointAutomationCreate}
+var RouteAutomationGet = Route[AutomationGetResponse]{EndpointAutomationGet}
+var RouteAutomationUpdate = Route[AutomationUpdateResponse]{EndpointAutomationUpdate}
+var RouteAutomationPause = Route[AutomationPauseResponse]{EndpointAutomationPause}
+var RouteAutomationResume = Route[AutomationResumeResponse]{EndpointAutomationResume}
+var RouteAutomationRunNow = Route[AutomationRunNowResponse]{EndpointAutomationRunNow}
+var RouteCodemodeDeclarations = Route[CodemodeDeclarationsResponse]{EndpointCodemodeDeclarations}
+var RouteCodemodeExecute = Route[CodemodeExecuteResponse]{EndpointCodemodeExecute}
+var RouteCredentialList = Route[CredentialListResponse]{EndpointCredentialList}
+var RouteDebugHeapDump = Route[DebugHeapDumpResponse]{EndpointDebugHeapDump}
+var RouteExperimentalGenerateDecisions = Route[ExperimentalGenerateDecisionsResponse]{EndpointExperimentalGenerateDecisions}
+var RouteExperimentalSessionLog = Route[ExperimentalSessionLogResponse]{EndpointExperimentalSessionLog}
+var RouteHarnessList = Route[HarnessListResponse]{EndpointHarnessList}
+var RouteHarnessGet = Route[HarnessGetResponse]{EndpointHarnessGet}
+var RouteHarnessModels = Route[HarnessModelsResponse]{EndpointHarnessModels}
+var RouteHarnessSetup = Route[HarnessSetupResponse]{EndpointHarnessSetup}
+var RouteHookGuard = Route[HookGuardResponse]{EndpointHookGuard}
+var RouteHookPrompt = Route[HookPromptResponse]{EndpointHookPrompt}
+var RouteHookReady = Route[HookReadyResponse]{EndpointHookReady}
+var RouteInboxTake = Route[InboxTakeResponse]{EndpointInboxTake}
+var RouteInboxWait = Route[InboxWaitResponse]{EndpointInboxWait}
+var RouteIntegrationList = Route[IntegrationListResponse]{EndpointIntegrationList}
+var RouteIntegrationConnectOAuth = Route[IntegrationConnectOAuthResponse]{EndpointIntegrationConnectOAuth}
+var RouteIntegrationOauthStatus = Route[IntegrationOauthStatusResponse]{EndpointIntegrationOauthStatus}
+var RouteIssueList = Route[IssueListResponse]{EndpointIssueList}
+var RouteIssueCreate = Route[IssueCreateResponse]{EndpointIssueCreate}
+var RouteIssueGet = Route[IssueGetResponse]{EndpointIssueGet}
+var RouteIssueUpdate = Route[IssueUpdateResponse]{EndpointIssueUpdate}
+var RouteMachineList = Route[MachineListResponse]{EndpointMachineList}
+var RouteMachineAdd = Route[MachineAddResponse]{EndpointMachineAdd}
+var RouteMachineLoad = Route[MachineLoadResponse]{EndpointMachineLoad}
+var RouteMachineRemove = Route[MachineRemoveResponse]{EndpointMachineRemove}
+var RouteMachineConnect = Route[MachineConnectResponse]{EndpointMachineConnect}
+var RouteMcpList = Route[McpListResponse]{EndpointMcpList}
+var RouteMcpAdd = Route[McpAddResponse]{EndpointMcpAdd}
+var RouteMcpConnect = Route[McpConnectResponse]{EndpointMcpConnect}
+var RouteMcpEvents = Route[McpEventsResponse]{EndpointMcpEvents}
+var RouteMcpRead = Route[McpReadResponse]{EndpointMcpRead}
+var RouteMcpSkills = Route[McpSkillsResponse]{EndpointMcpSkills}
+var RouteMcpDescribe = Route[McpDescribeResponse]{EndpointMcpDescribe}
+var RouteMcpCall = Route[McpCallResponse]{EndpointMcpCall}
+var RouteMcpTools = Route[McpToolsResponse]{EndpointMcpTools}
+var RouteMcpSearch = Route[McpSearchResponse]{EndpointMcpSearch}
+var RoutePluginList = Route[PluginListResponse]{EndpointPluginList}
+var RouteProjectList = Route[ProjectListResponse]{EndpointProjectList}
+var RouteProjectCreate = Route[ProjectCreateResponse]{EndpointProjectCreate}
+var RouteProjectCurrent = Route[ProjectCurrentResponse]{EndpointProjectCurrent}
+var RouteProjectSearch = Route[ProjectSearchResponse]{EndpointProjectSearch}
+var RouteProjectLocate = Route[ProjectLocateResponse]{EndpointProjectLocate}
+var RouteProjectAdd = Route[ProjectAddResponse]{EndpointProjectAdd}
+var RouteProjectMove = Route[ProjectMoveResponse]{EndpointProjectMove}
+var RouteProjectArchive = Route[ProjectArchiveResponse]{EndpointProjectArchive}
+var RouteRemoteHello = Route[RemoteHelloResponse]{EndpointRemoteHello}
+var RouteRemoteLink = Route[RemoteLinkResponse]{EndpointRemoteLink}
+var RouteRemoteRun = Route[RemoteRunResponse]{EndpointRemoteRun}
+var RouteRemoteUnlink = Route[RemoteUnlinkResponse]{EndpointRemoteUnlink}
+var RouteRuntimeDoctor = Route[RuntimeDoctorResponse]{EndpointRuntimeDoctor}
+var RouteSecretList = Route[SecretListResponse]{EndpointSecretList}
+var RouteSecretReadFile = Route[SecretReadFileResponse]{EndpointSecretReadFile}
+var RouteSecretWriteFile = Route[SecretWriteFileResponse]{EndpointSecretWriteFile}
+var RouteSecretReveal = Route[SecretRevealResponse]{EndpointSecretReveal}
+var RouteServerConcurrency = Route[ServerConcurrencyResponse]{EndpointServerConcurrency}
+var RouteServerPing = Route[ServerPingResponse]{EndpointServerPing}
+var RouteServerRequests = Route[ServerRequestsResponse]{EndpointServerRequests}
+var RouteServerStop = Route[ServerStopResponse]{EndpointServerStop}
+var RouteSessionList = Route[SessionListResponse]{EndpointSessionList}
+var RouteSessionAttach = Route[SessionAttachResponse]{EndpointSessionAttach}
+var RouteSessionClaim = Route[SessionClaimResponse]{EndpointSessionClaim}
+var RouteSessionLaunch = Route[SessionLaunchResponse]{EndpointSessionLaunch}
+var RouteSessionLink = Route[SessionLinkResponse]{EndpointSessionLink}
+var RouteSessionRun = Route[SessionRunResponse]{EndpointSessionRun}
+var RouteSessionStatus = Route[SessionStatusResponse]{EndpointSessionStatus}
+var RouteSessionUnlink = Route[SessionUnlinkResponse]{EndpointSessionUnlink}
+var RouteSessionGet = Route[SessionGetResponse]{EndpointSessionGet}
+var RouteSessionArchive = Route[SessionArchiveResponse]{EndpointSessionArchive}
+var RouteSessionHandoff = Route[SessionHandoffResponse]{EndpointSessionHandoff}
+var RouteSessionInterrupt = Route[SessionInterruptResponse]{EndpointSessionInterrupt}
+var RouteSessionRead = Route[SessionReadResponse]{EndpointSessionRead}
+var RouteSessionSend = Route[SessionSendResponse]{EndpointSessionSend}
+var RouteSessionStop = Route[SessionStopResponse]{EndpointSessionStop}
+var RouteUsageList = Route[UsageListResponse]{EndpointUsageList}
+var RouteWorktreeList = Route[WorktreeListResponse]{EndpointWorktreeList}
+
+func (r Route[T]) Decode(data []byte) error {
+	var decoded T
+	return json.Unmarshal(data, &decoded)
+}
+
+func DecodeAnswer(id string, data []byte) (bool, error) {
+	switch id {
+	case "agent.list":
+		return true, RouteAgentList.Decode(data)
+	case "agent.outdated":
+		return true, RouteAgentOutdated.Decode(data)
+	case "attention.list":
+		return true, RouteAttentionList.Decode(data)
+	case "attention.open":
+		return true, RouteAttentionOpen.Decode(data)
+	case "attention.resolve":
+		return true, RouteAttentionResolve.Decode(data)
+	case "attention.ui":
+		return true, RouteAttentionUi.Decode(data)
+	case "automation.list":
+		return true, RouteAutomationList.Decode(data)
+	case "automation.create":
+		return true, RouteAutomationCreate.Decode(data)
+	case "automation.get":
+		return true, RouteAutomationGet.Decode(data)
+	case "automation.update":
+		return true, RouteAutomationUpdate.Decode(data)
+	case "automation.pause":
+		return true, RouteAutomationPause.Decode(data)
+	case "automation.resume":
+		return true, RouteAutomationResume.Decode(data)
+	case "automation.runNow":
+		return true, RouteAutomationRunNow.Decode(data)
+	case "codemode.declarations":
+		return true, RouteCodemodeDeclarations.Decode(data)
+	case "codemode.execute":
+		return true, RouteCodemodeExecute.Decode(data)
+	case "credential.list":
+		return true, RouteCredentialList.Decode(data)
+	case "debug.heapDump":
+		return true, RouteDebugHeapDump.Decode(data)
+	case "experimental.generate.decisions":
+		return true, RouteExperimentalGenerateDecisions.Decode(data)
+	case "experimental.session.log":
+		return true, RouteExperimentalSessionLog.Decode(data)
+	case "harness.list":
+		return true, RouteHarnessList.Decode(data)
+	case "harness.get":
+		return true, RouteHarnessGet.Decode(data)
+	case "harness.models":
+		return true, RouteHarnessModels.Decode(data)
+	case "harness.setup":
+		return true, RouteHarnessSetup.Decode(data)
+	case "hook.guard":
+		return true, RouteHookGuard.Decode(data)
+	case "hook.prompt":
+		return true, RouteHookPrompt.Decode(data)
+	case "hook.ready":
+		return true, RouteHookReady.Decode(data)
+	case "inbox.take":
+		return true, RouteInboxTake.Decode(data)
+	case "inbox.wait":
+		return true, RouteInboxWait.Decode(data)
+	case "integration.list":
+		return true, RouteIntegrationList.Decode(data)
+	case "integration.connectOAuth":
+		return true, RouteIntegrationConnectOAuth.Decode(data)
+	case "integration.oauthStatus":
+		return true, RouteIntegrationOauthStatus.Decode(data)
+	case "issue.list":
+		return true, RouteIssueList.Decode(data)
+	case "issue.create":
+		return true, RouteIssueCreate.Decode(data)
+	case "issue.get":
+		return true, RouteIssueGet.Decode(data)
+	case "issue.update":
+		return true, RouteIssueUpdate.Decode(data)
+	case "machine.list":
+		return true, RouteMachineList.Decode(data)
+	case "machine.add":
+		return true, RouteMachineAdd.Decode(data)
+	case "machine.load":
+		return true, RouteMachineLoad.Decode(data)
+	case "machine.remove":
+		return true, RouteMachineRemove.Decode(data)
+	case "machine.connect":
+		return true, RouteMachineConnect.Decode(data)
+	case "mcp.list":
+		return true, RouteMcpList.Decode(data)
+	case "mcp.add":
+		return true, RouteMcpAdd.Decode(data)
+	case "mcp.connect":
+		return true, RouteMcpConnect.Decode(data)
+	case "mcp.events":
+		return true, RouteMcpEvents.Decode(data)
+	case "mcp.read":
+		return true, RouteMcpRead.Decode(data)
+	case "mcp.skills":
+		return true, RouteMcpSkills.Decode(data)
+	case "mcp.describe":
+		return true, RouteMcpDescribe.Decode(data)
+	case "mcp.call":
+		return true, RouteMcpCall.Decode(data)
+	case "mcp.tools":
+		return true, RouteMcpTools.Decode(data)
+	case "mcp.search":
+		return true, RouteMcpSearch.Decode(data)
+	case "plugin.list":
+		return true, RoutePluginList.Decode(data)
+	case "project.list":
+		return true, RouteProjectList.Decode(data)
+	case "project.create":
+		return true, RouteProjectCreate.Decode(data)
+	case "project.current":
+		return true, RouteProjectCurrent.Decode(data)
+	case "project.search":
+		return true, RouteProjectSearch.Decode(data)
+	case "project.locate":
+		return true, RouteProjectLocate.Decode(data)
+	case "project.add":
+		return true, RouteProjectAdd.Decode(data)
+	case "project.move":
+		return true, RouteProjectMove.Decode(data)
+	case "project.archive":
+		return true, RouteProjectArchive.Decode(data)
+	case "remote.hello":
+		return true, RouteRemoteHello.Decode(data)
+	case "remote.link":
+		return true, RouteRemoteLink.Decode(data)
+	case "remote.run":
+		return true, RouteRemoteRun.Decode(data)
+	case "remote.unlink":
+		return true, RouteRemoteUnlink.Decode(data)
+	case "runtime.doctor":
+		return true, RouteRuntimeDoctor.Decode(data)
+	case "secret.list":
+		return true, RouteSecretList.Decode(data)
+	case "secret.readFile":
+		return true, RouteSecretReadFile.Decode(data)
+	case "secret.writeFile":
+		return true, RouteSecretWriteFile.Decode(data)
+	case "secret.reveal":
+		return true, RouteSecretReveal.Decode(data)
+	case "server.concurrency":
+		return true, RouteServerConcurrency.Decode(data)
+	case "server.ping":
+		return true, RouteServerPing.Decode(data)
+	case "server.requests":
+		return true, RouteServerRequests.Decode(data)
+	case "server.stop":
+		return true, RouteServerStop.Decode(data)
+	case "session.list":
+		return true, RouteSessionList.Decode(data)
+	case "session.attach":
+		return true, RouteSessionAttach.Decode(data)
+	case "session.claim":
+		return true, RouteSessionClaim.Decode(data)
+	case "session.launch":
+		return true, RouteSessionLaunch.Decode(data)
+	case "session.link":
+		return true, RouteSessionLink.Decode(data)
+	case "session.run":
+		return true, RouteSessionRun.Decode(data)
+	case "session.status":
+		return true, RouteSessionStatus.Decode(data)
+	case "session.unlink":
+		return true, RouteSessionUnlink.Decode(data)
+	case "session.get":
+		return true, RouteSessionGet.Decode(data)
+	case "session.archive":
+		return true, RouteSessionArchive.Decode(data)
+	case "session.handoff":
+		return true, RouteSessionHandoff.Decode(data)
+	case "session.interrupt":
+		return true, RouteSessionInterrupt.Decode(data)
+	case "session.read":
+		return true, RouteSessionRead.Decode(data)
+	case "session.send":
+		return true, RouteSessionSend.Decode(data)
+	case "session.stop":
+		return true, RouteSessionStop.Decode(data)
+	case "usage.list":
+		return true, RouteUsageList.Decode(data)
+	case "worktree.list":
+		return true, RouteWorktreeList.Decode(data)
+	}
+	return false, nil
 }
 
 type AgentNotFoundEncodedKnownItem struct {

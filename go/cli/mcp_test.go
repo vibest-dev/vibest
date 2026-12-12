@@ -76,7 +76,7 @@ func TestMcpGetTypesInputErrorsAndRemoveMatchContract(t *testing.T) {
 		}
 	}
 
-	types, req := h.mockOne(t, []string{"mcp", "types"}, "200 OK", `{"declarations":"declare const x: number;","servers":[],"toolCount":0}`)
+	types, req := h.mockOne(t, []string{"mcp", "types"}, "200 OK", `{"declarations":"declare const x: number;","servers":[],"toolCount":0,"problems":[]}`)
 	configWant(t, types, 0, "declare const x: number;\n", "")
 	if req.Route != "/api/codemode/declarations" {
 		t.Fatalf("route %q", req.Route)
