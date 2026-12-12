@@ -182,17 +182,12 @@ product keeps one instance per machine (one herdr session `vibest`, one rex serv
   once the start releases the session lock instead of after the ready timeout. When a harness exits with an execution it never started working on, the exit notice to
   its creator says so and carries the last 10 lines of its terminal.
 - The input box is the person's: vibestd never clears it before it types a message (a first task, delivered messages,
-  a retype). A harness definition's `clearKeys` are sent in one case only: right after the interrupt keys of a definition that interrupts by keys, once the
-  interrupt took, when vibest typed that execution's input itself (vibestd remembers, in memory, the execution it
-  opened with a launch prompt or typed a message or retype into; the harness echoing that text as a submitted prompt
-  does not change it), because the harness may draw the cancelled prompt back into the box (grok does when the
-  interrupt lands before it starts working). That text is vibest's own; from then on any text in the box is the
-  person's. grok's `clearKeys` are `ctrl+a` then `ctrl+k`.
+  a retype). Not clearing first does not keep an unsent draft unsent. A harness definition's `clearKeys` are sent in one case only. The open execution must be the one tracked in memory: `Typed.prompt` when a message or retype is typed, or `openFirst` when the launch's first message is in the argv (agy's `--prompt-interactive` included). The harness echoing that text as a submitted prompt does not change the tracking. The definition must interrupt by keys, and the stop must be observed: the terminal is no longer working or blocked, or the execution succeeded, failed, or was interrupted, within the stop wait. `session.interrupt`, a steered `session.send`, `session.stop`, and `session.archive` call that interrupt. The keys remove the prompt the harness may draw back (grok does when the interrupt lands before it starts working). A draft the person typed while that execution ran can be erased with them. An unobserved stop sends no keys. grok's `clearKeys` are `ctrl+a` then `ctrl+k`.
 - Known and accepted, not handled: on herdr-core a typed message waits behind a person's draft only for the core's own
   hold (measured from the person's last key); a draft left unsent past it is submitted together with the delivered
   message. On runtimes without a hold (herdr, Rex) the message is typed after whatever draft is in the box and
-  submitted with it. A draft a person types while an execution vibest typed is running is erased by the `clearKeys`
-  after vibest interrupts that execution.
+  submitted with it. A draft a person types while a tracked execution is running is erased by the `clearKeys`
+  when an interrupt of that execution is observed.
 
 ### Terminal status ownership
 
@@ -229,7 +224,7 @@ into the guard's shape (`run_command` as `Bash`, `read_file` as `Read`, `write_f
 and the older names agy documents), and `deny` stops the call (agy shows the reason only in the expanded tool row). A
 failed post answers `deny` from `hook.sh` with the reason `vibest harness hook` gave, but the guard is fail-open where agy is: a hook agy cannot start, or one
 that passes its 30 s timeout, is skipped and the tool runs; and sessions run with `--dangerously-skip-permissions`, so
-nothing else asks first. agy's `clearKeys` (sent only after vibest interrupts an execution it typed) are `ctrl+e` and then `ctrl+u` 40 times: `ctrl+u` empties the line before the
+nothing else asks first. agy's `clearKeys` (the tracked open execution, including `openFirst` for its argv prompt, after an observed stop: the terminal left working and blocked, or that execution ended, within the stop wait) are `ctrl+e` and then `ctrl+u` 40 times: `ctrl+u` empties the line before the
 cursor and, at a line's start, joins it to the line above, so this empties a box of up to 20 lines whose cursor is on its
 last line (a long paste is one `[Pasted text]` line); Esc and Ctrl+C leave agy's box as it is.
 
