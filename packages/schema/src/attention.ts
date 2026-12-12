@@ -71,12 +71,12 @@ export const ResolveInput = Schema.Struct({
   ),
   all: Schema.optionalKey(
     Schema.Boolean.annotate({
-      description: "Every open item of this project (the user only)",
+      description: "Every open item of this project",
     }),
   ),
   message: Schema.optionalKey(
     Schema.String.annotate({
-      description: "The user's answer: it goes to the item's session as the user's message (one item, the user only)",
+      description: "The answer: it goes to the item's session as the caller's message (one item)",
     }),
   ),
 }).annotate({ identifier: "AttentionResolveInput" })

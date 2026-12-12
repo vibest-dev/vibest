@@ -26,19 +26,19 @@ const endpoints = HttpApiGroup.make("server.secret").add(
     payload: Secret.SetInput,
     success: HttpApiSchema.NoContent,
     error: [Forbidden, ServiceUnavailable],
-  }).pipe(described("Set secret", "user", { description: "Store or replace a secret value." })),
+  }).pipe(described("Set secret", "agent", { description: "Store or replace a secret value." })),
   HttpApiEndpoint.delete("secret.remove", "/api/secret/:secret", {
     params: nameParam,
     success: HttpApiSchema.NoContent,
     error: [Forbidden, Secret.SecretNotFound, ServiceUnavailable],
-  }).pipe(described("Remove secret", "user", { description: "Remove a stored secret." })),
+  }).pipe(described("Remove secret", "agent", { description: "Remove a stored secret." })),
   HttpApiEndpoint.get("secret.reveal", "/api/secret/:secret/value", {
     params: nameParam,
     success: Secret.Revealed,
     error: [Forbidden, Secret.SecretNotFound, ServiceUnavailable],
   }).pipe(
-    described("Reveal secret", "user", {
-      description: "Return a stored secret value or the active key of auth/<integration>; the user only.",
+    described("Reveal secret", "secret", {
+      description: "Return a stored secret value or the active key of auth/<integration>.",
     }),
   ),
   HttpApiEndpoint.post("secret.readFile", "/api/secret/file/read", {

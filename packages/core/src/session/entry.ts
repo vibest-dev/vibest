@@ -1,3 +1,4 @@
+import { SESSION_ID_ENV, SECRETS_KEY_ENV } from "@vibest/schema/caller-env"
 import type { Entry } from "@vibest/schema/entry"
 import { entryLabel } from "@vibest/schema/id"
 import { Layout, VibestCommand } from "@vibest/schema/layout"
@@ -28,7 +29,6 @@ import { Plugins } from "../plugin.ts"
 import { ProjectStore } from "../project/store.ts"
 import { Processes } from "../runtime/processes.ts"
 import { formatTerminal, type Runtime, Runtimes, type Terminal } from "../runtime/registry.ts"
-import { KEY_ENV } from "../secret/store.ts"
 import { Launcher, runtimeEnv } from "./launcher.ts"
 import { SessionLocks, terminalLock } from "./locks.ts"
 import { stopAgent } from "./release.ts"
@@ -400,7 +400,7 @@ const make = Effect.gen(function* () {
                 cwd: openCwd,
                 label: title,
                 home: layout.home,
-                env: { VIBEST_SESSION_ID: sessionId, [KEY_ENV]: "" },
+                env: { [SESSION_ID_ENV]: sessionId, [SECRETS_KEY_ENV]: "" },
                 focus: input.focus,
                 near,
               }).pipe(

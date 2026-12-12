@@ -219,7 +219,7 @@
           },
           "required": true
         },
-        "x-vibest-access": "user",
+        "x-vibest-access": "agent",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -424,7 +424,7 @@
           }
         },
         "summary": "Find the project of a folder",
-        "x-vibest-access": "user",
+        "x-vibest-access": "agent",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -630,7 +630,7 @@
           },
           "required": true
         },
-        "x-vibest-access": "user",
+        "x-vibest-access": "agent",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -842,7 +842,7 @@
           },
           "required": true
         },
-        "x-vibest-access": "user",
+        "x-vibest-access": "agent",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -1066,7 +1066,7 @@
           }
         },
         "summary": "List projects",
-        "x-vibest-access": "user",
+        "x-vibest-access": "agent",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -1279,7 +1279,7 @@
           },
           "required": true
         },
-        "x-vibest-access": "user",
+        "x-vibest-access": "agent",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -3800,7 +3800,7 @@
           },
           "required": true
         },
-        "x-vibest-access": "user",
+        "x-vibest-access": "agent",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -4033,7 +4033,7 @@
           },
           "required": true
         },
-        "x-vibest-access": "cli",
+        "x-vibest-access": "agent",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -4299,7 +4299,7 @@
           },
           "required": true
         },
-        "x-vibest-access": "cli",
+        "x-vibest-access": "agent",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -6394,7 +6394,7 @@
           },
           "required": true
         },
-        "x-vibest-access": "user",
+        "x-vibest-access": "agent",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -6634,7 +6634,7 @@
         },
         "description": "Read one session's stored facts in order, internal ones included, a page at a time: cursor.next is the after of the next page. A read, not a subscription: live facts are on event.subscribe.",
         "summary": "Read the session log",
-        "x-vibest-access": "user",
+        "x-vibest-access": "agent",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -8909,7 +8909,7 @@
           }
         },
         "summary": "List outdated agents",
-        "x-vibest-access": "user",
+        "x-vibest-access": "agent",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -9097,7 +9097,7 @@
           },
           "required": true
         },
-        "x-vibest-access": "user",
+        "x-vibest-access": "agent",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -9956,7 +9956,7 @@
           }
         },
         "summary": "List the setup changes a harness still needs",
-        "x-vibest-access": "user",
+        "x-vibest-access": "agent",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -10160,7 +10160,7 @@
           },
           "required": true
         },
-        "x-vibest-access": "user",
+        "x-vibest-access": "agent",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -10907,7 +10907,7 @@
           },
           "required": true
         },
-        "x-vibest-access": "user",
+        "x-vibest-access": "agent",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -11101,7 +11101,7 @@
           }
         },
         "summary": "Remove an MCP server",
-        "x-vibest-access": "user",
+        "x-vibest-access": "agent",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -15517,7 +15517,7 @@
           },
           "required": true
         },
-        "x-vibest-access": "user",
+        "x-vibest-access": "agent",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -15727,7 +15727,7 @@
         },
         "description": "Start an OAuth attempt and return the authorization details.",
         "summary": "Begin OAuth connection",
-        "x-vibest-access": "user",
+        "x-vibest-access": "agent",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -15932,7 +15932,7 @@
         },
         "description": "Poll the current status of an OAuth attempt.",
         "summary": "Get OAuth attempt status",
-        "x-vibest-access": "user",
+        "x-vibest-access": "agent",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -16125,7 +16125,7 @@
         },
         "description": "Cancel an OAuth attempt and release its resources.",
         "summary": "Cancel OAuth connection",
-        "x-vibest-access": "user",
+        "x-vibest-access": "agent",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -16333,7 +16333,7 @@
           },
           "required": true
         },
-        "x-vibest-access": "user",
+        "x-vibest-access": "agent",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -16726,7 +16726,7 @@
         },
         "description": "Activate a stored integration credential.",
         "summary": "Activate credential",
-        "x-vibest-access": "user",
+        "x-vibest-access": "agent",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -16923,7 +16923,7 @@
         },
         "description": "Remove a stored integration credential.",
         "summary": "Remove credential",
-        "x-vibest-access": "user",
+        "x-vibest-access": "agent",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -17326,7 +17326,7 @@
           },
           "required": true
         },
-        "x-vibest-access": "user",
+        "x-vibest-access": "agent",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -17524,7 +17524,7 @@
         },
         "description": "Remove a stored secret.",
         "summary": "Remove secret",
-        "x-vibest-access": "user",
+        "x-vibest-access": "agent",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -17729,9 +17729,9 @@
             }
           }
         },
-        "description": "Return a stored secret value or the active key of auth/<integration>; the user only.",
+        "description": "Return a stored secret value or the active key of auth/<integration>.",
         "summary": "Reveal secret",
-        "x-vibest-access": "user",
+        "x-vibest-access": "secret",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -20324,7 +20324,7 @@
         "x-cli": {
           "command": "attention resolve",
           "output": "page",
-          "about": "End an item. With a message the user answers it: the message goes to the item's session as the user's. Without one the user dismisses it, or an agent withdraws its own once it no longer needs it; --all is every open item, for the user",
+          "about": "End an item. With a message the caller answers it: the message goes to the item's session as the caller's. Without one the caller dismisses it, or withdraws its own once it no longer needs it; --all is every open item",
           "args": [
             "attentionId",
             "message"
@@ -20338,7 +20338,7 @@
               "help": "The text, or - to read it from stdin. Put -- before it when it starts with -",
               "stdin": true
             },
-            "all": "Every open item of this project (the user only)"
+            "all": "Every open item of this project"
           }
         },
         "x-vibest-access": "agent",
@@ -20893,7 +20893,7 @@
           },
           "required": true
         },
-        "x-vibest-access": "user",
+        "x-vibest-access": "agent",
         "x-vibest-here": "link"
       }
     },
@@ -21400,7 +21400,7 @@
           }
         },
         "summary": "Connect to machine now",
-        "x-vibest-access": "user",
+        "x-vibest-access": "agent",
         "x-vibest-here": "link"
       }
     },
@@ -21562,7 +21562,7 @@
           }
         },
         "summary": "Remove machine",
-        "x-vibest-access": "user",
+        "x-vibest-access": "agent",
         "x-vibest-here": "link"
       }
     },
@@ -26899,7 +26899,7 @@
         },
         "description": "One live stream of every public event. The first event, server.connected, carries only this stream's id; then project, session, machine, harness and issue rows (*.updated, *.removed) and the public stored facts arrive as they commit. A client reads the current state from the list endpoints after server.connected, keeps the events that arrive while a read is in flight and applies them after its answer, in order. Each connected machine's events follow with machine set, starting with its own server.connected, the signal to read that machine's lists. Volatile: a reader that falls behind is failed with EventDeliveryFailed and nothing is replayed; subscribe again and read again.",
         "summary": "Subscribe to events",
-        "x-vibest-access": "user",
+        "x-vibest-access": "agent",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -31462,11 +31462,11 @@
           },
           "all": {
             "type": "boolean",
-            "description": "Every open item of this project (the user only)"
+            "description": "Every open item of this project"
           },
           "message": {
             "type": "string",
-            "description": "The user's answer: it goes to the item's session as the user's message (one item, the user only)"
+            "description": "The answer: it goes to the item's session as the caller's message (one item)"
           }
         },
         "additionalProperties": false

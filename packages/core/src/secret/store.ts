@@ -1,3 +1,4 @@
+import { SECRETS_KEY_ENV } from "@vibest/schema/caller-env"
 import { Layout } from "@vibest/schema/layout"
 import { Credential, ServiceUnavailable } from "@vibest/schema/provider"
 import { Entry as SecretEntry } from "@vibest/schema/secret"
@@ -10,8 +11,6 @@ import { SealedFile } from "../effect/sealed-file.ts"
 import { HostEnv, hostEnvNode } from "../runtime/registry.ts"
 
 export * as SecretStore from "./store.ts"
-
-export const KEY_ENV = "VIBEST_SECRETS_KEY"
 
 const AAD = "vibest.secrets.v1"
 
@@ -45,17 +44,17 @@ export const make = Effect.gen(function* () {
 
   const unavailable = (cause: { readonly message: string }) =>
     new ServiceUnavailable({
-      message: `Saved secrets are unavailable: ${cause.message}. Restore ${layout.secretKey} or ${KEY_ENV}, or remove ${file} and sign in again.`,
+      message: `Saved secrets are unavailable: ${cause.message}. Restore ${layout.secretKey} or ${SECRETS_KEY_ENV}, or remove ${file} and sign in again.`,
       service: "secrets",
     })
 
   const sealedFile = yield* SealedFile.make({
     dataFile: file,
     keyFile: layout.secretKey,
-    keyEnv: KEY_ENV,
+    keyEnv: SECRETS_KEY_ENV,
   })
 
-  ;(yield* HostEnv).drop([KEY_ENV])
+  ;(yield* HostEnv).drop([SECRETS_KEY_ENV])
 
   const lock = Semaphore.makeUnsafe(1)
   const loaded = Ref.makeUnsafe<Document | undefined>(undefined)

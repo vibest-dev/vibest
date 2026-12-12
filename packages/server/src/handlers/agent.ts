@@ -2,7 +2,6 @@ import { Agents } from "@vibest/core/agent/registry"
 import { Mcp } from "@vibest/core/mcp"
 import { Session } from "@vibest/core/session"
 import { VibestApi } from "@vibest/protocol/api"
-import { UserCaller } from "@vibest/protocol/middleware"
 import { pageReply } from "@vibest/schema/page"
 import { Effect } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
@@ -60,11 +59,7 @@ export const AgentHandler = HttpApiBuilder.group(VibestApi, "server.agent", (han
           }
         }),
       )
-      .handle("agent.outdated", () =>
-        UserCaller.use(() => sessions.outdated).pipe(Effect.map((data) => pageReply({ data }))),
-      )
-      .handle("agent.restart", ({ payload: { sessionIds, afterPid } }) =>
-        UserCaller.use(() => sessions.restart(sessionIds, afterPid)),
-      )
+      .handle("agent.outdated", () => Effect.map(sessions.outdated, (data) => pageReply({ data })))
+      .handle("agent.restart", ({ payload: { sessionIds, afterPid } }) => sessions.restart(sessionIds, afterPid))
   }),
 )

@@ -324,7 +324,7 @@ describe("vibest.sock access and endpoint coverage", () => {
       assert.isTrue(REMOTE_CALLS.has("server.ping"))
       assert.match(
         yield* refusal(remote["server.server"]["server.stop"]({ payload: { instance: "x" } })),
-        /^Forbidden: only the user stops vibestd/,
+        /^Forbidden: server\.stop is called by this machine's vibest CLI/,
       )
       assert.deepStrictEqual([...STABLE_CALLS].sort(), ["server.ping", "server.stop"])
 
@@ -334,26 +334,6 @@ describe("vibest.sock access and endpoint coverage", () => {
           !STABLE_CALLS.has(endpoint.identifier),
           endpoint.identifier,
         )
-
-      const entryBefore = yield* sessionStore.lastOpenedRoot((yield* sessionStore.getSession(id))!.projectId)
-
-      const entryCalls: ReadonlyArray<Effect.Effect<unknown, { readonly _tag: string }>> = [
-        w["server.session"]["session.claim"]({
-          headers: {},
-          payload: { agent: "coordinator", harness: "pi", harnessSession: "new", terminal: { id: "test/p1" } },
-        }),
-        w["server.session"]["session.attach"]({ headers: {}, payload: { callerEnv: {} } }),
-        w["server.session"]["session.launch"]({
-          headers: {},
-          payload: { agent: "coordinator", callerEnv: {}, focus: false },
-        }),
-      ]
-
-      for (const call of entryCalls) assert.strictEqual(failureTag(yield* Effect.exit(call)), "Forbidden")
-      assert.deepStrictEqual(
-        yield* sessionStore.lastOpenedRoot((yield* sessionStore.getSession(id))!.projectId),
-        entryBefore,
-      )
 
       const child = yield* w["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "from a session" },

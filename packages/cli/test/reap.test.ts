@@ -4,7 +4,7 @@ import os from "node:os"
 import path from "node:path"
 
 import { assert, it } from "@effect/vitest"
-import { runVibest, runVibestd, stopRecorded } from "@vibest/testkit/fakes"
+import { runVibest, stopRecorded } from "@vibest/testkit/fakes"
 import { Effect } from "effect"
 
 import * as Platform from "#platform"
@@ -144,17 +144,6 @@ it("runVibest forwards VIBEST_REAP_FILE and BUN_OPTIONS so spawned children and 
 
   process.env.VIBEST_REAP_FILE = reapPath
   process.env.BUN_OPTIONS = [savedBunOptions, preload].filter(Boolean).join(" ")
-
-  const fgRefused = await Effect.runPromise(
-    runVibestd(home, { HOME: home, VIBEST_HOME: vibestHome, VIBEST_SESSION_ID: "ses_reap_test" }).pipe(
-      Effect.provide(Platform.services),
-    ),
-  )
-
-  assert.strictEqual(fgRefused.code, 1)
-  assert.include(fgRefused.stderr, "Forbidden")
-  const afterCheck = fs.readFileSync(reapPath, "utf8")
-  assert.include(afterCheck, "main.ts")
 
   const serverResult = await Effect.runPromise(
     runVibest(home, { HOME: home, VIBEST_HOME: vibestHome }, ["server", "start"]).pipe(

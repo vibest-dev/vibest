@@ -11,7 +11,7 @@ import { SessionLaunch } from "@vibest/core/session/entry"
 import { SessionStore } from "@vibest/core/session/store"
 import { VibestApi } from "@vibest/protocol/api"
 import { Forbidden } from "@vibest/protocol/errors"
-import { Caller, UserCaller } from "@vibest/protocol/middleware"
+import { Caller } from "@vibest/protocol/middleware"
 import { DEFAULT_LIMIT, pageReply, pageRequest } from "@vibest/schema/page"
 import {
   AmbiguousSession,
@@ -31,7 +31,7 @@ import { Routing } from "./remote.ts"
 
 export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", (handlers) =>
   Effect.gen(function* () {
-    const { project: scope, readProject, machineFromCaller, userOnly, actor, actorOf } = yield* CallerChecks.Service
+    const { project: scope, readProject, machineFromCaller, actor, actorOf } = yield* CallerChecks.Service
 
     const { reach, listScope } = yield* Routing
     const secrets = yield* Secret.Service
@@ -219,7 +219,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
       )
       .handle("session.launch", ({ payload: input }) =>
         Effect.gen(function* () {
-          const caller = yield* userOnly("session.launch")
+          const caller = yield* Caller
           const project = yield* scope("session.launch")
 
           const at =
@@ -437,12 +437,10 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
         ),
       )
       .handle("session.seen", ({ params: { sessionId: id }, payload: { finishedTurns } }) =>
-        UserCaller.use(() => sessions.seen(id, finishedTurns)),
+        sessions.seen(id, finishedTurns),
       )
       .handle("experimental.session.log", ({ params: { sessionId: id }, query: { after, limit } }) =>
         Effect.gen(function* () {
-          yield* UserCaller
-
           const resolved = yield* sessionStore
             .resolveSession(id)
             .pipe(

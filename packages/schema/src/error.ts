@@ -20,8 +20,6 @@ export class InvalidRequest extends GuidedError<InvalidRequest>()(
   }),
 ) {}
 
-const userCommand = (method: string) => (method.startsWith("vibest ") ? method : `vibest api ${method}`)
-
 export class Forbidden extends GuidedError<Forbidden>()(
   "Forbidden",
   {
@@ -29,13 +27,7 @@ export class Forbidden extends GuidedError<Forbidden>()(
     message: Schema.String,
   },
   403,
-  (e) =>
-    e.actionBy === "user"
-      ? {
-          action: `Ask the user to run \`${userCommand(e.method)}\`. If you are the user, run it as \`env -u VIBEST_SESSION_ID ${userCommand(e.method)}\`, or open a terminal that was not started from an agent.`,
-          actionBy: "user",
-        }
-      : { action: `Change the call as the message says; ${e.method} refuses it as sent and nothing was done.` },
+  (e) => ({ action: `Change the call as the message says; ${e.method} refuses it as sent and nothing was done.` }),
 ) {}
 
 export class EventDeliveryFailed extends GuidedError<EventDeliveryFailed>()(

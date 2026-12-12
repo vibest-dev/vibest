@@ -21,7 +21,7 @@ import * as CallerChecks from "./caller.ts"
 
 export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", (handlers) =>
   Effect.gen(function* () {
-    const { project: scope, userOnly, atProject, openAt, knownAt } = yield* CallerChecks.Service
+    const { project: scope, atProject, openAt, knownAt } = yield* CallerChecks.Service
     const projectStore = yield* ProjectStore.Service
     const project = yield* Project.Service
     const remote = yield* Remote.Service
@@ -69,7 +69,6 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
     return handlers
       .handle("project.add", ({ payload: { directory } }) =>
         Effect.gen(function* () {
-          yield* userOnly("project.add")
           const opened = yield* openAt(directory)
           yield* projectStore.setArchived(opened.id, false)
 
@@ -91,7 +90,6 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
       )
       .handle("project.archive", ({ params, payload }) =>
         Effect.gen(function* () {
-          yield* userOnly("project.archive")
           const target = yield* byId(params.projectId)
 
           return yield* archives.archive(target.id, { force: payload.force })

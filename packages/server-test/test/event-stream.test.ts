@@ -232,13 +232,7 @@ describe("the event stream", () => {
       yield* c["server.session"]["session.seen"]({ params: { sessionId: id }, payload: { finishedTurns: 1 } })
       yield* next((e): e is WatchEvent => isSession("idle", 1)(e))
       assert.deepStrictEqual(yield* herdr.runtime.seen!(terminal), { finishedTurns: 1, seenTurn: 1 })
-      assert.strictEqual(
-        (yield* Effect.flip(
-          entryClient["server.session"]["session.seen"]({ params: { sessionId: id }, payload: { finishedTurns: 1 } }),
-        ))._tag,
-        "Forbidden",
-        "only the user marks what they saw",
-      )
+      yield* entryClient["server.session"]["session.seen"]({ params: { sessionId: id }, payload: { finishedTurns: 1 } })
     }),
   )
 
@@ -365,15 +359,15 @@ describe("the event stream", () => {
   )
 
   test(
-    "the event stream is the user's: a root session is refused",
+    "a root session subscribes to the event stream as a person's client does",
     Effect.gen(function* () {
       const { entryClient } = yield* withEntry
 
-      const refused = yield* Effect.flip(
-        entryClient["server.event"]["event.subscribe"]({ query: {} }).pipe(Effect.flatMap(Stream.runDrain)),
-      )
+      const frames = yield* entryClient["server.event"]
+        ["event.subscribe"]({ query: {} })
+        .pipe(Effect.flatMap((stream) => Stream.runCollect(Stream.take(stream, 1))))
 
-      assert.strictEqual(refused._tag, "Forbidden")
+      assert.include(JSON.stringify(frames), "server.connected")
     }),
   )
 
