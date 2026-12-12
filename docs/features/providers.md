@@ -9,7 +9,9 @@ them against a stand-in catalog; E2E proves the CLI with providers from `vibest.
 ## PRV1. Integrations from models.dev on demand and from vibest.json
 
 `vibest auth ls` and `GET /api/integration` list every provider: the models.dev
-catalog (`https://models.opencode.ai`, with no setting to change it) overlaid by `providers` in `vibest.json`. vibestd
+catalog (`https://models.opencode.ai`, with no setting to change it) overlaid by `providers` in `vibest.json` (JSON
+with comments and trailing commas, the same file as every other key). A `providers` value that does not decode is an
+error from `vibest auth ls` and does not discard the file's other keys. vibestd
 downloads the catalog only when a call needs it, keeps it in `~/.vibest/cache/models-dev.json` for five minutes
 (revalidating with its ETag after that), and runs no refresh loop. Working means two lists within five minutes fetch the
 catalog once, and a catalog provider shows a key method and its environment variables.

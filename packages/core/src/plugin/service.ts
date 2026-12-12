@@ -35,6 +35,7 @@ export interface Interface {
   ) => Effect.Effect<RunDecision, SessionRefused | PluginsNotActive | AgentNotFound>
   readonly guard: (event: VibestPlugin.SessionToolExecuteBefore) => Effect.Effect<string | undefined>
   readonly list: Effect.Effect<ReadonlyArray<PluginInfo>>
+  readonly configProblems: Effect.Effect<ReadonlyArray<string>>
   readonly settled: Effect.Effect<boolean>
   readonly machine: (
     hook: MachineHook,

@@ -292,7 +292,7 @@ export const make = Effect.gen(function* () {
 
   const pauseMisfit = Effect.fn("Automation.pauseMisfit")(function* (info: Automation.Info) {
     if (info.action.type !== "code") return
-    const checked = AutomationCode.validateCode(codemode, info.action.code)
+    const checked = yield* AutomationCode.validateCode(codemode, info.action.code)
 
     if (Result.isSuccess(checked)) return
     const row = yield* store.getRow(info.automationId)
@@ -336,7 +336,7 @@ export const make = Effect.gen(function* () {
     }
 
     if (input.action.type === "code") {
-      const valid = AutomationCode.validateCode(codemode, input.action.code)
+      const valid = yield* AutomationCode.validateCode(codemode, input.action.code)
 
       if (Result.isFailure(valid)) {
         return yield* new Automation.InvalidError({ message: valid.failure })
@@ -429,7 +429,7 @@ export const make = Effect.gen(function* () {
     if (info.status !== "paused") return info
 
     if (info.action.type === "code") {
-      const checked = AutomationCode.validateCode(codemode, info.action.code)
+      const checked = yield* AutomationCode.validateCode(codemode, info.action.code)
 
       if (Result.isFailure(checked)) {
         return yield* new Automation.InvalidError({ message: misfitReason(checked.failure) })
@@ -476,7 +476,7 @@ export const make = Effect.gen(function* () {
       return yield* refuse("Nothing to change: give a new trigger, code file, code arguments, prompt or target")
 
     if (input.code !== undefined) {
-      const checked = AutomationCode.validateCode(codemode, input.code.code)
+      const checked = yield* AutomationCode.validateCode(codemode, input.code.code)
 
       if (Result.isFailure(checked)) return yield* refuse(misfitReason(checked.failure))
     }

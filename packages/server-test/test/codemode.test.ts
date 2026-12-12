@@ -450,7 +450,7 @@ const digest = ${JSON.stringify(skillDigest)}`,
           )
 
           assert.deepStrictEqual(
-            provider.list().map((t) => t.name),
+            (yield* provider.allowlist).tools.map((tool) => tool.name),
             ["session_list"],
           )
 
@@ -499,14 +499,14 @@ const digest = ${JSON.stringify(skillDigest)}`,
             headers: {},
             payload: {
               servers: ["vibest"],
-              code: "const servers = await tools.vibest.mcp_list({}); return servers.data.map((s) => s.name);",
+              code: "const listed = await tools.vibest.session_list({}); return Array.isArray(listed.data);",
             },
           })
 
           assert.strictEqual(allowedBuiltin.outcome, "succeeded")
 
           if (allowedBuiltin.outcome === "succeeded") {
-            assert.deepStrictEqual(allowedBuiltin.value, ["docs-mcp"])
+            assert.strictEqual(allowedBuiltin.value, true)
           }
         } finally {
           fs.rmSync(workDir, { recursive: true, force: true })
@@ -548,5 +548,84 @@ const digest = ${JSON.stringify(skillDigest)}`,
 
         assert.strictEqual(both._tag, "InvalidRequest")
       }).pipe(Effect.provide(servedOnTestLayer())),
+  )
+
+  it.effect(
+    "reads codemode.vibest again, keeps the last allowlist when the section or the file cannot be used, and does not restore the default",
+    () =>
+      Effect.gen(function* () {
+        const layout = yield* Layout
+        const file = path.join(layout.home, "vibest.json")
+
+        const declarations = Effect.gen(function* () {
+          const rawClient = yield* connect(layout.socket)
+          const client = yield* asCli(rawClient, layout.home)
+
+          return yield* client["server.codemode"]["codemode.declarations"]({ query: { server: "vibest" } })
+        })
+
+        const initial = yield* declarations
+
+        fs.writeFileSync(file, JSON.stringify({ codemode: { vibest: ["session.list"] } }))
+
+        const narrowed = yield* declarations
+        assert.include(narrowed.declarations, "session_list")
+        assert.notInclude(narrowed.declarations, "project_search")
+        assert.notStrictEqual(narrowed.toolCount, initial.toolCount)
+
+        fs.writeFileSync(file, JSON.stringify({ codemode: { vibest: { bad: true } } }))
+        const invalid = yield* declarations
+        assert.include(invalid.declarations, "session_list")
+        assert.notInclude(invalid.declarations, "project_search")
+        assert.strictEqual(invalid.toolCount, narrowed.toolCount)
+        assert.ok(invalid.problems.some((problem) => problem.includes("codemode")))
+
+        fs.rmSync(file)
+        fs.mkdirSync(file)
+        const unreadable = yield* declarations
+        assert.strictEqual(unreadable.toolCount, narrowed.toolCount)
+        assert.ok(unreadable.problems.some((problem) => problem.includes("could not be read")))
+        fs.rmSync(file, { recursive: true })
+      }).pipe(Effect.provide(servedOnTestLayer())),
+  )
+
+  it.effect("automation validation reads the current codemode.vibest allowlist", () =>
+    Effect.gen(function* () {
+      const layout = yield* Layout
+      const file = path.join(layout.home, "vibest.json")
+      const repo = yield* makeRepository
+      const client = yield* asCli(yield* connect(layout.socket), repo)
+      const { projectId } = yield* client["server.project"]["project.add"]({ payload: { directory: repo } })
+
+      fs.writeFileSync(file, JSON.stringify({ codemode: { vibest: ["plugin.list"] } }))
+      yield* writeCodeFile(projectId, undefined, "list.js", "return await tools.vibest.plugin_list({});")
+
+      const created = yield* client["server.automation"]["automation.create"]({
+        headers: {},
+        payload: {
+          name: "see-plugins",
+          trigger: { type: "every", every: "5 minutes" },
+          action: { type: "code", codeFile: "list.js" },
+        },
+      })
+
+      assert.strictEqual(created.status, "active")
+
+      fs.writeFileSync(file, JSON.stringify({ codemode: { vibest: ["session.list"] } }))
+
+      const refused = yield* Effect.flip(
+        client["server.automation"]["automation.create"]({
+          headers: {},
+          payload: {
+            name: "stale",
+            trigger: { type: "every", every: "5 minutes" },
+            action: { type: "code", codeFile: "list.js" },
+          },
+        }),
+      )
+
+      assert.strictEqual(refused._tag, "InvalidAutomation")
+      assert.include(refused.message, "plugin_list")
+    }).pipe(Effect.provide(servedOnTestLayer())),
   )
 })

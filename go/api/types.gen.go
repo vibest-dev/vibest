@@ -5287,8 +5287,9 @@ func (v *PluginPageDataItem) UnmarshalJSON(data []byte) error {
 }
 
 type PluginPage struct {
-	Data   []PluginPageDataItem `json:"data"`
-	Cursor PageCursor           `json:"cursor"`
+	Data     []PluginPageDataItem `json:"data"`
+	Cursor   PageCursor           `json:"cursor"`
+	Problems []string             `json:"problems"`
 }
 
 func (v PluginPage) MarshalJSON() ([]byte, error) {

@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@vibest/cli": "workspace:*",
+    "@vibest/schema": "workspace:*",
     "effect": "catalog:"
   }
 }

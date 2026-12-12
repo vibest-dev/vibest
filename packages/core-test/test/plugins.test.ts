@@ -481,13 +481,16 @@ describe("plugins: loading", () => {
             [path.join(plugins, "broken.ts"), "failed"],
             ["x", "active"],
             ["y", "active"],
-            ["vibest-plugin-npm@1.0.0", "failed"],
             ["f", "active"],
           ],
         )
         const listed = yield* first.list
         assert.include(listed.find((p) => p.pluginId.endsWith("broken.ts"))!.error, "Plugin.define")
-        assert.include(listed.find((p) => p.pluginId.startsWith("vibest-plugin-npm"))!.error, "not supported yet")
+        assert.ok(
+          (yield* first.configProblems).some(
+            (problem) => problem.includes("vibest-plugin-npm@1.0.0") && problem.includes("npm plugins are not loaded"),
+          ),
+        )
         assert.match(listed.find((p) => p.pluginId === "a")!.revision, /^[0-9a-f]{12}$/)
         assert.strictEqual((yield* first.start(event)).model, "from-f")
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
@@ -495,15 +498,43 @@ describe("plugins: loading", () => {
   )
 
   it.live(
-    "P1: a bad config entry fails visibly and loads nothing",
+    "P1: one bad plugins entry is reported and the others still load",
     () =>
       Effect.gen(function* () {
         const { dir, config } = yield* loadingFixture
-        yield* config(["./x", "file://["])
+        yield* config(["./x", "file://[", { package: "./y" }])
         const invalid = yield* settledAfterLoad(dir)
-        assert.deepStrictEqual(
-          (yield* invalid.list).map((p) => p.pluginId),
-          [],
+        const ids = (yield* invalid.list).map((p) => p.pluginId)
+        assert.include(ids, "x")
+        assert.notInclude(ids, "y")
+        const problems = yield* invalid.configProblems
+        assert.ok(problems.some((problem) => problem.includes("file://[")))
+        assert.ok(problems.some((problem) => problem.includes('rename that key to "plugin"')))
+      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    LOADING_TIMEOUT,
+  )
+
+  it.live(
+    "an unreadable vibest.json keeps the plugins it last read",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const { dir, path, config } = yield* loadingFixture
+        yield* config(["./x"])
+        const running = yield* settledAfterLoad(dir)
+        assert.include(
+          (yield* running.list).map((plugin) => plugin.pluginId),
+          "x",
+        )
+        const file = path.join(dir, "vibest.json")
+        yield* fs.remove(file)
+        yield* fs.makeDirectory(file)
+        yield* until(running.configProblems, (problems) =>
+          problems.some((problem) => problem.includes("could not be read")),
+        )
+        assert.include(
+          (yield* running.list).map((plugin) => plugin.pluginId),
+          "x",
         )
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
     LOADING_TIMEOUT,

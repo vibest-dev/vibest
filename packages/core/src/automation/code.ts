@@ -38,11 +38,14 @@ const isForbiddenTool = (path: string): boolean =>
 export const allowTool = (path: string): Result.Result<void, string> =>
   isForbiddenTool(path) ? Result.fail(`Tool ${path} cannot be used inside an automation`) : Result.succeed(undefined)
 
-export const validateCode = (codemode: CodeMode.Interface, code: string): Result.Result<void, string> => {
+export const validateCode = Effect.fn("AutomationCode.validateCode")(function* (
+  codemode: CodeMode.Interface,
+  code: string,
+) {
   if (code.trim().length === 0) return Result.fail("Automation code must not be empty")
 
-  return codemode.check(code)
-}
+  return yield* codemode.check(code)
+})
 
 export const boundedOutput = (text: string): string => ToolOutput.truncateInline(text, MAX_OUTPUT_BYTES)
 
@@ -77,7 +80,7 @@ export const run = Effect.fn("AutomationCode.run")(function* (
   action: Automation.StoredCodeAction,
   input: RunInput,
 ): Effect.fn.Return<Outcome> {
-  const valid = validateCode(codemode, action.code)
+  const valid = yield* validateCode(codemode, action.code)
 
   if (Result.isFailure(valid)) {
     return { ok: false, error: valid.failure, invalid: true }
