@@ -85,7 +85,7 @@ export const withSession = async (
   let id = ""
 
   try {
-    const run = await w.okViaEntry(["run", harness, ...flags, "--runtime-session", session, "--", task], {
+    const run = await w.okViaEntry(["run", "--harness", harness, ...flags, "--runtime-session", session, "--", task], {
       timeoutMs: 120_000,
       ...options,
     })
@@ -348,7 +348,7 @@ const checks: ReadonlyArray<Check> = [
     id: "I3",
     covers: ["R6", "R8"],
     title:
-      "Pi: vibest run pi (fake model) loads the built extension, which refuses direct vibest.sock calls via vibest.guard, and the reply lands as the execution's reply",
+      "Pi: vibest run --harness pi (fake model) loads the built extension, which refuses direct vibest.sock calls via vibest.guard, and the reply lands as the execution's reply",
     run: async (w) => {
       needs("pi", "herdr")
       const ran = path.join(w.root, "pi-guard-ran.txt")

@@ -24,7 +24,7 @@ const checks: ReadonlyArray<Check> = [
           expect(r.code !== 0 && r.stderr.includes(text), `vibest ${args.join(" ")}: ${r.code} ${r.stderr}${r.stdout}`)
         }
 
-        await failed(["run", "--machine", "nosuch", "pi", "--", "x"], `unknown machine "nosuch"`)
+        await failed(["run", "--machine", "nosuch", "--harness", "pi", "--", "x"], `unknown machine "nosuch"`)
         await failed(["machine", "add", "m", "bare-host"], "vibest is not installed on m")
         await failed(["machine", "add", "m", "refused-host"], "Connection refused")
         await failed(["machine", "add", "m", "self-host"], "m is this vibestd")

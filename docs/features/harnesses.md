@@ -69,7 +69,7 @@ named `agy`.
 
 ## H10. An agy session runs on its reports
 
-`vibest run agy -- <task>` starts agy with the task after the system prompt; the session records agy's conversation id from
+`vibest run --harness agy -- <task>` starts agy with the task after the system prompt; the session records agy's conversation id from
 its `SessionStart`, and the execution completes at agy's `Stop` with the reply from the transcript that `Stop` names
 (`transcriptPath`): after the last `USER_INPUT`, each `MODEL` `PLANNER_RESPONSE` sets the reply to its `content` only when
 that step is `DONE`, has no `tool_calls`, and `content` is a string, and clears it otherwise. vibestd reads that file while
@@ -123,7 +123,7 @@ grok's background service. vibest never reads grok's own config or credential fi
 
 ## H17. A grok session runs on its reports
 
-`vibest run grok -- <task>` starts `grok --no-leader -s <id> --trust --plugin-dir <vibest's grok plugin>` with the task after the
+`vibest run --harness grok -- <task>` starts `grok --no-leader -s <id> --trust --plugin-dir <vibest's grok plugin>` with the task after the
 system prompt. The launch passes `--trust`, so grok asks nothing about a new worktree and records its trust in
 `~/.grok/trusted_folders.toml` (as agy records its trust in its settings). vibest registers nothing in `~/.grok`: its
 `config.toml`, `hooks`, `installed-plugins` and `skills` stay as they were; what changes there is grok's own (that trust and its
@@ -143,7 +143,7 @@ OpenCode's own config or credential files and never signs in.
 
 ## H19. An OpenCode session runs on vibest's plugin
 
-`vibest run opencode -- <task>` starts `opencode --standalone --auto --session ses_<id>` with the task as `--prompt`. vibest's
+`vibest run --harness opencode -- <task>` starts `opencode --standalone --auto --session ses_<id>` with the task as `--prompt`. vibest's
 OpenCode plugin, the system prompt (as an instruction file), vibest's skills and a chosen `<provider>/<model>` reach OpenCode only
 through `OPENCODE_CONFIG_CONTENT` for that launch; a caller's `--env` (for example `OPENCODE_CONFIG` naming the user's own provider
 file) is merged by OpenCode itself. The plugin reports each prompt and each execution's end to vibestd: an execution completes with

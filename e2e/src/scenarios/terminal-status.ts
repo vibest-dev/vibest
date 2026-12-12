@@ -244,7 +244,7 @@ const statusCore = async (
 
   const worker = async (harness: string, flags: Array<string> = []) => {
     const launched = JSON.parse(
-      await w.okViaEntry(["run", harness, ...flags, "--", "Run the terminal status fixture."], {
+      await w.okViaEntry(["run", "--harness", harness, ...flags, "--", "Run the terminal status fixture."], {
         env,
         timeoutMs: 90_000,
       }),

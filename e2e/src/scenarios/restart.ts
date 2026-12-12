@@ -212,7 +212,9 @@ const checks: ReadonlyArray<Check> = [
         })
 
         const zero = (
-          JSON.parse(await viaEntry(["run", "pi", "--runtime-session", session, "--env", piEnv, ask("zero")])) as {
+          JSON.parse(
+            await viaEntry(["run", "--harness", "pi", "--runtime-session", session, "--env", piEnv, ask("zero")]),
+          ) as {
             sessionId: string
           }
         ).sessionId
@@ -245,7 +247,7 @@ const checks: ReadonlyArray<Check> = [
           ).find((e) => e.sessionId === before.id)?.terminal
 
         const addressBefore = await address()
-        await viaEntry(["run", "pi", "--runtime-session", session, "--env", piEnv, ask("slow")])
+        await viaEntry(["run", "--harness", "pi", "--runtime-session", session, "--env", piEnv, ask("slow")])
         await until("the root session's held execution", () => model.held() > 0, 120_000)
 
         await point(binary)
@@ -339,7 +341,7 @@ const checks: ReadonlyArray<Check> = [
             m.some((x) => x.includes("done-zero")) &&
             m.some((x) => x.includes("done-slow")),
         )
-        await viaEntry(["run", "pi", "--runtime-session", session, "--env", piEnv, ask("after")])
+        await viaEntry(["run", "--harness", "pi", "--runtime-session", session, "--env", piEnv, ask("after")])
         await reached("the root session's execution on a message after the update", result("done-after"))
 
         for (const id of [before.id, zero]) {

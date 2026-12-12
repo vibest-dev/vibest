@@ -200,7 +200,7 @@ export default Plugin.define({ id: "a-throw", effect: () => { throw new Error("e
       const worktrees = path.join(w.vibestHome, "worktrees")
       const before = await fs.readdir(worktrees).catch(() => [])
 
-      const r = await w.viaEntry(["run", "pi", "--runtime-session", w.herdrSession, "--", "do nothing"], {
+      const r = await w.viaEntry(["run", "--harness", "pi", "--runtime-session", w.herdrSession, "--", "do nothing"], {
         timeoutMs: 60_000,
       })
 
@@ -219,9 +219,12 @@ export default Plugin.define({ id: "a-throw", effect: () => { throw new Error("e
       )
       await until("the throwing plugin active", async () => (await w.activePlugins()).includes("throw"))
 
-      const thrown = await w.viaEntry(["run", "pi", "--runtime-session", w.herdrSession, "--", "do nothing"], {
-        timeoutMs: 60_000,
-      })
+      const thrown = await w.viaEntry(
+        ["run", "--harness", "pi", "--runtime-session", w.herdrSession, "--", "do nothing"],
+        {
+          timeoutMs: 60_000,
+        },
+      )
 
       expect(thrown.code !== 0, `run exited 0: ${thrown.stdout}`)
       expect(thrown.stderr.includes("plugin throw crashed: e2e hook throw"), `crash not shown: ${thrown.stderr}`)

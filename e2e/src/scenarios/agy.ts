@@ -169,7 +169,7 @@ const checks: ReadonlyArray<Check> = [
     id: "H10",
     tier: "agent",
     title:
-      "agy (real): vibest run agy completes its execution at agy's Stop hook, with the reply taken from agy's transcript and the conversation id recorded from its SessionStart; a send is the next execution; after its pane closes a send resumes the same conversation (it still knows the word it was given)",
+      "agy (real): vibest run --harness agy completes its execution at agy's Stop hook, with the reply taken from agy's transcript and the conversation id recorded from its SessionStart; a send is the next execution; after its pane closes a send resumes the same conversation (it still knows the word it was given)",
     run: async (w, evidence) => {
       const binary = await signedIn(w)
       await w.stopServer()

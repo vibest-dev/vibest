@@ -546,7 +546,7 @@ const checks: ReadonlyArray<Check> = [
             throw new Error(`${e.message}; the root session's model saw: ${JSON.stringify(model.seen, null, 1)}`)
           })
 
-        await w.okViaEntry(["run", "pi", "--env", env, ask("zero")], { cwd: repo, timeoutMs: 60_000 })
+        await w.okViaEntry(["run", "--harness", "pi", "--env", env, ask("zero")], { cwd: repo, timeoutMs: 60_000 })
         await reached("the root session's execution on the first result", "done-zero")
         await reached("the root session's execution on the Claude subagent's first result", "done-one")
         await reached("the root session's execution on the Claude subagent's second result", "done-two")

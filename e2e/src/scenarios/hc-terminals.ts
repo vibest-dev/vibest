@@ -113,7 +113,10 @@ const checks: ReadonlyArray<Check> = [
         })
 
         const run = (marker: string) =>
-          w.okViaEntry(["run", "pi", "--runtime", "hc", "--env", piEnv, ask(marker)], { cwd: repo, timeoutMs: 90_000 })
+          w.okViaEntry(["run", "--harness", "pi", "--runtime", "hc", "--env", piEnv, ask(marker)], {
+            cwd: repo,
+            timeoutMs: 90_000,
+          })
 
         const a = (JSON.parse(await run("held")) as { sessionId: string }).sessionId
         await until(

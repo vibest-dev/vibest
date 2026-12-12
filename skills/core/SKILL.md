@@ -20,7 +20,7 @@ vibest runs coding agents (sessions) in terminal panes, one worktree each, and c
 
 | Need                     | Command                                                                                        |
 | ------------------------ | ---------------------------------------------------------------------------------------------- |
-| Start an agent           | `vibest run [<harness>] [--issue <n>] --title '<Title>' -- '<task>'`                           |
+| Start an agent           | `vibest run [--harness <harness>] [--issue <n>] --title '<Title>' -- '<task>'`                 |
 | Sessions and their state | `vibest ls` (`--issue <n>` for one issue, `--stopped` for archived, `--all` for every project) |
 | Message a session        | `vibest send <id> -- '<text>'`                                                                 |
 | A session's latest reply | `vibest result <id>`                                                                           |

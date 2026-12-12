@@ -195,7 +195,11 @@ const checks: ReadonlyArray<Check> = [
         await bRuns(olderBin)
         await shown("run vibest machine upgrade mb")
 
-        const ran = await w.viaEntry(["run", "--machine", "mb", "pi", "--", "mold"], { env: s.aEnv, asIs: true })
+        const ran = await w.viaEntry(["run", "--machine", "mb", "--harness", "pi", "--", "mold"], {
+          env: s.aEnv,
+          asIs: true,
+        })
+
         expect(
           ran.code !== 0 && ran.stderr.includes("run vibest machine upgrade mb"),
           `run --machine to an older mb: ${ran.code} ${ran.stdout}${ran.stderr}`,
@@ -488,10 +492,13 @@ const checks: ReadonlyArray<Check> = [
         await s.refusedByB("mtwo", "has several projects for", `${secondId} (`, "shop-two)", "pass --project")
 
         const chosen = JSON.parse(
-          await w.okViaEntry(["run", "--machine", "mb", "--project", "shop-two", "pi", "--", ask("mchosen")], {
-            env: s.aEnv,
-            asIs: true,
-          }),
+          await w.okViaEntry(
+            ["run", "--machine", "mb", "--project", "shop-two", "--harness", "pi", "--", ask("mchosen")],
+            {
+              env: s.aEnv,
+              asIs: true,
+            },
+          ),
         ) as { sessionId: string; machine?: string }
 
         expect(chosen.machine === "mb", `run --machine --project: ${JSON.stringify(chosen)}`)

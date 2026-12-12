@@ -137,7 +137,7 @@ const invalidOverrideRefuses = async (w: World) => {
     "general invalid and not listed",
     (l) => l.invalid.some((a) => a.agentId === "general") && l.data.every((a) => a.agentId !== "general"),
   )
-  const plain = await w.viaEntry(["run", "pi", "--", ask("plaingone")])
+  const plain = await w.viaEntry(["run", "--harness", "pi", "--", ask("plaingone")])
   expect(
     plain.code !== 0 && plain.stdout.includes("general is invalid") && plain.stdout.includes("colour"),
     `a plain run with an invalid general.md: ${plain.code} ${plain.stdout}`,
@@ -160,7 +160,7 @@ const extendsRefuses = async (w: World) => {
       l.invalid.some((a) => a.agentId === "general" && a.error.includes("unknown key extends")) &&
       l.data.every((a) => a.agentId !== "general"),
   )
-  const plain = await w.viaEntry(["run", "pi", "--", ask("extendsgone")])
+  const plain = await w.viaEntry(["run", "--harness", "pi", "--", ask("extendsgone")])
   expect(
     plain.code !== 0 && plain.stdout.includes("general is invalid") && plain.stdout.includes("unknown key extends"),
     `a plain run with extends: general: ${plain.code} ${plain.stdout}`,
@@ -252,7 +252,7 @@ const checks: ReadonlyArray<Check> = [
           doctor.stdout.includes("broken: unknown key color") && doctor.stdout.includes(`fix or remove ${broken}`),
           `doctor: ${doctor.stdout}`,
         )
-        const refused = await w.viaEntry(["run", "--agent", "broken", "pi", "--", ask("broken")])
+        const refused = await w.viaEntry(["run", "--agent", "broken", "--harness", "pi", "--", ask("broken")])
         expect(
           refused.code !== 0 && refused.stdout.includes("is invalid") && refused.stdout.includes("unknown key color"),
           `run --agent broken: ${refused.code} ${refused.stdout}`,

@@ -693,7 +693,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S8",
     title:
-      "vibest run pi --model with a model Pi does not list is refused (HarnessUnavailable) naming the model, and starts no session",
+      "vibest run --harness pi --model with a model Pi does not list is refused (HarnessUnavailable) naming the model, and starts no session",
     run: async (w) => {
       needs("pi", "herdr")
       const entryModel = heldModel()

@@ -244,10 +244,13 @@ const checks: ReadonlyArray<Check> = [
 
         expect(aRow?.agent === "general", `A's row: ${JSON.stringify(aRow)}`)
 
-        const unknown = await w.viaEntry(["run", "--machine", "mb", "--agent", "nosuch", "pi", "--", ask("hnone")], {
-          env: s.aEnv,
-          asIs: true,
-        })
+        const unknown = await w.viaEntry(
+          ["run", "--machine", "mb", "--agent", "nosuch", "--harness", "pi", "--", ask("hnone")],
+          {
+            env: s.aEnv,
+            asIs: true,
+          },
+        )
 
         expect(
           unknown.code !== 0 && unknown.stderr.includes("nosuch"),

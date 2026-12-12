@@ -149,7 +149,7 @@ export const delegatingModel = (sub: string, options: { readonly heldMs?: number
     }
 
     if (body.includes("<vibest-agent-message>")) {
-      if (body.includes("done-zero")) return bash(`vibest run ${sub} -- '${ask("one")}'`)
+      if (body.includes("done-zero")) return bash(`vibest run --harness ${sub} -- '${ask("one")}'`)
 
       if (body.includes("done-one")) return bash(`vibest send ${sessionId} -- '${ask("two")}'`)
 

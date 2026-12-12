@@ -154,7 +154,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S1",
     title:
-      "vibest run pi --title --provider --model --env --runtime-session starts a Pi subagent in a new detached worktree of the repository at its HEAD, in that herdr session, on that provider and model, the --env value not stored; --worktree and --split run a second one in the same worktree in a split pane",
+      "vibest run --harness pi --title --provider --model --env --runtime-session starts a Pi subagent in a new detached worktree of the repository at its HEAD, in that herdr session, on that provider and model, the --env value not stored; --worktree and --split run a second one in the same worktree in a split pane",
     run: async (w) => {
       const p = await piProject(w, "s1")
       const second = heldModel()
@@ -431,7 +431,7 @@ const checks: ReadonlyArray<Check> = [
       const quote = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`
 
       const subagent = (task: string) =>
-        ['"$VIBEST_CLI_PATH"', "run", "pi", "--runtime-session", `${w.herdrSession}-s9`, "--", ask(task)]
+        ['"$VIBEST_CLI_PATH"', "run", "--harness", "pi", "--runtime-session", `${w.herdrSession}-s9`, "--", ask(task)]
           .map((word, i) => (i === 0 ? word : quote(word)))
           .join(" ")
 
@@ -597,7 +597,7 @@ const checks: ReadonlyArray<Check> = [
         await piShadow(subDir, w.profile, { fake: { baseUrl: childModel.url } })
         const before = await git(w, p.repo, "worktree", "list", "--porcelain")
         const listed = (await ls(w, p)).length
-        const refused = await w.vibest(["run", "pi", "--", ask("s41x")], { cwd: p.repo, env: p.env })
+        const refused = await w.vibest(["run", "--harness", "pi", "--", ask("s41x")], { cwd: p.repo, env: p.env })
         const said = `${refused.stdout}${refused.stderr}`
         expect(
           refused.code !== 0 && said.includes("NoCallingSession") && said.includes("run `vibest` in a terminal"),

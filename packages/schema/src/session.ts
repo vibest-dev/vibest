@@ -365,7 +365,7 @@ export class NoHarnessChosen extends GuidedError<NoHarnessChosen>()(
   (e) => ({
     message: `no harness to inherit${runnableNote(e.known)}`,
     action:
-      "Name a harness: `vibest run <harness> -- <prompt>` for a new session, or `vibest handoff <sessionId> --harness <harness>` for a handoff.",
+      "Name a harness: `vibest run --harness <harness> -- <prompt>` for a new session, or `vibest handoff <sessionId> --harness <harness>` for a handoff.",
   }),
 ) {}
 

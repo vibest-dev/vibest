@@ -298,7 +298,7 @@ const checks: ReadonlyArray<Check> = [
         const run = async (cwd: string, task: string) =>
           (
             JSON.parse(
-              await w.okViaEntry(["run", "pi", "--env", env, "--", ask(task)], { cwd, timeoutMs: 60_000 }),
+              await w.okViaEntry(["run", "--harness", "pi", "--env", env, "--", ask(task)], { cwd, timeoutMs: 60_000 }),
             ) as {
               sessionId: string
             }
@@ -391,7 +391,7 @@ const checks: ReadonlyArray<Check> = [
         await w.entry({ cwd: w.repository })
         const worktrees = async () => (await fs.readdir(path.join(w.vibestHome, "worktrees")).catch(() => [])).length
         const before = await worktrees()
-        const refused = await w.viaEntry(["run", "--agent", "nosuch", "pi", "--env", env, "--", ask("no")])
+        const refused = await w.viaEntry(["run", "--agent", "nosuch", "--harness", "pi", "--env", env, "--", ask("no")])
         expect(
           refused.code !== 0 && refused.stderr.includes("nosuch"),
           `unknown agent: ${refused.code} ${refused.stderr}`,

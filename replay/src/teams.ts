@@ -304,7 +304,7 @@ const checks: ReadonlyArray<Check> = [
       team(
         w,
         "S62-pipeline",
-        "Add a shell function add to math.sh in this repository that prints the sum of its two arguments, as a pipeline: first ask a Claude Code agent (vibest run claude) for a short plan, then have an OpenCode agent (vibest run opencode) build it and commit, then ask a reviewer agent (vibest run --agent reviewer) to review what was built. Each reports back to you. When the review is in, tell me in two lines what was built and what the reviewer found.",
+        "Add a shell function add to math.sh in this repository that prints the sum of its two arguments, as a pipeline: first ask a Claude Code agent (vibest run --harness claude) for a short plan, then have an OpenCode agent (vibest run --harness opencode) build it and commit, then ask a reviewer agent (vibest run --agent reviewer) to review what was built. Each reports back to you. When the review is in, tell me in two lines what was built and what the reviewer found.",
         async (entry) => {
           await until("three members started", () => childrenOf(w, entry).length === 3, MODEL_WAIT)
           const members = childrenOf(w, entry)

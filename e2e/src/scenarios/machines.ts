@@ -263,7 +263,7 @@ export const setup = async (
 
   const run = async (marker: string, machine = "mb") => {
     const printed = JSON.parse(
-      await w.okViaEntry(["run", "--machine", machine, "pi", "--", ask(marker)], {
+      await w.okViaEntry(["run", "--machine", machine, "--harness", "pi", "--", ask(marker)], {
         env: aEnv,
         asIs: true,
         ...(options.aProject !== undefined && { cwd: options.aProject }),
@@ -290,7 +290,7 @@ export const setup = async (
   const log = path.join(w.root, "ssh.log")
 
   const refusedOnA = async (marker: string, ...texts: ReadonlyArray<string>) => {
-    const r = await w.viaEntry(["run", "--machine", "mb", "pi", "--", ask(marker)], {
+    const r = await w.viaEntry(["run", "--machine", "mb", "--harness", "pi", "--", ask(marker)], {
       env: aEnv,
       asIs: true,
       ...(options.aProject !== undefined && { cwd: options.aProject }),

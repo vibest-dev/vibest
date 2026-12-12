@@ -156,7 +156,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "G6",
     title:
-      "a user plugin's harness.transform points Pi at another binary: `vibest harness ls` shows it, the next `vibest run pi` starts it, and removing the plugin restores the builtin `pi`",
+      "a user plugin's harness.transform points Pi at another binary: `vibest harness ls` shows it, the next `vibest run --harness pi` starts it, and removing the plugin restores the builtin `pi`",
     run: async (w) => {
       needs("pi", "herdr")
       const { model, dir } = await fakePi(w, "wrap")
@@ -511,7 +511,7 @@ export default Plugin.define({ id: "user-${n + 1}", effect: () => Effect.void })
   {
     id: "H23",
     title:
-      "a harness whose model listing hangs holds up nothing else: right after vibestd starts `vibest harness ls` answers while grok's listing is pending, `vibest run pi` is admitted before that listing ends, and `vibest harness models grok` then names the failure",
+      "a harness whose model listing hangs holds up nothing else: right after vibestd starts `vibest harness ls` answers while grok's listing is pending, `vibest run --harness pi` is admitted before that listing ends, and `vibest harness models grok` then names the failure",
     run: async (w) => {
       needs("pi", "herdr")
       const { model, dir } = await fakePi(w, "hang")
