@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest"
 
-import { isProjectSpace, isProjectTab, projectSpace, spaceUpkeep, tabSessionKey } from "./project-space.ts"
+import {
+  isProjectSpace,
+  isProjectTab,
+  opensByPeek,
+  type PeekedSession,
+  projectSpace,
+  spaceUpkeep,
+  tabSessionKey,
+} from "./project-space.ts"
 
 describe("project space", () => {
   it("knows a project's space, the old shared space and the session tabs on any machine", () => {
@@ -67,6 +75,17 @@ describe("project space", () => {
         [{ terminal: "t1", projectId: "prj_a", title: "Main", projectLabel: "app" }],
       ),
     ).toEqual([])
+  })
+
+  it("peeks a session with no pane or a subagent in its own runtime-placed tab, and focuses any other pane", () => {
+    const sub = { sessionId: "ses_2", projectId: "prj_a", parent: "ses_1" }
+    const root: PeekedSession = { sessionId: "ses_1", projectId: "prj_a", parent: null }
+
+    expect(opensByPeek(undefined, undefined, sub)).toBe(true)
+    expect(opensByPeek(undefined, undefined, root)).toBe(true)
+    expect(opensByPeek({ tab: "mac-mini/vibest-ses_2", terminal: "t2" }, "mac-mini/vibest-prj_a", sub)).toBe(true)
+    expect(opensByPeek({ tab: "vibest-ses_1", terminal: "t1" }, "vibest-prj_a", root)).toBe(false)
+    expect(opensByPeek({ tab: "tb7", terminal: "t2" }, "sp1", sub)).toBe(false)
   })
 
   it("reads the session of a tab, whose remote id carries its machine", () => {

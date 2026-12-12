@@ -7,7 +7,15 @@ import { liveLayout } from "./live-layout.ts"
 import { clearPanelFocus, isPanelFocused, markPanelClosedNow, recentlyClosedPanel } from "./panel-focus.ts"
 import { closeActivePanelTab } from "./panel-tabs.ts"
 import { mainSession, type ProjectGroup } from "./project-groups.ts"
-import { isProjectSpace, isProjectTab, local, projectSpace, spaceUpkeep, TAB_PREFIX } from "./project-space.ts"
+import {
+  isProjectSpace,
+  isProjectTab,
+  local,
+  opensByPeek,
+  projectSpace,
+  spaceUpkeep,
+  TAB_PREFIX,
+} from "./project-space.ts"
 import {
   activeFocus,
   focusedVibestSession,
@@ -156,8 +164,13 @@ export const showSession = (s: VibestSession, project?: ProjectRef | null): bool
 
   const pane = paneOf(terminal)
 
-  if (pane !== undefined && !isProjectSpace(spaceOfTab(pane.tab)?.id ?? "")) run("pane.focus", { terminal })
-  else run("terminal.peek", { terminal })
+  const peek = opensByPeek(pane, pane === undefined ? undefined : spaceOfTab(pane.tab)?.id, {
+    sessionId: s.session.sessionId,
+    projectId: s.session.projectId,
+    parent: s.parent,
+  })
+
+  run(peek ? "terminal.peek" : "pane.focus", { terminal })
 
   return true
 }
@@ -840,8 +853,12 @@ const keepSpaces = (groups: readonly ProjectGroup[], moving: Set<string>, cx: Co
 
       if (s === undefined) continue
 
+      const shown = paneOf(step.terminal)?.focused === true
+
       moving.add(step.terminal)
       moveIntoProject(step.terminal, s, cx)
+
+      if (shown) focusWhenShown(step.terminal, s, cx)
       cx.timer.after(FOCUS_MS * FOCUS_TRIES, () => moving.delete(step.terminal))
     }
   }

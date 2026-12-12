@@ -11,6 +11,18 @@ export const isProjectSpace = (id: string): boolean => local(id).startsWith(TAB_
 
 export const isProjectTab = (tab: string | null | undefined): boolean => local(tab ?? "").startsWith(TAB_PREFIX)
 
+export interface PeekedSession {
+  readonly sessionId: string
+  readonly projectId: string
+  readonly parent: string | null
+}
+
+export const opensByPeek = (pane: UpkeepPane | undefined, spaceId: string | undefined, s: PeekedSession): boolean =>
+  pane === undefined ||
+  (s.parent !== null &&
+    local(spaceId ?? "") === projectSpace(s.projectId) &&
+    local(pane.tab) === `${TAB_PREFIX}${s.sessionId}`)
+
 export interface UpkeepSpace {
   readonly id: string
   readonly name: string
