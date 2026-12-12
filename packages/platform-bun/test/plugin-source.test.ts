@@ -164,14 +164,19 @@ it("a plugin's own JSON file is read again on each load, not kept from the last 
   const loader = Platform.makePluginLoader()
   await write(
     entry,
-    'import config from "./config.json"\nconfig.seen = (config.seen ?? 0) + 1\nexport { config }\nexport const imported = async () => (await import("./config.json", { with: { type: "json" } })).default\n',
+    'import config from "./config.json"\nconfig.seen = (config.seen ?? 0) + 1\nexport { config }\nexport const imported = async () => (await import("./config.json", { with: { type: "json" } })).default\nexport const meta = () => import("./meta.json", { with: { type: "json" } })\n',
   )
   await write(path.join(dir, "config.json"), '{ "name": "first" }')
+  await write(path.join(dir, "meta.json"), '{ "name": "p", "version": "1.0.0" }')
   const first = Object.fromEntries(Object.entries(await loader.load(entry, false)))
   await write(path.join(dir, "config.json"), '{ "name": "second" }')
   const second = Object.fromEntries(Object.entries(await loader.load(entry, false)))
 
+  const meta = await second.meta()
+  const native = await import(path.join(dir, "meta.json"), { with: { type: "json" } })
+
   assert.strictEqual(await second.imported(), second.config)
+  assert.deepStrictEqual({ ...meta }, { ...native })
   assert.deepStrictEqual(
     [first.config, second.config],
     [

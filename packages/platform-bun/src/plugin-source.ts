@@ -201,7 +201,8 @@ export const evaluate = async (entry: string, provided: ReadonlyMap<string, obje
   }
 
   const namespaceOf = (file: string) => {
-    const known = namespaces.get(file) ?? { default: instance(file) }
+    const value = instance(file)
+    const known = namespaces.get(file) ?? (Array.isArray(value) ? { default: value } : { ...value, default: value })
     namespaces.set(file, known)
 
     return known
