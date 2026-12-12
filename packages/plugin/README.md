@@ -248,8 +248,10 @@ type SendInput = {
 `send(sessionId, { text, requestId? })` queues a message from the plugin to a session, as `vibest send` does. The
 recipient's model sees it as a message from vibest naming the plugin (`Message from Vibest · <plugin id>`), and the
 inbox row's sender is `{ type: "plugin", plugin: <id> }`. A message to a session that has ended goes to the nearest
-running session above it on this machine. A second send with the same `requestId` queues nothing, so a plugin that
-replays its work after a reload does not send twice. It rejects with an error tagged `SessionSendFailed` when the
+running session above it on this machine. `requestId` is an idempotency key the plugin chooses: any non-empty text of
+at most 256 characters, the same type as `requestId` of the HTTP `session.send` and of `session.inbox.enqueued`. A
+second send with the same `requestId` queues nothing, so a plugin that replays its work after a reload does not send
+twice. An input that does not decode rejects naming the field. It rejects with an error tagged `SessionSendFailed` when the
 session does not exist.
 
 Picked from `Session.SendInput` (`text`, `requestId`; the HTTP API's `actor` and `delivery` are left out: the

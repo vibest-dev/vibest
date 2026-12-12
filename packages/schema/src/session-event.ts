@@ -1,6 +1,7 @@
 import { Schema, SchemaTransformation } from "effect"
 
 import { Event, ExecutionFailure, ExecutionObservation, PositiveInt, Actor, StoredActor } from "./event.ts"
+import { RequestId } from "./id.ts"
 import { Routing, StoredRouting } from "./plugin.ts"
 import { Attachments, Delivery } from "./session.ts"
 
@@ -274,7 +275,7 @@ const enqueuedCommon = {
   messageId: PositiveInt,
   sender: Actor,
   senderExecutionId: optional(PositiveInt),
-  requestId: optional(Text),
+  requestId: optional(RequestId),
   transferId: optional(Text),
   aboutSessionId: optional(Text),
 }

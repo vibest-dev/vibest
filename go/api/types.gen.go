@@ -5712,6 +5712,8 @@ func (v *RequestCountPage) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type RequestId = string
+
 type RuntimeCheckChecksItem struct {
 	Ok      bool    `json:"ok"`
 	Subject *string `json:"subject,omitzero"`
@@ -6906,7 +6908,7 @@ func (v *SessionSendInputDelivery) UnmarshalJSON(data []byte) error {
 
 type SessionSendInput struct {
 	Text      string                    `json:"text"`
-	RequestId *string                   `json:"requestId,omitzero"`
+	RequestId *RequestId                `json:"requestId,omitzero"`
 	Actor     *SessionSendInputActor    `json:"actor,omitzero"`
 	Delivery  *SessionSendInputDelivery `json:"delivery,omitzero"`
 }
@@ -8770,7 +8772,7 @@ type EventSubscribeEventSessionInboxEnqueuedData struct {
 	SessionId      string                                              `json:"sessionId"`
 	MessageId      int64                                               `json:"messageId"`
 	Sender         EventSubscribeEventSessionInboxEnqueuedDataSender   `json:"sender"`
-	RequestId      *string                                             `json:"requestId,omitzero"`
+	RequestId      *RequestId                                          `json:"requestId,omitzero"`
 	AboutSessionId *string                                             `json:"aboutSessionId,omitzero"`
 	Text           string                                              `json:"text"`
 	Delivery       EventSubscribeEventSessionInboxEnqueuedDataDelivery `json:"delivery"`
