@@ -86,11 +86,22 @@ type Cleanup = () => Promise<void> | void
 
 - `id` names the plugin in `vibest doctor`, in the routing record of a session it decided, and as the sender of the
   messages it sends. Two plugins with one id: the second is not loaded.
-- vibestd provides the modules a plugin may import: `@vibest/plugin`, `effect` and `effect/<Module>` for each
-  top-level module of `effect` (`effect/Stream`, `effect/Schema`, …). The `effect` is the one vibestd ships (the
-  version `@vibest/plugin` names as its peer dependency); import these normally and do not bundle them. Any other
-  dependency the plugin bundles or installs itself (a folder plugin may have its own `node_modules`). vibest's
-  internal modules are not provided and fail to import.
+- A plugin imports two packages, exactly so:
+
+  ```ts
+  import { Plugin, Session } from "@vibest/plugin"
+  import { Effect, Stream } from "effect"
+  ```
+
+  `@vibest/plugin` also re-exports the schema namespaces a plugin needs, picked from vibest's schema package:
+  `Session` (`Session.Info`, `Session.HarnessInfo`, `Session.SendInput`, `Session.Status`) and `PluginContext` (the
+  start, agent and tool hook events). A plugin never imports a vibest schema from anywhere else.
+
+- `@vibest/plugin` depends on `effect` at exactly the version vibestd ships, so installing `@vibest/plugin` gives an
+  author the right `effect` types. At run time vibestd provides its own single `effect` (`effect` and
+  `effect/<Module>` for each top-level module) and `@vibest/plugin`; do not bundle them. Any other dependency the
+  plugin bundles or installs itself (a folder plugin may have its own `node_modules`). vibest's internal modules are
+  not provided and fail to import.
 - A module whose default export is anything else is listed as failed with
   `must export default Plugin.define({ id, effect }) or Plugin.define({ id, setup }) from @vibest/plugin`.
 

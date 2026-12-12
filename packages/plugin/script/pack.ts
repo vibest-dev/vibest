@@ -154,7 +154,9 @@ try {
     }
   }
 
-  const { "@vibest/schema": _, ...remainingDeps } = pkg.dependencies
+  const effectVersion: unknown = JSON.parse(
+    fs.readFileSync(path.join(pluginDir, "node_modules/effect/package.json"), "utf8"),
+  ).version
 
   const packed = {
     name: pkg.name,
@@ -174,8 +176,7 @@ try {
       "./fakes/*": null,
     },
     publishConfig: pkg.publishConfig,
-    ...(Object.keys(remainingDeps).length > 0 ? { dependencies: remainingDeps } : undefined),
-    peerDependencies: pkg.peerDependencies,
+    dependencies: { effect: effectVersion },
   }
 
   const staged = path.join(tmpConfigs, "package")

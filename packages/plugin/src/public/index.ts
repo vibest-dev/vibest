@@ -1,3 +1,7 @@
+export { PluginContext } from "@vibest/schema/plugin-context"
+
+export { Session } from "@vibest/schema/session"
+
 export {
   SessionRefused,
   SessionSendFailed,

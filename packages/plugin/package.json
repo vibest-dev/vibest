@@ -33,12 +33,7 @@
     "lint": "cd ../.. && oxlint packages/plugin"
   },
   "dependencies": {
-    "@vibest/schema": "workspace:*"
-  },
-  "devDependencies": {
+    "@vibest/schema": "workspace:*",
     "effect": "catalog:"
-  },
-  "peerDependencies": {
-    "effect": "^4.1.5"
   }
 }
