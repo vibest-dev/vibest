@@ -1,4 +1,4 @@
-import type { AgentDefinition, InvalidAgent } from "@vibest/plugin/builtin"
+import { isAcceptedName, type AgentDefinition, type InvalidAgent } from "@vibest/plugin/builtin"
 import { Predicate } from "effect"
 import { isMap, isScalar, isSeq, parseDocument, type ParsedNode, type YAMLMap } from "yaml"
 
@@ -17,8 +17,6 @@ type ScalarKey = Exclude<Key, "mcpServers">
 const KEY_SET: ReadonlySet<string> = new Set(KEYS)
 
 const isKey = (key: string): key is Key => KEY_SET.has(key)
-
-const FILE_ID = /^[a-z][a-z0-9-]{0,31}$/
 
 const ANONYMOUS_INLINE_WARNING =
   "inline mcpServers object entry is ignored; list server names configured with vibest mcp add"
@@ -196,7 +194,7 @@ const idOf = (file: AgentFile) => file.name.slice(0, -".md".length)
 const parse = (file: AgentFile): Parsed | Failed => {
   const id = idOf(file)
 
-  if (!FILE_ID.test(id))
+  if (!isAcceptedName(id))
     return failed(
       "the file name must be lowercase letters, digits and -, start with a letter and have at most 32 characters before .md",
     )

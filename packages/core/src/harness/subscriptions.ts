@@ -1,6 +1,6 @@
 import type { SubscriptionReport } from "@vibest/plugin/builtin"
 import { isLimited } from "@vibest/plugin/host"
-import type { HarnessId } from "@vibest/schema/session"
+import { type Id as AcceptedHarness, Id as HarnessId } from "@vibest/schema/harness"
 import { type Subscription, type SubscriptionLimit } from "@vibest/schema/subscription"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Clock, Config, Context, Duration, Effect, Fiber, Layer, Option, Predicate, Ref, Semaphore } from "effect"
@@ -33,7 +33,9 @@ const isLimit = (limit: SubscriptionLimit) =>
 
 const homeDir = Config.String("HOME").pipe(Config.withDefault(""), Effect.orDie)
 
-const keep = (prev: Row | undefined, now: number, error: string, harness: HarnessId, provider: string): Row =>
+const accepted = (id: string) => HarnessId.make(id)
+
+const keep = (prev: Row | undefined, now: number, error: string, harness: AcceptedHarness, provider: string): Row =>
   prev
     ? { ...prev, error }
     : { harness, provider, machine: MACHINE, account: { type: "none" }, limits: [], updatedAt: now, error }
@@ -41,7 +43,7 @@ const keep = (prev: Row | undefined, now: number, error: string, harness: Harnes
 const wrote = (
   prev: Row | undefined,
   now: number,
-  harness: HarnessId,
+  harness: AcceptedHarness,
   provider: string,
   account: Subscription["account"],
   usage?: Usage,
@@ -77,7 +79,7 @@ export const make = Effect.gen(function* () {
   const harness = yield* Harness.Service
   const rows = yield* Ref.make(new Map<string, Row>())
 
-  const modify = (harness: HarnessId, provider: string, f: (prev: Row | undefined, now: number) => Row) =>
+  const modify = (harness: AcceptedHarness, provider: string, f: (prev: Row | undefined, now: number) => Row) =>
     Effect.gen(function* () {
       const now = yield* Clock.currentTimeMillis
       yield* Ref.update(rows, (map) => {
@@ -104,8 +106,9 @@ export const make = Effect.gen(function* () {
     }
 
     const provider = input.provider ?? ""
-    yield* modify(harness, provider, (prev, now) => ({
-      harness,
+    const id = accepted(harness)
+    yield* modify(id, provider, (prev, now) => ({
+      harness: id,
       provider,
       machine: MACHINE,
       account: prev?.account ?? { type: "none" },
@@ -116,7 +119,7 @@ export const make = Effect.gen(function* () {
 
   const read = (definition: HarnessDefinition, home: string) =>
     Effect.gen(function* () {
-      const id = definition.id
+      const id = accepted(definition.id)
 
       const read = yield* definition.subscription!(home, definition.binary).pipe(
         Effect.timeoutOption(SUBSCRIPTION_TIMEOUT),

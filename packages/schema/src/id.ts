@@ -1,5 +1,7 @@
 import { Schema } from "effect"
 
+import { generatedBody, generatedId, MachineNamePattern, qualified } from "./id-form.ts"
+
 export const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 
 export const RequestId = Schema.NonEmptyString.check(Schema.isMaxLength(256)).annotate({
@@ -7,27 +9,17 @@ export const RequestId = Schema.NonEmptyString.check(Schema.isMaxLength(256)).an
   description: "An idempotency key chosen by the caller: a second request with the same key is not queued again.",
 })
 
-const GENERATED = "_[0-9a-f]{12}[0-9A-Za-z]{14}"
-
-export const generatedId = (prefix: string) => new RegExp(`^${prefix}${GENERATED}$`, "u")
-
-const MACHINE_NAME = "(?!\\.\\.?(?:/|$))[A-Za-z0-9._-]+"
-
-export const MachineNamePattern = new RegExp(`^${MACHINE_NAME}$`, "u")
+export { generatedId, MachineNamePattern }
 
 export const ProjectId = Schema.String.check(Schema.isPattern(generatedId("prj")))
 
 export type ProjectId = typeof ProjectId.Type
 
-export const SessionId = Schema.String.check(
-  Schema.isPattern(new RegExp(`^(?:${MACHINE_NAME}/)?ses${GENERATED}$`, "u")),
-)
+export const SessionId = Schema.String.check(Schema.isPattern(qualified(generatedBody("ses"))))
 
 export type SessionId = typeof SessionId.Type
 
-export const SessionReference = Schema.String.check(
-  Schema.isPattern(new RegExp(`^(?:${MACHINE_NAME}/)?ses_[0-9A-Za-z]{1,26}$`, "u")),
-)
+export const SessionReference = Schema.String.check(Schema.isPattern(qualified("ses_[0-9A-Za-z]{1,26}")))
 
 export const MachineName = Schema.String.check(Schema.isPattern(MachineNamePattern))
 

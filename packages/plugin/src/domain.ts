@@ -1,4 +1,5 @@
 import { Session } from "@vibest/schema"
+import { isAcceptedName } from "@vibest/schema/agent"
 import type { Machine } from "@vibest/schema/machine"
 import { PluginContext } from "@vibest/schema/plugin-context"
 import type { SubscriptionLimit } from "@vibest/schema/subscription"
@@ -17,6 +18,8 @@ import {
 export type { Machine } from "@vibest/schema/machine"
 
 export type { Session } from "@vibest/schema/session"
+
+export { isAcceptedName }
 
 export {
   SessionRefused,

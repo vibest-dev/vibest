@@ -5,10 +5,19 @@ import { Actor, ephemeral, ExecutionOutcome, SessionActor } from "./event.ts"
 import { address, MachineName, ProjectId, RequestId, SessionId } from "./id.ts"
 import { MachineNote } from "./machine.ts"
 import { Routing } from "./plugin.ts"
+import { Id as AcceptedSessionId, Reference as AcceptedSessionReference } from "./session-id.ts"
 import { SessionRef, Terminal } from "./terminal.ts"
 import { Text } from "./text.ts"
 
 export * as Session from "./session.ts"
+
+export const Id = AcceptedSessionId
+
+export type Id = typeof Id.Type
+
+export const Reference = AcceptedSessionReference
+
+export type Reference = typeof Reference.Type
 
 export const AgentStatus = Schema.Literals(["idle", "working", "blocked", "unseen_turn", "unknown"])
 

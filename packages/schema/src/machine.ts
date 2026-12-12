@@ -3,9 +3,14 @@ import { Schema } from "effect"
 import { GuidedError } from "./error.ts"
 import { ephemeral, SessionActor } from "./event.ts"
 import { MachineName } from "./id.ts"
+import { Name as AcceptedMachineName } from "./machine-name.ts"
 import { Runtime } from "./runtime.ts"
 
 export * as Machine from "./machine.ts"
+
+export const Name = AcceptedMachineName
+
+export type Name = typeof Name.Type
 
 export class MachineFailed extends GuidedError<MachineFailed>()(
   "MachineFailed",

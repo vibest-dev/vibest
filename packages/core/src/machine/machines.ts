@@ -1,7 +1,7 @@
 import { type Runtime } from "@vibest/plugin/builtin"
-import { MachineNamePattern } from "@vibest/schema/id"
 import {
   type Machine,
+  Name as MachineName,
   MachineAlreadyAdded,
   MachineFailed,
   MachineIncompatible,
@@ -23,6 +23,7 @@ import {
   Duration,
   Effect,
   Exit,
+  Schema,
   Fiber,
   Layer,
   Match,
@@ -63,7 +64,7 @@ const shownKind = (here: ReadonlyArray<{ readonly id: string; readonly name?: st
 const UNSAFE = /[\p{Cc}\s]/u
 
 export const nameProblem = (name: string) =>
-  MachineNamePattern.test(name)
+  Schema.is(MachineName)(name)
     ? undefined
     : `machine name ${JSON.stringify(name)}: use only letters, digits, -, _ and ., and not . or .. alone`
 

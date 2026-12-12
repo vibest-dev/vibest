@@ -1,5 +1,5 @@
 import { SessionPrefix } from "@vibest/schema/id"
-import { AmbiguousSession, SessionNotFound } from "@vibest/schema/session"
+import { AmbiguousSession, Session, SessionNotFound } from "@vibest/schema/session"
 import { Effect, Match } from "effect"
 import type { SqlClient } from "effect/sql"
 
@@ -62,7 +62,7 @@ export const sessionReads = (sql: SqlClient.SqlClient) => ({
 
       if (rows.length > 1) return yield* new AmbiguousSession({ prefix: input, matches: rows.map((r) => r.id) })
 
-      return rows[0]!.id
+      return Session.Id.make(rows[0]!.id)
     }),
   ),
 

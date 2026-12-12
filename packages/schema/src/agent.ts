@@ -2,6 +2,14 @@ import { Schema } from "effect"
 
 export * as Agent from "./agent.ts"
 
+const ACCEPTED_NAME = /^[a-z][a-z0-9-]{0,31}$/u
+
+export const Name = Schema.String.check(Schema.isPattern(ACCEPTED_NAME)).pipe(Schema.brand("Agent.Name"))
+
+export type Name = typeof Name.Type
+
+export const isAcceptedName = (value: string) => Schema.is(Name)(value)
+
 export const Outdated = Schema.Struct({
   sessionId: Schema.String,
   agent: Schema.String,

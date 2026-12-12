@@ -1,5 +1,6 @@
 import { Identifier } from "@vibest/schema/identifier"
 import { type PageRequest, pageOf } from "@vibest/schema/page"
+import { Project } from "@vibest/schema/project"
 import { ProjectEvent } from "@vibest/schema/project-event"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Clock, Context, Effect, Layer } from "effect"
@@ -33,7 +34,7 @@ export const make = Effect.gen(function* () {
     createProject: Effect.fn("ProjectStore.createProject")(
       (directory: string, repositories: ReadonlyArray<RepositoryRow>) =>
         Effect.gen(function* () {
-          const fresh = `prj_${ids.ascending(yield* Clock.currentTimeMillis)}`
+          const fresh = Project.Id.make(`prj_${ids.ascending(yield* Clock.currentTimeMillis)}`)
 
           return yield* tx(
             Effect.gen(function* () {

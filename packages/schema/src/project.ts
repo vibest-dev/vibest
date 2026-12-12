@@ -6,9 +6,14 @@ import { MachineName, ProjectId, SessionId } from "./id.ts"
 import { LocalPath } from "./local-path.ts"
 import { MachineIncompatible, MachineUnavailable, MachineNotFound } from "./machine.ts"
 import { ProjectFolder } from "./project-folder.ts"
+import { Id as AcceptedProjectId } from "./project-id.ts"
 import { SessionNotFound } from "./session.ts"
 
 export * as Project from "./project.ts"
+
+export const Id = AcceptedProjectId
+
+export type Id = typeof Id.Type
 
 export const ProjectKind = Schema.Literals([ProjectFolder.memory, ProjectFolder.artifacts])
 

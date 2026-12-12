@@ -1,9 +1,14 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Effect, Path, Schema } from "effect"
 
+import { Agent } from "../src/agent.ts"
 import { Automation } from "../src/automation.ts"
+import { Harness } from "../src/harness.ts"
 import { MachineName, ProjectId, SessionId } from "../src/id.ts"
 import { Layout } from "../src/layout.ts"
+import { Machine } from "../src/machine.ts"
+import { Project } from "../src/project.ts"
+import { Session } from "../src/session.ts"
 
 const SESSION = "ses_0123456789abABCDEFGHIJ0123"
 const PROJECT = "prj_0123456789abABCDEFGHIJ0123"
@@ -43,11 +48,45 @@ describe("ids are the whole generated form", () => {
   })
 })
 
+describe("domain ids are the accepted forms", () => {
+  it("a session reference is not a session id, and a generated id is both", () => {
+    assert.isTrue(Schema.is(Session.Reference)("ses_ab12"))
+    assert.isFalse(Schema.is(Session.Id)("ses_ab12"))
+    assert.isTrue(Schema.is(Session.Id)(SESSION))
+    assert.isTrue(Schema.is(Session.Reference)(SESSION))
+    assert.strictEqual(Project.Id.make(PROJECT), PROJECT)
+    assert.strictEqual(Session.Id.make(SESSION), SESSION)
+    assert.strictEqual(Machine.Name.make("rack-nerd_1.b"), "rack-nerd_1.b")
+    assert.throws(() => Session.Id.make("ses_ab12"))
+    assert.throws(() => Project.Id.make("prj_"))
+    assert.throws(() => Machine.Name.make(".."))
+  })
+
+  it("an accepted agent name is the shared check, and a harness id is branded only by make", () => {
+    assert.isTrue(Agent.isAcceptedName("general"))
+    assert.isFalse(Agent.isAcceptedName("General"))
+    assert.isFalse(Agent.isAcceptedName("a".repeat(33)))
+    assert.strictEqual(Agent.Name.make("general"), "general")
+    assert.strictEqual(Harness.Id.make("pi"), "pi")
+  })
+
+  it("a session reference is not assignable to a session id", () => {
+    const id = (_value: Session.Id) => _value
+    const reference = Session.Reference.make("ses_ab12")
+
+    // @ts-expect-error Session.Reference is not Session.Id
+    id(reference)
+  })
+})
+
 describe("an automation's session target is a reference", () => {
   const decode = Schema.decodeUnknownSync(Automation.Target)
 
   it("a stored unique prefix still decodes, and a path never does", () => {
-    assert.deepStrictEqual(decode({ type: "send", sessionId: "ses_ab12" }), { type: "send", sessionId: "ses_ab12" })
+    const decoded = decode({ type: "send", sessionId: "ses_ab12" })
+
+    assert.strictEqual(decoded.type, "send")
+    assert.isTrue(decoded.type === "send" && decoded.sessionId === "ses_ab12")
 
     for (const sessionId of ["ses_/..", "../ses_ab12", "ses_ab/../x"])
       assert.throws(() => decode({ type: "send", sessionId }))

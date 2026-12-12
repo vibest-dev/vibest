@@ -8,7 +8,7 @@ import { Identifier } from "@vibest/schema/identifier"
 import type { PageRequest } from "@vibest/schema/page"
 import { Routing } from "@vibest/schema/plugin"
 import { ProcessEvent } from "@vibest/schema/process-event"
-import { type AgentStatus, SessionNotFound } from "@vibest/schema/session"
+import { type AgentStatus, Session, SessionNotFound } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
 import { canonicalTarget, TerminalTarget } from "@vibest/schema/terminal"
 import { Clock, Effect, Schema } from "effect"
@@ -732,7 +732,7 @@ export const sessionSql = (
 
   const ids = Identifier.make()
 
-  const unusedId = Clock.currentTimeMillis.pipe(Effect.map((at) => `ses_${ids.descending(at)}`))
+  const unusedId = Clock.currentTimeMillis.pipe(Effect.map((at) => Session.Id.make(`ses_${ids.descending(at)}`)))
 
   const fromCurrentHarness = (sessionId: string, current: number, reporter?: number, pid?: number) =>
     Effect.gen(function* () {

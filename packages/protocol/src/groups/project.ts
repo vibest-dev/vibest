@@ -1,13 +1,6 @@
 import { LocalPath } from "@vibest/schema/local-path"
 import { MachineIncompatible, MachineUnavailable, MachineNotFound } from "@vibest/schema/machine"
-import {
-  CloneFailed,
-  CloneStep,
-  ProjectArchiveRefused,
-  ProjectCreateFailed,
-  ProjectKind,
-  Project,
-} from "@vibest/schema/project"
+import { CloneFailed, CloneStep, ProjectArchiveRefused, ProjectCreateFailed, Project } from "@vibest/schema/project"
 import { ProjectNotFound } from "@vibest/schema/project"
 import { ProjectMoveRefused, NotInRepository } from "@vibest/schema/session"
 import { Schema } from "effect"
@@ -65,10 +58,7 @@ const endpoints = HttpApiGroup.make("server.project").add(
   ),
   HttpApiEndpoint.get("project.search", "/api/project/current/search", {
     headers: ProjectHeaders,
-    query: Schema.Struct({
-      query: Schema.String,
-      kind: Schema.optional(ProjectKind),
-    }),
+    query: Project.ProjectSearchInput,
     success: Page("ProjectSearchPage", Project.SearchHit),
     error: [Forbidden, ProjectNotFound],
   }).pipe(described("Search the project folder's memory and artifacts for text", "agent", { codemode: "default" })),
