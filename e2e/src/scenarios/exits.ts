@@ -40,11 +40,15 @@ export const piProject = async (w: World, name: string) => {
   )
 
   const runSub = async (task: string, ...flags: Array<string>) =>
-    await runId(w, ["pi", "--runtime-session", session, "--env", pi, ...flags, "--", ask(task)], {
-      cwd: repo,
-      env,
-      timeoutMs: 90_000,
-    })
+    await runId(
+      w,
+      { harness: "pi", flags: ["--runtime-session", session, "--env", pi, ...flags], prompt: ask(task) },
+      {
+        cwd: repo,
+        env,
+        timeoutMs: 90_000,
+      },
+    )
 
   const pane = (id: string) => {
     const runtime = q<{ r: string | null }>(`SELECT runtime AS r FROM ${SESSIONS} s WHERE id = ?`, id)?.r

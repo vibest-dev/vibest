@@ -74,8 +74,8 @@ describe("vibest mcp add positional command arguments", () => {
             "@modelcontextprotocol/server-memory",
           ])
 
-          assert.notStrictEqual(both.code, 0)
-          assert.include(both.stderr, "not both")
+          assert.strictEqual(both.code, 2)
+          assert.include(both.stderr, "--url cannot be used with [command...]")
 
           const neither = yield* vibest(home, env, ["mcp", "add", "empty"])
           assert.notStrictEqual(neither.code, 0)

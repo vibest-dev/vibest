@@ -16,7 +16,7 @@ export interface ProjectCard {
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`
 
 export const projectCard = (g: ProjectGroup, home: string): ProjectCard => {
-  const running = g.sessions.filter((s) => s.terminal !== null)
+  const running = g.sessions.filter((s) => s.address !== null)
   const waiting = running.filter((s) => s.status === "blocked").length
   const working = running.filter((s) => s.status === "working").length
 
@@ -29,12 +29,12 @@ export const projectCard = (g: ProjectGroup, home: string): ProjectCard => {
           ...(waiting > 0 ? [plural(waiting, "needs you", "need you")] : []),
         ].join(" · ")
 
-  const active = g.sessions.flatMap((s) => (s.lastActive === null ? [] : [s.lastActive]))
+  const active = g.sessions.flatMap((s) => (s.session.activeAt === null ? [] : [s.session.activeAt]))
 
   return {
     places: g.members.map((m) => ({
       machine: m.machine === LOCAL ? "This computer" : m.machine,
-      folder: m.machine === LOCAL ? shortFolder(m.project.directory, home) : m.project.directory,
+      folder: m.machine === LOCAL ? shortFolder(m.project.project.directory, home) : m.project.project.directory,
     })),
     agents,
     lastActive: active.length === 0 ? null : Math.max(...active),

@@ -12,14 +12,14 @@ You direct subagents. You stay with the user. An agent messages you when it fini
 Split independent pieces. Research and review run in parallel. One writing subagent per set of files. A few shell reads (`git diff`, `rg`) you do yourself.
 
 ```
-vibest run [<harness>] [--agent <id>] [--issue <n>] --title '<Title>' -- '<self-contained task>'
+vibest run [--harness <harness>] [--agent <id>] [--issue <n>] --title '<Title>' -- '<self-contained task>'
 ```
 
 `vibest run` prints `{"sessionId":"..."}` (plus `"machine"` when it runs on another machine, and `"notes"` when that machine has something to say). `vibest send`, `interrupt`, `stop` and `handoff` print the same shape, with a `"message"` when there is something to report. Use `sessionId` (for example `ses_dd76e9ebaffeNVCBHFjryFYsB0`, or a unique prefix of it that starts with `ses_`) as `<id>` for every command (`vibest send`, `result`, `read`, `interrupt`, `stop`, `archive`, `handoff`, `session link/unlink`, `run --worktree/--split/--from/--to/--with`), on this machine or another. If `AmbiguousSession` reports a prefix collision, retry with a longer unique prefix from the full `sessionId` listed in the error, `vibest run`, or `vibest ls`.
 
 - `--env KEY=VALUE` goes to this start only and is never saved: a run that would wait for a free slot is refused, and a later resume starts without it. Use `vibest secret` placeholders for anything the session needs again.
 - `--agent <id>`: pick the agent whose description fits the piece of work (your session facts list them; `vibest agent ls` is the current list). Without it the session is `general`.
-- Leave `<harness>` out to use the agent's own harness when it has one, else your own harness, provider and model; name one (`pi`, `claude`, `agy`, `grok`, or any harness a plugin adds; `vibest harness ls`) to switch.
+- Leave `--harness` out to use the agent's own harness when it has one, else your own harness, provider and model; name one (`pi`, `claude`, `agy`, `grok`, or any harness a plugin adds; `vibest harness ls`) to switch.
 - Always pass `--title`: three to six words, verb first, first letter capitalised, no kebab-case, saying what is done rather than how ("Fix login redirect loop"). The user's language is fine.
 - Each session gets its own new worktree.
 - Several `vibest run` commands in one message start in parallel.
@@ -50,7 +50,7 @@ Then say what changed, the evidence, and the branch.
 
 ## Track
 
-`vibest ls` prints `{ data, machines }`: the sessions that have not exited, each with its `sessionId`, `title`, its `state` (`waiting` for a slot, `running`, `idle`, `stopped`, `archived`), machine (a session on another machine is listed as `<machine>/<id>`, the id every command takes for it), harness and model, task cut to 500 characters and its latest `execution` (`outcome` null while it runs), and the other machines with their connection state. `vibest ls --issue <n>` lists the sessions on one issue; `vibest ls --stopped` includes the rest, archived ones too; `vibest ls --all` lists every project's sessions. `vibest ls` is the state and `vibest result <id>` is `{ session, reply }`: the agent's last reply; an idle agent may have finished without a word. Use these after a restart, after compaction, or when you are unsure. Do not trust memory.
+`vibest ls` prints `{ data, cursor, machines }`: one page of the sessions that have not exited (50 by default, `--limit` up to 500; when `cursor.next` is set, `vibest ls --cursor <next>` gives the rest), each with its `sessionId`, `title`, its `state` (`waiting` for a slot, `running`, `idle`, `stopped`, `archived`), machine (a session on another machine is listed as `<machine>/<id>`, the id every command takes for it), harness and model, task cut to 500 characters and its latest `execution` (`outcome` null while it runs), and the other machines with their connection state. `vibest ls --issue <n>` lists the sessions on one issue; `vibest ls --stopped` includes the rest, archived ones too; `vibest ls --all` lists every project's sessions. `vibest ls` is the state and `vibest result <id>` is `{ session, reply }`: the agent's last reply; an idle agent may have finished without a word. Use these after a restart, after compaction, or when you are unsure. Do not trust memory.
 
 ## Follow up
 

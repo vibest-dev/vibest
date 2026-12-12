@@ -264,7 +264,7 @@ export const setup = async (
 
   const run = async (marker: string, machine = "mb") => {
     const printed = JSON.parse(
-      await w.okViaEntry(["run", "--machine", machine, "pi", "--", ask(marker)], {
+      await w.okViaEntry(["run", "--machine", machine, "--harness", "pi", "--", ask(marker)], {
         env: aEnv,
         asIs: true,
         ...(options.aProject !== undefined && { cwd: options.aProject }),
@@ -291,7 +291,7 @@ export const setup = async (
   const log = path.join(w.root, "ssh.log")
 
   const refusedOnA = async (marker: string, ...texts: ReadonlyArray<string>) => {
-    const r = await w.viaEntry(["run", "--machine", "mb", "pi", "--", ask(marker)], {
+    const r = await w.viaEntry(["run", "--machine", "mb", "--harness", "pi", "--", ask(marker)], {
       env: aEnv,
       asIs: true,
       ...(options.aProject !== undefined && { cwd: options.aProject }),
@@ -393,11 +393,8 @@ const checks: ReadonlyArray<Check> = [
     title: "vibest status gives this machine's load: cores, CPU in use, total and available memory, working executions",
     run: async (w) => {
       await w.ok(["server", "start"])
-      const status = await w.json<{ server: { status: string; load?: MachineLoad } }>(["status"])
-      expect(
-        status.server.status === "running" && plausible(status.server.load),
-        `status: ${JSON.stringify(status.server)}`,
-      )
+      const status = await w.json<{ server: object | null; load: MachineLoad | null }>(["status"])
+      expect(status.server !== null && plausible(status.load ?? undefined), `status: ${JSON.stringify(status)}`)
     },
   },
   {
@@ -412,7 +409,10 @@ const checks: ReadonlyArray<Check> = [
         const added = await s.okA(["machine", "add", "mb", "b-host"])
         const b = await s.identity(s.bEnv.VIBEST_HOME)
         const a = await s.identity(w.vibestHome)
-        expect(added.includes(`(${b.id.slice(0, 8)})`), `machine add: ${added}`)
+        expect(
+          (JSON.parse(added) as { machine: { machineId: string } }).machine.machineId === b.id,
+          `machine add: ${added}`,
+        )
         const ssh = await fs.readFile(s.log, "utf8")
         expect(ssh.includes("BatchMode=yes") && ssh.includes("b-host") && ssh.includes("connect"), `ssh argv: ${ssh}`)
         let m: Machine | undefined
@@ -509,6 +509,7 @@ const checks: ReadonlyArray<Check> = [
               "run",
               "--machine",
               "mb",
+              "--harness",
               "pi",
               "--file",
               notes,

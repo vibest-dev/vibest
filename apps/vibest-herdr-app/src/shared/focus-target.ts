@@ -28,7 +28,7 @@ const groupLookup = (groups: readonly ProjectGroup[]): Map<string, ProjectGroup>
   const map = new Map<string, ProjectGroup>()
 
   for (const group of groups) {
-    for (const session of group.sessions) map.set(`${session.machine}:${session.id}`, group)
+    for (const session of group.sessions) map.set(`${session.machine}:${session.session.sessionId}`, group)
   }
 
   return map
@@ -45,7 +45,7 @@ export const resolveFocusedVibestSession = (
   const byTerminal = new Map<string, VibestSession>()
 
   for (const session of sessions) {
-    if (session.terminal !== null) byTerminal.set(session.terminal, session)
+    if (session.address !== null) byTerminal.set(session.address, session)
   }
 
   const bySession = groupLookup(groups)
@@ -56,7 +56,7 @@ export const resolveFocusedVibestSession = (
 
     if (!match) continue
 
-    const group = bySession.get(`${match.machine}:${match.id}`)
+    const group = bySession.get(`${match.machine}:${match.session.sessionId}`)
 
     if (group) return { kind: "session", group, session: match }
   }
@@ -68,7 +68,7 @@ export const resolveFocusedVibestSession = (
 
     if (!match) continue
 
-    const group = bySession.get(`${match.machine}:${match.id}`)
+    const group = bySession.get(`${match.machine}:${match.session.sessionId}`)
 
     if (group) return { kind: "session", group, session: match }
   }
@@ -94,16 +94,16 @@ export const watchRoot = (
   focus: FocusedVibestSession | null,
 ): WatchStep => {
   if (watched !== null) {
-    const now = sessions.find((s) => s.machine === watched.machine && s.id === watched.sessionId)
+    const now = sessions.find((s) => s.machine === watched.machine && s.session.sessionId === watched.sessionId)
 
-    if (now?.terminal === null) return { watched: null, exited: { projectKey: watched.projectKey, session: now } }
+    if (now?.address === null) return { watched: null, exited: { projectKey: watched.projectKey, session: now } }
 
-    if (now?.terminal && !paneTerminals.has(now.terminal)) return { watched, exited: null }
+    if (now?.address && !paneTerminals.has(now.address)) return { watched, exited: null }
   }
 
   const next =
-    focus !== null && focus.session.parentId === null
-      ? { projectKey: focus.group.key, machine: focus.session.machine, sessionId: focus.session.id }
+    focus !== null && focus.session.parent === null
+      ? { projectKey: focus.group.key, machine: focus.session.machine, sessionId: focus.session.session.sessionId }
       : null
 
   return { watched: next, exited: null }

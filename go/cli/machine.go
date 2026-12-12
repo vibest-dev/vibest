@@ -63,24 +63,18 @@ func machineLs(m *Matches) int {
 	}
 	caller, ok := callerFromEnv()
 	if !ok {
-		WriteStderrLine(noCurrentDir)
-		return 1
+		return exitText(noCurrentDir)
 	}
 	if _, err := ensureServer(socketPath(), false); err != nil {
-		WriteStderrLine(err.Error())
-		return 1
+		return exitWith(err)
 	}
 	body, err := requestAt(caller, "GET", "/api/machine")
 	if err != nil {
-		WriteStderrLine(err.Error())
-		return 1
+		return exitWith(err)
 	}
-	parsed, err := sock.ParseJSON(body)
-	if _, ok := member(parsed, "data").([]any); err != nil || !ok {
-		WriteStderrLine("InvalidResponse: malformed machine list")
-		return 1
+	if _, err := printAnswer(body); err != nil {
+		return exitWith(err)
 	}
-	writeJSONLine(parsed)
 	return 0
 }
 
@@ -90,35 +84,9 @@ func machineRemove(m *Matches) int {
 	}
 	name, _ := m.Value("name")
 	if name == "" {
-		WriteStderrLine("InvalidInput: machine name must not be empty")
-		return 1
+		return exitText("InvalidInput: machine name must not be empty")
 	}
-	return executeJSON("DELETE", "/api/machine/"+sock.EncodeURIComponent(name), nil, writeJSONLine)
-}
-
-func machineAddedLine(added api.MachineAddResponse) string {
-	machine := added.Machine
-	prefix := []rune(machine.MachineId)
-	if len(prefix) > 8 {
-		prefix = prefix[:8]
-	}
-	version := ""
-	if machine.Version != nil {
-		version = ", vibest " + *machine.Version
-	}
-	return "added " + machine.Name + " (" + string(prefix) + ")" + version + "; connected"
-}
-
-func machineNoteLine(note api.MachineAddedNotesItem) string {
-	line := "note"
-	if note.Plugin != nil {
-		line += " (" + *note.Plugin + ")"
-	}
-	line += ": " + note.Message
-	if note.Fix != nil {
-		line += "; fix: " + *note.Fix
-	}
-	return line
+	return executeAnswer("DELETE", "/api/machine/"+sock.EncodeURIComponent(name), nil)
 }
 
 func machineAdd(m *Matches) int {
@@ -127,8 +95,7 @@ func machineAdd(m *Matches) int {
 	}
 	name, _ := m.Value("name")
 	if name == "" {
-		WriteStderrLine("InvalidInput: machine name must not be empty")
-		return 1
+		return exitText("InvalidInput: machine name must not be empty")
 	}
 	target, _ := m.Value("target")
 	payload := api.MachineAddRequest{Name: name, Target: api.MachineTarget{Type: "ssh", Destination: target}}
@@ -138,8 +105,8 @@ func machineAdd(m *Matches) int {
 				return 1, err
 			}
 		}
-		var added api.MachineAddResponse
-		if err := client.PostJSON(api.EndpointMachineAdd.Path, payload, &added); err != nil {
+		added, err := client.Answer("POST", api.EndpointMachineAdd.Path, nil, payload)
+		if err != nil {
 			if m.Flag("install") {
 				return 1, err
 			}
@@ -163,15 +130,9 @@ func machineAdd(m *Matches) int {
 			if err := installOn(target, at, url, releases); err != nil {
 				return 1, bridgeError(err.Error())
 			}
-			if err := client.PostJSON(api.EndpointMachineAdd.Path, payload, &added); err != nil {
-				return 1, err
-			}
+			return printAnswered(client.Answer("POST", api.EndpointMachineAdd.Path, nil, payload))
 		}
-		WriteStdoutLine(machineAddedLine(added))
-		for _, note := range added.Notes {
-			WriteStdoutLine(machineNoteLine(note))
-		}
-		return 0, nil
+		return printAnswer(added)
 	})
 }
 

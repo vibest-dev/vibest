@@ -108,7 +108,7 @@ func (c *CallerContext) locateProject() bool {
 	}
 	found, err := locateProject(c.Cwd)
 	if err != nil {
-		WriteStderrLine(err.Error())
+		exitWith(err)
 		return false
 	}
 	c.ProjectID = found
@@ -168,7 +168,7 @@ func checkUserOnly(command string) error {
 
 func refusedToAgent(command string) bool {
 	if err := checkUserOnly(command); err != nil {
-		WriteStderrLine(err.Error())
+		exitWith(err)
 		return true
 	}
 	return false

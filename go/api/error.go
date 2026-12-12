@@ -178,38 +178,57 @@ func (e *ApiError) Unwrap() error {
 func (e *ApiError) Error() string {
 	switch e.Kind {
 	case ErrHTTP:
-		return "HTTP transport error: " + e.Detail
+		return "ConnectionLost: HTTP transport error: " + e.Detail
 	case ErrTimeout:
 		return "Timeout: " + e.Detail
 	case ErrTagged:
 		return e.Tagged.Error()
 	case ErrStatus:
-		return e.Message
+		return "HttpError: " + statusLine(e.Status, e.Body)
 	case ErrInvalidURL:
-		return "invalid URL: " + e.Detail
+		return "InvalidUrl: " + e.Detail
 	case ErrInvalidHeader:
-		return "invalid HTTP header " + debugQuote(e.Name) + " = " + debugQuote(e.Value)
+		return "InvalidHeader: " + debugQuote(e.Name) + " = " + debugQuote(e.Value)
 	case ErrSerialize:
-		return "failed to serialize " + e.Context + ": " + e.Source.Error()
+		return "InvalidRequest: failed to serialize " + e.Context + ": " + e.Source.Error()
 	case ErrDecode:
-		return "failed to decode " + e.Context + ": " + e.Source.Error()
+		return "InvalidResponse: failed to decode " + e.Context + ": " + e.Source.Error()
 	case ErrSseProtocol:
-		return "SSE protocol error: " + e.Detail
+		return "InvalidResponse: SSE protocol error: " + e.Detail
 	case ErrSseFailure:
 		if e.Tagged != nil {
 			return e.Tagged.Error()
 		}
 		data := strings.TrimSpace(e.Data)
 		if data == "" {
-			return "SSE stream failure (" + e.Event + ")"
+			return "StreamFailed: " + e.Event
 		}
-		return "SSE stream failure (" + e.Event + "): " + data
+		return "StreamFailed: " + e.Event + ": " + data
 	case ErrServerUnavailable:
 		return "ServerUnavailable: " + e.Message
 	case ErrIO:
-		return "I/O error: " + sock.OSErrorText(e.Source)
+		return "IoError: " + sock.OSErrorText(e.Source)
 	}
 	return e.Detail
+}
+
+func statusLine(status int, body string) string {
+	message := ""
+	if parsed, err := sock.ParseJSON([]byte(body)); err == nil {
+		if object, ok := parsed.(*sock.Object); ok {
+			if value, ok := object.Get("message"); ok {
+				message, _ = value.(string)
+			}
+		}
+	}
+	trimmed := strings.TrimSpace(body)
+	switch {
+	case message != "":
+		return fmt.Sprintf("HTTP %d: %s", status, message)
+	case trimmed == "":
+		return fmt.Sprintf("HTTP %d", status)
+	}
+	return fmt.Sprintf("HTTP %d: %s", status, trimmed)
 }
 
 func debugQuote(text string) string {

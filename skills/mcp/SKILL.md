@@ -11,7 +11,7 @@ Use `vibest mcp` to discover and invoke MCP servers (configured in `~/.vibest/mc
 
 - `vibest mcp add <name> -- npx -y @modelcontextprotocol/server-filesystem /dir` — add a local stdio MCP server (use `--` before command arguments like `-y`), or `vibest mcp add <name> --url <url>` for a remote HTTP MCP server.
 - `vibest mcp ls` — list configured MCP servers and their status.
-- `vibest mcp get <server>` — list tools (with compact TypeScript input signatures), remote skills, and events on `<server>`.
+- `vibest mcp get <server>` — list the tools on `<server>` (with compact TypeScript input signatures), as `{data, cursor}`.
 - `vibest mcp get <server> <tool>` — full JSON Schema and details for a single tool.
 - `vibest mcp types [server]` — emit TypeScript `declare const tools` declarations for CodeMode (`vibest mcp types vibest` shows built-in read-only `tools.vibest.*`).
 - `vibest mcp get <server> --skills` — list SEP-2640 remote `skill://` documents advertised by `<server>`.
@@ -37,7 +37,7 @@ vibest mcp exec [--server <s1> ...] [--input '<json>'] --code-file <file name>
 - Runs async ES2023 JavaScript in the Psychoscript sandbox (top-level `await` and `return` supported; no `fetch`, `fs`, `process`, or `eval`).
 - Globals available inside the script:
   - `tools.<server_ident>.<tool_ident>(args)` — hyphenated server/tool names map to `snake_case` identifiers (check exact names with `vibest mcp types [server]`).
-  - `tools.vibest.*` — built-in read-only Vibest queries such as `tools.vibest.session_list()`, `tools.vibest.project_info()`, `tools.vibest.mcp_list()`, `tools.vibest.automation_list()`.
+  - `tools.vibest.*` — built-in read-only Vibest queries such as `tools.vibest.session_list()`, `tools.vibest.project_current()`, `tools.vibest.mcp_list()`, `tools.vibest.automation_list()`.
   - `input` — parsed JSON value passed via `--input '<json>'`.
   - `load(key)` / `store(key, value)` — key-value scratch storage within execution.
 - Use `Promise.all([...])` to batch parallel calls and filter/summarize data in JS before returning.
