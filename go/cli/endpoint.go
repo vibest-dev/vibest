@@ -139,14 +139,13 @@ func endpointCommand(endpoint *Endpoint) *Command {
 		LongAbout: endpoint.About,
 		Aliases:   endpoint.Aliases,
 		Returns:   []string{endpoint.Operation},
-		Spills:    spillable(operationNamed(endpoint.Operation)),
 		Run: func(m *Matches) int {
 			return endpointRun(endpoint, m)
 		},
 	}
 	switch endpoint.Output {
 	case OutputTerminal:
-		cmd.Returns, cmd.Spills, cmd.Prints = nil, false, "the terminal's last lines as plain text, not JSON; a note on where the terminal is, when it is in another place, goes to stderr"
+		cmd.Returns, cmd.Prints = nil, "the terminal's last lines as plain text, not JSON; a note on where the terminal is, when it is in another place, goes to stderr"
 	}
 	for _, param := range endpoint.Params {
 		cmd.Args = append(cmd.Args, endpointArg(param))
@@ -422,14 +421,13 @@ func endpointRun(endpoint *Endpoint, m *Matches) int {
 	if !ok {
 		return 1
 	}
-	caller, ok := callerFromEnv()
+	caller, ok := callerOf(m)
 	if !ok {
 		return exitText(noCurrentDir)
 	}
 	if endpoint.Project && !caller.locateProject() {
 		return 1
 	}
-	caller.Minimal = minimalAnswer(m)
 	got, ok := endpointCall(endpoint, request, caller)
 	if !ok {
 		return 1

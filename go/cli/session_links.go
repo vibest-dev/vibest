@@ -82,7 +82,7 @@ func sessionLinks(route string, m *Matches) int {
 	if !ok {
 		return exitText("InvalidInput: session id must not be empty")
 	}
-	caller, ok := callerFromEnv()
+	caller, ok := callerOf(m)
 	if !ok {
 		return exitText(noCurrentDir)
 	}

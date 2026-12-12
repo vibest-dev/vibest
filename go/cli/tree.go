@@ -13,7 +13,7 @@ func harnessCommand() *Command {
 					{ID: "machine", Long: "machine", Help: "List another machine's harnesses. Asked each time", ValueName: "machine", Validate: nonEmpty},
 				},
 				Run:     harnessLs,
-				Returns: []string{"harness.list"}, Spills: true,
+				Returns: []string{"harness.list"},
 			},
 			{
 				Name:  "models",
@@ -51,7 +51,7 @@ func agentCommand() *Command {
 					{ID: "machine", Long: "machine", Help: "Ask another machine, whose own definitions its sessions run as", ValueName: "machine", Validate: nonEmpty},
 				},
 				Run:     agentLs,
-				Returns: []string{"agent.list"}, Spills: true,
+				Returns: []string{"agent.list"},
 			},
 		},
 	}

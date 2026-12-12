@@ -72,15 +72,24 @@ func outputHelp(spec *Command) string {
 	return "Output: " + strings.Join(parts, "\n\nOr, depending on the arguments: ")
 }
 
+func spills(spec *Command) bool {
+	for _, name := range spec.Returns {
+		if spillable(operationNamed(name)) {
+			return true
+		}
+	}
+	return false
+}
+
 func addFullFlag(spec *Command) {
-	if spec.Spills {
+	if spills(spec) {
 		spec.Args = append(spec.Args, &Arg{ID: fullFlag, Long: fullFlag, Action: SetTrue, Help: "In an agent session, print the whole answer on stdout even over " + strconv.Itoa(SpillBytes/1024) + " KiB instead of writing it to a file; a person always gets the whole answer"})
 	}
 }
 
 func minimalAnswer(m *Matches) bool {
 	_, agent := sock.AgentSessionFromEnv()
-	return agent && m.Command.Spills && !m.Flag(fullFlag)
+	return agent && m != nil && spills(m.Command) && !m.Flag(fullFlag)
 }
 
 func takesCursor(spec *Command) bool {

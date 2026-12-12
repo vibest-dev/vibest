@@ -25,7 +25,7 @@ func authCommand() *Command {
 				Name:    "ls",
 				About:   "Each integration with its methods and connections",
 				Run:     authLs,
-				Returns: []string{"integration.list"}, Spills: true,
+				Returns: []string{"integration.list"},
 			},
 			{
 				Name:  "login",
@@ -64,19 +64,19 @@ func authCommand() *Command {
 }
 
 func authLs(m *Matches) int {
-	return executeListed(m, nil, "/api/integration")
+	return executeAnswerOn(m, nil, "GET", "/api/integration", nil)
 }
 
 func authLogin(m *Matches) int {
-	return exitWith(login(m.Optional("target"), m.Optional("method"), m.Values("answers")))
+	return exitWith(login(m, m.Optional("target"), m.Optional("method"), m.Values("answers")))
 }
 
 func authRemove(m *Matches) int {
-	return exitWith(account(removeAccount, m.Optional("target"), m.Optional("credential")))
+	return exitWith(account(m, removeAccount, m.Optional("target"), m.Optional("credential")))
 }
 
 func authActivate(m *Matches) int {
-	return exitWith(account(activateAccount, m.Optional("target"), m.Optional("credential")))
+	return exitWith(account(m, activateAccount, m.Optional("target"), m.Optional("credential")))
 }
 
 func stringAt(value any, key string) string {
@@ -143,8 +143,8 @@ func credentialsOf(integration any) []any {
 	return found
 }
 
-func loadIntegrations() ([]any, error) {
-	value, err := requestJSON("GET", "/api/integration", nil)
+func loadIntegrations(m *Matches) ([]any, error) {
+	value, err := requestJSON(m, "GET", "/api/integration", nil)
 	if err != nil {
 		return nil, err
 	}
@@ -188,7 +188,7 @@ func resolveIntegration(integrations []any, target string) (any, error) {
 	return nil, failure("AmbiguousName", "integration name \""+target+"\" matches "+idsOf(matches))
 }
 
-func login(target, method *string, answers []string) error {
+func login(m *Matches, target, method *string, answers []string) error {
 	if err := refuseToAgent("vibest auth login", commandLine("vibest auth login", target)); err != nil {
 		return err
 	}
@@ -198,7 +198,7 @@ func login(target, method *string, answers []string) error {
 		}
 	}
 	WriteStdoutLine("Connect an integration")
-	integrations, err := loadIntegrations()
+	integrations, err := loadIntegrations(m)
 	if err != nil {
 		return err
 	}
@@ -223,7 +223,7 @@ func login(target, method *string, answers []string) error {
 		return failure("InvalidInput", "expected --answer key=value")
 	}
 	if stringAt(chosen, "type") == "oauth" {
-		return loginOAuth(integration, name)
+		return loginOAuth(m, integration, name)
 	}
 	if err := requireInteractive("API key input requires an interactive terminal"); err != nil {
 		return err
@@ -238,7 +238,7 @@ func login(target, method *string, answers []string) error {
 	}
 	WriteStdoutLine("Saving credential...")
 	route := "/api/integration/" + sock.EncodeURIComponent(stringAt(integration, "id")) + "/connect/key"
-	if _, err := requestJSON("POST", route, sock.NewObject().Set("key", key)); err != nil {
+	if _, err := requestJSON(m, "POST", route, sock.NewObject().Set("key", key)); err != nil {
 		return err
 	}
 	WriteStdoutLine("Connected to " + name)
@@ -327,9 +327,9 @@ func pastedLines() <-chan string {
 	return lines
 }
 
-func loginOAuth(integration any, name string) error {
+func loginOAuth(m *Matches, integration any, name string) error {
 	route := "/api/integration/" + sock.EncodeURIComponent(stringAt(integration, "id")) + "/connect/oauth"
-	attempt, err := requestJSON("POST", route, nil)
+	attempt, err := requestJSON(m, "POST", route, nil)
 	if err != nil {
 		return err
 	}
@@ -344,12 +344,12 @@ func loginOAuth(integration any, name string) error {
 	for {
 		select {
 		case code := <-pasted:
-			if _, err := requestJSON("POST", attemptRoute+"/complete", sock.NewObject().Set("code", code)); err != nil {
+			if _, err := requestJSON(m, "POST", attemptRoute+"/complete", sock.NewObject().Set("code", code)); err != nil {
 				progress(err.Error())
 			}
 		default:
 		}
-		status, err := requestJSON("GET", attemptRoute, nil)
+		status, err := requestJSON(m, "GET", attemptRoute, nil)
 		if err != nil {
 			return err
 		}
@@ -438,7 +438,7 @@ func (kind accountKind) texts() accountTexts {
 	return accountTexts{"vibest auth activate", "Activate an account", "activate", "Activating account...", "Activated account for"}
 }
 
-func account(kind accountKind, target, credential *string) error {
+func account(m *Matches, kind accountKind, target, credential *string) error {
 	texts := kind.texts()
 	if err := refuseToAgent(texts.command, commandLine(texts.command, target, credential)); err != nil {
 		return err
@@ -454,7 +454,7 @@ func account(kind accountKind, target, credential *string) error {
 		}
 	}
 	WriteStdoutLine(texts.intro)
-	integrations, err := loadIntegrations()
+	integrations, err := loadIntegrations(m)
 	if err != nil {
 		return err
 	}
@@ -474,9 +474,9 @@ func account(kind accountKind, target, credential *string) error {
 	WriteStdoutLine(texts.working)
 	encoded := sock.EncodeURIComponent(credentialID)
 	if kind == removeAccount {
-		_, err = requestJSON("DELETE", "/api/credential/"+encoded, nil)
+		_, err = requestJSON(m, "DELETE", "/api/credential/"+encoded, nil)
 	} else {
-		_, err = requestJSON("POST", "/api/credential/"+encoded+"/activate", nil)
+		_, err = requestJSON(m, "POST", "/api/credential/"+encoded+"/activate", nil)
 	}
 	if err != nil {
 		return err

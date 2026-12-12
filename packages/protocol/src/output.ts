@@ -22,6 +22,7 @@ type Json = Schema.Json
 
 export interface Stated {
   readonly operationId: string
+  readonly schema: Json | undefined
   readonly stream: boolean
   readonly paged: boolean
   readonly output: SchemaType.Declared | undefined
@@ -86,6 +87,7 @@ export const stated = (root: Json, operation: Json): Stated => {
 
   return {
     operationId,
+    schema: answer,
     stream,
     paged: json !== undefined && isPage(json, components),
     output,
@@ -108,4 +110,19 @@ export const all = (root: Json): ReadonlyMap<string, Stated> => {
     }
 
   return found
+}
+
+export const schemaDocument = (root: Json): Schema.JsonObject => {
+  const outputs: Record<string, Json> = {}
+  const definitions: Record<string, Json> = {}
+
+  for (const [operationId, one] of all(root)) if (one.schema !== undefined) outputs[operationId] = one.schema
+
+  for (const [name, schema] of Object.entries(CLI_OUTPUTS)) {
+    const document: Schema.JsonObject = JSON.parse(JSON.stringify(Schema.toJsonSchemaDocument(schema)))
+    outputs[name] = document.schema ?? {}
+    Object.assign(definitions, isObject(document.definitions) ? document.definitions : {})
+  }
+
+  return { components: member(root, "components") ?? {}, $defs: definitions, outputs }
 }

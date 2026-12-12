@@ -20,7 +20,7 @@ func mcpCommand() *Command {
 				Name:    "ls",
 				About:   "The configured MCP servers",
 				Run:     mcpLs,
-				Returns: []string{"mcp.list"}, Spills: true,
+				Returns: []string{"mcp.list"},
 			},
 			{
 				Name:  "get",
@@ -32,7 +32,7 @@ func mcpCommand() *Command {
 					{ID: "skills", Long: "skills", Help: "List only the server's SEP-2640 skills", Action: SetTrue, Conflicts: []string{"tool"}},
 				},
 				Run:     mcpGet,
-				Returns: []string{"mcp.tools", "mcp.describe", "mcp.events", "mcp.skills"}, Spills: true,
+				Returns: []string{"mcp.tools", "mcp.describe", "mcp.events", "mcp.skills"},
 			},
 			{
 				Name:  "types",
@@ -122,12 +122,12 @@ func invalidInput(message string) int {
 }
 
 func mcpLs(m *Matches) int {
-	return executeListed(m, nil, "/api/mcp")
+	return executeAnswerOn(m, nil, "GET", "/api/mcp", nil)
 }
 
 func mcpTypes(m *Matches) int {
 	route := buildQuery("/api/codemode/declarations", queryParam{"server", m.Optional("server")})
-	value, err := requestJSON("GET", route, nil)
+	value, err := requestJSON(m, "GET", route, nil)
 	if err != nil {
 		return exitWith(err)
 	}
@@ -146,13 +146,13 @@ func mcpGet(m *Matches) int {
 	encoded := sock.EncodeURIComponent(server)
 	switch {
 	case tool != nil:
-		return executeListed(m, nil, "/api/mcp/server/"+encoded+"/tool/"+sock.EncodeURIComponent(*tool))
+		return executeAnswerOn(m, nil, "GET", "/api/mcp/server/"+encoded+"/tool/"+sock.EncodeURIComponent(*tool), nil)
 	case events:
-		return executeListed(m, nil, "/api/mcp/server/"+encoded+"/event")
+		return executeAnswerOn(m, nil, "GET", "/api/mcp/server/"+encoded+"/event", nil)
 	case skills:
-		return executeListed(m, nil, "/api/mcp/server/"+encoded+"/skill")
+		return executeAnswerOn(m, nil, "GET", "/api/mcp/server/"+encoded+"/skill", nil)
 	}
-	return executeAnswer("GET", buildQuery("/api/mcp/tool", queryParam{"server", &server}), nil)
+	return executeAnswer(m, "GET", buildQuery("/api/mcp/tool", queryParam{"server", &server}), nil)
 }
 
 func mcpAddPayload(server mcpAddOptions) (api.McpServerConfig, string) {
@@ -195,20 +195,20 @@ func mcpAdd(m *Matches) int {
 		return invalidInput("Server name and URL must not be empty")
 	}
 	route := "/api/mcp/server/" + sock.EncodeURIComponent(server)
-	return runVibest(func(client *api.Client, _ api.PingResult) (int, error) {
+	return runVibest(m, func(client *api.Client, _ api.PingResult) (int, error) {
 		return printAnswered(client.Answer("PUT", route, nil, payload))
 	})
 }
 
 func mcpRemove(m *Matches) int {
 	server, _ := m.Value("server")
-	return executeMutatingVoid("DELETE", "/api/mcp/server/"+sock.EncodeURIComponent(server))
+	return executeMutatingVoid(m, "DELETE", "/api/mcp/server/"+sock.EncodeURIComponent(server))
 }
 
 func mcpSearch(m *Matches) int {
 	query, _ := m.Value("query")
 	params := api.McpSearchQuery{Query: query}
-	return runVibest(func(client *api.Client, _ api.PingResult) (int, error) {
+	return runVibest(m, func(client *api.Client, _ api.PingResult) (int, error) {
 		return printAnswered(client.Answer("GET", api.EndpointMcpSearch.Path, api.QueryPairs(params), nil))
 	})
 }
@@ -221,7 +221,7 @@ func mcpRead(m *Matches) int {
 	}
 	route := "/api/mcp/server/" + sock.EncodeURIComponent(server) + "/resource/read"
 	payload := api.McpReadRequest{Uri: uri}
-	return runVibest(func(client *api.Client, _ api.PingResult) (int, error) {
+	return runVibest(m, func(client *api.Client, _ api.PingResult) (int, error) {
 		return printAnswered(client.Answer("POST", route, nil, payload))
 	})
 }
@@ -277,7 +277,7 @@ func mcpCall(m *Matches) int {
 	}
 	route := "/api/mcp/server/" + sock.EncodeURIComponent(server) + "/tool/" + sock.EncodeURIComponent(tool) + "/call"
 	payload := api.McpCallRequest{Arguments: arguments}
-	return runVibest(func(client *api.Client, _ api.PingResult) (int, error) {
+	return runVibest(m, func(client *api.Client, _ api.PingResult) (int, error) {
 		return printAnswered(client.Answer("POST", route, nil, payload))
 	})
 }
@@ -316,9 +316,9 @@ func mcpExec(m *Matches) int {
 		return printAnswered(client.WithTimeout(httpTimeout).Answer("POST", api.EndpointCodemodeExecute.Path, nil, payload))
 	}
 	if codeFile == nil {
-		return runVibest(run)
+		return runVibest(m, run)
 	}
-	caller, ok := callerFromEnv()
+	caller, ok := callerOf(m)
 	if !ok {
 		return exitText(noCurrentDir)
 	}

@@ -63,7 +63,7 @@ func runRun(m *Matches) int {
 	if err != nil {
 		return exitWith(err)
 	}
-	caller, ok := callerFromEnv()
+	caller, ok := callerOf(m)
 	if !ok {
 		return exitText(noCurrentDir)
 	}

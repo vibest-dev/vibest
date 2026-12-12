@@ -460,8 +460,8 @@ func callIgnoringAnswer(caller CallerContext, method, route string, body any) er
 	return err
 }
 
-func answerOn(machine *string, method, route string, body any) ([]byte, error) {
-	caller, ok := callerFromEnv()
+func answerOn(m *Matches, machine *string, method, route string, body any) ([]byte, error) {
+	caller, ok := callerOf(m)
 	if !ok {
 		return nil, errors.New(noCurrentDir)
 	}
@@ -471,20 +471,20 @@ func answerOn(machine *string, method, route string, body any) ([]byte, error) {
 	return answerAutostart(caller, method, route, body)
 }
 
-func requestJSON(method, route string, body any) (any, error) {
-	data, err := answerOn(nil, method, route, body)
+func requestJSON(m *Matches, method, route string, body any) (any, error) {
+	data, err := answerOn(m, nil, method, route, body)
 	if err != nil {
 		return nil, err
 	}
 	return parseAnswer(data)
 }
 
-func executeAnswer(method, route string, body any) int {
-	return executeAnswerOn(nil, method, route, body)
+func executeAnswer(m *Matches, method, route string, body any) int {
+	return executeAnswerOn(m, nil, method, route, body)
 }
 
-func executeAnswerOn(machine *string, method, route string, body any) int {
-	data, err := answerOn(machine, method, route, body)
+func executeAnswerOn(m *Matches, machine *string, method, route string, body any) int {
+	data, err := answerOn(m, machine, method, route, body)
 	if err == nil {
 		_, err = printAnswer(data)
 	}
@@ -494,27 +494,8 @@ func executeAnswerOn(machine *string, method, route string, body any) int {
 	return 0
 }
 
-func executeListed(m *Matches, machine *string, route string) int {
-	caller, ok := callerFromEnv()
-	if !ok {
-		return exitText(noCurrentDir)
-	}
-	if machine != nil {
-		caller.Machine = *machine
-	}
-	caller.Minimal = minimalAnswer(m)
-	data, err := answerAutostart(caller, "GET", route, nil)
-	if err == nil {
-		_, err = printAnswer(data)
-	}
-	if err != nil {
-		return exitWith(err)
-	}
-	return 0
-}
-
-func runVibest(action func(*api.Client, api.PingResult) (int, error)) int {
-	caller, ok := callerFromEnv()
+func runVibest(m *Matches, action func(*api.Client, api.PingResult) (int, error)) int {
+	caller, ok := callerOf(m)
 	if !ok {
 		return exitText(noCurrentDir)
 	}

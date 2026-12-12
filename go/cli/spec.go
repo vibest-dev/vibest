@@ -48,7 +48,6 @@ type Command struct {
 	Run         Handler
 	Returns     []string
 	Prints      string
-	Spills      bool
 }
 
 func (a *Arg) positional() bool {

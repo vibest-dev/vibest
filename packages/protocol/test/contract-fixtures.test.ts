@@ -4,6 +4,7 @@ import { assert, describe, it } from "@effect/vitest"
 import {
   GO_ENDPOINTS,
   GO_ERRORS,
+  GO_OUTPUT_SCHEMAS,
   GO_PROTOCOL,
   GO_TYPES,
   OPENAPI_JSON,
@@ -44,6 +45,14 @@ describe("contract", () => {
     assert.strictEqual(
       fs.readFileSync(GO_ERRORS, "utf8"),
       renderGo().errors,
+      "run pnpm --filter @vibest/protocol contract",
+    )
+  })
+
+  it("go/cli/testdata/output_schemas.json is the JSON Schema of every stated output", () => {
+    assert.strictEqual(
+      fs.readFileSync(GO_OUTPUT_SCHEMAS, "utf8"),
+      renderGo().outputSchemas,
       "run pnpm --filter @vibest/protocol contract",
     )
   })

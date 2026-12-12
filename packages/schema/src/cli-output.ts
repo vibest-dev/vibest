@@ -3,7 +3,7 @@ import { Schema } from "effect"
 import { MachineKind, MachineLoad } from "./machine.ts"
 import { PageCursor } from "./page.ts"
 import { Cloned } from "./project.ts"
-import { RuntimeRow, Update } from "./server.ts"
+import { Info as ServerInfo, Update } from "./server.ts"
 
 const Stopped = Schema.Struct({
   status: Schema.Literal("stopped"),
@@ -39,7 +39,9 @@ export const CLI_OUTPUTS = {
   ServerStatus,
   Status: Schema.Struct({
     client: Schema.Struct({ version: Schema.String, command: Schema.Array(Schema.String) }),
-    server: ServerStatus,
-    runtimes: Schema.NullOr(Schema.Array(RuntimeRow)),
+    server: Schema.NullOr(ServerInfo).annotate({
+      description: "vibestd's server.ping answer; null when it is not running",
+    }),
+    load: Schema.NullOr(MachineLoad).annotate({ description: "This machine's load; null when vibestd is not running" }),
   }),
 } as const

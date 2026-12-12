@@ -121,6 +121,7 @@ var parityRoutes = []route{
 	answersAt(api.RouteMcpEvents, "/api/mcp/server/fs/event", api.McpEventPage{Data: []api.McpEventType{{Name: "e"}}}),
 	answersAt(api.RouteMcpDescribe, "/api/mcp/server/fs/tool/read", api.McpToolInfo{Server: "fs", Name: "read", Signature: "read(): unknown", InputSchema: map[string]json.RawMessage{}}),
 	answers(api.RouteSecretList, api.SecretPage{Data: []api.SecretInfo{{Name: "TOKEN", Description: new("d")}}}),
+	answers(api.RouteSecretGet, api.SecretInfo{Name: "TOKEN", Description: new("d")}),
 	answers(api.RouteSecretReveal, api.SecretRevealed{Value: "v"}),
 	answers(api.RouteSecretReadFile, api.SecretFileRead{Content: "A=<vibest-secret:TOKEN>"}),
 	answers(api.RouteSecretWriteFile, api.SecretFileWritten{Restored: 1}),
@@ -265,7 +266,7 @@ type parityPing struct {
 type fakeVibestd struct {
 	listener net.Listener
 	mu       sync.Mutex
-	seen     [][3]string
+	seen     [][4]string
 	problems []string
 	done     sync.WaitGroup
 }
@@ -303,7 +304,7 @@ func (s *fakeVibestd) respond(conn net.Conn, version string, reply *string, fail
 		return false
 	}
 	s.mu.Lock()
-	s.seen = append(s.seen, [3]string{request.Method, request.Route, request.Body})
+	s.seen = append(s.seen, [4]string{request.Method, request.Route, request.Body, request.Headers["prefer"]})
 	s.mu.Unlock()
 	if request.Route == "/api/server/ping" && *failures > 0 {
 		*failures--
@@ -328,7 +329,7 @@ func (s *fakeVibestd) respond(conn net.Conn, version string, reply *string, fail
 	return true
 }
 
-func (s *fakeVibestd) stop(t *testing.T) [][3]string {
+func (s *fakeVibestd) stop(t *testing.T) [][4]string {
 	defer s.listener.Close()
 	conn, err := net.Dial("unix", s.listener.Addr().String())
 	if err != nil {
@@ -403,10 +404,11 @@ func normalizeBody(body string) string {
 }
 
 type parityResult struct {
-	code     int
-	stdout   string
-	stderr   string
-	requests []any
+	code      int
+	stdout    string
+	stderr    string
+	requests  []any
+	preferred []string
 }
 
 func runParity(t *testing.T, version string, c *parityCase) parityResult {
@@ -437,6 +439,9 @@ func runParity(t *testing.T, version string, c *parityCase) parityResult {
 	result := parityResult{code: got.Code, stdout: n.apply(got.Stdout), stderr: n.apply(got.Stderr), requests: []any{}}
 	for _, request := range seen {
 		result.requests = append(result.requests, []any{n.apply(request[0]), n.apply(request[1]), normalizeBody(n.apply(request[2]))})
+		if request[3] != "" {
+			result.preferred = append(result.preferred, request[0]+" "+request[1]+" "+request[3])
+		}
 	}
 	return result
 }

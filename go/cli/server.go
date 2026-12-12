@@ -203,11 +203,11 @@ func restartServer(target serverTarget, yes bool) error {
 }
 
 func serverHeapDump(m *Matches) int {
-	return exitWith(heapDump(m.Optional("file")))
+	return exitWith(heapDump(m, m.Optional("file")))
 }
 
-func heapDump(file *string) error {
-	caller, ok := callerFromEnv()
+func heapDump(m *Matches, file *string) error {
+	caller, ok := callerOf(m)
 	if !ok {
 		return failure("InvalidInput", "the current directory cannot be read")
 	}

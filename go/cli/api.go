@@ -126,7 +126,6 @@ func operationCommand(op *Operation) *Command {
 		LongAbout: operationHelp(op),
 		AfterHelp: "Example:\n  " + operationExample(op),
 		Returns:   []string{op.ID},
-		Spills:    spillable(op),
 		Run: func(m *Matches) int {
 			return apiRun(op, m)
 		},
@@ -420,7 +419,7 @@ func operationRequest(op *Operation, input *sock.Object) (string, any, error) {
 }
 
 func apiRun(op *Operation, m *Matches) int {
-	caller, ok := callerFromEnv()
+	caller, ok := callerOf(m)
 	if !ok {
 		return exitText(noCurrentDir)
 	}
@@ -443,7 +442,6 @@ func apiRun(op *Operation, m *Matches) int {
 	if op.Project && !caller.locateProject() {
 		return 1
 	}
-	caller.Minimal = minimalAnswer(m)
 	client, _, err := connectAPI(caller)
 	if err != nil {
 		return dispatchConnectError(err)

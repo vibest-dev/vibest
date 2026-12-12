@@ -74,7 +74,7 @@ func projectCommand() *Command {
 					{ID: "cursor", Long: "cursor", Help: "Continue after the previous page: its cursor.next", ValueName: "cursor"},
 				},
 				Run:     projectLs,
-				Returns: []string{"project.list"}, Spills: true,
+				Returns: []string{"project.list"},
 			},
 		},
 	}
@@ -87,7 +87,7 @@ func projectLs(m *Matches) int {
 		return 1
 	}
 	route := buildQuery("/api/project", queryParam{"archived", new(strconv.FormatBool(m.Flag("all")))}, queryParam{"limit", m.Optional("limit")}, queryParam{"cursor", m.Optional("cursor")})
-	return executeListed(m, nil, route)
+	return executeAnswerOn(m, nil, "GET", route, nil)
 }
 
 func projectCreate(m *Matches) int {
@@ -106,7 +106,7 @@ func projectCreate(m *Matches) int {
 		}
 	}
 	payload := api.ProjectCreateRequest{Directory: target, Repositories: from}
-	return runVibest(func(client *api.Client, _ api.PingResult) (int, error) {
+	return runVibest(m, func(client *api.Client, _ api.PingResult) (int, error) {
 		data, created, err := answerAs[api.ProjectCreateResponse](client.WithTimeout(projectCreateTimeout).Answer("POST", api.EndpointProjectCreate.Path, nil, payload))
 		if err != nil {
 			return 1, err
@@ -137,7 +137,7 @@ func projectClone(m *Matches) int {
 		}
 		directory = &resolved
 	}
-	caller, ok := callerFromEnv()
+	caller, ok := callerOf(m)
 	if !ok {
 		return exitText(noCurrentDir)
 	}
@@ -201,7 +201,7 @@ func projectMove(m *Matches) int {
 	if !ok || !okHere {
 		return exitText(noCurrentDir)
 	}
-	return runVibest(func(client *api.Client, _ api.PingResult) (int, error) {
+	return runVibest(m, func(client *api.Client, _ api.PingResult) (int, error) {
 		data, moved, err := answerAs[api.ProjectMoveResponse](client.Answer("PATCH", api.EndpointProjectMove.Path, nil, api.ProjectMoveRequest{From: from, To: here}))
 		if err != nil {
 			return 1, err
@@ -235,7 +235,7 @@ func projectArchive(m *Matches) int {
 	}
 	payload := api.ProjectArchiveRequest{Force: new(m.Flag("force"))}
 	route := strings.ReplaceAll(api.EndpointProjectArchive.Path, "{projectId}", sock.EncodeURIComponent(project))
-	return runVibest(func(client *api.Client, _ api.PingResult) (int, error) {
+	return runVibest(m, func(client *api.Client, _ api.PingResult) (int, error) {
 		data, archived, err := answerAs[api.ProjectArchiveResponse](client.Answer("POST", route, nil, payload))
 		if err != nil {
 			return 1, err

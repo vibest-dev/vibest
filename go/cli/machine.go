@@ -66,7 +66,7 @@ func machineLs(m *Matches) int {
 	if refusedToAgent("machine ls") {
 		return 1
 	}
-	caller, ok := callerFromEnv()
+	caller, ok := callerOf(m)
 	if !ok {
 		return exitText(noCurrentDir)
 	}
@@ -91,7 +91,7 @@ func machineRemove(m *Matches) int {
 	if name == "" {
 		return exitText("InvalidInput: machine name must not be empty")
 	}
-	return executeAnswer("DELETE", "/api/machine/"+sock.EncodeURIComponent(name), nil)
+	return executeAnswer(m, "DELETE", "/api/machine/"+sock.EncodeURIComponent(name), nil)
 }
 
 func machineAdd(m *Matches) int {
@@ -104,7 +104,7 @@ func machineAdd(m *Matches) int {
 	}
 	target, _ := m.Value("target")
 	payload := api.MachineAddRequest{Name: name, Target: api.MachineTarget{Type: "ssh", Destination: target}}
-	return runVibest(func(client *api.Client, _ api.PingResult) (int, error) {
+	return runVibest(m, func(client *api.Client, _ api.PingResult) (int, error) {
 		if m.Flag("install") {
 			if err := installIfBehind(target); err != nil {
 				return 1, err

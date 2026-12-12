@@ -99,49 +99,49 @@ func secretCommand() *Command {
 const minImportLength = 8
 
 func secretLs(m *Matches) int {
-	return executeAnswer("GET", "/api/secret", nil)
+	return executeAnswer(m, "GET", "/api/secret", nil)
 }
 
 func secretHas(m *Matches) int {
-	return secretHasRun(m.Values("names"))
+	return secretHasRun(m, m.Values("names"))
 }
 
 func secretGet(m *Matches) int {
 	name, _ := m.Value("name")
-	return exitWith(secretGetRun(name, m.Flag("reveal")))
+	return exitWith(secretGetRun(m, name, m.Flag("reveal")))
 }
 
 func secretSet(m *Matches) int {
 	name, _ := m.Value("name")
-	return exitWith(secretSetRun(name, m.Optional("description")))
+	return exitWith(secretSetRun(m, name, m.Optional("description")))
 }
 
 func secretRemoveRun(m *Matches) int {
 	name, _ := m.Value("name")
-	return exitWith(secretRemove(name))
+	return exitWith(secretRemove(m, name))
 }
 
 func secretImport(m *Matches) int {
 	path, _ := m.Value("file")
-	return exitWith(secretImportRun(path))
+	return exitWith(secretImportRun(m, path))
 }
 
 func secretRead(m *Matches) int {
 	path, _ := m.Value("file")
-	return exitWith(secretReadRun(path))
+	return exitWith(secretReadRun(m, path))
 }
 
 func secretWrite(m *Matches) int {
 	path, _ := m.Value("file")
-	return exitWith(secretWriteRun(path, m.Optional("content")))
+	return exitWith(secretWriteRun(m, path, m.Optional("content")))
 }
 
 func secretRoute(name string) string {
 	return "/api/secret/" + sock.EncodeURIComponent(name)
 }
 
-func loadSecrets() ([]any, error) {
-	listed, err := requestJSON("GET", "/api/secret", nil)
+func loadSecrets(m *Matches) ([]any, error) {
+	listed, err := requestJSON(m, "GET", "/api/secret", nil)
 	if err != nil {
 		return nil, err
 	}
@@ -157,8 +157,8 @@ func findSecret(secrets []any, name string) (any, bool) {
 	return nil, false
 }
 
-func secretHasRun(names []string) int {
-	secrets, err := loadSecrets()
+func secretHasRun(m *Matches, names []string) int {
+	secrets, err := loadSecrets(m)
 	if err != nil {
 		return exitWith(err)
 	}
@@ -174,15 +174,15 @@ func secretHasRun(names []string) int {
 	return exitWith(failure("SecretNotFound", "no secret named "+strings.Join(missing, ", ")))
 }
 
-func secretGetRun(name string, reveal bool) error {
+func secretGetRun(m *Matches, name string, reveal bool) error {
 	if !reveal {
-		_, err := printAnswered(answerOn(nil, "GET", secretRoute(name), nil))
+		_, err := printAnswered(answerOn(m, nil, "GET", secretRoute(name), nil))
 		return err
 	}
 	if err := refuseToAgent("vibest secret get --reveal", "vibest secret get "+name+" --reveal"); err != nil {
 		return err
 	}
-	revealed, err := requestJSON("GET", secretRoute(name)+"/value", nil)
+	revealed, err := requestJSON(m, "GET", secretRoute(name)+"/value", nil)
 	if err != nil {
 		return err
 	}
@@ -220,20 +220,20 @@ func confirmed(prompt string) bool {
 	return !isInteractive() || askConfirm(prompt, false)
 }
 
-func storeSecret(name, value string, description *string) error {
+func storeSecret(m *Matches, name, value string, description *string) error {
 	body := sock.NewObject().Set("value", value)
 	if description != nil {
 		body.Set("description", *description)
 	}
-	_, err := requestJSON("PUT", secretRoute(name), body)
+	_, err := requestJSON(m, "PUT", secretRoute(name), body)
 	return err
 }
 
-func secretSetRun(name string, description *string) error {
+func secretSetRun(m *Matches, name string, description *string) error {
 	if err := refuseToAgent("vibest secret set", commandLine("vibest secret set", &name)); err != nil {
 		return err
 	}
-	secrets, err := loadSecrets()
+	secrets, err := loadSecrets(m)
 	if err != nil {
 		return err
 	}
@@ -245,20 +245,20 @@ func secretSetRun(name string, description *string) error {
 	if exists && !confirmed("Overwrite the value of "+name+"?") {
 		return errCancelled
 	}
-	if err := storeSecret(name, value, description); err != nil {
+	if err := storeSecret(m, name, value, description); err != nil {
 		return err
 	}
 	return nil
 }
 
-func secretRemove(name string) error {
+func secretRemove(m *Matches, name string) error {
 	if err := refuseToAgent("vibest secret remove", "vibest secret remove "+name); err != nil {
 		return err
 	}
 	if !confirmed("Remove " + name + "?") {
 		return errCancelled
 	}
-	_, err := requestJSON("DELETE", secretRoute(name), nil)
+	_, err := requestJSON(m, "DELETE", secretRoute(name), nil)
 	return err
 }
 
@@ -310,7 +310,7 @@ func readTextFile(path string) (string, error) {
 	return string(data), nil
 }
 
-func secretImportRun(path string) error {
+func secretImportRun(m *Matches, path string) error {
 	if err := refuseToAgent("vibest secret import", "vibest secret import "+path); err != nil {
 		return err
 	}
@@ -337,7 +337,7 @@ func secretImportRun(path string) error {
 		return errCancelled
 	}
 	for _, entry := range kept {
-		if err := storeSecret(entry.name, entry.value, nil); err != nil {
+		if err := storeSecret(m, entry.name, entry.value, nil); err != nil {
 			return err
 		}
 	}
@@ -389,12 +389,12 @@ func numbered(content string) string {
 	return strings.Join(shown, "\n")
 }
 
-func secretReadRun(path string) error {
+func secretReadRun(m *Matches, path string) error {
 	resolved, err := absolutePath(path)
 	if err != nil {
 		return err
 	}
-	read, err := requestJSON("POST", "/api/secret/file/read", sock.NewObject().Set("path", resolved))
+	read, err := requestJSON(m, "POST", "/api/secret/file/read", sock.NewObject().Set("path", resolved))
 	if err != nil {
 		return err
 	}
@@ -402,7 +402,7 @@ func secretReadRun(path string) error {
 	return nil
 }
 
-func secretWriteRun(path string, given *string) error {
+func secretWriteRun(m *Matches, path string, given *string) error {
 	var content string
 	switch {
 	case given != nil:
@@ -420,6 +420,6 @@ func secretWriteRun(path string, given *string) error {
 	if err != nil {
 		return err
 	}
-	_, err = printAnswered(answerOn(nil, "POST", "/api/secret/file/write", sock.NewObject().Set("path", resolved).Set("content", content)))
+	_, err = printAnswered(answerOn(m, nil, "POST", "/api/secret/file/write", sock.NewObject().Set("path", resolved).Set("content", content)))
 	return err
 }

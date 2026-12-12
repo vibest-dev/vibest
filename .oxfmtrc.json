@@ -17,6 +17,7 @@
     "packages/herdr-core-sdk/src/generated/**",
     "packages/herdr-core-sdk/schema/**",
     "packages/protocol/openapi.json",
+    "go/cli/testdata/output_schemas.json",
     "packages/protocol/fixtures/**",
     "replay/recordings/**"
   ]

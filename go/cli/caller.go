@@ -24,14 +24,14 @@ type CallerContext struct {
 	Minimal   bool
 }
 
-func callerFromEnv() (CallerContext, bool) {
+func callerOf(m *Matches) (CallerContext, bool) {
 	cwd, ok := currentDirectory()
 	if !ok {
 		return CallerContext{}, false
 	}
 	sessionID, _ := sock.AgentSessionFromEnv()
 	process, _ := sock.NonEmptyEnv("VIBEST_PROCESS_ID")
-	caller := CallerContext{Cwd: cwd, SessionID: sessionID, Process: process}
+	caller := CallerContext{Cwd: cwd, SessionID: sessionID, Process: process, Minimal: minimalAnswer(m)}
 	if sessionID == "" {
 		caller.Detected = harnessdetect.Detect(environment())
 	}
