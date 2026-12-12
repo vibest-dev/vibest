@@ -144,6 +144,23 @@ describe("@vibest/codemode psychoscript sandbox", () => {
     }),
   )
 
+  it.effect("keeps logs past 16 MiB whole, so the spill has all of them to save", () =>
+    Effect.gen(function* () {
+      const runtime = yield* CodeModeRuntime.make()
+
+      const result = yield* runtime.execute({
+        code: `const line = "x".repeat(4 * 1024 * 1024); for (let i = 0; i < 5; i++) console.log(line); return "done";`,
+        tools: [],
+      })
+
+      assert.deepStrictEqual(result.outcome === "failed" ? result.error : null, null)
+      assert.deepStrictEqual(
+        result.logs.map((line) => line.length),
+        Array.from({ length: 5 }, () => 4 * 1024 * 1024),
+      )
+    }),
+  )
+
   it.effect("enforces maxToolCalls limit", () =>
     Effect.gen(function* () {
       const runtime = yield* CodeModeRuntime.make()

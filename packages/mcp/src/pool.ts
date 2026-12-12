@@ -1,8 +1,6 @@
 import type { AuthProvider, FetchLike, Implementation } from "@modelcontextprotocol/client"
 import { PlatformNode } from "@vibest/core/effect/platform"
 import { Secret } from "@vibest/core/secret/secret"
-import { Spill } from "@vibest/core/spill"
-import { Layout } from "@vibest/schema/layout"
 import type { Mcp } from "@vibest/schema/mcp"
 import { KeyedMutex } from "@vibest/util/keyed-mutex"
 import { LayerNode } from "@vibest/util/layer-node"
@@ -149,8 +147,6 @@ export const make = Effect.fn("McpPool.make")(function* (options?: { readonly ba
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
   const fetch = yield* FetchHttpClient.Fetch
-  const spill = yield* Spill.Service
-  const layout = yield* Layout
   const endpointLocks = KeyedMutex.makeUnsafe<string>()
   const unpoolable = new Set<string>()
   const legacy = new Set<string>()
@@ -199,8 +195,6 @@ export const make = Effect.fn("McpPool.make")(function* (options?: { readonly ba
         config: input.config,
         directory: input.directory,
         vibestHome: input.vibestHome,
-        saveStderr: (text) =>
-          spill.save({ directory: layout.toolOutput, label: `${input.name}_stderr`, extension: ".txt", content: text }),
         shared: true,
         clientInfo: input.clientInfo,
         mcpEvents: input.mcpEvents,
@@ -422,13 +416,5 @@ export const layer = (options?: { readonly baseFetch?: FetchLike }) => Layer.eff
 export const node = LayerNode.make({
   service: Service,
   layer: layer(),
-  deps: [
-    PlatformNode.childProcessSpawner,
-    PlatformNode.fileSystem,
-    PlatformNode.path,
-    PlatformNode.fetch,
-    PlatformNode.layout,
-    Secret.node,
-    Spill.node,
-  ],
+  deps: [PlatformNode.childProcessSpawner, PlatformNode.fileSystem, PlatformNode.path, PlatformNode.fetch, Secret.node],
 })

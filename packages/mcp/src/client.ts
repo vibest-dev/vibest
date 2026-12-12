@@ -195,7 +195,6 @@ export interface ConnectOptions {
   readonly config: Mcp.ServerConfig | Attached
   readonly directory: string
   readonly vibestHome?: string | undefined
-  readonly saveStderr?: McpStdio.Options["saveStderr"]
   readonly authProvider?: AuthProvider | undefined
   readonly baseFetch?: FetchLike | undefined
   readonly clientInfo?: Implementation | undefined
@@ -513,7 +512,6 @@ export const connect = Effect.fn("McpClient.connect")(function* (options: Connec
         cwd: McpStdio.resolveCwd(options.directory, resolvedConfig.directory),
         environment: resolvedConfig.environment ?? {},
         vibestHome: options.vibestHome,
-        saveStderr: options.saveStderr,
       })
 
       return yield* initialize(transport)

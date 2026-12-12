@@ -10,7 +10,6 @@ export * as CodeModeRuntime from "./service.ts"
 
 export const DEFAULT_TIMEOUT_MS = 30_000
 export const DEFAULT_MAX_TOOL_CALLS = 20
-const MAX_SANDBOX_OUTPUT_BYTES = 16 * 1024 * 1024
 const MAX_STORE_VALUE_CHARS = 256 * 1024
 const MAX_STORE_TOTAL_CHARS = 1024 * 1024
 
@@ -312,10 +311,7 @@ const execute = Effect.fn("CodeModeRuntime.execute")(function* (
       load: loadFn,
       store: storeFn,
     }),
-    limits: {
-      timeoutMs,
-      maxOutputBytes: MAX_SANDBOX_OUTPUT_BYTES,
-    },
+    limits: { timeoutMs },
     translate: {
       functions: "drop",
       promises: "await",
