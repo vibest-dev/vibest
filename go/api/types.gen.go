@@ -1,6 +1,9 @@
 package api
 
-import "encoding/json"
+import (
+	"bytes"
+	"encoding/json"
+)
 
 type Endpoint struct {
 	ID     string
@@ -327,7 +330,9 @@ var RouteWorktreeList = Route[WorktreeListResponse]{EndpointWorktreeList}
 
 func (r Route[T]) Decode(data []byte) error {
 	var decoded T
-	return json.Unmarshal(data, &decoded)
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	return decoder.Decode(&decoded)
 }
 
 func DecodeAnswer(id string, data []byte) (bool, error) {

@@ -145,6 +145,7 @@ var parityRoutes = []route{
 	answers(api.RouteMachineRemove, api.MachineRemoved{Machine: "mini", Notes: []api.MachineRemovedNotesItem{}}),
 	answers(api.RouteHookReady, api.HookReady{}),
 	answers(api.RouteSessionLaunch, api.EntryLaunched{SessionId: "ses_new", ProjectId: "prj_1", Runtime: "hc", Terminal: map[string]string{"address": "t1"}, Location: "hc t1"}),
+	{endpoint: api.EndpointProjectClone, path: api.EndpointProjectClone.Path, body: `{"projectId":"prj_1","directory":"/repo"}`},
 	answers(api.RouteSessionAttach, api.EntryAttached{ProjectId: "prj_1", Directory: "/repo", Place: api.EntryAttachedPlace{Launch: &api.EntryAttachedPlaceLaunch{Runtime: "hc"}}}),
 }
 
@@ -206,6 +207,7 @@ func pingBody(version string) string {
 type parityAnswer struct {
 	status, body string
 	problem      string
+	sse          bool
 }
 
 func answer(method, target, version string, reply *string) parityAnswer {
@@ -213,12 +215,12 @@ func answer(method, target, version string, reply *string) parityAnswer {
 	endpoint, ok := endpointOf(method, path)
 	switch {
 	case !ok:
-		return parityAnswer{"404 Not Found", `{"_tag":"NotFound","message":"no endpoint"}`, "the CLI called " + method + " " + path + ", which no endpoint of the contract has"}
+		return parityAnswer{status: "404 Not Found", body: `{"_tag":"NotFound","message":"no endpoint"}`, problem: "the CLI called " + method + " " + path + ", which no endpoint of the contract has"}
 	case endpoint.ID == api.EndpointServerPing.ID:
 		return parityAnswer{status: "200 OK", body: pingBody(version)}
 	case endpoint.ID == api.EndpointProjectLocate.ID:
 		reply = nil
-	case !endpoint.JSON:
+	case !endpoint.JSON && !endpoint.SSE:
 		return parityAnswer{status: "204 No Content"}
 	}
 	var mock *route
@@ -231,13 +233,13 @@ func answer(method, target, version string, reply *string) parityAnswer {
 	switch {
 	case reply != nil:
 		if _, err := api.DecodeAnswer(endpoint.ID, []byte(*reply)); err != nil {
-			return parityAnswer{"200 OK", *reply, "the reply for " + endpoint.ID + " is not its contract type: " + err.Error()}
+			return parityAnswer{status: "200 OK", body: *reply, problem: "the reply for " + endpoint.ID + " is not its contract type: " + err.Error()}
 		}
 		return parityAnswer{status: "200 OK", body: *reply}
 	case mock == nil:
-		return parityAnswer{"200 OK", "{}", endpoint.ID + " has no mock in parityRoutes"}
+		return parityAnswer{status: "200 OK", body: "{}", problem: endpoint.ID + " has no mock in parityRoutes"}
 	}
-	return parityAnswer{status: "200 OK", body: mock.body}
+	return parityAnswer{status: "200 OK", body: mock.body, sse: endpoint.SSE}
 }
 
 type parityCase struct {
@@ -316,6 +318,10 @@ func (s *fakeVibestd) respond(conn net.Conn, version string, reply *string, fail
 	}
 	if got.body == "" {
 		_ = testkit.WriteHTTP(conn, got.status, "application/json", "")
+		return true
+	}
+	if got.sse {
+		_ = testkit.WriteHTTP(conn, got.status, "text/event-stream", "data: "+got.body+"\n\n")
 		return true
 	}
 	_ = testkit.WriteJSONResponse(conn, got.status, got.body)

@@ -2,6 +2,7 @@ import { Schema } from "effect"
 
 import { MachineKind, MachineLoad } from "./machine.ts"
 import { PageCursor } from "./page.ts"
+import { Cloned } from "./project.ts"
 import { RuntimeRow, Update } from "./server.ts"
 
 const Stopped = Schema.Struct({
@@ -30,6 +31,7 @@ const Running = Schema.Struct({
 export const ServerStatus = Schema.Union([Stopped, Running])
 
 export const CLI_OUTPUTS = {
+  ProjectCloned: Cloned,
   SkillList: Schema.Struct({
     data: Schema.Array(Schema.Struct({ name: Schema.String, description: Schema.String })),
     cursor: PageCursor,

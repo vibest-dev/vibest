@@ -35,7 +35,7 @@ func projectCommand() *Command {
 					{ID: "directory", Long: "directory", Help: "The folder to clone into; a relative folder is under ~/code of the machine that clones", ValueName: "directory"},
 				},
 				Run:     projectClone,
-				Returns: []string{"project.clone"},
+				Returns: []string{"ProjectCloned"},
 			},
 			{
 				Name:  "add",
