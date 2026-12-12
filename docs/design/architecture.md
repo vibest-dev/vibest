@@ -752,15 +752,18 @@ Copied from omac `db.ts`, on the four tables of `schema.md`:
 
 ## 7. Plugin architecture
 
-**Two contexts.** A user plugin is `{ id, setup }` from `@vibest/plugin` (`packages/plugin/src/public/`), the only
-published entry point: `setup` gets the public `Context` (`options`, `session.hook("start.before")`, `session.list`,
-`get`, `send`, `event.subscribe`, the experimental `agent` and `tool` hooks and `experimental.session`), whose
-types are picked from the schema package (`packages/plugin/src/public/events.ts`). vibest's built-in integrations are
+**Two contexts.** A user plugin is `{ id, effect }` or `{ id, setup }` from `@vibest/plugin`
+(`packages/plugin/src/public/`), the only published entry point, as OpenCode has both forms: `effect` gets the public
+`Context` and runs with only its `Scope` (plus the logger and tracer) in its context, and `setup` gets the same members
+as Promises through an adapter over it. The public `Context` (`options`, `session.hook("start.before")`, `session.list`,
+`get`, `send`, `event.subscribe`, the experimental `agent` and `tool` hooks and `experimental.session`) has
+types picked from the schema package (`packages/plugin/src/public/events.ts`). vibest's built-in integrations are
 `{ id, effect }` from the workspace-only `@vibest/plugin/builtin` (`packages/plugin/src/builtin/`), whose `Context`
 also has the harness, runtime and agent transforms, the machine hooks, subscription reporting and the rest of
-`session`. Core builds the built-in context only for the static built-in list (`Builtins`); the loader accepts only
-`{ id, setup }` from a file, folder or config source and wraps it in a fresh object, and
-`packages/plugin/src/public/adapter.ts` (`fromPublic`) builds the public context from the built-in one, so both
+`session`. Core builds the built-in context only for the static built-in list (`Builtins`); the loader wraps a
+user plugin from a file, folder or config source with `toBuiltin`, and
+`packages/plugin/src/public/adapter.ts` (`fromPublic`) builds the public context from the built-in one, supervises
+the plugin's fibers (a failed one counts in `crashed`), so both
 share one loading, failure and reload path. The public hook events are sealed views decoded from the picked schemas:
 a write outside the writable fields throws, and the writable fields are decoded when the callback returns, naming the
 field on a wrong value. `VIBEST_TEST_BUILTINS` (test tooling only) names folders whose plugins load as built-ins, so

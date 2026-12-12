@@ -1,5 +1,6 @@
-import type { Plugin as PromisePlugin } from "@vibest/plugin"
+import type { Plugin as PublicPlugin } from "@vibest/plugin"
 import type { Plugin as EffectPlugin } from "@vibest/plugin/builtin"
+import { toBuiltin } from "@vibest/plugin/public/adapter"
 import { diagnose, type PluginEntry } from "@vibest/schema/config-file"
 import { messageOf } from "@vibest/schema/error"
 import { Layout } from "@vibest/schema/layout"
@@ -49,19 +50,16 @@ interface Collected {
 
 const PackageManifest = Schema.fromJsonString(Schema.Struct({ name: Schema.String, exports: Schema.Json }))
 
-export type AnyPlugin = EffectPlugin.Plugin | PromisePlugin.Plugin
+export type AnyPlugin = EffectPlugin.Plugin
 
-const isPlugin = (u: unknown): u is AnyPlugin =>
+const isPlugin = (u: unknown): u is PublicPlugin.Plugin | PublicPlugin.PromisePlugin =>
   Predicate.isObjectOrArray(u) &&
   Predicate.hasProperty(u, "id") &&
   Predicate.isString(u.id) &&
   ((Predicate.hasProperty(u, "effect") && Predicate.isFunction(u.effect)) ||
     (Predicate.hasProperty(u, "setup") && Predicate.isFunction(u.setup)))
 
-const publicPlugin = (plugin: AnyPlugin): PromisePlugin.Plugin | { readonly error: string } =>
-  "setup" in plugin
-    ? { id: plugin.id, setup: (context) => plugin.setup(context) }
-    : { error: "must export default Plugin.define({ id, setup }) from @vibest/plugin" }
+const isBuiltinForm = (u: unknown): u is AnyPlugin => isPlugin(u) && "effect" in u
 
 const PluginModule = Schema.Struct({
   default: Schema.declare(isPlugin),
@@ -230,7 +228,10 @@ export const openSources = Effect.fnUntraced(function* (timeout: Duration.Input)
       }),
       Effect.flatMap((m) =>
         Schema.decodeUnknownEffect(PluginModule)(m).pipe(
-          Effect.mapError(() => "must export default Plugin.define({ id, setup }) from @vibest/plugin"),
+          Effect.mapError(
+            () =>
+              "must export default Plugin.define({ id, effect }) or Plugin.define({ id, setup }) from @vibest/plugin",
+          ),
         ),
       ),
       Effect.result,
@@ -242,9 +243,9 @@ export const openSources = Effect.fnUntraced(function* (timeout: Duration.Input)
       revision,
       plugin: Result.isFailure(module)
         ? { error: module.failure }
-        : loader.builtin(real)
+        : loader.builtin(real) && isBuiltinForm(module.success.default)
           ? module.success.default
-          : publicPlugin(module.success.default),
+          : toBuiltin(module.success.default),
     }
 
     imported.set(file, result)

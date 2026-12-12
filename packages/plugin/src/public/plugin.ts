@@ -1,7 +1,17 @@
 import type { PublicEventOf as EventOf, PublicEventType as EventType } from "@vibest/schema/durable-event-manifest"
 import type { Session } from "@vibest/schema/session"
+import type { Effect, Scope, Stream } from "effect"
 
-import type { PluginOptions, SessionSend, Writable } from "../domain.ts"
+import type {
+  AgentFailures,
+  PluginOptions,
+  SessionFailures,
+  SessionSend,
+  SessionSendFailed,
+  SessionStopFailed,
+  ToolFailures,
+  Writable,
+} from "../domain.ts"
 import type {
   ChooseBefore as Choose,
   ChooseWrites,
@@ -21,12 +31,6 @@ export type ExecuteBefore = typeof Execute.Type
 
 export type SessionInfo = typeof Info.Type
 
-type Awaitable<A> = Promise<A> | A
-
-export interface Registration {
-  readonly dispose: () => Promise<void>
-}
-
 export interface SessionHooks {
   readonly "start.before": StartBefore
 }
@@ -39,15 +43,58 @@ export interface ToolHooks {
   readonly "experimental.execute.before": ExecuteBefore
 }
 
-type Hook<Spec> = <Name extends keyof Spec>(
+export interface Registration {
+  readonly dispose: Effect.Effect<void>
+}
+
+type Hook<Spec, Failures extends Record<keyof Spec, unknown>> = <Name extends keyof Spec>(
   name: Name,
-  callback: (event: Spec[Name]) => Awaitable<void>,
-) => Promise<Registration>
+  callback: (event: Spec[Name]) => Effect.Effect<void, Failures[Name]>,
+) => Effect.Effect<Registration, never, Scope.Scope>
 
 export interface Context {
   readonly options: PluginOptions
   readonly session: {
-    readonly hook: Hook<SessionHooks>
+    readonly hook: Hook<SessionHooks, SessionFailures>
+    readonly list: () => Effect.Effect<ReadonlyArray<SessionInfo>>
+    readonly get: (sessionId: string) => Effect.Effect<SessionInfo | undefined>
+    readonly send: (sessionId: string, input: SessionSend) => Effect.Effect<void, SessionSendFailed>
+    readonly stop: (sessionId: string) => Effect.Effect<boolean, SessionStopFailed>
+  }
+  readonly event: {
+    readonly subscribe: <T extends EventType = EventType>(input?: {
+      readonly types?: ReadonlyArray<T>
+    }) => Stream.Stream<EventOf<T>>
+  }
+  readonly agent: { readonly hook: Hook<AgentHooks, AgentFailures> }
+  readonly tool: { readonly hook: Hook<ToolHooks, ToolFailures> }
+  readonly experimental: {
+    readonly session: {
+      readonly status: (sessionId: string) => Effect.Effect<Session.Status | undefined>
+    }
+  }
+}
+
+export interface Plugin {
+  readonly id: string
+  readonly effect: (context: Context) => Effect.Effect<void, never, Scope.Scope>
+}
+
+type Awaitable<A> = Promise<A> | A
+
+export interface PromiseRegistration {
+  readonly dispose: () => Promise<void>
+}
+
+type PromiseHook<Spec> = <Name extends keyof Spec>(
+  name: Name,
+  callback: (event: Spec[Name]) => Awaitable<void>,
+) => Promise<PromiseRegistration>
+
+export interface PromiseContext {
+  readonly options: PluginOptions
+  readonly session: {
+    readonly hook: PromiseHook<SessionHooks>
     readonly list: () => Promise<ReadonlyArray<SessionInfo>>
     readonly get: (sessionId: string) => Promise<SessionInfo | undefined>
     readonly send: (sessionId: string, input: SessionSend) => Promise<void>
@@ -58,8 +105,8 @@ export interface Context {
       readonly types?: ReadonlyArray<T>
     }) => AsyncIterable<EventOf<T>>
   }
-  readonly agent: { readonly hook: Hook<AgentHooks> }
-  readonly tool: { readonly hook: Hook<ToolHooks> }
+  readonly agent: { readonly hook: PromiseHook<AgentHooks> }
+  readonly tool: { readonly hook: PromiseHook<ToolHooks> }
   readonly experimental: {
     readonly session: {
       readonly status: (sessionId: string) => Promise<Session.Status | undefined>
@@ -69,9 +116,9 @@ export interface Context {
 
 export type Cleanup = () => Promise<void> | void
 
-export interface Plugin {
+export interface PromisePlugin {
   readonly id: string
-  readonly setup: (context: Context) => Promise<Cleanup | void> | Cleanup | void
+  readonly setup: (context: PromiseContext) => Promise<Cleanup | void> | Cleanup | void
 }
 
-export const define = (plugin: Plugin) => plugin
+export const define = <P extends Plugin | PromisePlugin>(plugin: P): P => plugin

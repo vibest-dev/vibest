@@ -3,6 +3,7 @@ import { check } from "@vibest/core/agent/guard"
 import { Plugins } from "@vibest/core/plugin"
 import { Plugin as PromisePlugin, ToolRefused as PromiseToolRefused } from "@vibest/plugin"
 import { Plugin, ToolRefused } from "@vibest/plugin/builtin"
+import { toBuiltin } from "@vibest/plugin/public/adapter"
 import { testLayer } from "@vibest/testkit/fakes"
 import { ConfigProvider, Effect, Exit } from "effect"
 
@@ -261,7 +262,7 @@ describe("Guard.check and tool.execute.before hooks", () => {
           { calls: 1, refused: 1 },
         )
       }).pipe(
-        Effect.provide(testLayer({ plugins: [effectGuard, promiseGuard as never] })),
+        Effect.provide(testLayer({ plugins: [effectGuard, toBuiltin(promiseGuard)] })),
         Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: "/tmp" }))),
       )
     },

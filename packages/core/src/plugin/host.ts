@@ -8,7 +8,7 @@ import {
   toPublic,
 } from "@vibest/schema/durable-event-manifest"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Effect, FileSystem, Layer, Predicate, type PubSub, type Scope, Stream } from "effect"
+import { Cause, Effect, FileSystem, Layer, Predicate, type PubSub, type Scope, Stream } from "effect"
 
 import { Agents } from "../agent/registry.ts"
 import { Bus, type BusEvent } from "../bus.ts"
@@ -115,8 +115,16 @@ export const make = Effect.gen(function* () {
   const infos = yield* Infos.Service
   const sends = yield* Sends.Service
   const archive = yield* Archive.Service
+  const services = yield* Effect.context<never>()
 
   const contextFor: ContextFor = ({ plugin, activation, options, stats }: Input) => {
+    const failed = (cause: Cause.Cause<unknown>) => {
+      stats.crashed++
+      const error = Cause.squash(cause)
+      stats.lastError = `fiber failed: ${error instanceof Error ? error.message : Cause.pretty(cause)}`
+      Effect.runForkWith(services)(Effect.logError(`plugin ${plugin}: a fiber failed`, cause))
+    }
+
     const register = <N extends Hooks.Name>(
       name: N,
       callback: Hooks.Entry<N>["callback"],
@@ -143,6 +151,7 @@ export const make = Effect.gen(function* () {
 
     return {
       options,
+      failed,
       agent: { hook: agentHook, transform: agents.transformFor(plugin) },
       tool: { hook: toolHook },
       machine: { hook: machine },

@@ -11,8 +11,8 @@ on) or a reaction (`event.subscribe` with `session.list`, `session.get`, `sessio
    `request`.
 3. Core asks: a hook. Nobody asks: a reaction. Do not add a hook for something nobody waits on.
 4. Built-ins use the built-in context (`@vibest/plugin/builtin`, Effect form), which is workspace-only: the host builds it
-   only for vibest's built-in sources. A user plugin gets the public context (`@vibest/plugin`, `{ id, setup }` only),
-   whose types are picked from the schema package. A member moves to the public context only with a real outside use,
+   only for vibest's built-in sources. A user plugin gets the public context (`@vibest/plugin`, the Effect form `{ id, effect }`
+   with only `Scope` in its context, or the Promise form `{ id, setup }` adapted over it), whose types are picked from the schema package. A member moves to the public context only with a real outside use,
    named `experimental.` first.
 5. If removing an extension would make an accepted command silently do nothing, it is engine and belongs in core, not
    in a plugin.

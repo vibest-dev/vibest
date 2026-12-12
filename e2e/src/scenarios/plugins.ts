@@ -160,8 +160,27 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "G22",
     title:
-      "a rejection escaping a plugin's fire-and-forget code (the README notifier, throwing) does not stop vibestd: vibest doctor names the plugin and the rejection, and vibestd keeps running",
+      "a failure escaping a plugin does not stop vibestd: the README notifier in the Promise form, throwing, is an unhandled rejection and in the Effect form a failed fiber; vibest doctor names each plugin and its error, and vibestd keeps running",
     run: async (w) => {
+      const outside = `${w.root}-outside`
+      const effectForm = path.join(outside, "effect-notifier.ts")
+      await write(
+        effectForm,
+        `import { Effect, Stream } from "effect"
+import { Plugin } from "@vibest/plugin"
+
+export default Plugin.define({
+  id: "effect-notifier",
+  effect: ({ session, event }) =>
+    event.subscribe({ types: ["project.created"] }).pipe(
+      Stream.runForEach((fact) => session.send(fact.data.projectId, { text: "a project was added" })),
+      Effect.forkScoped,
+      Effect.asVoid,
+    ),
+})
+`,
+      )
+      await write(path.join(w.vibestHome, "vibest.json"), JSON.stringify({ plugins: [effectForm] }))
       await write(
         path.join(w.vibestHome, "plugins", "failure-notifier.ts"),
         `import { Plugin } from "@vibest/plugin"
@@ -178,49 +197,74 @@ export default Plugin.define({
 })
 `,
       )
-      await until("the notifier active", async () => (await w.activePlugins()).includes("failure-notifier"))
-      const pid = await w.serverPid()
-      await w.ok(["project", "add"], { cwd: w.repository })
-      await until("vibest doctor names the rejection", async () => {
-        const doctor = await w.ok(["doctor"], { timeoutMs: 120_000 })
 
-        return doctor
-          .split("\n")
-          .some((line) => line.includes("failure-notifier") && line.includes("unhandled rejection"))
-      })
-      expect((await w.serverPid()) === pid, "vibestd restarted")
-      expect((await w.activePlugins()).includes("failure-notifier"), "the notifier is no longer active")
+      try {
+        await until("both notifiers active", async () => {
+          const active = await w.activePlugins()
+
+          return active.includes("failure-notifier") && active.includes("effect-notifier")
+        })
+        const pid = await w.serverPid()
+        await w.ok(["project", "add"], { cwd: w.repository })
+        await until("vibest doctor names the rejection and the failed fiber", async () => {
+          const lines = (await w.ok(["doctor"], { timeoutMs: 120_000 })).split("\n")
+
+          return (
+            lines.some((line) => line.includes("failure-notifier") && line.includes("unhandled rejection")) &&
+            lines.some((line) => line.includes("effect-notifier") && line.includes("fiber failed"))
+          )
+        })
+        expect((await w.serverPid()) === pid, "vibestd restarted")
+        const active = await w.activePlugins()
+        expect(
+          active.includes("failure-notifier") && active.includes("effect-notifier"),
+          "a notifier is no longer active",
+        )
+      } finally {
+        await fs.rm(outside, { recursive: true, force: true })
+      }
     },
   },
   {
     id: "G23",
     title:
-      "a file plugin outside the test built-in folders that imports effect is refused, while one inside them gets it; a listed folder that does not exist does not stop vibestd",
+      "a file plugin outside the test built-in folders gets the public modules: one in the Effect form importing effect loads, one importing @vibest/plugin/builtin is refused, while one inside the folders gets the built-in context; a listed folder that does not exist does not stop vibestd",
     run: async (w) => {
       const outside = `${w.root}-outside`
-      const file = path.join(outside, "outside-effect.ts")
+      const effectForm = path.join(outside, "outside-effect.ts")
+      const builtin = path.join(outside, "outside-builtin.ts")
 
       try {
         await write(
-          file,
+          effectForm,
           `import { Effect } from "effect"
 import { Plugin } from "@vibest/plugin"
-export default Plugin.define({ id: "outside-effect", setup: () => void Effect.void })
+export default Plugin.define({ id: "outside-effect", effect: () => Effect.void })
+`,
+        )
+        await write(
+          builtin,
+          `import { Plugin } from "@vibest/plugin/builtin"
+export default Plugin.define({ id: "outside-builtin", effect: () => undefined })
 `,
         )
         await write(path.join(w.vibestHome, "plugins", "inside.ts"), plugin("inside"))
-        await write(path.join(w.vibestHome, "vibest.json"), JSON.stringify({ plugins: [file] }))
+        await write(path.join(w.vibestHome, "vibest.json"), JSON.stringify({ plugins: [effectForm, builtin] }))
         await w.freshServer({ env: { VIBEST_TEST_BUILTINS: `${w.root}:${path.join(w.root, "missing")}` } })
-        await until("the inside plugin active and the outside one failed", async () => {
+        await until("the inside and Effect-form plugins active and the built-in import failed", async () => {
           const all = await list(w)
 
           return (
             all.some((p) => p.pluginId === "inside" && p.status === "active") &&
-            all.some((p) => p.source === file && p.status === "failed")
+            all.some((p) => p.pluginId === "outside-effect" && p.status === "active") &&
+            all.some((p) => p.source === builtin && p.status === "failed")
           )
         })
-        const refused = (await list(w)).find((p) => p.source === file)
-        expect(refused?.error?.includes("effect") === true, `the outside plugin's error: ${JSON.stringify(refused)}`)
+        const refused = (await list(w)).find((p) => p.source === builtin)
+        expect(
+          refused?.error?.includes("Cannot find package '@vibest/plugin'") === true,
+          `the outside plugin's error: ${JSON.stringify(refused)}`,
+        )
       } finally {
         await fs.rm(outside, { recursive: true, force: true })
       }

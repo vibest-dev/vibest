@@ -201,18 +201,20 @@ export const runMain = BunRuntime.runMain
 
 type ModuleExports = Bun.OnLoadResultObject["exports"]
 
-const publicModules = new Map<string, ModuleExports>([["@vibest/plugin", VibestPlugin]])
+const publicModules = new Map<string, ModuleExports>([
+  ["@vibest/plugin", VibestPlugin],
+  ["effect", effect],
+  ...Object.entries(effect).flatMap(([name, value]): ReadonlyArray<readonly [string, ModuleExports]> =>
+    /^[A-Z]/.test(name) && Predicate.isObject(value) ? [[`effect/${name}`, value]] : [],
+  ),
+])
 
 const builtinModules = new Map<string, ModuleExports>([
   ...publicModules,
-  ["effect", effect],
   ["@vibest/plugin/builtin", VibestPluginBuiltin],
   ["@vibest/plugin/host", VibestPluginHost],
   ["effect/process/ChildProcess", ChildProcess],
   ["effect/process/ChildProcessSpawner", ChildProcessSpawner],
-  ...Object.entries(effect).flatMap(([name, value]): ReadonlyArray<readonly [string, ModuleExports]> =>
-    /^[A-Z]/.test(name) && Predicate.isObject(value) ? [[`effect/${name}`, value]] : [],
-  ),
 ])
 
 const testBuiltins = (process.env.VIBEST_TEST_BUILTINS ?? "")

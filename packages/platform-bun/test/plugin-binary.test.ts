@@ -31,7 +31,7 @@ export default P.Plugin.define({ id: "bundled", setup: async (ctx) => { if ("own
 `,
   "bundled/node_modules/@vibest/plugin/package.json": `{ "name": "@vibest/plugin", "version": "0.0.0", "type": "module", "main": "index.js" }`,
   "bundled/node_modules/@vibest/plugin/index.js": "export const ownCopy = true\n",
-  "effect-form.ts": `export default { id: "effect-form", effect: () => undefined }\n`,
+  "effect-form.ts": `import { Effect } from "effect"\nexport default { id: "effect-form", effect: () => Effect.void }\n`,
   "broken.ts": "export default 42\n",
 }
 
@@ -95,7 +95,7 @@ beforeAll(() => {
 }, 120_000)
 
 it(
-  "P11: the compiled binary gives a plugin its own @vibest/plugin, even one with its own copy, and loads only the { id, setup } form",
+  "P11: the compiled binary gives a plugin its own @vibest/plugin, even one with its own copy, and its own effect, and loads the { id, effect } and { id, setup } forms",
   { timeout: 60_000 },
   async () => {
     const home = await fsPromises.mkdtemp(path.join(os.tmpdir(), "vibest-p11-"))
@@ -113,7 +113,7 @@ it(
           return (
             status["shared"] === "active" &&
             status["bundled"] === "active" &&
-            status["effect-form.ts"] === "failed" &&
+            status["effect-form"] === "active" &&
             status["broken.ts"] === "failed"
           )
         })
@@ -122,7 +122,8 @@ it(
         assert.deepStrictEqual(status["shared"], ["active", undefined])
         assert.deepStrictEqual(status["bundled"], ["active", undefined])
         assert.strictEqual(status["broken.ts"]?.[0], "failed")
-        assert.include(status["effect-form.ts"]?.[1], "Plugin.define({ id, setup })")
+        assert.deepStrictEqual(status["effect-form"], ["active", undefined])
+        assert.include(status["broken.ts"]?.[1], "Plugin.define({ id, effect })")
       })
     } finally {
       await fsPromises.rm(home, { recursive: true, force: true })

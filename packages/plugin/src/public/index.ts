@@ -1,4 +1,11 @@
-export { SessionRefused, ToolRefused, type PluginOptions, type SessionSend } from "../domain.ts"
+export {
+  SessionRefused,
+  SessionSendFailed,
+  SessionStopFailed,
+  ToolRefused,
+  type PluginOptions,
+  type SessionSend,
+} from "../domain.ts"
 
 export * as Plugin from "./plugin.ts"
 
@@ -10,6 +17,9 @@ export type {
   EventOf,
   EventType,
   ExecuteBefore,
+  PromiseContext,
+  PromisePlugin,
+  PromiseRegistration,
   Registration,
   SessionHooks,
   SessionInfo,

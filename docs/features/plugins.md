@@ -83,11 +83,13 @@ facts and the old one gets nothing more.
 
 ## G13. A plugin written with Promises
 
-A plugin is `{ id, setup }` with Promises, the only form a user plugin may take: its `session.hook("start.before")` callback routes
+A user plugin takes one of two forms with the same public capabilities: `{ id, effect }` (preferred) or `{ id, setup }`
+with Promises, an adapter over the Effect form. A Promise plugin's `session.hook("start.before")` callback routes
 `vibest run -- <task>` to a real Pi and `vibest ls` names it as the decider, its `event.subscribe` iterator gets the
-agent's `session.execution.succeeded`, and deleting its file unloads it and runs the cleanup its `setup` returned. A file
-whose default export is the built-ins' `{ id, effect }` form is listed as failed with
-`must export default Plugin.define({ id, setup }) from @vibest/plugin`.
+agent's `session.execution.succeeded`, and deleting its file unloads it and runs the cleanup its `setup` returned. A
+user plugin in the Effect form runs with only its `Scope` (and vibestd's logger and tracer) in its context: a built-in
+service is not reachable from it. A file whose default export is neither form is listed as failed with
+`must export default Plugin.define({ id, effect }) or Plugin.define({ id, setup }) from @vibest/plugin`.
 
 ## G14. A builtin plugin can be removed
 
@@ -147,15 +149,20 @@ plugin keeps no state of its own: it reads each session's last activity, so a vi
 
 The built-in `vibest.guard` registers `tool.hook("experimental.execute.before")` and enforces only `VIBEST_SESSION_ID` tampering and direct `vibest.sock` requests; other commands are allowed by default unless a plugin refuses them. A built-in plugin receives `{ session: { sessionId, agent, projectId, projectDir, directory }, tool, input, cwd }`; a user plugin, through the experimental public hook, receives the picked `{ session: { sessionId, agent, directory }, tool, input, cwd }`. Either refuses a tool call with `ToolRefused({ reason })` (surfacing that exact reason to the harness pre-tool hook), and each increments `calls` and `refused` in vibestd's plugin list (`GET /api/plugin`).
 
-## G22. A rejection escaping a plugin does not stop vibestd
+## G22. A failure escaping a plugin does not stop vibestd
 
-A rejection that nothing handles, such as one thrown inside a plugin's `void (async () => { ... })()` loop, is caught
-at the process boundary: vibestd keeps running, logs it, and when the rejection came from a plugin's own code or from a
-call it made through its context, counts it in that plugin's `crashed` with `lastError` "unhandled rejection: ...";
-`vibest doctor` shows that error beside the plugin, which stays active.
+In the Promise form, a rejection that nothing handles, such as one thrown inside a plugin's
+`void (async () => { ... })()` loop, is caught at the process boundary: vibestd keeps running, logs it, and when the
+rejection came from a plugin's own code or from a call it made through its context, counts it in that plugin's
+`crashed` with `lastError` "unhandled rejection: ...". In the Effect form, a fiber of the plugin that fails (for
+example a `Stream.runForEach` forked with `Effect.forkScoped`) is the plugin's own failure: vibestd logs it naming
+the plugin and counts it with `lastError` "fiber failed: ...". `vibest doctor` shows the error beside the plugin,
+which stays active.
 
 ## G23. Test fixtures with the built-in context load only from the listed folders
 
-The E2E world's test switch (`.agents/rules/testing.md` rule 6) gives the built-in plugin context and modules
-(`effect`, `@vibest/plugin/builtin`) only to plugin files under the folders it lists; a plugin file anywhere else is
-loaded as a user plugin, and one that imports `effect` fails to load. A listed folder that does not exist is skipped.
+The E2E world's test switch (`.agents/rules/testing.md` rule 6) gives the built-in plugin context and the internal
+modules (`@vibest/plugin/builtin`, `@vibest/plugin/host`) only to plugin files under the folders it lists; a plugin
+file anywhere else is loaded as a user plugin with the public modules (`@vibest/plugin`, `effect`): one in the Effect
+form loads, and one that imports `@vibest/plugin/builtin` fails to load. A listed folder that does not exist is
+skipped.

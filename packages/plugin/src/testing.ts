@@ -277,6 +277,7 @@ export const machineHooks = (
     const registration = { dispose: Effect.void }
     yield* plugin.effect({
       options,
+      failed: () => undefined,
       agent: { hook: () => Effect.succeed(registration), transform: () => Effect.succeed(registration) },
       tool: { hook: () => Effect.succeed(registration) },
       machine: {

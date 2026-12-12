@@ -9,7 +9,46 @@ vibest means to keep; members under `experimental` may change or go in any relea
 
 ## A plugin
 
-A plugin is a module whose default export is `Plugin.define({ id, setup })`:
+A plugin is a module whose default export is `Plugin.define(...)` in one of two forms with the same capabilities:
+the Effect form `{ id, effect }`, which vibest prefers, or the Promise form `{ id, setup }`. The Promise form is
+built on the Effect form: every member, type, hook name and check on this page is the same in both, only the way a
+result comes back differs.
+
+### The Effect form
+
+```ts
+import { Plugin } from "@vibest/plugin"
+import { Effect } from "effect"
+
+export default Plugin.define({
+  id: "my-plugin",
+  effect: (context) =>
+    Effect.gen(function* () {
+      yield* context.session.hook("start.before", (event) =>
+        Effect.sync(() => {
+          if (event.prompt.startsWith("ask:")) event.harness = "pi"
+        }),
+      )
+      yield* Effect.addFinalizer(() => Effect.log("unloaded"))
+    }),
+})
+```
+
+```ts
+interface Plugin {
+  readonly id: string
+  readonly effect: (context: Context) => Effect.Effect<void, never, Scope.Scope>
+}
+```
+
+- `effect` runs once per load and has 5 seconds. Its `Scope` lasts until the plugin is unloaded or reloaded: what it
+  registers, the finalizers it adds and the fibers it forks with `Effect.forkScoped` end then.
+- The only service in a plugin's context is that `Scope` (with vibestd's logger and tracer). A plugin that asks for
+  any other service does not typecheck, and at run time it does not find one, whatever it imports.
+- A fiber of the plugin that fails is the plugin's own failure: vibestd keeps running, logs it naming the plugin, and
+  counts it in `crashed` with `lastError` "fiber failed: ...", which `vibest doctor` shows.
+
+### The Promise form
 
 ```ts
 import { Plugin } from "@vibest/plugin"
@@ -27,23 +66,31 @@ export default Plugin.define({
 ```
 
 ```ts
-interface Plugin {
+interface PromisePlugin {
   readonly id: string
-  readonly setup: (context: Context) => Promise<Cleanup | void> | Cleanup | void
+  readonly setup: (context: PromiseContext) => Promise<Cleanup | void> | Cleanup | void
 }
 
 type Cleanup = () => Promise<void> | void
 ```
 
-- `id` names the plugin in `vibest doctor`, in the routing record of a session it decided, and as the sender of the
-  messages it sends. Two plugins with one id: the second is not loaded.
 - `setup` runs once per load and has 5 seconds. What it registers lasts until the plugin is unloaded or reloaded. The
   `Cleanup` it may return runs when the plugin unloads.
-- vibestd provides `@vibest/plugin` to the plugin when it loads it: import it normally and do not bundle it. Nothing
-  else is provided; a plugin bundles or installs its own dependencies (a folder plugin may have its own
-  `node_modules`).
-- Only this form loads. A module whose default export is anything else is listed as failed with
-  `must export default Plugin.define({ id, setup }) from @vibest/plugin`.
+- A rejection nothing handles (for example one thrown in a `void (async () => { ... })()` loop) does not stop vibestd:
+  it is logged, and when it came from the plugin's own code or from a call it made through its context it counts in
+  `crashed` with `lastError` "unhandled rejection: ...".
+
+### Both forms
+
+- `id` names the plugin in `vibest doctor`, in the routing record of a session it decided, and as the sender of the
+  messages it sends. Two plugins with one id: the second is not loaded.
+- vibestd provides the modules a plugin may import: `@vibest/plugin`, `effect` and `effect/<Module>` for each
+  top-level module of `effect` (`effect/Stream`, `effect/Schema`, …). The `effect` is the one vibestd ships (the
+  version `@vibest/plugin` names as its peer dependency); import these normally and do not bundle them. Any other
+  dependency the plugin bundles or installs itself (a folder plugin may have its own `node_modules`). vibest's
+  internal modules are not provided and fail to import.
+- A module whose default export is anything else is listed as failed with
+  `must export default Plugin.define({ id, effect }) or Plugin.define({ id, setup }) from @vibest/plugin`.
 
 ### Where the file goes and how it is enabled
 
@@ -67,43 +114,48 @@ interface Context {
   readonly session: {
     readonly hook: <Name extends keyof SessionHooks>(
       name: Name,
-      callback: (event: SessionHooks[Name]) => Promise<void> | void,
-    ) => Promise<Registration>
-    readonly list: () => Promise<ReadonlyArray<SessionInfo>>
-    readonly get: (sessionId: string) => Promise<SessionInfo | undefined>
-    readonly send: (sessionId: string, input: SendInput) => Promise<void>
-    readonly stop: (sessionId: string) => Promise<boolean>
+      callback: (event: SessionHooks[Name]) => Effect.Effect<void, SessionRefused>,
+    ) => Effect.Effect<Registration, never, Scope.Scope>
+    readonly list: () => Effect.Effect<ReadonlyArray<SessionInfo>>
+    readonly get: (sessionId: string) => Effect.Effect<SessionInfo | undefined>
+    readonly send: (sessionId: string, input: SendInput) => Effect.Effect<void, SessionSendFailed>
+    readonly stop: (sessionId: string) => Effect.Effect<boolean, SessionStopFailed>
   }
   readonly event: {
     readonly subscribe: <T extends EventType = EventType>(input?: {
       readonly types?: ReadonlyArray<T>
-    }) => AsyncIterable<EventOf<T>>
+    }) => Stream.Stream<EventOf<T>>
   }
   readonly agent: {
     readonly hook: <Name extends keyof AgentHooks>(
       name: Name,
-      callback: (event: AgentHooks[Name]) => Promise<void> | void,
-    ) => Promise<Registration>
+      callback: (event: AgentHooks[Name]) => Effect.Effect<void, SessionRefused>,
+    ) => Effect.Effect<Registration, never, Scope.Scope>
   }
   readonly tool: {
     readonly hook: <Name extends keyof ToolHooks>(
       name: Name,
-      callback: (event: ToolHooks[Name]) => Promise<void> | void,
-    ) => Promise<Registration>
+      callback: (event: ToolHooks[Name]) => Effect.Effect<void, ToolRefused>,
+    ) => Effect.Effect<Registration, never, Scope.Scope>
   }
   readonly experimental: {
     readonly session: {
-      readonly status: (sessionId: string) => Promise<SessionStatus | undefined>
+      readonly status: (sessionId: string) => Effect.Effect<SessionStatus | undefined>
     }
   }
 }
 
 interface Registration {
-  readonly dispose: () => Promise<void>
+  readonly dispose: Effect.Effect<void>
 }
 
 type PluginOptions = JsonObject
 ```
+
+`PromiseContext` has the same members, with a Promise for each Effect, an `AsyncIterable` for the `Stream` of
+`event.subscribe`, and callbacks that return `Promise<void> | void` and refuse by throwing; its `hook` resolves a
+`PromiseRegistration` whose `dispose` is `() => Promise<void>`. A failure in the Effect form (`SessionSendFailed`,
+an input that does not decode) is a rejection in the Promise form.
 
 `hook` returns a `Registration`; `dispose` removes the hook early (a second call does nothing). Everything a plugin
 registered is removed when it unloads.
@@ -129,21 +181,22 @@ A hook is `<domain>.hook("<action>.<phase>")`:
 - the phase is `before` (the callback may change the event or refuse) or `after` (it observes);
 - an experimental hook's name starts with `experimental.`.
 
-An unknown hook name throws when `hook` is called, naming the hook and the supported ones, so a plugin that awaits it
-in `setup` fails to load and `vibest doctor` shows why. It never registers a hook that silently never fires.
+An unknown hook name fails `hook` (a defect in the Effect form, a rejection in the Promise form), naming the hook and
+the supported ones, so a plugin that registers it at load fails to load and `vibest doctor` shows why. It never registers a hook that silently never fires.
 
 ### How a hook event behaves
 
 - Hooks run in plugin load order, one at a time. Each callback has **5 seconds**.
 - A callback gets its own copy of the event as decided so far. It changes the event by assigning to the fields marked
   _write_ below; vibest copies those fields back only when the callback returns in time.
-- The event is sealed. Assigning to a field that is not writable, adding a field, or deleting one throws at once:
+- The event is sealed. Assigning to a field that is not writable, adding a field, or deleting one throws at once
+  (a defect in the Effect form):
   `start.before may not write machine; it may write prompt, harness, provider, model`. Values under a read-only field
   (arrays, objects) are frozen.
 - When the callback returns, every writable field is decoded against its type. A value of the wrong type fails the
   callback with the field named: `start.before wrote a value it may not: Expected string | undefined at ["harness"]`,
   and nothing it wrote is applied.
-- A callback that throws (including the two failures above) or times out counts as `crashed` or `timedOut` in
+- A callback that fails or throws (including the two failures above) or times out counts as `crashed` or `timedOut` in
   `vibest doctor` with `lastError`. What that does to the operation is given per hook below. A plugin that fails this
   way never silently stops deciding: the operation it was asked about fails, or for `tool` the failure is logged and
   counted.
@@ -175,7 +228,7 @@ The values start as the caller and the agent definition set them (`--harness`, `
 own choice, or what a handoff inherits). A later plugin sees and may overwrite an earlier one's choice; the session's
 routing record names which plugin decided each field.
 
-**Refuse**: throw `new SessionRefused({ reason })`. The start fails before any terminal or worktree exists, and the
+**Refuse**: fail with `new SessionRefused({ reason })` (the Promise form throws it). The start fails before any terminal or worktree exists, and the
 caller (for example `vibest run`) prints the reason. **Crash or timeout**: the start fails the same way with
 `plugin <id> crashed: <error>` or `plugin <id> timed out after 5s`.
 
@@ -251,7 +304,8 @@ inbox row's sender is `{ type: "plugin", plugin: <id> }`. A message to a session
 running session above it on this machine. `requestId` is an idempotency key the plugin chooses: any non-empty text of
 at most 256 characters, the same type as `requestId` of the HTTP `session.send` and of `session.inbox.enqueued`. A
 second send with the same `requestId` queues nothing, so a plugin that replays its work after a reload does not send
-twice. An input that does not decode rejects naming the field. It rejects with an error tagged `SessionSendFailed` when the
+twice. An input that does not decode is a defect naming the field (a rejection in the Promise form). It fails with
+`SessionSendFailed` when the
 session does not exist.
 
 Picked from `Session.SendInput` (`text`, `requestId`; the HTTP API's `actor` and `delivery` are left out: the
@@ -260,22 +314,22 @@ plugin is always the sender, and a plugin's message is always queued).
 ### `session.stop`
 
 ```ts
-stop(sessionId: string): Promise<boolean>
+stop(sessionId: string): Effect.Effect<boolean, SessionStopFailed>
 ```
 
 Stops a running session as `vibest stop` does, recorded as stopped by the plugin: its harness ends and its terminal
 closes; its worktree and messages stay, and the next message resumes it. It answers whether this call stopped it. A
-root or archived session rejects with an error tagged `SessionStopFailed`.
+root or archived session fails with `SessionStopFailed`.
 
 ### `event.subscribe`
 
 ```ts
-subscribe<T extends EventType = EventType>(input?: { readonly types?: ReadonlyArray<T> }): AsyncIterable<EventOf<T>>
+subscribe<T extends EventType = EventType>(input?: { readonly types?: ReadonlyArray<T> }): Stream.Stream<EventOf<T>>
 ```
 
-An `AsyncIterable` of the facts vibest records on this machine, each after it is committed, in commit order: all of
+A `Stream` (an `AsyncIterable` in the Promise form) of the facts vibest records on this machine, each after it is committed, in commit order: all of
 them, or only the `types` asked for. It is live: no replay of earlier facts, no cursor. An unknown type is logged and
-ignored. The iterable ends when the plugin unloads; leaving the `for await` loop ends it early. These are the same
+ignored. It ends when the plugin unloads; ending the stream (or leaving the `for await` loop) ends it early. These are the same
 facts and the same payloads as the HTTP event stream.
 
 Every fact has this envelope:
@@ -397,7 +451,7 @@ Fires before an agent's harness runs a tool call, through the harness's pre-tool
 | `session.agent`     | `string`     | read       | its agent                                           | `ToolExecution.session` |
 | `session.directory` | `string`     | read       | its directory                                       | `ToolExecution.session` |
 
-**Refuse**: throw `new ToolRefused({ reason })`; the harness refuses the call and the agent sees the reason. A
+**Refuse**: fail with `new ToolRefused({ reason })` (the Promise form throws it); the harness refuses the call and the agent sees the reason. A
 callback that crashes or times out is logged, counted, and skipped, so one broken plugin does not stop every tool call.
 While plugins are still loading, a tool call is refused, naming them.
 
@@ -433,8 +487,9 @@ type SessionStatus = {
 
 ```ts
 import { SessionRefused, ToolRefused } from "@vibest/plugin"
+import { Effect } from "effect"
 
-throw new SessionRefused({ reason: "no runs in the release branch" })
+Effect.fail(new SessionRefused({ reason: "no runs in the release branch" }))
 throw new ToolRefused({ reason: "writes outside the project are not allowed" })
 ```
 
@@ -461,17 +516,21 @@ Pick Pi for questions and keep Claude for the rest, only when the harness can st
 
 ```ts
 import { Plugin } from "@vibest/plugin"
+import { Effect } from "effect"
 
 export default Plugin.define({
   id: "router",
-  setup: async ({ session }) => {
-    await session.hook("start.before", (event) => {
-      const ready = (id: string) => event.harnesses.some((h) => h.harnessId === id && h.status.type === "available")
+  effect: ({ session }) =>
+    session
+      .hook("start.before", (event) =>
+        Effect.sync(() => {
+          const ready = (id: string) => event.harnesses.some((h) => h.harnessId === id && h.status.type === "available")
 
-      if (event.harness !== undefined) return
-      event.harness = event.prompt.startsWith("ask:") && ready("pi") ? "pi" : "claude"
-    })
-  },
+          if (event.harness !== undefined) return
+          event.harness = event.prompt.startsWith("ask:") && ready("pi") ? "pi" : "claude"
+        }),
+      )
+      .pipe(Effect.asVoid),
 })
 ```
 
@@ -481,16 +540,20 @@ Refuse agent runs in a protected checkout, named in the plugin's options:
 
 ```ts
 import { Plugin, SessionRefused } from "@vibest/plugin"
+import { Effect } from "effect"
 
 export default Plugin.define({
   id: "protected-dirs",
-  setup: async ({ options, session }) => {
+  effect: ({ options, session }) => {
     const protectedDirs = Array.isArray(options.dirs) ? options.dirs.filter((d) => typeof d === "string") : []
 
-    await session.hook("start.before", (event) => {
-      if (protectedDirs.some((dir) => event.directory.startsWith(dir)))
-        throw new SessionRefused({ reason: `${event.directory} is protected; run in a worktree` })
-    })
+    return session
+      .hook("start.before", (event) =>
+        protectedDirs.some((dir) => event.directory.startsWith(dir))
+          ? Effect.fail(new SessionRefused({ reason: `${event.directory} is protected; run in a worktree` }))
+          : Effect.void,
+      )
+      .pipe(Effect.asVoid)
   },
 })
 ```
@@ -500,6 +563,33 @@ export default Plugin.define({
 ### A notifier
 
 Tell a session's parent when one of its subagents fails, once per execution:
+
+```ts
+import { Plugin } from "@vibest/plugin"
+import { Effect, Stream } from "effect"
+
+export default Plugin.define({
+  id: "failure-notifier",
+  effect: ({ session, event }) =>
+    event.subscribe({ types: ["session.execution.failed"] }).pipe(
+      Stream.runForEach((fact) =>
+        Effect.gen(function* () {
+          const failed = yield* session.get(fact.data.sessionId)
+
+          if (failed?.parentSessionId == null) return
+          yield* session.send(failed.parentSessionId, {
+            text: `${failed.title} (${failed.sessionId}) failed: ${fact.data.failure.message}`,
+            requestId: `failed:${failed.sessionId}:${fact.data.executionId}`,
+          })
+        }),
+      ),
+      Effect.forkScoped,
+      Effect.asVoid,
+    ),
+})
+```
+
+The same notifier in the Promise form:
 
 ```ts
 import { Plugin } from "@vibest/plugin"

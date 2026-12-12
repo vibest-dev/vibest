@@ -42,6 +42,7 @@ describe("vibest.report-reminder", () => {
 
         const ctx: Context = {
           options: {},
+          failed: () => undefined,
           agent: { hook: () => Effect.succeed(registration), transform: () => Effect.succeed(registration) },
           tool: { hook: () => Effect.succeed(registration) },
           machine: { hook: () => Effect.succeed(registration) },

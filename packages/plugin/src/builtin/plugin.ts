@@ -1,4 +1,4 @@
-import type { Effect, Scope } from "effect"
+import type { Cause, Effect, Scope } from "effect"
 
 import type {
   AgentEditor,
@@ -57,6 +57,7 @@ interface SubscriptionDomain {
 
 export interface Context {
   readonly options: PluginOptions
+  readonly failed: (cause: Cause.Cause<unknown>) => void
   readonly agent: AgentDomain
   readonly machine: MachineDomain
   readonly runtime: RuntimeDomain

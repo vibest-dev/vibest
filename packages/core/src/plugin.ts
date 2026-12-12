@@ -1,5 +1,4 @@
 import * as VibestPlugin from "@vibest/plugin/builtin"
-import { fromPublic } from "@vibest/plugin/public/adapter"
 import { messageOf } from "@vibest/schema/error"
 import { SessionRefused, type Change, PluginInfo, PluginsNotActive, TraceEntry } from "@vibest/schema/plugin"
 import { Bounded } from "@vibest/util/bounded"
@@ -63,8 +62,6 @@ export const MACHINE_TIMEOUT = Duration.seconds(30)
 const ACTIVATION_WAIT = Duration.seconds(10)
 
 type Stats = Hooks.Stats
-
-const effectOf = (plugin: AnyPlugin) => ("effect" in plugin ? plugin.effect : fromPublic(plugin))
 
 type Loaded = Candidate & { readonly plugin: AnyPlugin }
 
@@ -229,7 +226,7 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
 
       const exit = yield* Bounded.timeoutWithoutWaiting(
         Effect.suspend(() =>
-          effectOf(plugin)(contextFor({ plugin: plugin.id, activation: running, options: candidate.options, stats })),
+          plugin.effect(contextFor({ plugin: plugin.id, activation: running, options: candidate.options, stats })),
         ).pipe(Scope.provide(scope), Registry.group(report)),
         scope,
         timeout,

@@ -1,4 +1,4 @@
-import { Cause, Effect, Exit, Scope, Stream } from "effect"
+import { Cause, Context as Services, Effect, Exit, Option, Scope, Stream } from "effect"
 import { expect, test } from "vitest"
 
 import type { Context } from "../src/builtin/index.ts"
@@ -8,8 +8,12 @@ import type { StartBefore } from "../src/public/plugin.ts"
 
 const registration = { dispose: Effect.void }
 
-const hostWith = (onStart: (callback: Parameters<Context["session"]["hook"]>[1]) => void): Context => ({
+const hostWith = (
+  onStart: (callback: Parameters<Context["session"]["hook"]>[1]) => void,
+  failed: Context["failed"] = () => undefined,
+): Context => ({
   options: {},
+  failed,
   agent: { hook: () => Effect.succeed(registration), transform: () => Effect.succeed(registration) },
   tool: { hook: () => Effect.succeed(registration) },
   machine: { hook: () => Effect.succeed(registration) },
@@ -168,4 +172,43 @@ test("session.send and session.stop decode their input and name the wrong field;
   expect(outcomes[0]).toContain('["input"]["text"]')
   expect(outcomes[1]).toContain('["sessionId"]')
   expect(outcomes[2]).toContain('supported: session.hook("start.before")')
+})
+
+class Internal extends Services.Service<Internal, { readonly secret: string }>()("vibest/Test/Internal") {}
+
+test("a user Effect plugin runs with only Scope: a built-in service is not reachable even when vibestd has it", async () => {
+  const seen: Array<boolean> = []
+  const scope = Scope.makeUnsafe()
+
+  await Effect.runPromise(
+    fromPublic({
+      id: "t",
+      effect: () => Effect.map(Effect.serviceOption(Internal), (found) => void seen.push(Option.isSome(found))),
+    })(hostWith(() => {})).pipe(Scope.provide(scope), Effect.provideService(Internal, { secret: "s" })),
+  )
+  await Effect.runPromise(Scope.close(scope, Exit.void))
+
+  expect(seen).toEqual([false])
+})
+
+test("a fiber of a user Effect plugin that fails is reported once to vibestd, naming the error", async () => {
+  const failures: Array<string> = []
+  const scope = Scope.makeUnsafe()
+
+  await Effect.runPromise(
+    fromPublic({
+      id: "t",
+      effect: () =>
+        Effect.forkScoped(Effect.andThen(Effect.yieldNow, Effect.die(new Error("loop broke")))).pipe(Effect.asVoid),
+    })(
+      hostWith(
+        () => {},
+        (cause) => void failures.push(String(Cause.squash(cause))),
+      ),
+    ).pipe(Scope.provide(scope)),
+  )
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  await Effect.runPromise(Scope.close(scope, Exit.void))
+
+  expect(failures).toEqual(["Error: loop broke"])
 })

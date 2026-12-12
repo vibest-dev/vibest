@@ -14,6 +14,7 @@ import {
   type Registration,
 } from "@vibest/plugin/builtin"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
+import { toBuiltin } from "@vibest/plugin/public/adapter"
 import { isPublicEventType, type PublicDurableEvent } from "@vibest/schema/durable-event-manifest"
 import { agentsLayer } from "@vibest/testkit/agents"
 import { memoryPluginHost } from "@vibest/testkit/bun"
@@ -360,7 +361,7 @@ describe("plugins: start hook", () => {
             source: "pro",
             revision: "-",
             options: {},
-            plugin: PromisePlugin.define({ id: "pro", setup: () => new Promise(() => {}) }),
+            plugin: toBuiltin(PromisePlugin.define({ id: "pro", setup: () => new Promise(() => {}) })),
           },
         ]),
       )
@@ -676,15 +677,17 @@ describe("plugins: tool.execute.before hook", () => {
                 : Effect.void
             }),
         }),
-        PromisePlugin.define({
-          id: "promise-tool",
-          setup: async (ctx) => {
-            await ctx.tool.hook("experimental.execute.before", async (event) => {
-              if (event.tool === "Bash" && event.input.command === "danger")
-                throw new PromiseToolRefused({ reason: "promise blocked" })
-            })
-          },
-        }) as never,
+        toBuiltin(
+          PromisePlugin.define({
+            id: "promise-tool",
+            setup: async (ctx) => {
+              await ctx.tool.hook("experimental.execute.before", async (event) => {
+                if (event.tool === "Bash" && event.input.command === "danger")
+                  throw new PromiseToolRefused({ reason: "promise blocked" })
+              })
+            },
+          }),
+        ),
       ],
     },
   )
