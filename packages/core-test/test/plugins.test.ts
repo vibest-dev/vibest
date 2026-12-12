@@ -515,6 +515,32 @@ describe("plugins: loading", () => {
   )
 
   it.live(
+    "an unreadable vibest.json keeps the plugins it last read",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const { dir, path, config } = yield* loadingFixture
+        yield* config(["./x"])
+        const running = yield* settledAfterLoad(dir)
+        assert.include(
+          (yield* running.list).map((plugin) => plugin.pluginId),
+          "x",
+        )
+        const file = path.join(dir, "vibest.json")
+        yield* fs.remove(file)
+        yield* fs.makeDirectory(file)
+        yield* until(running.configProblems, (problems) =>
+          problems.some((problem) => problem.includes("could not be read")),
+        )
+        assert.include(
+          (yield* running.list).map((plugin) => plugin.pluginId),
+          "x",
+        )
+      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    LOADING_TIMEOUT,
+  )
+
+  it.live(
     "P1: -* removes every earlier plugin and the later entries load in their order",
     () =>
       Effect.gen(function* () {

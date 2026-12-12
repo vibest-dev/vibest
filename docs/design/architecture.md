@@ -958,8 +958,9 @@ export default Plugin.define({
 `vibest.json` is one JSON document, comments and trailing commas included. Its keys are `plugins`,
 `concurrency` (a list of `{ "max" }` rules), `defaultRuntime` (the CLI's runtime for a `vibest` from a plain terminal,
 runtime-port §4), `defaultHarness` (read by `vibest.harness-default`), `providers` and `codemode`. A key vibest does
-not know, or a section that does not decode, is named by `vibest doctor` and is not applied; the other sections still
-are. `vibest onboard` and the plain-terminal onboarding write `defaultRuntime` and `defaultHarness`, keeping the other
+not know, or a section that does not decode, is named by `vibest doctor` from the file as it is now. The section keeps
+the last value that decoded, and the other sections still apply. A missing file is an empty config. Any other read
+error keeps what was in force. An edit applies without a restart. `vibest onboard` and the plain-terminal onboarding write `defaultRuntime` and `defaultHarness`, keeping the other
 keys; a file with comments is never rewritten. Machines are not configuration: `vibest machine add` and `vibest machine rm`
 record them in the event log (`machine.added`, `machine.removed`). There are no agent definitions and no user skills to
 configure (skills are builtin, §4.2).

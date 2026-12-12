@@ -46,7 +46,7 @@ describe("ConfigFile", () => {
     assert.ok(found.problems.some((problem) => problem.includes("plugins[2]")))
     assert.ok(found.problems.some((problem) => problem.includes('key "runtime"')))
     assert.ok(found.problems.some((problem) => problem.includes('key "logLevel"')))
-    assert.ok(!found.problems.some((problem) => problem.startsWith("vibest.json codemode:")))
+    assert.ok(found.problems.some((problem) => problem.startsWith("vibest.json codemode:")))
   })
 
   it("does not turn one bad section into an empty plugins list or a cleared concurrency limit", () => {
@@ -84,5 +84,13 @@ describe("ConfigFile", () => {
     assert.ok(
       found.problems.some((problem) => problem.includes("left-pad") && problem.includes("npm plugins are not loaded")),
     )
+  })
+
+  it("reports an unknown field inside a provider and keeps the fields it knows", () => {
+    const found = diagnose({ providers: { test: { name: "Local", header: "x" } } })
+
+    assert.strictEqual(found.providers?.test?.name, "Local")
+    assert.strictEqual(found.providersProblem, undefined)
+    assert.ok(found.problems.some((problem) => problem.includes('providers.test key "header"')))
   })
 })

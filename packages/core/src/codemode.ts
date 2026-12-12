@@ -33,6 +33,7 @@ export interface ExecuteOptions {
 export interface BuiltinToolsProvider {
   readonly namespace: string
   readonly problems: ReadonlyArray<string>
+  readonly reload: Effect.Effect<void>
   readonly list: () => ReadonlyArray<CodeModeTool>
   readonly execute: (input: {
     readonly tool: string
@@ -156,6 +157,7 @@ export const layer = Layer.effect(
 
       const mounted = yield* mountMcpTools(mcp, { servers: externalServers })
 
+      if (includeBuiltin && builtinTools !== undefined) yield* builtinTools.reload
       const builtinList = includeBuiltin && builtinTools !== undefined ? builtinTools.list() : []
       const allTools = [...builtinList, ...mounted.tools]
 

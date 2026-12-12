@@ -324,12 +324,26 @@ export const diagnose = (raw: Schema.Json): DiagnosedConfig => {
 
   let providers: ProvidersConfig | undefined
   let providersProblem: string | undefined
+  const providerKeys = new Set(Object.keys(ConfigProvider.Info.fields))
 
   if (raw.providers !== undefined) {
-    const decoded = Schema.decodeUnknownResult(ProvidersConfig)(raw.providers)
+    if (!isRecord(raw.providers)) providersProblem = "vibest.json providers: expected an object; it is not applied"
+    else {
+      for (const [id, provider] of Object.entries(raw.providers)) {
+        if (!isRecord(provider)) continue
 
-    if (Result.isFailure(decoded)) providersProblem = `vibest.json providers: ${firstLine(decoded.failure.message)}`
-    else providers = decoded.success
+        for (const key of Object.keys(provider)) {
+          if (providerKeys.has(key)) continue
+
+          problems.push(`vibest.json providers.${id} key "${key}" is unknown and ignored`)
+        }
+      }
+
+      const decoded = Schema.decodeUnknownResult(ProvidersConfig)(raw.providers)
+
+      if (Result.isFailure(decoded)) providersProblem = `vibest.json providers: ${firstLine(decoded.failure.message)}`
+      else providers = decoded.success
+    }
 
     if (providersProblem !== undefined) problems.push(providersProblem)
   }
@@ -353,6 +367,8 @@ export const diagnose = (raw: Schema.Json): DiagnosedConfig => {
         codemodeProblem = `vibest.json codemode: ${firstLine(decoded.failure.message)}; the allowlist is not applied`
       else codemode = decoded.success
     }
+
+    if (codemodeProblem !== undefined) problems.push(codemodeProblem)
   }
 
   return {

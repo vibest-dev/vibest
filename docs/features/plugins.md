@@ -3,8 +3,10 @@
 vibestd loads plugins from the vibest home's plugins folder and from `vibest.json`. A `plugins` entry is a path
 (`./`, `../`, `/` or `file://`), a builtin id (`vibest.` is reserved for builtins), or `-id` to remove one. An object
 entry is `{ "plugin", "options" }`. `vibest doctor` names an unknown key, a bad section and an entry it did not load;
-one bad section does not drop the others. The file is JSON with comments and trailing commas. Each capability below
-says what it is and when it counts as working.
+one bad section does not drop the others. The file is JSON with comments and trailing commas. Every section is read from the file as it is now, without a
+restart: `vibest doctor` and a CodeMode run both see the current text. A section that does not decode keeps the last
+value that did, and doctor names the problem. A missing file is an empty config. Any other read error keeps what was
+in force. Each capability below says what it is and when it counts as working.
 
 ## G1. Listing plugins
 

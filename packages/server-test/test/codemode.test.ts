@@ -549,4 +549,43 @@ const digest = ${JSON.stringify(skillDigest)}`,
         assert.strictEqual(both._tag, "InvalidRequest")
       }).pipe(Effect.provide(servedOnTestLayer())),
   )
+
+  it.effect(
+    "reads codemode.vibest again, keeps the last allowlist when the section or the file cannot be used, and does not restore the default",
+    () =>
+      Effect.gen(function* () {
+        const layout = yield* Layout
+        const file = path.join(layout.home, "vibest.json")
+
+        const declarations = Effect.gen(function* () {
+          const rawClient = yield* connect(layout.socket)
+          const client = yield* asCli(rawClient, layout.home)
+
+          return yield* client["server.codemode"]["codemode.declarations"]({ query: { server: "vibest" } })
+        })
+
+        const initial = yield* declarations
+
+        fs.writeFileSync(file, JSON.stringify({ codemode: { vibest: ["session.list"] } }))
+
+        const narrowed = yield* declarations
+        assert.include(narrowed.declarations, "session_list")
+        assert.notInclude(narrowed.declarations, "project_search")
+        assert.notStrictEqual(narrowed.toolCount, initial.toolCount)
+
+        fs.writeFileSync(file, JSON.stringify({ codemode: { vibest: { bad: true } } }))
+        const invalid = yield* declarations
+        assert.include(invalid.declarations, "session_list")
+        assert.notInclude(invalid.declarations, "project_search")
+        assert.strictEqual(invalid.toolCount, narrowed.toolCount)
+        assert.ok(invalid.problems.some((problem) => problem.includes("codemode")))
+
+        fs.rmSync(file)
+        fs.mkdirSync(file)
+        const unreadable = yield* declarations
+        assert.strictEqual(unreadable.toolCount, narrowed.toolCount)
+        assert.ok(unreadable.problems.some((problem) => problem.includes("could not be read")))
+        fs.rmSync(file, { recursive: true })
+      }).pipe(Effect.provide(servedOnTestLayer())),
+  )
 })

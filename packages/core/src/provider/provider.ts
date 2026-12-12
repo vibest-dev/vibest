@@ -3,7 +3,7 @@ import { InvalidRequest, messageOf } from "@vibest/schema/error"
 import { Layout } from "@vibest/schema/layout"
 import { ConfigProvider, type Integration } from "@vibest/schema/provider"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Context, Effect, FileSystem, Layer, Option } from "effect"
+import { Context, Effect, FileSystem, Layer, Predicate } from "effect"
 
 import { PlatformNode } from "../effect/platform.ts"
 import { ModelsDev } from "./models-dev.ts"
@@ -66,11 +66,23 @@ export const make = Effect.gen(function* () {
   const modelsDev = yield* ModelsDev.Service
 
   const configured = fs.readFileString(layout.config).pipe(
-    Effect.option,
-    Effect.flatMap((text) => {
-      if (Option.isNone(text)) return Effect.succeed({})
+    Effect.map((text) => ({ kind: "text" as const, text })),
+    Effect.catchTag(
+      "PlatformError",
+      (error): Effect.Effect<{ kind: "missing" } | { kind: "unreadable"; message: string }> =>
+        Predicate.isTagged(error.reason, "NotFound")
+          ? Effect.succeed({ kind: "missing" })
+          : Effect.succeed({ kind: "unreadable", message: messageOf(error) }),
+    ),
+    Effect.flatMap((read) => {
+      if (read.kind === "missing") return Effect.succeed({})
 
-      return Effect.try(() => parseConfigText(text.value)).pipe(
+      if (read.kind === "unreadable")
+        return Effect.fail(
+          new InvalidRequest({ message: `vibest.json could not be read (${read.message})`, field: "providers" }),
+        )
+
+      return Effect.try(() => parseConfigText(read.text)).pipe(
         Effect.flatMap((raw) => {
           const found = diagnose(raw)
 

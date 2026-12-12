@@ -288,9 +288,19 @@ export const openSources = Effect.fnUntraced(function* (timeout: Duration.Input)
     )
 
   const readConfig = Effect.gen(function* () {
-    const text = yield* fs.readFileString(layout.config).pipe(Effect.option)
+    const read: { kind: "text"; text: string } | { kind: "missing" } | { kind: "unreadable"; message: string } =
+      yield* fs.readFileString(layout.config).pipe(
+        Effect.map((text) => ({ kind: "text" as const, text })),
+        Effect.catchTag(
+          "PlatformError",
+          (error): Effect.Effect<{ kind: "missing" } | { kind: "unreadable"; message: string }> =>
+            Predicate.isTagged(error.reason, "NotFound")
+              ? Effect.succeed({ kind: "missing" })
+              : Effect.succeed({ kind: "unreadable", message: messageOf(error) }),
+        ),
+      )
 
-    if (Option.isNone(text)) {
+    if (read.kind === "missing") {
       lastPlugins = []
       lastConcurrency = undefined
       yield* publish([])
@@ -298,7 +308,15 @@ export const openSources = Effect.fnUntraced(function* (timeout: Duration.Input)
       return
     }
 
-    const parsed = yield* Effect.try(() => loader.parseJsonc(text.value)).pipe(Effect.result)
+    if (read.kind === "unreadable") {
+      yield* publish([
+        `${layout.config} could not be read (${read.message}); the last valid plugins and concurrency are kept`,
+      ])
+
+      return
+    }
+
+    const parsed = yield* Effect.try(() => loader.parseJsonc(read.text)).pipe(Effect.result)
 
     if (Result.isFailure(parsed)) {
       yield* publish([
