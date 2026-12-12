@@ -113,47 +113,112 @@ export const graph = (entry: string, provided: ReadonlySet<string>) => {
   return { files: [...files], unresolved: [...unresolved] }
 }
 
-const TOP_LEVEL_AWAIT = /"await" can only be used inside an "async" function/
+const AWAIT_OUTSIDE_ASYNC = /"await" can only be used inside an "async" function/
 
 const PROVIDED = new Set(["effect", "@vibest/plugin"])
 
-const buildFailure = (logs: ReadonlyArray<{ readonly message: string }>) =>
-  logs.some((log) => TOP_LEVEL_AWAIT.test(log.message))
-    ? "a plugin cannot use top-level await: move it into effect or setup"
-    : logs.map((log) => log.message).join("; ")
+const buildFailure = (logs: ReadonlyArray<BuildMessage | ResolveMessage>) =>
+  logs
+    .map((log) => {
+      const shown = Bun.inspect(log, { colors: false })
 
-export const evaluate = async (entry: string, provided: ReadonlyMap<string, unknown>) => {
-  const built = await Bun.build({
-    entrypoints: [entry],
-    format: "cjs",
-    target: "bun",
-    packages: "external",
-    throw: false,
-  })
+      return AWAIT_OUTSIDE_ASYNC.test(log.message)
+        ? `await outside an async function: a plugin has no top-level await (move it into effect or setup), and a function that awaits must be async\n${shown}`
+        : shown
+    })
+    .join("\n")
 
+const compile = async (file: string, importer: (specifier: string) => Promise<object>) => {
+  const built = await Bun.build({ entrypoints: [file], format: "cjs", target: "bun", external: ["*"], throw: false })
   const output = built.outputs[0]
 
   if (!built.success || output === undefined) throw new Error(buildFailure(built.logs))
-  const run: unknown = vm.runInThisContext((await output.text()).replace(/^\/\/ @bun[^\n]*\n/, ""), { filename: entry })
 
-  if (!Predicate.isFunction(run)) throw new Error("the plugin did not build to a CommonJS function")
+  const script: vm.Script = Reflect.construct(vm.Script, [
+    (await output.text()).replace(/^\/\/ @bun[^\n]*\n/, ""),
+    { filename: file, importModuleDynamically: importer },
+  ])
+
+  const run: object = script.runInThisContext()
+
+  if (!Predicate.isFunction(run)) throw new Error(`${file} did not build to a CommonJS function`)
+
+  return run
+}
+
+const refused = (id: string) =>
+  new Error(
+    `Cannot find package '${packageName(id)}' for '${id}': vibestd provides @vibest/plugin, effect and effect/<Module>`,
+  )
+
+export const evaluate = async (entry: string, provided: ReadonlyMap<string, object>): Promise<object> => {
   const nativeRequire = module.createRequire(entry)
+  const compiled = new Map<string, Function>()
+  const instances = new Map<string, { exports: object }>()
+  const local = (file: string) => SCANNED.test(file) && !file.split(path.sep).includes("node_modules")
 
-  const require = (id: string) => {
-    if (provided.has(id)) return provided.get(id)
+  const resolve = (id: string, dir: string) => {
+    if (provided.has(id) || module.isBuiltin(id)) return id
 
-    if (PROVIDED.has(packageName(id)))
-      throw new Error(
-        `Cannot find package '${packageName(id)}' for '${id}': vibestd provides @vibest/plugin, effect and effect/<Module>`,
-      )
+    if (PROVIDED.has(packageName(id))) throw refused(id)
 
-    return nativeRequire(id)
+    return Bun.resolveSync(id.startsWith("file://") ? url.fileURLToPath(id) : id, dir)
   }
 
-  const loaded = { exports: {} }
-  run(loaded.exports, require, loaded, entry, path.dirname(entry))
+  const instance = (file: string): object => {
+    const known = instances.get(file)
 
-  return loaded.exports
+    if (known !== undefined) return known.exports
+    const run = compiled.get(file)
+
+    if (run === undefined) throw new Error(`${file} is required by a computed path; import it with a literal path`)
+    const loaded = { exports: {} }
+    instances.set(file, loaded)
+    run(loaded.exports, requireFrom(file), loaded, file, path.dirname(file))
+
+    return loaded.exports
+  }
+
+  const requireFrom = (file: string) => {
+    const dir = path.dirname(file)
+
+    const require = (id: string) => {
+      const shared = provided.get(id)
+
+      if (shared !== undefined) return shared
+      const target = resolve(id, dir)
+
+      return local(target) ? instance(target) : nativeRequire(target)
+    }
+
+    return Object.assign(require, { resolve: (id: string) => resolve(id, dir) })
+  }
+
+  const importFrom =
+    (file: string) =>
+    async (id: string): Promise<object> => {
+      const shared = provided.get(id)
+
+      if (shared !== undefined) return shared
+      const target = resolve(id, path.dirname(file))
+
+      if (!local(target)) return import(target)
+
+      if (!compiled.has(target)) compiled.set(target, await compile(target, importFrom(target)))
+
+      return instance(target)
+    }
+
+  const files = graph(entry, new Set([...provided.keys()].map(packageName))).files.filter(local)
+
+  for (const [file, run] of await Promise.all(
+    [entry, ...files.filter((file) => file !== entry)].map(
+      async (file) => [file, await compile(file, importFrom(file))] as const,
+    ),
+  ))
+    compiled.set(file, run)
+
+  return instance(entry)
 }
 
 export const watch = (directory: string, changed: (name: string) => void, failed: (error: Error) => void) => {

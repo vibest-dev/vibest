@@ -88,6 +88,75 @@ it("a plugin with a top-level await fails to load, telling the author where to m
       (e: Error) => e.message,
     )
 
-  assert.strictEqual(error, "a plugin cannot use top-level await: move it into effect or setup")
+  assert.include(error, "a plugin has no top-level await (move it into effect or setup)")
+  assert.include(error, "tla.ts:1")
+  await fs.rm(dir, { recursive: true })
+})
+
+const fixture = async (files: Record<string, string>) => {
+  const dir = await folder()
+
+  for (const [name, text] of Object.entries(files)) await write(path.join(dir, name), text)
+
+  const loaded = await Platform.makePluginLoader().load(path.join(dir, "index.ts"), false)
+
+  return { dir, loaded: Object.fromEntries(Object.entries(loaded)) }
+}
+
+it("a plugin imports dynamically: a builtin, a computed specifier, and a local file that stays one module", async () => {
+  const { dir, loaded } = await fixture({
+    "index.ts": `export const probe = async () => {
+  const name = "node:os"
+  const first = await import("./lazy.ts")
+  const again = await import("./lazy.ts")
+
+  return [typeof (await import("node:path")).join, typeof (await import(name)).platform, first === again, first.value]
+}
+`,
+    "lazy.ts": "export const value = 7\n",
+  })
+
+  assert.deepStrictEqual(await loaded.probe(), ["function", "function", true, 7])
+  await fs.rm(dir, { recursive: true })
+})
+
+it("a plugin's ESM-only dependency loads through import conditions", async () => {
+  const { dir, loaded } = await fixture({
+    "index.ts": 'export { value } from "esm-only"\n',
+    "node_modules/esm-only/package.json": JSON.stringify({
+      name: "esm-only",
+      type: "module",
+      exports: { import: "./index.js" },
+    }),
+    "node_modules/esm-only/index.js": "export const value = 'esm'\n",
+  })
+
+  assert.strictEqual(loaded.value, "esm")
+  await fs.rm(dir, { recursive: true })
+})
+
+it("each file of a plugin sees its own __dirname and import.meta", async () => {
+  const { dir, loaded } = await fixture({
+    "index.ts": 'export { here } from "./sub/helper.ts"\nexport const entry = __dirname\n',
+    "sub/helper.ts": "export const here = [__dirname, import.meta.dir, import.meta.url]\n",
+  })
+
+  assert.strictEqual(loaded.entry, dir)
+  assert.deepStrictEqual(loaded.here, [
+    path.join(dir, "sub"),
+    path.join(dir, "sub"),
+    `file://${path.join(dir, "sub", "helper.ts")}`,
+  ])
+  await fs.rm(dir, { recursive: true })
+})
+
+it("a plugin's require.resolve finds a builtin and a dependency's asset by package name", async () => {
+  const { dir, loaded } = await fixture({
+    "index.ts": 'export const found = [require.resolve("node:path"), require.resolve("assets/data.txt")]\n',
+    "node_modules/assets/package.json": JSON.stringify({ name: "assets" }),
+    "node_modules/assets/data.txt": "data\n",
+  })
+
+  assert.deepStrictEqual(loaded.found, ["path", path.join(dir, "node_modules", "assets", "data.txt")])
   await fs.rm(dir, { recursive: true })
 })
