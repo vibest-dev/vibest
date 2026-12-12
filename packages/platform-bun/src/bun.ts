@@ -31,6 +31,7 @@ import * as VibestPlugin from "@vibest/plugin"
 import { pre } from "@vibest/plugin-builtins"
 import * as VibestPluginEffect from "@vibest/plugin/effect"
 import * as VibestPluginHost from "@vibest/plugin/host"
+import { diagnose, parseConfigText } from "@vibest/schema/config-file"
 import { messageOf } from "@vibest/schema/error"
 import { Layout, UserUid } from "@vibest/schema/layout"
 import { VibestApiTools } from "@vibest/server/codemode/vibest-api-tools"
@@ -44,19 +45,7 @@ import * as TcpListener from "@vibest/server/tcp-listener"
 import { UpdateCheck } from "@vibest/server/update-check"
 import { LayerNode } from "@vibest/util/layer-node"
 import * as effect from "effect"
-import {
-  Cause,
-  Duration,
-  Effect,
-  FileSystem,
-  Layer,
-  Predicate,
-  Schedule,
-  Schema,
-  type Scope,
-  Stdio,
-  Stream,
-} from "effect"
+import { Cause, Duration, Effect, FileSystem, Layer, Predicate, Schedule, type Scope, Stdio, Stream } from "effect"
 import { Digest, SecureRandom } from "effect/crypto"
 import { FetchHttpClient, type HttpClient } from "effect/http"
 import * as ChildProcess from "effect/process/ChildProcess"
@@ -214,7 +203,7 @@ const provided = new Map<string, ModuleExports>([
 
 const providedPackages: ReadonlySet<string> = new Set(provided.keys().map(packageName))
 
-export const parseJsonc = (text: string) => Schema.decodeUnknownSync(Schema.Json)(Bun.JSONC.parse(text))
+export const parseJsonc = (text: string) => parseConfigText(text)
 
 export const makePluginLoader = (): PluginLoader["Service"] => {
   const { keyLocalImports, load } = pluginLoads()
@@ -457,7 +446,13 @@ export const replacements: LayerNode.Replacements = [
       name: "vibest/Builtins",
       layer: Layer.effect(
         Builtins,
-        Effect.flatMap(Layout, (layout) => pre(layout.home, parseJsonc, (file) => fs.readFileSync(file, "utf8"))),
+        Effect.flatMap(Layout, (layout) =>
+          pre(
+            layout.home,
+            (text) => diagnose(parseConfigText(text)).defaultHarness,
+            (file) => fs.readFileSync(file, "utf8"),
+          ),
+        ),
       ),
       deps: [
         PlatformNode.fileSystem,

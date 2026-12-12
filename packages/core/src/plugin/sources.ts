@@ -1,6 +1,6 @@
 import type { Plugin as PromisePlugin } from "@vibest/plugin"
 import type { Plugin as EffectPlugin } from "@vibest/plugin/effect"
-import { ConfigFile } from "@vibest/schema/config-file"
+import { diagnose, type PluginEntry } from "@vibest/schema/config-file"
 import { messageOf } from "@vibest/schema/error"
 import { Layout } from "@vibest/schema/layout"
 import { LayerNode } from "@vibest/util/layer-node"
@@ -23,10 +23,6 @@ export class PluginLoader extends Context.Service<
 
 export const pluginLoaderNode = LayerNode.unbound(PluginLoader)
 
-export class InvalidPluginPath extends Schema.TaggedError<InvalidPluginPath>()("InvalidPluginPath", {
-  target: Schema.String,
-}) {}
-
 export interface Candidate {
   readonly source: string
   readonly revision: string
@@ -48,10 +44,6 @@ interface Collected {
   readonly paths: Set<string>
   readonly listings: Set<string>
 }
-
-const PluginConfig = Schema.Struct({ plugins: ConfigFile.fields.plugins, concurrency: ConfigFile.fields.concurrency })
-
-type PluginConfig = typeof PluginConfig.Type
 
 const PackageManifest = Schema.fromJsonString(Schema.Struct({ name: Schema.String, exports: Schema.Json }))
 
@@ -133,8 +125,20 @@ export const openSources = Effect.fnUntraced(function* (timeout: Duration.Input)
   const layout = yield* Layout
   const loader = yield* PluginLoader
   const imported = new Map<string, Imported>()
-  let lastConfig: PluginConfig = { plugins: [] }
-  let warnedConfiguredRuntime = false
+  let lastPlugins: ReadonlyArray<PluginEntry> = []
+  let lastConcurrency: Schema.Json | undefined
+  let diagnosedProblems: ReadonlyArray<string> = []
+  let loggedProblems = ""
+
+  const publish = (problems: ReadonlyArray<string>) => {
+    diagnosedProblems = problems
+    const text = problems.join("\n")
+    const log = text !== "" && text !== loggedProblems
+
+    loggedProblems = text
+
+    return log ? Effect.logWarning(text) : Effect.void
+  }
 
   const sha = (bytes: Uint8Array) => digest.digestHex(Digest.sha256, bytes)
   const utf8 = (s: string) => new TextEncoder().encode(s)
@@ -246,7 +250,12 @@ export const openSources = Effect.fnUntraced(function* (timeout: Duration.Input)
         plugin: { error },
       })
 
-      if (!isLocal(target)) return failed("npm plugins are not supported yet")
+      if (!isLocal(target))
+        return failed(
+          target.startsWith("vibest.")
+            ? `"${target}" is not an opt-in builtin; the vibest. prefix is only for builtins, and one that is always on needs no entry`
+            : `"${target}" is not a path or a builtin id (vibest.); npm plugins are not loaded`,
+        )
       const file = yield* entry(target, paths).pipe(Effect.orElseSucceed(() => undefined))
 
       if (file !== target) listings.add(target)
@@ -281,31 +290,36 @@ export const openSources = Effect.fnUntraced(function* (timeout: Duration.Input)
   const readConfig = Effect.gen(function* () {
     const text = yield* fs.readFileString(layout.config).pipe(Effect.option)
 
-    if (Option.isNone(text)) return (lastConfig = { plugins: [] })
+    if (Option.isNone(text)) {
+      lastPlugins = []
+      lastConcurrency = undefined
+      yield* publish([])
 
-    return yield* Effect.try(() => loader.parseJsonc(text.value)).pipe(
-      Effect.tap((raw) =>
-        Effect.gen(function* () {
-          const configured = isJsonObject(raw) && raw.runtime !== undefined
+      return
+    }
 
-          if (!configured || warnedConfiguredRuntime) return
-          warnedConfiguredRuntime = true
-          yield* Effect.logWarning(
-            `${layout.config}: "runtime" is ignored; run vibest in the runtime's terminal, pass --runtime, or set "defaultRuntime" with vibest onboard`,
-          )
-        }),
-      ),
-      Effect.flatMap(Schema.decodeUnknownEffect(PluginConfig)),
-      Effect.tap((config) => Effect.sync(() => (lastConfig = config))),
-      Effect.tapError((e) =>
-        Effect.logWarning(`${layout.config} ignored, keeping its last valid plugins: ${messageOf(e)}`),
-      ),
-      Effect.orElseSucceed(() => lastConfig),
-    )
+    const parsed = yield* Effect.try(() => loader.parseJsonc(text.value)).pipe(Effect.result)
+
+    if (Result.isFailure(parsed)) {
+      yield* publish([
+        `${layout.config} could not be read (${messageOf(parsed.failure)}); the last valid plugins and concurrency are kept`,
+      ])
+
+      return
+    }
+
+    const found = diagnose(parsed.success)
+
+    if (!found.pluginsInvalid) lastPlugins = found.plugins
+
+    if (!found.concurrencyInvalid) lastConcurrency = found.concurrency
+
+    yield* publish(found.problems)
   })
 
   const operations = Effect.gen(function* () {
-    const config = yield* readConfig
+    yield* readConfig
+    const problems = [...diagnosedProblems]
     const paths = new Set([layout.config, layout.plugins])
     const listings = new Set([layout.plugins])
     const listed = yield* fs.readDirectory(layout.plugins).pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []))
@@ -320,10 +334,9 @@ export const openSources = Effect.fnUntraced(function* (timeout: Duration.Input)
 
     const configured: Array<Operation> = []
 
-    for (const raw of config.plugins ?? []) {
-      const { target, options } = Predicate.isString(raw)
-        ? { target: raw, options: {} }
-        : { target: raw.package, options: raw.options ?? {} }
+    for (const raw of lastPlugins) {
+      const target = Predicate.isString(raw) ? raw : raw.plugin
+      const options = Predicate.isString(raw) ? {} : (raw.options ?? {})
 
       if (target.startsWith("-")) {
         configured.push({ type: "remove", target: target.slice(1) })
@@ -336,20 +349,23 @@ export const openSources = Effect.fnUntraced(function* (timeout: Duration.Input)
       }
 
       const resolved = target.startsWith("file://")
-        ? yield* Effect.try(() => new URL(target)).pipe(
-            Effect.flatMap(path.fromFileUrl),
-            Effect.mapError(() => new InvalidPluginPath({ target })),
-          )
-        : path.resolve(layout.home, target)
+        ? yield* Effect.try(() => new URL(target)).pipe(Effect.flatMap(path.fromFileUrl), Effect.option)
+        : Option.some(path.resolve(layout.home, target))
 
-      paths.add(resolved)
-      configured.push({ type: "add", target: resolved, options })
+      if (Option.isNone(resolved)) {
+        problems.push(`vibest.json plugins entry ${JSON.stringify(target)} is not a file URL`)
+        continue
+      }
+
+      paths.add(resolved.value)
+      configured.push({ type: "add", target: resolved.value, options })
     }
 
     return {
-      concurrency: config.concurrency,
+      concurrency: lastConcurrency,
       operations: [...discovered, ...configured],
       watched: { paths, listings } satisfies Collected,
+      problems,
     }
   })
 

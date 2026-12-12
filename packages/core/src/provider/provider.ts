@@ -1,18 +1,14 @@
-import { ConfigFile } from "@vibest/schema/config-file"
-import { InvalidRequest } from "@vibest/schema/error"
+import { diagnose, parseConfigText } from "@vibest/schema/config-file"
+import { InvalidRequest, messageOf } from "@vibest/schema/error"
 import { Layout } from "@vibest/schema/layout"
 import { ConfigProvider, type Integration } from "@vibest/schema/provider"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Context, Effect, FileSystem, Layer, Schema } from "effect"
+import { Context, Effect, FileSystem, Layer, Option } from "effect"
 
 import { PlatformNode } from "../effect/platform.ts"
 import { ModelsDev } from "./models-dev.ts"
 
 export * as Provider from "./provider.ts"
-
-const decodeConfig = Schema.decodeUnknownEffect(
-  Schema.fromJsonString(Schema.Struct({ providers: ConfigFile.fields.providers })),
-)
 
 export type Configured = Readonly<Record<string, ConfigProvider.Info>>
 
@@ -70,12 +66,28 @@ export const make = Effect.gen(function* () {
   const modelsDev = yield* ModelsDev.Service
 
   const configured = fs.readFileString(layout.config).pipe(
-    Effect.orElseSucceed(() => "{}"),
-    Effect.flatMap(decodeConfig),
-    Effect.map((file) => file.providers ?? {}),
-    Effect.mapError(
-      (issue) => new InvalidRequest({ message: `vibest.json providers: ${issue.message}`, field: "providers" }),
-    ),
+    Effect.option,
+    Effect.flatMap((text) => {
+      if (Option.isNone(text)) return Effect.succeed({})
+
+      return Effect.try(() => parseConfigText(text.value)).pipe(
+        Effect.flatMap((raw) => {
+          const found = diagnose(raw)
+
+          return found.providersProblem === undefined
+            ? Effect.succeed(found.providers ?? {})
+            : Effect.fail(new InvalidRequest({ message: found.providersProblem, field: "providers" }))
+        }),
+        Effect.mapError((issue) =>
+          issue instanceof InvalidRequest
+            ? issue
+            : new InvalidRequest({
+                message: `vibest.json could not be read (${messageOf(issue)})`,
+                field: "providers",
+              }),
+        ),
+      )
+    }),
   )
 
   const definitions = Effect.gen(function* () {

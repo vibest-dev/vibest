@@ -4,13 +4,13 @@ import type { CodeModeTool } from "@vibest/core/codemode/mcp-bridge"
 import { PlatformNode } from "@vibest/core/effect/platform"
 import { CODEMODE } from "@vibest/protocol/access"
 import { VibestApi } from "@vibest/protocol/api"
-import { ConfigFile } from "@vibest/schema/config-file"
+import { diagnose, parseConfigText } from "@vibest/schema/config-file"
 import { PROTOCOL_HEADER } from "@vibest/schema/headers"
 import { Json } from "@vibest/schema/json"
 import { Layout } from "@vibest/schema/layout"
 import { PROTOCOL } from "@vibest/schema/version"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Effect, FileSystem, Layer, Option, Path, Predicate, Schema } from "effect"
+import { Effect, FileSystem, Layer, Option, Path, Predicate, Result, Schema } from "effect"
 import { HttpClientRequest } from "effect/http"
 import { OpenApi } from "effect/http-api"
 
@@ -129,19 +129,34 @@ const allowlistOf = (setting: Schema.Json | undefined): Allowlist => {
   }
 }
 
+const closedAllowlist = (problem: string): Allowlist => ({ operations: new Set(), problems: [problem] })
+
 const readConfiguredAllowlist = (fs: FileSystem.FileSystem, path: Path.Path, home: string): Effect.Effect<Allowlist> =>
   Effect.gen(function* () {
-    const raw = yield* fs.readFileString(path.join(home, "vibest.json")).pipe(Effect.orElseSucceed(() => undefined))
-    const decoded = raw === undefined ? Option.none() : parseJsonOption(raw)
+    const text = yield* fs.readFileString(path.join(home, "vibest.json")).pipe(Effect.option)
 
-    const codemode = Option.flatMap(
-      decoded,
-      Schema.decodeUnknownOption(Schema.Struct({ codemode: ConfigFile.fields.codemode })),
-    )
+    if (Option.isNone(text)) return DEFAULT_ALLOWLIST
 
-    if (Option.isNone(codemode) || codemode.value.codemode === undefined) return DEFAULT_ALLOWLIST
+    const parsed = yield* Effect.try(() => parseConfigText(text.value)).pipe(Effect.result)
 
-    const allowlist = allowlistOf(codemode.value.codemode.vibest)
+    if (Result.isFailure(parsed)) {
+      const problem = `vibest.json could not be read, so the codemode.vibest allowlist is not applied`
+      yield* Effect.logWarning(problem)
+
+      return closedAllowlist(problem)
+    }
+
+    const found = diagnose(parsed.success)
+
+    if (found.codemodeProblem !== undefined) {
+      yield* Effect.logWarning(found.codemodeProblem)
+
+      return closedAllowlist(found.codemodeProblem)
+    }
+
+    if (found.codemode === undefined) return DEFAULT_ALLOWLIST
+
+    const allowlist = allowlistOf(found.codemode.vibest)
 
     for (const problem of allowlist.problems) yield* Effect.logWarning(problem)
 
