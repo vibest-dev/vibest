@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 
-export const SPILL_BYTES = 50 * 1024
+export const SPILL_BYTES = 20 * 1024
 
 export const Spilled = Schema.Struct({
   truncated: Schema.Literal(true).annotate({ description: "The answer was too large to return; the file holds it" }),

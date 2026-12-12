@@ -15,6 +15,8 @@ type Json = Schema.Json
 export interface Stated {
   readonly operationId: string
   readonly stream: boolean
+  readonly paged: boolean
+  readonly output: SchemaType.Declared | undefined
   readonly type: string | undefined
   readonly errors: ReadonlyArray<string>
 }
@@ -24,10 +26,23 @@ const isObject = (value: Json | undefined): value is Schema.JsonObject =>
 
 const member = (value: Json | undefined, key: string): Json | undefined => (isObject(value) ? value[key] : undefined)
 
-const declared = (schema: Json | undefined, root: Schema.JsonObject, prefix = COMPONENTS): string => {
-  const { type, declarations } = SchemaType.declare(schema, root, prefix)
+export const text = (declared: SchemaType.Declared): string => [declared.type, ...declared.declarations].join("\n\n")
 
-  return [type, ...declarations].join("\n\n")
+const declared = (schema: Json | undefined, root: Schema.JsonObject, prefix = COMPONENTS): string =>
+  text(SchemaType.declare(schema, root, prefix))
+
+const resolved = (schema: Json | undefined, root: Schema.JsonObject): Json | undefined => {
+  const ref = member(schema, "$ref")
+
+  return Predicate.isString(ref) && ref.startsWith(COMPONENTS)
+    ? member(member(member(root, "components"), "schemas"), ref.slice(COMPONENTS.length))
+    : schema
+}
+
+const isPage = (schema: Json | undefined, root: Schema.JsonObject): boolean => {
+  const properties = member(resolved(schema, root), "properties")
+
+  return member(properties, "data") !== undefined && member(properties, "cursor") !== undefined
 }
 
 const errorTags = (responses: Json | undefined): ReadonlyArray<string> =>
@@ -59,15 +74,15 @@ export const stated = (root: Json, operation: Json): Stated => {
   const events = member(member(member(member(content, "text/event-stream"), "schema"), "properties"), "data")
   const stream = events !== undefined
 
+  const answer = json ?? (stream ? member(events, "contentSchema") : undefined)
+  const output = answer === undefined ? undefined : SchemaType.declare(answer, components, COMPONENTS)
+
   return {
     operationId: String(member(operation, "operationId")),
     stream,
-    type:
-      json !== undefined
-        ? declared(json, components)
-        : stream
-          ? declared(member(events, "contentSchema"), components)
-          : undefined,
+    paged: json !== undefined && isPage(json, components),
+    output,
+    type: output === undefined ? undefined : text(output),
     errors: [...new Set(errorTags(responses))],
   }
 }

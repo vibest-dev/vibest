@@ -432,7 +432,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "D17",
     title:
-      "D17 an answer over 50 KiB is written to a file: vibest issue ls prints the small answer its help states (truncated, outputFile, byteCount, outputType, itemCount), the file holds the whole page as JSON of the type its help states, and --full prints that page itself",
+      "D17 an answer over 20 KiB is written to a file: vibest issue ls prints the small answer its help states (truncated, outputFile, byteCount, outputType, itemCount), the file holds the whole page as JSON of the type its help states, and --full prints that page itself",
     run: async (w) => {
       const count = 30
       await w.ok(["project", "add", w.repository])

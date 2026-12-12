@@ -37,7 +37,7 @@ vibest runs coding agents (sessions) in terminal panes, one worktree each, and c
 
 Every command has `--help` with its full flags. Anything the commands above do not cover goes through `vibest api`, which reaches every vibestd operation: start with `vibest api` (its groups), `vibest api <group>` or `vibest api --search '<words>'`, then `vibest api <operation> --help` for its fields and an example. It takes each field as a flag in kebab case (`--session-id`), a repeated flag for a list and `--data '<json>'` for nested values, and prints vibestd's answer as JSON.
 
-Read a command's `--help` for the shape of what it prints: the TypeScript type of its JSON and the errors it can fail with. An answer over 50 KiB comes back as `{ truncated: true, outputFile, byteCount, outputType, itemCount? }`: the whole answer is JSON in `outputFile`, of type `outputType`; read the part you need with `jq` or a ranged read instead of the whole file, or pass `--full` when you need it on stdout.
+Read a command's `--help` for the shape of what it prints: the TypeScript type of its JSON and the errors it can fail with. An answer over 20 KiB comes back as `{ truncated: true, outputFile, byteCount, outputType, itemCount? }`: the whole answer is JSON in `outputFile`, of type `outputType`; read the part you need with `jq` or a ranged read instead of the whole file, or pass `--full` when you need it on stdout.
 
 ## Secrets and sign-in
 

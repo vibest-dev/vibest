@@ -12,7 +12,7 @@ import { Spill } from "./spill.ts"
 export * as ToolOutput from "./tool-output.ts"
 
 export const MAX_LINES = 2_000
-export const MAX_BYTES = SPILL_BYTES
+export const MAX_BYTES = 50 * 1024
 
 const encoder = new TextEncoder()
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" })

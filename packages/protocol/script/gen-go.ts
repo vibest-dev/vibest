@@ -928,6 +928,7 @@ const renderOperation = (root: Json, routePath: string, method: string, operatio
     ...(member(operation, "x-vibest-here") === undefined && !names.has("machine") ? ["Machine: true"] : []),
     ...(fields.length > 0 ? [`Fields: []Field{${fields.join(", ")}}`] : []),
     ...(stated.type === undefined ? [] : [`Returns: ${JSON.stringify(stated.type)}`]),
+    ...(stated.paged ? ["Paged: true"] : []),
     ...(stated.errors.length > 0 ? [`Errors: ${goStrings(stated.errors)}`] : []),
   ]
 

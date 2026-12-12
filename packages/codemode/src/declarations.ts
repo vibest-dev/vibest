@@ -10,6 +10,7 @@ export interface DeclarationTool {
   readonly description?: string | undefined
   readonly inputSchema?: Schema.JsonObject | undefined
   readonly outputSchema?: Schema.JsonObject | undefined
+  readonly output?: SchemaType.Declared | undefined
 }
 
 export const schemaToType = (schema: Schema.JsonObject): string => {
@@ -31,7 +32,13 @@ const docComment = (description: string | undefined, indent: string): string => 
 
 export const renderToolSignature = (tool: DeclarationTool): string => {
   const input = tool.inputSchema === undefined ? "unknown" : schemaToType(tool.inputSchema)
-  const output = tool.outputSchema === undefined ? "unknown" : schemaToType(tool.outputSchema)
+
+  const output =
+    tool.output !== undefined
+      ? tool.output.type
+      : tool.outputSchema === undefined
+        ? "unknown"
+        : schemaToType(tool.outputSchema)
 
   return `${SchemaType.toIdentifier(tool.name)}(args?: ${input}): Promise<${output}>;`
 }
@@ -62,8 +69,11 @@ export const renderDeclarations = (tools: ReadonlyArray<DeclarationTool>): strin
   const toolsBlock =
     serverBlocks.length === 0 ? "declare const tools: {};" : `declare const tools: {\n${serverBlocks.join("\n")}\n};`
 
+  const declared = [...new Set(tools.flatMap((tool) => tool.output?.declarations ?? []))]
+
   return [
     toolsBlock,
+    ...declared,
     "declare const input: unknown;",
     "declare function load(key: string): unknown;",
     "declare function store(key: string, value: unknown): void;",

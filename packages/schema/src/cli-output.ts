@@ -1,11 +1,10 @@
 import { Schema } from "effect"
 
 import { MachineKind, MachineLoad } from "./machine.ts"
+import { PageCursor } from "./page.ts"
 import { Info as SecretInfo } from "./secret.ts"
 import { RuntimeRow, Update } from "./server.ts"
 import { HarnessModel } from "./session.ts"
-
-const Cursor = Schema.Struct({ next: Schema.optional(Schema.String) })
 
 const Stopped = Schema.Struct({
   status: Schema.Literal("stopped"),
@@ -36,7 +35,7 @@ export const CLI_OUTPUTS = {
   Removed: Schema.Struct({ removed: Schema.String.annotate({ description: "What was removed, as it was named" }) }),
   SkillList: Schema.Struct({
     data: Schema.Array(Schema.Struct({ name: Schema.String, description: Schema.String })),
-    cursor: Cursor,
+    cursor: PageCursor,
   }),
   SecretPresence: Schema.Record(Schema.String, Schema.Boolean).annotate({
     description:
@@ -59,6 +58,6 @@ export const CLI_OUTPUTS = {
         ),
       }),
     ),
-    cursor: Cursor,
+    cursor: PageCursor,
   }),
 } as const

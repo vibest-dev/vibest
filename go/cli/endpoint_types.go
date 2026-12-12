@@ -64,6 +64,7 @@ type Operation struct {
 	Machine bool
 	Fields  []Field
 	Returns string
+	Paged   bool
 	Errors  []string
 }
 

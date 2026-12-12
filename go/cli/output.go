@@ -30,7 +30,7 @@ func indented(text string) string {
 	return strings.Join(lines, "\n")
 }
 
-func returnedHelp(name string) string {
+func returnedHelp(spec *Command, name string) string {
 	if declared, ok := CLIOutputs[name]; ok {
 		return "one line of JSON, as TypeScript:\n\n" + indented(declared)
 	}
@@ -43,6 +43,9 @@ func returnedHelp(name string) string {
 		text = "one JSON line per event, until interrupted; each event of " + op.ID + ", as TypeScript:\n\n" + indented(op.Returns)
 	default:
 		text = "one line of JSON, the answer of " + op.ID + ", as TypeScript:\n\n" + indented(op.Returns)
+	}
+	if op.Paged && takesCursor(spec) {
+		text += "\n\nThe list continues while cursor.next is present: pass it as --cursor for the next page"
 	}
 	if len(op.Errors) > 0 {
 		text += "\n\nFails with one of these error tags: " + strings.Join(op.Errors, ", ")
@@ -59,7 +62,7 @@ func outputHelp(spec *Command) string {
 	}
 	parts := make([]string, len(spec.Returns))
 	for i, name := range spec.Returns {
-		parts[i] = returnedHelp(name)
+		parts[i] = returnedHelp(spec, name)
 	}
 	text := "Output: " + strings.Join(parts, "\n\nOr, depending on the arguments: ")
 	if spec.Spills {
@@ -80,4 +83,13 @@ func minimalAnswer(m *Matches) bool {
 
 func isSpilled(value any) bool {
 	return member(value, "truncated") == true && isString(member(value, "outputFile"))
+}
+
+func takesCursor(spec *Command) bool {
+	for _, arg := range spec.options() {
+		if arg.Long == "cursor" {
+			return true
+		}
+	}
+	return false
 }
