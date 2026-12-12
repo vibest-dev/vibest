@@ -4,7 +4,7 @@ import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 
 import { described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
-import { CallerMiddleware, ProtocolMiddleware, UserMiddleware } from "../middleware.ts"
+import { CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
 import { Page } from "../page.ts"
 
 const ServerPath = { server: Schema.String }
@@ -20,16 +20,12 @@ const endpoints = HttpApiGroup.make("server.mcp").add(
     payload: Mcp.ServerConfig,
     success: Mcp.ServerInfo,
     error: [Forbidden, Mcp.ConfigError],
-  })
-    .middleware(UserMiddleware)
-    .pipe(described("Add or update an MCP server", "user")),
+  }).pipe(described("Add or update an MCP server", "agent")),
   HttpApiEndpoint.delete("mcp.remove", "/api/mcp/server/:server", {
     params: ServerPath,
     success: Schema.Void,
     error: [Forbidden, Mcp.McpServerNotFound, Mcp.ConfigError],
-  })
-    .middleware(UserMiddleware)
-    .pipe(described("Remove an MCP server", "user")),
+  }).pipe(described("Remove an MCP server", "agent")),
   HttpApiEndpoint.post("mcp.connect", "/api/mcp/server/:server/connect", {
     params: ServerPath,
     success: Mcp.ServerInfo,

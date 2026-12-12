@@ -1,7 +1,6 @@
 import { Mcp } from "@vibest/core/mcp"
 import { ToolOutput } from "@vibest/core/tool-output"
 import { VibestApi } from "@vibest/protocol/api"
-import { UserCaller } from "@vibest/protocol/middleware"
 import { Mcp as McpSchema } from "@vibest/schema/mcp"
 import { pageReply } from "@vibest/schema/page"
 import { Effect, Option } from "effect"
@@ -47,8 +46,8 @@ export const McpHandler = HttpApiBuilder.group(VibestApi, "server.mcp", (handler
           }
         }),
       )
-      .handle("mcp.add", ({ params, payload }) => UserCaller.use(() => mcp.add(params.server, payload)))
-      .handle("mcp.remove", ({ params }) => UserCaller.use(() => mcp.remove(params.server)))
+      .handle("mcp.add", ({ params, payload }) => mcp.add(params.server, payload))
+      .handle("mcp.remove", ({ params }) => mcp.remove(params.server))
       .handle("mcp.connect", ({ params }) =>
         checks
           .requireMcpServer("mcp.connect", params.server)

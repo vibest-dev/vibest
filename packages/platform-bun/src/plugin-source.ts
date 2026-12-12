@@ -3,8 +3,10 @@ import module from "node:module"
 import os from "node:os"
 import path from "node:path"
 import url from "node:url"
+import vm from "node:vm"
 
-const nativeRequire = module.createRequire(import.meta.url)
+import { Predicate } from "effect"
+
 const SCANNED = /\.[cm]?[jt]sx?$/
 const LOCAL = /^(\.{1,2}\/|\/|file:\/\/)/
 
@@ -111,49 +113,134 @@ export const graph = (entry: string, provided: ReadonlySet<string>) => {
   return { files: [...files], unresolved: [...unresolved] }
 }
 
-const LOAD = /\?vibest-load=\d+$/
+const AWAIT_OUTSIDE_ASYNC = /"await" can only be used inside an "async" function/
 
-export const pluginLoads = () => {
-  let loads = 0
-  const loadOf = new Map<string, number>()
+const PROVIDED = new Set(["effect", "@vibest/plugin"])
 
-  const keyLocalImports = (build: Bun.PluginBuilder) =>
-    build.onResolve({ filter: LOCAL }, (args) => {
-      const n = loadOf.get(args.importer)
+const buildFailure = (logs: ReadonlyArray<BuildMessage | ResolveMessage>) =>
+  logs
+    .map((log) => {
+      const shown = Bun.inspect(log, { colors: false })
 
-      if (n === undefined) return undefined
-      const resolved = resolveLocal(args.path, path.dirname(args.importer))
-
-      if (!("file" in resolved)) return undefined
-
-      return {
-        path: resolved.file.split(path.sep).includes("node_modules")
-          ? resolved.file
-          : `${resolved.file}?vibest-load=${n}`,
-      }
+      return AWAIT_OUTSIDE_ASYNC.test(log.message)
+        ? `await outside an async function: a plugin has no top-level await (move it into effect or setup), and a function that awaits must be async\n${shown}`
+        : shown
     })
+    .join("\n")
 
-  const load = (entry: string, files: ReadonlyArray<string>) => {
-    const loading = new Set(
-      files.flatMap((file) => {
-        try {
-          return [file, fs.realpathSync(file)]
-        } catch {
-          return [file]
-        }
-      }),
-    )
+const compile = async (file: string, importer: (specifier: string) => Promise<object>) => {
+  const built = await Bun.build({ entrypoints: [file], format: "cjs", target: "bun", external: ["*"], throw: false })
+  const output = built.outputs[0]
 
-    for (const key of Object.keys(nativeRequire.cache))
-      if (loading.has(key.replace(LOAD, ""))) delete nativeRequire.cache[key]
-    const n = ++loads
+  if (!built.success || output === undefined) throw new Error(buildFailure(built.logs))
 
-    for (const file of loading) loadOf.set(file, n)
+  const script: vm.Script = Reflect.construct(vm.Script, [
+    (await output.text()).replace(/^\/\/ @bun[^\n]*\n/, ""),
+    { filename: file, importModuleDynamically: importer },
+  ])
 
-    return import(`${entry}?vibest-load=${n}`)
+  const run: object = script.runInThisContext()
+
+  if (!Predicate.isFunction(run)) throw new Error(`${file} did not build to a CommonJS function`)
+
+  return run
+}
+
+const refused = (id: string) =>
+  new Error(
+    `Cannot find package '${packageName(id)}' for '${id}': vibestd provides @vibest/plugin, effect and effect/<Module>`,
+  )
+
+export const evaluate = async (entry: string, provided: ReadonlyMap<string, object>): Promise<object> => {
+  const nativeRequire = module.createRequire(entry)
+  const packages = new Set([...provided.keys()].map(packageName))
+  const compiled = new Map<string, Function>()
+  const instances = new Map<string, { exports: object }>()
+  const namespaces = new Map<string, object>()
+  const own = (file: string) => path.isAbsolute(file) && !file.split(path.sep).includes("node_modules")
+  const code = (file: string) => own(file) && SCANNED.test(file)
+  const local = (file: string) => code(file) || (own(file) && file.endsWith(".json"))
+
+  const resolve = (id: string, dir: string) => {
+    if (provided.has(id) || module.isBuiltin(id)) return id
+
+    if (PROVIDED.has(packageName(id))) throw refused(id)
+
+    return Bun.resolveSync(id.startsWith("file://") ? url.fileURLToPath(id) : id, dir)
   }
 
-  return { keyLocalImports, load }
+  const compileGraph = async (root: string) => {
+    const files = [root, ...graph(root, packages).files].filter((file) => code(file) && !compiled.has(file))
+
+    for (const [file, run] of await Promise.all(
+      [...new Set(files)].map(async (file) => [file, await compile(file, importFrom(file))] as const),
+    ))
+      compiled.set(file, run)
+  }
+
+  const instance = (file: string): object => {
+    const known = instances.get(file)
+
+    if (known !== undefined) return known.exports
+
+    if (file.endsWith(".json")) {
+      const json = { exports: JSON.parse(fs.readFileSync(file, "utf8")) }
+      instances.set(file, json)
+
+      return json.exports
+    }
+
+    const run = compiled.get(file)
+
+    if (run === undefined) throw new Error(`${file} is required by a computed path; import it with a literal path`)
+    const loaded = { exports: {} }
+    instances.set(file, loaded)
+    run(loaded.exports, requireFrom(file), loaded, file, path.dirname(file))
+
+    return loaded.exports
+  }
+
+  const namespaceOf = (file: string) => {
+    const value = instance(file)
+    const known = namespaces.get(file) ?? (Array.isArray(value) ? { default: value } : { ...value, default: value })
+    namespaces.set(file, known)
+
+    return known
+  }
+
+  const requireFrom = (file: string) => {
+    const dir = path.dirname(file)
+
+    const require = (id: string) => {
+      const shared = provided.get(id)
+
+      if (shared !== undefined) return shared
+      const target = resolve(id, dir)
+
+      return local(target) ? instance(target) : nativeRequire(target)
+    }
+
+    return Object.assign(require, { resolve: (id: string) => resolve(id, dir) })
+  }
+
+  const importFrom =
+    (file: string) =>
+    async (id: string): Promise<object> => {
+      const shared = provided.get(id)
+
+      if (shared !== undefined) return shared
+      const target = resolve(id, path.dirname(file))
+
+      if (!local(target)) return import(target)
+
+      if (code(target)) await compileGraph(target)
+
+      return target.endsWith(".json") ? namespaceOf(target) : instance(target)
+    }
+
+  await compileGraph(entry)
+
+  return instance(entry)
 }
 
 export const watch = (directory: string, changed: (name: string) => void, failed: (error: Error) => void) => {

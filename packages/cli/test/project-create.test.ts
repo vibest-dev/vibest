@@ -206,7 +206,6 @@ describe("multi-repository isolated workspace", () => {
   sessionTest(
     "vibest project create prints the project as JSON and warns about uncommitted changes",
     Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path
       const home = (yield* Layout).home
       const sources = yield* scopedRealPathTempDirectory("vibest-sources-")
@@ -233,20 +232,6 @@ describe("multi-repository isolated workspace", () => {
         ["app", "sdk"],
       )
       assert.deepStrictEqual(project.folders[0]!.uncommitted, [" M README.md"])
-
-      const again = path.join(directory, "nope")
-
-      const agent = yield* runVibest(sources, { ...env, VIBEST_SESSION_ID: "abcd1234-abcd-4abc-8abc-abcd1234abcd" }, [
-        "project",
-        "create",
-        again,
-        "--from",
-        sdk,
-      ])
-
-      assert.strictEqual(agent.code, 1)
-      assert.match(agent.stderr, /^Forbidden: /)
-      assert.isFalse(yield* fs.exists(again))
 
       const usage = yield* runVibest(sources, env, ["project", "create", path.join(directory, "missing")])
       assert.strictEqual(usage.code, 2)

@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -102,6 +103,16 @@ func ServerOptionsForCommand(vibestHome, program, arg0 string, args []string) Se
 	}
 }
 
+func ServerEnv(environ []string) []string {
+	var kept []string
+	for _, entry := range harnessdetect.Without(environ) {
+		if name, _, _ := strings.Cut(entry, "="); !slices.Contains(sock.SessionEnvKeys, name) {
+			kept = append(kept, entry)
+		}
+	}
+	return kept
+}
+
 func spawnDetachedServer(options ServerOptions) (<-chan struct{}, error) {
 	if err := os.MkdirAll(options.VibestHome, 0o777); err != nil {
 		return nil, unavailable(options.SocketPath, "failed to create "+options.VibestHome+": "+sock.OSErrorText(err))
@@ -116,7 +127,7 @@ func spawnDetachedServer(options ServerOptions) (<-chan struct{}, error) {
 		return nil, unavailable(options.SocketPath, "failed to open "+options.LogPath+": "+sock.OSErrorText(err))
 	}
 	defer logFile.Close()
-	env := append(harnessdetect.Without(os.Environ()), "VIBEST_HOME="+options.VibestHome)
+	env := append(ServerEnv(os.Environ()), "VIBEST_HOME="+options.VibestHome)
 	for _, pair := range options.Env {
 		env = append(env, pair[0]+"="+pair[1])
 	}

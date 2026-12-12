@@ -17,7 +17,7 @@ import { randomId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import { type OutboxItem, PROMPT_MAX } from "@vibest/schema/machine"
 import { controlPath, REMOTE_LINE, sshArgv, wantsLogin } from "@vibest/server/machine/ssh"
-import { runVibest, tempDirectory, until, untilVirtual, yieldToIo } from "@vibest/testkit/fakes"
+import { until, untilVirtual, yieldToIo } from "@vibest/testkit/fakes"
 import {
   A_ENTRY,
   COMMIT,
@@ -136,15 +136,6 @@ describe("the remote caller", () => {
       assert.strictEqual(hello.machineId, self.id)
       assert.deepStrictEqual(yield* remotes, [])
     }).pipe(Effect.scoped, Effect.provide(served())),
-  )
-
-  it.live("vibest connect is the user's: an agent is refused", () =>
-    Effect.gen(function* () {
-      const home = yield* tempDirectory("vibest-home-")
-      const run = yield* runVibest(home, { HOME: home, VIBEST_HOME: home, VIBEST_SESSION_ID: randomId() }, ["connect"])
-      assert.strictEqual(run.code, 1)
-      assert.include(run.stderr, "an agent may not run vibest connect")
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 })
 

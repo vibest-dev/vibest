@@ -21,8 +21,6 @@ import { ProjectNotFound } from "@vibest/schema/project"
 import { AmbiguousSession } from "@vibest/schema/session"
 import { Context, Effect, FileSystem, Layer, Option, Path, Predicate, type Result } from "effect"
 
-import { forwardedUser, userRefused } from "../gates.ts"
-
 type Access = typeof ACCESS
 
 type Allowed<K extends keyof Access> = Access[K] extends readonly unknown[] ? Access[K][number] : Access[K]
@@ -110,7 +108,7 @@ export const make = Effect.gen(function* () {
   const knownAt = (directory: string) =>
     atProject(directory).pipe(Effect.flatMap((at) => knownProject(projectStore, at)))
 
-  const project = (method: MethodOf<"agent" | "owner" | "user" | "cli">) =>
+  const project = (method: MethodOf<"agent" | "owner" | "cli">) =>
     Effect.gen(function* () {
       const id = projectOf(yield* Caller)
 
@@ -126,7 +124,7 @@ export const make = Effect.gen(function* () {
       return { id, directory }
     })
 
-  const readProject = (method: MethodOf<"agent" | "owner" | "user">) =>
+  const readProject = (method: MethodOf<"agent" | "owner">) =>
     Effect.flatMap(Caller, (c) => (projectOf(c) === undefined ? Effect.succeed(undefined) : project(method)))
 
   const machineFromCaller = (
@@ -146,11 +144,30 @@ export const make = Effect.gen(function* () {
       return { id: "local", ...at }
     })
 
-  const userOnly = (method: MethodOf<"user">) =>
-    Effect.flatMap(Caller, (c) =>
-      Predicate.isTagged(c, "Cli") || Predicate.isTagged(c, "Tcp") || forwardedUser(c)
-        ? Effect.succeed(c)
-        : Effect.fail(new Forbidden({ method, message: userRefused(method), actionBy: "user" })),
+  const ownProject = Effect.map(Caller, (c) =>
+    Predicate.isTagged(c, "Session") ? c.projectId : callingSession(c) === undefined ? undefined : null,
+  )
+
+  const inOwnProject = (method: string, projectId: string | undefined) =>
+    Effect.flatMap(ownProject, (own) =>
+      own === undefined || own === projectId
+        ? Effect.void
+        : Effect.fail(
+            new Forbidden({
+              method,
+              message:
+                own === null
+                  ? `${method} acts on this machine's projects, and a session of another machine has none here`
+                  : `${method} reaches beyond project ${own}; a session acts only on its own project`,
+            }),
+          ),
+    )
+
+  const sessionInOwnProject = (method: string, sessionId: string) =>
+    Effect.flatMap(ownProject, (own) =>
+      own === undefined
+        ? Effect.void
+        : Effect.flatMap(sessionStore.projectOfSession(sessionId), (projectId) => inOwnProject(method, projectId)),
     )
 
   const self = (method: MethodOf<"self">, id: string) =>
@@ -193,7 +210,9 @@ export const make = Effect.gen(function* () {
     project,
     readProject,
     machineFromCaller,
-    userOnly,
+    ownProject,
+    inOwnProject,
+    sessionInOwnProject,
     self,
     mcpScope,
     requireMcpServer,

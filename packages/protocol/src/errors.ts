@@ -19,8 +19,7 @@ export class ProtocolRejected extends GuidedError<ProtocolRejected>()(
   },
   409,
   (e) => ({
-    action: `Ask the user to run \`vibest upgrade\`, which restarts vibestd and the agents on one version; ${e.method} was not run.`,
-    actionBy: "user",
+    action: `Run \`vibest upgrade\`, which restarts vibestd and the agents on one version; ${e.method} was not run.`,
   }),
 ) {}
 
@@ -68,7 +67,6 @@ export class ServerBusy extends GuidedError<ServerBusy>()(
       "\n",
     ),
     action: "Let the listed work finish or stop it, then stop vibestd again.",
-    actionBy: "user",
   }),
 ) {}
 

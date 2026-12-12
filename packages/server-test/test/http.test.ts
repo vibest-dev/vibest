@@ -434,7 +434,7 @@ describe("vibestd's unified HTTP API", () => {
       const refused = (answer: { readonly tag?: string | undefined; readonly message?: string | undefined }) =>
         answer.tag === "ProtocolRejected" ||
         answer.tag === "InvalidCaller" ||
-        (answer.tag === "Forbidden" && /is an agent's own|^only the user runs/.test(answer.message ?? ""))
+        (answer.tag === "Forbidden" && /is an agent's own/.test(answer.message ?? ""))
 
       for (const [route, item] of Object.entries(document.paths))
         for (const [method, operation] of Object.entries(item)) {

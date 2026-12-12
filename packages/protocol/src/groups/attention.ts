@@ -69,12 +69,12 @@ const endpoints = HttpApiGroup.make("server.attention").add(
           command: "attention resolve",
           output: "page",
           about:
-            "End an item. With a message the user answers it: the message goes to the item's session as the user's. Without one the user dismisses it, or an agent withdraws its own once it no longer needs it; --all is every open item, for the user",
+            "End an item. With a message the caller answers it: the message goes to the item's session as the caller's. Without one the caller dismisses it, or withdraws its own once it no longer needs it; --all is every open item",
           args: ["attentionId", "message"],
           fields: {
             attentionId: ITEM_REF,
             message: { help: TEXT_HELP, stdin: true },
-            all: "Every open item of this project (the user only)",
+            all: "Every open item of this project",
           },
         },
       }),

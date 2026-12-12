@@ -232,13 +232,7 @@ describe("the event stream", () => {
       yield* c["server.session"]["session.seen"]({ params: { sessionId: id }, payload: { finishedTurns: 1 } })
       yield* next((e): e is WatchEvent => isSession("idle", 1)(e))
       assert.deepStrictEqual(yield* herdr.runtime.seen!(terminal), { finishedTurns: 1, seenTurn: 1 })
-      assert.strictEqual(
-        (yield* Effect.flip(
-          entryClient["server.session"]["session.seen"]({ params: { sessionId: id }, payload: { finishedTurns: 1 } }),
-        ))._tag,
-        "Forbidden",
-        "only the user marks what they saw",
-      )
+      yield* entryClient["server.session"]["session.seen"]({ params: { sessionId: id }, payload: { finishedTurns: 1 } })
     }),
   )
 
@@ -365,15 +359,25 @@ describe("the event stream", () => {
   )
 
   test(
-    "the event stream is the user's: a root session is refused",
+    "a root session's event stream carries its own project's rows, not another project's",
     Effect.gen(function* () {
       const { entryClient } = yield* withEntry
+      const other = yield* asCli(yield* client, yield* makeRepository)
+      const frames = yield* Queue.unbounded<unknown>()
 
-      const refused = yield* Effect.flip(
-        entryClient["server.event"]["event.subscribe"]({ query: {} }).pipe(Effect.flatMap(Stream.runDrain)),
+      yield* entryClient["server.event"]["event.subscribe"]({ query: { types: ["issue.updated"] } }).pipe(
+        Effect.flatMap((stream) => Stream.runForEach(stream, (frame) => Queue.offer(frames, frame))),
+        Effect.forkScoped,
       )
 
-      assert.strictEqual(refused._tag, "Forbidden")
+      assert.include(JSON.stringify(yield* Queue.take(frames)), "server.connected")
+      yield* other["server.issue"]["issue.create"]({ headers: {}, payload: { title: "elsewhere" } })
+      yield* entryClient["server.issue"]["issue.create"]({ headers: {}, payload: { title: "here" } })
+
+      const first = JSON.stringify(yield* Queue.take(frames))
+
+      assert.include(first, "here")
+      assert.notInclude(first, "elsewhere")
     }),
   )
 

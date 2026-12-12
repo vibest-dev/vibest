@@ -133,7 +133,7 @@ describe("AttentionStore", () => {
   )
 
   it.effect(
-    "an agent withdraws only its own item, untold; another's item and --all are the user's, and the user's dismissal tells the session",
+    "an agent withdraws its own item, untold; another's item it dismisses, and the dismissal tells that session who ended it",
     () =>
       Effect.gen(function* () {
         const attention = yield* AttentionStore.Service
@@ -146,22 +146,11 @@ describe("AttentionStore", () => {
         const mine = yield* attention.open(project, ASKER, { summary: "a or b?" }, agent(ASKER))
         const theirs = yield* attention.open(project, BUILDER, { summary: "merge?" }, agent(BUILDER))
 
-        const refused = (input: { readonly attentionId?: string; readonly all?: boolean }) =>
-          Effect.flip(attention.resolve(project, input, agent(ASKER))).pipe(Effect.map((e) => e.message))
-
-        assert.strictEqual(yield* refused({ all: true }), "--all is only for the user; pass your attention id")
-        assert.strictEqual(yield* refused({}), "pass your attention id")
-        assert.strictEqual(
-          yield* refused({ attentionId: theirs.attentionId }),
-          `${theirs.attentionId} belongs to another session`,
-        )
-        assert.isNull((yield* attention.get(project, theirs.attentionId)).resolvedAt)
-
         yield* attention.resolve(project, { attentionId: mine.attentionId }, agent(ASKER))
 
         assert.isNotNull((yield* attention.get(project, mine.attentionId)).resolvedAt)
         assert.deepStrictEqual(
-          (yield* attention.resolve(project, { attentionId: theirs.attentionId }, { type: "user" })).map(
+          (yield* attention.resolve(project, { attentionId: theirs.attentionId }, agent(ASKER))).map(
             (item) => item.resolvedAt !== null,
           ),
           [true],
@@ -179,7 +168,9 @@ describe("AttentionStore", () => {
         assert.deepStrictEqual(yield* told(ASKER), [])
         assert.match(
           (yield* told(BUILDER)).join(),
-          new RegExp(`The user dismissed your attention item ${theirs.attentionId} \\("merge\\?"\\) without an answer`),
+          new RegExp(
+            `Session ${ASKER} dismissed your attention item ${theirs.attentionId} \\("merge\\?"\\) without an answer`,
+          ),
         )
       }).pipe(Effect.provide(memory())),
   )

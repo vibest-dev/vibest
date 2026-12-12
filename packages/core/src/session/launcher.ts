@@ -1,4 +1,5 @@
 import { Harness as PluginHarness } from "@vibest/plugin/builtin"
+import { SESSION_ID_ENV, SECRETS_KEY_ENV } from "@vibest/schema/caller-env"
 import { messageOf } from "@vibest/schema/error"
 import { randomId } from "@vibest/schema/id"
 import { Layout, VibestCommand } from "@vibest/schema/layout"
@@ -34,7 +35,6 @@ import { listProjectRepositories, projectRoot } from "../project/create.ts"
 import { ProjectStore } from "../project/store.ts"
 import { Runtimes, type Runtime, type Terminal } from "../runtime/registry.ts"
 import { Secret } from "../secret/secret.ts"
-import { KEY_ENV } from "../secret/store.ts"
 import { mainCheckout, repositoryDirectoryName } from "../worktree.ts"
 import { Git } from "../worktree/git.ts"
 import { Executions, notStartedMessage, Pickup } from "./executions.ts"
@@ -149,9 +149,9 @@ export const make = Effect.gen(function* () {
   )
 
   const vibestEnv = (session: SessionRow) => ({
-    VIBEST_SESSION_ID: session.id,
+    [SESSION_ID_ENV]: session.id,
     VIBEST_HOME: layout.home,
-    [KEY_ENV]: "",
+    [SECRETS_KEY_ENV]: "",
   })
 
   const boardFor = Effect.fn("Launcher.boardFor")(function* (session: SessionRow) {

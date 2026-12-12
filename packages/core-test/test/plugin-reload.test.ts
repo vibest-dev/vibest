@@ -1,5 +1,3 @@
-import module from "node:module"
-
 import { assert, describe, it } from "@effect/vitest"
 import { Subscriptions } from "@vibest/core/harness/subscriptions"
 import {
@@ -277,14 +275,6 @@ const pausingConfigReads = (fs: FileSystem.FileSystem, config: string, pause: Co
   return { ...fs, readFileString: readConfig }
 }
 
-const nativeRequire = module.createRequire(import.meta.url)
-
-const freshRequire = async (entry: string, files: ReadonlyArray<string>) => {
-  for (const file of files) delete nativeRequire.cache[file]
-
-  return nativeRequire(entry)
-}
-
 const makeLoader = (): PluginLoader["Service"] => {
   const platform = Platform.makePluginLoader()
 
@@ -297,7 +287,7 @@ const makeLoader = (): PluginLoader["Service"] => {
 
       return platform.parseJsonc(text)
     },
-    load: async (entry, files) => {
+    load: async (entry, builtin) => {
       const marker = /hold-import:(\w+)/.exec(await Bun.file(entry).text())?.[1]
 
       const gate = (
@@ -312,7 +302,7 @@ const makeLoader = (): PluginLoader["Service"] => {
         await gate.promise
       }
 
-      return freshRequire(entry, files)
+      return platform.load(entry, builtin)
     },
     watch: (directory, changed, failed) => {
       watchGate.listeners.set(directory, changed)

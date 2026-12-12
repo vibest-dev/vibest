@@ -70,12 +70,3 @@ func TestSessionCallerLeavesProjectAndHarnessToTheSessionRow(t *testing.T) {
 		}
 	}
 }
-
-func TestUserOnlyRefusalMatchesTypescriptMessage(t *testing.T) {
-	if got := userOnlyRefusal("project ls", "ses_42"); got != "Forbidden: an agent may not run vibest project ls. This shell carries agent session ses_42\nNext (the user): Ask the user to run `vibest project ls`. If you are the user, run it as `env -u VIBEST_SESSION_ID vibest project ls`, or open a terminal that was not started from an agent." {
-		t.Error(got)
-	}
-	if got := userOnlyRefusal("", "ses_42"); got != "Forbidden: an agent may not run vibest. This shell carries agent session ses_42\nNext (the user): Ask the user to run `vibest`. If you are the user, run it as `env -u VIBEST_SESSION_ID vibest`, or open a terminal that was not started from an agent." {
-		t.Error(got)
-	}
-}

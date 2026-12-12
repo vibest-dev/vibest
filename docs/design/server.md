@@ -6,8 +6,10 @@ Implementation notes for [surfaces and protocol](architecture.md#13-surfaces-and
 
 From omac's `daemon.ts`, `drain.ts`, `replace.ts` (copied): a start lock held by `flock` on
 `vibestd.json` (below); a socket that answers is never unlinked; the instance (pid, start id, argv) is in Ping and
-`vibestd.json`; only the user's command starts vibestd, never an agent's (it would inherit the agent's
-sandbox). `server restart` and `update` replace it only after `y` on a terminal, while agents keep running: the old
+`vibestd.json`; any caller's command starts vibestd, the user's or an agent's: the CLI starts it with the
+caller's environment minus what a session carries (`SESSION_ENV_KEYS` in `packages/schema/src/caller-env.ts`, generated
+into Go as `sock.SessionEnvKeys`) and the harness markers, so vibestd never runs as an agent (`api.ServerEnv`). A
+sandbox the caller runs in is a process limit, not an environment variable, and is inherited all the same. `server restart` and `update` replace it only after `y` on a terminal, while agents keep running: the old
 one refuses new changes with `ServerStopping`, drains its own operations (admitted requests, deliveries, launches,
 archives; `core/drain.ts`) for up to 5 s, and leaves pending Messages in sqlite for the next one. Drain counts
 vibestd operations, not agent lifetimes. While it drains, only a settlement of work already started is admitted;

@@ -30,8 +30,6 @@ export const SetInput = Schema.Struct({ value: Schema.String, description: Schem
   identifier: "SecretSetInput",
 })
 
-export const Revealed = Schema.Struct({ value: Schema.String }).annotate({ identifier: "SecretRevealed" })
-
 export const FileReadInput = Schema.Struct({ path: LocalPath }).annotate({ identifier: "SecretFileReadInput" })
 
 export const FileRead = Schema.Struct({ content: Schema.String }).annotate({ identifier: "SecretFileRead" })

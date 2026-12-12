@@ -96,7 +96,6 @@ var EndpointSecretWriteFile = Endpoint{ID: "secret.writeFile", Method: "POST", P
 var EndpointSecretGet = Endpoint{ID: "secret.get", Method: "GET", Path: "/api/secret/{secret}", SSE: false, JSON: true}
 var EndpointSecretSet = Endpoint{ID: "secret.set", Method: "PUT", Path: "/api/secret/{secret}", SSE: false, JSON: false}
 var EndpointSecretRemove = Endpoint{ID: "secret.remove", Method: "DELETE", Path: "/api/secret/{secret}", SSE: false, JSON: false}
-var EndpointSecretReveal = Endpoint{ID: "secret.reveal", Method: "GET", Path: "/api/secret/{secret}/value", SSE: false, JSON: true}
 var EndpointServerConcurrency = Endpoint{ID: "server.concurrency", Method: "GET", Path: "/api/server/concurrency", SSE: false, JSON: true}
 var EndpointServerPing = Endpoint{ID: "server.ping", Method: "GET", Path: "/api/server/ping", SSE: false, JSON: true}
 var EndpointServerRequests = Endpoint{ID: "server.requests", Method: "GET", Path: "/api/server/requests", SSE: false, JSON: true}
@@ -207,7 +206,6 @@ var AllEndpoints = []Endpoint{
 	EndpointSecretGet,
 	EndpointSecretSet,
 	EndpointSecretRemove,
-	EndpointSecretReveal,
 	EndpointServerConcurrency,
 	EndpointServerPing,
 	EndpointServerRequests,
@@ -302,7 +300,6 @@ var RouteSecretList = Route[SecretListResponse]{EndpointSecretList}
 var RouteSecretReadFile = Route[SecretReadFileResponse]{EndpointSecretReadFile}
 var RouteSecretWriteFile = Route[SecretWriteFileResponse]{EndpointSecretWriteFile}
 var RouteSecretGet = Route[SecretGetResponse]{EndpointSecretGet}
-var RouteSecretReveal = Route[SecretRevealResponse]{EndpointSecretReveal}
 var RouteServerConcurrency = Route[ServerConcurrencyResponse]{EndpointServerConcurrency}
 var RouteServerPing = Route[ServerPingResponse]{EndpointServerPing}
 var RouteServerRequests = Route[ServerRequestsResponse]{EndpointServerRequests}
@@ -468,8 +465,6 @@ func DecodeAnswer(id string, data []byte) (bool, error) {
 		return true, RouteSecretWriteFile.Decode(data)
 	case "secret.get":
 		return true, RouteSecretGet.Decode(data)
-	case "secret.reveal":
-		return true, RouteSecretReveal.Decode(data)
 	case "server.concurrency":
 		return true, RouteServerConcurrency.Decode(data)
 	case "server.ping":
@@ -6211,18 +6206,6 @@ func (v *SecretPage) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type SecretRevealed struct {
-	Value string `json:"value"`
-}
-
-func (v SecretRevealed) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *SecretRevealed) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SecretSetInput struct {
 	Value       string  `json:"value"`
 	Description *string `json:"description,omitzero"`
@@ -10389,8 +10372,6 @@ type SecretWriteFileResponse = SecretFileWritten
 type SecretGetResponse = SecretInfo
 
 type SecretSetRequest = SecretSetInput
-
-type SecretRevealResponse = SecretRevealed
 
 type ServerConcurrencyResponse = ServerConcurrency
 

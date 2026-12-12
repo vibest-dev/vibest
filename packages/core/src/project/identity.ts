@@ -1,3 +1,4 @@
+import type { Forbidden } from "@vibest/schema/error"
 import { Layout } from "@vibest/schema/layout"
 import { ProjectNotFound } from "@vibest/schema/project"
 import { ProjectMoveRefused } from "@vibest/schema/session"
@@ -101,6 +102,7 @@ export const moveProjectHere = Effect.fn("Project.moveProjectHere")(function* (
   projectStore: ProjectStore.Interface,
   located: Located,
   from: string,
+  allowed: (projectId: string) => Effect.Effect<void, Forbidden> = () => Effect.void,
 ) {
   const fs = yield* FileSystem.FileSystem
   const old = yield* resolveThroughExistingAncestor(from)
@@ -108,6 +110,7 @@ export const moveProjectHere = Effect.fn("Project.moveProjectHere")(function* (
 
   if (recorded === undefined || recorded.directory !== old)
     return yield* new ProjectMoveRefused({ message: `no project is recorded at ${old}` })
+  yield* allowed(recorded.id)
 
   if ((yield* projectStore.projectAt(located.root)) !== undefined)
     return yield* new ProjectMoveRefused({ message: `a project is already recorded at ${located.root}` })

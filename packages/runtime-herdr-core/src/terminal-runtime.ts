@@ -58,7 +58,14 @@ export const LABEL = {
   session: "vibest.session",
   seen: "herdr.seen",
   typed: "vibest.typed",
+  space: "herdr.space",
+  tab: "herdr.tab",
 } as const
+
+export const sessionPlace = (projectId: string, sessionId: string) => ({
+  [LABEL.space]: `vibest-${projectId}`,
+  [LABEL.tab]: `vibest-${sessionId}`,
+})
 
 export const TYPED_LAUNCH_MS = 120_000
 
@@ -449,6 +456,7 @@ export const make = (deps: {
                     [LABEL.seen]: "0",
                     ...(project !== undefined && { [LABEL.project]: project }),
                     ...(session !== undefined && { [LABEL.session]: session }),
+                    ...(project !== undefined && session !== undefined && sessionPlace(project, session)),
                   },
                   keep: true,
                   no_notify: true,
@@ -611,8 +619,6 @@ export const make = (deps: {
                 [LABEL.runtime]: KIND,
                 [LABEL.project]: project,
                 [LABEL.session]: session,
-                "herdr.space": "",
-                "herdr.tab": "",
                 [LABEL.typed]: String(Date.now()),
               },
             }),

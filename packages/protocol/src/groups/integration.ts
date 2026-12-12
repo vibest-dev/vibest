@@ -32,7 +32,7 @@ const endpoints = HttpApiGroup.make("server.integration").add(
     success: HttpApiSchema.NoContent,
     error: [Forbidden, IntegrationNotFound, InvalidRequest, ServiceUnavailable],
   }).pipe(
-    described("Connect with key", "user", {
+    described("Connect with key", "agent", {
       description: "Run a key authentication method and store the resulting credential.",
     }),
   ),
@@ -41,7 +41,7 @@ const endpoints = HttpApiGroup.make("server.integration").add(
     success: Integration.Attempt,
     error: [Forbidden, IntegrationNotFound, IntegrationMethodNotFound, InvalidRequest, ServiceUnavailable],
   }).pipe(
-    described("Begin OAuth connection", "user", {
+    described("Begin OAuth connection", "agent", {
       description: "Start an OAuth attempt and return the authorization details.",
     }),
   ),
@@ -50,7 +50,7 @@ const endpoints = HttpApiGroup.make("server.integration").add(
     success: Integration.AttemptStatus,
     error: [Forbidden, IntegrationAttemptNotFound],
   }).pipe(
-    described("Get OAuth attempt status", "user", { description: "Poll the current status of an OAuth attempt." }),
+    described("Get OAuth attempt status", "agent", { description: "Poll the current status of an OAuth attempt." }),
   ),
   HttpApiEndpoint.post(
     "integration.oauthComplete",
@@ -62,7 +62,7 @@ const endpoints = HttpApiGroup.make("server.integration").add(
       error: [Forbidden, IntegrationAttemptNotFound, InvalidRequest],
     },
   ).pipe(
-    described("Complete OAuth connection", "user", {
+    described("Complete OAuth connection", "agent", {
       description:
         "Hand an OAuth attempt the redirect URL copied from the browser; the result arrives through the attempt status.",
     }),
@@ -72,7 +72,9 @@ const endpoints = HttpApiGroup.make("server.integration").add(
     success: HttpApiSchema.NoContent,
     error: [Forbidden],
   }).pipe(
-    described("Cancel OAuth connection", "user", { description: "Cancel an OAuth attempt and release its resources." }),
+    described("Cancel OAuth connection", "agent", {
+      description: "Cancel an OAuth attempt and release its resources.",
+    }),
   ),
 )
 
