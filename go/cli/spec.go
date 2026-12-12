@@ -45,6 +45,9 @@ type Command struct {
 	Args        []*Arg
 	Subcommands []*Command
 	Run         Handler
+	Returns     []string
+	Prints      string
+	Spills      bool
 }
 
 func (a *Arg) positional() bool {

@@ -16,6 +16,7 @@ func statusCommand() *Command {
 		About:     "This vibest, vibestd and the terminal runtimes",
 		LongAbout: "This vibest, whether vibestd is running, this machine's load when vibestd is running, and the terminal runtimes it has. Does not start vibestd",
 		Run:       statusRun,
+		Returns:   []string{"Status"},
 	}
 }
 

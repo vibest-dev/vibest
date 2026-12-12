@@ -12,7 +12,8 @@ func harnessCommand() *Command {
 				Args: []*Arg{
 					{ID: "machine", Long: "machine", Help: "List another machine's harnesses. Asked each time", ValueName: "machine", Validate: nonEmpty},
 				},
-				Run: harnessLs,
+				Run:     harnessLs,
+				Returns: []string{"harness.list"}, Spills: true,
 			},
 			{
 				Name:  "models",
@@ -21,7 +22,8 @@ func harnessCommand() *Command {
 					{ID: "harness", Help: "Only this harness", ValueName: "harness"},
 					{ID: "provider", Long: "provider", Help: "Only this provider's models. A harness with no provider option refuses it", ValueName: "provider"},
 				},
-				Run: harnessModels,
+				Run:     harnessModels,
+				Returns: []string{"harness.models", "AllHarnessModels"},
 			},
 			{
 				Name:  "setup",
@@ -29,7 +31,8 @@ func harnessCommand() *Command {
 				Args: []*Arg{
 					{ID: "harness", Help: "Only this harness", ValueName: "harness"},
 				},
-				Run: harnessSetup,
+				Run:    harnessSetup,
+				Prints: "plain text: the change each harness needs, asked in this terminal",
 			},
 		},
 	}
@@ -47,7 +50,8 @@ func agentCommand() *Command {
 				Args: []*Arg{
 					{ID: "machine", Long: "machine", Help: "Ask another machine, whose own definitions its sessions run as", ValueName: "machine", Validate: nonEmpty},
 				},
-				Run: agentLs,
+				Run:     agentLs,
+				Returns: []string{"agent.list"}, Spills: true,
 			},
 		},
 	}
@@ -78,7 +82,8 @@ func automationCommand() *Command {
 					{ID: "code_args", Long: "code-args", Help: "JSON value the code reads as input.args", ValueName: "json"},
 					{ID: "prompt", Help: "The prompt each run sends, after --, as vibest send and vibest run take it; - reads stdin", ValueName: "prompt"},
 				},
-				Run: automationCreate,
+				Run:     automationCreate,
+				Returns: []string{"automation.create"},
 			},
 			{
 				Name:  "update",
@@ -95,7 +100,8 @@ func automationCommand() *Command {
 					{ID: "code_args", Long: "code-args", Help: "New JSON value the code reads as input.args", ValueName: "json"},
 					{ID: "prompt", Help: "The new prompt of a prompt automation, after --; - reads stdin", ValueName: "prompt"},
 				},
-				Run: automationUpdate,
+				Run:     automationUpdate,
+				Returns: []string{"automation.update"},
 			},
 		},
 	}
@@ -109,6 +115,7 @@ func completionCommand() *Command {
 		Args: []*Arg{
 			{ID: "shell", Help: "The shell to complete in", ValueName: "shell", Required: true, Choices: []string{"bash", "zsh", "fish"}},
 		},
-		Run: completionRun,
+		Run:    completionRun,
+		Prints: "plain text: the completion script for that shell",
 	}
 }

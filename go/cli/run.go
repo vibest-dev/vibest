@@ -36,7 +36,8 @@ func runCommand() *Command {
 			{ID: "issue", Long: "issue", Help: "A project issue (1, I-1 or an iss_ id prefix) to put the new session on: it sees the issue in its session facts. Without it the new session is on no issue", ValueName: "issue"},
 			{ID: "runtime_session", Long: "runtime-session", Help: "The runtime's session to use, instead of the one this terminal is in. Bare vibest refuses it inside a runtime's terminal", ValueName: "runtime-session"},
 		},
-		Run: runRun,
+		Run:     runRun,
+		Returns: []string{"session.run"},
 	}
 }
 

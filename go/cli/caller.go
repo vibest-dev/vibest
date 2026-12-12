@@ -21,6 +21,7 @@ type CallerContext struct {
 	Process   string
 	Machine   string
 	Detected  harnessdetect.Result
+	Minimal   bool
 }
 
 func callerFromEnv() (CallerContext, bool) {
@@ -61,6 +62,7 @@ func (c CallerContext) headers() sock.Headers {
 			AppSession:     c.Detected.HostSessionID,
 			Machine:        c.Machine,
 			UserAgent:      userAgent(),
+			Prefer:         c.prefer(),
 		}.ToHeaders()
 	}
 	return sock.VibestHeaders{
@@ -69,7 +71,15 @@ func (c CallerContext) headers() sock.Headers {
 		Directory: c.Cwd,
 		Machine:   c.Machine,
 		UserAgent: userAgent(),
+		Prefer:    c.prefer(),
 	}.ToHeaders()
+}
+
+func (c CallerContext) prefer() string {
+	if c.Minimal {
+		return sock.MinimalAnswer
+	}
+	return ""
 }
 
 func userAgent() string {
@@ -92,6 +102,7 @@ func (c CallerContext) apiHeaders() api.CallerHeaders {
 		headers.App = optional(c.Detected.Host)
 		headers.AppSession = optional(c.Detected.HostSessionID)
 		headers.UserAgent = new(userAgent())
+		headers.Prefer = optional(c.prefer())
 		return headers
 	}
 	headers := api.SessionHeaders(c.SessionID)
@@ -99,6 +110,7 @@ func (c CallerContext) apiHeaders() api.CallerHeaders {
 	headers.Directory = new(c.Cwd)
 	headers.Process = optional(c.Process)
 	headers.UserAgent = new(userAgent())
+	headers.Prefer = optional(c.prefer())
 	return headers
 }
 

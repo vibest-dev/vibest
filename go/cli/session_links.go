@@ -20,7 +20,8 @@ func sessionCommand() *Command {
 					{ID: "to", Long: "to", Help: "Link or unlink directed edges from the positional sessions to each --to session", ValueName: "to", Action: Append},
 					{ID: "chain", Long: "chain", Help: "Link or unlink directed edges in sequence: id1 -> id2 -> id3", Action: SetTrue},
 				},
-				Run: sessionLink,
+				Run:     sessionLink,
+				Returns: []string{"session.link"},
 			},
 			{
 				Name:  "unlink",
@@ -30,7 +31,8 @@ func sessionCommand() *Command {
 					{ID: "to", Long: "to", Help: "Link or unlink directed edges from the positional sessions to each --to session", ValueName: "to", Action: Append},
 					{ID: "chain", Long: "chain", Help: "Link or unlink directed edges in sequence: id1 -> id2 -> id3", Action: SetTrue},
 				},
-				Run: sessionUnlink,
+				Run:     sessionUnlink,
+				Returns: []string{"session.unlink"},
 			},
 		},
 	}

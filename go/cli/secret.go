@@ -20,9 +20,10 @@ func secretCommand() *Command {
 		LongAbout: "Manage secrets agents use by name. read and write call secret.readFile and secret.writeFile, which read and write a file through placeholders",
 		Subcommands: []*Command{
 			{
-				Name:  "ls",
-				About: "Each secret's name and description, never its value, as JSON: {data, cursor}",
-				Run:   secretLs,
+				Name:    "ls",
+				About:   "Each secret's name and description, never its value, as JSON: {data, cursor}",
+				Run:     secretLs,
+				Returns: []string{"secret.list"},
 			},
 			{
 				Name:  "has",
@@ -30,7 +31,8 @@ func secretCommand() *Command {
 				Args: []*Arg{
 					{ID: "names", Help: "Secret names", ValueName: "name", Action: Append, Min: 1, Max: Unbounded, Required: true},
 				},
-				Run: secretHas,
+				Run:     secretHas,
+				Returns: []string{"SecretPresence"},
 			},
 			{
 				Name:  "get",
@@ -39,7 +41,8 @@ func secretCommand() *Command {
 					{ID: "name", Help: "Secret name (lowercase letters, digits and -; auth/<integration> for an integration key)", ValueName: "name", Required: true},
 					{ID: "reveal", Long: "reveal", Help: "Print the value (the user only; refused in agent sessions)", Action: SetTrue},
 				},
-				Run: secretGet,
+				Run:     secretGet,
+				Returns: []string{"SecretInfo"},
 			},
 			{
 				Name:  "set",
@@ -48,7 +51,8 @@ func secretCommand() *Command {
 					{ID: "name", Help: "Secret name (lowercase letters, digits and -; auth/<integration> for an integration key)", ValueName: "name", Required: true},
 					{ID: "description", Long: "description", Help: "What the secret is for", ValueName: "description"},
 				},
-				Run: secretSet,
+				Run:    secretSet,
+				Prints: "plain text: a confirmation; the value is read from the terminal or stdin and never printed",
 			},
 			{
 				Name:    "remove",
@@ -57,7 +61,8 @@ func secretCommand() *Command {
 				Args: []*Arg{
 					{ID: "name", Help: "Secret name (lowercase letters, digits and -; auth/<integration> for an integration key)", ValueName: "name", Required: true},
 				},
-				Run: secretRemoveRun,
+				Run:     secretRemoveRun,
+				Returns: []string{"Removed"},
 			},
 			{
 				Name:  "import",
@@ -65,7 +70,8 @@ func secretCommand() *Command {
 				Args: []*Arg{
 					{ID: "file", Help: ".env file to import", ValueName: "file", Required: true},
 				},
-				Run: secretImport,
+				Run:    secretImport,
+				Prints: "plain text: each secret imported or skipped",
 			},
 			{
 				Name:  "read",
@@ -73,7 +79,8 @@ func secretCommand() *Command {
 				Args: []*Arg{
 					{ID: "file", Help: "File to read", ValueName: "file", Required: true},
 				},
-				Run: secretRead,
+				Run:    secretRead,
+				Prints: "plain text: the file's lines, numbered, with each secret value shown as <vibest-secret:NAME>",
 			},
 			{
 				Name:  "write",
@@ -82,7 +89,8 @@ func secretCommand() *Command {
 					{ID: "file", Help: "File to write", ValueName: "file", Required: true},
 					{ID: "content", Long: "content", Help: "Content with <vibest-secret:NAME> placeholders (default: stdin)", ValueName: "content"},
 				},
-				Run: secretWrite,
+				Run:     secretWrite,
+				Returns: []string{"secret.writeFile"},
 			},
 		},
 	}

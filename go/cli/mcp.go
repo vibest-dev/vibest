@@ -17,9 +17,10 @@ func mcpCommand() *Command {
 		LongAbout: "Manage MCP servers, tools, SEP-2640 skills, SEP-3415 events, and resources",
 		Subcommands: []*Command{
 			{
-				Name:  "ls",
-				About: "The configured MCP servers, as JSON: {data, cursor}",
-				Run:   mcpLs,
+				Name:    "ls",
+				About:   "The configured MCP servers, as JSON: {data, cursor}",
+				Run:     mcpLs,
+				Returns: []string{"mcp.list"}, Spills: true,
 			},
 			{
 				Name:  "get",
@@ -30,7 +31,8 @@ func mcpCommand() *Command {
 					{ID: "events", Long: "events", Help: "List only the server's SEP-3415 event types, as JSON: {data, cursor}", Action: SetTrue},
 					{ID: "skills", Long: "skills", Help: "List only the server's SEP-2640 skills, as JSON: {data, cursor}", Action: SetTrue},
 				},
-				Run: mcpGet,
+				Run:     mcpGet,
+				Returns: []string{"mcp.tools", "mcp.describe", "mcp.events", "mcp.skills"}, Spills: true,
 			},
 			{
 				Name:  "types",
@@ -38,7 +40,8 @@ func mcpCommand() *Command {
 				Args: []*Arg{
 					{ID: "server", Help: "Only this server", ValueName: "server", Validate: nonEmpty},
 				},
-				Run: mcpTypes,
+				Run:    mcpTypes,
+				Prints: "plain text: TypeScript declarations of the CodeMode tools",
 			},
 			{
 				Name:  "add",
@@ -52,7 +55,8 @@ func mcpCommand() *Command {
 					{ID: "bearer_token", Long: "bearer-token", Help: "Bearer token or !command for a remote MCP server", ValueName: "bearer-token"},
 					{ID: "idle_timeout_ms", Long: "idle-timeout-ms", Help: "Idle timeout in milliseconds before scale-to-zero eviction", ValueName: "integer", Validate: integerValue},
 				},
-				Run: mcpAdd,
+				Run:     mcpAdd,
+				Returns: []string{"mcp.add"},
 			},
 			{
 				Name:    "remove",
@@ -61,7 +65,8 @@ func mcpCommand() *Command {
 				Args: []*Arg{
 					{ID: "server", Help: "Server name", ValueName: "server", Required: true, Validate: nonEmpty},
 				},
-				Run: mcpRemove,
+				Run:     mcpRemove,
+				Returns: []string{"Removed"},
 			},
 			{
 				Name:  "search",
@@ -69,7 +74,8 @@ func mcpCommand() *Command {
 				Args: []*Arg{
 					{ID: "query", Help: "Search text", ValueName: "query", Required: true},
 				},
-				Run: mcpSearch,
+				Run:     mcpSearch,
+				Returns: []string{"mcp.search"},
 			},
 			{
 				Name:  "read",
@@ -78,7 +84,8 @@ func mcpCommand() *Command {
 					{ID: "server", Help: "Server name", ValueName: "server", Required: true},
 					{ID: "uri", Help: "Resource or skill:// URI", ValueName: "uri", Required: true},
 				},
-				Run: mcpRead,
+				Run:     mcpRead,
+				Returns: []string{"mcp.read"},
 			},
 			{
 				Name:  "call",
@@ -88,7 +95,8 @@ func mcpCommand() *Command {
 					{ID: "tool", Help: "Tool name (or JSON object when using server.tool)", ValueName: "tool"},
 					{ID: "json", Help: "JSON object of tool arguments", ValueName: "json"},
 				},
-				Run: mcpCall,
+				Run:     mcpCall,
+				Returns: []string{"mcp.call"},
 			},
 			{
 				Name:  "exec",
@@ -100,7 +108,8 @@ func mcpCommand() *Command {
 					{ID: "servers", Long: "server", Help: "Restrict mounted MCP servers (repeat for multiple servers)", ValueName: "server", Action: Append},
 					{ID: "timeout_ms", Long: "timeout-ms", Help: "Execution timeout in milliseconds (default 30000)", ValueName: "integer", Validate: integerValue},
 				},
-				Run: mcpExec,
+				Run:     mcpExec,
+				Returns: []string{"codemode.execute"},
 			},
 		},
 	}
@@ -217,7 +226,7 @@ func invalidInput(message string) int {
 }
 
 func mcpLs(m *Matches) int {
-	return executeGetJSONLine("/api/mcp", transformServerList)
+	return executeGetJSONLine(m, "/api/mcp", transformServerList)
 }
 
 func mcpTypes(m *Matches) int {
@@ -251,11 +260,11 @@ func mcpGet(m *Matches) int {
 	encoded := sock.EncodeURIComponent(server)
 	switch {
 	case tool != nil:
-		return executeGetJSONLine("/api/mcp/server/"+encoded+"/tool/"+sock.EncodeURIComponent(*tool), transformToolInfo)
+		return executeGetJSONLine(m, "/api/mcp/server/"+encoded+"/tool/"+sock.EncodeURIComponent(*tool), transformToolInfo)
 	case events:
-		return executeGetJSONLine("/api/mcp/server/"+encoded+"/event", expectPage)
+		return executeGetJSONLine(m, "/api/mcp/server/"+encoded+"/event", expectPage)
 	case skills:
-		return executeGetJSONLine("/api/mcp/server/"+encoded+"/skill", wholePage(transformSkillList))
+		return executeGetJSONLine(m, "/api/mcp/server/"+encoded+"/skill", wholePage(transformSkillList))
 	}
 	return mcpInspect(caller, server)
 }

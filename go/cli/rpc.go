@@ -521,15 +521,38 @@ func executeJSONOn(machine *string, method, route string, body any, handle func(
 	return 0
 }
 
-func executeGetJSONLine(route string, transform func(any) (any, bool)) int {
-	return executeGetJSONLineOn(nil, route, transform)
+func executeGetJSONLine(m *Matches, route string, transform func(any) (any, bool)) int {
+	return executeGetJSONLineOn(m, nil, route, transform)
 }
 
-func executeGetJSONLineOn(machine *string, route string, transform func(any) (any, bool)) int {
-	return executeJSONOn(machine, "GET", route, nil, func(value any) bool {
-		shaped, ok := transform(value)
-		return ok && writeJSONLine(shaped)
-	})
+func executeGetJSONLineOn(m *Matches, machine *string, route string, transform func(any) (any, bool)) int {
+	caller, ok := callerFromEnv()
+	if !ok {
+		WriteStderrLine(noCurrentDir)
+		return 1
+	}
+	if machine != nil {
+		caller.Machine = *machine
+	}
+	caller.Minimal = minimalAnswer(m)
+	value, present, err := callAutostart(caller, "GET", route, nil)
+	if err == nil && !present {
+		err = errors.New(malformedResponse)
+	}
+	if err != nil {
+		WriteStderrLine(err.Error())
+		return 1
+	}
+	if isSpilled(value) {
+		writeJSONLine(value)
+		return 0
+	}
+	shaped, ok := transform(value)
+	if !ok || !writeJSONLine(shaped) {
+		WriteStderrLine(unexpectedPayload)
+		return 1
+	}
+	return 0
 }
 
 func printJSON(value any) (int, error) {

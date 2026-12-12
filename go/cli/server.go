@@ -44,19 +44,22 @@ func serverCommand() *Command {
 		LongAbout: "Start, stop, restart or inspect vibestd, the background process every vibest command talks to",
 		Subcommands: []*Command{
 			{
-				Name:  "start",
-				About: "Start vibestd in the background. Exits 0 when it is already running",
-				Run:   serverStart,
+				Name:   "start",
+				About:  "Start vibestd in the background. Exits 0 when it is already running",
+				Run:    serverStart,
+				Prints: "plain text: where vibestd runs",
 			},
 			{
-				Name:  "stop",
-				About: "Stop vibestd. Agents keep running in their terminals. May refuse while work is still finishing. Exits 0 when it is not running",
-				Run:   serverStop,
+				Name:   "stop",
+				About:  "Stop vibestd. Agents keep running in their terminals. May refuse while work is still finishing. Exits 0 when it is not running",
+				Run:    serverStop,
+				Prints: "plain text: whether vibestd stopped",
 			},
 			{
-				Name:  "status",
-				About: "Whether vibestd is running (status running or stopped), with its pid, version, socket and log file: the server object of vibest status, without the load. Does not start vibestd",
-				Run:   serverStatus,
+				Name:    "status",
+				About:   "Whether vibestd is running (status running or stopped), with its pid, version, socket and log file: the server object of vibest status, without the load. Does not start vibestd",
+				Run:     serverStatus,
+				Returns: []string{"ServerStatus"},
 			},
 			{
 				Name:  "restart",
@@ -64,7 +67,8 @@ func serverCommand() *Command {
 				Args: []*Arg{
 					{ID: "yes", Long: "yes", Help: "Replace vibestd and restart agents still on the old version without asking. For a shell with no terminal", Action: SetTrue},
 				},
-				Run: serverRestart,
+				Run:    serverRestart,
+				Prints: "plain text: the old and the new vibestd, and the agents restarted",
 			},
 			{
 				Name:      "heap-dump",
@@ -73,7 +77,8 @@ func serverCommand() *Command {
 				Args: []*Arg{
 					{ID: "file", Help: "The snapshot file; a relative path is taken from this directory. It must not exist yet", ValueName: "file"},
 				},
-				Run: serverHeapDump,
+				Run:    serverHeapDump,
+				Prints: "plain text: the absolute path of the heap snapshot",
 			},
 		},
 	}

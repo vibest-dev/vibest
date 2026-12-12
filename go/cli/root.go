@@ -38,6 +38,7 @@ func rootCommand() *Command {
 }
 
 func finish(cmd *Command) *Command {
+	addFullFlag(cmd)
 	next := 1
 	for _, arg := range cmd.Args {
 		if arg.takesValue() && arg.Max == 0 {

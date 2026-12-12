@@ -23,7 +23,8 @@ func projectCommand() *Command {
 					{ID: "directory", Help: "The project directory to create, or an empty directory to use", ValueName: "directory", Required: true},
 					{ID: "from", Long: "from", Help: "A git repository to copy in, as a folder named after it. Repeat for each repository", ValueName: "from", Action: Append, Required: true},
 				},
-				Run: projectCreate,
+				Run:     projectCreate,
+				Returns: []string{"project.create"},
 			},
 			{
 				Name:  "clone",
@@ -33,7 +34,8 @@ func projectCommand() *Command {
 					{ID: "machine", Long: "machine", Help: "Clone on this machine (vibest machine ls) instead of here", ValueName: "machine"},
 					{ID: "directory", Long: "directory", Help: "The folder to clone into; a relative folder is under ~/code of the machine that clones", ValueName: "directory"},
 				},
-				Run: projectClone,
+				Run:     projectClone,
+				Returns: []string{"project.clone"},
 			},
 			{
 				Name:  "add",
@@ -41,7 +43,8 @@ func projectCommand() *Command {
 				Args: []*Arg{
 					{ID: "directory", ValueName: "directory", Defaults: []string{"."}},
 				},
-				Run: projectAdd,
+				Run:     projectAdd,
+				Returns: []string{"project.add"},
 			},
 			{
 				Name:  "move",
@@ -49,7 +52,8 @@ func projectCommand() *Command {
 				Args: []*Arg{
 					{ID: "old_directory", ValueName: "old-directory", Required: true},
 				},
-				Run: projectMove,
+				Run:     projectMove,
+				Returns: []string{"project.move"},
 			},
 			{
 				Name:  "archive",
@@ -58,7 +62,8 @@ func projectCommand() *Command {
 					{ID: "project", Help: "The project: its id (prj_…), a unique prefix of it, or a folder in it. Default: here", ValueName: "project", Defaults: []string{"."}},
 					{ID: "force", Long: "force", Help: "Archive the project's live sessions too", Action: SetTrue},
 				},
-				Run: projectArchive,
+				Run:     projectArchive,
+				Returns: []string{"project.archive"},
 			},
 			{
 				Name:  "ls",
@@ -68,7 +73,8 @@ func projectCommand() *Command {
 					{ID: "limit", Long: "limit", Help: "At most this many projects (default 50, at most 500)", ValueName: "integer"},
 					{ID: "cursor", Long: "cursor", Help: "Continue after the previous page: its cursor.next", ValueName: "cursor"},
 				},
-				Run: projectLs,
+				Run:     projectLs,
+				Returns: []string{"project.list"}, Spills: true,
 			},
 		},
 	}
@@ -81,7 +87,7 @@ func projectLs(m *Matches) int {
 		return 1
 	}
 	route := buildQuery("/api/project", queryParam{"archived", new(strconv.FormatBool(m.Flag("all")))}, queryParam{"limit", m.Optional("limit")}, queryParam{"cursor", m.Optional("cursor")})
-	return executeGetJSONLine(route, expectPage)
+	return executeGetJSONLine(m, route, expectPage)
 }
 
 func projectCreate(m *Matches) int {

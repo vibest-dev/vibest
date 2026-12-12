@@ -13,5 +13,8 @@ const HeaderMachine = "vibest-machine"
 const HeaderAuthorization = "authorization"
 const HeaderUserAgent = "user-agent"
 const HeaderVia = "via"
+const HeaderPrefer = "prefer"
+
+const MinimalAnswer = "return=minimal"
 
 var CallerEnvKeys = []string{"HC_TERMINAL_ID", "HC_TERMINAL_SOCKET", "HERDR_PANE_ID", "HERDR_SOCKET_PATH", "REX_BLOCK"}

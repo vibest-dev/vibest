@@ -19,7 +19,8 @@ func machineCommand() *Command {
 					{ID: "target", Help: "An ssh target: user@host, user@host:port, or a Host from the ssh config", ValueName: "target", Required: true},
 					{ID: "install", Long: "install", Help: "When vibest is missing there or older than this one, install this version there without asking (without a terminal, add fails instead)", Action: SetTrue},
 				},
-				Run: machineAdd,
+				Run:    machineAdd,
+				Prints: "plain text: the machine added and its notes",
 			},
 			{
 				Name:      "upgrade",
@@ -28,7 +29,8 @@ func machineCommand() *Command {
 				Args: []*Arg{
 					{ID: "name", ValueName: "name", Required: true},
 				},
-				Run: machineUpgrade,
+				Run:    machineUpgrade,
+				Prints: "plain text: each step of the upgrade on that machine",
 			},
 			{
 				Name:      "login",
@@ -37,12 +39,14 @@ func machineCommand() *Command {
 				Args: []*Arg{
 					{ID: "name", ValueName: "name", Required: true},
 				},
-				Run: machineLogin,
+				Run:    machineLogin,
+				Prints: "nothing of its own: it opens an interactive ssh session to that machine",
 			},
 			{
-				Name:  "ls",
-				About: "The machines this vibestd connects to: connection, runtimes, and whether this machine shows their terminals (here). JSON; vibest api machine.load --machine <name> reads one machine's load",
-				Run:   machineLs,
+				Name:    "ls",
+				About:   "The machines this vibestd connects to: connection, runtimes, and whether this machine shows their terminals (here). JSON; vibest api machine.load --machine <name> reads one machine's load",
+				Run:     machineLs,
+				Returns: []string{"machine.list"},
 			},
 			{
 				Name:    "remove",
@@ -51,7 +55,8 @@ func machineCommand() *Command {
 				Args: []*Arg{
 					{ID: "name", ValueName: "name", Required: true},
 				},
-				Run: machineRemove,
+				Run:     machineRemove,
+				Returns: []string{"machine.remove"},
 			},
 		},
 	}

@@ -31,7 +31,8 @@ func defaultCommand() *Command {
 			{ID: "detach", Long: "detach", Short: 'd', Help: "Open the session in a new background pane without attaching to it", Action: SetTrue},
 			{ID: "runtime", Long: "runtime", Help: "The terminal runtime the session runs in. Overrides what this terminal's environment detects; required when none is detected", ValueName: "runtime"},
 		},
-		Run: defaultEntry,
+		Run:    defaultEntry,
+		Prints: "nothing of its own: it opens or reopens a root session's harness in a terminal pane, or, with --help, this text",
 	}
 }
 

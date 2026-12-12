@@ -22,9 +22,10 @@ func authCommand() *Command {
 		LongAbout: "Manage model provider integrations and the credentials saved for them. login calls integration.connectKey or integration.connectOAuth, remove calls credential.remove and activate calls credential.activate",
 		Subcommands: []*Command{
 			{
-				Name:  "ls",
-				About: "Each integration with its methods and connections, as JSON: {data, cursor}",
-				Run:   authLs,
+				Name:    "ls",
+				About:   "Each integration with its methods and connections, as JSON: {data, cursor}",
+				Run:     authLs,
+				Returns: []string{"integration.list"},
 			},
 			{
 				Name:  "login",
@@ -34,7 +35,8 @@ func authCommand() *Command {
 					{ID: "method", Long: "method", Help: "Authentication method id", ValueName: "method"},
 					{ID: "answers", Long: "answer", Help: "Provider form answer (key=value; repeat for multiple fields)", ValueName: "key=value", Action: Append},
 				},
-				Run: authLogin,
+				Run:    authLogin,
+				Prints: "plain text: the sign-in steps, asked in this terminal",
 			},
 			{
 				Name:    "remove",
@@ -44,7 +46,8 @@ func authCommand() *Command {
 					{ID: "target", Help: "The integration: its id or name", ValueName: "integration"},
 					{ID: "credential", Help: "The credential: its id or label (opens an account picker when omitted)", ValueName: "credential"},
 				},
-				Run: authRemove,
+				Run:    authRemove,
+				Prints: "plain text: what was removed",
 			},
 			{
 				Name:  "activate",
@@ -53,7 +56,8 @@ func authCommand() *Command {
 					{ID: "target", Help: "The integration: its id or name", ValueName: "integration"},
 					{ID: "credential", Help: "The credential: its id or label (opens an account picker when omitted)", ValueName: "credential"},
 				},
-				Run: authActivate,
+				Run:    authActivate,
+				Prints: "plain text: which credential is now active",
 			},
 		},
 	}
@@ -69,7 +73,8 @@ func loginCommand() *Command {
 			{ID: "method", Long: "method", Help: "Authentication method id", ValueName: "method"},
 			{ID: "answers", Long: "answer", Help: "Provider form answer (key=value; repeat for multiple fields)", ValueName: "key=value", Action: Append},
 		},
-		Run: authLogin,
+		Run:    authLogin,
+		Prints: "plain text: the sign-in steps, asked in this terminal",
 	}
 }
 

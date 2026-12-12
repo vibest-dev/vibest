@@ -36,6 +36,7 @@ type Endpoint struct {
 	Brief     string
 	About     string
 	Output    Output
+	Operation string
 	HasBody   bool
 	RequestID bool
 	Preflight bool
@@ -62,6 +63,8 @@ type Operation struct {
 	Project bool
 	Machine bool
 	Fields  []Field
+	Returns string
+	Errors  []string
 }
 
 type Field struct {
