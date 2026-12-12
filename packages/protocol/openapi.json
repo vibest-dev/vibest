@@ -2538,6 +2538,7 @@
         },
         "summary": "List sessions",
         "x-vibest-access": "agent",
+        "x-vibest-project": "open",
         "x-cli": {
           "command": "ls",
           "brief": "List sessions that have not exited, as JSON",
@@ -2994,6 +2995,7 @@
         },
         "summary": "Get session statuses: a map from session id to the agent's observed status, finished turns and git state",
         "x-vibest-access": "agent",
+        "x-vibest-project": "open",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -8199,6 +8201,7 @@
         },
         "summary": "List worktrees",
         "x-vibest-access": "open",
+        "x-vibest-project": "open",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -13454,6 +13457,7 @@
         },
         "summary": "List automations",
         "x-vibest-access": "agent",
+        "x-vibest-project": "open",
         "x-cli": {
           "command": "automation ls",
           "output": "page",
@@ -19482,6 +19486,7 @@
         },
         "summary": "List attention items",
         "x-vibest-access": "agent",
+        "x-vibest-project": "open",
         "x-cli": {
           "command": "attention ls",
           "output": "page",

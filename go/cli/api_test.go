@@ -183,12 +183,26 @@ func TestApiResolvesLocalPathsAgainstTheCallerDirectoryAndSendsMachine(t *testin
 	}
 }
 
-func TestApiOpenIssueReadsForwardWithoutALocalProjectOrAWidenedSession(t *testing.T) {
+func TestApiOpenReadsForwardWithoutALocalProjectOrAWidenedSession(t *testing.T) {
 	h := newHarness(t, false)
 	issue := `{"issueId":"iss_1","projectId":"prj_1","number":1,"title":"Ship","status":"todo","sessions":[],"artifacts":[],"createdAt":1,"updatedAt":2}`
-	run := func(env, body string, args ...string) map[string]string {
+	page := `{"data":[],"cursor":{}}`
+	bodies := map[string]string{
+		"issue.get":        `{"issue":` + issue + `,"sessions":[]}`,
+		"issue.list":       page,
+		"attention.list":   page,
+		"automation.list":  page,
+		"worktree.list":    page,
+		"session.list":     `{"data":[],"cursor":{},"machines":[]}`,
+		"session.status":   `{}`,
+	}
+	run := func(env, id string) map[string]string {
 		_ = os.Remove(h.sock)
-		server := spawnScriptedServer(t, h.sock, ok200(pingReply(true)), ok200(body))
+		server := spawnScriptedServer(t, h.sock, ok200(pingReply(true)), ok200(bodies[id]))
+		args := []string{"api", id, "--machine", "mini"}
+		if id == "issue.get" {
+			args = append(args, "--issue-id", "iss_1")
+		}
 		var out outcome
 		if env == "" {
 			out = h.run(t, args)
@@ -197,27 +211,28 @@ func TestApiOpenIssueReadsForwardWithoutALocalProjectOrAWidenedSession(t *testin
 		}
 		reqs := server.wait(t)
 		if out.Code != 0 || len(reqs) != 2 {
-			t.Fatalf("%q %+v requests %d", args, out, len(reqs))
+			t.Fatalf("%s %q %+v requests %d", env, id, out, len(reqs))
 		}
 		return reqs[1].Headers
 	}
-	got := `{"issue":` + issue + `,"sessions":[]}`
-	user := run("", got, "api", "issue.get", "--machine", "mini", "--issue-id", "iss_1")
-	if user["vibest-machine"] != "mini" || user["vibest-project-id"] != "" || user["vibest-session-id"] != "" {
-		t.Fatalf("user %+v", user)
+	for id := range bodies {
+		headers := run("", id)
+		if headers["vibest-machine"] != "mini" || headers["vibest-project-id"] != "" || headers["vibest-session-id"] != "" {
+			t.Fatalf("user %s %+v", id, headers)
+		}
 	}
-	session := run("VIBEST_SESSION_ID=ses_caller", got, "api", "issue.get", "--machine", "mini", "--issue-id", "iss_1")
+	session := run("VIBEST_SESSION_ID=ses_caller", "session.list")
 	if session["vibest-machine"] != "mini" || session["vibest-project-id"] != "" || !strings.Contains(session["vibest-session-id"], "ses_caller") {
 		t.Fatalf("session %+v", session)
 	}
-	list := run("", `{"data":[],"cursor":{}}`, "api", "issue.list", "--machine", "mini")
-	if list["vibest-machine"] != "mini" || list["vibest-project-id"] != "" {
-		t.Fatalf("list %+v", list)
-	}
-	_ = os.Remove(h.sock)
-	updated := h.run(t, []string{"api", "issue.update", "--machine", "mini", "--issue-id", "iss_1"})
-	if updated.Code != 2 {
-		t.Fatalf("update %+v", updated)
+	for _, args := range [][]string{
+		{"api", "issue.update", "--machine", "mini", "--issue-id", "iss_1"},
+		{"api", "attention.open", "--machine", "mini", "--summary", "Help"},
+	} {
+		_ = os.Remove(h.sock)
+		if out := h.run(t, args); out.Code != 2 {
+			t.Fatalf("%q %+v", args, out)
+		}
 	}
 }
 
