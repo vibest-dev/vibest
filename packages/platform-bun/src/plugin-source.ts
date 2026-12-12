@@ -156,6 +156,7 @@ export const evaluate = async (entry: string, provided: ReadonlyMap<string, obje
   const packages = new Set([...provided.keys()].map(packageName))
   const compiled = new Map<string, Function>()
   const instances = new Map<string, { exports: object }>()
+  const namespaces = new Map<string, object>()
   const own = (file: string) => path.isAbsolute(file) && !file.split(path.sep).includes("node_modules")
   const code = (file: string) => own(file) && SCANNED.test(file)
   const local = (file: string) => code(file) || (own(file) && file.endsWith(".json"))
@@ -199,6 +200,13 @@ export const evaluate = async (entry: string, provided: ReadonlyMap<string, obje
     return loaded.exports
   }
 
+  const namespaceOf = (file: string) => {
+    const known = namespaces.get(file) ?? { default: instance(file) }
+    namespaces.set(file, known)
+
+    return known
+  }
+
   const requireFrom = (file: string) => {
     const dir = path.dirname(file)
 
@@ -226,7 +234,7 @@ export const evaluate = async (entry: string, provided: ReadonlyMap<string, obje
 
       if (code(target)) await compileGraph(target)
 
-      return instance(target)
+      return target.endsWith(".json") ? namespaceOf(target) : instance(target)
     }
 
   await compileGraph(entry)

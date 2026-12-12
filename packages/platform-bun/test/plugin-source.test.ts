@@ -51,18 +51,24 @@ it("a reload frees the previous revision: its exports and the module it imported
   const loader = Platform.makePluginLoader()
   const revisions: Array<WeakRef<object>> = []
   const lazies: Array<WeakRef<object>> = []
+  const held: Array<object> = []
 
   const reload = async (n: number) => {
     await write(entry, `export const lazy = () => import("./lazy.ts")\nexport const n = ${n}\n`)
     await write(path.join(dir, "lazy.ts"), `export const n = ${n}\n`)
-    const loaded = Object.fromEntries(Object.entries(await loader.load(entry, false)))
+    const loaded = await loader.load(entry, false)
+    const lazy = Object.fromEntries(Object.entries(loaded)).lazy
 
     revisions.push(new WeakRef(loaded))
-    lazies.push(new WeakRef(await loaded.lazy()))
+    lazies.push(new WeakRef(await lazy()))
+
+    if (n < 5) held.push(loaded)
   }
 
   for (let n = 0; n < 20; n++) await reload(n)
 
+  assert.deepStrictEqual([await collected(revisions), await collected(lazies)], [15, 15])
+  held.length = 0
   assert.deepStrictEqual([await collected(revisions), await collected(lazies)], [20, 20])
   await fs.rm(dir, { recursive: true })
 })
@@ -156,12 +162,16 @@ it("a plugin's own JSON file is read again on each load, not kept from the last 
   const dir = await folder()
   const entry = path.join(dir, "index.ts")
   const loader = Platform.makePluginLoader()
-  await write(entry, 'import config from "./config.json"\nconfig.seen = (config.seen ?? 0) + 1\nexport { config }\n')
+  await write(
+    entry,
+    'import config from "./config.json"\nconfig.seen = (config.seen ?? 0) + 1\nexport { config }\nexport const imported = async () => (await import("./config.json", { with: { type: "json" } })).default\n',
+  )
   await write(path.join(dir, "config.json"), '{ "name": "first" }')
   const first = Object.fromEntries(Object.entries(await loader.load(entry, false)))
   await write(path.join(dir, "config.json"), '{ "name": "second" }')
   const second = Object.fromEntries(Object.entries(await loader.load(entry, false)))
 
+  assert.strictEqual(await second.imported(), second.config)
   assert.deepStrictEqual(
     [first.config, second.config],
     [
