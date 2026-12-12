@@ -1,4 +1,4 @@
-import { Predicate, Result, Schema } from "effect"
+import { Predicate, Result, Schema, Struct } from "effect"
 
 import { ConfigProvider } from "./provider.ts"
 
@@ -161,6 +161,10 @@ export const ConfigFile = Schema.Struct({
 })
 
 export type ConfigFile = typeof ConfigFile.Type
+
+export const ConfigDefaults = ConfigFile.mapFields(Struct.pick(["defaultHarness", "defaultRuntime"])).annotate({
+  identifier: "ConfigDefaults",
+})
 
 const oneLine = (message: string) => message.replaceAll(/\s*\n\s*/g, " ")
 

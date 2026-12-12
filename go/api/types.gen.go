@@ -7505,6 +7505,19 @@ func (v *WrongInstanceEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type ConfigDefaults struct {
+	DefaultHarness *string `json:"defaultHarness,omitzero"`
+	DefaultRuntime *string `json:"defaultRuntime,omitzero"`
+}
+
+func (v ConfigDefaults) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *ConfigDefaults) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type AgentListResponse = AgentPage
 
 type AttentionListQueryResolved string

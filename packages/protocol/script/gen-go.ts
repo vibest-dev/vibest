@@ -1,6 +1,7 @@
 import path from "node:path"
 
 import { CALLER_ENV_KEYS, SESSION_ENV_KEYS } from "@vibest/schema/caller-env"
+import { ConfigDefaults } from "@vibest/schema/config-file"
 import { MINIMAL_ANSWER, PROJECT_HEADER } from "@vibest/schema/headers"
 import { LOCAL_PATH_FORMAT } from "@vibest/schema/local-path"
 import { SPILL_BYTES } from "@vibest/schema/spill"
@@ -445,6 +446,9 @@ export const renderGoTypes = (): string => {
   for (const name of componentNames) {
     emitNamed(state, componentTypeName(name), components.get(name)!)
   }
+
+  const defaults = Schema.toJsonSchemaDocument(ConfigDefaults)
+  emitNamed(state, allocateName(state, "ConfigDefaults"), decodeSchemaNode(defaults.definitions["ConfigDefaults"]))
 
   const endpoints: Array<GoEndpoint> = []
 
