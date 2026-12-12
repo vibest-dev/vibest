@@ -194,5 +194,5 @@ mkdir -p ~/.config/fish/completions && vibest completion fish > ~/.config/fish/c
 | `vibest skill ls`         | The built-in skills with their descriptions, as JSON. Needs no vibestd and no repository. | User or agent |
 | `vibest skill get <name>` | A skill's `SKILL.md` as Markdown.                                                         | User or agent |
 
-`skills/` is the one source. `core` is the overview that routes to `delegate`, `pipeline` and `mcp`; like them it
+`skills/` is the one source. `core` is the overview that routes to `delegate`, `pipeline`, `mcp`, `attention` and `a2ui`; like them it
 is also copied into each harness plugin, where only its description is in context until an agent reads it.

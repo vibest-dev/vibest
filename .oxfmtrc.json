@@ -19,6 +19,7 @@
     "packages/protocol/openapi.json",
     "go/cli/testdata/output_schemas.json",
     "packages/protocol/fixtures/**",
-    "replay/recordings/**"
+    "replay/recordings/**",
+    "skills/a2ui/SKILL.md"
   ]
 }

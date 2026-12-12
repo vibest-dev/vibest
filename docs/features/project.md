@@ -49,7 +49,7 @@ repository that is no Project the CLI answers `ProjectNotFound` (P14).
 ## P11. Attention queue
 
 An agent asks the user with `vibest attention open <summary>`, optionally with a ui it wrote as A2UI Express
-(`--ui <file>`, the `attention` skill says how); every open is its own
+(`--ui <file>`, the `a2ui` skill says how to write it); every open is its own
 item, so an agent may have several open, and one that wants to replace an item resolves it and opens a new one. A ui that does not compile is refused with the compiler's message and nothing is
 recorded; `experimental.attention.ui` compiles an open item's ui into the A2UI messages a client draws, and a client that cannot draw
 them shows the summary. `vibest attention resolve <id> '<message>'` answers: it sends the message to the agent as the

@@ -256,14 +256,20 @@ const checks: ReadonlyArray<Check> = [
         "agy/vibest/plugin.json",
         "agy/vibest/hooks.json",
         "agy/vibest/hook.sh",
+        "agy/vibest/skills/attention/SKILL.md",
+        "agy/vibest/skills/a2ui/SKILL.md",
         "agy/vibest/skills/mcp/SKILL.md",
         "grok/plugin.json",
         "grok/hooks/hooks.json",
         "grok/hooks/vibest.sh",
         "opencode/server.mjs",
         "opencode/tui.mjs",
+        "opencode/skills/attention/SKILL.md",
+        "opencode/skills/a2ui/SKILL.md",
         "opencode/skills/delegate/SKILL.md",
         ...["pi", "claude"].flatMap((h) => [
+          `${h}/skills/attention/SKILL.md`,
+          `${h}/skills/a2ui/SKILL.md`,
           `${h}/skills/delegate/SKILL.md`,
           `${h}/skills/pipeline/SKILL.md`,
           `${h}/skills/mcp/SKILL.md`,
@@ -329,7 +335,7 @@ const checks: ReadonlyArray<Check> = [
         const ls = await vibest("skill", "ls")
         expect(ls.code === 0, `skill ls: ${ls.stderr}`)
         const names = (JSON.parse(ls.stdout) as { data: Array<{ name: string }> }).data.map((skill) => skill.name)
-        expect(names.join() === "attention,core,delegate,mcp,pipeline", `skills: ${names.join()}`)
+        expect(names.join() === "a2ui,attention,core,delegate,mcp,pipeline", `skills: ${names.join()}`)
 
         const core = await vibest("skill", "get", "core")
         expect(

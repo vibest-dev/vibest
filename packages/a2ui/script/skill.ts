@@ -4,7 +4,7 @@ import path from "node:path"
 import { skill } from "../src/skill.ts"
 
 const packageDir = path.dirname(import.meta.dirname)
-const target = path.resolve(packageDir, "../../skills/attention/SKILL.md")
+const target = path.resolve(packageDir, "../../skills/a2ui/SKILL.md")
 
 fs.mkdirSync(path.dirname(target), { recursive: true })
 

@@ -1,6 +1,6 @@
 ---
 name: core
-description: How vibest works and which vibest command or skill to use. Read it when you are unsure how sessions, messages, the project folder or a vibest command work; for starting agents read delegate, for plan-build-review read pipeline, for MCP and automations read mcp.
+description: How vibest works and which vibest command or skill to use. Read it when you are unsure how sessions, messages, the project folder or a vibest command work; for starting agents read delegate, for plan-build-review read pipeline, for MCP and automations read mcp, for asking the user read attention, for a ui read a2ui.
 ---
 
 # vibest core
@@ -55,4 +55,5 @@ You never see or handle secret values; the user does.
 | Hand work to other agents, track them, check and finish their results | `delegate` (`vibest skill get delegate`)   |
 | Plan with the user, implement, review, then open a pull request       | `pipeline` (`vibest skill get pipeline`)   |
 | Use MCP servers, CodeMode or scheduled and event automations          | `mcp` (`vibest skill get mcp`)             |
-| Ask the user for a decision, a review or help, with a ui to answer    | `attention` (`vibest skill get attention`) |
+| Ask the user for a decision, a review or help                         | `attention` (`vibest skill get attention`) |
+| Write the ui they answer with                                         | `a2ui` (`vibest skill get a2ui`)           |
