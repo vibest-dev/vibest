@@ -289,31 +289,117 @@ func TestResolvesBetaAtomPinnedURLNpmDistTagsAndRejectsDevCheckout(t *testing.T)
 	}
 }
 
-func TestNpmDistTagsComeFromTheOwningManager(t *testing.T) {
+func managerScript(absentLatest string) string {
+	return "#!/bin/sh\n" +
+		"case \"$*\" in\n" +
+		"*@vibest/cli@latest*)\n" + absentLatest + "\n" +
+		";;\n" +
+		"*@vibest/cli@beta*)\n" +
+		"printf '%s\\n' '\"0.3.0-beta.10\"'\n" +
+		";;\n" +
+		"*)\n" +
+		"echo \"unexpected $*\" >&2\nexit 2\n" +
+		";;\nesac\n"
+}
+
+func resolveAt(t *testing.T, real string, channel Channel) (ResolvedRelease, error) {
+	t.Helper()
+	method := DetectInstallMethod([]string{real}, real)
+	config := DefaultReleaseConfig()
+	config.Timeout = 5 * time.Second
+	return ResolveLatest(BuildHTTPClient(config.Timeout), method, channel, config, FindTarget("linux-x64"))
+}
+
+func TestBetaOnlyRegistryForEachManager(t *testing.T) {
+	t.Setenv("npm_config_registry", "http://mirror.example/registry")
+	cases := []struct {
+		name   string
+		place  func(dir string) (program, real string)
+		absent string
+	}{
+		{
+			name:   "npm",
+			absent: "exit 0",
+			place: func(dir string) (string, string) {
+				return filepath.Join(dir, "bin", "npm"), filepath.Join(dir, "lib", "node_modules", "@vibest", "cli", "bin", "vibest")
+			},
+		},
+		{
+			name:   "pnpm",
+			absent: "echo \"No matching version found for @vibest/cli@latest\" >&2; exit 1",
+			place: func(dir string) (string, string) {
+				return filepath.Join(dir, "pnpm"), filepath.Join(dir, "global", "5", ".pnpm", "@vibest+cli@0.1.0", "node_modules", "@vibest", "cli", "bin", "vibest")
+			},
+		},
+		{
+			name:   "bun",
+			absent: "echo \"error: No matching version\" >&2; exit 1",
+			place: func(dir string) (string, string) {
+				return filepath.Join(dir, "bin", "bun"), filepath.Join(dir, "install", "global", "node_modules", "@vibest", "cli", "bin", "vibest")
+			},
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			program, real := c.place(dir)
+			if err := os.MkdirAll(filepath.Dir(program), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(program, []byte(managerScript(c.absent)), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			beta, err := resolveAt(t, real, Beta)
+			if err != nil || beta.Version() != "0.3.0-beta.10" {
+				t.Fatalf("beta = %+v, %v", beta, err)
+			}
+			stable, err := resolveAt(t, real, Stable)
+			if err == nil || !strings.Contains(err.Error(), "no stable vibest release") {
+				t.Fatalf("stable = %+v, %v", stable, err)
+			}
+		})
+	}
+}
+
+func TestNpmRegistryFailureIsNotAMissingTag(t *testing.T) {
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "bin")
+	if err := os.Mkdir(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	script := "#!/bin/sh\necho ENOTFOUND registry.example >&2\nexit 1\n"
+	if err := os.WriteFile(filepath.Join(bin, "npm"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	real := filepath.Join(dir, "lib", "node_modules", "@vibest", "cli", "bin", "vibest")
+	_, err := resolveAt(t, real, Beta)
+	if err == nil || !strings.Contains(err.Error(), "ENOTFOUND") || strings.Contains(err.Error(), "no vibest release") {
+		t.Fatal(err)
+	}
+}
+
+func TestNpmBothTagsUsesTheNewer(t *testing.T) {
 	dir := t.TempDir()
 	bin := filepath.Join(dir, "bin")
 	if err := os.Mkdir(bin, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	registryFile := filepath.Join(dir, "registry")
-	script := "#!/bin/sh\nprintf '%s' \"$npm_config_registry\" > " + strconv.Quote(registryFile) + "\nprintf '%s\\n' '{\"latest\":\"0.2.0\",\"beta\":\"0.3.0-beta.10\"}'\n"
+	script := "#!/bin/sh\nprintf '%s' \"$npm_config_registry\" > " + strconv.Quote(registryFile) + "\n" +
+		"case \"$*\" in\n" +
+		"*@latest*) printf '%s\\n' '\"0.2.0\"' ;;\n" +
+		"*@beta*) printf '%s\\n' '\"0.3.0-beta.10\"' ;;\n" +
+		"esac\n"
 	if err := os.WriteFile(filepath.Join(bin, "npm"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("npm_config_registry", "http://mirror.example/registry")
 	real := filepath.Join(dir, "lib", "node_modules", "@vibest", "cli", "bin", "vibest")
-	method := DetectInstallMethod([]string{real}, real)
-	if method.Kind != InstallNpm || method.Manager.Prefix != dir || method.Binary != real {
-		t.Fatalf("method = %+v", method)
-	}
-	config := DefaultReleaseConfig()
-	config.Timeout = 5 * time.Second
-	target := FindTarget("linux-x64")
-	beta, err := ResolveLatest(BuildHTTPClient(config.Timeout), method, Beta, config, target)
+	beta, err := resolveAt(t, real, Beta)
 	if err != nil || beta.Version() != "0.3.0-beta.10" {
 		t.Fatalf("beta = %+v, %v", beta, err)
 	}
-	stable, err := ResolveLatest(BuildHTTPClient(config.Timeout), method, Stable, config, target)
+	stable, err := resolveAt(t, real, Stable)
 	if err != nil || stable.Version() != "0.2.0" {
 		t.Fatalf("stable = %+v, %v", stable, err)
 	}

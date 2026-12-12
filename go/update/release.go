@@ -249,8 +249,15 @@ func ResolveCurlRelease(client *http.Client, config ReleaseConfig, channel Chann
 	return NewReleaseInfo(version, channel, root+"/download/v"+version, target), nil
 }
 
-func queryDistTags(realPath string, timeout time.Duration) (map[string]string, string, error) {
-	command := DistTagsCommand(realPath)
+func tagsFor(channel Channel) []string {
+	if channel == Beta {
+		return []string{"latest", "beta"}
+	}
+	return []string{"latest"}
+}
+
+func queryTag(realPath, tag string, timeout time.Duration) (string, bool, string, error) {
+	command := DistTagsCommand(realPath, tag)
 	shown := command.Shown()
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
@@ -265,23 +272,63 @@ func queryDistTags(realPath string, timeout time.Duration) (map[string]string, s
 	cmd.Stderr = &stderr
 	err := cmd.Run()
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		return nil, shown, &Error{Kind: KindHTTP, URL: shown, Message: "no answer"}
+		return "", false, shown, &Error{Kind: KindHTTP, URL: shown, Message: "no answer"}
+	}
+	out, errText := stdout.String(), stderr.String()
+	if tagMissing(err, out, errText) {
+		return "", true, shown, nil
 	}
 	if err != nil {
-		detail := strings.TrimSpace(lossy(stderr.Bytes()))
-		if detail == "" {
-			detail = strings.TrimSpace(lossy(stdout.Bytes()))
-		}
-		if detail == "" {
-			detail = err.Error()
-		}
-		return nil, shown, &Error{Kind: KindHTTP, URL: shown, Message: detail}
+		return "", false, shown, &Error{Kind: KindHTTP, URL: shown, Message: commandDetail(out, errText, err)}
 	}
-	tags, err := parseDistTags(stdout.String())
-	if err != nil {
-		return nil, shown, &Error{Kind: KindHTTP, URL: shown, Message: err.Error()}
+	version, ok := versionFromView(out)
+	if !ok {
+		return "", true, shown, nil
 	}
-	return tags, shown, nil
+	return version, false, shown, nil
+}
+
+func commandDetail(stdout, stderr string, err error) string {
+	if detail := strings.TrimSpace(lossy([]byte(stderr))); detail != "" {
+		return detail
+	}
+	if detail := strings.TrimSpace(lossy([]byte(stdout))); detail != "" {
+		return detail
+	}
+	return err.Error()
+}
+
+func tagMissing(runErr error, stdout, stderr string) bool {
+	if runErr == nil {
+		_, ok := versionFromView(stdout)
+		return !ok
+	}
+	text := strings.ToLower(stdout + "\n" + stderr)
+	return strings.Contains(text, "no match found for version") || strings.Contains(text, "no matching version")
+}
+
+func versionFromView(stdout string) (string, bool) {
+	text := strings.TrimSpace(stdout)
+	if text == "" {
+		return "", false
+	}
+	var asString string
+	if json.Unmarshal([]byte(text), &asString) == nil && IsSemver(asString) {
+		return asString, true
+	}
+	var asObject map[string]json.RawMessage
+	if json.Unmarshal([]byte(text), &asObject) == nil {
+		if raw, ok := asObject["version"]; ok {
+			var version string
+			if json.Unmarshal(raw, &version) == nil && IsSemver(version) {
+				return version, true
+			}
+		}
+	}
+	if version, ok := ExtractVersionFromOutput(text); ok {
+		return version, true
+	}
+	return "", false
 }
 
 func commandProgram(command PackageInstall) string {
@@ -310,47 +357,22 @@ func lookPathIn(program, pathList string) string {
 	return program
 }
 
-type distTagError string
-
-func (e distTagError) Error() string {
-	return string(e)
-}
-
-func parseDistTags(text string) (map[string]string, error) {
-	var raw map[string]json.RawMessage
-	if err := json.Unmarshal([]byte(text), &raw); err != nil {
-		return nil, err
-	}
-	if raw == nil {
-		return nil, distTagError("invalid type: null, expected a map")
-	}
-	tags := make(map[string]string, len(raw))
-	for name, value := range raw {
-		if bytes.Equal(bytes.TrimSpace(value), []byte("null")) {
-			return nil, distTagError("invalid type: null, expected a string")
-		}
-		var tag string
-		if err := json.Unmarshal(value, &tag); err != nil {
-			return nil, err
-		}
-		tags[name] = tag
-	}
-	return tags, nil
-}
-
 func ResolveLatest(client *http.Client, method InstallMethod, channel Channel, config ReleaseConfig, target *PlatformTarget) (ResolvedRelease, error) {
 	switch method.Kind {
 	case InstallNpm:
-		tags, shown, err := queryDistTags(method.Binary, config.Timeout)
-		if err != nil {
-			return ResolvedRelease{}, err
-		}
 		var named []string
-		if latest, ok := tags["latest"]; ok {
-			named = append(named, latest)
-		}
-		if beta, ok := tags["beta"]; ok && channel == Beta {
-			named = append(named, beta)
+		var shown string
+		for _, tag := range tagsFor(channel) {
+			version, missing, command, err := queryTag(method.Binary, tag, config.Timeout)
+			if shown == "" {
+				shown = command
+			}
+			if err != nil {
+				return ResolvedRelease{}, err
+			}
+			if !missing {
+				named = append(named, version)
+			}
 		}
 		version, err := selectNewestOrFail(channel, shown, named)
 		if err != nil {

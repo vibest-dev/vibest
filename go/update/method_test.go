@@ -31,9 +31,9 @@ func TestBuildsPackageManagerInstallAndRemoveCommands(t *testing.T) {
 	checks := []struct{ got, want string }{
 		{InstallCommand(bunReal, "0.2.0", target).Shown(), "BUN_INSTALL=/u/.bun bun add -g @vibest/cli@0.2.0 @vibest/cli-darwin-arm64@0.2.0"},
 		{InstallCommand(pnpmReal, "0.2.0", target).Shown(), "PNPM_HOME=/u/Library/pnpm pnpm add -g @vibest/cli@0.2.0"},
-		{DistTagsCommand(bunReal).Shown(), "BUN_INSTALL=/u/.bun bun pm view @vibest/cli dist-tags --json"},
-		{DistTagsCommand(pnpmReal).Shown(), "PNPM_HOME=/u/Library/pnpm pnpm view @vibest/cli dist-tags --json"},
-		{DistTagsCommand(npmReal).Shown(), "npm view @vibest/cli dist-tags --json --prefix '/opt/my node'"},
+		{DistTagsCommand(bunReal, "beta").Shown(), "BUN_INSTALL=/u/.bun bun pm view @vibest/cli@beta version --json"},
+		{DistTagsCommand(pnpmReal, "latest").Shown(), "PNPM_HOME=/u/Library/pnpm pnpm view @vibest/cli@latest version --json"},
+		{DistTagsCommand(npmReal, "beta").Shown(), "npm view @vibest/cli@beta version --json --prefix '/opt/my node'"},
 		{RemoveCommand("/u/.bun/bin/vibest", bunReal), "bun remove -g @vibest/cli"},
 		{InstallCommand(npmReal, "0.2.0", target).Shown(), "npm install -g --prefix '/opt/my node' @vibest/cli@0.2.0"},
 		{RemoveCommand("/opt/my node/bin/vibest", npmReal), "npm uninstall -g --prefix '/opt/my node' @vibest/cli"},

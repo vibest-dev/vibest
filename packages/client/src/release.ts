@@ -1,6 +1,6 @@
 import { messageOf } from "@vibest/schema/error"
 import { compareVersions } from "@vibest/schema/semver"
-import { Config, Effect, FileSystem, Predicate, Schema, Stream } from "effect"
+import { Config, Effect, FileSystem, Option, Predicate, Schema, Stream } from "effect"
 import { HttpClient, HttpClientResponse } from "effect/http"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 
@@ -67,16 +67,46 @@ const newestOrFail = (channel: Channel, url: string, versions: ReadonlyArray<str
   )
 }
 
-const DIST_TAGS = ["view", "@vibest/cli", "dist-tags", "--json"] as const
+const viewArgs = (tag: string) => ["view", `@vibest/cli@${tag}`, "version", "--json"]
 
-export const viewCommand = (realPath: string, pathEnv: string) => {
+export const askedTags = (channel: Channel) =>
+  channel === "beta" ? (["latest", "beta"] as const) : (["latest"] as const)
+
+const decodeString = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.String))
+
+const decodeVersionField = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Struct({ version: Schema.String })))
+
+export const versionFromView = (stdout: string) => {
+  const trimmed = stdout.trim()
+
+  if (trimmed === "") return undefined
+  const direct = Option.getOrUndefined(decodeString(trimmed))
+
+  if (direct !== undefined && isSemver(direct)) return direct
+  const field = Option.getOrUndefined(decodeVersionField(trimmed))?.version
+
+  if (field !== undefined && isSemver(field)) return field
+  const last = trimmed.split(/\s+/).at(-1)?.replace(/^v/, "")
+
+  return last !== undefined && isSemver(last) ? last : undefined
+}
+
+export const tagIsMissing = (code: number, stdout: string, stderr: string) => {
+  if (code === 0) return versionFromView(stdout) === undefined
+  const text = `${stdout}\n${stderr}`.toLowerCase()
+
+  return text.includes("no match found for version") || text.includes("no matching version")
+}
+
+export const viewCommand = (realPath: string, pathEnv: string, tag: string) => {
+  const args = viewArgs(tag)
   const bun = /^(.*)\/install\/global\/node_modules\//.exec(realPath)
 
   if (bun?.[1])
     return {
       preferred: `${bun[1]}/bin/bun`,
       program: "bun",
-      args: ["pm", ...DIST_TAGS],
+      args: ["pm", ...args],
       env: { BUN_INSTALL: bun[1] },
     }
 
@@ -89,12 +119,12 @@ export const viewCommand = (realPath: string, pathEnv: string) => {
       return {
         preferred: `${home}/pnpm`,
         program: "pnpm",
-        args: [...DIST_TAGS],
+        args: [...args],
         env: { PNPM_HOME: home, PATH: `${home}/bin:${home}:${pathEnv}` },
       }
     }
 
-    return { preferred: undefined, program: "pnpm", args: [...DIST_TAGS], env: {} }
+    return { preferred: undefined, program: "pnpm", args: [...args], env: {} }
   }
 
   const marker = "/lib/node_modules/@vibest/"
@@ -106,12 +136,12 @@ export const viewCommand = (realPath: string, pathEnv: string) => {
     return {
       preferred: `${prefix}/bin/npm`,
       program: "npm",
-      args: [...DIST_TAGS, "--prefix", prefix],
+      args: [...args, "--prefix", prefix],
       env: {},
     }
   }
 
-  return { preferred: undefined, program: "npm", args: [...DIST_TAGS], env: {} }
+  return { preferred: undefined, program: "npm", args: [...args], env: {} }
 }
 
 const programOnDisk = (preferred: string | undefined, name: string) =>
@@ -123,23 +153,11 @@ const programOnDisk = (preferred: string | undefined, name: string) =>
     return info?.type === "File" ? preferred : name
   })
 
-const decodeTags = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Record(Schema.String, Schema.String)))
-
-const npmLatest = Effect.fn("Release.npmLatest")(function* (channel: Channel, realPath: string) {
-  const command = viewCommand(realPath, yield* Config.String("PATH").pipe(Config.withDefault("")))
-  const program = yield* programOnDisk(command.preferred, command.program)
-  const shown = [program, ...command.args].join(" ")
-  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
-
-  const ran = yield* Effect.scoped(
+const runView = (program: string, args: ReadonlyArray<string>, env: Record<string, string>, shown: string) =>
+  Effect.scoped(
     Effect.gen(function* () {
-      const handle = yield* spawner.spawn(
-        ChildProcess.make(program, command.args, {
-          env: command.env,
-          extendEnv: true,
-          stdout: "pipe",
-          stderr: "pipe",
-        }),
+      const handle = yield* (yield* ChildProcessSpawner.ChildProcessSpawner).spawn(
+        ChildProcess.make(program, args, { env, extendEnv: true, stdout: "pipe", stderr: "pipe" }),
       )
 
       const [stdout, stderr, code] = yield* Effect.all(
@@ -165,17 +183,30 @@ const npmLatest = Effect.fn("Release.npmLatest")(function* (channel: Channel, re
     ),
   )
 
-  if (ran.code !== 0) {
-    const detail = ran.stderr.trim() || ran.stdout.trim() || `exit ${ran.code}`
+const npmLatest = Effect.fn("Release.npmLatest")(function* (channel: Channel, realPath: string) {
+  const pathEnv = yield* Config.String("PATH").pipe(Config.withDefault(""))
+  const named: Array<string> = []
+  let shown = ""
 
-    return yield* new UpdateError({ message: `could not read ${shown}: ${detail}` })
+  for (const tag of askedTags(channel)) {
+    const command = viewCommand(realPath, pathEnv, tag)
+    const program = yield* programOnDisk(command.preferred, command.program)
+
+    shown = [program, ...command.args].join(" ")
+    const ran = yield* runView(program, command.args, command.env, shown)
+
+    if (tagIsMissing(ran.code, ran.stdout, ran.stderr)) continue
+
+    if (ran.code !== 0) {
+      const detail = ran.stderr.trim() || ran.stdout.trim() || `exit ${ran.code}`
+
+      return yield* new UpdateError({ message: `could not read ${shown}: ${detail}` })
+    }
+
+    const version = versionFromView(ran.stdout)
+
+    if (version !== undefined) named.push(version)
   }
-
-  const tags = yield* decodeTags(ran.stdout).pipe(
-    Effect.mapError((e) => new UpdateError({ message: `could not read ${shown}: ${messageOf(e)}` })),
-  )
-
-  const named = [tags.latest, ...(channel === "beta" ? [tags.beta] : [])].filter((v) => v !== undefined)
 
   return { kind: "npm", version: yield* newestOrFail(channel, shown, named) } as const
 })

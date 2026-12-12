@@ -176,8 +176,8 @@ func installCommand(realPath, version string, target *PlatformTarget, exists fun
 	}
 }
 
-func DistTagsCommand(realPath string) PackageInstall {
-	view := []string{"view", "@vibest/cli", "dist-tags", "--json"}
+func DistTagsCommand(realPath, tag string) PackageInstall {
+	view := []string{"view", "@vibest/cli@" + tag, "version", "--json"}
 	manager, ok := OwnerOf(realPath)
 	if !ok {
 		return PackageInstall{Program: "npm", Args: view}

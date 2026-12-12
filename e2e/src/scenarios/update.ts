@@ -162,9 +162,26 @@ const npmInstall = async (w: World, prefix: string, tarballs: ReadonlyArray<stri
   return path.join(prefix, "bin", "vibest")
 }
 
+const cliPackument = (latest: string, beta: string) => {
+  const tags = { latest, beta }
+
+  const versions = Object.fromEntries(
+    [...new Set([latest, beta])].map((version) => [
+      version,
+      {
+        name: "@vibest/cli",
+        version,
+        dist: { shasum: "0000000000000000000000000000000000000000", tarball: "http://127.0.0.1/unused.tgz" },
+      },
+    ]),
+  )
+
+  return Response.json({ name: "@vibest/cli", "dist-tags": tags, versions })
+}
+
 const cliDistTags = (latest: string, beta = latest) => {
   const tags = { latest, beta }
-  const packument = () => Response.json({ name: "@vibest/cli", "dist-tags": tags })
+  const packument = () => cliPackument(latest, beta)
 
   return [
     ["/-/package/@vibest/cli/dist-tags", () => Response.json(tags)],

@@ -34,12 +34,12 @@ doctor` checks each harness.
 Stop vibestd, then remove the program. Sessions and other data stay in `~/.vibest`.
 
 ```sh
-vibest server stop
+vibest server stop &&
 rm -rf ~/.local/share/vibest ~/.local/bin/vibest
 ```
 
 An npm install is removed with `npm rm -g @vibest/cli` instead of those two directories (pnpm: `pnpm remove -g
-@vibest/cli`, bun: `bun remove -g @vibest/cli`). If agy was registered (`vibest harness setup agy` or `vibest onboard`),
+@vibest/cli`, bun: `bun remove -g @vibest/cli @vibest/cli-<target>`). If agy was registered (`vibest harness setup agy` or `vibest onboard`),
 remove the `~/.vibest/harnesses/agy` entry from `~/.gemini/config/plugins.json`.
 
 Deleting `~/.vibest` is separate and optional. It removes sessions, projects and the rest of the data, including the
