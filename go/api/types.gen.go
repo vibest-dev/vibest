@@ -5652,14 +5652,16 @@ func (v *PromptTooLargeEncoded) UnmarshalJSON(data []byte) error {
 }
 
 type ProtocolRejectedEncoded struct {
-	Tag            string         `json:"_tag"`
-	Message        string         `json:"message"`
-	Action         string         `json:"action"`
-	ActionBy       *ErrorActionBy `json:"actionBy,omitzero"`
-	Protocol       Float          `json:"protocol"`
-	Version        string         `json:"version"`
-	Method         string         `json:"method"`
-	CallerProtocol *string        `json:"callerProtocol" vibest:"nullable"`
+	Tag              string         `json:"_tag"`
+	Message          string         `json:"message"`
+	Action           string         `json:"action"`
+	ActionBy         *ErrorActionBy `json:"actionBy,omitzero"`
+	Protocol         Float          `json:"protocol"`
+	Version          string         `json:"version"`
+	Method           string         `json:"method"`
+	CallerProtocol   *string        `json:"callerProtocol" vibest:"nullable"`
+	Generation       *Float         `json:"generation,omitzero"`
+	CallerGeneration *string        `json:"callerGeneration,omitzero"`
 }
 
 func (v ProtocolRejectedEncoded) MarshalJSON() ([]byte, error) {

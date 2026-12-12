@@ -14,6 +14,8 @@ export class ProtocolRejected extends GuidedError<ProtocolRejected>()(
     action: Schema.String,
     method: Schema.String,
     callerProtocol: Schema.NullOr(Schema.String),
+    generation: Schema.optional(Schema.Number),
+    callerGeneration: Schema.optional(Schema.NullOr(Schema.String)),
   },
   409,
   (e) => ({

@@ -190,23 +190,24 @@ export const identify = (sessionStore: SessionStore.Interface, read: Read) =>
 export const noteOpen = (sessionStore: SessionStore.Interface, read: Read, sessionId: string) =>
   sessionOf(read)?.id === sessionId ? Effect.asVoid(identify(sessionStore, read)) : Effect.void
 
-const generationMismatch = (read: Read, version: string) => {
+type Rejected = Omit<ConstructorParameters<typeof ProtocolRejected>[0], "method">
+
+const generationMismatch = (read: Read, version: string): Rejected | undefined => {
   const generation = read(GENERATION_HEADER)
 
   if (generation === String(GENERATION)) return undefined
 
   return {
-    sent: generation ?? null,
-    mismatch: {
-      protocol: GENERATION,
-      version,
-      message: `the calling machine speaks generation ${generation ?? "none"}, this vibestd ${version} speaks generation ${GENERATION}`,
-    },
+    protocol: PROTOCOL,
+    version,
+    message: `the calling machine speaks generation ${generation ?? "none"}, this vibestd ${version} speaks generation ${GENERATION}`,
+    callerProtocol: read(PROTOCOL_HEADER) ?? null,
+    generation: GENERATION,
+    callerGeneration: generation ?? null,
   }
 }
 
-const protocolRejected = (method: string, rejected: NonNullable<ReturnType<typeof generationMismatch>>) =>
-  new ProtocolRejected({ ...rejected.mismatch, method, callerProtocol: rejected.sent })
+export const protocolRejected = (method: string, rejected: Rejected) => new ProtocolRejected({ ...rejected, method })
 
 export const checkProtocol = (sessionStore: SessionStore.Interface, read: Read, version: string) =>
   Effect.gen(function* () {
@@ -219,14 +220,14 @@ export const checkProtocol = (sessionStore: SessionStore.Interface, read: Read, 
     if (sent === String(PROTOCOL)) return undefined
 
     return {
-      sent: sent ?? null,
-      mismatch: protocolMismatch(
+      ...protocolMismatch(
         sent === undefined ? undefined : Number(sent),
         PROTOCOL,
         version,
         integrationOf(read)?.version,
       ),
-    }
+      callerProtocol: sent ?? null,
+    } satisfies Rejected
   })
 
 export const userProject = (read: Read) => {

@@ -20,7 +20,7 @@ import { Data, Effect, Option, Predicate, Schema, SchemaAST, Stream } from "effe
 import { HttpBody, HttpClientRequest, HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import * as Headers from "effect/http/Headers"
 
-import { checkProtocol, reader, resolveCaller, userProject } from "../gates.ts"
+import { checkProtocol, protocolRejected, reader, resolveCaller, userProject } from "../gates.ts"
 import { Requests } from "../requests.ts"
 
 export * as Forward from "./forward.ts"
@@ -253,8 +253,7 @@ const make = (callerOf: CallerOf) =>
 
           const rejected = yield* checkProtocol(sessionStore, read, version)
 
-          if (rejected !== undefined)
-            return yield* new ProtocolRejected({ ...rejected.mismatch, method, callerProtocol: rejected.sent })
+          if (rejected !== undefined) return yield* protocolRejected(method, rejected)
           const caller = yield* callerOf(sessionStore, remoteStore, request, method)
           const session = Predicate.isTagged(caller, "Session") ? caller : undefined
           const project = Predicate.isTagged(caller, "Remote") ? undefined : caller.projectId
