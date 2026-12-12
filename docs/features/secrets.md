@@ -16,8 +16,8 @@ Working means the file is `0600`, holds no value in plain text, and is the only 
 
 `vibest secret set <name> [--description <text>]` reads the value with echo off in a terminal, or from stdin
 (`pbpaste | vibest secret set <name>`); `vibest secret get <name> --reveal` prints it, also when piped, and
-`auth/<integration>` names an integration's active key. `vibest secret ls` and `vibest secret has <name>…` show
-names and descriptions only (`has` exits 0 only when all exist). `vibest secret remove` and `vibest secret import <.env>`
+`auth/<integration>` names an integration's active key. `vibest secret ls` and `vibest secret get <name>` show
+names and descriptions only; `vibest secret has <name>…` prints nothing and exits 0 only when all exist. `vibest secret remove` and `vibest secret import <.env>`
 (values under 8 characters skipped) confirm in a terminal. In an agent session (`VIBEST_SESSION_ID` set) every sensitive
 `secret` and `auth` command is refused with the command for the user to run, and vibestd refuses the matching
 endpoints to session callers. Working means the user's reveal prints the values, the agent's sensitive commands are
@@ -28,7 +28,7 @@ refused with that text, and its list, has, get and auth ls work and show no valu
 `vibest secret read <file>` prints a file as `cat -n` with stored values replaced by `<vibest-secret:NAME>` (user secrets
 by name, integration keys and OAuth tokens as `auth/<integration>`). `vibest secret write <file> [--content <text>]`
 takes the content from `--content` or stdin and writes it with user secrets and active integration keys restored,
-printing `Wrote <file> (N secrets restored)`; a name that is not stored fails without writing and names the
+printing vibestd's answer `{"restored": N}`; a name that is not stored fails without writing and names the
 `vibest secret set` (or `vibest auth login`) command for the user. Both are safe and run in vibestd. Working means an
 agent's write puts the values in the file, its read shows placeholders, nothing it sees holds a value, and a missing
 name leaves the file alone.

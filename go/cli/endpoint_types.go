@@ -23,7 +23,7 @@ type Output int
 const (
 	OutputJSON Output = iota
 	OutputTerminal
-	OutputRemoved
+	OutputNone
 	OutputArray
 	OutputObject
 	OutputPage

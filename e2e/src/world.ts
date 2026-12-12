@@ -968,8 +968,7 @@ export const herdr = (socket: string, method: string, params: Schema.JsonObject)
 
 export { vibestd, vibestdEvents } from "./world-http.ts"
 
-export const runId = async (w: World, args: ReadonlyArray<string>, options: Parameters<World["okViaEntry"]>[1] = {}) =>
-  (JSON.parse(await w.okViaEntry(["run", ...args], options)) as { sessionId: string }).sessionId
+export { runArgs, runId, type Run } from "./world/run.ts"
 
 export const replyOf = async (w: World, sub: string, cwd?: string) =>
   (await w.json<{ reply?: { text?: string | null } | null }>(["result", sub], cwd === undefined ? {} : { cwd })).reply

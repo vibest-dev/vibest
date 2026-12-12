@@ -252,7 +252,7 @@ func apiList(m *Matches) int {
 	if words, ok := m.Value("search"); ok {
 		found := searchOperations(words)
 		if len(found) == 0 {
-			WriteStderrLine("No operation matches " + words + "; vibest api lists the groups")
+			notice("No operation matches " + words + "; vibest api lists the groups")
 			return 0
 		}
 		WriteStdout(operationLines(found))
@@ -422,8 +422,7 @@ func operationRequest(op *Operation, input *sock.Object) (string, any, error) {
 func apiRun(op *Operation, m *Matches) int {
 	caller, ok := callerFromEnv()
 	if !ok {
-		WriteStderrLine(noCurrentDir)
-		return 1
+		return exitText(noCurrentDir)
 	}
 	if op.Machine {
 		caller.Machine, _ = m.Value("machine")
@@ -437,11 +436,9 @@ func apiRun(op *Operation, m *Matches) int {
 	var usage usageError
 	switch {
 	case errors.As(err, &usage):
-		WriteStderrLine(usage.Error())
-		return 2
+		return usageFailure(usage.Error())
 	case err != nil:
-		WriteStderrLine(err.Error())
-		return 1
+		return exitWith(err)
 	}
 	if op.Project && !caller.locateProject() {
 		return 1
@@ -455,13 +452,12 @@ func apiRun(op *Operation, m *Matches) int {
 	if op.Stream {
 		return streamOperation(client, op, target, body)
 	}
-	value, present, err := client.Call(op.Method, target, nil, body)
+	data, err := client.Answer(op.Method, target, nil, body)
 	if err != nil {
-		WriteStderrLine(rawErrorLine(err))
-		return 1
+		return exitText(rawErrorLine(err))
 	}
-	if present {
-		writeJSONLine(value)
+	if len(data) > 0 {
+		printAnswer(data)
 	}
 	return 0
 }
@@ -476,20 +472,17 @@ func openStream(client *api.Client, method, target string, body any) (*api.SseSt
 func streamOperation(client *api.Client, op *Operation, target string, body any) int {
 	stream, err := openStream(client, op.Method, target, body)
 	if err != nil {
-		WriteStderrLine(rawErrorLine(err))
-		return 1
+		return exitText(rawErrorLine(err))
 	}
 	defer stream.Close()
 	for {
-		var event json.RawMessage
-		more, err := stream.Next(&event)
+		data, err := stream.NextData()
 		if err != nil {
-			WriteStderrLine(rawErrorLine(err))
-			return 1
+			return exitText(rawErrorLine(err))
 		}
-		if !more {
+		if data == nil {
 			return 0
 		}
-		WriteStdoutLine(string(event))
+		WriteStdoutLine(string(data))
 	}
 }

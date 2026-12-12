@@ -958,6 +958,9 @@ importers:
       '@vibest/client':
         specifier: workspace:*
         version: link:../client
+      '@vibest/codemode':
+        specifier: workspace:*
+        version: link:../codemode
       '@vibest/core':
         specifier: workspace:*
         version: link:../core

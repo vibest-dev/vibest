@@ -152,7 +152,7 @@ func TestApiResolvesLocalPathsAgainstTheCallerDirectoryAndSendsMachine(t *testin
 	h := newHarness(t, false)
 	call := func(args ...string) []string {
 		_ = os.Remove(h.sock)
-		server := spawnScriptedServer(t, h.sock, ok200(pingReply(true)), ok200(`{}`))
+		server := spawnScriptedServer(t, h.sock, ok200(pingReply(true)), malformed("200 OK", `{}`))
 		out := h.run(t, args, "VIBEST_SESSION_ID=ses_caller")
 		reqs := server.wait(t)
 		last := reqs[len(reqs)-1]

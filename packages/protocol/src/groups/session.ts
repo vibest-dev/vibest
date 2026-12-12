@@ -74,7 +74,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
         command: "ls",
         brief: "List sessions that have not exited, as JSON",
         about:
-          "Sessions that have not exited, as JSON: each session's agent, its state (waiting, running, idle, stopped or archived), the machine it runs on, its harness, provider and model, the sessions it links to, its task cut to 500 characters, and its latest result. The full task stays in the session's log; vibest ls --issue lists the sessions on an issue",
+          "Sessions that have not exited, as JSON, one page at a time (more when cursor.next is set: pass it as --cursor), with every other machine and its connection state. A session's task is cut to 500 characters; the full task stays in the session's log; vibest ls --issue lists the sessions on an issue",
         fields: {
           stopped: {
             help: "Include sessions that are not running, archived ones too",
@@ -106,7 +106,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
         command: "result",
         brief: "A session and its latest reply, as JSON",
         about:
-          "A session and its latest reply (the session.get operation; the command is named for what it is read for). For an id that exists the object is always returned; reply is null until the first result. Test reply, not the object",
+          "A session and its latest reply (the session.get operation; the command is named for what it is read for). For an id that exists the object is always returned; its reply is null until the first result, so test the reply, not the object",
         args: ["sessionId"],
         fields: { sessionId: SESSION_ID },
         output: "object",
@@ -335,7 +335,8 @@ const endpoints = HttpApiGroup.make("server.session").add(
             harness:
               "The harness to run the session on. Leave it out to keep the current one; then --provider and --model change only what you pass",
             provider: "The provider. With --harness, leave it out for that harness's default",
-            model: "The model. With --harness or --provider, leave it out for the default. See vibest harness models",
+            model:
+              "The model. With --harness or --provider, leave it out for the default. See vibest harness models <harness>",
           },
         },
       }),

@@ -46,8 +46,7 @@ func skillGet(m *Matches) int {
 	name, _ := m.Value("name")
 	skill, ok := findSkill(name)
 	if !ok {
-		WriteStderrLine(unknownSkillError(name))
-		return 1
+		return exitText(unknownSkillError(name))
 	}
 	WriteStdoutLine(strings.TrimRightFunc(skill.Body, unicode.IsSpace))
 	return 0

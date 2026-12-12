@@ -1,8 +1,6 @@
 package cli
 
 import (
-	"errors"
-
 	"github.com/vibest-dev/vibest/go/sock"
 )
 
@@ -18,7 +16,7 @@ func sessionCommand() *Command {
 				Args: []*Arg{
 					{ID: "ids", Help: "Session ids (ses_…), or unique prefixes of them", ValueName: "id", Action: Append, Min: 1, Max: Unbounded, Required: true},
 					{ID: "to", Long: "to", Help: "Link or unlink directed edges from the positional sessions to each --to session", ValueName: "to", Action: Append},
-					{ID: "chain", Long: "chain", Help: "Link or unlink directed edges in sequence: id1 -> id2 -> id3", Action: SetTrue},
+					{ID: "chain", Long: "chain", Help: "Link or unlink directed edges in sequence: id1 -> id2 -> id3", Action: SetTrue, Conflicts: []string{"to"}},
 				},
 				Run:     sessionLink,
 				Returns: []string{"session.link"},
@@ -29,7 +27,7 @@ func sessionCommand() *Command {
 				Args: []*Arg{
 					{ID: "ids", Help: "Session ids (ses_…), or unique prefixes of them", ValueName: "id", Action: Append, Min: 1, Max: Unbounded, Required: true},
 					{ID: "to", Long: "to", Help: "Link or unlink directed edges from the positional sessions to each --to session", ValueName: "to", Action: Append},
-					{ID: "chain", Long: "chain", Help: "Link or unlink directed edges in sequence: id1 -> id2 -> id3", Action: SetTrue},
+					{ID: "chain", Long: "chain", Help: "Link or unlink directed edges in sequence: id1 -> id2 -> id3", Action: SetTrue, Conflicts: []string{"to"}},
 				},
 				Run:     sessionUnlink,
 				Returns: []string{"session.unlink"},
@@ -80,34 +78,23 @@ func buildLinkSpec(m *Matches) (*sock.Object, bool) {
 }
 
 func sessionLinks(route string, m *Matches) int {
-	if m.Flag("chain") && len(m.Values("to")) > 0 {
-		WriteStderrLine("InvalidInput: give --chain or --to, not both")
-		return 1
-	}
 	payload, ok := buildLinkSpec(m)
 	if !ok {
-		WriteStderrLine("InvalidInput: session id must not be empty")
-		return 1
+		return exitText("InvalidInput: session id must not be empty")
 	}
 	caller, ok := callerFromEnv()
 	if !ok {
-		WriteStderrLine(noCurrentDir)
-		return 1
+		return exitText(noCurrentDir)
 	}
 	if !caller.locateProject() {
 		return 1
 	}
-	value, present, err := callAutostart(caller, "POST", route, payload)
-	if err == nil && !present {
-		err = errors.New(malformedResponse)
+	data, err := answerAutostart(caller, "POST", route, payload)
+	if err == nil {
+		_, err = printAnswer(data)
 	}
 	if err != nil {
-		WriteStderrLine(err.Error())
-		return 1
-	}
-	if _, ok := value.(*sock.Object); !ok || !writeJSONLine(value) {
-		WriteStderrLine(unexpectedPayload)
-		return 1
+		return exitWith(err)
 	}
 	return 0
 }

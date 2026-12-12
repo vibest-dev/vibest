@@ -57,7 +57,13 @@ export { readConfigFile } from "./helpers.ts"
 
 export const loadConfiguredServers = (
   ctx: Pick<EntryContext, "fs" | "configPath">,
-): Effect.Effect<Record<string, McpSchema.ServerConfig>> => Helpers.readConfigFile(ctx.fs, ctx.configPath)
+): Effect.Effect<Record<string, McpSchema.ServerConfig>> =>
+  Effect.map(Helpers.readConfigFile(ctx.fs, ctx.configPath), (read) => read.servers)
+
+export const loadConfigProblems = (
+  ctx: Pick<EntryContext, "fs" | "configPath">,
+): Effect.Effect<ReadonlyArray<string>> =>
+  Effect.map(Helpers.readConfigFile(ctx.fs, ctx.configPath), (read) => read.problems)
 
 export const fingerprintFor = (config: McpSchema.ServerConfig, directory: string, credentialId?: string): string =>
   McpMetadataCache.computeFingerprint({

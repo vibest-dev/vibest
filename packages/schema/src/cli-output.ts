@@ -2,9 +2,7 @@ import { Schema } from "effect"
 
 import { MachineKind, MachineLoad } from "./machine.ts"
 import { PageCursor } from "./page.ts"
-import { Info as SecretInfo } from "./secret.ts"
 import { RuntimeRow, Update } from "./server.ts"
-import { HarnessModel } from "./session.ts"
 
 const Stopped = Schema.Struct({
   status: Schema.Literal("stopped"),
@@ -32,32 +30,14 @@ const Running = Schema.Struct({
 export const ServerStatus = Schema.Union([Stopped, Running])
 
 export const CLI_OUTPUTS = {
-  Removed: Schema.Struct({ removed: Schema.String.annotate({ description: "What was removed, as it was named" }) }),
   SkillList: Schema.Struct({
     data: Schema.Array(Schema.Struct({ name: Schema.String, description: Schema.String })),
     cursor: PageCursor,
   }),
-  SecretPresence: Schema.Record(Schema.String, Schema.Boolean).annotate({
-    description:
-      "Each name asked for, and whether a secret of that name exists; the exit status is 1 when one does not",
-  }),
-  SecretInfo,
   ServerStatus,
   Status: Schema.Struct({
     client: Schema.Struct({ version: Schema.String, command: Schema.Array(Schema.String) }),
     server: ServerStatus,
     runtimes: Schema.NullOr(Schema.Array(RuntimeRow)),
-  }),
-  AllHarnessModels: Schema.Struct({
-    data: Schema.Array(
-      Schema.Struct({
-        harness: Schema.String,
-        data: Schema.optionalKey(Schema.Array(HarnessModel)),
-        error: Schema.optionalKey(
-          Schema.String.annotate({ description: "Why this harness's models could not be listed" }),
-        ),
-      }),
-    ),
-    cursor: PageCursor,
   }),
 } as const

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -57,7 +58,7 @@ func serverCommand() *Command {
 			},
 			{
 				Name:    "status",
-				About:   "Whether vibestd is running (status running or stopped), with its pid, version, socket and log file: the server object of vibest status, without the load. Does not start vibestd",
+				About:   "Whether vibestd is running (status running or stopped), with its pid, version, socket and log file: as this vibest finds it. Does not start vibestd",
 				Run:     serverStatus,
 				Returns: []string{"ServerStatus"},
 			},
@@ -84,12 +85,28 @@ func serverCommand() *Command {
 	}
 }
 
+func failure(tag, message string) error {
+	return errors.New(tag + ": " + message)
+}
+
+var errCancelled = failure("Cancelled", "nothing was changed")
+
+var taggedLine = regexp.MustCompile(`^[A-Z][A-Za-z0-9]*(: \S|\n|$)`)
+
 func exitWith(err error) int {
-	if err != nil {
-		WriteStderrLine(err.Error())
-		return 1
+	if err == nil {
+		return 0
 	}
-	return 0
+	text := err.Error()
+	if !taggedLine.MatchString(text) {
+		text = "Failed: " + text
+	}
+	WriteStderrLine(text)
+	return 1
+}
+
+func exitText(line string) int {
+	return exitWith(errors.New(line))
 }
 
 func serverStart(m *Matches) int {
@@ -127,25 +144,25 @@ func stopServer() error {
 	}
 	if ping.Instance == nil {
 		pid, known := pingPid(ping)
-		return errors.New(described(ping) + " cannot be asked to stop by this vibest. " + stopByHand(socket, pid, known))
+		return failure("StopFailed", described(ping)+" cannot be asked to stop by this vibest. "+stopByHand(socket, pid, known))
 	}
 	instance := *ping.Instance
 	note, failed := sendStopRequest(client, instance, stopReplyTimeout)
 	if failed != nil {
-		return errors.New("vibestd not stopped: " + failed.message)
+		return failure("StopFailed", "vibestd not stopped: "+failed.message)
 	}
 	if note != "" {
 		WriteStdoutLine(note)
 	}
 	if _, stopped := waitForOldStop(client, instance, stopObserveTimeout); !stopped {
-		return errors.New("vibestd instance " + instance + " still answers on " + socket + " after it was asked to stop; see vibest server status")
+		return failure("StopFailed", "vibestd instance "+instance+" still answers on "+socket+" after it was asked to stop; see vibest server status")
 	}
 	WriteStdoutLine("vibestd stopped on " + socket)
 	return nil
 }
 
 func serverStatus(m *Matches) int {
-	_, server := probeVibestd(Version, false)
+	server := probeVibestd(Version)
 	writeJSONLine(server)
 	return 0
 }
@@ -192,20 +209,20 @@ func serverHeapDump(m *Matches) int {
 func heapDump(file *string) error {
 	caller, ok := callerFromEnv()
 	if !ok {
-		return errors.New("current directory: unavailable")
+		return failure("InvalidInput", "the current directory cannot be read")
 	}
 	var request api.DebugHeapDumpRequest
 	if file != nil {
 		path, err := filepath.Abs(*file)
 		if err != nil {
-			return fmt.Errorf("%s: %w", *file, err)
+			return failure("InvalidInput", *file+": "+err.Error())
 		}
 		request.Path = &path
 	}
 	socket := socketPath()
 	client := api.UnixWithHeaders(socket, caller.apiHeaders()).WithTimeout(heapDumpTimeout)
 	if _, err := client.Ping(); err != nil {
-		return errors.New("vibestd is not running on " + socket)
+		return errors.New(serverSilent(socket))
 	}
 	var reply api.DebugHeapDumpResponse
 	if err := client.PostJSON(api.EndpointDebugHeapDump.Path, request, &reply); err != nil {
@@ -321,7 +338,7 @@ func olderThanFloor(socket string, err error) error {
 	if !answered || status != 404 {
 		return nil
 	}
-	return errors.New("the vibestd on " + socket + " is older than " + updateFloor + ", the oldest release this vibest updates from; nothing was stopped. Install " + updateFloor + " once (" + reinstallLine(updateFloor) + "), run vibest server restart with it, then run vibest upgrade")
+	return failure("UpgradeFailed", "the vibestd on "+socket+" is older than "+updateFloor+", the oldest release this vibest updates from; nothing was stopped. Install "+updateFloor+" once ("+reinstallLine(updateFloor)+"), run vibest server restart with it, then run vibest upgrade")
 }
 
 func replaceServer(target serverTarget, startedFrom []string, confirm bool) *replaceFailed {

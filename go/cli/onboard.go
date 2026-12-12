@@ -262,8 +262,7 @@ func runUserServer(command string, action func(*api.Client, api.PingResult, stri
 
 func runUserCommand(command string, action func(*api.Client, api.PingResult, string) error) int {
 	if err := runUserServer(command, action); err != nil {
-		WriteStderrLine(err.Error())
-		return 1
+		return exitWith(err)
 	}
 	return 0
 }

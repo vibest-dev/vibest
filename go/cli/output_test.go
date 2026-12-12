@@ -23,10 +23,7 @@ func leaves(cmd *Command, path []string, visit func(*Command, string)) {
 func TestEveryLeafCommandStatesItsOutput(t *testing.T) {
 	leaves(rootCommand(), nil, func(cmd *Command, path string) {
 		switch {
-		case len(cmd.Returns) > 0 && cmd.Prints != "":
-			t.Errorf("%s states its output twice", path)
-		case cmd.Prints != "":
-		case len(cmd.Returns) == 0:
+		case len(cmd.Returns) == 0 && cmd.Prints == "":
 			t.Errorf("%s states no output: give it Returns (the operations or shapes it prints) or Prints", path)
 		}
 		for _, name := range cmd.Returns {

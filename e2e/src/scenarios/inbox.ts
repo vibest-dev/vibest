@@ -178,11 +178,15 @@ export const claudeEntry = async (
   }
 
   const start = async (title: string, marker: string) =>
-    await runId(w, ["pi", "--env", env, "--title", title, "--", ask(marker)], {
-      cwd: repo,
-      timeoutMs: 60_000,
-      ...(install !== undefined && { bin: install.wrapper, env: install.env }),
-    })
+    await runId(
+      w,
+      { harness: "pi", flags: ["--env", env, "--title", title], prompt: ask(marker) },
+      {
+        cwd: repo,
+        timeoutMs: 60_000,
+        ...(install !== undefined && { bin: install.wrapper, env: install.env }),
+      },
+    )
 
   const result = async (sub: string, title: string, marker: string, before: number) => {
     await until(`the ${marker} result delivered`, () => delivered(sub) > before, 180_000)
@@ -288,10 +292,14 @@ const heldSubagent = async (w: World) => {
       timeoutMs: 60_000,
     })
 
-    const sub = await runId(w, ["pi", "--runtime-session", session, "--env", env, "--", ask("held")], {
-      cwd: repo,
-      timeoutMs: 60_000,
-    })
+    const sub = await runId(
+      w,
+      { harness: "pi", flags: ["--runtime-session", session, "--env", env], prompt: ask("held") },
+      {
+        cwd: repo,
+        timeoutMs: 60_000,
+      },
+    )
 
     await until("the subagent's execution held by the model", () => model.held() > 0, 60_000)
 
@@ -546,7 +554,7 @@ const checks: ReadonlyArray<Check> = [
             throw new Error(`${e.message}; the root session's model saw: ${JSON.stringify(model.seen, null, 1)}`)
           })
 
-        await w.okViaEntry(["run", "pi", "--env", env, ask("zero")], { cwd: repo, timeoutMs: 60_000 })
+        await w.okViaEntry(["run", "--harness", "pi", "--env", env, ask("zero")], { cwd: repo, timeoutMs: 60_000 })
         await reached("the root session's execution on the first result", "done-zero")
         await reached("the root session's execution on the Claude subagent's first result", "done-one")
         await reached("the root session's execution on the Claude subagent's second result", "done-two")
@@ -605,10 +613,14 @@ const checks: ReadonlyArray<Check> = [
         })
         const env = `PI_CODING_AGENT_DIR=${await piDir(w, "pi-cmsend-sender", `http://127.0.0.1:${sender.port}/v1`)}`
 
-        const sub = await runId(w, ["pi", "--env", env, "--title", "Send probe", "--", "send to the root session"], {
-          cwd: c.repo,
-          timeoutMs: 60_000,
-        })
+        const sub = await runId(
+          w,
+          { harness: "pi", flags: ["--env", env, "--title", "Send probe"], prompt: "send to the root session" },
+          {
+            cwd: c.repo,
+            timeoutMs: 60_000,
+          },
+        )
 
         const sent = () =>
           rows<{ id: number; status: string }>(
@@ -691,10 +703,14 @@ const checks: ReadonlyArray<Check> = [
           timeoutMs: 60_000,
         })
 
-        const sub = await runId(w, ["pi", "--runtime-session", session, "--env", env, "--", ask("ids")], {
-          cwd: repo,
-          timeoutMs: 60_000,
-        })
+        const sub = await runId(
+          w,
+          { harness: "pi", flags: ["--runtime-session", session, "--env", env], prompt: ask("ids") },
+          {
+            cwd: repo,
+            timeoutMs: 60_000,
+          },
+        )
 
         expect(/^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$/.test(sub), `run answered ${sub}`)
         await until("the answer by its id", async () => (await replyOf(w, sub, repo)).includes("done-ids"), 60_000)
@@ -746,10 +762,14 @@ const checks: ReadonlyArray<Check> = [
           timeoutMs: 60_000,
         })
 
-        const sub = await runId(w, ["pi", "--runtime-session", session, "--env", env, "--", ask("confirm")], {
-          cwd: repo,
-          timeoutMs: 60_000,
-        })
+        const sub = await runId(
+          w,
+          { harness: "pi", flags: ["--runtime-session", session, "--env", env], prompt: ask("confirm") },
+          {
+            cwd: repo,
+            timeoutMs: 60_000,
+          },
+        )
 
         const log = async () => (await fs.readFile(path.join(w.vibestHome, "vibestd.log"), "utf8")).slice(-3000)
         await until("the subagent's first execution at the model", () => model.held() > 0, 15_000)

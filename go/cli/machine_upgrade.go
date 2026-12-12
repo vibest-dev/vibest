@@ -235,7 +235,7 @@ func runThere(target string, person bool, stdin []byte, script string, args ...s
 }
 
 func sendTo(target string, at there, url, releases string) error {
-	WriteStderrLine("Sending vibest " + Version + " (" + at.platform.ID + ") from " + url + " to " + target + "…")
+	progress("Sending vibest " + Version + " (" + at.platform.ID + ") from " + url + " to " + target + "…")
 	sent, err := payload(url, at.platform)
 	if err != nil {
 		return errors.New("MachineUpgradeFailed: vibest " + Version + " for " + at.platform.ID + " could not be fetched here (" + err.Error() + "). Nothing was changed there")
@@ -248,7 +248,7 @@ func sendTo(target string, at there, url, releases string) error {
 
 func packageInstallOn(target string, at there, owned update.PathVibest) error {
 	shown := update.InstallCommandElsewhere(owned.Real, Version, at.platform).Shown()
-	WriteStderrLine("vibest on " + target + " (" + owned.Link + ") is a package-manager install, so it is upgraded the way it was installed: " + target + " fetches vibest " + Version + " from its npm registry, nothing is sent from here. Running there: " + shown + "…")
+	progress("vibest on " + target + " (" + owned.Link + ") is a package-manager install, so it is upgraded the way it was installed: " + target + " fetches vibest " + Version + " from its npm registry, nothing is sent from here. Running there: " + shown + "…")
 	if err := runThere(target, false, nil, loginPath+shown); err != nil {
 		return errors.New("MachineUpgradeFailed: " + shown + " on " + target + " " + err.Error() + ". Fix that there and run this again; or, to have this machine send the release archive instead, remove that install there (" + update.RemoveCommand(owned.Link, owned.Real) + ") and run this again")
 	}
@@ -293,9 +293,8 @@ type savedMachine struct {
 }
 
 type connectedMachine struct {
-	Status  string  `json:"status"`
-	Why     *string `json:"why"`
-	Version *string `json:"version"`
+	Status string  `json:"status"`
+	Why    *string `json:"why"`
 }
 
 func machineUpgrade(m *Matches) int {
@@ -325,15 +324,14 @@ func machineUpgrade(m *Matches) int {
 		if err := installOn(target, at, url, releases); err != nil {
 			return 1, bridgeError(err.Error())
 		}
-		var now connectedMachine
-		if err := client.PostEmptyJSON("/api/machine/"+sock.EncodeURIComponent(name)+"/connect", &now); err != nil {
+		data, now, err := answerAs[connectedMachine](client.Answer("POST", "/api/machine/"+sock.EncodeURIComponent(name)+"/connect", nil, nil))
+		if err != nil {
 			return 1, err
 		}
 		if now.Status != "connected" {
 			return 1, bridgeError("MachineUpgradeFailed: vibest " + Version + " is installed on " + name + ", which is " + now.Status + ": " + valueOr(now.Why, "no reason given"))
 		}
-		WriteStdoutLine(name + " now runs vibest " + valueOr(now.Version, Version) + "; connected")
-		return 0, nil
+		return printAnswer(data)
 	})
 }
 
@@ -358,19 +356,14 @@ func machineLogin(m *Matches) int {
 		if err := login.Run(); err != nil {
 			return 1, bridgeError("MachineLoginFailed: logging in to " + target + " failed; ssh said why, above")
 		}
-		var now connectedMachine
-		if err := client.PostEmptyJSON("/api/machine/"+sock.EncodeURIComponent(name)+"/connect", &now); err != nil {
+		data, now, err := answerAs[connectedMachine](client.Answer("POST", "/api/machine/"+sock.EncodeURIComponent(name)+"/connect", nil, nil))
+		if err != nil {
 			return 1, err
 		}
-		line := "logged in to " + name + ": " + now.Status
 		if now.Status != "connected" {
-			line += " (" + valueOr(now.Why, "no reason given") + ")"
+			return 1, bridgeError("MachineLoginFailed: logged in to " + name + ", which is " + now.Status + ": " + valueOr(now.Why, "no reason given"))
 		}
-		WriteStdoutLine(line)
-		if now.Status != "connected" {
-			return 1, nil
-		}
-		return 0, nil
+		return printAnswer(data)
 	})
 }
 

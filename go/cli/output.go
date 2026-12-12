@@ -56,18 +56,20 @@ func returnedHelp(spec *Command, name string) string {
 }
 
 func outputHelp(spec *Command) string {
-	if spec.Prints != "" {
-		return "Output: " + spec.Prints
-	}
 	if len(spec.Returns) == 0 {
-		return ""
+		if spec.Prints == "" {
+			return ""
+		}
+		return "Output: " + spec.Prints
 	}
 	parts := make([]string, len(spec.Returns))
 	for i, name := range spec.Returns {
 		parts[i] = returnedHelp(spec, name)
 	}
-	text := "Output: " + strings.Join(parts, "\n\nOr, depending on the arguments: ")
-	return text
+	if spec.Prints != "" {
+		parts = append(parts, spec.Prints)
+	}
+	return "Output: " + strings.Join(parts, "\n\nOr, depending on the arguments: ")
 }
 
 func addFullFlag(spec *Command) {
@@ -79,10 +81,6 @@ func addFullFlag(spec *Command) {
 func minimalAnswer(m *Matches) bool {
 	_, agent := sock.AgentSessionFromEnv()
 	return agent && m.Command.Spills && !m.Flag(fullFlag)
-}
-
-func isSpilled(value any) bool {
-	return member(value, "truncated") == true && isString(member(value, "outputFile"))
 }
 
 func takesCursor(spec *Command) bool {

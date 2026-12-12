@@ -2,6 +2,7 @@ import type { HarnessInfo } from "@vibest/schema/session"
 import { describe, expect, it } from "vitest"
 
 import { harnessChanged, harnessesConnected, harnessProblem, harnessView } from "./harness-list.ts"
+import { machineOf } from "./vibest-mock.ts"
 import { LOCAL, MODS_OUTDATED, NOT_CONNECTED, REFUSED, type WatchedState } from "./vibest-model.ts"
 import { emptyState } from "./watch-state.ts"
 
@@ -17,10 +18,7 @@ const MISSING: HarnessInfo["status"] = { type: "missing", message: "pi is not on
 
 const connected: WatchedState = {
   ...emptyState(""),
-  machines: [
-    { name: "mini", state: "connected", why: "", kind: null },
-    { name: "devbox", state: "unreachable", why: "", kind: null },
-  ],
+  machines: [machineOf("mini", "connected"), machineOf("devbox", "unreachable")],
 }
 
 const view = (state: WatchedState, machine: string) => harnessView(state, state.harnesses, machine)

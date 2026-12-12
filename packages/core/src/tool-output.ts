@@ -4,6 +4,7 @@ import { Layout } from "@vibest/schema/layout"
 import type { Mcp } from "@vibest/schema/mcp"
 import { SPILL_BYTES, type Spilled } from "@vibest/schema/spill"
 import { LayerNode } from "@vibest/util/layer-node"
+import { Text } from "@vibest/util/text"
 import { Context, Effect, FileSystem, Layer, Option, Path, Predicate, Schema } from "effect"
 import { Digest } from "effect/crypto"
 
@@ -100,7 +101,7 @@ const sliceTextItems = <Item>(input: {
       continue
     }
 
-    if (remaining > 0) bounded.push(input.withText(item, text.slice(0, remaining)))
+    if (remaining > 0) bounded.push(input.withText(item, Text.cut(text, remaining)))
 
     if (!marked) bounded.push(input.makeMarker())
     remaining = 0

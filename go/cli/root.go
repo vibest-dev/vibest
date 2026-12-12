@@ -33,7 +33,7 @@ func visibleCommand() *Command {
 
 func rootCommand() *Command {
 	root := visibleCommand()
-	root.Subcommands = append(root.Subcommands, loginCommand(), connectCommand())
+	root.Subcommands = append(root.Subcommands, connectCommand())
 	return finish(root)
 }
 

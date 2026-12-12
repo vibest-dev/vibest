@@ -29,13 +29,13 @@ func readTextInput(raw, what string) (string, bool) {
 	if raw == "-" {
 		data, err := io.ReadAll(os.Stdin)
 		if err != nil {
-			WriteStderrLine("StdinReadFailed: " + sock.OSErrorText(err))
+			exitText("StdinReadFailed: " + sock.OSErrorText(err))
 			return "", false
 		}
 		text = lossyString(data)
 	}
 	if isEmptyInput(text) {
-		WriteStderrLine(guidance("InvalidInput", "the "+what+" is empty", "Give the "+what+"; nothing was sent.", "caller"))
+		exitText(guidance("InvalidInput", "the "+what+" is empty", "Give the "+what+"; nothing was sent.", "caller"))
 		return "", false
 	}
 	return text, true
@@ -123,14 +123,6 @@ func isASCIIAlnum(b byte) bool {
 	return b >= '0' && b <= '9' || b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z'
 }
 
-func stripNullFields(object *sock.Object, keys ...string) {
-	for _, key := range keys {
-		if value, ok := object.Get(key); ok && value == nil {
-			object.Remove(key)
-		}
-	}
-}
-
 func probePing(socket string) (*sock.Object, bool) {
 	response, err := sock.Get(socket, "/api/server/ping", nil, pingTimeout)
 	if err != nil || !response.IsSuccess() {
@@ -151,18 +143,14 @@ func probePing(socket string) (*sock.Object, bool) {
 	return object, true
 }
 
-func executeMutatingVoid(method, route string, onSuccess func() bool) int {
+func executeMutatingVoid(method, route string) int {
 	caller, ok := callerFromEnv()
 	err := errors.New(noCurrentDir)
 	if ok {
 		err = callIgnoringAnswer(caller, method, route, nil)
 	}
 	if err != nil {
-		WriteStderrLine(err.Error())
-		return 1
-	}
-	if !onSuccess() {
-		return 1
+		return exitWith(err)
 	}
 	return 0
 }

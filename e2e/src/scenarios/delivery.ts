@@ -30,6 +30,7 @@ import {
   SESSIONS,
   until,
   type World,
+  runArgs,
 } from "../world.ts"
 import { dropHerdrSession, project } from "./inbox.ts"
 
@@ -46,7 +47,11 @@ export const piEntry = async (w: World, name: string, url: string) => {
 export const runSub = async (w: World, repo: string, session: string, url: string, name: string, task: string) =>
   await runId(
     w,
-    ["pi", "--runtime-session", session, "--env", `PI_CODING_AGENT_DIR=${await piDir(w, name, url)}`, "--", task],
+    {
+      harness: "pi",
+      flags: ["--runtime-session", session, "--env", `PI_CODING_AGENT_DIR=${await piDir(w, name, url)}`],
+      prompt: task,
+    },
     { cwd: repo, timeoutMs: 90_000 },
   )
 
@@ -693,7 +698,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S8",
     title:
-      "vibest run pi --model with a model Pi does not list is refused (HarnessUnavailable) naming the model, and starts no session",
+      "vibest run --harness pi --model with a model Pi does not list is refused (HarnessUnavailable) naming the model, and starts no session",
     run: async (w) => {
       needs("pi", "herdr")
       const entryModel = heldModel()
@@ -706,18 +711,18 @@ const checks: ReadonlyArray<Check> = [
         const before = row<{ n: number }>(w, "SELECT count(*) AS n FROM session")?.n ?? 0
 
         const r = await w.viaEntry(
-          [
-            "run",
-            "pi",
-            "--runtime-session",
-            session,
-            "--model",
-            "no-such-model-e2e",
-            "--env",
-            `PI_CODING_AGENT_DIR=${await piDir(w, "pi-badmodel-sub", entryModel.url)}`,
-            "--",
-            ask("bad"),
-          ],
+          runArgs({
+            harness: "pi",
+            flags: [
+              "--runtime-session",
+              session,
+              "--model",
+              "no-such-model-e2e",
+              "--env",
+              `PI_CODING_AGENT_DIR=${await piDir(w, "pi-badmodel-sub", entryModel.url)}`,
+            ],
+            prompt: ask("bad"),
+          }),
           { cwd: m.repo, timeoutMs: 60_000 },
         )
 

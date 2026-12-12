@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "vibest HttpApi",
-    "version": "54",
-    "x-vibest-generation": 24
+    "version": "55",
+    "x-vibest-generation": 25
   },
   "paths": {
     "/api/project/location": {
@@ -2541,7 +2541,7 @@
         "x-cli": {
           "command": "ls",
           "brief": "List sessions that have not exited, as JSON",
-          "about": "Sessions that have not exited, as JSON: each session's agent, its state (waiting, running, idle, stopped or archived), the machine it runs on, its harness, provider and model, the sessions it links to, its task cut to 500 characters, and its latest result. The full task stays in the session's log; vibest ls --issue lists the sessions on an issue",
+          "about": "Sessions that have not exited, as JSON, one page at a time (more when cursor.next is set: pass it as --cursor), with every other machine and its connection state. A session's task is cut to 500 characters; the full task stays in the session's log; vibest ls --issue lists the sessions on an issue",
           "fields": {
             "stopped": {
               "help": "Include sessions that are not running, archived ones too",
@@ -2786,7 +2786,7 @@
         "x-cli": {
           "command": "result",
           "brief": "A session and its latest reply, as JSON",
-          "about": "A session and its latest reply (the session.get operation; the command is named for what it is read for). For an id that exists the object is always returned; reply is null until the first result. Test reply, not the object",
+          "about": "A session and its latest reply (the session.get operation; the command is named for what it is read for). For an id that exists the object is always returned; its reply is null until the first result, so test the reply, not the object",
           "args": [
             "sessionId"
           ],
@@ -5357,7 +5357,7 @@
             },
             "harness": "The harness to run the session on. Leave it out to keep the current one; then --provider and --model change only what you pass",
             "provider": "The provider. With --harness, leave it out for that harness's default",
-            "model": "The model. With --harness or --provider, leave it out for the default. See vibest harness models"
+            "model": "The model. With --harness or --provider, leave it out for the default. See vibest harness models <harness>"
           }
         },
         "x-vibest-header-sets": [
@@ -14452,7 +14452,7 @@
           "aliases": [
             "rm"
           ],
-          "output": "removed",
+          "output": "none",
           "about": "Delete an automation",
           "args": [
             "automationId"
@@ -17132,6 +17132,211 @@
       }
     },
     "/api/secret/{secret}": {
+      "get": {
+        "tags": [
+          "secret"
+        ],
+        "operationId": "secret.get",
+        "parameters": [
+          {
+            "name": "secret",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "name": "vibest-protocol",
+            "in": "header",
+            "required": false,
+            "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-session-id",
+            "in": "header",
+            "required": false,
+            "description": "The calling session's id (optional parameter process); without it the caller is the user",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-harness",
+            "in": "header",
+            "required": false,
+            "description": "The calling harness (optional parameter session: its harness session)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-app",
+            "in": "header",
+            "required": false,
+            "description": "The app the user acts through (optional parameter session)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-directory",
+            "in": "header",
+            "required": false,
+            "description": "The caller's folder, percent-encoded UTF-8",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-machine",
+            "in": "header",
+            "required": false,
+            "description": "Send the call on to this machine (a name from machine.list); that machine's vibestd answers it",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-generation",
+            "in": "header",
+            "required": false,
+            "description": "The GENERATION of the calling machine's vibestd, sent with via; another is refused with ProtocolRejected",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "via",
+            "in": "header",
+            "required": false,
+            "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "SecretInfo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecretInfo"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "InvalidRequest",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden | InvalidCaller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ForbiddenEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidCallerEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "SecretNotFound | SessionNotFound | EndpointNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/SecretNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ProtocolRejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "UnsupportedMediaType",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unknown",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnknownEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ServiceUnavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Return one stored secret's name, description and update time, or auth/<integration>, without its value.",
+        "summary": "Get secret",
+        "x-vibest-access": "agent",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
+      },
       "put": {
         "tags": [
           "secret"
@@ -32281,25 +32486,6 @@
         ],
         "additionalProperties": false
       },
-      "SecretPage": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/SecretInfo"
-            }
-          },
-          "cursor": {
-            "$ref": "#/components/schemas/PageCursor"
-          }
-        },
-        "required": [
-          "data",
-          "cursor"
-        ],
-        "additionalProperties": false
-      },
       "SecretInfo": {
         "type": "object",
         "properties": {
@@ -32337,6 +32523,25 @@
         },
         "required": [
           "name"
+        ],
+        "additionalProperties": false
+      },
+      "SecretPage": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SecretInfo"
+            }
+          },
+          "cursor": {
+            "$ref": "#/components/schemas/PageCursor"
+          }
+        },
+        "required": [
+          "data",
+          "cursor"
         ],
         "additionalProperties": false
       },
@@ -36153,11 +36358,18 @@
           },
           "cursor": {
             "$ref": "#/components/schemas/PageCursor"
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
           "data",
-          "cursor"
+          "cursor",
+          "problems"
         ],
         "additionalProperties": false
       },
@@ -36814,16 +37026,12 @@
                       "type": "null"
                     }
                   ]
-                },
-                "system": {
-                  "type": "string"
                 }
               },
               "required": [
                 "agentId",
                 "description",
-                "plugin",
-                "system"
+                "plugin"
               ],
               "additionalProperties": false
             }
@@ -39186,7 +39394,7 @@
     },
     {
       "name": "secret",
-      "description": "Stored secrets: names, set, remove, reveal, and files read or written with placeholders"
+      "description": "Stored secrets: names, get, set, remove, reveal, and files read or written with placeholders"
     },
     {
       "name": "generate",

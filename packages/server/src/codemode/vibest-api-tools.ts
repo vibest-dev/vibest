@@ -297,6 +297,14 @@ const ALL_READ_ONLY_PLANS: ReadonlyArray<OperationPlan> = compileAllReadOnlyPlan
 const buildOperationPlans = (allowlist: ReadonlySet<string>): ReadonlyArray<OperationPlan> =>
   allowlist.size === 0 ? [] : ALL_READ_ONLY_PLANS.filter((plan) => allowlist.has(plan.operationId))
 
+export const declaredTools = (allowlist: ReadonlySet<string>) =>
+  buildOperationPlans(allowlist).map((plan) => ({
+    server: VIBEST_NAMESPACE,
+    name: plan.toolName,
+    description: plan.description,
+    inputSchema: plan.inputSchema,
+  }))
+
 const formatHttpError = (status: number, text: string): string => {
   const parsed = parseJsonOption(text)
 

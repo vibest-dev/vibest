@@ -43,10 +43,14 @@ const checks: ReadonlyArray<Check> = [
         await w.entry({ cwd: repo, session, processEnv: { PI_CODING_AGENT_DIR: dir } })
         const entryId = entryIdOf(w)
 
-        const id = await runId(w, ["pi", "--runtime-session", session, "--", "Remember the word s66-word-larch."], {
-          cwd: repo,
-          timeoutMs: 90_000,
-        })
+        const id = await runId(
+          w,
+          { harness: "pi", flags: ["--runtime-session", session], prompt: "Remember the word s66-word-larch." },
+          {
+            cwd: repo,
+            timeoutMs: 90_000,
+          },
+        )
 
         await until("the first execution completed", () => lastExecution(w, id)?.status === "succeeded", 90_000)
         await until("Pi reported its conversation", () => processes(id).at(-1)?.conversation != null, 30_000)

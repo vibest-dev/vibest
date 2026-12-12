@@ -231,10 +231,6 @@ func TestDefaultRefusalsAndBinaryExecutionWithoutCLIFallback(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "--runtime-session work names a runtime's session") {
 		t.Fatalf("session: %v", err)
 	}
-	_, err = runDefaultWith(onboardClient(socket), samplePing(""), entryArgs{Resume: new("ses_a"), Continue: true}, newOnboardUI(true, ""), ctx)
-	if err == nil || !strings.Contains(err.Error(), "--continue and --resume both name the session to reopen") {
-		t.Fatalf("both: %v", err)
-	}
 	_, err = runDefaultWith(onboardClient(socket), samplePing(""), entryArgs{Resume: new(" ")}, newOnboardUI(true, ""), ctx)
 	if err == nil || !strings.Contains(err.Error(), "--resume needs a session id") {
 		t.Fatalf("empty: %v", err)

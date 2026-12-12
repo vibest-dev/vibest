@@ -28,7 +28,7 @@ func projectCommand() *Command {
 			},
 			{
 				Name:  "clone",
-				About: "Clone a git repository (any URL: ssh or https, any host) and record it as a project, here or with --machine on another machine; it clones the default branch, and vibest run --machine still needs the exact commit there. The folder is --directory, or the repository name under ~/code of the machine that clones; a folder that is not empty is refused. Prints git's progress on stderr, then the project id and folder",
+				About: "Clone a git repository (any URL: ssh or https, any host) and record it as a project, here or with --machine on another machine; it clones the default branch, and vibest run --machine still needs the exact commit there. The folder is --directory, or the repository name under ~/code of the machine that clones; a folder that is not empty is refused. Prints the project id and folder as JSON once the clone succeeded, and then git's progress on stderr; a failed clone prints only its error",
 				Args: []*Arg{
 					{ID: "url", ValueName: "url", Required: true},
 					{ID: "machine", Long: "machine", Help: "Clone on this machine (vibest machine ls) instead of here", ValueName: "machine"},
@@ -87,7 +87,7 @@ func projectLs(m *Matches) int {
 		return 1
 	}
 	route := buildQuery("/api/project", queryParam{"archived", new(strconv.FormatBool(m.Flag("all")))}, queryParam{"limit", m.Optional("limit")}, queryParam{"cursor", m.Optional("cursor")})
-	return executeGetJSONLine(m, route, expectPage)
+	return executeListed(m, nil, route)
 }
 
 func projectCreate(m *Matches) int {
@@ -97,22 +97,21 @@ func projectCreate(m *Matches) int {
 	directory, _ := m.Value("directory")
 	target, ok := resolveFromCwd(directory)
 	if !ok {
-		WriteStderrLine(noCurrentDir)
-		return 1
+		return exitText(noCurrentDir)
 	}
 	from := m.Values("from")
 	for i, source := range from {
 		if from[i], ok = resolveFromCwd(source); !ok {
-			WriteStderrLine(noCurrentDir)
-			return 1
+			return exitText(noCurrentDir)
 		}
 	}
 	payload := api.ProjectCreateRequest{Directory: target, Repositories: from}
 	return runVibest(func(client *api.Client, _ api.PingResult) (int, error) {
-		var created api.ProjectCreateResponse
-		if err := client.WithTimeout(projectCreateTimeout).PostJSON(api.EndpointProjectCreate.Path, payload, &created); err != nil {
+		data, created, err := answerAs[api.ProjectCreateResponse](client.WithTimeout(projectCreateTimeout).Answer("POST", api.EndpointProjectCreate.Path, nil, payload))
+		if err != nil {
 			return 1, err
 		}
+		var notices []string
 		for _, folder := range created.Folders {
 			if len(folder.Uncommitted) == 0 {
 				continue
@@ -121,9 +120,9 @@ func projectCreate(m *Matches) int {
 			for i, line := range folder.Uncommitted {
 				lines[i] = "  " + line
 			}
-			WriteStderrLine("warning: " + folder.Source + ": uncommitted changes were not copied:\n" + strings.Join(lines, "\n"))
+			notices = append(notices, "warning: "+folder.Source+": uncommitted changes were not copied:\n"+strings.Join(lines, "\n"))
 		}
-		return printJSON(created)
+		return printThenNotice(data, notices)
 	})
 }
 
@@ -134,15 +133,13 @@ func projectClone(m *Matches) int {
 	if directory != nil && machine == nil {
 		resolved, ok := resolveFromCwd(*directory)
 		if !ok {
-			WriteStderrLine(noCurrentDir)
-			return 1
+			return exitText(noCurrentDir)
 		}
 		directory = &resolved
 	}
 	caller, ok := callerFromEnv()
 	if !ok {
-		WriteStderrLine(noCurrentDir)
-		return 1
+		return exitText(noCurrentDir)
 	}
 	headers := caller.apiHeaders()
 	headers.Machine = machine
@@ -153,34 +150,31 @@ func projectClone(m *Matches) int {
 			return 1, err
 		}
 		defer stream.Close()
-		var last *api.ProjectCloneStep
+		var last []byte
+		var gitLines []string
 		for {
-			var step api.ProjectCloneStep
-			more, err := stream.Next(&step)
+			data, err := stream.NextData()
 			if err != nil {
 				return 1, err
 			}
-			if !more {
+			if data == nil {
 				break
 			}
-			if step.Progress != nil {
-				WriteStderrLine(step.Progress.Progress)
+			_, step, err := answerAs[api.ProjectCloneStep](data, nil)
+			if err != nil {
+				return 1, err
 			}
-			last = &step
+			if step.Progress != nil {
+				gitLines = append(gitLines, step.Progress.Progress)
+				continue
+			}
+			last = data
 		}
-		if last == nil || last.ProjectId == nil {
+		if last == nil {
 			return 1, bridgeError("ProjectCloneFailed: the clone ended without a project")
 		}
-		return printJSON(cloneOutput(last.ProjectId.ProjectId, last.ProjectId.Directory, machine))
+		return printThenNotice(last, gitLines)
 	})
-}
-
-func cloneOutput(projectID, directory string, machine *string) *sock.Object {
-	out := sock.NewObject().Set("projectId", projectID).Set("directory", directory)
-	if machine != nil {
-		out.Set("machine", *machine)
-	}
-	return out
 }
 
 func projectAdd(m *Matches) int {
@@ -190,15 +184,10 @@ func projectAdd(m *Matches) int {
 	directory, _ := m.Value("directory")
 	root, ok := resolveFromCwd(directory)
 	if !ok {
-		WriteStderrLine(noCurrentDir)
-		return 1
+		return exitText(noCurrentDir)
 	}
 	return runVibestWithHeaders(api.UserHeaders(nil), true, func(client *api.Client, _ api.PingResult) (int, error) {
-		var opened api.ProjectAddResponse
-		if err := client.PostJSON(api.EndpointProjectAdd.Path, api.ProjectAddRequest{Directory: root}, &opened); err != nil {
-			return 1, err
-		}
-		return printJSON(opened)
+		return printAnswered(client.Answer("POST", api.EndpointProjectAdd.Path, nil, api.ProjectAddRequest{Directory: root}))
 	})
 }
 
@@ -210,18 +199,18 @@ func projectMove(m *Matches) int {
 	from, ok := resolveFromCwd(old)
 	here, okHere := currentDirectory()
 	if !ok || !okHere {
-		WriteStderrLine(noCurrentDir)
-		return 1
+		return exitText(noCurrentDir)
 	}
 	return runVibest(func(client *api.Client, _ api.PingResult) (int, error) {
-		var moved api.ProjectMoveResponse
-		if err := client.PatchJSON(api.EndpointProjectMove.Path, api.ProjectMoveRequest{From: from, To: here}, &moved); err != nil {
+		data, moved, err := answerAs[api.ProjectMoveResponse](client.Answer("PATCH", api.EndpointProjectMove.Path, nil, api.ProjectMoveRequest{From: from, To: here}))
+		if err != nil {
 			return 1, err
 		}
+		var notices []string
 		for _, command := range moved.Manual {
-			WriteStderrLine("a worktree of yours still names the old place; to repair it, run: " + command)
+			notices = append(notices, "a worktree of yours still names the old place; to repair it, run: "+command)
 		}
-		return printJSON(moved)
+		return printThenNotice(data, notices)
 	})
 }
 
@@ -233,29 +222,28 @@ func projectArchive(m *Matches) int {
 	if !isProjectPrefix(project) {
 		resolved, ok := resolveFromCwd(project)
 		if !ok {
-			WriteStderrLine(noCurrentDir)
-			return 1
+			return exitText(noCurrentDir)
 		}
 		found, err := locateProject(resolved)
 		if err == nil && found == "" {
 			err = errors.New("ProjectNotFound: " + resolved + " is in no git repository")
 		}
 		if err != nil {
-			WriteStderrLine(err.Error())
-			return 1
+			return exitWith(err)
 		}
 		project = found
 	}
 	payload := api.ProjectArchiveRequest{Force: new(m.Flag("force"))}
 	route := strings.ReplaceAll(api.EndpointProjectArchive.Path, "{projectId}", sock.EncodeURIComponent(project))
 	return runVibest(func(client *api.Client, _ api.PingResult) (int, error) {
-		var archived api.ProjectArchiveResponse
-		if err := client.PostJSON(route, payload, &archived); err != nil {
+		data, archived, err := answerAs[api.ProjectArchiveResponse](client.Answer("POST", route, nil, payload))
+		if err != nil {
 			return 1, err
 		}
+		var notices []string
 		for _, worktree := range archived.KeptWorktrees {
-			WriteStderrLine("kept " + worktree + ": it has changes; remove it yourself once you no longer need them")
+			notices = append(notices, "kept "+worktree+": it has changes; remove it yourself once you no longer need them")
 		}
-		return printJSON(archived)
+		return printThenNotice(data, notices)
 	})
 }

@@ -20,7 +20,7 @@ vibest runs coding agents (sessions) in terminal panes, one worktree each, and c
 
 | Need                     | Command                                                                                        |
 | ------------------------ | ---------------------------------------------------------------------------------------------- |
-| Start an agent           | `vibest run [<harness>] [--issue <n>] --title '<Title>' -- '<task>'`                           |
+| Start an agent           | `vibest run [--harness <harness>] [--issue <n>] --title '<Title>' -- '<task>'`                 |
 | Sessions and their state | `vibest ls` (`--issue <n>` for one issue, `--stopped` for archived, `--all` for every project) |
 | Message a session        | `vibest send <id> -- '<text>'`                                                                 |
 | A session's latest reply | `vibest result <id>`                                                                           |
@@ -29,7 +29,7 @@ vibest runs coding agents (sessions) in terminal panes, one worktree each, and c
 | Move to another harness  | `vibest handoff <id> --harness <harness>`                                                      |
 | Issues                   | `vibest issue create`, `update`, `ls`, `get`                                                   |
 | Ask the user             | `vibest attention open '<summary>'`                                                            |
-| Harnesses and models     | `vibest harness ls`, `vibest harness models`                                                   |
+| Harnesses and models     | `vibest harness ls`, `vibest harness models <harness>`                                         |
 | Agent definitions        | `vibest agent ls`                                                                              |
 | MCP and automations      | `vibest mcp …`, `vibest automation …`                                                          |
 | Skills                   | `vibest skill ls`, `vibest skill get <name>`                                                   |
@@ -43,7 +43,7 @@ Read a command's `--help` for the shape of what it prints: the TypeScript type o
 
 You never see or handle secret values; the user does.
 
-- Check what exists with `vibest secret has <name>`, `vibest secret ls` and `vibest auth ls`. They show names, never values.
+- Check what exists with `vibest secret ls` and `vibest auth ls`, which show names, never values; `vibest secret has <name>` answers by its exit code alone.
 - When a secret or a sign-in is missing, tell the user the exact command to run in a terminal of their own: `vibest secret set <name>` or `vibest auth login <integration>`. Never ask for a secret in chat; `secret set`, `get --reveal`, `remove`, `import` and `auth login|remove|activate` refuse in a session.
 - Files holding secrets (`.env`, YAML, compose files): read them with `vibest secret read <file>` and write them with `vibest secret write <file>` (content on stdin or `--content`). Values show as `<vibest-secret:NAME>`; write a placeholder where a value belongs and vibest puts the value in. Keep `<vibest-secret:UNVAULTED:…>` placeholders as they are.
 - Config that vibestd reads (`mcp.json` headers, provider settings) takes the same placeholders.

@@ -272,7 +272,7 @@ const attentionCard = (
                 `att-ses-${item.attentionId}`,
                 linkedSession!.label,
                 "terminal",
-                linkedSession!.session?.terminal ? () => showSession(linkedSession!.session!, group) : null,
+                linkedSession!.session?.address ? () => showSession(linkedSession!.session!, group) : null,
               ),
             ),
           ),

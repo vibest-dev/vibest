@@ -48,24 +48,12 @@ func writeJSONLine(value any) bool {
 	return true
 }
 
-func writeSerializedJSON(value any) int {
-	WriteStdoutLine(sock.JSON(value))
-	return 0
-}
-
-func expectObject(value any) (any, bool) {
-	_, ok := value.(*sock.Object)
-	return value, ok
-}
-
-func expectPage(value any) (any, bool) {
-	_, ok := member(value, "data").([]any)
-	return value, ok
-}
-
-func expectArray(value any) (any, bool) {
-	_, ok := value.([]any)
-	return value, ok
+func printAnswer(data []byte) (int, error) {
+	if len(data) == 0 {
+		return 1, bridgeError(malformedResponse)
+	}
+	WriteStdoutLine(strings.TrimRight(string(data), "\r\n"))
+	return 0, nil
 }
 
 func serverUnreachableForAgent(socket string) string {
@@ -292,7 +280,7 @@ func withRequestedOnClient[T any](client *api.Client, ping api.PingResult, f fun
 			return zero, false
 		}
 		if !pingMatchesProtocol(retryPing) {
-			WriteStderrLine(formatIncompatibleServer(socketPath(), retryPing))
+			exitText(formatIncompatibleServer(socketPath(), retryPing))
 			return zero, false
 		}
 		value, err = f(client, retryPing, requestID)
@@ -301,7 +289,7 @@ func withRequestedOnClient[T any](client *api.Client, ping api.PingResult, f fun
 		return value, true
 	}
 	if errors.As(err, &validation) {
-		WriteStderrLine(validation.Error())
+		exitWith(validation)
 		return zero, false
 	}
 	dispatchAPIError(err)
@@ -319,8 +307,7 @@ func withRequested[T any](caller CallerContext, f func(*api.Client, api.PingResu
 }
 
 func dispatchConnectError(err error) int {
-	WriteStderrLine(err.Error())
-	return 1
+	return exitWith(err)
 }
 
 func transportFailure(err error) string {
@@ -360,40 +347,18 @@ func apiErrorLine(err error) string {
 	return incompatibleServerFromBody(socket, body)
 }
 
-func httpStatusLine(status int, body string) string {
-	message := ""
-	if parsed, err := sock.ParseJSON([]byte(body)); err == nil {
-		if object, ok := parsed.(*sock.Object); ok {
-			if value, ok := object.Get("message"); ok {
-				message, _ = value.(string)
-			}
-		}
-	}
-	trimmed := strings.TrimSpace(body)
-	switch {
-	case message != "":
-		return fmt.Sprintf("HTTP %d: %s", status, message)
-	case trimmed == "":
-		return fmt.Sprintf("HTTP %d", status)
-	}
-	return fmt.Sprintf("HTTP %d: %s", status, trimmed)
-}
-
 func rawErrorLine(err error) string {
 	if apiErr, ok := asAPIError(err); ok {
 		switch {
 		case apiErr.Kind == api.ErrDecode:
 			return malformedResponse
-		case apiErr.Kind == api.ErrStatus && !apiErr.IsProtocolRejected():
-			return httpStatusLine(apiErr.Status, apiErr.Body)
 		}
 	}
 	return apiErrorLine(err)
 }
 
 func dispatchAPIError(err error) int {
-	WriteStderrLine(apiErrorLine(err))
-	return 1
+	return exitText(apiErrorLine(err))
 }
 
 func sendSocketRequest(socket string, caller CallerContext, method, route string, body []byte) (*sock.Response, error) {
@@ -461,19 +426,33 @@ func answerAutostart(caller CallerContext, method, route string, body any) ([]by
 	return answered(response, err, socket)
 }
 
-func callAutostart(caller CallerContext, method, route string, body any) (any, bool, error) {
-	data, err := answerAutostart(caller, method, route, body)
+func answerAs[T any](data []byte, err error) ([]byte, T, error) {
+	var value T
 	if err != nil {
-		return nil, false, err
+		return nil, value, err
 	}
+	if json.Unmarshal(data, &value) != nil {
+		return nil, value, bridgeError(malformedResponse)
+	}
+	return data, value, nil
+}
+
+func printAnswered(data []byte, err error) (int, error) {
+	if err != nil {
+		return 1, err
+	}
+	return printAnswer(data)
+}
+
+func parseAnswer(data []byte) (any, error) {
 	if len(data) == 0 {
-		return nil, false, nil
+		return nil, nil
 	}
 	value, err := sock.ParseJSON(data)
 	if err != nil {
-		return nil, false, errors.New(malformedResponse)
+		return nil, errors.New(malformedResponse)
 	}
-	return value, true, nil
+	return value, nil
 }
 
 func callIgnoringAnswer(caller CallerContext, method, route string, body any) error {
@@ -481,98 +460,63 @@ func callIgnoringAnswer(caller CallerContext, method, route string, body any) er
 	return err
 }
 
-func requestAnswer(method, route string, body any) (any, bool, error) {
-	return requestAnswerOn(nil, method, route, body)
-}
-
-func requestAnswerOn(machine *string, method, route string, body any) (any, bool, error) {
+func answerOn(machine *string, method, route string, body any) ([]byte, error) {
 	caller, ok := callerFromEnv()
 	if !ok {
-		return nil, false, errors.New(noCurrentDir)
+		return nil, errors.New(noCurrentDir)
 	}
 	if machine != nil {
 		caller.Machine = *machine
 	}
-	return callAutostart(caller, method, route, body)
+	return answerAutostart(caller, method, route, body)
 }
 
 func requestJSON(method, route string, body any) (any, error) {
-	value, _, err := requestAnswer(method, route, body)
-	return value, err
+	data, err := answerOn(nil, method, route, body)
+	if err != nil {
+		return nil, err
+	}
+	return parseAnswer(data)
 }
 
-func executeJSON(method, route string, body any, handle func(any) bool) int {
-	return executeJSONOn(nil, method, route, body, handle)
+func executeAnswer(method, route string, body any) int {
+	return executeAnswerOn(nil, method, route, body)
 }
 
-func executeJSONOn(machine *string, method, route string, body any, handle func(any) bool) int {
-	value, present, err := requestAnswerOn(machine, method, route, body)
-	if err == nil && !present {
-		err = errors.New(malformedResponse)
+func executeAnswerOn(machine *string, method, route string, body any) int {
+	data, err := answerOn(machine, method, route, body)
+	if err == nil {
+		_, err = printAnswer(data)
 	}
 	if err != nil {
-		WriteStderrLine(err.Error())
-		return 1
-	}
-	if !handle(value) {
-		WriteStderrLine(unexpectedPayload)
-		return 1
+		return exitWith(err)
 	}
 	return 0
 }
 
-func executeGetJSONLine(m *Matches, route string, transform func(any) (any, bool)) int {
-	return executeGetJSONLineOn(m, nil, route, transform)
-}
-
-func executeGetJSONLineOn(m *Matches, machine *string, route string, transform func(any) (any, bool)) int {
+func executeListed(m *Matches, machine *string, route string) int {
 	caller, ok := callerFromEnv()
 	if !ok {
-		WriteStderrLine(noCurrentDir)
-		return 1
+		return exitText(noCurrentDir)
 	}
 	if machine != nil {
 		caller.Machine = *machine
 	}
 	caller.Minimal = minimalAnswer(m)
-	value, present, err := callAutostart(caller, "GET", route, nil)
-	if err == nil && !present {
-		err = errors.New(malformedResponse)
+	data, err := answerAutostart(caller, "GET", route, nil)
+	if err == nil {
+		_, err = printAnswer(data)
 	}
 	if err != nil {
-		WriteStderrLine(err.Error())
-		return 1
-	}
-	if isSpilled(value) {
-		writeJSONLine(value)
-		return 0
-	}
-	shaped, ok := transform(value)
-	if !ok || !writeJSONLine(shaped) {
-		WriteStderrLine(unexpectedPayload)
-		return 1
+		return exitWith(err)
 	}
 	return 0
-}
-
-func printJSON(value any) (int, error) {
-	WriteStdoutLine(sock.JSON(value))
-	return 0, nil
-}
-
-func writeTransformedJSON(value any, transform func(any) (any, bool)) (int, error) {
-	shaped, ok := transform(value)
-	if !ok {
-		return 1, bridgeError(unexpectedPayload)
-	}
-	return printJSON(shaped)
 }
 
 func runVibest(action func(*api.Client, api.PingResult) (int, error)) int {
 	caller, ok := callerFromEnv()
 	if !ok {
-		WriteStderrLine(noCurrentDir)
-		return 1
+		return exitText(noCurrentDir)
 	}
 	return runVibestWithHeaders(caller.apiHeaders(), !caller.isSession(), action)
 }
@@ -584,8 +528,7 @@ func runVibestWithHeaders(headers api.CallerHeaders, allowStart bool, action fun
 	case err == nil:
 		return code
 	case errors.As(err, &custom):
-		WriteStderrLine(custom.Error())
-		return 1
+		return exitWith(custom)
 	}
 	return dispatchAPIError(err)
 }

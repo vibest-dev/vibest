@@ -58,6 +58,7 @@ export const makeHarness = (options: HarnessOptions = {}) => {
   const fakeMcp: Mcp.Interface = {
     awaitStartup: () => Effect.void,
     list: () => Effect.succeed([]),
+    configProblems: Effect.succeed([]),
     add: (server) => Effect.fail(new McpSchema.ConfigError({ message: `not implemented: ${server}` })),
     remove: (server) => Effect.fail(new McpSchema.McpServerNotFound({ server, message: `not found: ${server}` })),
     connect: (server) => Effect.fail(new McpSchema.McpServerNotFound({ server, message: `not found: ${server}` })),

@@ -16,12 +16,13 @@ func runCommand() *Command {
 	return &Command{
 		Name:      "run",
 		About:     "Start a session on a task and print its id",
-		LongAbout: "Start a session on a task and print its id. Only an agent in a session runs this; a person opens a session with bare vibest. Leave the harness out to use your own harness, provider and model. An execution end sends nothing: the session messages with vibest send, and its latest reply is vibest result. Each session gets its own worktree, detached and on no branch; in a project of several repositories, one worktree of each, side by side. Do not tell the session to make its own worktree, clone or copy. A plugin's harness choice shows on the session in vibest ls",
+		LongAbout: "Start a session on a task and print its id. Only an agent in a session runs this; a person opens a session with bare vibest. Leave --harness out to use your own harness, provider and model. An execution end sends nothing: the session messages with vibest send, and its latest reply is vibest result. Each session gets its own worktree, detached and on no branch; in a project of several repositories, one worktree of each, side by side. Do not tell the session to make its own worktree, clone or copy. A plugin's harness choice shows on the session in vibest ls",
 		Args: []*Arg{
-			{ID: "words", Help: "The harness, then the prompt. Leave the harness out to use your harness, provider and model. Name a harness to switch; then leave --provider and --model out for that harness's default. The prompt is literal text, or - for stdin. Put -- before a prompt that starts with -", ValueName: "prompt", Action: Append, Min: 1, Max: 2, Required: true},
+			{ID: "prompt", Help: "The prompt: literal text, or - for stdin. Put -- before a prompt that starts with -", ValueName: "prompt", Required: true},
+			{ID: "harness", Long: "harness", Help: "The harness, as vibest harness ls names it. Leave it out to use your harness, provider and model; name one to switch, and leave --provider and --model out for its default", ValueName: "harness"},
 			{ID: "title", Long: "title", Help: "A few words for what the agent does: its pane title, and the line its results show. Default: the start of the task", ValueName: "title"},
-			{ID: "provider", Long: "provider", Help: "The provider. With the harness left out, leave this out to use the caller's provider. With a harness named, leave it out for that harness's default. A harness with no provider option refuses it", ValueName: "provider"},
-			{ID: "model", Long: "model", Help: "The model. With the harness left out, leave this out to use the caller's model. With a harness named, leave it out for that harness's default. See vibest harness models", ValueName: "model"},
+			{ID: "provider", Long: "provider", Help: "The provider. With --harness left out, leave this out to use the caller's provider. With --harness named, leave it out for that harness's default. A harness with no provider option refuses it", ValueName: "provider"},
+			{ID: "model", Long: "model", Help: "The model. With --harness left out, leave this out to use the caller's model. With --harness named, leave it out for that harness's default. See vibest harness models <harness>", ValueName: "model"},
 			{ID: "envs", Long: "env", Help: "KEY=VALUE for the harness, for a start that happens now. Never saved: a run that would wait for a free slot is refused, and a later resume starts without it", ValueName: "key=value", Action: Append, Validate: parseEnv},
 			{ID: "worktree", Long: "worktree", Help: "Use that session's directory instead of a new worktree; --runtime and --runtime-session still place the pane, and --machine is refused because the directory stays on this machine", ValueName: "session"},
 			{ID: "split", Long: "split", Help: "Open the pane as a split of that session's pane, in its runtime unless --runtime names the same one; --runtime-session, --machine, another runtime, and a runtime with no split are refused", ValueName: "session"},
@@ -47,36 +48,35 @@ var noCallingSession = guidance("NoCallingSession", "vibest run is run by an age
 
 func runRun(m *Matches) int {
 	if _, ok := sock.AgentSessionFromEnv(); !ok {
-		WriteStderrLine(noCallingSession)
-		return 1
+		return exitText(noCallingSession)
 	}
-	words := m.Values("words")
-	prompt, ok := readTextInput(words[len(words)-1], "prompt")
+	given, _ := m.Value("prompt")
+	prompt, ok := readTextInput(given, "prompt")
 	if !ok {
 		return 1
 	}
 	cwd, err := syscall.Getwd()
 	if err != nil {
-		WriteStderrLine(noCurrentDir)
-		return 1
+		return exitText(noCurrentDir)
 	}
 	attachments, err := readAttachments(cwd, m.Values("files"))
 	if err != nil {
-		WriteStderrLine(err.Error())
-		return 1
+		return exitWith(err)
 	}
 	caller, ok := callerFromEnv()
 	if !ok {
-		WriteStderrLine(noCurrentDir)
-		return 1
+		return exitText(noCurrentDir)
 	}
-	ran, ok := withRequested(caller, func(client *api.Client, _ api.PingResult, requestID string) (api.SessionRunResponse, error) {
+	ran, ok := withRequested(caller, func(client *api.Client, _ api.PingResult, requestID string) ([]byte, error) {
 		return attemptRun(client, m, prompt, attachments, requestID, callerEnvFrom(os.Environ()))
 	})
 	if !ok {
 		return 1
 	}
-	return writeSerializedJSON(ran)
+	if _, err := printAnswer(ran); err != nil {
+		return exitWith(err)
+	}
+	return 0
 }
 
 func readAttachments(cwd string, files []string) ([]api.SessionRunInputFilesItem, error) {
@@ -100,10 +100,6 @@ func readAttachments(cwd string, files []string) ([]api.SessionRunInputFilesItem
 		out = append(out, api.SessionRunInputFilesItem{Name: lossyString([]byte(filepath.Base(resolved))), Content: base64.StdEncoding.EncodeToString(data)})
 	}
 	return out, nil
-}
-
-func isSingleWord(text string) bool {
-	return text != "" && !strings.ContainsFunc(text, isJSWhitespace)
 }
 
 func runEnv(raws []string) map[string]string {
@@ -133,6 +129,7 @@ func buildRunRequest(m *Matches, prompt string, files []api.SessionRunInputFiles
 		Provider:          m.Optional("provider"),
 		Model:             m.Optional("model"),
 		Env:               runEnv(m.Values("envs")),
+		Harness:           m.Optional("harness"),
 		Agent:             m.Optional("agent"),
 		CallerEnv:         callerEnv,
 		RuntimeSessionId:  m.Optional("runtime_session"),
@@ -153,31 +150,15 @@ func buildRunRequest(m *Matches, prompt string, files []api.SessionRunInputFiles
 			return api.SessionRunInputWithItem{SessionId: id}
 		}),
 	}
-	if words := m.Values("words"); len(words) == 2 {
-		request.Harness = &words[0]
-	}
 	if len(files) > 0 {
 		request.Files = files
 	}
 	return request
 }
 
-func attemptRun(client *api.Client, m *Matches, prompt string, attachments []api.SessionRunInputFilesItem, requestID string, callerEnv map[string]string) (api.SessionRunResponse, error) {
-	var ran api.SessionRunResponse
-	if len(m.Values("words")) < 2 && isSingleWord(prompt) {
-		var choices api.HarnessListResponse
-		if err := client.GetJSON(api.EndpointHarnessList.Path, &choices); err != nil {
-			return ran, err
-		}
-		for _, choice := range choices.Data {
-			if choice.HarnessId == prompt {
-				return ran, validationError(guidance("InvalidInput", "the prompt is missing: "+prompt+" is a harness", "Give the prompt after it: `vibest run "+prompt+" -- <prompt>`; nothing was started.", "caller"))
-			}
-		}
-	}
+func attemptRun(client *api.Client, m *Matches, prompt string, attachments []api.SessionRunInputFilesItem, requestID string, callerEnv map[string]string) ([]byte, error) {
 	payload := buildRunRequest(m, prompt, attachments, requestID, callerEnv)
-	err := client.WithoutTimeout().PostJSON(api.EndpointSessionRun.Path, payload, &ran)
-	return ran, err
+	return client.WithoutTimeout().Answer("POST", api.EndpointSessionRun.Path, nil, payload)
 }
 
 func parseEnv(raw string) error {
