@@ -14,14 +14,8 @@ command (`vibest ls`, `vibest result`, `vibest events`, `vibest doctor`) cannot 
 - decisions with their reason that leave no fact: a hook result vibestd ignored (`execution end <id> (<harness>,
   <status> ignored)`), a plugin hook that refused or crashed, a plugin disabled, a reconcile and how many sessions
   it found, a machine link changing state;
-- two different lines for an HTTP answer, not one:
-  the response logger (`errorResponseLogger` in `packages/server/src/server.ts`, Effect's `HttpMiddleware.logger`)
-  logs a response of 400 or more as `Sent HTTP response` with `http.method`, `http.url` and `http.status`. It is
-  disabled only below 400. That line is not the failure cause;
-  a separate `request failed` line (`packages/server/src/gates.ts`) is written only for a status of 500 or more,
-  as a warning for 503 and an error otherwise, and it carries the endpoint and the cause. A 4xx has no such line.
-  The same response logger is the one on the TCP listener. A defect, a plugin or runtime error, and a harness hook
-  that did not reach vibestd are logged apart from both.
+- HTTP answers and failed exits are different lines. `errorResponseLogger` (`packages/server/src/server.ts`, Effect's `HttpMiddleware.logger`, also the TCP listener) disables itself only for a normal response below 400. A normal response of 400 or more is `Sent HTTP response` with `http.method`, `http.url` and `http.status`, and that line has no cause. A failed exit is not that line and is not turned off by the below-400 switch: the logger writes the cause, unless the exit is only the client aborting, with the same http fields.
+  The extra `request failed` line in `packages/server/src/gates.ts` is only a typed endpoint failure whose status is 500 or more: a warning for 503, an error otherwise, naming the endpoint and the cause. A 4xx endpoint failure has no such line. A disconnected machine forward returns 503 as `MachineUnavailable` in the forward middleware, before the endpoint, so it is not this line. Encoding a response logs `failed to encode response` (`packages/server/src/middleware/schema-error.ts`). A framework defect with an empty 500 body logs its own `request failed`, with a `ref` and the route (`packages/server/src/middleware/framework-response.ts`). A plugin or runtime error, and a harness hook that did not reach vibestd, are logged apart from all of these.
 
 It does not keep what is already a fact or a success path: no line for a response below 400, no line per conversation or
 integration noted for a session (both are events), no line per plugin hook that changed nothing, no MCP
