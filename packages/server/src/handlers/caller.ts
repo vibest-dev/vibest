@@ -156,6 +156,32 @@ export const make = Effect.gen(function* () {
           ),
     )
 
+  const ownProject = Effect.map(Caller, (c) =>
+    Predicate.isTagged(c, "Session") ? c.projectId : callingSession(c) === undefined ? undefined : null,
+  )
+
+  const inOwnProject = (method: string, projectId: string | undefined) =>
+    Effect.flatMap(ownProject, (own) =>
+      own === undefined || own === projectId
+        ? Effect.void
+        : Effect.fail(
+            new Forbidden({
+              method,
+              message:
+                own === null
+                  ? `${method} acts on this machine's projects, and a session of another machine has none here`
+                  : `${method} reaches beyond project ${own}; a session acts only on its own project`,
+            }),
+          ),
+    )
+
+  const sessionInOwnProject = (method: string, sessionId: string) =>
+    Effect.flatMap(ownProject, (own) =>
+      own === undefined
+        ? Effect.void
+        : Effect.flatMap(sessionStore.projectOfSession(sessionId), (projectId) => inOwnProject(method, projectId)),
+    )
+
   const self = (method: MethodOf<"self">, id: string) =>
     Effect.gen(function* () {
       const c = yield* Caller
@@ -197,6 +223,9 @@ export const make = Effect.gen(function* () {
     readProject,
     machineFromCaller,
     secretValue,
+    ownProject,
+    inOwnProject,
+    sessionInOwnProject,
     self,
     mcpScope,
     requireMcpServer,

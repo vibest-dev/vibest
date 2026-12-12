@@ -26,6 +26,44 @@ const decisionRequest = Schema.decodeUnknownSync(Generate.DecisionRequest)({
 
 describe("vibest.sock access and endpoint coverage", () => {
   test(
+    "a session acts only on its own project: project.list shows it alone; another project's archive, and seen, log and restart of a session there, are refused",
+    Effect.gen(function* () {
+      const sessionStore = yield* SessionStore.Service
+      const raw = yield* client
+      const repoA = yield* makeRepository
+      const repoB = yield* makeRepository
+      const a = yield* asEntry(raw, repoA)
+      yield* asEntry(raw, repoB)
+      const projectA = yield* projectOf(repoA)
+      const projectB = yield* projectOf(repoB)
+      const inB = (yield* sessionStore.lastOpenedRoot(projectB))!.id
+
+      const listed = yield* a["server.project"]["project.list"]({ query: {} })
+      assert.deepStrictEqual(
+        listed.data.map((p) => p.projectId),
+        [projectA],
+      )
+
+      const tags = yield* Effect.all([
+        Effect.exit(a["server.project"]["project.archive"]({ params: { projectId: projectB }, payload: {} })).pipe(
+          Effect.map(failureTag),
+        ),
+        Effect.exit(
+          a["server.session"]["session.seen"]({ params: { sessionId: inB }, payload: { finishedTurns: 0 } }),
+        ).pipe(Effect.map(failureTag)),
+        Effect.exit(a["server.session"]["experimental.session.log"]({ params: { sessionId: inB }, query: {} })).pipe(
+          Effect.map(failureTag),
+        ),
+        Effect.exit(a["server.agent"]["agent.restart"]({ payload: { sessionIds: [inB] } })).pipe(
+          Effect.map(failureTag),
+        ),
+      ])
+
+      assert.deepStrictEqual(tags, ["Forbidden", "Forbidden", "Forbidden", "Forbidden"])
+    }),
+  )
+
+  test(
     "every protected method: no protocol, a session, a session naming another project and a remote outside its calls are refused; notifications need protocol only",
     Effect.gen(function* () {
       const sessionStore = yield* SessionStore.Service

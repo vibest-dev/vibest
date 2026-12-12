@@ -1,5 +1,5 @@
 import { VibestApi } from "@vibest/protocol/api"
-import { EventDeliveryFailed } from "@vibest/protocol/errors"
+import { EventDeliveryFailed, Forbidden } from "@vibest/protocol/errors"
 import { Caller } from "@vibest/protocol/middleware"
 import { Deferred, Effect, Predicate, Stream } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
@@ -20,8 +20,17 @@ export const EventHandler = HttpApiBuilder.group(VibestApi, "server.event", (han
         const caller = yield* Caller
         const types = query.types
 
+        if (Predicate.isTagged(caller, "Remote") && caller.sessionId !== undefined)
+          return yield* new Forbidden({
+            method: "event.subscribe",
+            message: "event.subscribe from a session reads its own project's stream on the machine that runs it",
+          })
+
         const frames = Stream.unwrap(
           Effect.gen(function* () {
+            if (Predicate.isTagged(caller, "Session"))
+              return yield* feed.subscribe({ types, project: caller.projectId })
+
             if (Predicate.isTagged(caller, "Remote")) return yield* feed.subscribe({ types })
 
             const relayed = yield* relay.open(feed.item, types)

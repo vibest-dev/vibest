@@ -121,4 +121,4 @@ its active automations are paused, exited unarchived sessions are archived (keep
 its repository and Project folder stay byte-identical. It is refused while the Project has a live session, and that refusal names those sessions; a session whose archive fails is the same refusal naming that session, and a refusal that names no reason still means nothing was archived. `--force`
 archives live sessions too and names any worktree kept because it has changes. `vibest` in the Project's directory, `vibest run`, `vibest project add` and `vibest project move`, creating an issue, or opening an attention item brings back the same Project with its memory, issues and history. A read does not: `vibest issue ls`, `vibest issue get`, `vibest attention ls`, `vibest project info` and `vibest project search` leave it archived and still return its data. When vibestd starts,
 a Project whose directory is gone (its parent still there) and that has no live session is archived the same way. An
-agent archives and lists Projects as the user does.
+agent session archives, moves and lists only its own Project.

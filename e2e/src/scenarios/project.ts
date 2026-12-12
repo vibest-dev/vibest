@@ -456,7 +456,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "P12",
     title:
-      "vibest project archive hides a project from project ls (--all shows it with archivedAt) and keeps its project folder; vibest in its directory brings it back; a live session refuses the archive, naming that session, until --force archives it; an agent session lists the projects as the user does",
+      "vibest project archive hides a project from project ls (--all shows it with archivedAt) and keeps its project folder; vibest in its directory brings it back; a live session refuses the archive, naming that session, until --force archives it; an agent session lists its own project",
     run: async (w) => {
       needs("pi", "herdr")
 

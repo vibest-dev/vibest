@@ -1260,7 +1260,8 @@ prompt from the entry session or from vibest's own delivery is ignored). Of the 
   first of blocked, done, working its sessions show, else idle (herdr's order: a finished agent waiting for the user
   outranks a busy one). `Session.Seen({id, finished})`
   raises that mark to `finished` only when it rises and no further than the runtime's count; anything else writes nothing.
-- `event.subscribe` (optional `types`) is one live stream: `server.connected` with only the stream id
+- `event.subscribe` (optional `types`) is one live stream (an agent session's carries only its own project's rows and
+  facts, beside machine and harness rows, and no other machine's): `server.connected` with only the stream id
   first, then the rows (`*.updated`, `*.removed`, `issue.updated`) and the public stored facts as they commit. The
   reader is added before `server.connected` is sent, so a client that reads the list endpoints after it, keeps the events
   that arrive meanwhile and applies them after the answer misses nothing. Each connected machine's stream is relayed per

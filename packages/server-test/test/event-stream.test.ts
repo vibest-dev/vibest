@@ -359,15 +359,25 @@ describe("the event stream", () => {
   )
 
   test(
-    "a root session subscribes to the event stream as a person's client does",
+    "a root session's event stream carries its own project's rows, not another project's",
     Effect.gen(function* () {
       const { entryClient } = yield* withEntry
+      const other = yield* asCli(yield* client, yield* makeRepository)
+      const frames = yield* Queue.unbounded<unknown>()
 
-      const frames = yield* entryClient["server.event"]
-        ["event.subscribe"]({ query: {} })
-        .pipe(Effect.flatMap((stream) => Stream.runCollect(Stream.take(stream, 1))))
+      yield* entryClient["server.event"]["event.subscribe"]({ query: { types: ["issue.updated"] } }).pipe(
+        Effect.flatMap((stream) => Stream.runForEach(stream, (frame) => Queue.offer(frames, frame))),
+        Effect.forkScoped,
+      )
 
-      assert.include(JSON.stringify(frames), "server.connected")
+      assert.include(JSON.stringify(yield* Queue.take(frames)), "server.connected")
+      yield* other["server.issue"]["issue.create"]({ headers: {}, payload: { title: "elsewhere" } })
+      yield* entryClient["server.issue"]["issue.create"]({ headers: {}, payload: { title: "here" } })
+
+      const first = JSON.stringify(yield* Queue.take(frames))
+
+      assert.include(first, "here")
+      assert.notInclude(first, "elsewhere")
     }),
   )
 
