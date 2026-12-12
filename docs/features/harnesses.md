@@ -60,7 +60,7 @@ each. Whether this machine can start one is checked only when it is asked for: a
 ## H9. Antigravity (agy)
 
 `agy` appears in `vibest harness ls` and its models in `vibest harness models agy`, read from the agy CLI without a model turn.
-The usage list (`usage.list`) has no agy data: vibest runs no background usage probe for agy, because agy's print mode starts
+The usage list (`experimental.usage.list`) has no agy data: vibest runs no background usage probe for agy, because agy's print mode starts
 an interactive OAuth in the browser when it is signed out. vibest never reads agy's own config or credential files and never
 signs in.
 The definition's `binary` can be pointed at a wrapper such as `agyx` by a plugin of the user's own; nothing assumes it is
@@ -117,7 +117,7 @@ names no update command), and a session on it does not start. A version that can
 ## H16. Grok Build (grok)
 
 `grok` appears in `vibest harness ls` and its models in `vibest harness models grok`, read from `grok models` without a model
-turn. The usage list (`usage.list`) has no grok data: vibest runs no background usage probe, because `grok usage` starts
+turn. The usage list (`experimental.usage.list`) has no grok data: vibest runs no background usage probe, because `grok usage` starts
 grok's background service. vibest never reads grok's own config or credential files and never signs in.
 
 ## H17. A grok session runs on its reports

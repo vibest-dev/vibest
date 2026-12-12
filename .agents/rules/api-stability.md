@@ -5,7 +5,9 @@ and its endpoints, the CLI commands and their JSON output, the configuration fil
 
 1. Until an API is declared stable, it may change in any release, without aliases or a deprecation period.
 2. During internal testing, `CHANGELOG.md` stays untouched unless the owner explicitly asks for an entry. Once public releases begin, a change that breaks any of these APIs adds a note under `## Unreleased` → `### Breaking changes` in the root `CHANGELOG.md`: what changed, who is affected (plugin authors, scripts reading CLI JSON, users of a command or a config key), and how to migrate. The owner renames `Unreleased` to the version when releasing; agents never release ([release.md](release.md) 2).
-3. While everything is experimental, a name gets the `experimental.` prefix only where OpenCode marks a route experimental: an endpoint under `/api/experimental/` ([http-api-and-naming.md](http-api-and-naming.md) 3).
+3. An endpoint whose shape is still moving is named `experimental.<domain>.<action>` under `/api/experimental/`, as OpenCode
+   marks its experimental routes ([http-api-and-naming.md](http-api-and-naming.md) 3); it
+   may change in any release and graduates by dropping the prefix.
 4. From the moment an API is declared stable (per API, for example "the plugin API is stable as of 1.0"), new hooks,
    domains, HttpApi endpoints, fields and default behaviours on it start experimental and are named `experimental.*` (hooks
    `experimental.<domain>.<name>`, fields under an `experimental` key); they may change or go without aliases and

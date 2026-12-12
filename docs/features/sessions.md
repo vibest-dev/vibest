@@ -235,7 +235,7 @@ An agent file may declare `mcpServers` as an inline or block YAML list of centra
 inherits all enabled servers; `[]` or an empty block disables all external MCP servers). Claude Code inline server
 config objects and unconfigured or disabled server names never invalidate the agent or block `vibest run --agent <id>`:
 named inline entries extract the server name and surface non-blocking `warnings` in `vibest agent ls`. For a session of a scoped agent, `vibestd` filters `Session facts`, `mcp.list`, `mcp.tools`,
-`mcp.search`, and `codemode.declarations` to the allowlist, refuses disallowed servers with `Forbidden` before waking or
+`mcp.search`, and `experimental.codemode.declarations` to the allowlist, refuses disallowed servers with `Forbidden` before waking or
 connecting them across MCP, CodeMode, and Automation creation, and enforces the same allowlist during background
 execution of automations owned by that session.
 
