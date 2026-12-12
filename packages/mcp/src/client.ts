@@ -27,6 +27,7 @@ import {
   type Transport,
   type VersionNegotiationOptions,
 } from "@modelcontextprotocol/client"
+import { App } from "@vibest/core/app"
 import { Mcp } from "@vibest/schema/mcp"
 import {
   Cause,
@@ -315,6 +316,7 @@ const toCallToolResult = (result: SdkCallToolResult): Mcp.CallResult => {
 
 export const connect = Effect.fn("McpClient.connect")(function* (options: ConnectOptions) {
   const server = options.server
+  const clientInfo = options.clientInfo ?? { name: "vibest", version: (yield* App.Service).version }
 
   const resolvedConfig: Mcp.ServerConfig | Attached =
     options.config.type === "attached"
@@ -376,7 +378,7 @@ export const connect = Effect.fn("McpClient.connect")(function* (options: Connec
     if (options.events) interceptEventStreams(transport)
     const versionNegotiation = negotiation(protocol)
 
-    const client = new Client(options.clientInfo ?? { name: "vibest", version: "0.0.2" }, {
+    const client = new Client(clientInfo, {
       capabilities: {
         ...(options.roots !== false && { roots: {} }),
         extensions: {
