@@ -61,7 +61,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "SEC2",
     title:
-      "the user stores and reveals secrets and integration keys, also piped; an agent session is refused a value and lists names without values",
+      "the user stores secrets and integration keys, also piped; a placeholder write proves each stored value, and no command or endpoint gives a value back; an agent session lists names without values",
     run: async (w) => {
       const decisions = decisionServer()
 
@@ -76,10 +76,19 @@ const checks: ReadonlyArray<Check> = [
           `secret set in a terminal echoes nothing: ${typed.stdout}`,
         )
 
-        const revealed = await w.ok(["secret", "get", "stripe-key", "--reveal"])
-        expect(revealed.trim() === VALUE, `piped reveal: ${revealed}`)
-        const key = await w.ok(["secret", "get", "auth/local", "--reveal"])
-        expect(key.trim() === FAKE_KEY, `auth/local reveal: ${key}`)
+        const written = path.join(w.root, "sec2.env")
+        await w.ok([
+          "secret",
+          "write",
+          written,
+          "--content",
+          "A=<vibest-secret:stripe-key>\nK=<vibest-secret:auth/local>\n",
+        ])
+        const restored = await fs.readFile(written, "utf8")
+        expect(restored === `A=${VALUE}\nK=${FAKE_KEY}\n`, `placeholder write: ${restored.length} bytes`)
+
+        const noReveal = await w.vibest(["secret", "get", "stripe-key", "--reveal"])
+        expect(noReveal.code === 2 && !noReveal.stdout.includes(VALUE), `secret get --reveal: ${noReveal.code}`)
 
         const listed = await w.ok(["secret", "ls"])
         const rows = (JSON.parse(listed) as { data: Array<{ name: string; description?: string | null }> }).data
@@ -95,15 +104,6 @@ const checks: ReadonlyArray<Check> = [
 
         await w.entry()
 
-        const agentReveal = await w.viaEntry(["secret", "get", "stripe-key", "--reveal"])
-        expect(
-          agentReveal.code !== 0 &&
-            agentReveal.stdout.includes(
-              "Forbidden: secret.reveal returns a secret value, and a secret value never enters an agent session's context",
-            ),
-          `secret get --reveal from an agent: ${agentReveal.stdout}`,
-        )
-
         const agentList = await w.viaEntry(["secret", "ls"])
         const agentHas = await w.viaEntry(["secret", "has", "stripe-key", "auth/local"])
         const agentAuth = await w.viaEntry(["auth", "ls"])
@@ -116,7 +116,7 @@ const checks: ReadonlyArray<Check> = [
 
         expect(agentAuth.code === 0 && agentGet.code === 0, `auth ls and get from an agent: ${agentAuth.stdout}`)
 
-        for (const shown of [agentReveal, agentList, agentHas, agentAuth, agentGet])
+        for (const shown of [agentList, agentHas, agentAuth, agentGet])
           expect(
             !shown.stdout.includes(VALUE) && !shown.stdout.includes(FAKE_KEY),
             `an agent saw a value: ${shown.stdout}`,

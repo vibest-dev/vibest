@@ -32,15 +32,6 @@ const endpoints = HttpApiGroup.make("server.secret").add(
     success: HttpApiSchema.NoContent,
     error: [Forbidden, Secret.SecretNotFound, ServiceUnavailable],
   }).pipe(described("Remove secret", "agent", { description: "Remove a stored secret." })),
-  HttpApiEndpoint.get("secret.reveal", "/api/secret/:secret/value", {
-    params: nameParam,
-    success: Secret.Revealed,
-    error: [Forbidden, Secret.SecretNotFound, ServiceUnavailable],
-  }).pipe(
-    described("Reveal secret", "secret", {
-      description: "Return a stored secret value or the active key of auth/<integration>.",
-    }),
-  ),
   HttpApiEndpoint.post("secret.readFile", "/api/secret/file/read", {
     payload: Secret.FileReadInput,
     success: Secret.FileRead,
@@ -71,6 +62,7 @@ export const SecretGroup = endpoints
   .annotateMerge(
     OpenApi.annotations({
       title: "secret",
-      description: "Stored secrets: names, set, remove, reveal, and files read or written with placeholders",
+      description:
+        "Stored secrets: names, set, remove, and files read or written with placeholders; a stored value never comes back out",
     }),
   )

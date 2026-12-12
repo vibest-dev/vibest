@@ -34,10 +34,9 @@ func secretCommand() *Command {
 			},
 			{
 				Name:  "get",
-				About: "Show a secret's description; --reveal prints the value",
+				About: "Show a secret's name and description; a stored value never comes back out",
 				Args: []*Arg{
 					{ID: "name", Help: "Secret name (lowercase letters, digits and -; auth/<integration> for an integration key)", ValueName: "name", Required: true},
-					{ID: "reveal", Long: "reveal", Help: "Print the value (refused in agent sessions: a secret value never enters an agent's context)", Action: SetTrue},
 				},
 				Run: secretGet,
 			},
@@ -106,7 +105,7 @@ func secretHas(m *Matches) int {
 
 func secretGet(m *Matches) int {
 	name, _ := m.Value("name")
-	return finishAuth(secretGetRun(name, m.Flag("reveal")))
+	return finishAuth(secretGetRun(name))
 }
 
 func secretSet(m *Matches) int {
@@ -178,24 +177,16 @@ func secretHasRun(names []string) int {
 	return 1
 }
 
-func secretGetRun(name string, reveal bool) error {
-	if !reveal {
-		secrets, err := loadSecrets()
-		if err != nil {
-			return err
-		}
-		found, ok := findSecret(secrets, name)
-		if !ok {
-			return errors.New(missingSecret(name))
-		}
-		WriteStdoutLine(sock.PrettyJSON(found))
-		return nil
-	}
-	revealed, err := requestJSON("GET", secretRoute(name)+"/value", nil)
+func secretGetRun(name string) error {
+	secrets, err := loadSecrets()
 	if err != nil {
 		return err
 	}
-	WriteStdoutLine(stringAt(revealed, "value"))
+	found, ok := findSecret(secrets, name)
+	if !ok {
+		return errors.New(missingSecret(name))
+	}
+	WriteStdoutLine(sock.PrettyJSON(found))
 	return nil
 }
 

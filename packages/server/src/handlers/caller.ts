@@ -144,18 +144,6 @@ export const make = Effect.gen(function* () {
       return { id: "local", ...at }
     })
 
-  const secretValue = (method: MethodOf<"secret">) =>
-    Effect.flatMap(Caller, (c) =>
-      callingSession(c) === undefined
-        ? Effect.void
-        : Effect.fail(
-            new Forbidden({
-              method,
-              message: `${method} returns a secret value, and a secret value never enters an agent session's context; write it into a file through <vibest-secret:name> placeholders (vibest secret write)`,
-            }),
-          ),
-    )
-
   const ownProject = Effect.map(Caller, (c) =>
     Predicate.isTagged(c, "Session") ? c.projectId : callingSession(c) === undefined ? undefined : null,
   )
@@ -222,7 +210,6 @@ export const make = Effect.gen(function* () {
     project,
     readProject,
     machineFromCaller,
-    secretValue,
     ownProject,
     inOwnProject,
     sessionInOwnProject,

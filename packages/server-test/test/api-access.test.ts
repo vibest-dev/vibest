@@ -270,7 +270,6 @@ describe("vibest.sock access and endpoint coverage", () => {
         ["secret.list", c["server.secret"]["secret.list"]({})],
         ["secret.set", c["server.secret"]["secret.set"]({ params: { secret: "k" }, payload: { value: "v" } })],
         ["secret.remove", c["server.secret"]["secret.remove"]({ params: { secret: "k" } })],
-        ["secret.reveal", c["server.secret"]["secret.reveal"]({ params: { secret: "k" } })],
         ["secret.readFile", c["server.secret"]["secret.readFile"]({ payload: { path: "/k" } })],
         ["secret.writeFile", c["server.secret"]["secret.writeFile"]({ payload: { path: "/k", content: "" } })],
         [

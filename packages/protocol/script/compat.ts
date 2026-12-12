@@ -466,7 +466,6 @@ const ADMITS = new Map([
   ["open", ["the CLI", "the UI", "any session", "a managing session", "the session itself"]],
   ["user", ["the CLI", "the UI"]],
   ["cli", ["the CLI"]],
-  ["secret", ["the CLI", "the UI"]],
   ["agent", ["the CLI", "the UI", "any session", "a managing session", "the session itself"]],
   ["owner", ["the CLI", "the UI", "a managing session"]],
   ["session", ["any session", "a managing session", "the session itself"]],

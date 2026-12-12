@@ -94,7 +94,6 @@ var EndpointSecretReadFile = Endpoint{ID: "secret.readFile", Method: "POST", Pat
 var EndpointSecretWriteFile = Endpoint{ID: "secret.writeFile", Method: "POST", Path: "/api/secret/file/write", SSE: false}
 var EndpointSecretSet = Endpoint{ID: "secret.set", Method: "PUT", Path: "/api/secret/{secret}", SSE: false}
 var EndpointSecretRemove = Endpoint{ID: "secret.remove", Method: "DELETE", Path: "/api/secret/{secret}", SSE: false}
-var EndpointSecretReveal = Endpoint{ID: "secret.reveal", Method: "GET", Path: "/api/secret/{secret}/value", SSE: false}
 var EndpointServerConcurrency = Endpoint{ID: "server.concurrency", Method: "GET", Path: "/api/server/concurrency", SSE: false}
 var EndpointServerPing = Endpoint{ID: "server.ping", Method: "GET", Path: "/api/server/ping", SSE: false}
 var EndpointServerRequests = Endpoint{ID: "server.requests", Method: "GET", Path: "/api/server/requests", SSE: false}
@@ -204,7 +203,6 @@ var AllEndpoints = []Endpoint{
 	EndpointSecretWriteFile,
 	EndpointSecretSet,
 	EndpointSecretRemove,
-	EndpointSecretReveal,
 	EndpointServerConcurrency,
 	EndpointServerPing,
 	EndpointServerRequests,
@@ -5923,18 +5921,6 @@ func (v *SecretPage) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type SecretRevealed struct {
-	Value string `json:"value"`
-}
-
-func (v SecretRevealed) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *SecretRevealed) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SecretSetInput struct {
 	Value       string  `json:"value"`
 	Description *string `json:"description,omitzero"`
@@ -10221,8 +10207,6 @@ type SecretWriteFileRequest = SecretFileWriteInput
 type SecretWriteFileResponse = SecretFileWritten
 
 type SecretSetRequest = SecretSetInput
-
-type SecretRevealResponse = SecretRevealed
 
 type ServerConcurrencyResponse = ServerConcurrency
 

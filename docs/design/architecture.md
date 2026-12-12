@@ -1207,8 +1207,7 @@ the new version; an older caller is told vibest was updated, a newer one that vi
 (`user` with a Project directory, or `agent` with `VIBEST_SESSION_ID`); the role comes from the stored row, and
 missing or mixed headers are `InvalidCaller`, never the user. The ACCESS table lists every endpoint, checked at
 compile time: open (integration notifications), subagent (`Report`), entry session or user (`Run`, `Send`,
-`Interrupt`, `Stop`, …, only on Runs of its Project), the CLI (`server.stop`), not an agent session (`secret.reveal`:
-a secret value never enters an agent's context). Socket mode 0600 is
+`Interrupt`, `Stop`, …, only on Runs of its Project), the CLI (`server.stop`). Socket mode 0600 is
 the authentication; roles prevent mistakes, not attackers.
 
 **HttpApi endpoints** (`packages/protocol/src/api.ts` and `groups/<domain>.ts`). Three middlewares: `ProtocolGate` (every endpoint except `server.ping` and `server.stop`),
