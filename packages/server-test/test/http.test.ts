@@ -63,7 +63,8 @@ const postUnix = (socketPath: string, path: string, headers: Record<string, stri
             method: "POST",
             path,
             headers: {
-              "content-type": path === "/api/hook/claude/ready" ? "application/json" : "text/plain",
+              "content-type":
+                path === "/api/hook/claude/ready" || path === "/api/session/run" ? "application/json" : "text/plain",
               ...headers,
             },
           },
@@ -284,6 +285,17 @@ describe("vibestd's unified HTTP API", () => {
       assert.strictEqual(badPid.status, 400)
       assert.strictEqual((badPid.body as { _tag?: string })._tag, "InvalidRequest")
       assert.strictEqual(yield* sessionStore.readyAt(worker), readyAt)
+
+      const longKey = `K${"x".repeat(1_100)}`
+
+      const long = yield* call(
+        "/api/session/run",
+        { sessionId: worker },
+        JSON.stringify({ prompt: "p", callerEnv: {}, env: { [longKey]: 5 } }),
+      )
+
+      assert.strictEqual(long.status, 400)
+      assert.include((long.body as { message?: string }).message, longKey)
       assert.strictEqual(yield* pid(), reportedPid)
 
       const empty = yield* ready("{}")
