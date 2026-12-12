@@ -11,7 +11,7 @@ export interface Interface {
   readonly awaitStartup: () => Effect.Effect<void>
   readonly list: () => Effect.Effect<ReadonlyArray<Mcp.ServerInfo>>
   readonly add: (server: string, config: Mcp.ServerConfig) => Effect.Effect<Mcp.ServerInfo, Mcp.ConfigError>
-  readonly remove: (server: string) => Effect.Effect<void, Mcp.McpServerNotFound>
+  readonly remove: (server: string) => Effect.Effect<void, Mcp.McpServerNotFound | Mcp.ConfigError>
   readonly connect: (server: string) => Effect.Effect<Mcp.ServerInfo, Mcp.McpServerNotFound>
   readonly disconnect: (server: string) => Effect.Effect<void, Mcp.McpServerNotFound>
   readonly tools: (server?: string) => Effect.Effect<ReadonlyArray<Mcp.ToolInfo>, Mcp.McpServerNotFound>

@@ -3,6 +3,16 @@
 A session is one agent working on a task in its own pane and worktree. Each capability below says what it is and when it
 counts as working.
 
+vibest sets these variables in the agent's environment. A runtime may set its own caller variables beside them.
+
+| Variable             | Value                                                                                    |
+| -------------------- | ---------------------------------------------------------------------------------------- |
+| `VIBEST_SESSION_ID`  | This session's id                                                                        |
+| `VIBEST_HOME`        | The vibest home                                                                          |
+| `VIBEST_PROCESS_ID`  | The process id vibestd recorded for this launch, once it has one                         |
+| `VIBEST_CLI_PATH`    | The vibest binary that started the session, so the harness and its hooks run that binary |
+| `VIBEST_SECRETS_KEY` | Set empty, so a secrets key in the parent environment is not inherited                   |
+
 ## S1. Running a session
 
 `vibest run`, run by an agent in a session (a root session or another one), starts a session in a new worktree: a linked worktree of the
@@ -68,9 +78,9 @@ and their harnesses count toward the limit. Archiving a session that waits takes
 after vibestd restarts, its task is dropped, and the session that gave the task gets one notice that holds it; `vibest
 stop` refuses it (S66). Sessions still waiting when vibestd restarts start after it is back, in the order they were
 accepted and with the harness, provider and model they were accepted with. A run with `--env` is refused when it
-would have to wait (S1). A running session takes messages as usual whatever the limit. `vibest doctor` shows the limit; a rule with
-`harness` or `agent` is reported as not supported yet and is not applied, and a rule with an unknown field or a
-`max` that is not a positive integer is reported as a problem and is not applied.
+would have to wait (S1). A running session takes messages as usual whatever the limit. `vibest doctor` shows the limit. A rule with `harness` or `agent`, an unknown field, or a `max` that is not a
+positive integer is a problem and is not applied. A `concurrency` value that is not a list is a problem too, and the
+last valid rules stay in force.
 
 ## S20. Ids and read
 
@@ -252,7 +262,7 @@ issues the session is on, the messages it received and sent, each execution's re
 previous harness and who handed it over, and a request to run git status and git diff; the oldest entries are cut first
 with a note when it is long. A stopped session only has its choice switched; its next input starts the new harness. A
 second handoff while one runs is refused ("a handoff is in progress"); a root session is refused (`vibest --resume <id>
---harness <h>` switches it, recorded the same way); a handoff to another machine is refused (machines.md M20). A
+--harness <h>` switches it, recorded the same way); a handoff stays on the session's machine (machines.md M20). A
 vibestd restart during a handoff ends the unfinished new process and
 the session stays on its old harness.
 

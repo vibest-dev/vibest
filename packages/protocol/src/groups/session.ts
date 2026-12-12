@@ -336,10 +336,6 @@ const endpoints = HttpApiGroup.make("server.session").add(
               "The harness to run the session on. Leave it out to keep the current one; then --provider and --model change only what you pass",
             provider: "The provider. With --harness, leave it out for that harness's default",
             model: "The model. With --harness or --provider, leave it out for the default. See vibest harness models",
-            machine: {
-              help: "The machine the session runs on; a handoff to another machine is refused",
-              nonEmpty: true,
-            },
           },
         },
       }),

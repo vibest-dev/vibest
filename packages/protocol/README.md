@@ -3,8 +3,13 @@
 What a client outside this TypeScript workspace (for example `apps/desktop`) builds against. Generated from `VibestApi`;
 never edit by hand.
 
-- `openapi.json`: OpenAPI 3.1 specification of every endpoint, request/response schema, and error (`ProtocolRejected`,
-  `InvalidCaller`, `SessionNotFound`, `ServerStopping`, etc.). Regenerate with `pnpm --filter @vibest/protocol contract`.
+- `openapi.json`: a plain OpenAPI 3.1 document of every endpoint, request/response schema, and error (`ProtocolRejected`,
+  `InvalidCaller`, `SessionNotFound`, `ServerStopping`, etc.), the same document vibestd serves at `GET /openapi.json`.
+  `info.version` is `PROTOCOL` and `info.x-vibest-generation` is `GENERATION`. Each operation declares the request
+  headers it reads as header parameters (`vibest-protocol` required where vibestd checks it; `server.ping`,
+  `server.stop` and `hook.executionEnd` are the exceptions), who may call it in `x-vibest-access` and, for an operation
+  that is never sent to another machine, `x-vibest-here`; the `bearer` scheme is needed on the TCP listener only.
+  Regenerate with `pnpm --filter @vibest/protocol contract`.
 - Wire: HTTP/1.1 over `~/.vibest/vibest.sock` (`0600`) and vibestd's TCP listener (`127.0.0.1:<port>` with `authorization: Bearer <token>`).
   Streaming endpoints (`GET /api/event`, `GET /api/remote/outbox`, `GET /api/inbox/subscribe`,
   `POST /api/project/clone`) use Server-Sent Events (`text/event-stream`).
@@ -22,7 +27,7 @@ local vibestd with the machine header. When the client stops reading, the stream
 instead of buffering without bound; on that or any other end, subscribe again and read again. One session's stored facts are read a page at a time with
 `GET /api/experimental/session/{sessionId}/log?after=<seq>`.
 
-With capability `projects`: each project has `activity` (`blocked`, `done`, `working` or `idle`), and each session
+Each project has `activity` (`blocked`, `done`, `working` or `idle`), and each session
 `finished` (null: its runtime counts nothing) and may have `status` `done` (idle with a finished execution nobody looked at).
 A `Project` comes again whenever one of its sessions changes. Show these as they are. When a session's terminal is
 drawn in the focused window, send `POST /api/session/{sessionId}/seen` `{finished}` with the `finished` the stream last gave it, once per

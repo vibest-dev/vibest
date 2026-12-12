@@ -195,7 +195,9 @@ export const layer = Layer.effectDiscard(
 
     yield* supervise(bound, yield* Builtins, {
       ...sources,
-      operations: Effect.tap(sources.operations, (read) => concurrency.configure(read.concurrency)),
+      operations: Effect.tap(sources.operations, (read) =>
+        Effect.andThen(concurrency.configure(read.concurrency), bound.noteConfig(read.problems)),
+      ),
     })
     yield* opened
   }),

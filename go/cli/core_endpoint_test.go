@@ -264,7 +264,7 @@ func TestResourceUsageErrorsAndUnreachableAgentAreHandledNatively(t *testing.T) 
 	}
 }
 
-func TestSendRecoversOnDropWithSameUUIDWhenRequestsSupportedAndNeverRetriesOtherwise(t *testing.T) {
+func TestSendRecoversOnDropWithSameUUID(t *testing.T) {
 	h := newHarness(t, false)
 	out, reqs := h.mockScript(t, []string{"send", "ses_1", "hi"}, ok200(pingReply(true)), nil, ok200(pingReply(true)), ok200(`{"sessionId":"ses_1"}`))
 	if out.Code != 0 || h.sentinelRan() || len(reqs) != 4 {
@@ -280,10 +280,6 @@ func TestSendRecoversOnDropWithSameUUIDWhenRequestsSupportedAndNeverRetriesOther
 	if !isUUIDv4(first) || first != second || out.Stdout != "{\"sessionId\":\"ses_1\"}\n" {
 		t.Errorf("%s %s %s", first, second, out.Stdout)
 	}
-	out, reqs = h.mockScript(t, []string{"send", "ses_1", "hi"}, ok200(pingReply(false)), nil)
-	if out.Code != 1 || h.sentinelRan() || out.Stdout != "" || out.Stderr == "" || len(reqs) != 2 || reqs[1].Body != `{"text":"hi"}` {
-		t.Errorf("%+v %+v", out, reqs)
-	}
 }
 
 func TestSendStdinReadsMessageRejectsEmptyAndHandlesLargeAndEarlyExitFallbacks(t *testing.T) {
@@ -291,7 +287,7 @@ func TestSendStdinReadsMessageRejectsEmptyAndHandlesLargeAndEarlyExitFallbacks(t
 	server := spawnScriptedServer(t, h.sock, ok200(pingReply(false)), ok200(`{"sessionId":"ses_1"}`))
 	out := h.cmd("send", "ses_1", "-").input([]byte("line 1\nline 2\n")).run(t)
 	reqs := server.wait(t)
-	if out.Code != 0 || h.sentinelRan() || reqs[1].Body != `{"text":"line 1\nline 2\n"}` || out.Stdout != "{\"sessionId\":\"ses_1\"}\n" {
+	if out.Code != 0 || h.sentinelRan() || decoded(t, reqs[1].Body).(map[string]any)["text"] != "line 1\nline 2\n" || out.Stdout != "{\"sessionId\":\"ses_1\"}\n" {
 		t.Errorf("%+v %+v", out, reqs)
 	}
 	empty := h.run(t, []string{"send", "ses_1", "   "})

@@ -46,7 +46,7 @@ const NOTES = {
   "not-added": "Not connected to vibest",
   connecting: CONNECTING,
   needs_login: "Needs a login",
-  needs_update: "Runs another vibest version",
+  needs_upgrade: "Runs another vibest version",
   unreachable: "Can't be reached",
 } as const satisfies Record<Exclude<MachineLinkStatus, "connected">, string>
 

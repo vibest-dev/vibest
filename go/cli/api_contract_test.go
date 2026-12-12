@@ -18,6 +18,7 @@ type contractSchema struct {
 
 type contractOperation struct {
 	ID         string `json:"operationId"`
+	Access     any    `json:"x-vibest-access"`
 	Parameters []struct {
 		Name string `json:"name"`
 		In   string `json:"in"`
@@ -30,13 +31,10 @@ type contractOperation struct {
 }
 
 type contract struct {
-	Access  map[string]any `json:"access"`
-	OpenAPI struct {
-		Paths      map[string]map[string]contractOperation `json:"paths"`
-		Components struct {
-			Schemas map[string]contractSchema `json:"schemas"`
-		} `json:"components"`
-	} `json:"openapi"`
+	Paths      map[string]map[string]contractOperation `json:"paths"`
+	Components struct {
+		Schemas map[string]contractSchema `json:"schemas"`
+	} `json:"components"`
 }
 
 func readContract(t *testing.T) contract {
@@ -87,11 +85,11 @@ func TestEveryOperationInTheContractIsReachableThroughVibestApiWithEachField(t *
 	for i := range Operations {
 		operations[Operations[i].ID] = &Operations[i]
 	}
-	for _, path := range slices.Sorted(maps.Keys(c.OpenAPI.Paths)) {
-		for method, contractOp := range c.OpenAPI.Paths[path] {
+	for _, path := range slices.Sorted(maps.Keys(c.Paths)) {
+		for method, contractOp := range c.Paths[path] {
 			id := contractOp.ID
 			op, cmd := operations[id], commands[id]
-			if remoteOnly(c.Access[id]) {
+			if remoteOnly(contractOp.Access) {
 				if op != nil || cmd != nil {
 					t.Errorf("%s: only another vibestd may call it, yet vibest api offers it", id)
 				}
@@ -116,7 +114,7 @@ func TestEveryOperationInTheContractIsReachableThroughVibestApiWithEachField(t *
 			if contractOp.RequestBody != nil {
 				schema := contractOp.RequestBody.Content["application/json"].Schema
 				if schema.Ref != "" {
-					schema = c.OpenAPI.Components.Schemas[schema.Ref[strings.LastIndex(schema.Ref, "/")+1:]]
+					schema = c.Components.Schemas[schema.Ref[strings.LastIndex(schema.Ref, "/")+1:]]
 				}
 				for name := range schema.Properties {
 					want[name] = PlaceBody

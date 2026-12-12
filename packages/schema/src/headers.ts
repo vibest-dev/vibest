@@ -17,20 +17,89 @@ export type Header = {
   readonly grammar: Grammar
   readonly forwarded: boolean
   readonly tcp: boolean
+  readonly description: string
 }
 
 export const HEADERS: ReadonlyArray<Header> = [
-  { name: PROTOCOL_HEADER, grammar: "integer", forwarded: false, tcp: true },
-  { name: GENERATION_HEADER, grammar: "integer", forwarded: false, tcp: false },
-  { name: SESSION_HEADER, grammar: "item", forwarded: true, tcp: false },
-  { name: PROJECT_HEADER, grammar: "token", forwarded: true, tcp: true },
-  { name: HARNESS_HEADER, grammar: "item", forwarded: true, tcp: false },
-  { name: APP_HEADER, grammar: "item", forwarded: true, tcp: false },
-  { name: DIRECTORY_HEADER, grammar: "path", forwarded: true, tcp: false },
-  { name: MACHINE_HEADER, grammar: "machine", forwarded: false, tcp: true },
-  { name: AUTHORIZATION_HEADER, grammar: "bearer", forwarded: false, tcp: true },
-  { name: USER_AGENT_HEADER, grammar: "products", forwarded: true, tcp: true },
-  { name: VIA_HEADER, grammar: "via", forwarded: false, tcp: false },
+  {
+    name: PROTOCOL_HEADER,
+    grammar: "integer",
+    forwarded: false,
+    tcp: true,
+    description:
+      "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
+  },
+  {
+    name: GENERATION_HEADER,
+    grammar: "integer",
+    forwarded: false,
+    tcp: false,
+    description:
+      "The GENERATION of the calling machine's vibestd, sent with via; another is refused with ProtocolRejected",
+  },
+  {
+    name: SESSION_HEADER,
+    grammar: "item",
+    forwarded: true,
+    tcp: false,
+    description: "The calling session's id (optional parameter process); without it the caller is the user",
+  },
+  {
+    name: PROJECT_HEADER,
+    grammar: "token",
+    forwarded: true,
+    tcp: true,
+    description: "The project the call is about",
+  },
+  {
+    name: HARNESS_HEADER,
+    grammar: "item",
+    forwarded: true,
+    tcp: false,
+    description: "The calling harness (optional parameter session: its harness session)",
+  },
+  {
+    name: APP_HEADER,
+    grammar: "item",
+    forwarded: true,
+    tcp: false,
+    description: "The app the user acts through (optional parameter session)",
+  },
+  {
+    name: DIRECTORY_HEADER,
+    grammar: "path",
+    forwarded: true,
+    tcp: false,
+    description: "The caller's folder, percent-encoded UTF-8",
+  },
+  {
+    name: MACHINE_HEADER,
+    grammar: "machine",
+    forwarded: false,
+    tcp: true,
+    description: "Send the call on to this machine (a name from machine.list); that machine's vibestd answers it",
+  },
+  {
+    name: AUTHORIZATION_HEADER,
+    grammar: "bearer",
+    forwarded: false,
+    tcp: true,
+    description: "Bearer token vibestd wrote at its start; on the TCP listener only",
+  },
+  {
+    name: USER_AGENT_HEADER,
+    grammar: "products",
+    forwarded: true,
+    tcp: true,
+    description: "vibest-<harness>/<version> from a harness integration",
+  },
+  {
+    name: VIA_HEADER,
+    grammar: "via",
+    forwarded: false,
+    tcp: false,
+    description: "1.1 <machineId>: the machine a call between machines comes from",
+  },
 ]
 
 export type Bare = string | number | boolean

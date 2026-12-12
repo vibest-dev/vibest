@@ -31,6 +31,7 @@ import * as VibestPlugin from "@vibest/plugin"
 import { pre } from "@vibest/plugin-builtins"
 import * as VibestPluginBuiltin from "@vibest/plugin/builtin"
 import * as VibestPluginHost from "@vibest/plugin/host"
+import { diagnose, parseConfigText } from "@vibest/schema/config-file"
 import { messageOf } from "@vibest/schema/error"
 import { Layout, UserUid } from "@vibest/schema/layout"
 import { VibestApiTools } from "@vibest/server/codemode/vibest-api-tools"
@@ -53,7 +54,6 @@ import {
   Predicate,
   Queue,
   Schedule,
-  Schema,
   type Scope,
   Stdio,
   Stream,
@@ -264,7 +264,7 @@ const withTestBuiltins = (build: Bun.PluginBuilder) => {
   })
 }
 
-export const parseJsonc = (text: string) => Schema.decodeUnknownSync(Schema.Json)(Bun.JSONC.parse(text))
+export const parseJsonc = (text: string) => parseConfigText(text)
 
 export const makePluginLoader = (): PluginLoader["Service"] => {
   const { keyLocalImports, load } = pluginLoads()
@@ -521,7 +521,13 @@ export const replacements: LayerNode.Replacements = [
       name: "vibest/Builtins",
       layer: Layer.effect(
         Builtins,
-        Effect.flatMap(Layout, (layout) => pre(layout.home, parseJsonc, (file) => fs.readFileSync(file, "utf8"))),
+        Effect.flatMap(Layout, (layout) =>
+          pre(
+            layout.home,
+            (text) => diagnose(parseConfigText(text)).defaultHarness,
+            (file) => fs.readFileSync(file, "utf8"),
+          ),
+        ),
       ),
       deps: [
         PlatformNode.fileSystem,
@@ -584,13 +590,17 @@ export const replacements: LayerNode.Replacements = [
 export const app = (info: App.Interface) => App.node.replace(Layer.succeed(App.Service, info))
 
 export const updateCheck = (
-  construct: Effect.Effect<UpdateCheck.Interface, never, Scope.Scope | HttpClient.HttpClient | FileSystem.FileSystem>,
+  construct: Effect.Effect<
+    UpdateCheck.Interface,
+    never,
+    Scope.Scope | HttpClient.HttpClient | FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner
+  >,
 ) =>
   UpdateCheck.node.replace(
     LayerNode.make({
       service: UpdateCheck.Service,
       layer: Layer.effect(UpdateCheck.Service, construct),
-      deps: [PlatformNode.httpClient, PlatformNode.fileSystem],
+      deps: [PlatformNode.httpClient, PlatformNode.fileSystem, PlatformNode.childProcessSpawner],
     }),
   )
 

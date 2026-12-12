@@ -152,7 +152,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M12",
     title:
-      "a B on another release: A shows it needs_update naming the side to update (this machine when B is newer, vibest machine upgrade mb when B is older), run --machine fails with that note and B starts nothing, and once B runs this release A connects again by itself",
+      "a B on another release: A shows it needs_upgrade naming the side to update (this machine when B is newer, vibest machine upgrade mb when B is older), run --machine fails with that note and B starts nothing, and once B runs this release A connects again by itself",
     run: async (w) => {
       let s: Setup | undefined
 
@@ -180,11 +180,11 @@ const checks: ReadonlyArray<Check> = [
 
         const shown = (advice: string) =>
           until(
-            `mb needs_update advising ${advice}`,
+            `mb needs_upgrade advising ${advice}`,
             async () => {
               const now = await mb()
 
-              return now?.status === "needs_update" && now.why?.includes(advice) === true
+              return now?.status === "needs_upgrade" && now.why?.includes(advice) === true
             },
             60_000,
           )
@@ -298,7 +298,7 @@ const checks: ReadonlyArray<Check> = [
         expect(first?.status === "connected" && first.version === buildVersion, `after add: ${JSON.stringify(first)}`)
 
         await runsOlder()
-        await until("mb needs_update", async () => (await listed())[0]?.status === "needs_update", 60_000)
+        await until("mb needs_upgrade", async () => (await listed())[0]?.status === "needs_upgrade", 60_000)
 
         routes.clear()
 

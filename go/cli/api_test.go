@@ -186,7 +186,7 @@ func TestApiResolvesLocalPathsAgainstTheCallerDirectoryAndSendsMachine(t *testin
 
 func TestApiOffersMachineOnEveryOperationThatForwardsAndHasNoMachineFieldOfItsOwn(t *testing.T) {
 	for _, op := range Operations {
-		if op.Machine == slices.Contains([]string{"server.ping", "server.stop", "machine.add", "machine.connect", "machine.remove", "machine.load", "session.run", "session.handoff"}, op.ID) {
+		if op.Machine == slices.Contains([]string{"server.ping", "server.stop", "machine.add", "machine.connect", "machine.remove", "machine.load", "session.run"}, op.ID) {
 			t.Errorf("%s: Machine %v", op.ID, op.Machine)
 		}
 	}

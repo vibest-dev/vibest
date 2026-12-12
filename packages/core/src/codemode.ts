@@ -32,8 +32,10 @@ export interface ExecuteOptions {
 
 export interface BuiltinToolsProvider {
   readonly namespace: string
-  readonly problems: ReadonlyArray<string>
-  readonly list: () => ReadonlyArray<CodeModeTool>
+  readonly allowlist: Effect.Effect<{
+    readonly tools: ReadonlyArray<CodeModeTool>
+    readonly problems: ReadonlyArray<string>
+  }>
   readonly execute: (input: {
     readonly tool: string
     readonly args: Schema.Json | undefined
@@ -72,7 +74,7 @@ export interface Interface {
     request: CodeModeSchema.ExecuteRequest,
     options?: ExecuteOptions,
   ) => Effect.Effect<CodeModeSchema.ExecutionResult>
-  readonly check: (code: string) => Result.Result<void, string>
+  readonly check: (code: string) => Effect.Effect<Result.Result<void, string>>
   readonly declarations: (input?: {
     readonly servers?: ReadonlyArray<string> | undefined
     readonly allowedExternalServers?: ReadonlyArray<string> | undefined
@@ -156,8 +158,10 @@ export const layer = Layer.effect(
 
       const mounted = yield* mountMcpTools(mcp, { servers: externalServers })
 
-      const builtinList = includeBuiltin && builtinTools !== undefined ? builtinTools.list() : []
-      const allTools = [...builtinList, ...mounted.tools]
+      const offered =
+        includeBuiltin && builtinTools !== undefined ? yield* builtinTools.allowlist : { tools: [], problems: [] }
+
+      const allTools = [...offered.tools, ...mounted.tools]
 
       const allServers = [
         ...(includeBuiltin && builtinTools !== undefined ? [builtinTools.namespace] : []),
@@ -168,19 +172,17 @@ export const layer = Layer.effect(
         declarations: engine.renderDeclarations(allTools),
         servers: allServers,
         toolCount: allTools.length,
-        problems: includeBuiltin && builtinTools !== undefined ? builtinTools.problems : [],
+        problems: offered.problems,
       }
     })
 
-    const check = (code: string): Result.Result<void, string> => {
-      const problems = engine.checkToolCalls(
-        code,
-        builtinTools?.list() ?? [],
-        builtinTools === undefined ? [] : [builtinTools.namespace],
-      )
+    const check = Effect.fn("CodeMode.check")(function* (code: string) {
+      const tools = builtinTools === undefined ? [] : (yield* builtinTools.allowlist).tools
+
+      const problems = engine.checkToolCalls(code, tools, builtinTools === undefined ? [] : [builtinTools.namespace])
 
       return problems.length === 0 ? Result.succeed(undefined) : Result.fail(problems.join("\n"))
-    }
+    })
 
     return {
       execute,

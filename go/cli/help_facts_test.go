@@ -96,7 +96,7 @@ func strs(value any) []string {
 
 func (root openAPI) resolve(schema map[string]any) map[string]any {
 	if ref, ok := schema["$ref"].(string); ok {
-		schemas := object(object(object(root["openapi"])["components"])["schemas"])
+		schemas := object(object(root["components"])["schemas"])
 		schema = object(schemas[ref[strings.LastIndex(ref, "/")+1:]])
 	}
 	options, ok := schema["anyOf"].([]any)
@@ -233,7 +233,7 @@ func TestHelpPagesMatchTheProtocolCLIMetadata(t *testing.T) {
 	}
 	p := &pages{t: t, env: newFactsEnv(t), cache: map[string]string{}}
 	saw := 0
-	for _, methods := range object(object(root["openapi"])["paths"]) {
+	for _, methods := range object(root["paths"]) {
 		for _, operation := range object(methods) {
 			if p.requireOperation(root, object(operation)) {
 				saw++

@@ -281,7 +281,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M20",
     title:
-      "vibest handoff mb/<id> --machine local is refused with a non-zero exit saying a handoff to another machine is not supported yet, and mb's process keeps running",
+      "vibest handoff <id> --machine local fails at the parser (handoff takes no machine), and mb's process keeps running",
     run: async (w) => {
       let s: Setup | undefined
 
@@ -301,8 +301,7 @@ const checks: ReadonlyArray<Check> = [
         )
         const refused = await s.onA(["handoff", id, "--machine", "local"])
         expect(
-          refused.code !== 0 &&
-            `${refused.stdout}${refused.stderr}`.includes("a handoff to another machine is not supported yet"),
+          refused.code !== 0 && `${refused.stdout}${refused.stderr}`.includes("unknown flag: --machine"),
           `handoff --machine local answered ${refused.code}: ${refused.stdout}${refused.stderr}`,
         )
 

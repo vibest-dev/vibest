@@ -443,7 +443,7 @@ describe("machine add, ls and rm", () => {
   )
 
   it.effect(
-    "add answers its failure typed by the status the machine would have: needs_login, needs_update (vibest missing), unreachable; a saved machine whose vibest is gone needs an update",
+    "add answers its failure typed by the status the machine would have: needs_login, needs_upgrade (vibest missing), unreachable; a saved machine whose vibest is gone needs an upgrade",
     () =>
       Effect.gen(function* () {
         const net = new Net()
@@ -479,7 +479,7 @@ describe("machine add, ls and rm", () => {
 
         const [gone] = yield* until(
           a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
-          (r) => r[0]?.status === "needs_update",
+          (r) => r[0]?.status === "needs_upgrade",
         )
 
         assert.strictEqual(gone!.why, "vibest is not installed on mb; run vibest machine upgrade mb")

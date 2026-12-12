@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 
 import { check, type Contract, type Operation, report, type Schema } from "../script/compat.ts"
+import { CAPABILITIES } from "../src/protocol.ts"
 
 const object = (
   properties: Readonly<Record<string, Schema>>,
@@ -27,7 +28,6 @@ interface Stub {
   readonly access?: string | ReadonlyArray<string>
   readonly protocol?: number
   readonly generation?: number
-  readonly capabilities?: Readonly<Record<string, boolean>>
 }
 
 const contract = (stub: Stub, ...more: ReadonlyArray<Stub>): Contract => {
@@ -49,7 +49,6 @@ const contract = (stub: Stub, ...more: ReadonlyArray<Stub>): Contract => {
   return {
     protocol: stub.protocol ?? 1,
     ...(stub.generation !== undefined && { generation: stub.generation }),
-    capabilities: stub.capabilities ?? { watch: true },
     access: Object.fromEntries(all.map((each) => [each.id ?? "session.run", each.access ?? "agent"])),
     openapi: {
       paths: Object.fromEntries(
@@ -118,11 +117,20 @@ describe("contract diff: additive (Appendix A, additive 1-7)", () => {
     ])
   })
 
-  it("5: a new capability flag", () => {
-    const next = contract({ capabilities: { watch: true, steer: true } })
-
-    assert.deepStrictEqual(breaking(base, next), [])
-    assert.deepStrictEqual(additive(base, next), ["capabilities steer: new capability"])
+  it("5: server.ping keeps the eleven capability flags 0.0.2-beta.17 reads, all true, and gains none", () => {
+    assert.deepStrictEqual(CAPABILITIES, {
+      http: true,
+      requests: true,
+      watch: true,
+      events: true,
+      projects: true,
+      stop: true,
+      mcp: true,
+      codemode: true,
+      automation: true,
+      harnessSetup: true,
+      heapDump: true,
+    })
   })
 
   it("6: a new error tag is additive", () => {

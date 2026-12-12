@@ -115,7 +115,7 @@ update) read `PATH` the same way. herdr-core finds `hc` with `command -v` in a l
 (machines.rs), because its only installer writes there; vibest is also installed with bun and npm, whose folders only
 the interactive shell has. It then finds vibest with `command -v vibest` and runs `vibest connect`; exit 127 is
 "vibest is not installed on <name>" with the advice to install (`vibest machine upgrade <name>`, or `vibest machine add
---install` when adding), a `needs_update` machine and `MachineIncompatible` at add, since installing is the same remedy
+--install` when adding), a `needs_upgrade` machine and `MachineIncompatible` at add, since installing is the same remedy
 as updating. A failed add answers the other states the machine would have as `MachineUnavailable` with `state`
 (`needs_login`, `unreachable`), and every `MachineUnavailable` carries the line's state when the call failed. A name is letters, digits, `-`, `_`, `.`; a target has no `:` before `@` (a
 password), no space, no leading `-`, no control character, at most 1024 bytes.
@@ -124,10 +124,10 @@ password), no space, no leading `-`, no control character, at most 1024 bytes.
 
 A machine's line follows herdr-core's (`crates/herdr-core/src/remote.rs` at 23bae62). One supervisor per saved machine
 (`supervise`, `packages/core/src/machine/machines.ts`) keeps it up. The state is one of `connecting`, `connected`,
-`needs_login`, `needs_update` and `unreachable`, each with `since` and, when not connected, `why` (`LineState` and
+`needs_login`, `needs_upgrade` and `unreachable`, each with `since` and, when not connected, `why` (`LineState` and
 `view`, remote.rs:212-257); `since` stays the moment the machine first went down while it moves between down states
 (`down`). A machine is `connecting` when its supervisor starts and after a line that was up drops; it is dialed again
-at once then (most drops are a restart there). A failed dial is `needs_update` when B speaks another generation or lacks
+at once then (most drops are a restart there). A failed dial is `needs_upgrade` when B speaks another generation or lacks
 a line call, `needs_login` when ssh's words say it refused the key ("Permission denied" with `publickey`,
 `keyboard-interactive` or `password`, or "Too many authentication failures": `wants_login`, machines.rs:303-308), and
 `unreachable` otherwise, a different vibestd behind the target included ("a different vibestd answers there
@@ -139,7 +139,7 @@ A call (`Machines.link`) to a machine that is `connecting` waits until it leaves
 (herdr-core's `machine_timeout`; `dialed` and `line`, remote/route.rs:297-339); otherwise it fails at once with `MachineUnavailable`
 (`still connecting to <m>; try again in a moment`, `<m> needs a login typed by a person; in a terminal: vibest machine
 login <m>`, `<m> is unreachable: <why>; vibest machine ls shows when it comes back`) or `MachineIncompatible`
-(`needs_update`, its `why`).
+(`needs_upgrade`, its `why`).
 
 `vibest machine login <name>` (user only, `go/cli/machine_update.go`) runs `ssh -S <the shared login> -o
 ControlMaster=auto -o ControlPersist=600 -o BatchMode=no [-p <port>] -- <target> exit` in the person's terminal with

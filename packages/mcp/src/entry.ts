@@ -55,11 +55,6 @@ export interface EntryContext {
 
 export { readConfigFile } from "./helpers.ts"
 
-export const writeGlobalConfig = (
-  ctx: Pick<EntryContext, "fs" | "path" | "configPath">,
-  configured: Readonly<Record<string, McpSchema.ServerConfig>>,
-): Effect.Effect<void, McpSchema.ConfigError> => Helpers.writeGlobalConfig(ctx.fs, ctx.path, ctx.configPath, configured)
-
 export const loadConfiguredServers = (
   ctx: Pick<EntryContext, "fs" | "configPath">,
 ): Effect.Effect<Record<string, McpSchema.ServerConfig>> => Helpers.readConfigFile(ctx.fs, ctx.configPath)

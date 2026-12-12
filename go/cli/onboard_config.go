@@ -121,16 +121,15 @@ func savedSettingIn(home, key string) (string, bool) {
 	if !ok {
 		return "", false
 	}
-	for _, field := range []string{"defaultRuntime", "defaultHarness"} {
-		if value, present := settings.Get(field); present {
-			if text, ok := value.(string); !ok || text == "" {
-				return "", false
-			}
-		}
+	value, present := settings.Get(key)
+	if !present {
+		return "", false
 	}
-	value, _ := settings.Get(key)
 	text, ok := value.(string)
-	return text, ok
+	if !ok || text == "" {
+		return "", false
+	}
+	return text, true
 }
 
 func readPlainSettings(config string) (*sock.Object, bool) {

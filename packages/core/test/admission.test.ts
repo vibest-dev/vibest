@@ -10,8 +10,9 @@ describe("concurrency rules", () => {
   it("never applies a filtered rule as a whole-machine rule", () => {
     const rules = rulesOf([{ max: 4 }, { harness: "claude", max: 1 }, { agent: "reviewer", max: 1 }])
     expect(rules.max).toBe(4)
-    expect(rules.problems).toEqual([])
-    expect(rules.unsupported).toHaveLength(2)
+    expect(rules.unsupported).toEqual([])
+    expect(rules.problems).toHaveLength(2)
+    expect(rules.problems[0]).toContain("not supported yet")
   })
 
   it("reports unknown fields, a max that is not a positive integer, and a key that is not a list, and applies none of them", () => {

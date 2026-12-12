@@ -282,7 +282,7 @@ manifest round-trips.
    to this vibest is refused with "was migrated by a newer vibest (migration …): run vibest upgrade". A file whose
    `migration` table lacks one of the baseline ids was last opened by a vibest older than 0.0.2-beta.17, which this
    vibest cannot upgrade: it is refused, its bytes unchanged, with the way out (install 0.0.2-beta.17, start it once,
-   then update again) and never the advice to move it aside.
+   then run vibest upgrade) and never the advice to move it aside.
 2. An empty file gets the baseline, the whole current schema (`LOG_SCHEMA`, `PROJECTION_SCHEMA` and
    `AUTOMATION_SCHEMA` in `schema.sql.ts`), in one write transaction that checks again under the write lock (so of two
    empty opens at once one installs and the other sees it), with every baseline id and every later migration marked

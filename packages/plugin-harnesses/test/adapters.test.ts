@@ -10,6 +10,7 @@ import type { Schema } from "effect"
 import { agy as agyWith, agyModels } from "../src/agy.ts"
 import { claude, claudeMenuKey, claudeModels } from "../src/claude.ts"
 import { grok, grokModels } from "../src/grok.ts"
+import { opencode } from "../src/opencode.ts"
 import { pi, piModels } from "../src/pi.ts"
 
 const agy = agyWith((file) => fs.readFileSync(file, "utf8"))
@@ -448,5 +449,67 @@ describe("harness output", () => {
       { model: "grok-4.7-build", default: false },
     ])
     assert.isUndefined(grokModels(["Error: Not signed in"]))
+  })
+})
+
+const posted = (raw: string): Schema.JsonObject => JSON.parse(raw) as Schema.JsonObject
+
+describe("a 0.0.2-beta.17 execution end", () => {
+  it("keeps the reply from the body that release posted", () => {
+    const kept = { reply: "kept" }
+
+    for (const end of [ADAPTERS.claude.executionEnd!, ADAPTERS.pi.executionEnd!, opencode.executionEnd!]) {
+      assert.deepStrictEqual(end(posted('{"type":"execution.end","reply":"kept"}')), kept)
+      assert.deepStrictEqual(end(posted('{"type":"execution.end","reply":"kept","interrupted":true}')), {
+        reply: "kept",
+        interrupted: true,
+      })
+      assert.deepStrictEqual(end(posted('{"type":"execution.end","reply":"","failure":"refusal: cyber"}')), {
+        reply: "",
+        failure: "refusal: cyber",
+      })
+      assert.deepStrictEqual(end(posted('{"type":"execution.end","reply":"kept","executionId":3}')), {
+        reply: "kept",
+        executionId: 3,
+      })
+    }
+
+    assert.deepStrictEqual(
+      grok.executionEnd!(
+        posted('{"hook_event_name":"Stop","reason":"end_turn","sessionId":"s1","lastAssistantMessage":"kept"}'),
+      ),
+      { reply: "kept", harnessSessionId: "s1" },
+    )
+
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "beta17-agy-"))
+    const transcript = path.join(dir, "t.jsonl")
+    fs.writeFileSync(
+      transcript,
+      [
+        JSON.stringify({ source: "USER_EXPLICIT", type: "USER_INPUT", status: "DONE", content: "ask" }),
+        JSON.stringify({ source: "MODEL", type: "PLANNER_RESPONSE", status: "DONE", content: "kept" }),
+        "",
+      ].join("\n"),
+    )
+
+    try {
+      assert.deepStrictEqual(
+        agy.executionEnd!(
+          posted(
+            JSON.stringify({
+              hookEventName: "Stop",
+              conversationId: "c1",
+              rootConversationId: "c1",
+              continuationActive: false,
+              error: "",
+              transcriptPath: transcript,
+            }),
+          ),
+        ),
+        { reply: "kept", harnessSessionId: "c1" },
+      )
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
   })
 })

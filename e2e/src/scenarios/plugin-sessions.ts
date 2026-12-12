@@ -302,7 +302,7 @@ const idleStopChecks: ReadonlyArray<Check> = [
         await completed(w, quiet)
         await until("the busy subagent's model call held", () => busyModel.held() > 0, 60_000)
 
-        await configurePlugins(w, (list) => [...list, { package: IDLE_STOP, options: { idleMinutes: 0.05 } }])
+        await configurePlugins(w, (list) => [...list, { plugin: IDLE_STOP, options: { idleMinutes: 0.05 } }])
         await until("the idle subagent stopped", () => processOf(quiet)?.reason === "stopped", 60_000)
 
         const by = rows<{ data: string }>(

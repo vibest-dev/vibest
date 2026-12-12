@@ -583,13 +583,29 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
         stats.lastError = error
       })
 
+    let configProblems: ReadonlyArray<string> = []
+
+    const noteConfig = (problems: ReadonlyArray<string>) =>
+      Effect.sync(() => {
+        configProblems = problems
+      })
+
     const importing = (sources: ReadonlyArray<string>) => Effect.sync(() => void (loading = sources))
 
     return {
-      service: Service.of({ agent, start, guard, list, settled, machine }),
+      service: Service.of({
+        agent,
+        start,
+        guard,
+        list,
+        configProblems: Effect.sync(() => configProblems),
+        settled,
+        machine,
+      }),
       activate,
       holdNow,
       importing,
+      noteConfig,
       crashed,
     }
   })

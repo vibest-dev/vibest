@@ -97,7 +97,7 @@ export const makeHarness = (options: HarnessOptions = {}) => {
             calls: [],
             storeWrites: { set: {}, delete: [] },
           }),
-    check: () => Result.succeed(undefined),
+    check: () => Effect.succeed(Result.succeed(undefined)),
     declarations: () => Effect.succeed({ declarations: "", servers: [], toolCount: 0, problems: [] }),
   }
 

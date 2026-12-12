@@ -4,13 +4,13 @@ import type { CodeModeTool } from "@vibest/core/codemode/mcp-bridge"
 import { PlatformNode } from "@vibest/core/effect/platform"
 import { CODEMODE } from "@vibest/protocol/access"
 import { VibestApi } from "@vibest/protocol/api"
-import { ConfigFile } from "@vibest/schema/config-file"
+import { diagnose, parseConfigText } from "@vibest/schema/config-file"
 import { PROTOCOL_HEADER } from "@vibest/schema/headers"
 import { Json } from "@vibest/schema/json"
 import { Layout } from "@vibest/schema/layout"
 import { PROTOCOL } from "@vibest/schema/version"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Effect, FileSystem, Layer, Option, Path, Predicate, Schema } from "effect"
+import { Effect, FileSystem, Layer, Option, Path, Predicate, Result, Schema } from "effect"
 import { HttpClientRequest } from "effect/http"
 import { OpenApi } from "effect/http-api"
 
@@ -129,23 +129,60 @@ const allowlistOf = (setting: Schema.Json | undefined): Allowlist => {
   }
 }
 
-const readConfiguredAllowlist = (fs: FileSystem.FileSystem, path: Path.Path, home: string): Effect.Effect<Allowlist> =>
+interface ReadAllowlist {
+  readonly operations: ReadonlySet<string>
+  readonly problems: ReadonlyArray<string>
+  readonly retain: boolean
+}
+
+const readConfiguredAllowlist = (
+  fs: FileSystem.FileSystem,
+  path: Path.Path,
+  home: string,
+): Effect.Effect<ReadAllowlist> =>
   Effect.gen(function* () {
-    const raw = yield* fs.readFileString(path.join(home, "vibest.json")).pipe(Effect.orElseSucceed(() => undefined))
-    const decoded = raw === undefined ? Option.none() : parseJsonOption(raw)
+    const read: { kind: "text"; text: string } | { kind: "missing" } | { kind: "unreadable"; message: string } =
+      yield* fs.readFileString(path.join(home, "vibest.json")).pipe(
+        Effect.map((text) => ({ kind: "text" as const, text })),
+        Effect.catchTag(
+          "PlatformError",
+          (error): Effect.Effect<{ kind: "missing" } | { kind: "unreadable"; message: string }> =>
+            Predicate.isTagged(error.reason, "NotFound")
+              ? Effect.succeed({ kind: "missing" })
+              : Effect.succeed({ kind: "unreadable", message: error.message }),
+        ),
+      )
 
-    const codemode = Option.flatMap(
-      decoded,
-      Schema.decodeUnknownOption(Schema.Struct({ codemode: ConfigFile.fields.codemode })),
-    )
+    if (read.kind === "missing") return { ...DEFAULT_ALLOWLIST, retain: false }
 
-    if (Option.isNone(codemode) || codemode.value.codemode === undefined) return DEFAULT_ALLOWLIST
+    if (read.kind === "unreadable")
+      return {
+        operations: new Set<string>(),
+        problems: [`vibest.json could not be read (${read.message}); the last valid codemode.vibest allowlist is kept`],
+        retain: true,
+      }
 
-    const allowlist = allowlistOf(codemode.value.codemode.vibest)
+    const parsed = yield* Effect.try(() => parseConfigText(read.text)).pipe(Effect.result)
 
-    for (const problem of allowlist.problems) yield* Effect.logWarning(problem)
+    if (Result.isFailure(parsed))
+      return {
+        operations: new Set<string>(),
+        problems: [
+          `vibest.json could not be read (${parsed.failure instanceof Error ? parsed.failure.message : String(parsed.failure)}); the last valid codemode.vibest allowlist is kept`,
+        ],
+        retain: true,
+      }
 
-    return allowlist
+    const found = diagnose(parsed.success)
+
+    if (found.codemodeProblem !== undefined)
+      return { operations: new Set<string>(), problems: [found.codemodeProblem], retain: true }
+
+    if (found.codemode === undefined) return { ...DEFAULT_ALLOWLIST, retain: false }
+
+    const allowlist = allowlistOf(found.codemode.vibest)
+
+    return { ...allowlist, retain: false }
   })
 
 const compileAllReadOnlyPlans = (): ReadonlyArray<OperationPlan> => {
@@ -280,13 +317,38 @@ export const make = Effect.fn("VibestApiTools.make")(function* (): Effect.fn.Ret
   const path = yield* Path.Path
   const makeHttp = yield* HttpConnector.Service
   const httpClient = makeHttp(layout.socket)
-  const allowlist = yield* readConfiguredAllowlist(fs, path, layout.home)
-  const plans = buildOperationPlans(allowlist.operations)
-  const plansByName = new Map(plans.map((plan) => [plan.toolName, plan]))
+  let current: Allowlist = { operations: new Set(), problems: [] }
+  let settled = false
+
+  const offer = Effect.fn("VibestApiTools.offer")(function* () {
+    const read = yield* readConfiguredAllowlist(fs, path, layout.home)
+
+    current = read.retain
+      ? { operations: settled ? current.operations : new Set(), problems: read.problems }
+      : { operations: read.operations, problems: read.problems }
+
+    if (!read.retain) settled = true
+
+    return { plans: buildOperationPlans(current.operations), problems: current.problems }
+  })
+
+  const toolOf = (plan: OperationPlan): CodeModeTool => ({
+    server: VIBEST_NAMESPACE,
+    name: plan.toolName,
+    ...(plan.description !== undefined && { description: plan.description }),
+    inputSchema: plan.inputSchema,
+    execute: (args) => execute({ tool: plan.toolName, args }),
+  })
+
+  const allowlist = Effect.gen(function* () {
+    const offered = yield* offer()
+
+    return { tools: offered.plans.map(toolOf), problems: offered.problems }
+  })
 
   const execute: BuiltinToolsProvider["execute"] = ({ tool, args, headers }) =>
     Effect.gen(function* () {
-      const plan = plansByName.get(tool)
+      const plan = (yield* offer()).plans.find((item) => item.toolName === tool)
 
       if (!plan) {
         return yield* Effect.fail({ message: `Unknown built-in tool "${VIBEST_NAMESPACE}.${tool}"` })
@@ -367,19 +429,9 @@ export const make = Effect.fn("VibestApiTools.make")(function* (): Effect.fn.Ret
       return Option.isSome(decoded) ? decoded.value : text
     })
 
-  const list = (): ReadonlyArray<CodeModeTool> =>
-    plans.map((plan) => ({
-      server: VIBEST_NAMESPACE,
-      name: plan.toolName,
-      ...(plan.description !== undefined && { description: plan.description }),
-      inputSchema: plan.inputSchema,
-      execute: (args) => execute({ tool: plan.toolName, args }),
-    }))
-
   return {
     namespace: VIBEST_NAMESPACE,
-    problems: allowlist.problems,
-    list,
+    allowlist,
     execute,
   }
 })

@@ -387,7 +387,7 @@ export default Plugin.define({ id: "a-throw", effect: () => { throw new Error("e
       await write(path.join(w.vibestHome, "plugins", "foo", "index.ts"), counting("foo", seen))
       await write(
         path.join(w.vibestHome, "vibest.json"),
-        JSON.stringify({ plugins: [{ package: "./plugins/foo", options: { tag: "e2e" } }] }),
+        JSON.stringify({ plugins: [{ plugin: "./plugins/foo", options: { tag: "e2e" } }] }),
       )
       await until("foo active with the configured options", async () => {
         const active = (await w.activePlugins()).includes("foo")

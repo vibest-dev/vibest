@@ -26,8 +26,9 @@ import { SessionGroup, type SessionEndpoint } from "./groups/session.ts"
 import { UsageGroup, type UsageEndpoint } from "./groups/usage.ts"
 import { WorktreeGroup, type WorktreeEndpoint } from "./groups/worktree.ts"
 import { DefectMiddleware, RemoteCallsMiddleware, SchemaErrorMiddleware } from "./middleware.ts"
+import { withContract } from "./openapi.ts"
 
-export const VibestApi = HttpApi.make("server")
+const api = HttpApi.make("server")
   .add(ProjectGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .add(SessionGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .add(InboxGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
@@ -59,6 +60,10 @@ export const VibestApi = HttpApi.make("server")
   )
   .middleware(SchemaErrorMiddleware)
   .add(ServerGroup)
+
+const contract = withContract(api)
+
+export const VibestApi = api.annotateMerge(OpenApi.annotations({ transform: contract }))
 
 export type VibestApi = typeof VibestApi
 

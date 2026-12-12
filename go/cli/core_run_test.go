@@ -235,7 +235,7 @@ func TestRequestedTimeoutDoesNotRetrySessionRun(t *testing.T) {
 	}()
 	client := api.Unix(socket).WithTimeout(35 * time.Millisecond)
 	protocol, _ := strconv.ParseFloat(sock.Protocol, 64)
-	ping := api.PingResult{Protocol: (*api.Float)(&protocol), Version: "0.0.2-dev", Capabilities: map[string]bool{api.CapabilityRequests: true}}
+	ping := api.PingResult{Protocol: (*api.Float)(&protocol), Version: "0.0.2-dev", Capabilities: map[string]bool{"requests": true}}
 	_, ok := withRequestedOnClient(client, ping, func(c *api.Client, _ api.PingResult, requestID string) (any, error) {
 		var out any
 		err := c.PostJSON(api.EndpointSessionRun.Path, map[string]string{"prompt": "slow", "requestId": requestID}, &out)

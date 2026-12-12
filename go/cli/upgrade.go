@@ -35,7 +35,7 @@ func upgradeCommand() *Command {
 	return &Command{
 		Name:      "upgrade",
 		About:     "Upgrade vibest the way it was installed",
-		LongAbout: "Upgrade vibest the way it was installed. install.sh takes a GitHub release; npm takes that exact version from the registry, with the package manager that installed it. Then replaces the running vibestd and asks whether to restart agents still on the old version, keeping their conversations. A stable install upgrades to the newest stable release; a beta install upgrades to the newest release of either channel",
+		LongAbout: "Upgrade vibest the way it was installed. install.sh takes a GitHub release; the package manager that installed it (npm, pnpm or bun) installs that exact version from the registry it is configured to use. Then replaces the running vibestd and asks whether to restart agents still on the old version, keeping their conversations. A stable install upgrades to the newest stable release; a beta install upgrades to the newest release of either channel",
 		Args: []*Arg{
 			{ID: "beta", Long: "beta", Help: "Upgrade to the newest release, beta or stable", Action: SetTrue},
 			{ID: "stable", Long: "stable", Help: "Upgrade to the newest stable release only", Action: SetTrue},

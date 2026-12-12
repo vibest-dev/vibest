@@ -124,7 +124,7 @@ func requestFindings(rows api.ServerRequestsResponse) []update.Finding {
 	return findings
 }
 
-func pluginFindings(loaded *api.PluginListResponse) []update.Finding {
+func pluginFindings(loaded *api.PluginListResponse, configPath string) []update.Finding {
 	if loaded == nil {
 		return []update.Finding{doctorNote("vibestd did not list its plugins")}
 	}
@@ -150,6 +150,9 @@ func pluginFindings(loaded *api.PluginListResponse) []update.Finding {
 			reason = *plugin.Error
 		}
 		findings = append(findings, doctorProblem(plugin.PluginId+": "+reason, "fix or remove "+plugin.Source))
+	}
+	for _, text := range loaded.Problems {
+		findings = append(findings, doctorProblem(text, "edit "+configPath))
 	}
 	return findings
 }
@@ -312,7 +315,7 @@ func serverSections(home string, replies doctorReplies, width int) []doctorSecti
 	}
 	sections = append(sections,
 		doctorSection{Title: "Agent definitions", Findings: agentDefinitionFindings(replies.agents)},
-		doctorSection{Title: "Plugins", Findings: pluginFindings(replies.plugins)},
+		doctorSection{Title: "Plugins", Findings: pluginFindings(replies.plugins, configPath)},
 	)
 	if replies.requests != nil && len(replies.requests.Data) > 0 {
 		sections = append(sections, doctorSection{Title: "Requests since vibestd started (most frequent)", Findings: requestFindings(*replies.requests)})

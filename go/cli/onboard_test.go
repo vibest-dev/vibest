@@ -119,6 +119,23 @@ func saved(t *testing.T, home, key string) string {
 	return value
 }
 
+func TestSavedSettingReadsEachDefaultOnItsOwn(t *testing.T) {
+	dir := testkit.TempDir(t)
+	home := filepath.Join(dir, ".vibest")
+	if err := os.MkdirAll(home, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, "vibest.json"), []byte(`{"defaultRuntime":"rex","defaultHarness":42}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if saved(t, home, "defaultRuntime") != "rex" {
+		t.Fatal("defaultRuntime")
+	}
+	if text, ok := savedSettingIn(home, "defaultHarness"); ok || text != "" {
+		t.Fatalf("defaultHarness %q %v", text, ok)
+	}
+}
+
 func TestJSONCReadsCommentsAndTrailingCommasAndSaveRefusesNonPlainJSON(t *testing.T) {
 	dir := testkit.TempDir(t)
 	home := filepath.Join(dir, ".vibest")

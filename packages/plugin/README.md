@@ -49,7 +49,7 @@ type Cleanup = () => Promise<void> | void
 
 - Drop a file (`.ts`, `.js`, `.mts`, `.mjs`) or a folder into `$VIBEST_HOME/plugins/` (`~/.vibest/plugins/` by default).
 - Or name it in `plugins` of `$VIBEST_HOME/vibest.json`: a path to a file or a folder, absolute, relative to the file,
-  or a `file://` URL; with options, `{ "package": "./my-plugin", "options": { … } }`.
+  or a `file://` URL; with options, `{ "plugin": "./my-plugin", "options": { … } }`.
 - A folder loads the file its `package.json` `exports` names for `./server`, else for `.`, else `server.*` or
   `index.*`.
 - `"-<id>"` in `plugins` removes the plugin with that id; `"-*"` removes every plugin listed before it (never vibest's
@@ -58,9 +58,6 @@ type Cleanup = () => Promise<void> | void
   `vibest.json` reloads it without restarting vibestd. An edit that fails to import keeps the running revision.
 - `vibest doctor` lists every plugin with its status (`active` or `failed` with the error) and its counters:
   `calls`, `changed`, `crashed`, `timedOut`, `refused` and `lastError`.
-
-> Unsure: the config entry key `package` may be renamed to `plugin` by audit package 5 (I-235), since an entry is a
-> path, not an npm package.
 
 ## Context
 
@@ -496,7 +493,7 @@ export default Plugin.define({
 })
 ```
 
-`vibest.json`: `{ "plugins": [{ "package": "./protected-dirs.ts", "options": { "dirs": ["/srv/release"] } }] }`
+`vibest.json`: `{ "plugins": [{ "plugin": "./protected-dirs.ts", "options": { "dirs": ["/srv/release"] } }] }`
 
 ### A notifier
 

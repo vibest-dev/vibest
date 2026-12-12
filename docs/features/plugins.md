@@ -1,7 +1,14 @@
 # Plugins
 
-vibestd loads plugins from the vibest home's plugins folder and from `vibest.json`. Each capability below says what it
-is and when it counts as working.
+vibestd loads plugins from the vibest home's plugins folder and from `vibest.json`. A `plugins` entry is a path
+(`./`, `../`, `/` or `file://`), a builtin id (`vibest.` is reserved for builtins), or `-id` to remove one. An object
+entry is `{ "plugin", "options" }`. `vibest doctor` names an unknown key, a bad section and an entry it did not load;
+one bad section does not drop the others. The file is JSON with comments and trailing commas, and an edit is read
+without a restart. When a section does not decode: `plugins` and `concurrency` keep the last value that did; `codemode`
+keeps the last allowlist that did; `providers` fails that call and does not apply it; `defaultHarness` is unset, so the
+builtin default is used. A missing file is an empty config (`codemode` then uses its default allowlist). Any other read
+error keeps what was in force for `plugins`, `concurrency` and `codemode`, and fails the `providers` call. Each
+capability below says what it is and when it counts as working.
 
 ## G1. Listing plugins
 
@@ -125,7 +132,7 @@ reloads it the same way, and `vibest doctor` lists the new plugin.
 ## G20. Stopping idle subagents
 
 vibest ships the plugin `vibest.idle-stop`, not loaded by default; writing `"vibest.idle-stop"` in `plugins` of
-`~/.vibest/vibest.json` turns it on, and `{ "package": "vibest.idle-stop", "options": { "idleMinutes": <n> } }` sets how
+`~/.vibest/vibest.json` turns it on, and `{ "plugin": "vibest.idle-stop", "options": { "idleMinutes": <n> } }` sets how
 long a session must be idle (30 minutes by default). It looks at the running sessions every few minutes (every
 `idleMinutes` when that is shorter) and stops, as `vibest stop` does (S66), each subagent idle that long: no
 execution open, nothing it sent or was sent still waiting. The process's end is recorded as stopped by the plugin, and

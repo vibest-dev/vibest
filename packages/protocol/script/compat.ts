@@ -58,17 +58,42 @@ export interface Operation {
   readonly requestBody?: Content | undefined
   readonly responses: Readonly<Record<string, Content>>
   readonly "x-cli"?: Cli | undefined
+  readonly "x-vibest-access"?: string | ReadonlyArray<string> | undefined
+  readonly "x-vibest-here"?: string | undefined
+}
+
+interface Document {
+  readonly openapi: string
+  readonly info: { readonly version: string; readonly "x-vibest-generation"?: number }
+  readonly paths: Readonly<Record<string, Readonly<Record<string, Operation>>>>
+  readonly components?: { readonly schemas?: Readonly<Record<string, Schema>> }
 }
 
 export interface Contract {
   readonly protocol: number
   readonly generation?: number
-  readonly capabilities?: Readonly<Record<string, boolean>>
   readonly access?: Readonly<Record<string, string | ReadonlyArray<string>>>
   readonly here?: Readonly<Record<string, string>>
-  readonly openapi: {
-    readonly paths: Readonly<Record<string, Readonly<Record<string, Operation>>>>
-    readonly components?: { readonly schemas?: Readonly<Record<string, Schema>> }
+  readonly openapi: Pick<Document, "paths" | "components">
+}
+
+const isDocument = (read: Document | Contract): read is Document => Predicate.isString(read.openapi)
+
+export const contractOf = (read: Document | Contract): Contract => {
+  if (!isDocument(read)) return read
+  const doc = read
+  const all = Object.values(doc.paths).flatMap((methods) => Object.values(methods))
+
+  return {
+    protocol: Number(doc.info.version),
+    ...(doc.info["x-vibest-generation"] !== undefined && { generation: doc.info["x-vibest-generation"] }),
+    access: Object.fromEntries(all.map((operation) => [operation.operationId, operation["x-vibest-access"] ?? []])),
+    here: Object.fromEntries(
+      all.flatMap((operation) =>
+        operation["x-vibest-here"] === undefined ? [] : [[operation.operationId, operation["x-vibest-here"]]],
+      ),
+    ),
+    openapi: doc,
   }
 }
 
@@ -510,23 +535,10 @@ const compareCli = (walk: Walk, old: Operation, next: Operation) => {
   for (const flag of nextFlags.filter((flag) => !oldFlags.includes(flag))) note(walk, "cli", `new flag ${flag}`)
 }
 
-const compareCapabilities = (walk: Walk) => {
-  const before = walk.old.capabilities ?? {}
-  const after = walk.next.capabilities ?? {}
-
-  for (const [name, on] of Object.entries(before))
-    if (on && after[name] !== true)
-      note(walk, name, "capability removed", "a caller that tests it no longer finds the feature")
-
-  for (const name of Object.keys(after).filter((name) => before[name] !== true)) note(walk, name, "new capability")
-}
-
 export const compare = (old: Contract, next: Contract): ReadonlyArray<Finding> => {
   const found: Array<Finding> = []
   const before = operations(old)
   const after = operations(next)
-
-  compareCapabilities({ endpoint: "capabilities", old, next, found, seen: new Set() })
 
   for (const [endpoint, { route, operation }] of before) {
     const walk = { endpoint, old, next, found, seen: new Set<string>() }
@@ -640,8 +652,8 @@ if (import.meta.main) {
     process.exit(1)
   }
 
-  const old: Contract = JSON.parse(git("show", `${base.value}:${OPENAPI}`))
-  const next: Contract = JSON.parse(fs.readFileSync(path.join(git("rev-parse", "--show-toplevel"), OPENAPI), "utf8"))
+  const old = contractOf(JSON.parse(git("show", `${base.value}:${OPENAPI}`)))
+  const next = contractOf(JSON.parse(fs.readFileSync(path.join(git("rev-parse", "--show-toplevel"), OPENAPI), "utf8")))
   const verdict = check(old, next)
 
   console.log(

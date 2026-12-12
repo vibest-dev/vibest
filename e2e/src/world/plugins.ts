@@ -1,7 +1,7 @@
 import fs from "node:fs/promises"
 import path from "node:path"
 
-type PluginEntry = string | { readonly package: string; readonly options?: Record<string, number> }
+import type { PluginEntry } from "@vibest/schema/config-file"
 
 export const configurePlugins = async (
   w: { readonly vibestHome: string },

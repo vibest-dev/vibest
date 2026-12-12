@@ -1,3 +1,4 @@
+import fs from "node:fs"
 import http from "node:http"
 
 import { assert, describe, it } from "@effect/vitest"
@@ -7,8 +8,18 @@ import { Project } from "@vibest/core/project"
 import { Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import { agy as agyHarness } from "@vibest/plugin-harnesses"
-import { sessionHeaders, type SessionIdentity } from "@vibest/protocol/protocol"
+import { GENERATION, peerHeaders, sessionHeaders, type SessionIdentity } from "@vibest/protocol/protocol"
+import { OPENAPI_JSON } from "@vibest/protocol/script/contract"
 import { KIND as RUNTIME } from "@vibest/runtime-herdr/terminal-runtime"
+import {
+  GENERATION_HEADER,
+  PROJECT_HEADER,
+  PROTOCOL_HEADER,
+  SESSION_HEADER,
+  VIA_HEADER,
+  viaOf,
+} from "@vibest/schema/headers"
+import { randomId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import { PROTOCOL } from "@vibest/schema/version"
 import * as Server from "@vibest/server/server"
@@ -81,6 +92,61 @@ const postUnix = (socketPath: string, path: string, headers: Record<string, stri
         req.on("error", reject)
         req.write(body)
         req.end()
+      }),
+  )
+
+interface Document {
+  readonly paths: Record<
+    string,
+    Record<
+      string,
+      {
+        readonly operationId: string
+        readonly "x-vibest-header-sets"?: ReadonlyArray<ReadonlyArray<string>>
+        readonly parameters: ReadonlyArray<{ readonly name: string; readonly in: string; readonly required: boolean }>
+      }
+    >
+  >
+}
+
+const send = (socketPath: string, method: string, path: string, headers: Record<string, string>, body: string) =>
+  Effect.promise(
+    () =>
+      new Promise<{
+        readonly status: number
+        readonly tag?: string | undefined
+        readonly message?: string | undefined
+      }>((resolve, reject) => {
+        const req = http.request(
+          { socketPath, method, path, headers: { "content-type": "application/json", ...headers } },
+          (res) => {
+            const status = res.statusCode ?? 0
+
+            if (status < 400) {
+              res.destroy()
+              resolve({ status })
+
+              return
+            }
+
+            let text = ""
+            res.setEncoding("utf8")
+            res.on("data", (chunk: string) => {
+              text += chunk
+            })
+            res.on("end", () => {
+              const error = JSON.parse(text) as { _tag?: string; message?: string }
+              resolve({ status, tag: error._tag, message: error.message })
+            })
+          },
+        )
+
+        req.setTimeout(3000, () => {
+          req.destroy()
+          resolve({ status: 0 })
+        })
+        req.on("error", reject)
+        req.end(method === "GET" || method === "DELETE" ? undefined : body)
       }),
   )
 
@@ -298,6 +364,104 @@ describe("vibestd's unified HTTP API", () => {
       assert.strictEqual(agyMalformed.status, 200)
       assert.strictEqual((agyMalformed.body as { decision: string }).decision, "deny")
       assert.include((agyMalformed.body as { reason: string }).reason, "vibest could not check this tool call")
+    }),
+  )
+
+  test(
+    "GET /openapi.json serves the committed openapi.json",
+    Effect.gen(function* () {
+      const layout = yield* Layout
+
+      const served = yield* Effect.promise(
+        () =>
+          new Promise<string>((resolve, reject) => {
+            http
+              .get({ socketPath: layout.socket, path: "/openapi.json" }, (res) => {
+                let text = ""
+                res.setEncoding("utf8")
+                res.on("data", (chunk: string) => {
+                  text += chunk
+                })
+                res.on("end", () => resolve(text))
+              })
+              .on("error", reject)
+          }),
+      )
+
+      assert.deepStrictEqual(JSON.parse(served), JSON.parse(fs.readFileSync(OPENAPI_JSON, "utf8")))
+    }),
+  )
+  test(
+    "every operation: exactly its documented required headers pass the header and access middleware, and leaving any one out is refused",
+    Effect.gen(function* () {
+      const { worker, projectId, sessionStore } = yield* project
+      const layout = yield* Layout
+      yield* until(sessionStore.getSession(worker), (s) => (s?.process?.placedAt ?? null) !== null)
+      const machineId = randomId()
+
+      const values = new Map([
+        [PROTOCOL_HEADER, String(PROTOCOL)],
+        [GENERATION_HEADER, String(GENERATION)],
+        [VIA_HEADER, viaOf(machineId)],
+        [SESSION_HEADER, worker],
+        [PROJECT_HEADER, String(projectId)],
+      ])
+
+      const hello = yield* send(
+        layout.socket,
+        "POST",
+        "/api/remote/hello",
+        peerHeaders(machineId),
+        JSON.stringify({ machineId, name: "peer", callsMe: "local" }),
+      )
+
+      assert.strictEqual(hello.status, 200)
+
+      const document = JSON.parse(fs.readFileSync(OPENAPI_JSON, "utf8")) as Document
+
+      const refused = (answer: { readonly tag?: string | undefined; readonly message?: string | undefined }) =>
+        answer.tag === "ProtocolRejected" ||
+        answer.tag === "InvalidCaller" ||
+        (answer.tag === "Forbidden" && /is an agent's own|^only the user runs/.test(answer.message ?? ""))
+
+      for (const [route, item] of Object.entries(document.paths))
+        for (const [method, operation] of Object.entries(item)) {
+          const path = route.replace(/\{(\w+)\}/g, (_, name: string) => (name === "harness" ? "claude" : "x"))
+          const required = operation.parameters.filter((p) => p.in === "header" && p.required).map((p) => p.name)
+
+          const headers = (names: ReadonlyArray<string>) =>
+            Object.fromEntries(names.map((name) => [name, values.get(name)!]))
+
+          const answered = (names: ReadonlyArray<string>) =>
+            send(layout.socket, method.toUpperCase(), path, headers(names), "null")
+
+          const sets = operation["x-vibest-header-sets"]
+
+          for (const set of sets ?? [[]]) {
+            const names = [...required, ...set]
+            const full = yield* answered(names)
+
+            assert.isFalse(
+              refused(full),
+              `${operation.operationId} with ${names.join(", ")}: ${full.tag} ${full.message}`,
+            )
+
+            for (const missing of names) {
+              const without = yield* answered(names.filter((name) => name !== missing))
+
+              assert.isTrue(
+                refused(without),
+                `${operation.operationId} with ${names.join(", ")} but ${missing}: ${without.tag} ${without.message}`,
+              )
+            }
+          }
+
+          if (sets !== undefined) {
+            const neither = yield* answered(required)
+
+            assert.isTrue(refused(neither), `${operation.operationId} with neither header set: ${neither.tag}`)
+          }
+        }
     }),
   )
 })

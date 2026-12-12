@@ -1,6 +1,7 @@
 import crypto from "node:crypto"
 
 import { PrivateFile } from "@vibest/core/effect/private-file"
+import { isJsonObject } from "@vibest/schema/json"
 import { Mcp as McpSchema } from "@vibest/schema/mcp"
 import { SchemaType } from "@vibest/util/schema-type"
 import { Effect, Option, Schema, type FileSystem, type Path } from "effect"
@@ -20,11 +21,9 @@ const PreviousServer = Schema.Struct({
   ),
 })
 
-const decodeCurrentFile = Schema.decodeUnknownOption(Schema.fromJsonString(McpSchema.ConfigFile))
-
-const decodePreviousFile = Schema.decodeUnknownOption(
-  Schema.fromJsonString(Schema.Struct({ mcpServers: Schema.Record(Schema.String, PreviousServer) })),
-)
+const decodeServerConfig = Schema.decodeUnknownOption(McpSchema.ServerConfig)
+const decodePreviousServer = Schema.decodeUnknownOption(PreviousServer)
+const decodeJson = Schema.decodeUnknownSync(Schema.Json)
 
 const withPrevious = (
   config: McpSchema.ServerConfig,
@@ -46,35 +45,184 @@ const withPrevious = (
     : withTimeout
 }
 
-const decodeConfigJson = (raw: string) =>
-  Option.map(decodeCurrentFile(raw), (file) => {
-    const previous = Option.getOrUndefined(decodePreviousFile(raw))?.mcpServers
+const decodeServerEntry = (value: Schema.Json): McpSchema.ServerConfig | undefined => {
+  const current = Option.getOrUndefined(decodeServerConfig(value))
 
-    return Object.fromEntries(
-      Object.entries(file.mcpServers).map(([name, config]) => [name, withPrevious(config, previous?.[name])]),
-    )
-  })
+  if (current === undefined) return undefined
 
-export const decodeServerName = Schema.decodeUnknownOption(McpSchema.ServerName)
+  return withPrevious(current, Option.getOrUndefined(decodePreviousServer(value)))
+}
+
+interface JsonRecord {
+  [key: string]: Schema.Json
+}
+
+const isRecord = (value: Schema.Json): value is JsonRecord => isJsonObject(value)
+
+const shallow = (value: Schema.JsonObject): JsonRecord => {
+  const record: JsonRecord = {}
+
+  for (const key of Object.keys(value)) {
+    const item = value[key]
+
+    if (item !== undefined) record[key] = item
+  }
+
+  return record
+}
+
+const configError = (filePath: string, detail: string) =>
+  new McpSchema.ConfigError({ message: `${filePath}: ${detail}` })
+
+const parsedFile = (raw: string, filePath: string): JsonRecord => {
+  let parsed: Schema.Json
+
+  try {
+    parsed = decodeJson(JSON.parse(raw))
+  } catch (cause) {
+    const detail = cause instanceof Error ? cause.message : String(cause)
+
+    throw configError(filePath, detail)
+  }
+
+  if (!isRecord(parsed)) throw configError(filePath, "mcp.json must be a JSON object")
+
+  return shallow(parsed)
+}
+
+const serverRecord = (file: JsonRecord, filePath: string): JsonRecord | undefined => {
+  if (!Object.hasOwn(file, "mcpServers")) return undefined
+
+  const servers = file.mcpServers
+
+  if (servers === undefined || !isRecord(servers)) throw configError(filePath, "mcpServers must be a JSON object")
+
+  return shallow(servers)
+}
+
+const encodedServer = (config: McpSchema.ServerConfig): Schema.Json => decodeJson(JSON.parse(JSON.stringify(config)))
+
+const listedServers = (servers: JsonRecord) => {
+  const known: Record<string, McpSchema.ServerConfig> = {}
+  const rejected: Array<string> = []
+
+  for (const name of Object.keys(servers)) {
+    const value = servers[name]
+
+    if (value === undefined) continue
+
+    const decoded = decodeServerEntry(value)
+
+    if (decoded === undefined) rejected.push(name)
+    else known[name] = decoded
+  }
+
+  return { known, rejected }
+}
+
+const readParsed = (raw: string, filePath: string) => {
+  const file = parsedFile(raw, filePath)
+  const servers = serverRecord(file, filePath)
+
+  if (servers === undefined) return { known: {}, rejected: [] }
+
+  return listedServers(servers)
+}
 
 export const readConfigFile = (
   fs: FileSystem.FileSystem,
   filePath: string,
 ): Effect.Effect<Record<string, McpSchema.ServerConfig>> =>
   fs.readFileString(filePath).pipe(
-    Effect.map((raw) => Option.match(decodeConfigJson(raw), { onNone: () => ({}), onSome: (servers) => servers })),
+    Effect.flatMap((raw) => {
+      try {
+        const listed = readParsed(raw, filePath)
+
+        if (listed.rejected.length === 0) return Effect.succeed(listed.known)
+
+        return Effect.logWarning("mcp.json server entry could not be read", {
+          path: filePath,
+          server: listed.rejected.join(", "),
+        }).pipe(Effect.as(listed.known))
+      } catch {
+        return Effect.succeed({})
+      }
+    }),
     Effect.orElseSucceed(() => ({})),
   )
 
-export const writeGlobalConfig = (
+const editConfig = (
   fs: FileSystem.FileSystem,
   path: Path.Path,
   configPath: string,
-  configured: Readonly<Record<string, McpSchema.ServerConfig>>,
-): Effect.Effect<void, McpSchema.ConfigError> =>
-  PrivateFile.writeAtomic(fs, path, configPath, JSON.stringify({ mcpServers: configured }, null, 2)).pipe(
-    Effect.mapError((error) => new McpSchema.ConfigError({ message: error.message })),
+  edit: (file: JsonRecord) => boolean,
+): Effect.Effect<boolean, McpSchema.ConfigError> =>
+  fs.readFileString(configPath).pipe(
+    Effect.map(Option.some),
+    Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(Option.none<string>())),
+    Effect.mapError((error) => configError(configPath, error.message)),
+    Effect.flatMap((raw) =>
+      Effect.try({
+        try: () => {
+          const file = Option.match(raw, {
+            onNone: (): JsonRecord => ({}),
+            onSome: (text) => parsedFile(text, configPath),
+          })
+
+          const write = edit(file)
+
+          return { file, write }
+        },
+        catch: (cause) =>
+          cause instanceof McpSchema.ConfigError
+            ? cause
+            : configError(configPath, cause instanceof Error ? cause.message : String(cause)),
+      }),
+    ),
+    Effect.flatMap(({ file, write }) =>
+      write
+        ? PrivateFile.writeAtomic(fs, path, configPath, JSON.stringify(file, null, 2)).pipe(
+            Effect.mapError((error) => configError(configPath, error.message)),
+            Effect.as(true),
+          )
+        : Effect.succeed(false),
+    ),
   )
+
+export const insertServer = (
+  fs: FileSystem.FileSystem,
+  path: Path.Path,
+  configPath: string,
+  name: string,
+  config: McpSchema.ServerConfig,
+): Effect.Effect<void, McpSchema.ConfigError> =>
+  editConfig(fs, path, configPath, (file) => {
+    const servers = serverRecord(file, configPath) ?? {}
+
+    servers[name] = encodedServer(config)
+    file.mcpServers = servers
+
+    return true
+  }).pipe(Effect.asVoid)
+
+export const deleteServer = (
+  fs: FileSystem.FileSystem,
+  path: Path.Path,
+  configPath: string,
+  name: string,
+): Effect.Effect<boolean, McpSchema.ConfigError> =>
+  editConfig(fs, path, configPath, (file) => {
+    const servers = serverRecord(file, configPath)
+
+    if (servers === undefined || !Object.hasOwn(servers, name)) return false
+
+    delete servers[name]
+    file.mcpServers = servers
+
+    return true
+  })
+
+export const decodeServerName = Schema.decodeUnknownOption(McpSchema.ServerName)
 
 export const parseServerName = (raw: string): Effect.Effect<McpSchema.ServerName, McpSchema.ConfigError> => {
   const decoded = decodeServerName(raw)

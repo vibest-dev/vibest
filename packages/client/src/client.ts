@@ -66,15 +66,11 @@ export class IncompatibleServer extends Schema.TaggedError<IncompatibleServer>()
     startedAt: Schema.optional(Schema.Number),
   }),
   client: Schema.Struct({ version: Schema.String, command: Schema.Array(Schema.String) }),
-  missing: Schema.optional(Schema.String),
 }) {
   override get message() {
     const got = this.serverProtocol === null ? "no protocol" : `protocol ${this.serverProtocol}`
     const self = `vibest ${this.client.version} (${this.client.command.map(shellQuote).join(" ")})`
     const byHand = stopByHand(this.socket, this.server.pid).replace(/^To replace it, /, "")
-
-    if (this.missing !== undefined)
-      return `vibestd is older (${this.serverVersion || "unknown"}); run ${MISMATCH_ACTION}. ${described(this.serverVersion, this.server)} on ${this.socket} has no ${this.missing}, which ${self} needs. If \`vibest server restart\` cannot replace it: ${byHand}.`
 
     if (this.serverProtocol !== null && this.serverProtocol > PROTOCOL)
       return `${self} speaks protocol ${PROTOCOL}, older than ${described(this.serverVersion, this.server)} on ${this.socket}, which speaks ${got}. Run ${MISMATCH_ACTION} (again, if this was ${MISMATCH_ACTION}): the newest vibest finishes the update and restarts the agents still on the old integration. To keep vibest ${this.client.version} instead (\`vibest server restart\` cannot, as vibestd refuses this older protocol): ${byHand}.`
@@ -215,20 +211,12 @@ export const accepts = (socket: string) =>
     Effect.timeoutOrElse({ duration: "1 second", orElse: () => Effect.succeed(true) }),
   )
 
-export interface Needs {
-  readonly capability: string
-  readonly method: string
-}
-
 export const incompatibleServer = (
   socket: string,
   ping: Server.Info,
   client: { readonly version: string; readonly command: ReadonlyArray<string> },
-  needs?: Needs,
-) => {
-  const lacks = needs !== undefined && ping.capabilities?.[needs.capability] !== true
-
-  return ping.protocol === PROTOCOL && !lacks
+) =>
+  ping.protocol === PROTOCOL
     ? undefined
     : new IncompatibleServer({
         socket,
@@ -236,9 +224,7 @@ export const incompatibleServer = (
         serverProtocol: ping.protocol ?? null,
         server: { pid: ping.pid, instance: ping.instance, command: ping.command, startedAt: ping.startedAt },
         client,
-        ...(ping.protocol === PROTOCOL && needs !== undefined && { missing: needs.method }),
       })
-}
 
 export const spawnServer = (command: ReadonlyArray<string>) =>
   Effect.gen(function* () {
@@ -316,7 +302,7 @@ const withVibest =
   <A, E, R>(
     claim: Claim,
     f: (client: VibestClient, ping: Server.Info) => Effect.Effect<A, E, R>,
-    options?: { readonly start?: boolean; readonly needs?: Needs },
+    options?: { readonly start?: boolean },
   ) =>
     Effect.gen(function* () {
       const layout = yield* Layout
@@ -341,12 +327,7 @@ const withVibest =
 
       const { client, ping } = reached
 
-      const incompatible = incompatibleServer(
-        layout.socket,
-        ping,
-        { version, command: yield* VibestCommand },
-        options?.needs,
-      )
+      const incompatible = incompatibleServer(layout.socket, ping, { version, command: yield* VibestCommand })
 
       if (incompatible) return yield* incompatible
 

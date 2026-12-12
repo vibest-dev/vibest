@@ -134,8 +134,7 @@ product keeps one instance per machine (one herdr session `vibest`, one rex serv
   `getSession` leaves the live entry row out. If the runtime that was chosen is not online, the start fails with the
   runtime's reason. No other fallback. A user plugin on `session.start.before` may still return a `runtime`. A runtime
   already set stands.
-- vibest.json's `runtime` key is not a choice. The first time vibestd reads a file that still has it, it warns once
-  and ignores the key, pointing at `--runtime` and `defaultRuntime`.
+- vibest.json's `runtime` key is not a choice. vibestd ignores it and `vibest doctor` says to pass `--runtime` or set `defaultRuntime`.
 - Core checks after the chain: the chosen runtime online on that machine, else refuses with the reason. vibest never
   installs a runtime; only the CLI's onboarding does, after the user answers y.
 
