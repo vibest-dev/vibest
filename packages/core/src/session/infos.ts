@@ -1,5 +1,6 @@
 import { messageOf } from "@vibest/schema/error"
 import type { Session as SessionSchema } from "@vibest/schema/session"
+import { Text } from "@vibest/schema/text"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, FileSystem, Layer, Path } from "effect"
 import { ChildProcessSpawner } from "effect/process"
@@ -28,8 +29,7 @@ const knownGit = (state: Omit<Extract<SessionSchema.Git, { readonly type: "known
 
 const TASK_CUT = 500
 
-const taskOf = (task: string | null) =>
-  task !== null && task.length > TASK_CUT ? `${task.slice(0, TASK_CUT - 1)}…` : task
+const taskOf = (task: string | null) => (task === null ? null : Text.cut(task, TASK_CUT))
 
 const executionOf = (row: SessionRow): SessionSchema.Execution | null => {
   if (row.openExecution !== null)

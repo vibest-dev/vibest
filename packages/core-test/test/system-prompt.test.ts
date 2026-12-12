@@ -277,7 +277,7 @@ describe("projectText: preferences.md and the curated memory/MEMORY.md index inj
         const bootstrappedLines = first.memory.split("\n")
         assert.deepStrictEqual(bootstrappedLines, [
           "- memory/newest.md — from frontmatter",
-          `- memory/long.md — ${"x".repeat(150 - "- memory/long.md — ".length)}`,
+          `- memory/long.md — ${"x".repeat(149 - "- memory/long.md — ".length)}…`,
           "- memory/nested/tie-a.md — First on tie",
           "- memory/tie-b.md — second on tie",
           "- memory/named.md — After the block",

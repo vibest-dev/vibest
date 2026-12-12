@@ -6,6 +6,7 @@ import { address, MachineName, ProjectId, RequestId, SessionId } from "./id.ts"
 import { MachineNote } from "./machine.ts"
 import { Routing } from "./plugin.ts"
 import { SessionRef, Terminal } from "./terminal.ts"
+import { Text } from "./text.ts"
 
 export * as Session from "./session.ts"
 
@@ -160,12 +161,6 @@ const PREVIEW = 120
 
 const titledSender = (agent: string) => (agent === "" ? "" : `${agent.charAt(0).toUpperCase()}${agent.slice(1)}`)
 
-const clipPreview = (s: string) => {
-  const cps = [...s]
-
-  return cps.length <= PREVIEW ? s : `${cps.slice(0, PREVIEW - 1).join("")}…`
-}
-
 const sessionHead = (sender: Extract<Detail["sender"], { readonly type: "session" }>) => {
   const id = sender.sessionId
 
@@ -192,7 +187,7 @@ export const senderHead = (sender: Detail["sender"]) => {
 
 export const formatDelivery = (detail: ReadonlyArray<Detail>) =>
   detail
-    .map((entry) => `${senderHead(entry.sender)}\n${clipPreview(entry.text.trim().split("\n")[0] ?? "")}`)
+    .map((entry) => `${senderHead(entry.sender)}\n${Text.cut(Text.firstLine(entry.text.trim()), PREVIEW)}`)
     .join("\n\n")
 
 export const Taken = Schema.Struct({

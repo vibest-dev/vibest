@@ -1,4 +1,5 @@
 import type { InboxRow } from "@vibest/schema/session"
+import { Text } from "@vibest/schema/text"
 
 import { noticeEnvelope, unwrapped } from "../session/replies.ts"
 import { actorLabel } from "../session/sql-reads.ts"
@@ -22,7 +23,7 @@ const headline = (message: string) => {
     .map((part) => part.trim())
     .find((part) => part !== "")
 
-  return line === undefined || line.length <= LINE_LIMIT ? (line ?? "") : `${line.slice(0, LINE_LIMIT - 1)}…`
+  return Text.cut(line ?? "", LINE_LIMIT)
 }
 
 export const spillFile = (batch: ReadonlyArray<InboxRow>) =>
@@ -30,14 +31,15 @@ export const spillFile = (batch: ReadonlyArray<InboxRow>) =>
     .map((row, index) => `## ${index + 1}. From ${actorLabel(row.sender)} (inbox #${row.id})\n\n${row.text}`)
     .join("\n\n---\n\n")}\n`
 
-export const spillNotice = (batch: ReadonlyArray<InboxRow>, file: string) =>
-  noticeEnvelope(
+export const spillNotice = (batch: ReadonlyArray<InboxRow>, file: string) => {
+  const { shown, more } = Text.cap(batch, INDEX_LIMIT)
+
+  return noticeEnvelope(
     [
       `${batch.length} queued messages were written to ${file} so you can review them in one turn and decide which still matter:`,
-      ...batch
-        .slice(0, INDEX_LIMIT)
-        .map((row, index) => `- #${index + 1} [${actorLabel(row.sender)}] ${headline(row.text)}`),
-      ...(batch.length > INDEX_LIMIT ? [`... and ${batch.length - INDEX_LIMIT} more in the file`] : []),
+      ...shown.map((row, index) => `- #${index + 1} [${actorLabel(row.sender)}] ${headline(row.text)}`),
+      ...(more > 0 ? [`... and ${more} more in the file`] : []),
       `Read ${file} for the full text of any message you want to act on.`,
     ].join("\n"),
   )
+}
