@@ -15,9 +15,10 @@ func skillCommand() *Command {
 		LongAbout: "The skills built into this vibest, the same version as the CLI: how agents use vibest. Works without vibestd and outside a repository",
 		Subcommands: []*Command{
 			{
-				Name:  "ls",
-				About: "Each built-in skill with its description, as JSON",
-				Run:   skillLs,
+				Name:    "ls",
+				About:   "Each built-in skill with its description",
+				Run:     skillLs,
+				Returns: []string{"SkillList"},
 			},
 			{
 				Name:  "get",
@@ -25,7 +26,8 @@ func skillCommand() *Command {
 				Args: []*Arg{
 					{ID: "name", Help: "A built-in skill, as vibest skill ls names it", ValueName: "name", Required: true},
 				},
-				Run: skillGet,
+				Run:    skillGet,
+				Prints: "plain text: the skill's Markdown",
 			},
 		},
 	}

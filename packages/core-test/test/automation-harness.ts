@@ -168,6 +168,7 @@ export const makeHarness = (options: HarnessOptions = {}) => {
         Session.node.replace(Layer.succeed(Session.Service, fakeSession)),
         PlatformNode.path.replace(bunServices),
         PlatformNode.fileSystem.replace(bunServices),
+        PlatformNode.digest.replace(bunServices),
         PlatformNode.layout.replace(tempLayout),
         Secret.node.replace(
           Layer.succeed(Secret.Service, {

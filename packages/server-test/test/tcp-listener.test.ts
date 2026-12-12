@@ -15,6 +15,8 @@ import {
   PROTOCOL_HEADER,
   SESSION_HEADER,
   USER_AGENT_HEADER,
+  MINIMAL_ANSWER,
+  PREFER_HEADER,
 } from "@vibest/schema/headers"
 import { EdgeMutual } from "@vibest/schema/session"
 import { PROTOCOL } from "@vibest/schema/version"
@@ -367,6 +369,16 @@ describe("the TCP listener", () => {
         const byNumber = yield* httpReq(info.port, "GET", `/api/issue/${issue.number}`, global)
         assert.strictEqual(byNumber.status, 422, byNumber.body)
         assert.match(byNumber.body, /outside a project name the issue by its id/)
+
+        for (let index = 0; index < 12; index++)
+          yield* entry["server.issue"]["issue.create"]({ headers: {}, payload: { title: "t".repeat(2_000) } })
+
+        const spilled = yield* httpReq(info.port, "GET", "/api/issue?limit=500", {
+          ...headers,
+          [PREFER_HEADER]: MINIMAL_ANSWER,
+        })
+
+        assert.strictEqual(JSON.parse(spilled.body).itemCount, 13, spilled.body.slice(0, 200))
       }),
     ).pipe(Effect.provide(servedWithListener())),
   )

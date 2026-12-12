@@ -336,10 +336,6 @@ const place = (terminal: string, s: VibestSession): void => {
   )
 }
 
-const adopt = (terminal: string, s: VibestSession): void => {
-  if (!paneOf(terminal)) place(terminal, s)
-}
-
 const moveIntoProject = (terminal: string, s: VibestSession, cx: Context, tries = FOCUS_TRIES): void => {
   const pane = paneOf(terminal)
 
@@ -868,17 +864,12 @@ export const followProjects = (groups: readonly ProjectGroup[], moving: Set<stri
   followPendingLaunch(groups, cx)
   keepSpaces(groups, moving, cx)
 
-  const tabs = new Set(panes().map((p) => local(p.tab)))
   const start = startRequest()
 
   for (const group of groups) {
     const wanted = awaited(group, start)
 
     if (wanted?.address) showMain(wanted.address, group, wanted, cx)
-
-    for (const s of group.tops) {
-      if (s !== wanted && s.address && tabs.has(sessionTab(s))) adopt(s.address, s)
-    }
   }
 }
 

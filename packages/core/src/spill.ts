@@ -24,7 +24,9 @@ export interface Input {
   readonly projectId: string | undefined
   readonly label: string
   readonly extension: string
+  readonly sessionId?: string | undefined
   readonly content: string | Media
+  readonly name?: string | undefined
 }
 
 export interface Saved {
@@ -69,8 +71,8 @@ const sanitize = (value: string): string =>
     .slice(0, LABEL_LIMIT)
     .replace(/^-+|-+$/g, "") || "output"
 
-const fileName = (now: number, label: string, extension: string) =>
-  `spill_${now.toString(16)}_${Math.random().toString(36).slice(2, 10).padEnd(8, "0")}_${sanitize(label)}${extension}`
+const fileName = (now: number, input: Input) =>
+  `spill_${input.name ?? `${now.toString(16)}_${Math.random().toString(36).slice(2, 10).padEnd(8, "0")}`}_${sanitize(input.label)}${input.extension}`
 
 export const layer = Layer.effect(
   Service,
@@ -135,8 +137,12 @@ export const layer = Layer.effect(
     }
 
     const save = Effect.fn("Spill.save")(function* (input: Input): Effect.fn.Return<Saved> {
-      const directory = input.projectId === undefined ? layout.toolOutput : layout.scratchpadDir(input.projectId)
-      const file = path.join(directory, fileName(yield* Clock.currentTimeMillis, input.label, input.extension))
+      const directory =
+        input.projectId === undefined
+          ? layout.toolOutput
+          : path.join(layout.scratchpadDir(input.projectId), input.sessionId ?? "")
+
+      const file = path.join(directory, fileName(yield* Clock.currentTimeMillis, input))
       const content = redacted(input.content)
 
       if (content === undefined) return { file, failure: NOT_CHECKABLE }

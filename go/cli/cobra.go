@@ -111,6 +111,9 @@ func longText(spec *Command) string {
 			text += "\n  " + usageName(arg) + "  " + describeArg(arg)
 		}
 	}
+	if output := outputHelp(spec); output != "" {
+		text += "\n\n" + output
+	}
 	if spec.AfterHelp != "" {
 		text += "\n\n" + spec.AfterHelp
 	}

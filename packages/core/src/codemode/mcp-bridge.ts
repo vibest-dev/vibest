@@ -11,6 +11,7 @@ export interface CodeModeTool {
   readonly description?: string | undefined
   readonly inputSchema?: Schema.JsonObject | undefined
   readonly outputSchema?: Schema.JsonObject | undefined
+  readonly output?: SchemaType.Declared | undefined
   readonly execute: (
     args: Schema.Json | undefined,
   ) => Effect.Effect<Schema.Json | undefined, { readonly message: string }>

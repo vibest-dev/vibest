@@ -52,6 +52,7 @@ import { Relay } from "./machine/relay.ts"
 import { frameworkResponseLayer } from "./middleware/framework-response.ts"
 import { redactResponseLayer } from "./middleware/redact-response.ts"
 import { schemaErrorLayer } from "./middleware/schema-error.ts"
+import * as AnswerSpill from "./middleware/spill.ts"
 import { Requests } from "./requests.ts"
 import { services } from "./services.ts"
 import { UpdateCheck } from "./update-check.ts"
@@ -100,6 +101,7 @@ const apiRoutes = HttpApiBuilder.layer(VibestApi, { openapiPath: "/openapi.json"
   Layer.provide(schemaErrorLayer),
   Layer.merge(frameworkResponseLayer),
   Layer.merge(redactResponseLayer),
+  Layer.merge(AnswerSpill.layer),
   Layer.merge(Forward.layer),
 )
 

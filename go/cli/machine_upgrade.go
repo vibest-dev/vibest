@@ -299,7 +299,7 @@ type connectedMachine struct {
 
 func machineUpgrade(m *Matches) int {
 	name, _ := m.Value("name")
-	return runVibest(func(client *api.Client, _ api.PingResult) (int, error) {
+	return runVibest(m, func(client *api.Client, _ api.PingResult) (int, error) {
 		target, err := savedTarget(client, name)
 		if err != nil {
 			return 1, err
@@ -334,7 +334,7 @@ func machineUpgrade(m *Matches) int {
 
 func machineLogin(m *Matches) int {
 	name, _ := m.Value("name")
-	return runVibest(func(client *api.Client, _ api.PingResult) (int, error) {
+	return runVibest(m, func(client *api.Client, _ api.PingResult) (int, error) {
 		target, err := savedTarget(client, name)
 		if err != nil {
 			return 1, err

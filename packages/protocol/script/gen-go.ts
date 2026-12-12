@@ -1,13 +1,15 @@
 import path from "node:path"
 
 import { CALLER_ENV_KEYS, SESSION_ENV_KEYS } from "@vibest/schema/caller-env"
-import { PROJECT_HEADER } from "@vibest/schema/headers"
+import { MINIMAL_ANSWER, PROJECT_HEADER } from "@vibest/schema/headers"
 import { LOCAL_PATH_FORMAT } from "@vibest/schema/local-path"
+import { SPILL_BYTES } from "@vibest/schema/spill"
 import { PROTOCOL } from "@vibest/schema/version"
 import { Predicate, Schema } from "effect"
 import { OpenApi } from "effect/http-api"
 
 import { VibestApi } from "../src/api.ts"
+import { Output } from "../src/output.ts"
 import { endpointLines, type GoEndpoint } from "./go-endpoints.ts"
 import {
   COMPONENT_REF_PREFIX,
@@ -35,7 +37,7 @@ export const GO_ENDPOINTS = path.resolve(PACKAGE_DIR, "../../go/cli/endpoints.ge
 export const GO_PROTOCOL = path.resolve(PACKAGE_DIR, "../../go/sock/protocol.gen.go")
 
 export const renderGoProtocol = (): string =>
-  `package sock\n\nconst Protocol = "${PROTOCOL}"\n\n${HEADER_CONSTANTS.map(([name, value]) => `const Header${toPascalCase(name)} = ${JSON.stringify(value)}\n`).join("")}\nvar CallerEnvKeys = []string{${CALLER_ENV_KEYS.map((key) => JSON.stringify(key)).join(", ")}}\n\nvar SessionEnvKeys = []string{${SESSION_ENV_KEYS.map((key) => JSON.stringify(key)).join(", ")}}\n`
+  `package sock\n\nconst Protocol = "${PROTOCOL}"\n\n${HEADER_CONSTANTS.map(([name, value]) => `const Header${toPascalCase(name)} = ${JSON.stringify(value)}\n`).join("")}\nconst MinimalAnswer = ${JSON.stringify(MINIMAL_ANSWER)}\n\nvar CallerEnvKeys = []string{${CALLER_ENV_KEYS.map((key) => JSON.stringify(key)).join(", ")}}\n\nvar SessionEnvKeys = []string{${SESSION_ENV_KEYS.map((key) => JSON.stringify(key)).join(", ")}}\n`
 
 const RAW = "json.RawMessage"
 
@@ -716,6 +718,7 @@ const renderEndpoint = (root: Json, routePath: string, method: string, operation
     `Brief: ${JSON.stringify(text(member(cli, "brief")) ?? about)}`,
     `About: ${JSON.stringify(about)}`,
     `Output: ${GO_OUTPUTS.get(text(member(cli, "output")) ?? "") ?? "OutputJSON"}`,
+    `Operation: ${JSON.stringify(text(member(operation, "operationId")))}`,
     ...(Predicate.isObject(body) && !Array.isArray(body) ? ["HasBody: true"] : []),
     ...(requestId ? ["RequestID: true"] : []),
     ...(member(cli, "preflight") === true ? ["Preflight: true"] : []),
@@ -730,7 +733,7 @@ const renderEndpoint = (root: Json, routePath: string, method: string, operation
 
 const CLI_CALLERS: ReadonlyArray<string> = ["open", "session", "agent", "owner", "cli", "self"]
 
-const RESERVED_FLAGS: ReadonlyArray<string> = ["data", "help"]
+const RESERVED_FLAGS: ReadonlyArray<string> = ["data", "help", "full"]
 
 const NON_FINITE: ReadonlyArray<string> = ["Infinity", "-Infinity", "NaN"]
 
@@ -881,6 +884,7 @@ const renderOperation = (root: Json, routePath: string, method: string, operatio
   }
 
   const summary = text(member(operation, "summary")) ?? id
+  const stated = Output.stated(root, operation)
   const success = member(member(member(operation, "responses"), "200"), "content")
 
   const parts = [
@@ -901,6 +905,9 @@ const renderOperation = (root: Json, routePath: string, method: string, operatio
       : []),
     ...(member(operation, "x-vibest-here") === undefined && !names.has("machine") ? ["Machine: true"] : []),
     ...(fields.length > 0 ? [`Fields: []Field{${fields.join(", ")}}`] : []),
+    ...(stated.type === undefined ? [] : [`Returns: ${JSON.stringify(stated.type)}`]),
+    ...(stated.paged ? ["Paged: true"] : []),
+    ...(stated.errors.length > 0 ? [`Errors: ${goStrings(stated.errors)}`] : []),
   ]
 
   return `\t{${parts.join(", ")}},`
@@ -943,7 +950,16 @@ export const renderGoEndpoints = (root: Json): string => {
     }
   }
 
-  lines.push("}", "")
+  lines.push(
+    "}",
+    "",
+    `const SpillBytes = ${SPILL_BYTES}`,
+    "",
+    `var CLIOutputs = map[string]string{${Output.cliOutputs()
+      .map(([name, type]) => `${JSON.stringify(name)}: ${JSON.stringify(type)}`)
+      .join(", ")}}`,
+    "",
+  )
 
   return lines.join("\n")
 }
