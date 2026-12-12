@@ -1,4 +1,5 @@
 import type { InboxRow } from "@vibest/schema/session"
+import { Text } from "@vibest/util/text"
 
 import { noticeEnvelope, unwrapped } from "../session/replies.ts"
 import { actorLabel } from "../session/sql-reads.ts"
@@ -22,7 +23,7 @@ const headline = (message: string) => {
     .map((part) => part.trim())
     .find((part) => part !== "")
 
-  return line === undefined || line.length <= LINE_LIMIT ? (line ?? "") : `${line.slice(0, LINE_LIMIT - 1)}…`
+  return line === undefined || line.length <= LINE_LIMIT ? (line ?? "") : `${Text.cut(line, LINE_LIMIT - 1)}…`
 }
 
 export const spillFile = (batch: ReadonlyArray<InboxRow>) =>

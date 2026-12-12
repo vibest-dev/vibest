@@ -180,3 +180,17 @@ func TestProjectLsEnforcesUserOnlyAndPrintsTheList(t *testing.T) {
 		t.Fatal("the CLI stub ran")
 	}
 }
+
+func TestAPIStreamPrintsEachEventAsReceivedEvenALoneSurrogate(t *testing.T) {
+	h := newHarness(t, false)
+	event := `{"type":"session.updated","task":"` + strings.Repeat("a", 498) + `\ud83d…"}`
+	done := configServe(t, h.sock, 2, func(request testkit.Request) (string, string, string) {
+		if request.Route == "/api/server/ping" {
+			return "200 OK", "application/json", pingWith("0.0.1", `"events":true`)
+		}
+		return "200 OK", "text/event-stream", "data: " + event + "\n\n"
+	})
+	out := h.run(t, []string{"api", "event.subscribe"})
+	<-done
+	configWant(t, out, 0, event+"\n", "")
+}

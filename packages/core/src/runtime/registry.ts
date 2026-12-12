@@ -4,6 +4,7 @@ import { messageOf } from "@vibest/schema/error"
 import { NoRuntime } from "@vibest/schema/session"
 import { formatTerminalTarget, type TerminalTarget } from "@vibest/schema/terminal"
 import { LayerNode } from "@vibest/util/layer-node"
+import { Text } from "@vibest/util/text"
 import { Cause, Context, Duration, Effect, FiberMap, Layer, Match, PubSub, type Scope, Stream } from "effect"
 
 import { type BoundProcess, Bus, RuntimeReset, TerminalExited, TerminalSeen, TerminalState } from "../bus.ts"
@@ -260,12 +261,14 @@ const LINE_CHARS = 200
 const TAIL_CHARS = 2000
 
 export const shownTail = (text: string, lines = TAIL_LINES) =>
-  text
-    .split("\n")
-    .slice(-lines)
-    .map((line) => line.slice(0, LINE_CHARS))
-    .join("\n")
-    .slice(0, TAIL_CHARS)
+  Text.cut(
+    text
+      .split("\n")
+      .slice(-lines)
+      .map((line) => Text.cut(line, LINE_CHARS))
+      .join("\n"),
+    TAIL_CHARS,
+  )
 
 export const screenTail = (h: Runtime, terminal: Terminal | undefined, lines = TAIL_LINES) =>
   Effect.map(paneTail(h, terminal, lines), (text) => shownTail(text, lines))

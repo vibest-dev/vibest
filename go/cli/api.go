@@ -471,14 +471,13 @@ func streamOperation(client *api.Client, op *Operation, target string, body any)
 	}
 	defer stream.Close()
 	for {
-		var event json.RawMessage
-		more, err := stream.Next(&event)
+		data, err := stream.NextData()
 		if err != nil {
 			return exitText(rawErrorLine(err))
 		}
-		if !more {
+		if data == nil {
 			return 0
 		}
-		WriteStdoutLine(string(event))
+		WriteStdoutLine(string(data))
 	}
 }
