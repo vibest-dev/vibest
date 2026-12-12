@@ -7,7 +7,6 @@ import { AttentionUi } from "@vibest/core/attention/ui"
 import { Bus } from "@vibest/core/bus"
 import { CodeMode } from "@vibest/core/codemode"
 import { Database } from "@vibest/core/database/database"
-import { Dispatch } from "@vibest/core/dispatch/dispatch"
 import { PlatformNode } from "@vibest/core/effect/platform"
 import { tempDirectory } from "@vibest/core/fakes/directory"
 import { FakeGit } from "@vibest/core/fakes/fake-git"
@@ -181,7 +180,6 @@ export const pluginsHost = (
       Archive.node,
       Bus.node,
       Database.node,
-      Dispatch.node,
       ProjectStore.node,
       SessionStore.node,
       InboxStore.node,
@@ -610,7 +608,6 @@ export const restartWithRuntimePlugin = (activates: Effect.Effect<void>) =>
       ),
       deps: [
         activation,
-        Dispatch.node,
         Runtimes.node,
         Harnesses.node,
         Hooks.node,

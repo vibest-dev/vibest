@@ -254,8 +254,7 @@ with a note when it is long. A stopped session only has its choice switched; its
 second handoff while one runs is refused ("a handoff is in progress"); a root session is refused (`vibest --resume <id>
 --harness <h>` switches it, recorded the same way); a handoff to another machine is refused (machines.md M20). A
 vibestd restart during a handoff ends the unfinished new process and
-the session stays on its old harness. A plugin hands off with `ctx.session.handoff(id, choice)`, recorded as the
-plugin.
+the session stays on its old harness.
 
 ## S73. Handing a session back
 

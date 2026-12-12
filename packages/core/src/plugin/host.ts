@@ -7,14 +7,12 @@ import {
   type PublicEventType,
   toPublic,
 } from "@vibest/schema/durable-event-manifest"
-import { messageOf } from "@vibest/schema/error"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Effect, Layer, Predicate, type PubSub, type Scope, Stream } from "effect"
 
 import { Agents } from "../agent/registry.ts"
 import { Bus, type BusEvent } from "../bus.ts"
 import { Admission } from "../dispatch/admission.ts"
-import { Dispatch } from "../dispatch/dispatch.ts"
 import { PlatformNode } from "../effect/platform.ts"
 import { Harnesses } from "../harness/registry.ts"
 import { Subscriptions } from "../harness/subscriptions.ts"
@@ -87,7 +85,6 @@ const sessionsFor = (
   infos: Infos.Interface,
   sends: Sends.Interface,
   archive: Archive.Interface,
-  handoff: Dispatch.Interface["handoff"],
   hook: VibestPlugin.SessionDomain["hook"],
   plugin: string,
 ): VibestPlugin.SessionDomain => ({
@@ -106,11 +103,6 @@ const sessionsFor = (
       Effect.map((out) => out.stopped),
       Effect.mapError((e) => new VibestPlugin.SessionStopFailed({ message: e.message })),
     ),
-  handoff: (id, choice) =>
-    handoff(id, choice, { type: "plugin", plugin }).pipe(
-      Effect.map((out) => out.message),
-      Effect.mapError((e) => new VibestPlugin.SessionHandoffFailed({ message: messageOf(e) })),
-    ),
 })
 
 export const make = Effect.gen(function* () {
@@ -123,7 +115,6 @@ export const make = Effect.gen(function* () {
   const infos = yield* Infos.Service
   const sends = yield* Sends.Service
   const archive = yield* Archive.Service
-  const dispatch = yield* Dispatch.Service
 
   const contextFor: ContextFor = ({ plugin, activation, options, stats }: Input) => {
     const register = <N extends Hooks.Name>(
@@ -159,7 +150,7 @@ export const make = Effect.gen(function* () {
       harness: { transform: harnesses.transform },
       subscription: { report: (input) => subscriptions.report(input) },
       event: { subscribe: factsFor(bus, plugin) },
-      session: sessionsFor(infos, sends, archive, dispatch.handoff, hook, plugin),
+      session: sessionsFor(infos, sends, archive, hook, plugin),
     }
   }
 
@@ -196,7 +187,6 @@ export const node = LayerNode.make({
     builtinsNode,
     pluginLoaderNode,
     Admission.node,
-    Dispatch.node,
     Agents.node,
     Bus.node,
     Harnesses.node,

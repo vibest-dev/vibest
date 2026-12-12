@@ -94,7 +94,6 @@ const fakeMachine = (options: {
           sentIn: () => Effect.succeed(0),
           send: () => Effect.void,
           stop: () => Effect.succeed(false),
-          handoff: () => Effect.succeed(""),
         },
       }
 

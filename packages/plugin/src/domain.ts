@@ -16,10 +16,6 @@ export class SessionSendFailed extends Schema.TaggedError<SessionSendFailed>()("
   message: Schema.String,
 }) {}
 
-export class SessionHandoffFailed extends Schema.TaggedError<SessionHandoffFailed>()("SessionHandoffFailed", {
-  message: Schema.String,
-}) {}
-
 export class SessionStopFailed extends Schema.TaggedError<SessionStopFailed>()("SessionStopFailed", {
   message: Schema.String,
 }) {}
@@ -93,12 +89,6 @@ export type SessionStartBefore = Writable<
   typeof SessionStart.Type,
   "prompt" | "harness" | "provider" | "model" | "machine" | "runtime"
 >
-
-export interface SessionHandoff {
-  readonly harness?: string
-  readonly provider?: string
-  readonly model?: string
-}
 
 export const ToolExecution = Schema.Struct({
   session: Schema.Struct({
