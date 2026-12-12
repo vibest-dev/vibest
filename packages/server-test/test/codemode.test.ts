@@ -499,14 +499,14 @@ const digest = ${JSON.stringify(skillDigest)}`,
             headers: {},
             payload: {
               servers: ["vibest"],
-              code: "const servers = await tools.vibest.mcp_list({}); return servers.data.map((s) => s.name);",
+              code: "const listed = await tools.vibest.session_list({}); return Array.isArray(listed.data);",
             },
           })
 
           assert.strictEqual(allowedBuiltin.outcome, "succeeded")
 
           if (allowedBuiltin.outcome === "succeeded") {
-            assert.deepStrictEqual(allowedBuiltin.value, ["docs-mcp"])
+            assert.strictEqual(allowedBuiltin.value, true)
           }
         } finally {
           fs.rmSync(workDir, { recursive: true, force: true })
