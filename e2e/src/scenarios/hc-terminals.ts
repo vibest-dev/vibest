@@ -34,7 +34,7 @@ while True:
     drain(1)
 `
 
-const typedPiPlugin = (integration: string) => `import { Plugin } from "@vibest/plugin/effect"
+const typedPiPlugin = (integration: string) => `import { Plugin } from "@vibest/plugin/builtin"
 export default Plugin.define({
   id: "e2e.typed-pi",
   effect: (ctx) =>

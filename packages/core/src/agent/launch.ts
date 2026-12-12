@@ -1,5 +1,5 @@
-import { Harness as PluginHarness, type Launch } from "@vibest/plugin/effect"
-import { launchLine, SHELL_HANDOFF } from "@vibest/plugin/effect/launch"
+import { Harness as PluginHarness, type Launch } from "@vibest/plugin/builtin"
+import { launchLine, SHELL_HANDOFF } from "@vibest/plugin/builtin/launch"
 import { Layout, VibestCommand } from "@vibest/schema/layout"
 import { SessionLaunchFailed, HarnessUnavailable, type HarnessId } from "@vibest/schema/session"
 import { Effect, FileSystem } from "effect"

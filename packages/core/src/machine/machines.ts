@@ -1,4 +1,4 @@
-import { type Runtime } from "@vibest/plugin/effect"
+import { type Runtime } from "@vibest/plugin/builtin"
 import { address, MachineNamePattern } from "@vibest/schema/id"
 import {
   type Machine,

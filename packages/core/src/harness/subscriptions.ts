@@ -1,4 +1,4 @@
-import type { SubscriptionReport } from "@vibest/plugin/effect"
+import type { SubscriptionReport } from "@vibest/plugin/builtin"
 import { isLimited } from "@vibest/plugin/host"
 import type { HarnessId } from "@vibest/schema/session"
 import { type Subscription, type SubscriptionLimit } from "@vibest/schema/subscription"

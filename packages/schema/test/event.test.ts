@@ -7,6 +7,7 @@ import {
   DurableEvents,
   encodeData,
   PublicEvents,
+  toPublic,
 } from "../src/durable-event-manifest.ts"
 import { Event, Actor } from "../src/event.ts"
 import { Identifier } from "../src/identifier.ts"
@@ -147,8 +148,8 @@ describe("event primitives and manifest", () => {
     assert.strictEqual(SessionEvent.Created.durable.version, 3)
   })
 
-  it("PublicEvents has 25 public events and zero process.*, automation.*, or internal events; DurableEvents has 73 versioned entries", () => {
-    assert.strictEqual(PublicEvents.length, 25)
+  it("PublicEvents has 23 public events and zero process.*, automation.*, or internal events; DurableEvents has 73 versioned entries", () => {
+    assert.strictEqual(PublicEvents.length, 23)
     assert.strictEqual(AllDurableDefinitions.length, 39)
     assert.strictEqual(DurableEvents.size, 73)
 
@@ -160,6 +161,8 @@ describe("event primitives and manifest", () => {
     assert.isFalse(publicTypes.includes("remote.seen" as never))
     assert.isFalse(publicTypes.includes("remote.outbox.queued" as never))
     assert.isFalse(publicTypes.includes("remote.outbox.acked" as never))
+    assert.isFalse(publicTypes.includes("session.execution.allocated" as never))
+    assert.isFalse(publicTypes.includes("session.execution.input.typed" as never))
 
     assert.strictEqual(DurableEvents.get("session.created.1"), SessionEvent.Created)
     assert.strictEqual(DurableEvents.get("session.created.2"), SessionEvent.Created)
@@ -167,6 +170,30 @@ describe("event primitives and manifest", () => {
     assert.strictEqual(DurableEvents.get("session.handoff.1"), SessionEvent.HandedOff)
     assert.strictEqual(DurableEvents.get("session.handoff.done.3"), SessionEvent.HandedOff)
     assert.strictEqual(DurableEvents.get("process.started.1"), ProcessEvent.Started)
+  })
+
+  it("toPublic drops the fields the public event set leaves out", () => {
+    const id = `evt_${Identifier.make().ascending(100)}`
+
+    assert.deepStrictEqual(
+      toPublic({
+        id,
+        type: "session.execution.started",
+        created: 1,
+        durable: { aggregateId: "ses_1", seq: 2, version: 1 },
+        data: { sessionId: "ses_1", executionId: 1, processId: 7 },
+      })?.data,
+      { sessionId: "ses_1", executionId: 1 },
+    )
+    assert.isUndefined(
+      toPublic({
+        id,
+        type: "session.execution.allocated",
+        created: 1,
+        durable: { aggregateId: "ses_1", seq: 1, version: 1 },
+        data: { sessionId: "ses_1", executionId: 1 },
+      }),
+    )
   })
 
   it.effect("decodeRow decodes versioned types and refuses unknown types", () =>

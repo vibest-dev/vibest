@@ -1,4 +1,4 @@
-import type { Harness } from "@vibest/plugin/effect"
+import type { Harness } from "@vibest/plugin/builtin"
 import { Predicate, type Schema } from "effect"
 
 import { noProvider, opt } from "./models.ts"

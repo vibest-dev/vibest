@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "vibest HttpApi",
-    "version": "53",
-    "x-vibest-generation": 23
+    "version": "54",
+    "x-vibest-generation": 24
   },
   "paths": {
     "/api/project/location": {
@@ -2537,6 +2537,7 @@
           }
         },
         "summary": "List sessions",
+        "x-vibest-access": "agent",
         "x-cli": {
           "command": "ls",
           "brief": "List sessions that have not exited, as JSON",
@@ -2565,7 +2566,6 @@
           },
           "output": "page"
         },
-        "x-vibest-access": "agent",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -2782,6 +2782,7 @@
           }
         },
         "summary": "Get session",
+        "x-vibest-access": "agent",
         "x-cli": {
           "command": "result",
           "brief": "A session and its latest reply, as JSON",
@@ -2797,7 +2798,6 @@
           },
           "output": "object"
         },
-        "x-vibest-access": "agent",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -3227,6 +3227,7 @@
           }
         },
         "summary": "Read session terminal",
+        "x-vibest-access": "owner",
         "x-cli": {
           "command": "read",
           "brief": "Print the last lines of a session's terminal",
@@ -3247,7 +3248,6 @@
           },
           "output": "terminal"
         },
-        "x-vibest-access": "owner",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -4541,6 +4541,10 @@
           },
           "required": true
         },
+        "x-vibest-access": [
+          "owner",
+          "session"
+        ],
         "x-cli": {
           "command": "send",
           "brief": "Queue a message for a session",
@@ -4569,10 +4573,6 @@
           ],
           "output": "object"
         },
-        "x-vibest-access": [
-          "owner",
-          "session"
-        ],
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -4804,6 +4804,7 @@
           }
         },
         "summary": "Interrupt session",
+        "x-vibest-access": "owner",
         "x-cli": {
           "command": "interrupt",
           "brief": "Stop a session's running execution",
@@ -4818,7 +4819,6 @@
             }
           }
         },
-        "x-vibest-access": "owner",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -5050,6 +5050,7 @@
           }
         },
         "summary": "Stop session process",
+        "x-vibest-access": "owner",
         "x-cli": {
           "command": "stop",
           "brief": "End a session process; the next send resumes it",
@@ -5064,7 +5065,6 @@
             }
           }
         },
-        "x-vibest-access": "owner",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -5343,6 +5343,7 @@
           },
           "required": true
         },
+        "x-vibest-access": "owner",
         "x-cli": {
           "command": "handoff",
           "about": "Hand this session over to another harness, provider or model; the session id and conversation continue",
@@ -5359,7 +5360,6 @@
             "model": "The model. With --harness or --provider, leave it out for the default. See vibest harness models"
           }
         },
-        "x-vibest-access": "owner",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -5691,6 +5691,7 @@
           },
           "required": true
         },
+        "x-vibest-access": "owner",
         "x-cli": {
           "command": "archive",
           "brief": "End a session for good and remove its clean worktree",
@@ -5709,7 +5710,6 @@
             }
           }
         },
-        "x-vibest-access": "owner",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -13812,6 +13812,7 @@
           }
         },
         "summary": "List automations",
+        "x-vibest-access": "agent",
         "x-cli": {
           "command": "automation ls",
           "output": "page",
@@ -13831,7 +13832,6 @@
             }
           }
         },
-        "x-vibest-access": "agent",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -14028,6 +14028,7 @@
           }
         },
         "summary": "Get one automation by id",
+        "x-vibest-access": "agent",
         "x-cli": {
           "command": "automation get",
           "output": "object",
@@ -14043,7 +14044,6 @@
             }
           }
         },
-        "x-vibest-access": "agent",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -14446,6 +14446,7 @@
           }
         },
         "summary": "Remove an automation",
+        "x-vibest-access": "agent",
         "x-cli": {
           "command": "automation remove",
           "aliases": [
@@ -14463,7 +14464,6 @@
             }
           }
         },
-        "x-vibest-access": "agent",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -14660,6 +14660,7 @@
           }
         },
         "summary": "Pause an automation",
+        "x-vibest-access": "agent",
         "x-cli": {
           "command": "automation pause",
           "output": "object",
@@ -14674,7 +14675,6 @@
             }
           }
         },
-        "x-vibest-access": "agent",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -14878,6 +14878,7 @@
           }
         },
         "summary": "Resume a paused automation",
+        "x-vibest-access": "agent",
         "x-cli": {
           "command": "automation resume",
           "output": "object",
@@ -14892,7 +14893,6 @@
             }
           }
         },
-        "x-vibest-access": "agent",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -15096,6 +15096,7 @@
           }
         },
         "summary": "Run an automation once immediately",
+        "x-vibest-access": "agent",
         "x-cli": {
           "command": "automation run-now",
           "output": "object",
@@ -15111,7 +15112,6 @@
             }
           }
         },
-        "x-vibest-access": "agent",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -18588,6 +18588,7 @@
           },
           "required": true
         },
+        "x-vibest-access": "agent",
         "x-cli": {
           "command": "issue create",
           "output": "object",
@@ -18609,7 +18610,6 @@
             }
           }
         },
-        "x-vibest-access": "agent",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -18840,6 +18840,7 @@
           }
         },
         "summary": "List issues",
+        "x-vibest-access": "agent",
         "x-cli": {
           "command": "issue ls",
           "output": "page",
@@ -18855,7 +18856,6 @@
             }
           }
         },
-        "x-vibest-access": "agent",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -19090,6 +19090,7 @@
           },
           "required": true
         },
+        "x-vibest-access": "agent",
         "x-cli": {
           "command": "issue update",
           "output": "object",
@@ -19127,7 +19128,6 @@
             }
           }
         },
-        "x-vibest-access": "agent",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -19350,6 +19350,7 @@
           }
         },
         "summary": "Get one issue and its sessions",
+        "x-vibest-access": "agent",
         "x-cli": {
           "command": "issue get",
           "output": "object",
@@ -19365,7 +19366,6 @@
             }
           }
         },
-        "x-vibest-access": "agent",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -19581,6 +19581,7 @@
           },
           "required": true
         },
+        "x-vibest-access": "agent",
         "x-cli": {
           "command": "attention open",
           "output": "object",
@@ -19600,7 +19601,6 @@
             }
           }
         },
-        "x-vibest-access": "agent",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -19840,6 +19840,7 @@
           }
         },
         "summary": "List attention items",
+        "x-vibest-access": "agent",
         "x-cli": {
           "command": "attention ls",
           "output": "page",
@@ -19859,7 +19860,6 @@
             }
           }
         },
-        "x-vibest-access": "agent",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -20321,6 +20321,7 @@
           },
           "required": true
         },
+        "x-vibest-access": "agent",
         "x-cli": {
           "command": "attention resolve",
           "output": "page",
@@ -20341,7 +20342,6 @@
             "all": "Every open item of this project (the user only)"
           }
         },
-        "x-vibest-access": "agent",
         "x-vibest-header-sets": [
           [
             "vibest-protocol"
@@ -22882,13 +22882,11 @@
                     "session.archived",
                     "session.linked",
                     "session.unlinked",
-                    "session.execution.allocated",
                     "session.execution.started",
                     "session.execution.succeeded",
                     "session.execution.failed",
                     "session.execution.interrupted",
                     "session.execution.unresolved",
-                    "session.execution.input.typed",
                     "session.inbox.enqueued",
                     "session.inbox.delivered",
                     "session.inbox.failed",
@@ -22923,13 +22921,11 @@
                       "session.archived",
                       "session.linked",
                       "session.unlinked",
-                      "session.execution.allocated",
                       "session.execution.started",
                       "session.execution.succeeded",
                       "session.execution.failed",
                       "session.execution.interrupted",
                       "session.execution.unresolved",
-                      "session.execution.input.typed",
                       "session.inbox.enqueued",
                       "session.inbox.delivered",
                       "session.inbox.failed",
@@ -24049,33 +24045,6 @@
                                     "type": "string",
                                     "minLength": 1
                                   },
-                                  "origin": {
-                                    "type": "object",
-                                    "properties": {
-                                      "machineId": {
-                                        "type": "string",
-                                        "minLength": 1
-                                      },
-                                      "projectId": {
-                                        "type": "string",
-                                        "minLength": 1
-                                      },
-                                      "sessionId": {
-                                        "type": "string",
-                                        "minLength": 1
-                                      }
-                                    },
-                                    "required": [
-                                      "machineId",
-                                      "projectId"
-                                    ],
-                                    "additionalProperties": false
-                                  },
-                                  "messageId": {
-                                    "type": "integer",
-                                    "maximum": 9007199254740991,
-                                    "exclusiveMinimum": 0
-                                  },
                                   "harness": {
                                     "type": "string"
                                   },
@@ -24086,9 +24055,6 @@
                                   "model": {
                                     "type": "string",
                                     "minLength": 1
-                                  },
-                                  "runtime": {
-                                    "type": "string"
                                   },
                                   "routing": {
                                     "type": "object",
@@ -24220,8 +24186,7 @@
                                   "agent",
                                   "title",
                                   "directory",
-                                  "harness",
-                                  "runtime"
+                                  "harness"
                                 ],
                                 "additionalProperties": false
                               }
@@ -24307,9 +24272,6 @@
                                   "model": {
                                     "type": "string",
                                     "minLength": 1
-                                  },
-                                  "runtime": {
-                                    "type": "string"
                                   },
                                   "routing": {
                                     "type": "object",
@@ -24434,11 +24396,6 @@
                                     ],
                                     "additionalProperties": false
                                   },
-                                  "processId": {
-                                    "type": "integer",
-                                    "maximum": 9007199254740991,
-                                    "exclusiveMinimum": 0
-                                  },
                                   "actor": {
                                     "anyOf": [
                                       {
@@ -24541,7 +24498,6 @@
                                 "required": [
                                   "sessionId",
                                   "harness",
-                                  "runtime",
                                   "actor"
                                 ],
                                 "additionalProperties": false
@@ -25289,98 +25245,6 @@
                               "type": {
                                 "type": "string",
                                 "enum": [
-                                  "session.execution.allocated"
-                                ]
-                              },
-                              "durable": {
-                                "type": "object",
-                                "properties": {
-                                  "aggregateId": {
-                                    "type": "string",
-                                    "minLength": 1
-                                  },
-                                  "seq": {
-                                    "type": "integer",
-                                    "minimum": 1,
-                                    "maximum": 9007199254740991
-                                  },
-                                  "version": {
-                                    "type": "integer",
-                                    "minimum": 1,
-                                    "maximum": 9007199254740991
-                                  }
-                                },
-                                "required": [
-                                  "aggregateId",
-                                  "seq",
-                                  "version"
-                                ],
-                                "additionalProperties": false
-                              },
-                              "data": {
-                                "type": "object",
-                                "properties": {
-                                  "sessionId": {
-                                    "type": "string",
-                                    "minLength": 1
-                                  },
-                                  "executionId": {
-                                    "type": "integer",
-                                    "maximum": 9007199254740991,
-                                    "exclusiveMinimum": 0
-                                  },
-                                  "processId": {
-                                    "type": "integer",
-                                    "maximum": 9007199254740991,
-                                    "exclusiveMinimum": 0
-                                  },
-                                  "typed": {
-                                    "type": "string",
-                                    "minLength": 1
-                                  }
-                                },
-                                "required": [
-                                  "sessionId",
-                                  "executionId"
-                                ],
-                                "additionalProperties": false
-                              }
-                            },
-                            "required": [
-                              "eventId",
-                              "createdAt",
-                              "type",
-                              "durable",
-                              "data"
-                            ],
-                            "additionalProperties": false
-                          },
-                          {
-                            "type": "object",
-                            "properties": {
-                              "eventId": {
-                                "type": "string",
-                                "pattern": "^evt_[0-9a-f]{12}[0-9A-Za-z]{14}$"
-                              },
-                              "createdAt": {
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                              },
-                              "machine": {
-                                "anyOf": [
-                                  {
-                                    "type": "string",
-                                    "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
-                              },
-                              "type": {
-                                "type": "string",
-                                "enum": [
                                   "session.execution.started"
                                 ]
                               },
@@ -25417,11 +25281,6 @@
                                     "minLength": 1
                                   },
                                   "executionId": {
-                                    "type": "integer",
-                                    "maximum": 9007199254740991,
-                                    "exclusiveMinimum": 0
-                                  },
-                                  "processId": {
                                     "type": "integer",
                                     "maximum": 9007199254740991,
                                     "exclusiveMinimum": 0
@@ -25992,94 +25851,6 @@
                               "type": {
                                 "type": "string",
                                 "enum": [
-                                  "session.execution.input.typed"
-                                ]
-                              },
-                              "durable": {
-                                "type": "object",
-                                "properties": {
-                                  "aggregateId": {
-                                    "type": "string",
-                                    "minLength": 1
-                                  },
-                                  "seq": {
-                                    "type": "integer",
-                                    "minimum": 1,
-                                    "maximum": 9007199254740991
-                                  },
-                                  "version": {
-                                    "type": "integer",
-                                    "minimum": 1,
-                                    "maximum": 9007199254740991
-                                  }
-                                },
-                                "required": [
-                                  "aggregateId",
-                                  "seq",
-                                  "version"
-                                ],
-                                "additionalProperties": false
-                              },
-                              "data": {
-                                "type": "object",
-                                "properties": {
-                                  "sessionId": {
-                                    "type": "string",
-                                    "minLength": 1
-                                  },
-                                  "executionId": {
-                                    "type": "integer",
-                                    "maximum": 9007199254740991,
-                                    "exclusiveMinimum": 0
-                                  },
-                                  "typed": {
-                                    "type": "string",
-                                    "minLength": 1
-                                  }
-                                },
-                                "required": [
-                                  "sessionId",
-                                  "executionId",
-                                  "typed"
-                                ],
-                                "additionalProperties": false
-                              }
-                            },
-                            "required": [
-                              "eventId",
-                              "createdAt",
-                              "type",
-                              "durable",
-                              "data"
-                            ],
-                            "additionalProperties": false
-                          },
-                          {
-                            "type": "object",
-                            "properties": {
-                              "eventId": {
-                                "type": "string",
-                                "pattern": "^evt_[0-9a-f]{12}[0-9A-Za-z]{14}$"
-                              },
-                              "createdAt": {
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                              },
-                              "machine": {
-                                "anyOf": [
-                                  {
-                                    "type": "string",
-                                    "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
-                              },
-                              "type": {
-                                "type": "string",
-                                "enum": [
                                   "session.inbox.enqueued"
                                 ]
                               },
@@ -26218,18 +25989,8 @@
                                       }
                                     ]
                                   },
-                                  "senderExecutionId": {
-                                    "type": "integer",
-                                    "maximum": 9007199254740991,
-                                    "exclusiveMinimum": 0
-                                  },
                                   "requestId": {
-                                    "type": "string",
-                                    "minLength": 1
-                                  },
-                                  "transferId": {
-                                    "type": "string",
-                                    "minLength": 1
+                                    "$ref": "#/components/schemas/RequestId"
                                   },
                                   "aboutSessionId": {
                                     "type": "string",
@@ -28701,6 +28462,12 @@
         ],
         "additionalProperties": false,
         "description": "How this vibestd reaches the machine"
+      },
+      "RequestId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 256,
+        "description": "An idempotency key chosen by the caller: a second request with the same key is not queued again."
       },
       "IssueInfo": {
         "type": "object",
@@ -37783,9 +37550,7 @@
           "requestId": {
             "anyOf": [
               {
-                "type": "string",
-                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
-                "format": "uuid"
+                "$ref": "#/components/schemas/RequestId"
               },
               {
                 "type": "null"

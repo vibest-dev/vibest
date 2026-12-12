@@ -1,4 +1,4 @@
-import type { AgentDefinition, InvalidAgent } from "@vibest/plugin/effect"
+import type { AgentDefinition, InvalidAgent } from "@vibest/plugin/builtin"
 import { Predicate } from "effect"
 import { isMap, isScalar, isSeq, parseDocument, type ParsedNode, type YAMLMap } from "yaml"
 

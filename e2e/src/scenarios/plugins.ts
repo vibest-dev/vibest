@@ -32,12 +32,12 @@ const list = (w: World) =>
 const plugin = (
   id: string,
   hook = "() => Effect.void",
-) => `import { SessionRefused, Plugin } from "@vibest/plugin/effect"
+) => `import { SessionRefused, Plugin } from "@vibest/plugin/builtin"
 import { Effect } from "effect"
 export default Plugin.define({ id: ${JSON.stringify(id)}, effect: (ctx) => ctx.session.hook("start.before", ${hook}) })
 `
 
-const transformThrows = (id: string, counter: string) => `import { Plugin } from "@vibest/plugin/effect"
+const transformThrows = (id: string, counter: string) => `import { Plugin } from "@vibest/plugin/builtin"
 import { Effect } from "effect"
 import fs from "node:fs"
 export default Plugin.define({
@@ -56,7 +56,7 @@ const lines = (file: string) =>
   )
 
 const counting = (id: string, file: string) => `import fs from "node:fs"
-import { Plugin } from "@vibest/plugin/effect"
+import { Plugin } from "@vibest/plugin/builtin"
 import { Effect } from "effect"
 export default Plugin.define({
   id: ${JSON.stringify(id)},
@@ -76,7 +76,7 @@ const write = async (file: string, text: string) => {
   await fs.rename(`${file}.tmp`, file)
 }
 
-const failingTeardown = (id: string) => `import { Plugin } from "@vibest/plugin/effect"
+const failingTeardown = (id: string) => `import { Plugin } from "@vibest/plugin/builtin"
 import { Effect } from "effect"
 export default Plugin.define({
   id: ${JSON.stringify(id)},
@@ -158,6 +158,119 @@ const checks: ReadonlyArray<Check> = [
     },
   },
   {
+    id: "G22",
+    title:
+      "a failure escaping a plugin does not stop vibestd: the README notifier in the Promise form, throwing, is an unhandled rejection and in the Effect form a failed fiber; vibest doctor names each plugin and its error, and vibestd keeps running",
+    run: async (w) => {
+      const outside = `${w.root}-outside`
+      const effectForm = path.join(outside, "effect-notifier.ts")
+      await write(
+        effectForm,
+        `import { Effect, Stream } from "effect"
+import { Plugin } from "@vibest/plugin"
+
+export default Plugin.define({
+  id: "effect-notifier",
+  effect: ({ session, event }) =>
+    event.subscribe({ types: ["project.created"] }).pipe(
+      Stream.runForEach((fact) => session.send(fact.data.projectId, { text: "a project was added" })),
+      Effect.forkScoped,
+      Effect.asVoid,
+    ),
+})
+`,
+      )
+      await write(path.join(w.vibestHome, "vibest.json"), JSON.stringify({ plugins: [effectForm] }))
+      await write(
+        path.join(w.vibestHome, "plugins", "failure-notifier.ts"),
+        `import { Plugin } from "@vibest/plugin"
+
+export default Plugin.define({
+  id: "failure-notifier",
+  setup: ({ session, event }) => {
+    void (async () => {
+      for await (const fact of event.subscribe({ types: ["project.created"] })) {
+        await session.send(fact.data.projectId, { text: "a project was added" })
+      }
+    })()
+  },
+})
+`,
+      )
+
+      try {
+        await until("both notifiers active", async () => {
+          const active = await w.activePlugins()
+
+          return active.includes("failure-notifier") && active.includes("effect-notifier")
+        })
+        const pid = await w.serverPid()
+        await w.ok(["project", "add"], { cwd: w.repository })
+        await until("vibest doctor names the rejection and the failed fiber", async () => {
+          const lines = (await w.ok(["doctor"], { timeoutMs: 120_000 })).split("\n")
+
+          return (
+            lines.some((line) => line.includes("failure-notifier") && line.includes("unhandled rejection")) &&
+            lines.some((line) => line.includes("effect-notifier") && line.includes("fiber failed"))
+          )
+        })
+        expect((await w.serverPid()) === pid, "vibestd restarted")
+        const active = await w.activePlugins()
+        expect(
+          active.includes("failure-notifier") && active.includes("effect-notifier"),
+          "a notifier is no longer active",
+        )
+      } finally {
+        await fs.rm(outside, { recursive: true, force: true })
+      }
+    },
+  },
+  {
+    id: "G23",
+    title:
+      "a file plugin outside the test built-in folders gets the public modules: one in the Effect form importing effect loads, one importing @vibest/plugin/builtin is refused, while one inside the folders gets the built-in context; a listed folder that does not exist does not stop vibestd",
+    run: async (w) => {
+      const outside = `${w.root}-outside`
+      const effectForm = path.join(outside, "outside-effect.ts")
+      const builtin = path.join(outside, "outside-builtin.ts")
+
+      try {
+        await write(
+          effectForm,
+          `import { Effect } from "effect"
+import { Plugin } from "@vibest/plugin"
+export default Plugin.define({ id: "outside-effect", effect: () => Effect.void })
+`,
+        )
+        await write(
+          builtin,
+          `import { Plugin } from "@vibest/plugin/builtin"
+export default Plugin.define({ id: "outside-builtin", effect: () => undefined })
+`,
+        )
+        await write(path.join(w.vibestHome, "plugins", "inside.ts"), plugin("inside"))
+        await write(path.join(w.vibestHome, "vibest.json"), JSON.stringify({ plugins: [effectForm, builtin] }))
+        await w.freshServer({ env: { VIBEST_TEST_BUILTINS: `${w.root}:${path.join(w.root, "missing")}` } })
+        await until("the inside and Effect-form plugins active and the built-in import failed", async () => {
+          const all = await list(w)
+
+          return (
+            all.some((p) => p.pluginId === "inside" && p.status === "active") &&
+            all.some((p) => p.pluginId === "outside-effect" && p.status === "active") &&
+            all.some((p) => p.source === builtin && p.status === "failed")
+          )
+        })
+        const refused = (await list(w)).find((p) => p.source === builtin)
+        expect(
+          refused?.error?.includes("Cannot find package '@vibest/plugin'") === true,
+          `the outside plugin's error: ${JSON.stringify(refused)}`,
+        )
+      } finally {
+        await fs.rm(outside, { recursive: true, force: true })
+      }
+    },
+  },
+  {
     id: "G3",
     title: "a plugin that fails to load is reported; the others stay active",
     run: async (w) => {
@@ -167,7 +280,7 @@ const checks: ReadonlyArray<Check> = [
       await write(path.join(w.vibestHome, "plugins", "broken.ts"), "export default 42\n")
       await write(
         path.join(w.vibestHome, "plugins", "a-throw.ts"),
-        `import { Plugin } from "@vibest/plugin/effect"
+        `import { Plugin } from "@vibest/plugin/builtin"
 export default Plugin.define({ id: "a-throw", effect: () => { throw new Error("e2e setup throw") } })
 `,
       )
@@ -388,7 +501,7 @@ export default Plugin.define({ id: "a-throw", effect: () => { throw new Error("e
   {
     id: "G21",
     title:
-      "Effect and Promise tool.execute.before plugins receive session/tool/input/cwd, refuse tool calls with ToolRefused, count calls and refusals, and vibest.guard blocks only protocol invariants while allowing hc and ~/.vibest paths",
+      "Effect and Promise tool.hook(experimental.execute.before) plugins receive session/tool/input/cwd, refuse tool calls with ToolRefused, count calls and refusals, and vibest.guard blocks only protocol invariants while allowing hc and ~/.vibest paths",
     entry: true,
     run: async (w) => {
       const seenLog = path.join(w.root, "tool-before-seen.jsonl")
@@ -398,13 +511,13 @@ export default Plugin.define({ id: "a-throw", effect: () => { throw new Error("e
       await write(
         effectFile,
         `import fs from "node:fs"
-import { Plugin, ToolRefused } from "@vibest/plugin/effect"
+import { Plugin, ToolRefused } from "@vibest/plugin/builtin"
 import { Effect } from "effect"
 
 export default Plugin.define({
   id: "tool-effect",
   effect: (ctx) =>
-    ctx.session.hook("tool.execute.before", (event) =>
+    ctx.tool.hook("experimental.execute.before", (event) =>
       Effect.gen(function* () {
         fs.appendFileSync(${JSON.stringify(seenLog)}, JSON.stringify({ by: "effect", ...event }) + "\\n")
         if (event.tool === "Write" && event.input.file_path === "/forbidden-by-effect")
@@ -423,7 +536,7 @@ import { Plugin, ToolRefused } from "@vibest/plugin"
 export default Plugin.define({
   id: "tool-promise",
   setup: async (ctx) => {
-    await ctx.session.hook("tool.execute.before", async (event) => {
+    await ctx.tool.hook("experimental.execute.before", async (event) => {
       fs.appendFileSync(${JSON.stringify(seenLog)}, JSON.stringify({ by: "promise", ...event }) + "\\n")
       if (event.tool === "Shell" && event.input.command === "blocked-by-promise")
         throw new ToolRefused({ reason: "e2e promise refused shell" })
@@ -433,7 +546,7 @@ export default Plugin.define({
 `,
       )
 
-      await until("both tool.execute.before plugins active", async () => {
+      await until("both tool.hook(experimental.execute.before) plugins active", async () => {
         const all = await list(w)
 
         return ["vibest.guard", "tool-effect", "tool-promise"].every((id) =>
@@ -531,7 +644,10 @@ export default Plugin.define({
       expect(
         seen.some(
           (e) =>
-            e.by === "promise" && e.session.sessionId === entry.sessionId && e.session.projectId === entry.projectId,
+            e.by === "promise" &&
+            e.session.sessionId === entry.sessionId &&
+            !("projectId" in e.session) &&
+            e.cwd === w.repository,
         ),
         `promise plugin did not receive session context: ${JSON.stringify(seen)}`,
       )

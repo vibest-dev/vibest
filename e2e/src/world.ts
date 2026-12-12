@@ -246,6 +246,7 @@ export class World {
       env,
       {
         VIBEST_HOME: this.vibestHome,
+        VIBEST_TEST_BUILTINS: this.root,
         PI_CODING_AGENT_DIR: this.config.pi,
         CLAUDE_CONFIG_DIR: this.config.claude,
         AGYX_PROFILE: process.env.AGYX_PROFILE,

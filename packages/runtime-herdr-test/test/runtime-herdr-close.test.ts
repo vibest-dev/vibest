@@ -3,7 +3,7 @@ import os from "node:os"
 import path from "node:path"
 
 import { afterAll, assert, describe, it } from "@effect/vitest"
-import type { Runtime } from "@vibest/plugin/effect"
+import type { Runtime } from "@vibest/plugin/builtin"
 import { HerdrPool } from "@vibest/runtime-herdr/pool"
 import { ConfigProvider, Effect, Exit, Ref, Stream } from "effect"
 

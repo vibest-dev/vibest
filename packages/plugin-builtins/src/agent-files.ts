@@ -1,4 +1,4 @@
-import { Plugin } from "@vibest/plugin/effect"
+import { Plugin } from "@vibest/plugin/builtin"
 import { Effect, FileSystem, Path } from "effect"
 import { Digest } from "effect/crypto"
 

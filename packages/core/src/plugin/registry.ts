@@ -1,4 +1,4 @@
-import type { Registration, Transform } from "@vibest/plugin/effect"
+import type { Registration, Transform } from "@vibest/plugin/builtin"
 import { Context, Effect, Exit, Scope } from "effect"
 
 export interface Failure {

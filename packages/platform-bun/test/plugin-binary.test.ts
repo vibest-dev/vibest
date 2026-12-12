@@ -17,22 +17,21 @@ const pkg = path.join(import.meta.dirname, "../../cli")
 const vibestd = path.join(pkg, "dist", "vibestd")
 
 const plugins = {
-  "shared.ts": `import { SessionRefused, Plugin } from "@vibest/plugin/effect"
-import { Effect } from "effect"
-import * as S from "effect/Schema"
+  "shared.ts": `import { Plugin, SessionRefused } from "@vibest/plugin"
 export default Plugin.define({
   id: "shared",
-  effect: (ctx) => S.is(S.String)("x") && new SessionRefused({ plugin: "shared", reason: "r" })._tag === "SessionRefused"
-    ? ctx.session.hook("start.before", () => Effect.void)
-    : Effect.die("effect/Schema or @vibest/plugin is not usable"),
+  setup: async (ctx) => {
+    if (new SessionRefused({ reason: "r" })._tag !== "SessionRefused") throw new Error("@vibest/plugin is not usable")
+    await ctx.session.hook("start.before", () => {})
+  },
 })
 `,
-  "bundled/index.ts": `import { Plugin } from "@vibest/plugin/effect"
-import * as E from "effect"
-export default Plugin.define({ id: "bundled", effect: (ctx) => ("ownCopy" in E ? E.Effect.die("own copy") : ctx.session.hook("start.before", () => E.Effect.void)) })
+  "bundled/index.ts": `import * as P from "@vibest/plugin"
+export default P.Plugin.define({ id: "bundled", setup: async (ctx) => { if ("ownCopy" in P) throw new Error("own copy"); await ctx.session.hook("start.before", () => {}) } })
 `,
-  "bundled/node_modules/effect/package.json": `{ "name": "effect", "version": "0.0.0", "type": "module", "main": "index.js" }`,
-  "bundled/node_modules/effect/index.js": "export const ownCopy = true\n",
+  "bundled/node_modules/@vibest/plugin/package.json": `{ "name": "@vibest/plugin", "version": "0.0.0", "type": "module", "main": "index.js" }`,
+  "bundled/node_modules/@vibest/plugin/index.js": "export const ownCopy = true\n",
+  "effect-form.ts": `import { Effect } from "effect"\nexport default { id: "effect-form", effect: () => Effect.void }\n`,
   "broken.ts": "export default 42\n",
 }
 
@@ -96,7 +95,7 @@ beforeAll(() => {
 }, 120_000)
 
 it(
-  "P11: the compiled binary maps effect, effect/* and @vibest/plugin to its own instances, even for a plugin with its own copy of effect",
+  "P11: the compiled binary gives a plugin its own @vibest/plugin, even one with its own copy, and its own effect, and loads the { id, effect } and { id, setup } forms",
   { timeout: 60_000 },
   async () => {
     const home = await fsPromises.mkdtemp(path.join(os.tmpdir(), "vibest-p11-"))
@@ -111,13 +110,20 @@ it(
         const listed = await listUntil(list, (rows) => {
           const status = Object.fromEntries(rows.map((p) => [path.basename(p.pluginId), p.status]))
 
-          return status["shared"] === "active" && status["bundled"] === "active" && status["broken.ts"] === "failed"
+          return (
+            status["shared"] === "active" &&
+            status["bundled"] === "active" &&
+            status["effect-form"] === "active" &&
+            status["broken.ts"] === "failed"
+          )
         })
 
         const status = Object.fromEntries(listed.map((p) => [path.basename(p.pluginId), [p.status, p.error]]))
         assert.deepStrictEqual(status["shared"], ["active", undefined])
         assert.deepStrictEqual(status["bundled"], ["active", undefined])
         assert.strictEqual(status["broken.ts"]?.[0], "failed")
+        assert.deepStrictEqual(status["effect-form"], ["active", undefined])
+        assert.include(status["broken.ts"]?.[1], "Plugin.define({ id, effect })")
       })
     } finally {
       await fsPromises.rm(home, { recursive: true, force: true })
@@ -155,23 +161,21 @@ it(
     )
     await fsPromises.writeFile(
       path.join(home, "plugins", "lazy", "index.ts"),
-      `import { Plugin } from "@vibest/plugin/effect"
-import { Effect } from "effect"
+      `import { Plugin } from "@vibest/plugin"
 import fs from "node:fs"
 const home = process.env.VIBEST_HOME!
 const lazy = () => import("./lazy.ts")
 export default Plugin.define({
   id: "lazy",
-  effect: () =>
-    Effect.gen(function* () {
-      const first = yield* Effect.promise(lazy)
-      const timer = setInterval(() => {
-        if (!fs.existsSync(home + "/trigger")) return
-        clearInterval(timer)
-        void lazy().then((again) => fs.appendFileSync(home + "/lazy.log", (again === first ? "same" : "different") + "\\n"))
-      }, 50)
-      yield* Effect.addFinalizer(() => Effect.sync(() => clearInterval(timer)))
-    }),
+  setup: async () => {
+    const first = await lazy()
+    const timer = setInterval(() => {
+      if (!fs.existsSync(home + "/trigger")) return
+      clearInterval(timer)
+      void lazy().then((again) => fs.appendFileSync(home + "/lazy.log", (again === first ? "same" : "different") + "\\n"))
+    }, 50)
+    return () => clearInterval(timer)
+  },
 })
 `,
     )
@@ -181,7 +185,7 @@ export default Plugin.define({
         await listUntil(list, (l) => l[0]?.status === "active")
         await fsPromises.writeFile(
           path.join(home, "plugins", "zz-other.ts"),
-          `import { Plugin } from "@vibest/plugin/effect"\nimport { Effect } from "effect"\nexport default Plugin.define({ id: "other", effect: () => Effect.void })\n`,
+          `import { Plugin } from "@vibest/plugin"\nexport default Plugin.define({ id: "other", setup: () => {} })\n`,
         )
         await listUntil(list, (l) => l[1]?.status === "active")
         await fsPromises.writeFile(path.join(home, "trigger"), "")

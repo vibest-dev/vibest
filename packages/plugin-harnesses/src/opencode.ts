@@ -1,4 +1,4 @@
-import { Harness } from "@vibest/plugin/effect"
+import { Harness } from "@vibest/plugin/builtin"
 
 const MODEL_LINE = /^([^\s/]+)\/(\S+)$/
 

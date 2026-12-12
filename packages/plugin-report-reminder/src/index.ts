@@ -1,4 +1,4 @@
-import { Plugin, type Session } from "@vibest/plugin/effect"
+import { Plugin, type Session } from "@vibest/plugin/builtin"
 import { Effect, Stream } from "effect"
 
 const ID = "vibest.report-reminder"
@@ -8,10 +8,9 @@ export default Plugin.define({
   effect: (ctx) => {
     const remind = (session: Session.Info, execution: number) =>
       ctx.session
-        .send({
-          to: session.parentSessionId!,
+        .send(session.parentSessionId!, {
           text: `${session.title} (${session.sessionId}) completed execution ${execution} without sending a message.`,
-          request: `${ID}:${session.sessionId}:${execution}`,
+          requestId: `${ID}:${session.sessionId}:${execution}`,
         })
         .pipe(Effect.catch((e) => Effect.logWarning(`${ID}: ${e.message}`)))
 
