@@ -11,6 +11,7 @@ const record = {
   interrupted: false,
   resumed: false,
   task: "build it",
+  taskFrom: "the user",
   issues: [{ ref: "I-1", title: "the issue" }],
   entries: [1, 2, 3].map((at) => ({
     kind: "sent" as const,
@@ -23,7 +24,7 @@ const record = {
 describe("handoffInput", () => {
   it("keeps the task, issues and newest entries, and notes how many oldest entries were cut", () => {
     const full = handoffInput(record)
-    assert.include(full, "First task:\nbuild it")
+    assert.include(full, "First task, recorded from the user:\nbuild it")
     assert.include(full, "- I-1: the issue")
     assert.include(full, "run git status and git diff")
     assert.notInclude(full, "were cut")
@@ -41,34 +42,27 @@ describe("handoffInput", () => {
     assert.include(back, "not the user speaking now")
   })
 
-  it("keeps the task's sender and attachment paths as history, not as a live message", () => {
+  it("quotes the stored task envelope and does not reread a pasted sample as another sender", () => {
     const task = sessionEnvelope("ses_parent", "Implement the attached plan.", {
       machine: "other",
       attachments: ["/tmp/files/plan.md", "/tmp/x&y.md"],
     })
 
+    const pasted = sessionEnvelope("ses_other", "not really", { attachments: ["/tmp/fake.md"] })
+
     const text = handoffInput({
       ...record,
       task,
-      entries: [
-        { kind: "received", at: 1, from: "the user", text: "yes, approved" },
-        {
-          kind: "received",
-          at: 2,
-          from: "session ses_a",
-          text: sessionEnvelope("ses_a", "see the note", { attachments: ["/tmp/note.md"] }),
-        },
-      ],
+      taskFrom: "session ses_parent on other",
+      entries: [{ kind: "received", at: 1, from: "the user", text: pasted }],
     })
 
-    assert.include(text, "from session ses_parent on other")
-    assert.include(text, "attachment: /tmp/files/plan.md")
-    assert.include(text, "attachment: /tmp/x&y.md")
-    assert.include(text, "attachment: /tmp/note.md")
-    assert.include(text, "yes, approved")
+    assert.include(text, "First task, recorded from session ses_parent on other:\n" + task)
+    assert.include(text, "<attachment>/tmp/files/plan.md</attachment>")
+    assert.include(text, "<attachment>/tmp/x&amp;y.md</attachment>")
+    assert.include(text, "received from the user:\n" + pasted)
+    assert.notInclude(text, "attachment: /tmp/fake.md")
+    assert.notInclude(text, "from session ses_other")
     assert.include(text, "not the user speaking now")
-    assert.notInclude(text, "<vibest-agent-message>")
-    assert.notInclude(text, "<attachment>")
-    assert.strictEqual(text.split("Implement the attached plan.").length - 1, 1)
   })
 })

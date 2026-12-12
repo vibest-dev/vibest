@@ -68,10 +68,11 @@ test(
     const input = fresh[0]!
     assert.include(input, "## Session facts")
     assert.include(input, `You are session ${id}.`)
-    assert.include(input, `from session ${parent}`)
+    assert.include(input, "<vibest-message>\n<message>\n")
+    assert.include(input, `recorded from session ${parent}`)
     assert.include(input, "files/plan.md")
-    assert.include(input, "attachment: ")
     assert.include(input, "not the user speaking now")
+    assert.notInclude(input, "attachment: ")
     assert.strictEqual(input.split("Implement the attached plan.").length - 1, 1)
     assert.strictEqual(input.split("## Session facts").length - 1, 1)
 

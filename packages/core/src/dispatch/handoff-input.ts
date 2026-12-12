@@ -1,4 +1,3 @@
-import { recordedBody, recordedTask } from "../session/replies.ts"
 import type { RecordEntry } from "../session/sql-reads.ts"
 
 export const HANDOFF_INPUT_LIMIT = 60_000
@@ -11,6 +10,7 @@ export interface HandoffRecord {
   readonly interrupted: boolean
   readonly resumed: boolean
   readonly task: string | undefined
+  readonly taskFrom: string | undefined
   readonly issues: ReadonlyArray<{ readonly ref: string; readonly title: string }>
   readonly entries: ReadonlyArray<RecordEntry>
 }
@@ -31,9 +31,9 @@ const when = (at: number) => new Date(at).toISOString()
 const line = (entry: RecordEntry) => {
   switch (entry.kind) {
     case "received":
-      return `[${when(entry.at)}] received from ${entry.from}:\n${recordedBody(entry.text)}`
+      return `[${when(entry.at)}] received from ${entry.from}:\n${entry.text}`
     case "sent":
-      return `[${when(entry.at)}] sent to session ${entry.to}:\n${recordedBody(entry.text)}`
+      return `[${when(entry.at)}] sent to session ${entry.to}:\n${entry.text}`
     case "execution":
       return [
         `[${when(entry.at)}] execution ${entry.id} ended ${entry.outcome}`,
@@ -57,7 +57,9 @@ export const handoffInput = (record: HandoffRecord, limit = HANDOFF_INPUT_LIMIT)
   ].join(" ")
 
   const fixed = [
-    ...(record.resumed || record.task === undefined ? [] : [`First task:\n${recordedTask(record.task)}`]),
+    ...(record.resumed || record.task === undefined
+      ? []
+      : [`First task, recorded from ${record.taskFrom}:\n${record.task}`]),
     ...(record.resumed || record.issues.length === 0
       ? []
       : [`Issues it is on:\n${record.issues.map((issue) => `- ${issue.ref}: ${issue.title}`).join("\n")}`]),

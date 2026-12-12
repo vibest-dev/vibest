@@ -17,6 +17,7 @@ import { Cause, Effect, Predicate, Ref } from "effect"
 import { archived, exitedAt, terminalOf } from "../database/rows.ts"
 import { Harness, harnessList, preflight } from "../harness.ts"
 import { Harnesses, unprovided } from "../harness/registry.ts"
+import { InboxStore } from "../inbox/store.ts"
 import { IssueStore } from "../issue/store.ts"
 import { Plugins, type Routing } from "../plugin.ts"
 import { Runtimes, type Terminal } from "../runtime/registry.ts"
@@ -73,6 +74,7 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
     const launcher = yield* Launcher.Service
     const executions = yield* Executions.Service
     const issueStore = yield* IssueStore.Service
+    const inboxStore = yield* InboxStore.Service
     const secrets = yield* Secret.Service
     const { startOf, provided, chosenRuntime } = start
 
@@ -120,7 +122,7 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
           directory: root,
           agent: session.agent,
           parentSessionId: session.parentSessionId ?? undefined,
-          prompt: secrets.redact(task === undefined ? "" : unwrapped(task)),
+          prompt: secrets.redact(task === undefined ? "" : unwrapped(task.text)),
           harness: input.harness ?? from.harness,
           provider,
           model,
@@ -190,7 +192,8 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
 
         const start = yield* startOf({ ...session, choice }, routing)
         const earlier = yield* sessionStore.conversationOf(id, choice.harness, choice.provider)
-        const resumed = earlier !== undefined && start.resume === earlier.conversation
+
+        const resumed = start.resume !== undefined && (yield* sessionStore.canResumeConversation(id, start.resume))
 
         const candidate = live ? yield* sessionStore.startCandidate(id, start) : undefined
         const opened = yield* Ref.make<Terminal | undefined>(undefined)
@@ -225,7 +228,12 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
         const switched = yield* locks.withLock(id)(
           Effect.gen(function* () {
             const before = yield* sessionStore.getSession(id)
-            const record = yield* sessionStore.sessionRecord(id, resumed ? earlier.lastExecution : 0)
+
+            const record = yield* sessionStore.sessionRecord(
+              id,
+              resumed && earlier !== undefined ? earlier.lastExecution : 0,
+            )
+
             const issues = (yield* issueStore.list(session.projectId)).filter((issue) => issue.sessions.includes(id))
 
             const recordText = handoffInput({
@@ -235,16 +243,18 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
               actor: actorLabel(actor),
               interrupted: candidate !== undefined && before?.openExecution != null,
               resumed,
-              task: record.task,
+              task: record.task?.text,
+              taskFrom: record.task?.from,
               issues: issues.map((issue) => ({ ref: `I-${issue.number}`, title: issue.title })),
               entries: record.entries,
             })
 
-            const inlineFresh = !resumed && (yield* harnesses.get(choice.harness)).systemPromptInPrompt
+            const carried = (yield* inboxStore.untakenTask(id)) !== undefined
+            const notice = noticeEnvelope(recordText)
 
-            const text = inlineFresh
-              ? withTask(yield* launcher.systemPromptOf(session), recordText)
-              : noticeEnvelope(recordText)
+            const bootstrap = !resumed && !carried && (yield* harnesses.get(choice.harness)).systemPromptInPrompt
+
+            const text = bootstrap ? withTask(yield* launcher.systemPromptOf(session), notice) : notice
 
             const done = yield* sessionStore.switchCarrier(
               id,

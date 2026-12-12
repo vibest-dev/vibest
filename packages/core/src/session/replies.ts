@@ -85,54 +85,6 @@ const ENVELOPED =
 
 export const unwrapped = (rendered: string) => ENVELOPED.exec(rendered)?.[2] ?? rendered
 
-const unescapeField = (value: string) => value.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&")
-
-const fieldLines = (rendered: string) => {
-  if (ENVELOPED.exec(rendered) === null) return undefined
-  const head = rendered.slice(0, rendered.indexOf("\n<message>\n"))
-  const fields: Array<readonly [string, string]> = []
-
-  for (const line of head.split("\n")) {
-    const field = /^<([a-z-]+)>([^<\n]*)<\/\1>$/.exec(line)
-
-    if (field !== null) fields.push([field[1]!, unescapeField(field[2]!)])
-  }
-
-  return fields
-}
-
-const speakerOf = (fields: ReadonlyArray<readonly [string, string]>) => {
-  const value = (name: string) => fields.find(([key]) => key === name)?.[1]
-  const sessionId = value("session-id")
-  const machine = value("machine")
-  const plugin = value("plugin")
-
-  if (sessionId !== undefined) return `from session ${sessionId}${machine === undefined ? "" : ` on ${machine}`}`
-
-  return plugin === undefined ? undefined : `from plugin ${plugin}`
-}
-
-const attachmentLines = (fields: ReadonlyArray<readonly [string, string]>) =>
-  fields.flatMap(([key, file]) => (key === "attachment" ? [`attachment: ${file}`] : []))
-
-export const recordedTask = (rendered: string) => {
-  const fields = fieldLines(rendered)
-
-  if (fields === undefined) return rendered
-  const speaker = speakerOf(fields)
-
-  return [...(speaker === undefined ? [] : [speaker]), ...attachmentLines(fields), unwrapped(rendered)].join("\n")
-}
-
-export const recordedBody = (rendered: string) => {
-  const fields = fieldLines(rendered)
-
-  if (fields === undefined) return rendered
-  const attachments = attachmentLines(fields)
-
-  return attachments.length === 0 ? unwrapped(rendered) : `${attachments.join("\n")}\n${unwrapped(rendered)}`
-}
-
 type Delivered = {
   readonly sender: Actor
   readonly text: string
