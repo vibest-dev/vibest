@@ -154,9 +154,10 @@ The built-in `vibest.guard` registers `tool.hook("experimental.execute.before")`
 In the Promise form, a rejection that nothing handles, such as one thrown inside a plugin's
 `void (async () => { ... })()` loop, is caught at the process boundary: vibestd keeps running, logs it, and when the
 rejection came from a plugin's own code or from a call it made through its context, counts it in that plugin's
-`crashed` with `lastError` "unhandled rejection: ...". In the Effect form, a fiber of the plugin that fails (for
-example a `Stream.runForEach` forked with `Effect.forkScoped`) is the plugin's own failure: vibestd logs it naming
-the plugin and counts it with `lastError` "fiber failed: ...". `vibest doctor` shows the error beside the plugin,
+`crashed` with `lastError` "unhandled rejection: ...". In the Effect form, a fiber forked into the plugin's scope that fails while nobody joins it (for
+example a `Stream.runForEach` forked with `Effect.forkScoped`) is the plugin's own failure: vibestd logs it naming the
+plugin and counts it once with `lastError` "fiber failed: ...". A failure the plugin observes (caught, joined, or a
+hook callback's own result) is not counted by this. `vibest doctor` shows the error beside the plugin,
 which stays active.
 
 ## G23. Test fixtures with the built-in context load only from the listed folders

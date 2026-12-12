@@ -45,8 +45,10 @@ interface Plugin {
   registers, the finalizers it adds and the fibers it forks with `Effect.forkScoped` end then.
 - The only service in a plugin's context is that `Scope` (with vibestd's logger and tracer). A plugin that asks for
   any other service does not typecheck, and at run time it does not find one, whatever it imports.
-- A fiber of the plugin that fails is the plugin's own failure: vibestd keeps running, logs it naming the plugin, and
-  counts it in `crashed` with `lastError` "fiber failed: ...", which `vibest doctor` shows.
+- Fork long-running work (a loop over `event.subscribe`, a poller) with `Effect.forkScoped`, so unloading the plugin
+  stops it. Such a fiber that fails while nobody joins it is the plugin's own failure: vibestd keeps running, logs it
+  naming the plugin, and counts it once in `crashed` with `lastError` "fiber failed: ...", which `vibest doctor` shows.
+  A failure the plugin observes (joined, caught, or the result of its setup or of a hook callback) is not counted again.
 
 ### The Promise form
 

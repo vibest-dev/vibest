@@ -1,10 +1,10 @@
-import { Cause, Context as Services, Effect, Exit, Option, Scope, Stream } from "effect"
+import { Cause, Context as Services, Effect, Exit, Fiber, Option, Scope, Stream } from "effect"
 import { expect, test } from "vitest"
 
 import type { Context } from "../src/builtin/index.ts"
-import type { SessionStartBefore } from "../src/domain.ts"
+import { SessionRefused, SessionSendFailed, type SessionStartBefore } from "../src/domain.ts"
 import { fromPublic } from "../src/public/adapter.ts"
-import type { StartBefore } from "../src/public/plugin.ts"
+import type { Plugin, StartBefore } from "../src/public/plugin.ts"
 
 const registration = { dispose: Effect.void }
 
@@ -191,24 +191,75 @@ test("a user Effect plugin runs with only Scope: a built-in service is not reach
   expect(seen).toEqual([false])
 })
 
-test("a fiber of a user Effect plugin that fails is reported once to vibestd, naming the error", async () => {
+const failuresOf = async (plugin: Plugin, decorate: (host: Context) => Context = (host) => host) => {
   const failures: Array<string> = []
+  let hook: Parameters<Context["session"]["hook"]>[1] | undefined
   const scope = Scope.makeUnsafe()
 
-  await Effect.runPromise(
-    fromPublic({
-      id: "t",
-      effect: () =>
-        Effect.forkScoped(Effect.andThen(Effect.yieldNow, Effect.die(new Error("loop broke")))).pipe(Effect.asVoid),
-    })(
-      hostWith(
-        () => {},
-        (cause) => void failures.push(String(Cause.squash(cause))),
-      ),
-    ).pipe(Scope.provide(scope)),
+  const host = hostWith(
+    (callback) => (hook = callback),
+    (cause) => void failures.push(String(Cause.squash(cause))),
   )
+
+  await Effect.runPromise(fromPublic(plugin)(decorate(host)).pipe(Scope.provide(scope)))
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  const hookExit = hook === undefined ? undefined : await Effect.runPromiseExit(hook(startEvent()))
   await new Promise((resolve) => setTimeout(resolve, 10))
   await Effect.runPromise(Scope.close(scope, Exit.void))
 
+  return { failures, hookExit }
+}
+
+test("a fiber forked into the plugin's scope that fails is reported once to vibestd, naming the error", async () => {
+  const { failures } = await failuresOf({
+    id: "t",
+    effect: () =>
+      Effect.forkScoped(Effect.andThen(Effect.yieldNow, Effect.die(new Error("loop broke")))).pipe(Effect.asVoid),
+  })
+
   expect(failures).toEqual(["Error: loop broke"])
+})
+
+test("a failure somebody observes is not reported: caught after a timeout, joined, or a hook's own result", async () => {
+  const caught = await failuresOf(
+    {
+      id: "t",
+      effect: ({ session }) =>
+        session.send("ses_0123456789abABCDEFGHIJKLMN", { text: "hi" }).pipe(
+          Effect.timeout("1 second"),
+          Effect.catch(() => Effect.void),
+        ),
+    },
+    (host) => ({
+      ...host,
+      session: { ...host.session, send: () => Effect.fail(new SessionSendFailed({ message: "no such session" })) },
+    }),
+  )
+
+  const joined = await failuresOf({
+    id: "t",
+    effect: () =>
+      Effect.forkScoped(Effect.andThen(Effect.yieldNow, Effect.fail("joined"))).pipe(
+        Effect.flatMap(Fiber.join),
+        Effect.catch(() => Effect.void),
+      ),
+  })
+
+  const refused = await failuresOf({
+    id: "t",
+    effect: ({ session }) =>
+      session
+        .hook("start.before", () => Effect.fail(new SessionRefused({ reason: "no" })).pipe(Effect.timeout("1 second")))
+        .pipe(Effect.asVoid),
+  })
+
+  const crashed = await failuresOf({
+    id: "t",
+    effect: ({ session }) =>
+      session.hook("start.before", () => Effect.die(new Error("hook broke"))).pipe(Effect.asVoid),
+  })
+
+  expect([caught.failures, joined.failures, refused.failures, crashed.failures]).toEqual([[], [], [], []])
+  expect(refused.hookExit !== undefined && failure(refused.hookExit)).toContain("SessionRefused")
+  expect(crashed.hookExit !== undefined && failure(crashed.hookExit)).toContain("hook broke")
 })

@@ -5,6 +5,7 @@ import {
   Context as Services,
   Effect,
   Exit,
+  Fiber,
   Metric,
   Predicate,
   References,
@@ -177,7 +178,7 @@ const promiseContextOf = (context: Context, pluginId: string) =>
       Promise.resolve()
         .then(work)
         .catch((cause: Error) =>
-          Promise.reject(Object.assign(new Error(`${operation}: ${cause.message}`, { cause }), { pluginId })),
+          Promise.reject(Object.assign(new Error(cause.message, { cause }), { operation, pluginId })),
         )
 
     const register = (registering: Effect.Effect<Registration, never, Scope.Scope>) =>
@@ -242,24 +243,29 @@ const promiseContextOf = (context: Context, pluginId: string) =>
     return Object.freeze(promiseContext)
   })
 
-const supervised = (failed: (cause: Cause.Cause<unknown>) => void): Metric.FiberRuntimeMetricsService => {
-  const seen = new WeakSet<object>()
+const scopedFibers = (scope: Scope.Scope): ReadonlyArray<Fiber.Fiber<unknown, unknown>> => {
+  if (!Predicate.isTagged(scope.state, "Open")) return []
+  const { finalizerKey, finalizers } = scope.state
+  const keys = finalizers === undefined ? [finalizerKey] : [...finalizers.keys()]
 
-  return {
-    recordFiberStart: () => undefined,
-    recordFiberEnd: (_, exit) => {
-      if (Exit.isSuccess(exit) || Cause.hasInterruptsOnly(exit.cause)) return
-      const error = Cause.squash(exit.cause)
-
-      if (Predicate.isObject(error)) {
-        if (seen.has(error)) return
-        seen.add(error)
-      }
-
-      failed(exit.cause)
-    },
-  }
+  return keys.filter((key) => Fiber.isFiber(key))
 }
+
+const observers = (fiber: Fiber.Fiber<unknown, unknown>) =>
+  Predicate.hasProperty(fiber, "_observers") && Array.isArray(fiber._observers) ? fiber._observers.length : 1
+
+const supervised = (
+  scope: Scope.Scope,
+  failed: (cause: Cause.Cause<unknown>) => void,
+): Metric.FiberRuntimeMetricsService => ({
+  recordFiberStart: () => undefined,
+  recordFiberEnd: (_, exit) => {
+    if (Exit.isSuccess(exit) || Cause.hasInterruptsOnly(exit.cause)) return
+    const fiber = scopedFibers(scope).find((scoped) => scoped.pollUnsafe() === exit)
+
+    if (fiber !== undefined && observers(fiber) === 1) failed(exit.cause)
+  },
+})
 
 const logging = <R>(outer: Services.Context<R>) =>
   Services.pick(References.CurrentLoggers, References.MinimumLogLevel, Tracer.Tracer)(outer)
@@ -268,7 +274,7 @@ const isolation = (host: BuiltinContext) =>
   Effect.map(Effect.context<Scope.Scope>(), (outer) =>
     Services.pick(Scope.Scope)(outer).pipe(
       Services.merge(logging(outer)),
-      Services.add(Metric.FiberRuntimeMetrics, supervised(host.failed)),
+      Services.add(Metric.FiberRuntimeMetrics, supervised(Services.get(outer, Scope.Scope), host.failed)),
     ),
   )
 
