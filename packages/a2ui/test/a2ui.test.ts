@@ -25,10 +25,17 @@ describe("a2ui", () => {
     assert.include("error" in compiled ? compiled.error : "", 'Event("reply", userMessage=...)')
   })
 
-  it("keeps skills/attention/SKILL.md as the generator writes it (pnpm exec turbo run codegen)", () => {
-    assert.strictEqual(
-      fs.readFileSync(path.resolve(packageDir, "../../skills/attention/SKILL.md"), "utf8"),
-      skill(card("1-decision.a2ui")),
-    )
+  it("keeps skills/a2ui/SKILL.md as the generator writes it (pnpm exec turbo run codegen)", () => {
+    const example = card("1-decision.a2ui")
+
+    assert.strictEqual(fs.readFileSync(path.resolve(packageDir, "../../skills/a2ui/SKILL.md"), "utf8"), skill(example))
+    assert.isTrue("messages" in compile(`<a2ui>\nsurface("main")\n${example.trim()}\n</a2ui>\n`))
+  })
+
+  it("keeps the attention skill as the workflow and points at a2ui for the ui", () => {
+    const attention = fs.readFileSync(path.resolve(packageDir, "../../skills/attention/SKILL.md"), "utf8")
+
+    assert.include(attention, "vibest skill get a2ui")
+    assert.notInclude(attention, "Positional Component Signatures")
   })
 })
