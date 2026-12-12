@@ -853,7 +853,7 @@ const keepSpaces = (groups: readonly ProjectGroup[], moving: Set<string>, cx: Co
 
       if (s === undefined) continue
 
-      const shown = paneOf(step.terminal)?.focused === true
+      const shown = activeFocus()?.terminal === step.terminal
 
       moving.add(step.terminal)
       moveIntoProject(step.terminal, s, cx)
