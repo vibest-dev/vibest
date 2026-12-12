@@ -1,17 +1,24 @@
 # Release
 
-1. **Trunk-based: `main` never carries a release version.** Every workspace package.json on `main` holds the development
-   version `0.0.2-dev`; there is no version bump commit or pull request, and the tag `v<version>` is the only record of a
-   release. `0.0.2-dev` sorts after every `0.0.2-beta.N` and `0.0.1` release, so a build from `main` is never
-   offered an update to an older beta and `vibest upgrade` installs nothing on it; E2E's older versions (digits zeroed:
-   `0.0.0-dev`, and `0.0.0-old`) sort before it. Builds from different commits of `main` share it: like any two builds
-   of one version, they do not tell each other apart. When the release line moves past it (a `0.0.3` beta, or the
-   stable `0.0.2` itself), raise it on `main` in an ordinary pull request (`0.0.3-dev`); that is not a release.
+1. **The version committed on `main` is the release.** The root `package.json` and every first-party workspace package,
+   including private apps, the website, docs, e2e, replay, tools and skills, hold that one version. There is no separate
+   development version. Bump them together on a branch with the installed bumpp and no package list:
+
+   `pnpm exec bumpp --recursive --release <x.y.z|x.y.z-beta.n> --no-commit --no-tag --no-push --yes`
+
+   `--recursive` reads `pnpm-workspace.yaml`. A `package.json` with no `version` is not a package and is left unchanged.
+   Running the same command again changes nothing. bumpp does not tag or push; the tag `v<version>` is still only created
+   by the Release workflow. That workflow builds, tags and publishes the version committed in the selected commit. It does
+   not choose or write another. `-f version=` overrides `-f bump=`; either must select the committed version, and a
+   different one is rejected. `x.y.z-beta.n` is a beta and `x.y.z` is stable, so a build from `main` follows the channel
+   of the version it carries. A newer version sorts after every release before it, so `vibest upgrade` does not offer a
+   downgrade. Two builds of one version do not tell each other apart.
+
 2. **The Release workflow** (`.github/workflows/release.yml`) is the only way to release, started by the owner on
    `main` from the Actions page or with `gh workflow run release.yml -R vibest-dev/vibest --ref main`. It releases one
    known-good commit of `main` (`-f commit=<sha>`, an ancestor of `main`; without it, the head of `main`). The version
-   comes from the `v*` tags: `-f bump=beta` (the default) is the next beta, `-f bump=patch|minor|major` a stable
-   release, `-f version=<x.y.z-beta.n|x.y.z>` an exact one; a stable release needs notes (`-f release_notes=<markdown>`
+   is the one committed there. `-f version=<x.y.z-beta.n|x.y.z>` overrides `-f bump=beta|patch|minor|major`; either must
+   be that committed version. A stable release needs notes (`-f release_notes=<markdown>`
    or a CHANGELOG.md section `## <version>`). The workflow's jobs are the procedure: they run the whole of
    `pnpm verify --no-cache` on that commit (its E2E suites name every area exactly once, `e2e/test/suites.test.ts`), wait
    for the owner's approval (environment `release`), and only then tag that commit and publish exactly the files verify
@@ -47,7 +54,7 @@
    (never moving `latest`) and is a GitHub prerelease. `install.sh` installs the newest stable (Latest)
    and fails, naming `--beta`, when there is none; `install.sh --beta` installs the newest release of either channel,
    read from the release list (`releases.atom`). `vibest upgrade` follows the channel of the installed version: a stable
-   updates to the newest stable only, a beta (and a build from `main`, `0.0.2-dev`) to the newest release of either
+   updates to the newest stable only, a beta to the newest release of either
    channel, so a beta user moves to a stable once it is newer. An npm install
    reads the same from `@vibest/cli`'s dist-tags (`latest` for stable, the newer of `latest` and `beta` for either
    channel). Both channels stay in this same workflow file: npm trusted publishing binds each package to one workflow
@@ -60,8 +67,8 @@
    the version is already released. Agents never approve the `release` environment, push `v*` tags, or publish to npm
    themselves.
 7. Only the owner's runs do anything: anyone else's run is skipped.
-8. A new package goes into the workflow's `VERSIONED` list, and every file in it holds `0.0.2-dev` on `main`. bumpp gets the files, not `-r`: `-r`
-   would also rewrite the unreleased `tools/bench` and `e2e`.
+8. A new workspace package is added to `pnpm-workspace.yaml` and holds the same version as the rest. bumpp `--recursive` and the
+   release plan see it. The workflow has no package list.
 9. The gate is `pnpm verify` as it is: the workflow runs its stages (`--stage`, `--leg`, areas) in parallel jobs and
    replaces no part of it with other commands. Every stage, every leg and every area must run: a new area goes into
    a suite of the matrix (ci.yml runs the same suites when started by hand, e2e/test/suites.test.ts). A part the runner cannot run fails the run; fix the runner or verify, never narrow the gate.

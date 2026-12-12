@@ -1,23 +1,21 @@
 name: Release
 
 # The only way to release (.agents/rules/release.md, which also lists the GitHub and npm settings it needs). Trunk-based:
-# main never carries a release version; its package.json files hold the development version 0.0.2-dev, and the tag
-# v<version> is the only record of a release. The owner starts this workflow on main from the Actions page, or
+# the selected commit already carries its release version in the root and every first-party package.json. The tag
+# v<version> records the release. The owner starts this workflow on main from the Actions page, or
 #   gh workflow run release.yml -R vibest-dev/vibest --ref main [-f commit=<sha>] [-f bump=beta|patch|minor|major]
 #     [-f version=<exact version>] [-f release_notes=<markdown>] [-f provenance=false]
 # commit: the known-good commit of main to release, empty for main's head; it must be an ancestor of main. Every job
-# builds, verifies, tags and publishes exactly that commit. The version comes from the tags only: bump beta (the
-# default) is the next x.y.z-beta.n after the highest tag; patch, minor and major bump the highest stable tag (with no
-# stable yet, the base of the highest beta: 0.0.1-beta.20 with patch is 0.0.1). version overrides the bump with an exact
-# version. Either way it must be newer than every release: x.y.z-beta.n is a beta, x.y.z is stable. bumpp sets it in
-# every package.json of VERSIONED, in each job's own checkout only. A stable release needs notes (release_notes, or a
-# CHANGELOG.md section for the version); a beta's are optional. During Public Beta, a stable release goes to npm's
+# builds, verifies, tags and publishes exactly that commit, at the version committed in it. No job rewrites a manifest.
+# bump, or version when it is set, must select that committed version (version overrides bump); a different one is
+# rejected. It must be newer than every release: x.y.z-beta.n is a beta, x.y.z is stable. A stable release needs notes
+# (release_notes, or a CHANGELOG.md section for the version); a beta's are optional. During Public Beta, a stable release goes to npm's
 # `latest` and `beta` and is GitHub's Latest; a beta goes only to npm's `beta` and is a GitHub prerelease
 # (.agents/rules/release.md section 4).
 # Started by hand, not by a push to main: the owner chooses when. The file name stays release.yml: npm trusted
 # publishing binds each package to it.
 # It never pushes to main. plan decides the commit and the version. The release gate is pnpm verify, whose stages run as
-# parallel jobs on that commit with the version set (no job changes the tree): build builds once and packs what ships
+# parallel jobs on that commit at its committed version (no job changes the tree): build builds once and packs what ships
 # (the linux-x64 curl archive and every npm tarball), checks the tarballs and records the SHA-256 of every file;
 # typecheck and test run the unit gates; e2e runs every E2E check of the gate on the curl install (the archive) of
 # build's exact bytes, one job per functional suite of areas, and e2e-npm the install and launch checks on the npm install (the tarballs). darwin
@@ -48,13 +46,13 @@ on:
         default: ""
         type: string
       bump:
-        description: "beta: the next x.y.z-beta.n after the highest tag; patch, minor, major: a stable x.y.z from the highest stable tag"
+        description: "Must select the version committed on the commit: beta, or patch, minor, major for a stable version. version overrides this."
         required: true
         default: beta
         type: choice
         options: [beta, patch, minor, major]
       version:
-        description: "An exact version instead of the bump, beta (0.1.0-beta.2) or stable (0.1.0)"
+        description: "The committed version, when passed instead of bump. A different version is rejected."
         required: false
         default: ""
         type: string
@@ -89,9 +87,6 @@ defaults:
 
 # What pnpm verify's E2E checks drive is pinned in .github/actions/e2e-tools.
 env:
-  # Every workspace package moves together: workspace:* resolves to it, and the binary and plugins embed it. A run sets
-  # the release version in each, in its own checkout.
-  VERSIONED: packages/*/package.json skills/package.json tools/tsconfig/package.json tools/verify/package.json
   # A runner is a dedicated VM: turbo uses all of its cores, where turbo.json's 2 keeps a shared development machine
   # responsive.
   TURBO_CONCURRENCY: 100%
@@ -145,12 +140,49 @@ jobs:
         run: |
           repo="https://github.com/$GITHUB_REPOSITORY.git"
           same() {
-            for f in $VERSIONED; do
-              v=$(node -p "require('./$f').version")
-              if [ "$v" != "$1" ]; then echo "::error::$f is $v, not $1"; exit 1; fi
-            done
+            EXPECTED=$1 node -e '
+            const fs = require("node:fs")
+            const path = require("node:path")
+            const expected = process.env.EXPECTED
+            const text = fs.readFileSync("pnpm-workspace.yaml", "utf8")
+            const patterns = []
+            let on = false
+            for (const line of text.split("\n")) {
+              if (line.startsWith("packages:")) { on = true; continue }
+              if (on && /^\S/.test(line)) break
+              const match = line.match(/^\s+-\s+(\S+)/)
+              if (on && match && !match[1].startsWith("!")) patterns.push(match[1])
+            }
+            const manifests = ["package.json"]
+            for (const pattern of patterns) {
+              const star = pattern.indexOf("*")
+              if (star === -1) {
+                const manifest = path.join(pattern, "package.json")
+                if (!fs.existsSync(manifest)) { console.error("::error::" + pattern + " is a workspace package with no package.json"); process.exit(1) }
+                manifests.push(manifest)
+                continue
+              }
+              const base = pattern.slice(0, star).replace(/\/$/, "")
+              const suffix = pattern.slice(star + 1)
+              if (suffix.includes("*") || suffix.includes("/")) { console.error("::error::unsupported workspace pattern " + pattern); process.exit(1) }
+              for (const name of fs.readdirSync(base)) {
+                if (suffix && !name.endsWith(suffix)) continue
+                const dir = path.join(base, name)
+                if (!fs.statSync(dir).isDirectory()) continue
+                const manifest = path.join(dir, "package.json")
+                if (!fs.existsSync(manifest)) continue
+                manifests.push(manifest)
+              }
+            }
+            for (const manifest of manifests) {
+              const pkg = JSON.parse(fs.readFileSync(manifest, "utf8"))
+              if (typeof pkg.name !== "string" || pkg.name === "") { console.error("::error::" + manifest + " is not a package"); process.exit(1) }
+              if (pkg.version !== expected) { console.error("::error::" + manifest + " is " + (pkg.version ?? "missing") + ", not " + expected); process.exit(1) }
+            }
+            '
           }
-          same "$(node -p 'require("./packages/cli/package.json").version')"
+          committed=$(node -p "require('./package.json').version")
+          same "$committed"
           # The newest of the release versions on stdin (x.y.z and x.y.z-beta.n; a release sorts after its betas).
           newest() {
             sed -n -e 's/^\([0-9][0-9]*\)\.\([0-9][0-9]*\)\.\([0-9][0-9]*\)$/\1 \2 \3 1 0 &/p' \
@@ -187,6 +219,10 @@ jobs:
               esac
             fi
             version="$major.$minor.$patch"
+          fi
+          if [ "$version" != "$committed" ]; then
+            echo "::error::this commit is $committed; the input selects $version"
+            exit 1
           fi
           if [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-beta\.[0-9]+$ ]]; then
             channel=beta dist_tag=beta
@@ -251,9 +287,6 @@ jobs:
           ref: ${{ needs.plan.outputs.sha }}
           persist-credentials: false
       - uses: ./.github/actions/setup
-      - uses: ./.github/actions/set-version
-        with:
-          version: ${{ env.VERSION }}
       # What ships: the curl archives for all targets except darwin-arm64 (built natively on macOS), and every npm
       # package tarball, packed once. The e2e jobs install from these files, not from anything they build.
       - run: >-
@@ -311,9 +344,6 @@ jobs:
           ref: ${{ needs.plan.outputs.sha }}
           persist-credentials: false
       - uses: ./.github/actions/setup
-      - uses: ./.github/actions/set-version
-        with:
-          version: ${{ needs.plan.outputs.version }}
       - run: pnpm run verify --no-cache --stage typecheck
       - uses: ./.github/actions/tree-unchanged
 
@@ -330,9 +360,6 @@ jobs:
           ref: ${{ needs.plan.outputs.sha }}
           persist-credentials: false
       - uses: ./.github/actions/setup
-      - uses: ./.github/actions/set-version
-        with:
-          version: ${{ needs.plan.outputs.version }}
       - uses: ./.github/actions/e2e-tools
       - run: pnpm run verify --no-cache --stage build,test
       - uses: ./.github/actions/tree-unchanged
@@ -374,9 +401,6 @@ jobs:
           ref: ${{ needs.plan.outputs.sha }}
           persist-credentials: false
       - uses: ./.github/actions/setup
-      - uses: ./.github/actions/set-version
-        with:
-          version: ${{ needs.plan.outputs.version }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: release
@@ -423,9 +447,6 @@ jobs:
           ref: ${{ needs.plan.outputs.sha }}
           persist-credentials: false
       - uses: ./.github/actions/setup
-      - uses: ./.github/actions/set-version
-        with:
-          version: ${{ needs.plan.outputs.version }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: release
@@ -469,9 +490,6 @@ jobs:
           name: release
           path: ${{ runner.temp }}/release
       - uses: ./.github/actions/setup
-      - uses: ./.github/actions/set-version
-        with:
-          version: ${{ env.VERSION }}
       - run: pnpm run verify --no-cache --stage build,archive --keep-archive "$RUNNER_TEMP/darwin/github"
       - name: Check the tarballs
         run: bun tools/verify/src/release-artifacts.ts "$VERSION" --from "$RUNNER_TEMP/release/npm"
