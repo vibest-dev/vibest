@@ -170,8 +170,7 @@ type endpointRequest struct {
 }
 
 type callAnswer struct {
-	value   any
-	present bool
+	data []byte
 }
 
 func paramValue(param Param, m *Matches) (any, bool, bool) {
@@ -307,8 +306,8 @@ func (r endpointRequest) orderedBody(endpoint *Endpoint, requestID string) any {
 }
 
 func send(client *api.Client, endpoint *Endpoint, request endpointRequest, requestID string) (callAnswer, error) {
-	value, present, err := client.Call(request.method, request.path+request.query, nil, request.orderedBody(endpoint, requestID))
-	return callAnswer{value, present}, err
+	data, err := client.Answer(request.method, request.path+request.query, nil, request.orderedBody(endpoint, requestID))
+	return callAnswer{data}, err
 }
 
 func emptyAnswer(endpoint *Endpoint, request endpointRequest) string {
@@ -322,24 +321,17 @@ func printEndpoint(endpoint *Endpoint, request endpointRequest, m *Matches, got 
 	if endpoint.Output == OutputNone {
 		return 0
 	}
-	if !got.present {
+	if len(got.data) == 0 {
 		return exitText(emptyAnswer(endpoint, request))
 	}
-	value, ok := got.value, true
-	switch endpoint.Output {
-	case OutputArray:
-		_, ok = value.([]any)
-	case OutputObject:
-		_, ok = value.(*sock.Object)
-	case OutputPage:
-		value, ok = expectPage(value)
-	case OutputTerminal:
+	if endpoint.Output == OutputTerminal {
+		value, err := parseAnswer(got.data)
+		if err != nil {
+			return exitWith(err)
+		}
 		return printTerminal(value)
 	}
-	if !ok {
-		return exitText(unexpectedPayload)
-	}
-	writeJSONLine(value)
+	printAnswer(got.data)
 	return 0
 }
 
@@ -467,10 +459,10 @@ func endpointCall(endpoint *Endpoint, request endpointRequest, caller CallerCont
 		}
 		return callAnswer{}, true
 	}
-	value, present, err := callAutostart(caller, request.method, request.path+request.query, request.orderedBody(endpoint, ""))
+	data, err := answerAutostart(caller, request.method, request.path+request.query, request.orderedBody(endpoint, ""))
 	if err != nil {
 		exitWith(err)
 		return callAnswer{}, false
 	}
-	return callAnswer{value, present}, true
+	return callAnswer{data}, true
 }

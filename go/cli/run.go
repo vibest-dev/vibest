@@ -66,13 +66,16 @@ func runRun(m *Matches) int {
 	if !ok {
 		return exitText(noCurrentDir)
 	}
-	ran, ok := withRequested(caller, func(client *api.Client, _ api.PingResult, requestID string) (api.SessionRunResponse, error) {
+	ran, ok := withRequested(caller, func(client *api.Client, _ api.PingResult, requestID string) ([]byte, error) {
 		return attemptRun(client, m, prompt, attachments, requestID, callerEnvFrom(os.Environ()))
 	})
 	if !ok {
 		return 1
 	}
-	return writeSerializedJSON(ran)
+	if _, err := printAnswer(ran); err != nil {
+		return exitWith(err)
+	}
+	return 0
 }
 
 func readAttachments(cwd string, files []string) ([]api.SessionRunInputFilesItem, error) {
@@ -152,11 +155,9 @@ func buildRunRequest(m *Matches, prompt string, files []api.SessionRunInputFiles
 	return request
 }
 
-func attemptRun(client *api.Client, m *Matches, prompt string, attachments []api.SessionRunInputFilesItem, requestID string, callerEnv map[string]string) (api.SessionRunResponse, error) {
-	var ran api.SessionRunResponse
+func attemptRun(client *api.Client, m *Matches, prompt string, attachments []api.SessionRunInputFilesItem, requestID string, callerEnv map[string]string) ([]byte, error) {
 	payload := buildRunRequest(m, prompt, attachments, requestID, callerEnv)
-	err := client.WithoutTimeout().PostJSON(api.EndpointSessionRun.Path, payload, &ran)
-	return ran, err
+	return client.WithoutTimeout().Answer("POST", api.EndpointSessionRun.Path, nil, payload)
 }
 
 func parseEnv(raw string) error {

@@ -113,20 +113,21 @@ func invalidInput(message string) int {
 }
 
 func mcpLs(m *Matches) int {
-	return executeGetJSONLine("/api/mcp", expectPage)
+	return executeAnswer("GET", "/api/mcp", nil)
 }
 
 func mcpTypes(m *Matches) int {
 	route := buildQuery("/api/codemode/declarations", queryParam{"server", m.Optional("server")})
-	return executeJSON("GET", route, nil, func(value any) bool {
-		response, _ := value.(*sock.Object)
-		declarations, _ := response.Get("declarations")
-		text, ok := declarations.(string)
-		if ok {
-			WriteStdoutLine(text)
-		}
-		return ok
-	})
+	value, err := requestJSON("GET", route, nil)
+	if err != nil {
+		return exitWith(err)
+	}
+	text, ok := member(value, "declarations").(string)
+	if !ok {
+		return exitText(unexpectedPayload)
+	}
+	WriteStdoutLine(text)
+	return 0
 }
 
 func mcpGet(m *Matches) int {
@@ -136,13 +137,13 @@ func mcpGet(m *Matches) int {
 	encoded := sock.EncodeURIComponent(server)
 	switch {
 	case tool != nil:
-		return executeGetJSONLine("/api/mcp/server/"+encoded+"/tool/"+sock.EncodeURIComponent(*tool), expectObject)
+		return executeAnswer("GET", "/api/mcp/server/"+encoded+"/tool/"+sock.EncodeURIComponent(*tool), nil)
 	case events:
-		return executeGetJSONLine("/api/mcp/server/"+encoded+"/event", expectPage)
+		return executeAnswer("GET", "/api/mcp/server/"+encoded+"/event", nil)
 	case skills:
-		return executeGetJSONLine("/api/mcp/server/"+encoded+"/skill", expectPage)
+		return executeAnswer("GET", "/api/mcp/server/"+encoded+"/skill", nil)
 	}
-	return executeGetJSONLine(buildQuery("/api/mcp/tool", queryParam{"server", &server}), expectPage)
+	return executeAnswer("GET", buildQuery("/api/mcp/tool", queryParam{"server", &server}), nil)
 }
 
 func mcpAddPayload(server mcpAddOptions) (api.McpServerConfig, string) {
@@ -186,11 +187,7 @@ func mcpAdd(m *Matches) int {
 	}
 	route := "/api/mcp/server/" + sock.EncodeURIComponent(server)
 	return runVibest(func(client *api.Client, _ api.PingResult) (int, error) {
-		var raw any
-		if err := client.PutJSON(route, payload, &raw); err != nil {
-			return 1, err
-		}
-		return writeTransformedJSON(raw, expectObject)
+		return printAnswered(client.Answer("PUT", route, nil, payload))
 	})
 }
 
@@ -203,11 +200,7 @@ func mcpSearch(m *Matches) int {
 	query, _ := m.Value("query")
 	params := api.McpSearchQuery{Query: query}
 	return runVibest(func(client *api.Client, _ api.PingResult) (int, error) {
-		var raw any
-		if err := client.GetJSONQuery(api.EndpointMcpSearch.Path, params, &raw); err != nil {
-			return 1, err
-		}
-		return writeTransformedJSON(raw, expectPage)
+		return printAnswered(client.Answer("GET", api.EndpointMcpSearch.Path, api.QueryPairs(params), nil))
 	})
 }
 
@@ -220,11 +213,7 @@ func mcpRead(m *Matches) int {
 	route := "/api/mcp/server/" + sock.EncodeURIComponent(server) + "/resource/read"
 	payload := api.McpReadRequest{Uri: uri}
 	return runVibest(func(client *api.Client, _ api.PingResult) (int, error) {
-		var raw any
-		if err := client.PostJSON(route, payload, &raw); err != nil {
-			return 1, err
-		}
-		return writeTransformedJSON(raw, expectObject)
+		return printAnswered(client.Answer("POST", route, nil, payload))
 	})
 }
 
@@ -280,11 +269,7 @@ func mcpCall(m *Matches) int {
 	route := "/api/mcp/server/" + sock.EncodeURIComponent(server) + "/tool/" + sock.EncodeURIComponent(tool) + "/call"
 	payload := api.McpCallRequest{Arguments: arguments}
 	return runVibest(func(client *api.Client, _ api.PingResult) (int, error) {
-		var raw any
-		if err := client.PostJSON(route, payload, &raw); err != nil {
-			return 1, err
-		}
-		return writeTransformedJSON(raw, expectObject)
+		return printAnswered(client.Answer("POST", route, nil, payload))
 	})
 }
 
@@ -319,11 +304,7 @@ func mcpExec(m *Matches) int {
 		httpTimeout = max(httpTimeout, time.Duration(timeout+30_000)*time.Millisecond)
 	}
 	run := func(client *api.Client, _ api.PingResult) (int, error) {
-		var raw any
-		if err := client.WithTimeout(httpTimeout).PostJSON(api.EndpointCodemodeExecute.Path, payload, &raw); err != nil {
-			return 1, err
-		}
-		return writeTransformedJSON(raw, expectObject)
+		return printAnswered(client.WithTimeout(httpTimeout).Answer("POST", api.EndpointCodemodeExecute.Path, nil, payload))
 	}
 	if codeFile == nil {
 		return runVibest(run)

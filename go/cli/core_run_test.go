@@ -87,7 +87,7 @@ func TestRunPostsFullPayloadBase64AttachmentsUUIDAndDropRetry(t *testing.T) {
 	args := strings.Split("run --harness claude - --title Fix --provider anthropic --model opus --env K=V --env=BAZ=a=b --worktree ses_dir --split ses_pane --runtime hc --machine mini --project prj_remote --agent reviewer --file spec.bin --file=b.txt --from ses_a --to ses_b --with ses_c --issue I-43 --runtime-session rt_1", " ")
 	out := h.cmd(args...).with("VIBEST_SESSION_ID=ses_parent", "HC_TERMINAL_ID=t1", "AWS_SECRET_ACCESS_KEY=secret").input([]byte("prompt from stdin\n")).run(t)
 	reqs := server.wait(t)
-	if out.Code != 0 || h.sentinelRan() || out.Stderr != "" || out.Stdout != "{\"sessionId\":\"ses_child\",\"machine\":\"mini\"}\n" || len(reqs) != 4 {
+	if out.Code != 0 || h.sentinelRan() || out.Stderr != "" || out.Stdout != "{\"sessionId\":\"ses_child\",\"machine\":\"mini\",\"harness\":\"claude\",\"routing\":{\"decisions\":{},\"trace\":[]}}\n" || len(reqs) != 4 {
 		t.Fatalf("%+v %d", out, len(reqs))
 	}
 	if reqs[1].Method != "POST" || reqs[1].Route != "/api/session/run" || reqs[3].Route != "/api/session/run" {

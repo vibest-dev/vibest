@@ -3,11 +3,11 @@ package cli
 import "github.com/vibest-dev/vibest/go/sock"
 
 func harnessLs(m *Matches) int {
-	return executeGetJSONLineOn(m.Optional("machine"), "/api/harness", expectPage)
+	return executeAnswerOn(m.Optional("machine"), "GET", "/api/harness", nil)
 }
 
 func agentLs(m *Matches) int {
-	return executeGetJSONLineOn(m.Optional("machine"), "/api/agent", expectPage)
+	return executeAnswerOn(m.Optional("machine"), "GET", "/api/agent", nil)
 }
 
 func listPage(items []any) *sock.Object {

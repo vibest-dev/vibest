@@ -60,12 +60,7 @@ func authCommand() *Command {
 }
 
 func authLs(m *Matches) int {
-	listed, err := requestJSON("GET", "/api/integration", nil)
-	if err != nil {
-		return exitWith(err)
-	}
-	writeJSONLine(listed)
-	return 0
+	return executeAnswer("GET", "/api/integration", nil)
 }
 
 func authLogin(m *Matches) int {

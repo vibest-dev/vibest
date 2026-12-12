@@ -99,7 +99,7 @@ func TestProjectCreateAddMoveAndArchiveMatchContract(t *testing.T) {
 	out, req := h.configCall(t, []string{"project", "create", "/tmp/combo", "--from", "/src/app"}, "200 OK",
 		`{"directory":"/tmp/combo","folders":[{"name":"app","source":"/src/app","path":"/tmp/combo/app","branch":"main","url":null,"uncommitted":[" M a.ts","?? b.ts"]}]}`)
 	configWant(t, out, 0,
-		"{\"directory\":\"/tmp/combo\",\"folders\":[{\"name\":\"app\",\"source\":\"/src/app\",\"path\":\"/tmp/combo/app\",\"branch\":\"main\",\"uncommitted\":[\" M a.ts\",\"?? b.ts\"]}]}\n",
+		"{\"directory\":\"/tmp/combo\",\"folders\":[{\"name\":\"app\",\"source\":\"/src/app\",\"path\":\"/tmp/combo/app\",\"branch\":\"main\",\"url\":null,\"uncommitted\":[\" M a.ts\",\"?? b.ts\"]}]}\n",
 		"warning: /src/app: uncommitted changes were not copied:\n   M a.ts\n  ?? b.ts\n")
 	if req.Method != "POST" || req.Route != "/api/project" || req.Body != `{"directory":"/tmp/combo","repositories":["/src/app"]}` {
 		t.Fatalf("create request %+v", req)

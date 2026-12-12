@@ -142,11 +142,7 @@ func automationCreate(m *Matches) int {
 		return 1
 	}
 	return runVibestWithHeaders(caller.apiHeaders(), !caller.isSession(), func(client *api.Client, _ api.PingResult) (int, error) {
-		var value any
-		if err := client.PostJSON(api.EndpointAutomationCreate.Path, payload, &value); err != nil {
-			return 1, err
-		}
-		return writeTransformedJSON(value, expectObject)
+		return printAnswered(client.Answer("POST", api.EndpointAutomationCreate.Path, nil, payload))
 	})
 }
 
@@ -204,10 +200,6 @@ func automationUpdate(m *Matches) int {
 	id, _ := m.Value("id")
 	route := "/api/automation/" + sock.EncodeURIComponent(id)
 	return runVibest(func(client *api.Client, _ api.PingResult) (int, error) {
-		var value any
-		if err := client.PatchJSON(route, payload, &value); err != nil {
-			return 1, err
-		}
-		return writeTransformedJSON(value, expectObject)
+		return printAnswered(client.Answer("PATCH", route, nil, payload))
 	})
 }

@@ -130,12 +130,12 @@ func TestRequestBytesOnTheWire(t *testing.T) {
 	ignore(func() error { return client.PatchJSON("/api/patch", []any{}, &out) })
 	ignore(func() error { return client.DeleteJSON("/api/del", &out) })
 	ignore(func() error {
-		_, _, err := client.Call("POST", "/api/call", [][2]string{{"x", "a&b=c/é"}}, nil)
+		_, err := client.Answer("POST", "/api/call", [][2]string{{"x", "a&b=c/é"}}, nil)
 		return err
 	})
-	ignore(func() error { _, _, err := client.Call("GET", "/api/call2?pre=1", nil, nil); return err })
+	ignore(func() error { _, err := client.Answer("GET", "/api/call2?pre=1", nil, nil); return err })
 	ignore(func() error {
-		_, _, err := client.Call("POST", "/api/call3", nil, sock.NewObject().Set("a", 1))
+		_, err := client.Answer("POST", "/api/call3", nil, sock.NewObject().Set("a", 1))
 		return err
 	})
 	for _, open := range []func() (*SseStream, error){

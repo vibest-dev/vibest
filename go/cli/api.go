@@ -447,12 +447,12 @@ func apiRun(op *Operation, m *Matches) int {
 	if op.Stream {
 		return streamOperation(client, op, target, body)
 	}
-	value, present, err := client.Call(op.Method, target, nil, body)
+	data, err := client.Answer(op.Method, target, nil, body)
 	if err != nil {
 		return exitText(rawErrorLine(err))
 	}
-	if present {
-		writeJSONLine(value)
+	if len(data) > 0 {
+		printAnswer(data)
 	}
 	return 0
 }

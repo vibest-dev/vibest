@@ -127,8 +127,8 @@ func progress(line string) {
 	}
 }
 
-func printThenNotice(value any, notices []string) (int, error) {
-	if code, err := printJSON(value); err != nil {
+func printThenNotice(data []byte, notices []string) (int, error) {
+	if code, err := printAnswer(data); err != nil {
 		return code, err
 	}
 	for _, line := range notices {

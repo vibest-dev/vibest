@@ -48,24 +48,12 @@ func writeJSONLine(value any) bool {
 	return true
 }
 
-func writeSerializedJSON(value any) int {
-	WriteStdoutLine(sock.JSON(value))
-	return 0
-}
-
-func expectObject(value any) (any, bool) {
-	_, ok := value.(*sock.Object)
-	return value, ok
-}
-
-func expectPage(value any) (any, bool) {
-	_, ok := member(value, "data").([]any)
-	return value, ok
-}
-
-func expectArray(value any) (any, bool) {
-	_, ok := value.([]any)
-	return value, ok
+func printAnswer(data []byte) (int, error) {
+	if len(data) == 0 {
+		return 1, bridgeError(malformedResponse)
+	}
+	WriteStdoutLine(strings.TrimRight(string(data), "\r\n"))
+	return 0, nil
 }
 
 func serverUnreachableForAgent(socket string) string {
@@ -438,19 +426,33 @@ func answerAutostart(caller CallerContext, method, route string, body any) ([]by
 	return answered(response, err, socket)
 }
 
-func callAutostart(caller CallerContext, method, route string, body any) (any, bool, error) {
-	data, err := answerAutostart(caller, method, route, body)
+func answerAs[T any](data []byte, err error) ([]byte, T, error) {
+	var value T
 	if err != nil {
-		return nil, false, err
+		return nil, value, err
 	}
+	if json.Unmarshal(data, &value) != nil {
+		return nil, value, bridgeError(malformedResponse)
+	}
+	return data, value, nil
+}
+
+func printAnswered(data []byte, err error) (int, error) {
+	if err != nil {
+		return 1, err
+	}
+	return printAnswer(data)
+}
+
+func parseAnswer(data []byte) (any, error) {
 	if len(data) == 0 {
-		return nil, false, nil
+		return nil, nil
 	}
 	value, err := sock.ParseJSON(data)
 	if err != nil {
-		return nil, false, errors.New(malformedResponse)
+		return nil, errors.New(malformedResponse)
 	}
-	return value, true, nil
+	return value, nil
 }
 
 func callIgnoringAnswer(caller CallerContext, method, route string, body any) error {
@@ -458,66 +460,38 @@ func callIgnoringAnswer(caller CallerContext, method, route string, body any) er
 	return err
 }
 
-func requestAnswer(method, route string, body any) (any, bool, error) {
-	return requestAnswerOn(nil, method, route, body)
-}
-
-func requestAnswerOn(machine *string, method, route string, body any) (any, bool, error) {
+func answerOn(machine *string, method, route string, body any) ([]byte, error) {
 	caller, ok := callerFromEnv()
 	if !ok {
-		return nil, false, errors.New(noCurrentDir)
+		return nil, errors.New(noCurrentDir)
 	}
 	if machine != nil {
 		caller.Machine = *machine
 	}
-	return callAutostart(caller, method, route, body)
+	return answerAutostart(caller, method, route, body)
 }
 
 func requestJSON(method, route string, body any) (any, error) {
-	value, _, err := requestAnswer(method, route, body)
-	return value, err
+	data, err := answerOn(nil, method, route, body)
+	if err != nil {
+		return nil, err
+	}
+	return parseAnswer(data)
 }
 
-func executeJSON(method, route string, body any, handle func(any) bool) int {
-	return executeJSONOn(nil, method, route, body, handle)
+func executeAnswer(method, route string, body any) int {
+	return executeAnswerOn(nil, method, route, body)
 }
 
-func executeJSONOn(machine *string, method, route string, body any, handle func(any) bool) int {
-	value, present, err := requestAnswerOn(machine, method, route, body)
-	if err == nil && !present {
-		err = errors.New(malformedResponse)
+func executeAnswerOn(machine *string, method, route string, body any) int {
+	data, err := answerOn(machine, method, route, body)
+	if err == nil {
+		_, err = printAnswer(data)
 	}
 	if err != nil {
 		return exitWith(err)
 	}
-	if !handle(value) {
-		return exitText(unexpectedPayload)
-	}
 	return 0
-}
-
-func executeGetJSONLine(route string, transform func(any) (any, bool)) int {
-	return executeGetJSONLineOn(nil, route, transform)
-}
-
-func executeGetJSONLineOn(machine *string, route string, transform func(any) (any, bool)) int {
-	return executeJSONOn(machine, "GET", route, nil, func(value any) bool {
-		shaped, ok := transform(value)
-		return ok && writeJSONLine(shaped)
-	})
-}
-
-func printJSON(value any) (int, error) {
-	WriteStdoutLine(sock.JSON(value))
-	return 0, nil
-}
-
-func writeTransformedJSON(value any, transform func(any) (any, bool)) (int, error) {
-	shaped, ok := transform(value)
-	if !ok {
-		return 1, bridgeError(unexpectedPayload)
-	}
-	return printJSON(shaped)
 }
 
 func runVibest(action func(*api.Client, api.PingResult) (int, error)) int {

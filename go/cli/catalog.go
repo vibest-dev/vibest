@@ -24,9 +24,13 @@ func harnessModels(m *Matches) int {
 		return dispatchConnectError(err)
 	}
 	harness, _ := m.Value("harness")
-	listed, err := modelsOf(client, harness, m.Optional("provider"))
+	path := strings.ReplaceAll(api.EndpointHarnessModels.Path, "{harness}", sock.EncodeURIComponent(harness))
+	data, err := client.Answer("GET", path, api.QueryPairs(api.HarnessModelsQuery{Provider: m.Optional("provider")}), nil)
 	if err != nil {
 		return dispatchAPIError(err)
 	}
-	return writeSerializedJSON(listed)
+	if _, err := printAnswer(data); err != nil {
+		return exitWith(err)
+	}
+	return 0
 }

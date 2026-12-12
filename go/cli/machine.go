@@ -72,11 +72,9 @@ func machineLs(m *Matches) int {
 	if err != nil {
 		return exitWith(err)
 	}
-	parsed, err := sock.ParseJSON(body)
-	if _, ok := member(parsed, "data").([]any); err != nil || !ok {
-		return exitText("InvalidResponse: malformed machine list")
+	if _, err := printAnswer(body); err != nil {
+		return exitWith(err)
 	}
-	writeJSONLine(parsed)
 	return 0
 }
 
@@ -88,7 +86,7 @@ func machineRemove(m *Matches) int {
 	if name == "" {
 		return exitText("InvalidInput: machine name must not be empty")
 	}
-	return executeJSON("DELETE", "/api/machine/"+sock.EncodeURIComponent(name), nil, writeJSONLine)
+	return executeAnswer("DELETE", "/api/machine/"+sock.EncodeURIComponent(name), nil)
 }
 
 func machineAddedLine(added api.MachineAddResponse) string {

@@ -81,7 +81,7 @@ func projectLs(m *Matches) int {
 		return 1
 	}
 	route := buildQuery("/api/project", queryParam{"archived", new(strconv.FormatBool(m.Flag("all")))}, queryParam{"limit", m.Optional("limit")}, queryParam{"cursor", m.Optional("cursor")})
-	return executeGetJSONLine(route, expectPage)
+	return executeAnswer("GET", route, nil)
 }
 
 func projectCreate(m *Matches) int {
@@ -101,8 +101,8 @@ func projectCreate(m *Matches) int {
 	}
 	payload := api.ProjectCreateRequest{Directory: target, Repositories: from}
 	return runVibest(func(client *api.Client, _ api.PingResult) (int, error) {
-		var created api.ProjectCreateResponse
-		if err := client.WithTimeout(projectCreateTimeout).PostJSON(api.EndpointProjectCreate.Path, payload, &created); err != nil {
+		data, created, err := answerAs[api.ProjectCreateResponse](client.WithTimeout(projectCreateTimeout).Answer("POST", api.EndpointProjectCreate.Path, nil, payload))
+		if err != nil {
 			return 1, err
 		}
 		var notices []string
@@ -116,7 +116,7 @@ func projectCreate(m *Matches) int {
 			}
 			notices = append(notices, "warning: "+folder.Source+": uncommitted changes were not copied:\n"+strings.Join(lines, "\n"))
 		}
-		return printThenNotice(created, notices)
+		return printThenNotice(data, notices)
 	})
 }
 
@@ -144,26 +144,30 @@ func projectClone(m *Matches) int {
 			return 1, err
 		}
 		defer stream.Close()
-		var last *api.ProjectCloneStep
+		var last []byte
 		var gitLines []string
 		for {
-			var step api.ProjectCloneStep
-			more, err := stream.Next(&step)
+			data, err := stream.NextData()
 			if err != nil {
 				return 1, err
 			}
-			if !more {
+			if data == nil {
 				break
+			}
+			_, step, err := answerAs[api.ProjectCloneStep](data, nil)
+			if err != nil {
+				return 1, err
 			}
 			if step.Progress != nil {
 				gitLines = append(gitLines, step.Progress.Progress)
+				continue
 			}
-			last = &step
+			last = data
 		}
-		if last == nil || last.ProjectId == nil {
+		if last == nil {
 			return 1, bridgeError("ProjectCloneFailed: the clone ended without a project")
 		}
-		return printThenNotice(last.ProjectId, gitLines)
+		return printThenNotice(last, gitLines)
 	})
 }
 
@@ -177,11 +181,7 @@ func projectAdd(m *Matches) int {
 		return exitText(noCurrentDir)
 	}
 	return runVibestWithHeaders(api.UserHeaders(nil), true, func(client *api.Client, _ api.PingResult) (int, error) {
-		var opened api.ProjectAddResponse
-		if err := client.PostJSON(api.EndpointProjectAdd.Path, api.ProjectAddRequest{Directory: root}, &opened); err != nil {
-			return 1, err
-		}
-		return printJSON(opened)
+		return printAnswered(client.Answer("POST", api.EndpointProjectAdd.Path, nil, api.ProjectAddRequest{Directory: root}))
 	})
 }
 
@@ -196,15 +196,15 @@ func projectMove(m *Matches) int {
 		return exitText(noCurrentDir)
 	}
 	return runVibest(func(client *api.Client, _ api.PingResult) (int, error) {
-		var moved api.ProjectMoveResponse
-		if err := client.PatchJSON(api.EndpointProjectMove.Path, api.ProjectMoveRequest{From: from, To: here}, &moved); err != nil {
+		data, moved, err := answerAs[api.ProjectMoveResponse](client.Answer("PATCH", api.EndpointProjectMove.Path, nil, api.ProjectMoveRequest{From: from, To: here}))
+		if err != nil {
 			return 1, err
 		}
 		var notices []string
 		for _, command := range moved.Manual {
 			notices = append(notices, "a worktree of yours still names the old place; to repair it, run: "+command)
 		}
-		return printThenNotice(moved, notices)
+		return printThenNotice(data, notices)
 	})
 }
 
@@ -230,14 +230,14 @@ func projectArchive(m *Matches) int {
 	payload := api.ProjectArchiveRequest{Force: new(m.Flag("force"))}
 	route := strings.ReplaceAll(api.EndpointProjectArchive.Path, "{projectId}", sock.EncodeURIComponent(project))
 	return runVibest(func(client *api.Client, _ api.PingResult) (int, error) {
-		var archived api.ProjectArchiveResponse
-		if err := client.PostJSON(route, payload, &archived); err != nil {
+		data, archived, err := answerAs[api.ProjectArchiveResponse](client.Answer("POST", route, nil, payload))
+		if err != nil {
 			return 1, err
 		}
 		var notices []string
 		for _, worktree := range archived.KeptWorktrees {
 			notices = append(notices, "kept "+worktree+": it has changes; remove it yourself once you no longer need them")
 		}
-		return printThenNotice(archived, notices)
+		return printThenNotice(data, notices)
 	})
 }

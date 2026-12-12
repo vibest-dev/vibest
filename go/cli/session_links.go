@@ -1,8 +1,6 @@
 package cli
 
 import (
-	"errors"
-
 	"github.com/vibest-dev/vibest/go/sock"
 )
 
@@ -89,15 +87,12 @@ func sessionLinks(route string, m *Matches) int {
 	if !caller.locateProject() {
 		return 1
 	}
-	value, present, err := callAutostart(caller, "POST", route, payload)
-	if err == nil && !present {
-		err = errors.New(malformedResponse)
+	data, err := answerAutostart(caller, "POST", route, payload)
+	if err == nil {
+		_, err = printAnswer(data)
 	}
 	if err != nil {
 		return exitWith(err)
-	}
-	if _, ok := value.(*sock.Object); !ok || !writeJSONLine(value) {
-		return exitText(unexpectedPayload)
 	}
 	return 0
 }
