@@ -2,9 +2,13 @@ package update
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 	"unicode"
@@ -12,7 +16,6 @@ import (
 
 const (
 	DefaultGitHubReleasesURL = "https://github.com/vibest-dev/vibest/releases"
-	DefaultNpmRegistryURL    = "https://registry.npmjs.org"
 	DefaultHTTPTimeout       = 15 * time.Second
 )
 
@@ -31,17 +34,15 @@ func (c Channel) String() string {
 }
 
 type ReleaseConfig struct {
-	ReleasesURL    string
-	DownloadURL    string
-	NpmRegistryURL string
-	Timeout        time.Duration
+	ReleasesURL string
+	DownloadURL string
+	Timeout     time.Duration
 }
 
 func DefaultReleaseConfig() ReleaseConfig {
 	return ReleaseConfig{
-		ReleasesURL:    DefaultGitHubReleasesURL,
-		NpmRegistryURL: DefaultNpmRegistryURL,
-		Timeout:        DefaultHTTPTimeout,
+		ReleasesURL: DefaultGitHubReleasesURL,
+		Timeout:     DefaultHTTPTimeout,
 	}
 }
 
@@ -49,9 +50,6 @@ func ReleaseConfigFor(method InstallMethod) ReleaseConfig {
 	config := DefaultReleaseConfig()
 	if value := RecordedReleases(method); value != "" {
 		config.ReleasesURL = value
-	}
-	if value := os.Getenv("npm_config_registry"); value != "" {
-		config.NpmRegistryURL = value
 	}
 	return config
 }
@@ -251,24 +249,65 @@ func ResolveCurlRelease(client *http.Client, config ReleaseConfig, channel Chann
 	return NewReleaseInfo(version, channel, root+"/download/v"+version, target), nil
 }
 
-func ResolveNpmLatest(client *http.Client, registryURL string, channel Channel, timeout time.Duration) (string, error) {
-	url := strings.TrimRight(registryURL, "/") + "/-/package/@vibest/cli/dist-tags"
-	text, err := fetchText(client, url, timeout)
+func queryDistTags(realPath string, timeout time.Duration) (map[string]string, string, error) {
+	command := DistTagsCommand(realPath)
+	shown := command.Shown()
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, commandProgram(command), command.Args...)
+	cmd.WaitDelay = time.Second
+	cmd.Env = os.Environ()
+	for _, pair := range command.Env {
+		cmd.Env = append(cmd.Env, pair.Name+"="+pair.Value)
+	}
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	err := cmd.Run()
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return nil, shown, &Error{Kind: KindHTTP, URL: shown, Message: "no answer"}
+	}
 	if err != nil {
-		return "", err
+		detail := strings.TrimSpace(lossy(stderr.Bytes()))
+		if detail == "" {
+			detail = strings.TrimSpace(lossy(stdout.Bytes()))
+		}
+		if detail == "" {
+			detail = err.Error()
+		}
+		return nil, shown, &Error{Kind: KindHTTP, URL: shown, Message: detail}
 	}
-	tags, err := parseDistTags(text)
+	tags, err := parseDistTags(stdout.String())
 	if err != nil {
-		return "", httpError(url, err.Error())
+		return nil, shown, &Error{Kind: KindHTTP, URL: shown, Message: err.Error()}
 	}
-	var named []string
-	if latest, ok := tags["latest"]; ok {
-		named = append(named, latest)
+	return tags, shown, nil
+}
+
+func commandProgram(command PackageInstall) string {
+	if strings.Contains(command.Program, "/") {
+		return command.Program
 	}
-	if beta, ok := tags["beta"]; ok && channel == Beta {
-		named = append(named, beta)
+	for _, pair := range command.Env {
+		if pair.Name == "PATH" {
+			return lookPathIn(command.Program, pair.Value)
+		}
 	}
-	return selectNewestOrFail(channel, url, named)
+	return command.Program
+}
+
+func lookPathIn(program, pathList string) string {
+	for _, dir := range filepath.SplitList(pathList) {
+		if dir == "" {
+			continue
+		}
+		candidate := joinPath(dir, program)
+		info, err := os.Stat(candidate)
+		if err == nil && info.Mode().IsRegular() && info.Mode()&0o111 != 0 {
+			return candidate
+		}
+	}
+	return program
 }
 
 type distTagError string
@@ -302,7 +341,18 @@ func parseDistTags(text string) (map[string]string, error) {
 func ResolveLatest(client *http.Client, method InstallMethod, channel Channel, config ReleaseConfig, target *PlatformTarget) (ResolvedRelease, error) {
 	switch method.Kind {
 	case InstallNpm:
-		version, err := ResolveNpmLatest(client, config.NpmRegistryURL, channel, config.Timeout)
+		tags, shown, err := queryDistTags(method.Binary, config.Timeout)
+		if err != nil {
+			return ResolvedRelease{}, err
+		}
+		var named []string
+		if latest, ok := tags["latest"]; ok {
+			named = append(named, latest)
+		}
+		if beta, ok := tags["beta"]; ok && channel == Beta {
+			named = append(named, beta)
+		}
+		version, err := selectNewestOrFail(channel, shown, named)
 		if err != nil {
 			return ResolvedRelease{}, err
 		}

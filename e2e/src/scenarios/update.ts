@@ -162,8 +162,18 @@ const npmInstall = async (w: World, prefix: string, tarballs: ReadonlyArray<stri
   return path.join(prefix, "bin", "vibest")
 }
 
-const registry = (latest: string) =>
-  serve(new Map([["/-/package/@vibest/cli/dist-tags", () => Response.json({ latest, beta: latest })]]))
+const cliDistTags = (latest: string, beta = latest) => {
+  const tags = { latest, beta }
+  const packument = () => Response.json({ name: "@vibest/cli", "dist-tags": tags })
+
+  return [
+    ["/-/package/@vibest/cli/dist-tags", () => Response.json(tags)],
+    ["/@vibest%2fcli", packument],
+    ["/@vibest/cli", packument],
+  ] as const
+}
+
+const registry = (latest: string) => serve(new Map(cliDistTags(latest)))
 
 type ServerStatus = { server: { version?: string; command?: ReadonlyArray<string> } }
 
@@ -415,7 +425,7 @@ const checks: ReadonlyArray<Check> = [
 
       const server = serve(
         new Map([
-          ["/-/package/@vibest/cli/dist-tags", () => Response.json({ latest: stable, beta })],
+          ...cliDistTags(stable, beta),
           ["/releases/latest/download/version", () => new Response(`${stable}\n`)],
           [
             "/releases.atom",

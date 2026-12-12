@@ -5,8 +5,9 @@ it is and when it counts as working.
 
 ## U1. Where the latest version comes from
 
-`vibest upgrade` reads the latest version from where vibest was installed: npm's registry for an npm install, the GitHub
-releases for an install.sh install. It follows the channel of the running version: a stable vibest (`x.y.z`) takes the
+`vibest upgrade` reads the latest version from where vibest was installed: for an npm, pnpm or bun install, from the
+registry that package manager is configured to use (the same one the install uses, including a mirror); for an
+install.sh install, from the GitHub releases. It follows the channel of the running version: a stable vibest (`x.y.z`) takes the
 newest stable release, a beta (any other version) the newest release of either channel, beta or stable; `--stable` and
 `--beta` choose the channel instead, and both together are refused. When the chosen version is not newer than the
 running one, it says vibest is up to date, names the newest release of that channel when it differs, and installs

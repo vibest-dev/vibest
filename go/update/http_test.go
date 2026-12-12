@@ -9,7 +9,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -248,16 +250,14 @@ func TestResolvesBetaAtomPinnedURLNpmDistTagsAndRejectsDevCheckout(t *testing.T)
 		"<entry><link href=\"https://github.com/vibest-dev/vibest/releases/tag/v0.2.0\"/></entry>\n" +
 		"</feed>\n"
 	baseURL := spawnMockServer(t, map[string]route{
-		"/releases.atom":                   {200, "application/atom+xml", []byte(atom)},
-		"/pinned/version":                  {200, "text/plain", []byte("0.4.0-beta.1\n")},
-		"/bad/version":                     {200, "text/plain", []byte("nope\n")},
-		"/-/package/@vibest/cli/dist-tags": {200, "application/json", []byte("{\"latest\":\"0.2.0\",\"beta\":\"0.3.0-beta.10\"}")},
+		"/releases.atom":  {200, "application/atom+xml", []byte(atom)},
+		"/pinned/version": {200, "text/plain", []byte("0.4.0-beta.1\n")},
+		"/bad/version":    {200, "text/plain", []byte("nope\n")},
 	})
 	client := BuildHTTPClient(10 * time.Second)
 
 	betaConfig := DefaultReleaseConfig()
 	betaConfig.ReleasesURL = baseURL + "/releases"
-	betaConfig.NpmRegistryURL = baseURL
 	beta, err := ResolveCurlRelease(client, betaConfig, Beta, target)
 	if err != nil || beta.Version != "0.3.0-beta.10" {
 		t.Fatalf("beta = %+v, %v", beta, err)
@@ -283,17 +283,43 @@ func TestResolvesBetaAtomPinnedURLNpmDistTagsAndRejectsDevCheckout(t *testing.T)
 		t.Fatalf("stable 404: %v", err)
 	}
 
-	if version, err := ResolveNpmLatest(client, baseURL, Stable, 5*time.Second); err != nil || version != "0.2.0" {
-		t.Fatalf("npm stable = %q, %v", version, err)
-	}
-	npmBeta, err := ResolveLatest(client, InstallMethod{Kind: InstallNpm, Manager: PackageManager{Kind: ManagerNpmDefault}}, Beta, betaConfig, target)
-	if err != nil || npmBeta.Version() != "0.3.0-beta.10" {
-		t.Fatalf("npm beta = %+v, %v", npmBeta, err)
-	}
-
 	_, err = ResolveLatest(client, InstallMethod{Kind: InstallDevCheckout}, Stable, betaConfig, target)
 	if updateErrorKind(err) != KindUnsupportedInstallMethod || err.Error() != "this vibest was not installed by npm or install.sh; nothing to install" {
 		t.Fatalf("dev checkout: %v", err)
+	}
+}
+
+func TestNpmDistTagsComeFromTheOwningManager(t *testing.T) {
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "bin")
+	if err := os.Mkdir(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	registryFile := filepath.Join(dir, "registry")
+	script := "#!/bin/sh\nprintf '%s' \"$npm_config_registry\" > " + strconv.Quote(registryFile) + "\nprintf '%s\\n' '{\"latest\":\"0.2.0\",\"beta\":\"0.3.0-beta.10\"}'\n"
+	if err := os.WriteFile(filepath.Join(bin, "npm"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("npm_config_registry", "http://mirror.example/registry")
+	real := filepath.Join(dir, "lib", "node_modules", "@vibest", "cli", "bin", "vibest")
+	method := DetectInstallMethod([]string{real}, real)
+	if method.Kind != InstallNpm || method.Manager.Prefix != dir || method.Binary != real {
+		t.Fatalf("method = %+v", method)
+	}
+	config := DefaultReleaseConfig()
+	config.Timeout = 5 * time.Second
+	target := FindTarget("linux-x64")
+	beta, err := ResolveLatest(BuildHTTPClient(config.Timeout), method, Beta, config, target)
+	if err != nil || beta.Version() != "0.3.0-beta.10" {
+		t.Fatalf("beta = %+v, %v", beta, err)
+	}
+	stable, err := ResolveLatest(BuildHTTPClient(config.Timeout), method, Stable, config, target)
+	if err != nil || stable.Version() != "0.2.0" {
+		t.Fatalf("stable = %+v, %v", stable, err)
+	}
+	got, err := os.ReadFile(registryFile)
+	if err != nil || string(got) != "http://mirror.example/registry" {
+		t.Fatalf("registry seen by npm = %q, %v", got, err)
 	}
 }
 
