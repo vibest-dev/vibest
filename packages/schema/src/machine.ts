@@ -65,9 +65,12 @@ export class MachineUnavailable extends GuidedError<MachineUnavailable>()(
       case "connecting":
         return { action: `Retry in a few seconds; ${e.machine} is connecting and nothing was sent.` }
       case "unreachable":
-      case "connected":
         return {
           action: `Retry once ${e.machine} is reachable (\`vibest ls\` shows each machine's status); nothing was sent.`,
+        }
+      case "connected":
+        return {
+          action: `The call may already have reached ${e.machine}: check its effect there before retrying a write; \`vibest ls\` shows each machine's status.`,
         }
     }
   },

@@ -128,19 +128,19 @@ const make = Effect.gen(function* () {
             : unread(e.message)
 
       const recover =
-        (lost: (reason: string) => string) =>
+        (lost: (reason: string) => string, status: MachineStatus = "connecting") =>
         (e: LineError): Effect.Effect<never, MachineUnavailable | MachineIncompatible | MachineRejected> =>
           Match.value(e).pipe(
             Match.tagsExhaustive({
               HttpClientError: (e) =>
                 e.response === undefined
-                  ? Effect.flatMap(down(e), (reason) => unavailable(lost(reason)))
+                  ? Effect.flatMap(down(e), (reason) => unavailable(lost(reason), status))
                   : answered(e, e.response.status),
               SchemaError: (e) => unread(e.message),
-              Retry: (e) => Effect.flatMap(down(e), (reason) => unavailable(lost(reason))),
-              SseError: (e) => Effect.flatMap(down(e), (reason) => unavailable(lost(reason))),
+              Retry: (e) => Effect.flatMap(down(e), (reason) => unavailable(lost(reason), status)),
+              SseError: (e) => Effect.flatMap(down(e), (reason) => unavailable(lost(reason), status)),
               InvalidRequest: (e) => rejected(e.message),
-              MachineDown: (e) => unavailable(lost(e.message)),
+              MachineDown: (e) => unavailable(lost(e.message), status),
               ProtocolRejected: (e) =>
                 Effect.fail(new MachineIncompatible({ machine: name, message: `${name}: ${e.message}` })),
               ServerStopping: (e) => unavailable(`${name}: ${e.message}`),
@@ -151,27 +151,22 @@ const make = Effect.gen(function* () {
       const gone = Effect.flatMap(pipe.exited, (exit) => Effect.fail(lineDown(exit)))
 
       const line =
-        (lost: (reason: string) => string) =>
+        (lost: (reason: string) => string, status?: MachineStatus) =>
         <A, E>(effect: Effect.Effect<A, E | LineError>) =>
-          Effect.catchIf(Effect.raceFirst(effect, gone), isLineError, recover(lost))
+          Effect.catchIf(Effect.raceFirst(effect, gone), isLineError, recover(lost, status))
+
+      const during = (reason: string) =>
+        `lost the line to ${name} during the call (${reason}); it may have happened there; check, then retry`
 
       const stream = <A, E>(s: Stream.Stream<A, E | LineError>) =>
         s.pipe(
           Stream.interruptWhen(gone),
           Stream.catchIf(isLineError, (e) =>
-            Stream.fromEffect(
-              recover(
-                (reason) =>
-                  `lost the line to ${name} during the call (${reason}); it may have happened there; check, then retry`,
-              )(e).pipe(Effect.mapError(unrejected)),
-            ),
+            Stream.fromEffect(recover(during, "connected")(e).pipe(Effect.mapError(unrejected))),
           ),
         )
 
-      const call = line(
-        (reason) =>
-          `lost the line to ${name} during the call (${reason}); it may have happened there; check, then retry`,
-      )
+      const call = line(during, "connected")
 
       const opening = line((reason) => reason)
 

@@ -33,7 +33,7 @@ import {
   ssh,
 } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
-import { Clock, Effect, Fiber } from "effect"
+import { Clock, Effect, Fiber, Predicate } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 
@@ -542,6 +542,13 @@ describe("vibest run --machine and remote sessions", () => {
         assert.isTrue(cutOnce.done, "the line was cut after B admitted the send")
         assert.strictEqual(lost._tag, "MachineUnavailable")
         assert.include(lost.message, "it may have happened there")
+
+        if (Predicate.isTagged(lost, "MachineUnavailable")) {
+          assert.equal(lost.status, "connected")
+          assert.notInclude(lost.action, "nothing was sent")
+          assert.match(lost.action, /before retrying a write/)
+        }
+
         yield* untilVirtual(
           a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
           (rows) => rows[0]?.status === "connected",
