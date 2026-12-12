@@ -1,15 +1,15 @@
 # Release
 
-1. **The version committed on `main` is the release.** Only `packages/cli/package.json` and `packages/plugin/package.json`
-   carry it, both the same. The root and every private package, including apps, harnesses and tools, have no `version`.
+1. **The version committed on `main` is the release.** Only `packages/cli/package.json`, `packages/plugin/package.json` and `packages/schema/package.json`
+   carry it, all the same. The root and every private package, including apps, harnesses and tools, have no `version`.
    The six platform packages are generated at pack time with the CLI version; they are not committed. There is no separate
    development version. Bump the two published manifests together, then merge that commit to `main` before publishing.
-   The `0.0.3` pair is that backfill.
+   The `0.0.3` triple is that backfill.
 
-   `pnpm exec bumpp packages/cli/package.json packages/plugin/package.json --release <x.y.z|x.y.z-beta.n> --no-commit --no-tag --no-push --yes`
+   `pnpm exec bumpp packages/cli/package.json packages/plugin/package.json packages/schema/package.json --release <x.y.z|x.y.z-beta.n> --no-commit --no-tag --no-push --yes`
 
    Running it again on that version changes nothing. bumpp does not tag, push, or commit. The release version is
-   `packages/cli/package.json`; the plan refuses a plugin version that differs. The workflow does not choose, write, or
+   `packages/cli/package.json`; the plan refuses a plugin or schema version that differs. The workflow does not choose, write, or
    commit a version, and it never force-pushes or rewrites a release tag. `-f version=`, when passed, must equal the CLI
    version; with no version input the committed one is used. `x.y.z-beta.n` is a beta and `x.y.z` is stable, so a build
    from `main` follows the channel of the version it carries. A newer version sorts after every release before it, so
@@ -18,7 +18,7 @@
 2. **The Release workflow** (`.github/workflows/release.yml`) is the only way to release, started by the owner on
    `main` from the Actions page or with `gh workflow run release.yml -R vibest-dev/vibest --ref main`. It releases one
    known-good commit of `main` (`-f commit=<sha>`, an ancestor of `main`; without it, the head of `main`). The version
-   is the one in that commit's `packages/cli/package.json`, which `packages/plugin/package.json` must match. `-f version=<x.y.z-beta.n|x.y.z>`, when passed, must be that
+   is the one in that commit's `packages/cli/package.json`, which `packages/plugin/package.json` and `packages/schema/package.json` must match. `-f version=<x.y.z-beta.n|x.y.z>`, when passed, must be that
    version. A stable release needs notes (`-f release_notes=<markdown>`
    or a CHANGELOG.md section `## <version>`). The workflow's jobs are the procedure: they run the whole of
    `pnpm verify --no-cache` on that commit (its E2E suites name every area exactly once, `e2e/test/suites.test.ts`), wait
@@ -68,11 +68,11 @@
    the version is already released. Agents never approve the `release` environment, push `v*` tags, or publish to npm
    themselves.
 7. Only the owner's runs do anything: anyone else's run is skipped.
-8. A new workspace package is private and has no `version`. Only `@vibest/cli` and `@vibest/plugin` are versioned, and a
+8. A new workspace package is private and has no `version`. Only `@vibest/cli`, `@vibest/plugin` and `@vibest/schema` are versioned, and a
    release publishes the CLI version. The six `@vibest/cli-<target>` packages are produced by `packages/cli/script/pack.ts`.
 9. The gate is `pnpm verify` as it is: the workflow runs its stages (`--stage`, `--leg`, areas) in parallel jobs and
    replaces no part of it with other commands. Every stage, every leg and every area must run: a new area goes into
-   a suite of the matrix (ci.yml runs the same suites when started by hand, e2e/test/suites.test.ts). A part the runner cannot run fails the run; fix the runner or verify, never narrow the gate.
+   a suite of the matrix in `.github/workflows/e2e.yml`, which release.yml and ci.yml started by hand both call (e2e/test/suites.test.ts). A part the runner cannot run fails the run; fix the runner or verify, never narrow the gate.
 
 ## Owner checklist
 

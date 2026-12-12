@@ -21,7 +21,7 @@ export const THIS_COMMIT = Bun.spawnSync(["git", "rev-parse", "HEAD"], { cwd: ch
   .stdout.toString()
   .trim()
 
-const PUBLISHED = ["packages/cli/package.json", "packages/plugin/package.json"]
+const PUBLISHED = ["packages/cli/package.json", "packages/plugin/package.json", "packages/schema/package.json"]
 
 const run = async (cwd: string, argv: ReadonlyArray<string>, env: Record<string, string>) => {
   const child = Bun.spawn([...argv], { cwd, env, stdin: "ignore", stdout: "pipe", stderr: "pipe" })

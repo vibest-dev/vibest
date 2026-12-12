@@ -1,6 +1,6 @@
 {
   "name": "@vibest/schema",
-  "private": true,
+  "version": "0.0.3",
   "description": "The schemas of vibest's facts and wire types, shared by vibestd and the plugin API.",
   "license": "Apache-2.0",
   "repository": {
@@ -9,7 +9,7 @@
     "directory": "packages/schema"
   },
   "files": [
-    "src",
+    "dist",
     "LICENSE",
     "NOTICE"
   ],
@@ -17,7 +17,11 @@
   "exports": {
     "./*": "./src/*.ts"
   },
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
+    "pack:npm": "bun ../../tools/pack-library.ts",
     "typecheck": "tsrs --noEmit --fast",
     "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/schema",
     "lint": "cd ../.. && oxlint packages/schema"

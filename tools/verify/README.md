@@ -48,5 +48,5 @@ Nothing is published: no GitHub Release, no npm package, nothing in `~/.local`.
 the tarballs `pnpm verify --packs <dir>` kept; it packs nothing. It checks `<dir>` holds exactly one tarball of each
 published package, that each holds what its package.json declares (files, bin, main, exports, the harness plugins) and
 `<version>`, installs `@vibest/cli` with this platform's binary package from them into an empty npm prefix and checks
-that `vibest --version` prints `<version>`. It writes `publish-order` (dependencies first), which the publish job
+that `vibest --version` prints `<version>`. It installs `@vibest/schema` and `@vibest/plugin` from the tarballs outside the workspace and imports `Plugin.define` and the published schema entries. It writes `publish-order` (dependencies first), which the publish job
 publishes in that order, or checks an existing one. No harness, no model.

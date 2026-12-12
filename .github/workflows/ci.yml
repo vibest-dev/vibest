@@ -82,7 +82,7 @@ jobs:
         run: bun packages/protocol/script/compat.ts
       - run: pnpm exec turbo run build typecheck lint lint:root test test:oxlint ${{ matrix.part.filter }}
       - if: matrix.part.name == 'workspace'
-        run: pnpm exec turbo run pack:npm --filter=@vibest/plugin --filter=@vibest/cli
+        run: pnpm exec turbo run pack:npm --filter=@vibest/schema --filter=@vibest/plugin --filter=@vibest/cli
 
   # The one status the "CI required on main" ruleset requires: every part passed. Skipped, as the parts are, for a pull
   # request from someone not trusted.

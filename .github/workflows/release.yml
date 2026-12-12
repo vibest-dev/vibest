@@ -1,7 +1,7 @@
 name: Release
 
 # The only way to release (.agents/rules/release.md, which also lists the GitHub and npm settings it needs). Trunk-based:
-# the selected commit already carries its release version in packages/cli and packages/plugin. The tag
+# the selected commit already carries its release version in packages/cli, packages/plugin and packages/schema. The tag
 # v<version> records the release. The owner starts this workflow on main from the Actions page, or
 #   gh workflow run release.yml -R vibest-dev/vibest --ref main [-f commit=<sha>]
 #     [-f version=<exact version>] [-f release_notes=<markdown>] [-f provenance=false]
@@ -133,8 +133,10 @@ jobs:
         run: |
           repo="https://github.com/$GITHUB_REPOSITORY.git"
           version=$(jq -er '.version | select(type == "string" and length > 0)' packages/cli/package.json)
-          plugin=$(jq -er '.version | select(type == "string" and length > 0)' packages/plugin/package.json)
-          if [ "$plugin" != "$version" ]; then echo "::error::@vibest/plugin is $plugin, not $version"; exit 1; fi
+          for manifest in packages/plugin/package.json packages/schema/package.json; do
+            got=$(jq -er '.version | select(type == "string" and length > 0)' "$manifest")
+            if [ "$got" != "$version" ]; then echo "::error::$manifest is $got, not $version"; exit 1; fi
+          done
           if [ -n "$INPUT" ] && [ "$INPUT" != "$version" ]; then
             echo "::error::this commit is $version; the input selects $INPUT"
             exit 1

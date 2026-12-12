@@ -216,8 +216,19 @@ await all([
       if (packAlsoBuildsArchives) fs.cpSync(path.join(cliDist, "github"), release, { recursive: true })
 
       if (releasePack) {
-        if (!(await pack("@vibest/plugin", []))) return false
-        fs.cpSync(path.join(root, "packages/plugin/dist/npm"), packs, { recursive: true })
+        const libraries = ["@vibest/schema", "@vibest/plugin"]
+
+        if (
+          !(await run(
+            "pack libraries",
+            ["pnpm", "exec", "turbo", "run", "pack:npm", ...libraries.flatMap((name) => ["--filter", name])],
+            { env: gateEnv },
+          ))
+        )
+          return false
+
+        for (const name of libraries)
+          fs.cpSync(path.join(root, "packages", name.slice("@vibest/".length), "dist/npm"), packs, { recursive: true })
       }
     }
 
