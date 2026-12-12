@@ -93,8 +93,7 @@ func defaultEntry(m *Matches) int {
 		return err
 	})
 	if err != nil {
-		WriteStderrLine(err.Error())
-		return 1
+		return exitWith(err)
 	}
 	if !outcome.Exec {
 		return 0
@@ -353,11 +352,9 @@ func execEntryProgram(file string, args, env []string) error {
 func execReplace(outcome entryOutcome) int {
 	if outcome.Chdir != "" {
 		if err := os.Chdir(outcome.Chdir); err != nil {
-			WriteStderrLine(launchFailed("failed to chdir to " + outcome.Chdir + ": " + sock.OSErrorText(err)))
-			return 1
+			return exitText(launchFailed("failed to chdir to " + outcome.Chdir + ": " + sock.OSErrorText(err)))
 		}
 	}
 	err := execEntryProgram(outcome.File, outcome.Args, entryExecEnv(outcome.Env))
-	WriteStderrLine(launchFailed("failed to exec " + outcome.File + ": " + sock.OSErrorText(err)))
-	return 1
+	return exitText(launchFailed("failed to exec " + outcome.File + ": " + sock.OSErrorText(err)))
 }

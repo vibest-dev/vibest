@@ -326,8 +326,7 @@ func completionRun(m *Matches) int {
 		err = m.root.GenFishCompletion(os.Stdout, true)
 	}
 	if err != nil {
-		WriteStderrLine(err.Error())
-		return 1
+		return exitWith(err)
 	}
 	return 0
 }

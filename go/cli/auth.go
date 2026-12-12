@@ -62,8 +62,7 @@ func authCommand() *Command {
 func authLs(m *Matches) int {
 	listed, err := requestJSON("GET", "/api/integration", nil)
 	if err != nil {
-		WriteStderrLine(err.Error())
-		return 1
+		return exitWith(err)
 	}
 	writeJSONLine(listed)
 	return 0
@@ -347,7 +346,7 @@ func loginOAuth(integration any, name string) error {
 		select {
 		case code := <-pasted:
 			if _, err := requestJSON("POST", attemptRoute+"/complete", sock.NewObject().Set("code", code)); err != nil {
-				WriteStderrLine(err.Error())
+				notice(err.Error())
 			}
 		default:
 		}
@@ -418,7 +417,7 @@ func readSecret(prompt string) (string, error) {
 		if line != "" {
 			return line, nil
 		}
-		WriteStderrLine("Required")
+		notice("Required")
 	}
 }
 
@@ -430,14 +429,14 @@ const (
 )
 
 type accountTexts struct {
-	command, intro, action, working, done, failed string
+	command, intro, action, working, done string
 }
 
 func (kind accountKind) texts() accountTexts {
 	if kind == removeAccount {
-		return accountTexts{"vibest auth remove", "Remove an account", "remove", "Removing credential...", "Removed account from", "Failed to remove credential"}
+		return accountTexts{"vibest auth remove", "Remove an account", "remove", "Removing credential...", "Removed account from"}
 	}
-	return accountTexts{"vibest auth activate", "Activate an account", "activate", "Activating account...", "Activated account for", "Failed to activate account"}
+	return accountTexts{"vibest auth activate", "Activate an account", "activate", "Activating account...", "Activated account for"}
 }
 
 func account(kind accountKind, target, credential *string) error {
@@ -481,7 +480,6 @@ func account(kind accountKind, target, credential *string) error {
 		_, err = requestJSON("POST", "/api/credential/"+encoded+"/activate", nil)
 	}
 	if err != nil {
-		WriteStderrLine(texts.failed)
 		return err
 	}
 	WriteStdoutLine(texts.done + " " + stringAt(integration, "name"))
@@ -526,7 +524,7 @@ func chooseCredential(integration any, kind accountKind, action string, target *
 			}
 		}
 		if len(environment) > 0 && kind == removeAccount {
-			return "", errors.New(name + " is authenticated through " + strings.Join(environment, ", ") + "; unset the environment variable to disconnect")
+			return "", failure("CredentialInEnvironment", name+" is authenticated through "+strings.Join(environment, ", ")+"; unset the environment variable to disconnect")
 		}
 		return "", failure("CredentialNotFound", "no stored credentials for "+name)
 	}

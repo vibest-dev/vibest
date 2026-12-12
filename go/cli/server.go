@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -85,12 +86,22 @@ func failure(tag, message string) error {
 
 var errCancelled = failure("Cancelled", "nothing was changed")
 
+var taggedLine = regexp.MustCompile(`^[A-Z][A-Za-z0-9]*(: \S|\n|$)`)
+
 func exitWith(err error) int {
-	if err != nil {
-		WriteStderrLine(err.Error())
-		return 1
+	if err == nil {
+		return 0
 	}
-	return 0
+	text := err.Error()
+	if !taggedLine.MatchString(text) {
+		text = "Failed: " + text
+	}
+	WriteStderrLine(text)
+	return 1
+}
+
+func exitText(line string) int {
+	return exitWith(errors.New(line))
 }
 
 func serverStart(m *Matches) int {

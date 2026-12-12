@@ -47,8 +47,7 @@ var noCallingSession = guidance("NoCallingSession", "vibest run is run by an age
 
 func runRun(m *Matches) int {
 	if _, ok := sock.AgentSessionFromEnv(); !ok {
-		WriteStderrLine(noCallingSession)
-		return 1
+		return exitText(noCallingSession)
 	}
 	given, _ := m.Value("prompt")
 	prompt, ok := readTextInput(given, "prompt")
@@ -57,18 +56,15 @@ func runRun(m *Matches) int {
 	}
 	cwd, err := syscall.Getwd()
 	if err != nil {
-		WriteStderrLine(noCurrentDir)
-		return 1
+		return exitText(noCurrentDir)
 	}
 	attachments, err := readAttachments(cwd, m.Values("files"))
 	if err != nil {
-		WriteStderrLine(err.Error())
-		return 1
+		return exitWith(err)
 	}
 	caller, ok := callerFromEnv()
 	if !ok {
-		WriteStderrLine(noCurrentDir)
-		return 1
+		return exitText(noCurrentDir)
 	}
 	ran, ok := withRequested(caller, func(client *api.Client, _ api.PingResult, requestID string) (api.SessionRunResponse, error) {
 		return attemptRun(client, m, prompt, attachments, requestID, callerEnvFrom(os.Environ()))

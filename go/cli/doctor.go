@@ -349,8 +349,8 @@ func doctorRun(m *Matches) int {
 	if noticePing != nil && noticePing.Update != nil && noticePing.Update.Latest != nil {
 		latest = *noticePing.Update.Latest
 	}
-	if notice, ok := update.UpdateNoticeFromEnv(Version, latest); ok {
-		WriteStderrLine(notice)
+	if line, ok := update.UpdateNoticeFromEnv(Version, latest); ok {
+		notice(line)
 	}
 	return 0
 }

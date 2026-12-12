@@ -92,8 +92,7 @@ const minImportLength = 8
 func secretLs(m *Matches) int {
 	listed, err := requestJSON("GET", "/api/secret", nil)
 	if err != nil {
-		WriteStderrLine(err.Error())
-		return 1
+		return exitWith(err)
 	}
 	writeJSONLine(listed)
 	return 0

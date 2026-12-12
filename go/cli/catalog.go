@@ -17,8 +17,7 @@ func modelsOf(client *api.Client, harness string, provider *string) (api.Harness
 func harnessModels(m *Matches) int {
 	caller, ok := callerFromEnv()
 	if !ok {
-		WriteStderrLine(noCurrentDir)
-		return 1
+		return exitText(noCurrentDir)
 	}
 	client, _, err := connectAPI(caller)
 	if err != nil {

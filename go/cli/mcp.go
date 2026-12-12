@@ -109,8 +109,7 @@ func mcpCommand() *Command {
 const maxCodeModeTimeoutMs = 300_000
 
 func invalidInput(message string) int {
-	WriteStderrLine("InvalidInput: " + message)
-	return 1
+	return exitText("InvalidInput: " + message)
 }
 
 func mcpLs(m *Matches) int {
@@ -331,8 +330,7 @@ func mcpExec(m *Matches) int {
 	}
 	caller, ok := callerFromEnv()
 	if !ok {
-		WriteStderrLine(noCurrentDir)
-		return 1
+		return exitText(noCurrentDir)
 	}
 	if !caller.locateProject() {
 		return 1

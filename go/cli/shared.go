@@ -29,13 +29,13 @@ func readTextInput(raw, what string) (string, bool) {
 	if raw == "-" {
 		data, err := io.ReadAll(os.Stdin)
 		if err != nil {
-			WriteStderrLine("StdinReadFailed: " + sock.OSErrorText(err))
+			exitText("StdinReadFailed: " + sock.OSErrorText(err))
 			return "", false
 		}
 		text = lossyString(data)
 	}
 	if isEmptyInput(text) {
-		WriteStderrLine(guidance("InvalidInput", "the "+what+" is empty", "Give the "+what+"; nothing was sent.", "caller"))
+		exitText(guidance("InvalidInput", "the "+what+" is empty", "Give the "+what+"; nothing was sent.", "caller"))
 		return "", false
 	}
 	return text, true
@@ -150,8 +150,7 @@ func executeMutatingVoid(method, route string) int {
 		err = callIgnoringAnswer(caller, method, route, nil)
 	}
 	if err != nil {
-		WriteStderrLine(err.Error())
-		return 1
+		return exitWith(err)
 	}
 	return 0
 }

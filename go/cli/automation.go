@@ -16,8 +16,7 @@ type automationCreateOptions struct {
 }
 
 func automationInvalid(message string) int {
-	WriteStderrLine("InvalidAutomation: " + message)
-	return 1
+	return exitText("InvalidAutomation: " + message)
 }
 
 func automationTarget(sendTo, runAgent *string) (*api.AutomationTarget, error) {
@@ -120,8 +119,7 @@ func buildCreateInput(opts automationCreateOptions) (api.AutomationCreateInput, 
 func automationCreate(m *Matches) int {
 	caller, ok := callerFromEnv()
 	if !ok {
-		WriteStderrLine(noCurrentDir)
-		return 1
+		return exitText(noCurrentDir)
 	}
 	prompt, ok := automationPrompt(m)
 	if !ok {

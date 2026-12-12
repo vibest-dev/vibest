@@ -63,22 +63,18 @@ func machineLs(m *Matches) int {
 	}
 	caller, ok := callerFromEnv()
 	if !ok {
-		WriteStderrLine(noCurrentDir)
-		return 1
+		return exitText(noCurrentDir)
 	}
 	if _, err := ensureServer(socketPath(), false); err != nil {
-		WriteStderrLine(err.Error())
-		return 1
+		return exitWith(err)
 	}
 	body, err := requestAt(caller, "GET", "/api/machine")
 	if err != nil {
-		WriteStderrLine(err.Error())
-		return 1
+		return exitWith(err)
 	}
 	parsed, err := sock.ParseJSON(body)
 	if _, ok := member(parsed, "data").([]any); err != nil || !ok {
-		WriteStderrLine("InvalidResponse: malformed machine list")
-		return 1
+		return exitText("InvalidResponse: malformed machine list")
 	}
 	writeJSONLine(parsed)
 	return 0
@@ -90,8 +86,7 @@ func machineRemove(m *Matches) int {
 	}
 	name, _ := m.Value("name")
 	if name == "" {
-		WriteStderrLine("InvalidInput: machine name must not be empty")
-		return 1
+		return exitText("InvalidInput: machine name must not be empty")
 	}
 	return executeJSON("DELETE", "/api/machine/"+sock.EncodeURIComponent(name), nil, writeJSONLine)
 }
@@ -127,8 +122,7 @@ func machineAdd(m *Matches) int {
 	}
 	name, _ := m.Value("name")
 	if name == "" {
-		WriteStderrLine("InvalidInput: machine name must not be empty")
-		return 1
+		return exitText("InvalidInput: machine name must not be empty")
 	}
 	target, _ := m.Value("target")
 	payload := api.MachineAddRequest{Name: name, Target: api.MachineTarget{Type: "ssh", Destination: target}}

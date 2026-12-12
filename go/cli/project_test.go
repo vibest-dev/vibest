@@ -159,7 +159,7 @@ func TestProjectCloneStreamsSSEProgressAndHandlesFailures(t *testing.T) {
 		"data: {\"_tag\":\"ProjectCloneFailed\",\"message\":\"target not empty\"}\n\n")
 	failed := h.run(t, []string{"project", "clone", "https://example.com/repo.git"})
 	<-done
-	configWant(t, failed, 1, "", "Cloning...\nProjectCloneFailed: target not empty\n")
+	configWant(t, failed, 1, "", "ProjectCloneFailed: target not empty\n")
 	if h.sentinelRan() {
 		t.Fatal("the CLI stub ran")
 	}

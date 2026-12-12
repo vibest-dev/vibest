@@ -91,14 +91,12 @@ func projectCreate(m *Matches) int {
 	directory, _ := m.Value("directory")
 	target, ok := resolveFromCwd(directory)
 	if !ok {
-		WriteStderrLine(noCurrentDir)
-		return 1
+		return exitText(noCurrentDir)
 	}
 	from := m.Values("from")
 	for i, source := range from {
 		if from[i], ok = resolveFromCwd(source); !ok {
-			WriteStderrLine(noCurrentDir)
-			return 1
+			return exitText(noCurrentDir)
 		}
 	}
 	payload := api.ProjectCreateRequest{Directory: target, Repositories: from}
@@ -115,7 +113,7 @@ func projectCreate(m *Matches) int {
 			for i, line := range folder.Uncommitted {
 				lines[i] = "  " + line
 			}
-			WriteStderrLine("warning: " + folder.Source + ": uncommitted changes were not copied:\n" + strings.Join(lines, "\n"))
+			notice("warning: " + folder.Source + ": uncommitted changes were not copied:\n" + strings.Join(lines, "\n"))
 		}
 		return printJSON(created)
 	})
@@ -128,15 +126,13 @@ func projectClone(m *Matches) int {
 	if directory != nil && machine == nil {
 		resolved, ok := resolveFromCwd(*directory)
 		if !ok {
-			WriteStderrLine(noCurrentDir)
-			return 1
+			return exitText(noCurrentDir)
 		}
 		directory = &resolved
 	}
 	caller, ok := callerFromEnv()
 	if !ok {
-		WriteStderrLine(noCurrentDir)
-		return 1
+		return exitText(noCurrentDir)
 	}
 	headers := caller.apiHeaders()
 	headers.Machine = machine
@@ -148,6 +144,7 @@ func projectClone(m *Matches) int {
 		}
 		defer stream.Close()
 		var last *api.ProjectCloneStep
+		var progress []string
 		for {
 			var step api.ProjectCloneStep
 			more, err := stream.Next(&step)
@@ -158,14 +155,18 @@ func projectClone(m *Matches) int {
 				break
 			}
 			if step.Progress != nil {
-				WriteStderrLine(step.Progress.Progress)
+				progress = append(progress, step.Progress.Progress)
 			}
 			last = &step
 		}
 		if last == nil || last.ProjectId == nil {
 			return 1, bridgeError("ProjectCloneFailed: the clone ended without a project")
 		}
-		return printJSON(last.ProjectId)
+		code, err := printJSON(last.ProjectId)
+		for _, line := range progress {
+			notice(line)
+		}
+		return code, err
 	})
 }
 
@@ -176,8 +177,7 @@ func projectAdd(m *Matches) int {
 	directory, _ := m.Value("directory")
 	root, ok := resolveFromCwd(directory)
 	if !ok {
-		WriteStderrLine(noCurrentDir)
-		return 1
+		return exitText(noCurrentDir)
 	}
 	return runVibestWithHeaders(api.UserHeaders(nil), true, func(client *api.Client, _ api.PingResult) (int, error) {
 		var opened api.ProjectAddResponse
@@ -196,8 +196,7 @@ func projectMove(m *Matches) int {
 	from, ok := resolveFromCwd(old)
 	here, okHere := currentDirectory()
 	if !ok || !okHere {
-		WriteStderrLine(noCurrentDir)
-		return 1
+		return exitText(noCurrentDir)
 	}
 	return runVibest(func(client *api.Client, _ api.PingResult) (int, error) {
 		var moved api.ProjectMoveResponse
@@ -205,7 +204,7 @@ func projectMove(m *Matches) int {
 			return 1, err
 		}
 		for _, command := range moved.Manual {
-			WriteStderrLine("a worktree of yours still names the old place; to repair it, run: " + command)
+			notice("a worktree of yours still names the old place; to repair it, run: " + command)
 		}
 		return printJSON(moved)
 	})
@@ -219,16 +218,14 @@ func projectArchive(m *Matches) int {
 	if !isProjectPrefix(project) {
 		resolved, ok := resolveFromCwd(project)
 		if !ok {
-			WriteStderrLine(noCurrentDir)
-			return 1
+			return exitText(noCurrentDir)
 		}
 		found, err := locateProject(resolved)
 		if err == nil && found == "" {
 			err = errors.New("ProjectNotFound: " + resolved + " is in no git repository")
 		}
 		if err != nil {
-			WriteStderrLine(err.Error())
-			return 1
+			return exitWith(err)
 		}
 		project = found
 	}
@@ -240,7 +237,7 @@ func projectArchive(m *Matches) int {
 			return 1, err
 		}
 		for _, worktree := range archived.KeptWorktrees {
-			WriteStderrLine("kept " + worktree + ": it has changes; remove it yourself once you no longer need them")
+			notice("kept " + worktree + ": it has changes; remove it yourself once you no longer need them")
 		}
 		return printJSON(archived)
 	})

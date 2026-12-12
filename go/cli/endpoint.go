@@ -222,7 +222,7 @@ func fileValue(param Param, raw string) (any, bool) {
 	if raw != "-" {
 		data, err := os.ReadFile(raw)
 		if err != nil {
-			WriteStderrLine(guidance("InvalidInput", "cannot read the "+param.Name+" file "+raw+": "+sock.OSErrorText(err), "Give a file that exists, or - to read it from stdin; nothing was sent.", "caller"))
+			exitText(guidance("InvalidInput", "cannot read the "+param.Name+" file "+raw+": "+sock.OSErrorText(err), "Give a file that exists, or - to read it from stdin; nothing was sent.", "caller"))
 			return nil, false
 		}
 		text = lossyString(data)
@@ -323,8 +323,7 @@ func printEndpoint(endpoint *Endpoint, request endpointRequest, m *Matches, got 
 		return 0
 	}
 	if !got.present {
-		WriteStderrLine(emptyAnswer(endpoint, request))
-		return 1
+		return exitText(emptyAnswer(endpoint, request))
 	}
 	value, ok := got.value, true
 	switch endpoint.Output {
@@ -338,8 +337,7 @@ func printEndpoint(endpoint *Endpoint, request endpointRequest, m *Matches, got 
 		return printTerminal(value)
 	}
 	if !ok {
-		WriteStderrLine(unexpectedPayload)
-		return 1
+		return exitText(unexpectedPayload)
 	}
 	writeJSONLine(value)
 	return 0
@@ -363,11 +361,10 @@ func terminalTarget(target *sock.Object) string {
 func printTerminal(value any) int {
 	notes, text, ok := terminalLines(value)
 	if !ok {
-		WriteStderrLine(unexpectedPayload)
-		return 1
+		return exitText(unexpectedPayload)
 	}
 	for _, note := range notes {
-		WriteStderrLine(note)
+		notice(note)
 	}
 	WriteStdoutLine(text)
 	return 0
@@ -429,8 +426,7 @@ func endpointRun(endpoint *Endpoint, m *Matches) int {
 	}
 	caller, ok := callerFromEnv()
 	if !ok {
-		WriteStderrLine(noCurrentDir)
-		return 1
+		return exitText(noCurrentDir)
 	}
 	if endpoint.Project && !caller.locateProject() {
 		return 1
@@ -459,21 +455,21 @@ func endpointCall(endpoint *Endpoint, request endpointRequest, caller CallerCont
 			return got, true
 		}
 		if apiErr, ok := asAPIError(err); ok && apiErr.Kind == api.ErrDecode {
-			WriteStderrLine(apiErr.Error())
+			exitWith(apiErr)
 		} else {
-			WriteStderrLine(rawErrorLine(err))
+			exitText(rawErrorLine(err))
 		}
 		return callAnswer{}, false
 	case endpoint.Output == OutputNone:
 		if err := callIgnoringAnswer(caller, request.method, request.path, nil); err != nil {
-			WriteStderrLine(err.Error())
+			exitWith(err)
 			return callAnswer{}, false
 		}
 		return callAnswer{}, true
 	}
 	value, present, err := callAutostart(caller, request.method, request.path+request.query, request.orderedBody(endpoint, ""))
 	if err != nil {
-		WriteStderrLine(err.Error())
+		exitWith(err)
 		return callAnswer{}, false
 	}
 	return callAnswer{value, present}, true

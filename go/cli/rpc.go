@@ -292,7 +292,7 @@ func withRequestedOnClient[T any](client *api.Client, ping api.PingResult, f fun
 			return zero, false
 		}
 		if !pingMatchesProtocol(retryPing) {
-			WriteStderrLine(formatIncompatibleServer(socketPath(), retryPing))
+			exitText(formatIncompatibleServer(socketPath(), retryPing))
 			return zero, false
 		}
 		value, err = f(client, retryPing, requestID)
@@ -301,7 +301,7 @@ func withRequestedOnClient[T any](client *api.Client, ping api.PingResult, f fun
 		return value, true
 	}
 	if errors.As(err, &validation) {
-		WriteStderrLine(validation.Error())
+		exitWith(validation)
 		return zero, false
 	}
 	dispatchAPIError(err)
@@ -319,8 +319,7 @@ func withRequested[T any](caller CallerContext, f func(*api.Client, api.PingResu
 }
 
 func dispatchConnectError(err error) int {
-	WriteStderrLine(err.Error())
-	return 1
+	return exitWith(err)
 }
 
 func transportFailure(err error) string {
@@ -371,8 +370,7 @@ func rawErrorLine(err error) string {
 }
 
 func dispatchAPIError(err error) int {
-	WriteStderrLine(apiErrorLine(err))
-	return 1
+	return exitText(apiErrorLine(err))
 }
 
 func sendSocketRequest(socket string, caller CallerContext, method, route string, body []byte) (*sock.Response, error) {
@@ -490,12 +488,10 @@ func executeJSONOn(machine *string, method, route string, body any, handle func(
 		err = errors.New(malformedResponse)
 	}
 	if err != nil {
-		WriteStderrLine(err.Error())
-		return 1
+		return exitWith(err)
 	}
 	if !handle(value) {
-		WriteStderrLine(unexpectedPayload)
-		return 1
+		return exitText(unexpectedPayload)
 	}
 	return 0
 }
@@ -527,8 +523,7 @@ func writeTransformedJSON(value any, transform func(any) (any, bool)) (int, erro
 func runVibest(action func(*api.Client, api.PingResult) (int, error)) int {
 	caller, ok := callerFromEnv()
 	if !ok {
-		WriteStderrLine(noCurrentDir)
-		return 1
+		return exitText(noCurrentDir)
 	}
 	return runVibestWithHeaders(caller.apiHeaders(), !caller.isSession(), action)
 }
@@ -540,8 +535,7 @@ func runVibestWithHeaders(headers api.CallerHeaders, allowStart bool, action fun
 	case err == nil:
 		return code
 	case errors.As(err, &custom):
-		WriteStderrLine(custom.Error())
-		return 1
+		return exitWith(custom)
 	}
 	return dispatchAPIError(err)
 }

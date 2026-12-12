@@ -235,7 +235,7 @@ func runThere(target string, person bool, stdin []byte, script string, args ...s
 }
 
 func sendTo(target string, at there, url, releases string) error {
-	WriteStderrLine("Sending vibest " + Version + " (" + at.platform.ID + ") from " + url + " to " + target + "…")
+	notice("Sending vibest " + Version + " (" + at.platform.ID + ") from " + url + " to " + target + "…")
 	sent, err := payload(url, at.platform)
 	if err != nil {
 		return errors.New("MachineUpgradeFailed: vibest " + Version + " for " + at.platform.ID + " could not be fetched here (" + err.Error() + "). Nothing was changed there")
@@ -248,7 +248,7 @@ func sendTo(target string, at there, url, releases string) error {
 
 func packageInstallOn(target string, at there, owned update.PathVibest) error {
 	shown := update.InstallCommandElsewhere(owned.Real, Version, at.platform).Shown()
-	WriteStderrLine("vibest on " + target + " (" + owned.Link + ") is a package-manager install, so it is upgraded the way it was installed: " + target + " fetches vibest " + Version + " from its npm registry, nothing is sent from here. Running there: " + shown + "…")
+	notice("vibest on " + target + " (" + owned.Link + ") is a package-manager install, so it is upgraded the way it was installed: " + target + " fetches vibest " + Version + " from its npm registry, nothing is sent from here. Running there: " + shown + "…")
 	if err := runThere(target, false, nil, loginPath+shown); err != nil {
 		return errors.New("MachineUpgradeFailed: " + shown + " on " + target + " " + err.Error() + ". Fix that there and run this again; or, to have this machine send the release archive instead, remove that install there (" + update.RemoveCommand(owned.Link, owned.Real) + ") and run this again")
 	}

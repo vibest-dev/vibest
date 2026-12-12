@@ -30,8 +30,7 @@ func connectRun(m *Matches) int {
 func Main(args []string) int {
 	for _, arg := range args {
 		if !utf8.ValidString(arg) {
-			WriteStderrLine("Error: arguments must be valid UTF-8")
-			return 2
+			return usageFailure("Error: arguments must be valid UTF-8")
 		}
 	}
 	switch {
@@ -52,12 +51,12 @@ func currentExeError(err error) string {
 func execVibestd() int {
 	selfExe, err := api.CanonicalCurrentExe()
 	if err != nil {
-		WriteStderrLine(currentExeError(err))
+		exitText(currentExeError(err))
 		return 127
 	}
 	target, err := api.ResolveVibestdExecFrom(selfExe)
 	if err != nil {
-		WriteStderrLine("ServerUnavailable: " + err.Error())
+		exitText("ServerUnavailable: " + err.Error())
 		return 127
 	}
 	env := harnessdetect.Without(os.Environ())
@@ -65,7 +64,7 @@ func execVibestd() int {
 		env = append(env, "VIBEST_CLI_PATH="+selfExe)
 	}
 	err = syscall.Exec(target, []string{selfExe}, env)
-	WriteStderrLine("ServerUnavailable: failed to exec " + target + ": " + sock.OSErrorText(err))
+	exitText("ServerUnavailable: failed to exec " + target + ": " + sock.OSErrorText(err))
 	if errors.Is(err, syscall.ENOENT) {
 		return 127
 	}
@@ -82,8 +81,7 @@ func runConnect() int {
 		err = startThenConnect()
 	}
 	if err != nil {
-		WriteStderrLine(err.Error())
-		return 1
+		return exitWith(err)
 	}
 	return 0
 }
@@ -117,4 +115,13 @@ func WriteStdoutLine(text string) {
 
 func WriteStderrLine(text string) {
 	WriteStderr(text + "\n")
+}
+
+func notice(line string) {
+	WriteStderrLine(line)
+}
+
+func usageFailure(line string) int {
+	WriteStderrLine(line)
+	return 2
 }

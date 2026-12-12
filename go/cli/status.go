@@ -125,8 +125,8 @@ func statusRun(m *Matches) int {
 	socket := sock.SocketPathIn(sock.VibestHome())
 	ping, _ := probePing(socket)
 	_, isSession := sock.AgentSessionFromEnv()
-	if notice, ok := updateNoticeLine(ping, Version, isSession); ok {
-		WriteStderrLine(notice)
+	if line, ok := updateNoticeLine(ping, Version, isSession); ok {
+		notice(line)
 	}
 	var load any
 	if ping != nil {

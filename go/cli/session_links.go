@@ -80,13 +80,11 @@ func buildLinkSpec(m *Matches) (*sock.Object, bool) {
 func sessionLinks(route string, m *Matches) int {
 	payload, ok := buildLinkSpec(m)
 	if !ok {
-		WriteStderrLine("InvalidInput: session id must not be empty")
-		return 1
+		return exitText("InvalidInput: session id must not be empty")
 	}
 	caller, ok := callerFromEnv()
 	if !ok {
-		WriteStderrLine(noCurrentDir)
-		return 1
+		return exitText(noCurrentDir)
 	}
 	if !caller.locateProject() {
 		return 1
@@ -96,12 +94,10 @@ func sessionLinks(route string, m *Matches) int {
 		err = errors.New(malformedResponse)
 	}
 	if err != nil {
-		WriteStderrLine(err.Error())
-		return 1
+		return exitWith(err)
 	}
 	if _, ok := value.(*sock.Object); !ok || !writeJSONLine(value) {
-		WriteStderrLine(unexpectedPayload)
-		return 1
+		return exitText(unexpectedPayload)
 	}
 	return 0
 }
