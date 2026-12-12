@@ -86,8 +86,8 @@ jobs:
 
       - if: matrix.part.name == 'workspace'
         run: pnpm run format:check
-      # The contract diff against the merge base with main: the full history above.
-      - if: matrix.part.name == 'workspace'
+      # Full history above. On main the merge base is HEAD, so the diff is empty; every other ref still compares.
+      - if: matrix.part.name == 'workspace' && github.ref != 'refs/heads/main'
         run: bun packages/protocol/script/compat.ts
       - run: pnpm exec turbo run build typecheck lint lint:root test test:oxlint ${{ matrix.part.filter }}
       - if: matrix.part.name == 'workspace'
