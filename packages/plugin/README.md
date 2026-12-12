@@ -41,7 +41,9 @@ interface Plugin {
 }
 ```
 
-- `effect` runs once per load and has 5 seconds. Its `Scope` lasts until the plugin is unloaded or reloaded: what it
+- `effect` returns an Effect (write `effect: (context) => Effect.gen(...)`, never an `async` function); anything else
+  fails that plugin with "effect must return an Effect". It runs once per load and has 5 seconds; an effect that does
+  not finish by then fails that plugin with "setup timed out", and the other plugins and vibestd go on. Its `Scope` lasts until the plugin is unloaded or reloaded: what it
   registers, the finalizers it adds and the fibers it forks with `Effect.forkScoped` end then.
 - The only service in a plugin's context is that `Scope` (with vibestd's logger and tracer). A plugin that asks for
   any other service does not typecheck, and at run time it does not find one, whatever it imports.
@@ -76,7 +78,8 @@ interface PromisePlugin {
 type Cleanup = () => Promise<void> | void
 ```
 
-- `setup` runs once per load and has 5 seconds. What it registers lasts until the plugin is unloaded or reloaded. The
+- `setup` runs once per load and has 5 seconds; a `setup` that does not settle by then fails that plugin with "setup
+  timed out", and the other plugins and vibestd go on. What it registers lasts until the plugin is unloaded or reloaded. The
   `Cleanup` it may return runs when the plugin unloads.
 - A rejection nothing handles (for example one thrown in a `void (async () => { ... })()` loop) does not stop vibestd:
   it is logged, and when it came from the plugin's own code or from a call it made through its context it counts in
@@ -97,11 +100,13 @@ type Cleanup = () => Promise<void> | void
   `Session` (`Session.Info`, `Session.HarnessInfo`, `Session.SendInput`, `Session.Status`) and `PluginContext` (the
   start, agent and tool hook events). A plugin never imports a vibest schema from anywhere else.
 
-- `@vibest/plugin` depends on `effect` at exactly the version vibestd ships, so installing `@vibest/plugin` gives an
-  author the right `effect` types. At run time vibestd provides its own single `effect` (`effect` and
-  `effect/<Module>` for each top-level module) and `@vibest/plugin`; do not bundle them. Any other dependency the
-  plugin bundles or installs itself (a folder plugin may have its own `node_modules`). vibest's internal modules are
-  not provided and fail to import.
+- `@vibest/plugin` names `effect` as a peer dependency at exactly the version vibestd ships, so installing
+  `@vibest/plugin` installs that `effect` with it and gives an author the right types. Do not add a separate `effect`
+  version to the plugin's `package.json`: a second copy gives type errors that never mention versions, and the
+  package manager refuses or warns at install when the versions differ. At run time vibestd provides its own single
+  `effect` (`effect` and `effect/<Module>` for each top-level module) and `@vibest/plugin`; do not bundle them. Any
+  other dependency the plugin bundles or installs itself (a folder plugin may have its own `node_modules`). vibest's
+  internal modules are not provided and fail to import.
 - A module whose default export is anything else is listed as failed with
   `must export default Plugin.define({ id, effect }) or Plugin.define({ id, setup }) from @vibest/plugin`.
 
@@ -168,7 +173,9 @@ type PluginOptions = JsonObject
 `PromiseContext` has the same members, with a Promise for each Effect, an `AsyncIterable` for the `Stream` of
 `event.subscribe`, and callbacks that return `Promise<void> | void` and refuse by throwing; its `hook` resolves a
 `PromiseRegistration` whose `dispose` is `() => Promise<void>`. A failure in the Effect form (`SessionSendFailed`,
-an input that does not decode) is a rejection in the Promise form.
+an input that does not decode) is a rejection in the Promise form. The Effect form logs with `Effect.log` and its
+levels; the Promise form has `log.debug`, `log.info`, `log.warn` and `log.error` (`(message: string) => void`). Both
+reach vibestd's log the same way.
 
 `hook` returns a `Registration`; `dispose` removes the hook early (a second call does nothing). Everything a plugin
 registered is removed when it unloads.

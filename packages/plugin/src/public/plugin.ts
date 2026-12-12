@@ -93,6 +93,12 @@ type PromiseHook<Spec> = <Name extends keyof Spec>(
 
 export interface PromiseContext {
   readonly options: PluginOptions
+  readonly log: {
+    readonly debug: (message: string) => void
+    readonly info: (message: string) => void
+    readonly warn: (message: string) => void
+    readonly error: (message: string) => void
+  }
   readonly session: {
     readonly hook: PromiseHook<SessionHooks>
     readonly list: () => Promise<ReadonlyArray<SessionInfo>>

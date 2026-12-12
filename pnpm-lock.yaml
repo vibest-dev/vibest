@@ -713,6 +713,7 @@ importers:
       '@vibest/schema':
         specifier: workspace:*
         version: link:../schema
+    devDependencies:
       effect:
         specifier: 4.1.7
         version: 4.1.7

@@ -379,6 +379,43 @@ describe("plugins: start hook", () => {
   )
 
   onHost(
+    "an Effect form returning a Promise and a Promise setup that never settles fail by name without blocking the others",
+    () =>
+      Effect.gen(function* () {
+        const async: PromisePlugin.Plugin = { id: "async", effect: () => Effect.void }
+        Reflect.set(async, "effect", async () => ({}))
+
+        const building = yield* Effect.forkChild(
+          makePlugins([
+            { source: "async", revision: "-", options: {}, plugin: toBuiltin(async) },
+            {
+              source: "hang",
+              revision: "-",
+              options: {},
+              plugin: toBuiltin(PromisePlugin.define({ id: "hang", setup: () => new Promise(() => {}) })),
+            },
+            {
+              source: "fine",
+              revision: "-",
+              options: {},
+              plugin: toBuiltin(PromisePlugin.define({ id: "fine", setup: () => undefined })),
+            },
+          ]),
+        )
+
+        yield* TestClock.adjust("10 seconds")
+        const plugins = yield* Fiber.join(building)
+        const listed = (yield* plugins.list).map((p) => [p.pluginId, p.status, p.error?.split(":")[0]])
+
+        assert.deepStrictEqual(listed, [
+          ["async", "failed", "effect must return an Effect"],
+          ["hang", "failed", "setup timed out"],
+          ["fine", "active", undefined],
+        ])
+      }),
+  )
+
+  onHost(
     "an agent hook's dispose stops its callback before the scope closes, a second dispose does nothing, and a running dispatch keeps its snapshot",
     () =>
       Effect.gen(function* () {

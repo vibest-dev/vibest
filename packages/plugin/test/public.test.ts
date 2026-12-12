@@ -1,4 +1,4 @@
-import { Cause, Context as Services, Effect, Exit, Fiber, Option, Scope, Stream } from "effect"
+import { Cause, Context as Services, Effect, Exit, Fiber, Logger, Option, References, Scope, Stream } from "effect"
 import { expect, test } from "vitest"
 
 import type { Context } from "../src/builtin/index.ts"
@@ -262,4 +262,32 @@ test("a failure somebody observes is not reported: caught after a timeout, joine
   expect([caught.failures, joined.failures, refused.failures, crashed.failures]).toEqual([[], [], [], []])
   expect(refused.hookExit !== undefined && failure(refused.hookExit)).toContain("SessionRefused")
   expect(crashed.hookExit !== undefined && failure(crashed.hookExit)).toContain("hook broke")
+})
+
+test("an Effect form whose effect returns a Promise fails at activation, naming the mistake", async () => {
+  const plugin: Plugin = { id: "t", effect: () => Effect.void }
+  Reflect.set(plugin, "effect", async () => ({}))
+  const exit = await Effect.runPromiseExit(fromPublic(plugin)(hostWith(() => undefined)).pipe(Effect.scoped))
+
+  expect(failure(exit)).toContain("effect must return an Effect")
+})
+
+test("the Promise form logs through the same loggers as the Effect form", async () => {
+  const logged: Array<string> = []
+  const logger = Logger.make(({ logLevel, message }) => void logged.push(`${logLevel} ${String(message)}`))
+
+  await Effect.runPromise(
+    fromPublic({
+      id: "t",
+      setup: ({ log }) => {
+        log.info("ready")
+        log.warn("slow")
+      },
+    })(hostWith(() => undefined)).pipe(
+      Effect.scoped,
+      Effect.provideService(References.CurrentLoggers, new Set([logger])),
+    ),
+  )
+
+  expect(logged).toEqual(["Info ready", "Warn slow"])
 })

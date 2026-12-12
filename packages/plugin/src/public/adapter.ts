@@ -214,8 +214,19 @@ const promiseContextOf = (context: Context, pluginId: string) =>
       },
     })
 
+    const log =
+      (logAt: (message: string) => Effect.Effect<void>) =>
+      (message: string): void =>
+        Effect.runSyncWith(scope)(logAt(message))
+
     const promiseContext: PromiseContext = {
       options: context.options,
+      log: {
+        debug: log(Effect.logDebug),
+        info: log(Effect.logInfo),
+        warn: log(Effect.logWarning),
+        error: log(Effect.logError),
+      },
       session: {
         hook: (name, callback) =>
           register(
@@ -292,8 +303,17 @@ export const fromPublic =
       const context = Object.freeze(contextOf(host, isolate))
 
       if (isEffectPlugin(plugin))
-        return yield* Effect.updateContext(plugin.effect(context), (outer: Services.Context<never>) =>
-          Services.merge(logging(outer), own),
+        return yield* Effect.updateContext(
+          Effect.suspend(() => {
+            const activation = plugin.effect(context)
+
+            return Effect.isEffect(activation)
+              ? activation
+              : Effect.die(
+                  new Error("effect must return an Effect: write effect: () => Effect.gen(...), not an async function"),
+                )
+          }),
+          (outer: Services.Context<never>) => Services.merge(logging(outer), own),
         )
       const promiseContext = yield* promiseContextOf(context, plugin.id)
 

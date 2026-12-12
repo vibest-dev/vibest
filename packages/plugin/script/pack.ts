@@ -176,7 +176,7 @@ try {
       "./fakes/*": null,
     },
     publishConfig: pkg.publishConfig,
-    dependencies: { effect: effectVersion },
+    peerDependencies: { effect: effectVersion },
   }
 
   const staged = path.join(tmpConfigs, "package")
