@@ -25,7 +25,7 @@ export const McpHandler = HttpApiBuilder.group(VibestApi, "server.mcp", (handler
             ...pageReply({
               data: Option.isSome(scope) ? items.filter((item) => scope.value.allowed.has(item.name)) : items,
             }),
-            problems: yield* mcp.configProblems,
+            problems: Option.isSome(scope) ? [] : yield* mcp.configProblems,
           }
         }),
       )

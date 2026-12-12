@@ -79,10 +79,8 @@ const parsedFile = (raw: string, filePath: string): JsonRecord => {
 
   try {
     parsed = decodeJson(JSON.parse(raw))
-  } catch (cause) {
-    const detail = cause instanceof Error ? cause.message : String(cause)
-
-    throw configError(filePath, detail)
+  } catch {
+    throw configError(filePath, "is not valid JSON")
   }
 
   if (!isRecord(parsed)) throw configError(filePath, "mcp.json must be a JSON object")
@@ -112,7 +110,19 @@ const isForeignLocal = Schema.is(
 
 const isUntypedRemote = Schema.is(Schema.Struct({ url: Schema.String }))
 
+const isTyped = (type: string) => Schema.is(Schema.Struct({ type: Schema.Literal(type) }))
+
+const isLocal = isTyped("local")
+
+const isRemote = isTyped("remote")
+
 const entryProblem = (value: Schema.Json): string => {
+  if (isLocal(value))
+    return 'is a local server whose fields do not match { "type": "local", "command": ["<program>", ...<args>], "environment": { "<NAME>": "<text>" } }'
+
+  if (isRemote(value))
+    return 'is a remote server whose fields do not match { "type": "remote", "url": "<url>", "headers": { "<name>": "<text>" } }'
+
   if (isForeignLocal(value))
     return 'is written for another tool: vibest takes { "type": "local", "command": ["<program>", ...<args>], "environment": { ... } }, so move args into command and rename env to environment'
 

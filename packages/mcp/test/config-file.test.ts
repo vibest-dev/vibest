@@ -188,6 +188,39 @@ describe("mcp.json", () => {
     })
   })
 
+  it("names a typed entry whose fields are wrong, and never echoes the text of a file that is not JSON", async () => {
+    await withTempDirAsync("vibest-mcp-config-", async (dir) => {
+      const configPath = path.join(dir, "mcp.json")
+
+      const read = () =>
+        run(
+          Effect.gen(function* () {
+            return yield* readConfigFile(yield* FileSystem.FileSystem, configPath)
+          }),
+        )
+
+      const remote = { type: "remote", url: "https://example.com/mcp", headers: { Authorization: 3 } }
+      fs.writeFileSync(
+        configPath,
+        JSON.stringify({ mcpServers: { remote, kept: { type: "local", command: ["stay"] } } }),
+      )
+
+      const typed = await read()
+
+      expect(Object.keys(typed.servers)).toEqual(["kept"])
+      expect(typed.problems).toEqual([
+        `${configPath} mcpServers.remote is a remote server whose fields do not match { "type": "remote", "url": "<url>", "headers": { "<name>": "<text>" } }; it is not loaded`,
+      ])
+
+      fs.writeFileSync(
+        configPath,
+        '{ "mcpServers": { "x": { "type": "remote", "headers": { "A": sampleTokenOnly } } } }',
+      )
+
+      expect((await read()).problems).toEqual([`${configPath}: is not valid JSON`])
+    })
+  })
+
   it("treats {} and a file without mcpServers as an empty list", async () => {
     await withTempDirAsync("vibest-mcp-config-", async (dir) => {
       const configPath = path.join(dir, "mcp.json")

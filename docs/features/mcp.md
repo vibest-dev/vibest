@@ -24,7 +24,8 @@ whatever fields it has, is written back as it was parsed. The file is left uncha
 without `mcpServers`, is an empty list. A read decodes each server on its own and ignores other top-level keys, and an
 entry that does not decode does not hide the others: it is not loaded, and `vibest mcp ls` (`problems`) and `vibest doctor`
 name it and say what to change (an entry written for Claude or Cursor, with `args` or `env`, is told to put its args into
-`command` and to rename `env` to `environment`); a file that cannot be read or parsed is named the same way. No call names a folder and
+`command` and to rename `env` to `environment`); a file that cannot be read or parsed is named the same way, without its text. An
+agent whose definition limits its `mcpServers` gets no `problems`. No call names a folder and
 MCP takes none from its caller: a local server runs in its configured `directory`, or in `~/.vibest` without one, whoever
 calls it, and `vibest mcp` works the same in any directory. It counts as working when a local server without `directory`
 reports `~/.vibest` as its working directory to a session, to a person in a project and to a call outside any project.
