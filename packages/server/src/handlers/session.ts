@@ -19,6 +19,7 @@ import {
   type EdgeSpec,
   SessionLaunchFailed,
   NoCallingSession,
+  NoRuntime,
   RuntimeUnreachable,
 } from "@vibest/schema/session"
 import { Effect, Predicate } from "effect"

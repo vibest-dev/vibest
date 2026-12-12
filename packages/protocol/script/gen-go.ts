@@ -923,8 +923,10 @@ const renderOperation = (root: Json, routePath: string, method: string, operatio
       : []),
     ...(member(operation, "x-vibest-here") === undefined &&
     !names.has("machine") &&
-    !parameters.some(
-      (parameter) => member(parameter, "in") === "header" && text(member(parameter, "name")) === PROJECT_HEADER,
+    !(
+      parameters.some(
+        (parameter) => member(parameter, "in") === "header" && text(member(parameter, "name")) === PROJECT_HEADER,
+      ) && member(operation, "x-vibest-project") !== "open"
     )
       ? ["Machine: true"]
       : []),

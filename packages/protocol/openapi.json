@@ -8607,7 +8607,7 @@
           {
             "name": "vibest-protocol",
             "in": "header",
-            "required": false,
+            "required": true,
             "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. A machine sends vibest-generation and via instead",
             "schema": {
               "type": "string"
@@ -8645,33 +8645,6 @@
             "in": "header",
             "required": false,
             "description": "The caller's folder, percent-encoded UTF-8",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "vibest-machine",
-            "in": "header",
-            "required": false,
-            "description": "Send the call on to this machine (a name from machine.list); that machine's vibestd answers it",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "vibest-generation",
-            "in": "header",
-            "required": false,
-            "description": "The GENERATION of the calling machine's vibestd, sent with via; another is refused with ProtocolRejected",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "via",
-            "in": "header",
-            "required": false,
-            "description": "1.1 <machineId>: the machine a call between machines comes from",
             "schema": {
               "type": "string"
             }
@@ -8774,15 +8747,7 @@
           "required": true
         },
         "x-vibest-access": "agent",
-        "x-vibest-header-sets": [
-          [
-            "vibest-protocol"
-          ],
-          [
-            "vibest-generation",
-            "via"
-          ]
-        ]
+        "x-vibest-here": "process"
       }
     },
     "/api/harness": {
@@ -18515,6 +18480,7 @@
         },
         "summary": "List issues",
         "x-vibest-access": "agent",
+        "x-vibest-project": "open",
         "x-cli": {
           "command": "issue ls",
           "output": "page",
@@ -19025,6 +18991,7 @@
         },
         "summary": "Get one issue and its sessions",
         "x-vibest-access": "agent",
+        "x-vibest-project": "open",
         "x-cli": {
           "command": "issue get",
           "output": "object",

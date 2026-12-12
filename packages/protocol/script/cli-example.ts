@@ -11,7 +11,7 @@ export interface ExampleField {
   readonly choices: ReadonlyArray<string>
 }
 
-const isObject = (value: Json | undefined): value is { readonly [key: string]: Json | undefined } =>
+const isObject = (value: Json | undefined): value is Schema.JsonObject =>
   Predicate.isObject(value) && !Array.isArray(value)
 
 const member = (value: Json | undefined, key: string): Json | undefined => (isObject(value) ? value[key] : undefined)
@@ -65,7 +65,7 @@ const exampleValue = (root: Json, schema: Json | undefined, name: string, depth:
   const properties = member(node, "properties")
 
   if (type === "object" || isObject(properties)) {
-    const out: { [key: string]: Json | undefined } = {}
+    const out: { [key: string]: Json } = {}
 
     if (isObject(properties)) {
       const required = member(node, "required")
@@ -91,7 +91,7 @@ export const commandExample = (
   body: Json | undefined,
 ): string => {
   const parts = [`vibest api ${id}`]
-  const data: { [key: string]: Json | undefined } = {}
+  const data: { [key: string]: Json } = {}
 
   for (const field of fields) {
     if (!field.required) continue

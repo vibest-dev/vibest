@@ -183,16 +183,54 @@ func TestApiResolvesLocalPathsAgainstTheCallerDirectoryAndSendsMachine(t *testin
 	}
 }
 
+func TestApiOpenIssueReadsForwardWithoutALocalProjectOrAWidenedSession(t *testing.T) {
+	h := newHarness(t, false)
+	issue := `{"issueId":"iss_1","projectId":"prj_1","number":1,"title":"Ship","status":"todo","sessions":[],"artifacts":[],"createdAt":1,"updatedAt":2}`
+	run := func(env, body string, args ...string) map[string]string {
+		_ = os.Remove(h.sock)
+		server := spawnScriptedServer(t, h.sock, ok200(pingReply(true)), ok200(body))
+		var out outcome
+		if env == "" {
+			out = h.run(t, args)
+		} else {
+			out = h.run(t, args, env)
+		}
+		reqs := server.wait(t)
+		if out.Code != 0 || len(reqs) != 2 {
+			t.Fatalf("%q %+v requests %d", args, out, len(reqs))
+		}
+		return reqs[1].Headers
+	}
+	got := `{"issue":` + issue + `,"sessions":[]}`
+	user := run("", got, "api", "issue.get", "--machine", "mini", "--issue-id", "iss_1")
+	if user["vibest-machine"] != "mini" || user["vibest-project-id"] != "" || user["vibest-session-id"] != "" {
+		t.Fatalf("user %+v", user)
+	}
+	session := run("VIBEST_SESSION_ID=ses_caller", got, "api", "issue.get", "--machine", "mini", "--issue-id", "iss_1")
+	if session["vibest-machine"] != "mini" || session["vibest-project-id"] != "" || !strings.Contains(session["vibest-session-id"], "ses_caller") {
+		t.Fatalf("session %+v", session)
+	}
+	list := run("", `{"data":[],"cursor":{}}`, "api", "issue.list", "--machine", "mini")
+	if list["vibest-machine"] != "mini" || list["vibest-project-id"] != "" {
+		t.Fatalf("list %+v", list)
+	}
+	_ = os.Remove(h.sock)
+	updated := h.run(t, []string{"api", "issue.update", "--machine", "mini", "--issue-id", "iss_1"})
+	if updated.Code != 2 {
+		t.Fatalf("update %+v", updated)
+	}
+}
+
 func TestApiOffersMachineOnlyWhenTheCallForwardsWithoutALocalProject(t *testing.T) {
 	c := readContract(t)
 	here := map[string]bool{}
-	project := map[string]bool{}
+	scoped := map[string]bool{}
 	for _, methods := range c.Paths {
 		for _, operation := range methods {
 			here[operation.ID] = operation.Here != ""
 			for _, parameter := range operation.Parameters {
-				if parameter.In == "header" && parameter.Name == "vibest-project-id" {
-					project[operation.ID] = true
+				if parameter.In == "header" && parameter.Name == "vibest-project-id" && operation.Project != "open" {
+					scoped[operation.ID] = true
 				}
 			}
 		}
@@ -204,7 +242,7 @@ func TestApiOffersMachineOnlyWhenTheCallForwardsWithoutALocalProject(t *testing.
 				own = true
 			}
 		}
-		want := !here[op.ID] && !project[op.ID] && !own
+		want := !here[op.ID] && !scoped[op.ID] && !own
 		if op.Machine != want {
 			t.Errorf("%s: Machine %v, want %v", op.ID, op.Machine, want)
 		}
