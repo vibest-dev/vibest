@@ -42,6 +42,7 @@ func upgradeCommand() *Command {
 			{ID: "yes", Long: "yes", Help: "Restart agents still on the old version without asking. For a shell with no terminal", Action: SetTrue},
 			{ID: "restart_agents_after", Long: "restart-agents-after", ValueName: "restart-agents-after", Hide: true, Validate: integerValue},
 			{ID: "installed_version", Long: "installed-version", ValueName: "installed-version", Hide: true},
+			{ID: "print_latest", Long: "print-latest", Action: SetTrue, Hide: true},
 		},
 		Run:    upgradeRun,
 		Prints: "plain text: each step of the upgrade",
@@ -56,6 +57,9 @@ type upgradeRequest struct {
 }
 
 func upgradeRun(m *Matches) int {
+	if m.Flag("print_latest") {
+		return exitWith(printLatest())
+	}
 	installed, _ := m.Value("installed_version")
 	request := upgradeRequest{beta: m.Flag("beta"), stable: m.Flag("stable"), yes: m.Flag("yes"), installed: installed}
 	if pid, ok := m.Int("restart_agents_after"); ok {
@@ -216,12 +220,41 @@ func detectedPlatform() (*update.PlatformTarget, error) {
 	return platform, nil
 }
 
-func newerRelease(method update.InstallMethod, platform *update.PlatformTarget, channel update.Channel, progress *progressLine) (*update.ResolvedRelease, error) {
-	progress.stage("Checking for a newer vibest…")
+func latestRelease(method update.InstallMethod, platform *update.PlatformTarget, channel update.Channel) (update.ResolvedRelease, error) {
 	config := update.ReleaseConfigFor(method)
 	found, err := update.ResolveLatest(update.BuildHTTPClient(config.Timeout), method, channel, config, platform)
 	if err != nil {
-		return nil, errors.New("UpgradeFailed: " + err.Error())
+		return update.ResolvedRelease{}, errors.New("UpgradeFailed: " + err.Error())
+	}
+	return found, nil
+}
+
+func printLatest() error {
+	selfCmd, err := selfCommand()
+	if err != nil {
+		return err
+	}
+	method := update.DetectInstallMethod(selfCmd, selfCmd[0])
+	if method.Kind == update.InstallDevCheckout {
+		return nil
+	}
+	platform, err := detectedPlatform()
+	if err != nil {
+		return err
+	}
+	found, err := latestRelease(method, platform, update.ChannelOf(Version))
+	if err != nil {
+		return err
+	}
+	WriteStdoutLine(found.Version())
+	return nil
+}
+
+func newerRelease(method update.InstallMethod, platform *update.PlatformTarget, channel update.Channel, progress *progressLine) (*update.ResolvedRelease, error) {
+	progress.stage("Checking for a newer vibest…")
+	found, err := latestRelease(method, platform, channel)
+	if err != nil {
+		return nil, err
 	}
 	latest := found.Version()
 	if update.CompareVersions(Version, latest) < 0 {

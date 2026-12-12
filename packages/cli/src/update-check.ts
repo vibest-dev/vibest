@@ -1,20 +1,9 @@
-import { channelOf, installMethod, latestOf } from "@vibest/client/release"
 import { VibestCommand } from "@vibest/schema/layout"
 import { Server } from "@vibest/schema/server"
-import { Clock, Duration, Effect, Exit, FileSystem, Ref, Schedule } from "effect"
-
-import { VERSION } from "./version.ts"
+import { Clock, Duration, Effect, Exit, Ref, Schedule } from "effect"
+import { ChildProcess, ChildProcessSpawner } from "effect/process"
 
 export const UPDATE_CHECK_EVERY = Duration.hours(1)
-
-const resolveInstallMethod = Effect.gen(function* () {
-  const self = yield* VibestCommand
-  const fs = yield* FileSystem.FileSystem
-
-  const real = self.length === 1 ? yield* fs.realPath(self[0]!).pipe(Effect.orElseSucceed(() => self[0]!)) : undefined
-
-  return installMethod(self, real)
-})
 
 export const checkEveryHour = <R>(lookup: Effect.Effect<string, unknown, R>) =>
   Effect.gen(function* () {
@@ -36,10 +25,23 @@ export const checkEveryHour = <R>(lookup: Effect.Effect<string, unknown, R>) =>
     return Ref.get(status)
   })
 
+const latestOf = (vibest: string) =>
+  Effect.gen(function* () {
+    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+
+    const printed = yield* spawner.string(
+      ChildProcess.make(vibest, ["upgrade", "--print-latest"], { stdin: "ignore", stderr: "ignore" }),
+    )
+
+    const version = printed.trim()
+
+    return version === "" ? yield* Effect.fail(new Error("no release lookup for this install")) : version
+  }).pipe(Effect.timeout("1 minute"))
+
 export const updater = Effect.gen(function* () {
-  const method = yield* resolveInstallMethod
+  const self = yield* VibestCommand
 
-  if (!method) return Effect.succeed(Server.NOT_CHECKED)
+  if (self.length !== 1) return Effect.succeed(Server.NOT_CHECKED)
 
-  return yield* checkEveryHour(Effect.map(latestOf(method, channelOf(VERSION)), (found) => found.version))
-}).pipe(Effect.orDie)
+  return yield* checkEveryHour(latestOf(self[0]!))
+})

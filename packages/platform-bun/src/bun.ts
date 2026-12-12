@@ -59,7 +59,7 @@ import {
   Stream,
 } from "effect"
 import { Digest, SecureRandom } from "effect/crypto"
-import { FetchHttpClient, type HttpClient } from "effect/http"
+import { FetchHttpClient } from "effect/http"
 import * as ChildProcess from "effect/process/ChildProcess"
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner"
 import { SqlError } from "effect/sql"
@@ -554,17 +554,13 @@ export const replacements: LayerNode.Replacements = [
 export const app = (info: App.Interface) => App.node.replace(Layer.succeed(App.Service, info))
 
 export const updateCheck = (
-  construct: Effect.Effect<
-    UpdateCheck.Interface,
-    never,
-    Scope.Scope | HttpClient.HttpClient | FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner
-  >,
+  construct: Effect.Effect<UpdateCheck.Interface, never, Scope.Scope | ChildProcessSpawner.ChildProcessSpawner>,
 ) =>
   UpdateCheck.node.replace(
     LayerNode.make({
       service: UpdateCheck.Service,
       layer: Layer.effect(UpdateCheck.Service, construct),
-      deps: [PlatformNode.httpClient, PlatformNode.fileSystem, PlatformNode.childProcessSpawner],
+      deps: [PlatformNode.childProcessSpawner],
     }),
   )
 
