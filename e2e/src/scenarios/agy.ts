@@ -242,7 +242,11 @@ const checks: ReadonlyArray<Check> = [
       const a = await agyWorld(w, "hc", "agy-h11", "pi")
 
       try {
-        const id = await runId(w, ["agy", "--runtime", "hc", "--", PONG(1)], { cwd: a.repo, timeoutMs: 120_000 })
+        const id = await runId(
+          w,
+          { harness: "agy", flags: ["--runtime", "hc"], prompt: PONG(1) },
+          { cwd: a.repo, timeoutMs: 120_000 },
+        )
 
         await untilShown(w, id, evidence, "the first execution completed", () => completed(w, id) === 1)
         expect((await a.argv(id)).includes("--prompt-interactive"), `argv: ${await a.argv(id)}`)

@@ -644,7 +644,7 @@ const harness: ReadonlyArray<Check> = [
       await w.entry()
       const home = path.join(os.homedir(), ".grok")
       const before = await grokTree(home)
-      const sessionId = await runId(w, ["grok", "--", "Reply with PINEAPPLE."], { timeoutMs: 180_000 })
+      const sessionId = await runId(w, { harness: "grok", prompt: "Reply with PINEAPPLE." }, { timeoutMs: 180_000 })
       let argv: ReadonlyArray<string> = []
       await until(
         "grok in the session's pane",

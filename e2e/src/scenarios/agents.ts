@@ -3,7 +3,7 @@ import path from "node:path"
 
 import type { Check } from "../check.ts"
 import { ask, fakePi } from "../fake-model.ts"
-import { expect, herdr, needs, replyOf, rows, until, type World } from "../world.ts"
+import { expect, herdr, needs, replyOf, rows, runArgs, type Run, until, type World } from "../world.ts"
 
 type Listed = {
   data: Array<{
@@ -55,8 +55,8 @@ const sessions = (w: World) => w.json<{ data: Array<Entry> }>(["ls", "--stopped"
 
 const entry = async (w: World, id: string) => (await sessions(w)).find((e) => e.sessionId === id)
 
-const runId = async (w: World, args: ReadonlyArray<string>) =>
-  (JSON.parse(await w.okViaEntry(["run", ...args], { timeoutMs: 90_000 })) as { sessionId: string }).sessionId
+const runId = async (w: World, run: Run) =>
+  (JSON.parse(await w.okViaEntry(runArgs(run), { timeoutMs: 90_000 })) as { sessionId: string }).sessionId
 
 const resultOf = (w: World, id: string, marker: string) =>
   until(`the answer of ${marker}`, async () => (await replyOf(w, id)).includes(`done-${marker}`), 90_000)
@@ -206,7 +206,7 @@ const checks: ReadonlyArray<Check> = [
           l.data.some((a) => a.agentId === "reviewer" && a.plugin === "vibest.agent-files"),
         )
         expect((await w.serverPid()) === pid, "vibestd restarted to list the file")
-        const id = await runId(w, ["--agent", "reviewer", "pi", "--", ask("reviewer")])
+        const id = await runId(w, { harness: "pi", flags: ["--agent", "reviewer"], prompt: ask("reviewer") })
         await resultOf(w, id, "reviewer")
         expect((await entry(w, id))?.agent === "reviewer", `the session's agent: ${JSON.stringify(await entry(w, id))}`)
         const system = model.systemOf("reviewer") ?? ""
@@ -257,7 +257,7 @@ const checks: ReadonlyArray<Check> = [
           refused.code !== 0 && refused.stdout.includes("is invalid") && refused.stdout.includes("unknown key color"),
           `run --agent broken: ${refused.code} ${refused.stdout}`,
         )
-        const id = await runId(w, ["--agent", "fine", "pi", "--", ask("fine")])
+        const id = await runId(w, { harness: "pi", flags: ["--agent", "fine"], prompt: ask("fine") })
         await resultOf(w, id, "fine")
         expect((model.systemOf("fine") ?? "").includes("FINE-MARK"), "fine's prompt")
         await invalidOverrideRefuses(w)
@@ -283,7 +283,7 @@ const checks: ReadonlyArray<Check> = [
           "---\ndescription: reviews on the second provider\nharness: pi\nprovider: second\nmodel: m2\n---\nASTRA-MARK\n",
         )
         await listed(w, "astra listed", (l) => l.data.some((a) => a.agentId === "astra" && a.harness === "pi"))
-        const ownId = await runId(w, ["--agent", "astra", "--", ask("own")])
+        const ownId = await runId(w, { flags: ["--agent", "astra"], prompt: ask("own") })
         const own = await entry(w, ownId)
         expect(
           own?.harness === "pi" &&
@@ -293,7 +293,12 @@ const checks: ReadonlyArray<Check> = [
           `astra without a harness: ${JSON.stringify(own)}`,
         )
         await resultOf(w, ownId, "own")
-        const named = await entry(w, await runId(w, ["--agent", "astra", "pi", "--", ask("named")]))
+
+        const named = await entry(
+          w,
+          await runId(w, { harness: "pi", flags: ["--agent", "astra"], prompt: ask("named") }),
+        )
+
         expect(
           named?.harness === "pi" && named.provider === null && named.model === null,
           `astra with pi named: ${JSON.stringify(named)}`,
@@ -321,7 +326,7 @@ const checks: ReadonlyArray<Check> = [
         await listed(w, "general from the file", (l) =>
           l.data.some((a) => a.agentId === "general" && a.plugin === "vibest.agent-files"),
         )
-        const id = await runId(w, ["pi", "--", ask("plain")])
+        const id = await runId(w, { harness: "pi", prompt: ask("plain") })
         await resultOf(w, id, "plain")
         expect(ownPrompt(model.systemOf("plain") ?? "", "GENERAL-PLUS-MARK"), "plain run's prompt")
         await fs.rm(file)
@@ -423,7 +428,7 @@ const checks: ReadonlyArray<Check> = [
           mapped?.description === "Reviews code for quality" && mapped.harness === undefined,
           `only vibest fields are taken from the Claude file: ${JSON.stringify(mapped)}`,
         )
-        const id = await runId(w, ["--agent", "code-reviewer", "pi", "--", ask("claudefmt")])
+        const id = await runId(w, { harness: "pi", flags: ["--agent", "code-reviewer"], prompt: ask("claudefmt") })
         await resultOf(w, id, "claudefmt")
         expect((model.systemOf("claudefmt") ?? "").includes("CLAUDE-FORMAT-MARK"), "the Claude-format prompt")
       } finally {
@@ -521,7 +526,7 @@ rl.on("line", (line) => {
           `scoped agent listing: ${JSON.stringify(scoped)}`,
         )
 
-        const id = await runId(w, ["--agent", "scoped", "pi", "--", ask("mcpscope")])
+        const id = await runId(w, { harness: "pi", flags: ["--agent", "scoped"], prompt: ask("mcpscope") })
         await resultOf(w, id, "mcpscope")
         const system = model.systemOf("mcpscope") ?? ""
         expect(

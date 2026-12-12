@@ -188,15 +188,19 @@ const checks: ReadonlyArray<Check> = [
         const piEnv = `PI_CODING_AGENT_DIR=${await piDir(w, "pi-other", pi.url)}`
         await w.entry({ session, processEnv: env })
 
-        const run = async (flags: ReadonlyArray<string>) =>
-          await runId(w, [...flags, "--runtime-session", session, "--", "Answer once."], {
-            env,
-            timeoutMs: 120_000,
-          })
+        const run = async (harness: string, flags: ReadonlyArray<string>) =>
+          await runId(
+            w,
+            { harness, flags: [...flags, "--runtime-session", session], prompt: "Answer once." },
+            {
+              env,
+              timeoutMs: 120_000,
+            },
+          )
 
         const subs = [
-          await run(["pi", "--env", piEnv]),
-          await run(["claude", ...envArgs(await claudeEnv(w, "other", claude.url))]),
+          await run("pi", ["--env", piEnv]),
+          await run("claude", [...envArgs(await claudeEnv(w, "other", claude.url))]),
         ]
 
         for (const id of subs) {

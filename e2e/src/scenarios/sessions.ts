@@ -103,7 +103,7 @@ const childRunModel = (child: string, flags: string) => {
 
       const answer =
         vibest !== undefined && last?.role === "user" && text(last).includes("run-child")
-          ? toolCall("call-run", "bash", { command: `${vibest} run pi ${flags} -- '${ask(child)}'` })
+          ? toolCall("call-run", "bash", { command: `${vibest} run --harness pi ${flags} -- '${ask(child)}'` })
           : reply(text(last).includes(`done-${child}`) ? `done-${child}\nstatus: completed` : "ok")
 
       return new Response(answer, { headers: sseHeaders })
@@ -172,11 +172,15 @@ const checks: ReadonlyArray<Check> = [
         const env = `PI_CODING_AGENT_DIR=${subDir}`
 
         const run = async (task: string, ...flags: Array<string>) =>
-          await runId(w, ["pi", "--env", env, ...flags, "--", ask(task)], {
-            cwd: p.repo,
-            env: p.env,
-            timeoutMs: 90_000,
-          })
+          await runId(
+            w,
+            { harness: "pi", flags: ["--env", env, ...flags], prompt: ask(task) },
+            {
+              cwd: p.repo,
+              env: p.env,
+              timeoutMs: 90_000,
+            },
+          )
 
         const a = await run(
           "s1",
@@ -511,11 +515,15 @@ const checks: ReadonlyArray<Check> = [
         )
 
         const sub = (task: string) =>
-          runId(w, ["pi", "--runtime-session", `${w.herdrSession}-s9a`, "--", ask(task)], {
-            cwd: p.repo,
-            env: p.env,
-            timeoutMs: 90_000,
-          })
+          runId(
+            w,
+            { harness: "pi", flags: ["--runtime-session", `${w.herdrSession}-s9a`], prompt: ask(task) },
+            {
+              cwd: p.repo,
+              env: p.env,
+              timeoutMs: 90_000,
+            },
+          )
 
         const one = await sub("one")
         await until("the first subagent to work", () => p.model.asked("one") === 1, 90_000)
@@ -607,15 +615,11 @@ const checks: ReadonlyArray<Check> = [
 
         const a = await runId(
           w,
-          [
-            "pi",
-            "--runtime-session",
-            `${w.herdrSession}-s41`,
-            "--env",
-            `PI_CODING_AGENT_DIR=${subDir}`,
-            "--",
-            ask("run-child"),
-          ],
+          {
+            harness: "pi",
+            flags: ["--runtime-session", `${w.herdrSession}-s41`, "--env", `PI_CODING_AGENT_DIR=${subDir}`],
+            prompt: ask("run-child"),
+          },
           { cwd: p.repo, env: p.env, timeoutMs: 90_000 },
         )
 
@@ -657,17 +661,18 @@ const checks: ReadonlyArray<Check> = [
 
         const id = await runId(
           w,
-          [
-            "pi",
-            "--runtime-session",
-            `${w.herdrSession}-s57`,
-            "--env",
-            `PI_CODING_AGENT_DIR=${subDir}`,
-            "--file",
-            notes,
-            "--",
-            "Read the attached file and answer with its word.",
-          ],
+          {
+            harness: "pi",
+            flags: [
+              "--runtime-session",
+              `${w.herdrSession}-s57`,
+              "--env",
+              `PI_CODING_AGENT_DIR=${subDir}`,
+              "--file",
+              notes,
+            ],
+            prompt: "Read the attached file and answer with its word.",
+          },
           { cwd: p.repo, env: p.env, timeoutMs: 90_000 },
         )
 

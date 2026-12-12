@@ -397,7 +397,7 @@ const checks: ReadonlyArray<Check> = [
           `unknown agent: ${refused.code} ${refused.stderr}`,
         )
         expect((await worktrees()) === before, "a worktree was made for the unknown agent")
-        const id = await runId(w, ["pi", "--env", env, "--", ask("yes")])
+        const id = await runId(w, { harness: "pi", flags: ["--env", env], prompt: ask("yes") })
         expect(row<{ agent: string }>(w, "SELECT agent FROM session WHERE id = ?", id)?.agent === "general", "agent")
         expect(liveEntry(w)?.id !== undefined, "the root session is not the coordinator")
       } finally {

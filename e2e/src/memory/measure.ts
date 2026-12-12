@@ -220,10 +220,14 @@ export const workload = async (w: World, meter: Meter) => {
   let message = 0
 
   const run = (i: number) =>
-    runId(w, ["pi", "--runtime", "hc", "--env", `PI_CODING_AGENT_DIR=${pi}`, "--", `task ${i}`], {
-      cwd: repo,
-      timeoutMs: 90_000,
-    })
+    runId(
+      w,
+      { harness: "pi", flags: ["--runtime", "hc", "--env", `PI_CODING_AGENT_DIR=${pi}`], prompt: `task ${i}` },
+      {
+        cwd: repo,
+        timeoutMs: 90_000,
+      },
+    )
 
   return {
     repo,

@@ -14,16 +14,19 @@ import (
 )
 
 var (
-	codeSpan      = regexp.MustCompile("`(?:\\$ )?(vibest(?: [^`\n]*)?)`")
-	fencedBlock   = regexp.MustCompile("(?ms)^[ \\t]*```([a-z]*)\\n(.*?)^[ \\t]*```")
-	fencedCommand = regexp.MustCompile("(?m)^\\s*(?:\\$ )?(vibest(?: .*)?)$")
-	argvArray     = regexp.MustCompile(`\b(?:vibest|ok|okA|okB|okViaEntry|viaEntry|onA|onB)\(\s*\[\s*"[a-z]+"(?:\s*,\s*(?:"(?:[^"\\]|\\.)*"|\x60[^\x60]*\x60|[A-Za-z_$][\w.$]*(?:\[[^\]]*\])?))*\s*,?\s*\]`)
-	argvElement   = regexp.MustCompile(`"((?:[^"\\]|\\.)*)"|\x60[^\x60]*\x60|[A-Za-z_$][\w.$]*(?:\[[^\]]*\])?`)
-	quotedString  = regexp.MustCompile(`"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'`)
-	escapedSpan   = regexp.MustCompile("\\\\`(vibest(?: [^`\n]*?)?)\\\\`")
-	proseCommand  = regexp.MustCompile(`(?:^|[^\w./-])(vibest(?: [^ ]+)+)`)
-	interpolation = regexp.MustCompile(`\$\{[^}]*\}`)
-	lineComment   = regexp.MustCompile(`\s+#\s.*$|\s{3,}.*$`)
+	codeSpan       = regexp.MustCompile("`(?:\\$ )?(vibest(?: [^`\n]*)?)`")
+	fencedBlock    = regexp.MustCompile("(?ms)^[ \\t]*```([a-z]*)\\n(.*?)^[ \\t]*```")
+	fencedCommand  = regexp.MustCompile("(?m)^\\s*(?:\\$ )?(vibest(?: .*)?)$")
+	argvArray      = regexp.MustCompile(`\b(?:vibest|ok|okA|okB|okViaEntry|viaEntry|onA|onB)\(\s*\[\s*"[a-z]+"(?:\s*,\s*(?:"(?:[^"\\]|\\.)*"|\x60[^\x60]*\x60|[A-Za-z_$][\w.$]*(?:\[[^\]]*\])?))*\s*,?\s*\]`)
+	argvElement    = regexp.MustCompile(`"((?:[^"\\]|\\.)*)"|\x60[^\x60]*\x60|[A-Za-z_$][\w.$]*(?:\[[^\]]*\])?`)
+	runObject      = regexp.MustCompile(`\b(?:runId\(\s*w,\s*|runArgs\(\s*)\{`)
+	runHarness     = regexp.MustCompile(`\bharness: "([^"]+)"`)
+	runObjectFlags = regexp.MustCompile(`\bflags: \[((?:[^\[\]]|\[[^\]]*\])*)\]`)
+	quotedString   = regexp.MustCompile(`"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'`)
+	escapedSpan    = regexp.MustCompile("\\\\`(vibest(?: [^`\n]*?)?)\\\\`")
+	proseCommand   = regexp.MustCompile(`(?:^|[^\w./-])(vibest(?: [^ ]+)+)`)
+	interpolation  = regexp.MustCompile(`\$\{[^}]*\}`)
+	lineComment    = regexp.MustCompile(`\s+#\s.*$|\s{3,}.*$`)
 )
 
 var refusedOnPurpose = []string{"auth export", "mcp auth start linear", "handoff X --machine local"}
@@ -56,6 +59,26 @@ func TestTheCommandLineCheckTellsRealLinesFromBrokenOnes(t *testing.T) {
 	} {
 		if got := commandLineProblem(line, true); (got != "") != broken {
 			t.Errorf("prose %s: got %q", line, got)
+		}
+	}
+}
+
+func TestTheE2ECallCheckReadsTheRunHelperAndExactArgv(t *testing.T) {
+	for source, broken := range map[string]bool{
+		`runId(w, { harness: "pi", flags: ["--env", env], prompt: ask("x") })`: false,
+		`runId(w, { harness: "pi", flags: ["--nosuch"], prompt: ask("x") })`:   true,
+		`w.viaEntry(runArgs({ harness: "pi", prompt: "x" }))`:                  false,
+		`w.ok(["run", "pi", "--", "x"])`:                                       true,
+		`w.ok(["send", id])`:                                                   true,
+		`w.ok(["send", id, "--", "hi"])`:                                       false,
+	} {
+		calls := argvArrays(source)
+		if len(calls) != 1 {
+			t.Errorf("%s: found %q", source, calls)
+			continue
+		}
+		if got := exactProblem(calls[0]); (got != "") != broken {
+			t.Errorf("%s: got %q", source, got)
 		}
 	}
 }
@@ -104,7 +127,7 @@ func TestEveryWrittenCommandLineParses(t *testing.T) {
 					if slices.Contains(refusedOnPurpose, strings.Join(argv, " ")) {
 						continue
 					}
-					if problem := wordsProblem(argv, false); problem != "" {
+					if problem := exactProblem(argv); problem != "" {
 						t.Errorf("%s: %q: %s", rel, argv, problem)
 					}
 				}
@@ -164,19 +187,56 @@ func sourceCommandLines(text string) []string {
 	return lines
 }
 
-func argvArrays(text string) [][]string {
+func runObjects(text string) [][]string {
 	var found [][]string
+	for _, start := range runObject.FindAllStringIndex(text, -1) {
+		open := start[1] - 1
+		depth, end := 0, -1
+		for i := open; i < len(text) && end < 0; i++ {
+			switch text[i] {
+			case '{':
+				depth++
+			case '}':
+				depth--
+				if depth == 0 {
+					end = i
+				}
+			}
+		}
+		object := text[open:end]
+		argv := []string{"run"}
+		if harness := runHarness.FindStringSubmatch(object); harness != nil {
+			argv = append(argv, "--harness", harness[1])
+		}
+		if flags := runObjectFlags.FindStringSubmatch(object); flags != nil {
+			if strings.Contains(flags[1], "...") {
+				continue
+			}
+			argv = append(argv, elementWords(flags[1])...)
+		}
+		found = append(found, append(argv, "--", "X"))
+	}
+	return found
+}
+
+func elementWords(list string) []string {
+	var words []string
+	for _, element := range argvElement.FindAllStringSubmatch(list, -1) {
+		if strings.HasPrefix(element[0], "\"") {
+			words = append(words, element[1])
+		} else {
+			words = append(words, "X")
+		}
+	}
+	return words
+}
+
+func argvArrays(text string) [][]string {
+	found := runObjects(text)
 	for _, array := range argvArray.FindAllString(text, -1) {
 		var argv []string
 		_, array, _ = strings.Cut(array, "[")
-		for _, element := range argvElement.FindAllStringSubmatch(array, -1) {
-			if strings.HasPrefix(element[0], "\"") {
-				argv = append(argv, element[1])
-			} else {
-				argv = append(argv, "X")
-			}
-		}
-		found = append(found, argv)
+		found = append(found, append(argv, elementWords(array)...))
 	}
 	return found
 }
@@ -299,6 +359,16 @@ func wordsProblem(words []string, prose bool) string {
 	}
 	root.SetArgs(words)
 	return parseFailure(root.Execute())
+}
+
+func exactProblem(argv []string) string {
+	root := commandTree()
+	root.SetArgs(argv)
+	if err := root.Execute(); err != nil {
+		message, _, _ := strings.Cut(err.Error(), "\n")
+		return message
+	}
+	return ""
 }
 
 func parseFailure(err error) string {

@@ -509,7 +509,11 @@ const checks: ReadonlyArray<Check> = [
 
         const sub = await runId(
           w,
-          ["pi", "--runtime", "hc", "--env", env, "--title", "Check seen state", "--", ask("seen")],
+          {
+            harness: "pi",
+            flags: ["--runtime", "hc", "--env", env, "--title", "Check seen state"],
+            prompt: ask("seen"),
+          },
           {
             cwd: repo,
             timeoutMs: 60_000,
@@ -588,19 +592,20 @@ const checks: ReadonlyArray<Check> = [
 
         const pinned = await runId(
           w,
-          [
-            "pi",
-            "--runtime",
-            "hc",
-            "--env",
-            `PI_CODING_AGENT_DIR=${piAgentDir}`,
-            "--env",
-            `ZDOTDIR=${zdotdir}`,
-            "--title",
-            "Pinned",
-            "--",
-            ask("pinned"),
-          ],
+          {
+            harness: "pi",
+            flags: [
+              "--runtime",
+              "hc",
+              "--env",
+              `PI_CODING_AGENT_DIR=${piAgentDir}`,
+              "--env",
+              `ZDOTDIR=${zdotdir}`,
+              "--title",
+              "Pinned",
+            ],
+            prompt: ask("pinned"),
+          },
           { cwd: repo, timeoutMs: 60_000 },
         )
 
@@ -622,19 +627,20 @@ const checks: ReadonlyArray<Check> = [
 
         const sub = await runId(
           w,
-          [
-            "pi",
-            "--runtime",
-            "hc",
-            "--env",
-            `PI_CODING_AGENT_DIR=${broken}`,
-            "--env",
-            `ZDOTDIR=${zdotdir}`,
-            "--title",
-            "Exit at once",
-            "--",
-            ask("never"),
-          ],
+          {
+            harness: "pi",
+            flags: [
+              "--runtime",
+              "hc",
+              "--env",
+              `PI_CODING_AGENT_DIR=${broken}`,
+              "--env",
+              `ZDOTDIR=${zdotdir}`,
+              "--title",
+              "Exit at once",
+            ],
+            prompt: ask("never"),
+          },
           { cwd: repo, timeoutMs: 60_000 },
         )
 
@@ -768,21 +774,22 @@ const checks: ReadonlyArray<Check> = [
 
         const sub = await runId(
           w,
-          [
-            "pi",
-            "--runtime",
-            "hc",
-            "--env",
-            `PI_CODING_AGENT_DIR=${piAgentDir}`,
-            "--env",
-            `PATH=${shim}:${Bun.env.PATH}`,
-            "--env",
-            `ZDOTDIR=${zdotdir}`,
-            "--title",
-            "Inner shell",
-            "--",
-            ask("inner"),
-          ],
+          {
+            harness: "pi",
+            flags: [
+              "--runtime",
+              "hc",
+              "--env",
+              `PI_CODING_AGENT_DIR=${piAgentDir}`,
+              "--env",
+              `PATH=${shim}:${Bun.env.PATH}`,
+              "--env",
+              `ZDOTDIR=${zdotdir}`,
+              "--title",
+              "Inner shell",
+            ],
+            prompt: ask("inner"),
+          },
           { cwd: repo, timeoutMs: 60_000 },
         )
 
