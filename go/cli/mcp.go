@@ -253,7 +253,7 @@ func mcpGet(m *Matches) int {
 	case tool != nil:
 		return executeGetJSONLine("/api/mcp/server/"+encoded+"/tool/"+sock.EncodeURIComponent(*tool), transformToolInfo)
 	case events:
-		return executeGetJSONLine("/api/mcp/server/"+encoded+"/event", wholePage(transformEventList))
+		return executeGetJSONLine("/api/mcp/server/"+encoded+"/event", expectPage)
 	case skills:
 		return executeGetJSONLine("/api/mcp/server/"+encoded+"/skill", wholePage(transformSkillList))
 	}
