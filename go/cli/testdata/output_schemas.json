@@ -1028,28 +1028,6 @@
         ],
         "additionalProperties": false
       },
-      "MachineTarget": {
-        "type": "object",
-        "properties": {
-          "type": {
-            "type": "string",
-            "enum": [
-              "ssh"
-            ]
-          },
-          "destination": {
-            "type": "string",
-            "minLength": 1,
-            "description": "An ssh destination: user@host, user@host:port, or a Host from the ssh config"
-          }
-        },
-        "required": [
-          "type",
-          "destination"
-        ],
-        "additionalProperties": false,
-        "description": "How this vibestd reaches the machine"
-      },
       "RequestId": {
         "type": "string",
         "minLength": 1,
@@ -1599,6 +1577,28 @@
           "status"
         ],
         "additionalProperties": false
+      },
+      "MachineTarget": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "ssh"
+            ]
+          },
+          "destination": {
+            "type": "string",
+            "minLength": 1,
+            "description": "An ssh destination: user@host, user@host:port, or a Host from the ssh config"
+          }
+        },
+        "required": [
+          "type",
+          "destination"
+        ],
+        "additionalProperties": false,
+        "description": "How this vibestd reaches the machine"
       },
       "SessionStatus": {
         "type": "object",
@@ -13724,129 +13724,6 @@
                 "model": {
                   "type": "string",
                   "minLength": 1
-                },
-                "routing": {
-                  "type": "object",
-                  "properties": {
-                    "decisions": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
-                    },
-                    "trace": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "plugin": {
-                            "type": "string"
-                          },
-                          "hook": {
-                            "type": "string"
-                          },
-                          "outcome": {
-                            "type": "string",
-                            "enum": [
-                              "ok",
-                              "refused",
-                              "crashed",
-                              "timeout"
-                            ]
-                          },
-                          "durationMs": {
-                            "anyOf": [
-                              {
-                                "type": "number"
-                              },
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "Infinity",
-                                  "-Infinity",
-                                  "NaN"
-                                ]
-                              }
-                            ]
-                          },
-                          "changes": {
-                            "type": "array",
-                            "items": {
-                              "type": "object",
-                              "properties": {
-                                "field": {
-                                  "type": "string"
-                                },
-                                "from": {
-                                  "anyOf": [
-                                    {},
-                                    {
-                                      "type": "null"
-                                    }
-                                  ]
-                                },
-                                "to": {
-                                  "anyOf": [
-                                    {},
-                                    {
-                                      "type": "null"
-                                    }
-                                  ]
-                                },
-                                "overwrote": {
-                                  "anyOf": [
-                                    {
-                                      "type": "string"
-                                    },
-                                    {
-                                      "type": "null"
-                                    }
-                                  ]
-                                }
-                              },
-                              "required": [
-                                "field"
-                              ],
-                              "additionalProperties": false
-                            }
-                          },
-                          "reason": {
-                            "anyOf": [
-                              {
-                                "type": "string"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          },
-                          "error": {
-                            "anyOf": [
-                              {
-                                "type": "string"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          }
-                        },
-                        "required": [
-                          "plugin",
-                          "hook",
-                          "outcome",
-                          "durationMs",
-                          "changes"
-                        ],
-                        "additionalProperties": false
-                      }
-                    }
-                  },
-                  "required": [
-                    "decisions",
-                    "trace"
-                  ],
-                  "additionalProperties": false
                 }
               },
               "required": [
@@ -13941,129 +13818,6 @@
                 "model": {
                   "type": "string",
                   "minLength": 1
-                },
-                "routing": {
-                  "type": "object",
-                  "properties": {
-                    "decisions": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
-                    },
-                    "trace": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "plugin": {
-                            "type": "string"
-                          },
-                          "hook": {
-                            "type": "string"
-                          },
-                          "outcome": {
-                            "type": "string",
-                            "enum": [
-                              "ok",
-                              "refused",
-                              "crashed",
-                              "timeout"
-                            ]
-                          },
-                          "durationMs": {
-                            "anyOf": [
-                              {
-                                "type": "number"
-                              },
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "Infinity",
-                                  "-Infinity",
-                                  "NaN"
-                                ]
-                              }
-                            ]
-                          },
-                          "changes": {
-                            "type": "array",
-                            "items": {
-                              "type": "object",
-                              "properties": {
-                                "field": {
-                                  "type": "string"
-                                },
-                                "from": {
-                                  "anyOf": [
-                                    {},
-                                    {
-                                      "type": "null"
-                                    }
-                                  ]
-                                },
-                                "to": {
-                                  "anyOf": [
-                                    {},
-                                    {
-                                      "type": "null"
-                                    }
-                                  ]
-                                },
-                                "overwrote": {
-                                  "anyOf": [
-                                    {
-                                      "type": "string"
-                                    },
-                                    {
-                                      "type": "null"
-                                    }
-                                  ]
-                                }
-                              },
-                              "required": [
-                                "field"
-                              ],
-                              "additionalProperties": false
-                            }
-                          },
-                          "reason": {
-                            "anyOf": [
-                              {
-                                "type": "string"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          },
-                          "error": {
-                            "anyOf": [
-                              {
-                                "type": "string"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          }
-                        },
-                        "required": [
-                          "plugin",
-                          "hook",
-                          "outcome",
-                          "durationMs",
-                          "changes"
-                        ],
-                        "additionalProperties": false
-                      }
-                    }
-                  },
-                  "required": [
-                    "decisions",
-                    "trace"
-                  ],
-                  "additionalProperties": false
                 },
                 "actor": {
                   "anyOf": [
@@ -16021,9 +15775,6 @@
                   "type": "string",
                   "minLength": 1
                 },
-                "target": {
-                  "$ref": "#/components/schemas/MachineTarget"
-                },
                 "machineId": {
                   "type": "string",
                   "minLength": 1
@@ -16031,7 +15782,6 @@
               },
               "required": [
                 "name",
-                "target",
                 "machineId"
               ],
               "additionalProperties": false

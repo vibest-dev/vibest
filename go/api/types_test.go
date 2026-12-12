@@ -1,6 +1,7 @@
 package api
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/vibest-dev/vibest/go/sock"
@@ -125,5 +126,28 @@ func TestEndpointsMetadata(t *testing.T) {
 	}
 	if EndpointServerPing != byID["server.ping"] || EndpointEventSubscribe != byID["event.subscribe"] {
 		t.Fatal("named endpoints differ from AllEndpoints")
+	}
+}
+
+func TestPublicDurableFactsLeaveOutRoutingAndTarget(t *testing.T) {
+	decode := func(raw string) EventSubscribeEvent {
+		t.Helper()
+		var event EventSubscribeEvent
+		if err := decodeInto([]byte(raw), &event); err != nil {
+			t.Fatal(err)
+		}
+		return event
+	}
+	created := decode(`{"type":"session.created","eventId":"evt_1","createdAt":1,"durable":{"aggregateId":"ses_1","seq":1,"version":3},"data":{"sessionId":"ses_1","projectId":"prj_1","agent":"general","title":"t","directory":"/w","harness":"pi","routing":{"decisions":{"harness":"p"},"trace":[]}}}`)
+	if created.SessionCreated == nil || created.SessionCreated.Data.SessionId != "ses_1" || strings.Contains(sock.JSON(created), "routing") {
+		t.Fatalf("created %s", sock.JSON(created))
+	}
+	handoff := decode(`{"type":"session.handoff.done","eventId":"evt_2","createdAt":1,"durable":{"aggregateId":"ses_1","seq":2,"version":3},"data":{"sessionId":"ses_1","harness":"pi","actor":{"type":"user"},"routing":{"decisions":{},"trace":[]}}}`)
+	if handoff.SessionHandoffDone == nil || handoff.SessionHandoffDone.Data.Harness != "pi" || strings.Contains(sock.JSON(handoff), "routing") {
+		t.Fatalf("handoff %s", sock.JSON(handoff))
+	}
+	added := decode(`{"type":"machine.added","eventId":"evt_3","createdAt":1,"durable":{"aggregateId":"mc","seq":1,"version":3},"data":{"name":"mc","machineId":"m1","target":{"type":"ssh","destination":"mc"}}}`)
+	if added.MachineAdded == nil || added.MachineAdded.Data.Name != "mc" || added.MachineAdded.Data.MachineId != "m1" || strings.Contains(sock.JSON(added), "target") {
+		t.Fatalf("added %s", sock.JSON(added))
 	}
 }

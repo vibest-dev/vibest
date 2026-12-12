@@ -34,7 +34,9 @@
     "lint": "cd ../.. && oxlint packages/schema"
   },
   "dependencies": {
-    "@opencode/schema": "catalog:",
     "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@opencode/schema": "catalog:"
   }
 }

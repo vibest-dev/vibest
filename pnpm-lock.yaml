@@ -910,12 +910,13 @@ importers:
 
   packages/schema:
     dependencies:
-      '@opencode/schema':
-        specifier: 'catalog:'
-        version: 2.4.4
       effect:
         specifier: 4.1.7
         version: 4.1.7
+    devDependencies:
+      '@opencode/schema':
+        specifier: 'catalog:'
+        version: 2.4.4
 
   packages/server:
     dependencies:
