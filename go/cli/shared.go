@@ -24,21 +24,19 @@ func isEmptyInput(text string) bool {
 	return strings.TrimFunc(text, isJSWhitespace) == ""
 }
 
-func readTextInput(raw, what string) (string, bool) {
+func readTextInput(raw, what string) (string, error) {
 	text := raw
 	if raw == "-" {
 		data, err := io.ReadAll(os.Stdin)
 		if err != nil {
-			exitText("StdinReadFailed: " + sock.OSErrorText(err))
-			return "", false
+			return "", errors.New("StdinReadFailed: " + sock.OSErrorText(err))
 		}
 		text = lossyString(data)
 	}
 	if isEmptyInput(text) {
-		exitText(guidance("InvalidInput", "the "+what+" is empty", "Give the "+what+"; nothing was sent.", "caller"))
-		return "", false
+		return "", errors.New(guidance("InvalidInput", "the "+what+" is empty", "Give the "+what+"; nothing was sent.", "caller"))
 	}
-	return text, true
+	return text, nil
 }
 
 func lossyString(data []byte) string {

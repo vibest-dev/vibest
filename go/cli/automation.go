@@ -3,6 +3,7 @@ package cli
 import (
 	"encoding/json"
 	"errors"
+	"strings"
 
 	"github.com/vibest-dev/vibest/go/api"
 	"github.com/vibest-dev/vibest/go/sock"
@@ -40,13 +41,19 @@ func automationCodeArgs(codeArgs *string) (json.RawMessage, error) {
 	return args, nil
 }
 
-func automationPrompt(m *Matches) (*string, bool) {
+func automationPrompt(m *Matches) (*string, int) {
 	raw := m.Optional("prompt")
 	if raw == nil {
-		return nil, true
+		return nil, 0
 	}
-	text, ok := readTextInput(*raw, "prompt")
-	return &text, ok
+	text, err := readTextInput(*raw, "prompt")
+	if err == nil {
+		return &text, 0
+	}
+	if strings.HasPrefix(err.Error(), "StdinReadFailed:") {
+		return nil, exitWith(err)
+	}
+	return nil, localUsage(m, err.Error())
 }
 
 func countSet(flags ...bool) int {
@@ -121,9 +128,9 @@ func automationCreate(m *Matches) int {
 	if !ok {
 		return exitText(noCurrentDir)
 	}
-	prompt, ok := automationPrompt(m)
-	if !ok {
-		return 1
+	prompt, code := automationPrompt(m)
+	if code != 0 {
+		return code
 	}
 	name, _ := m.Value("name")
 	opts := automationCreateOptions{
@@ -184,9 +191,9 @@ func buildUpdateInput(opts automationUpdateOptions) (api.AutomationUpdateInput, 
 }
 
 func automationUpdate(m *Matches) int {
-	prompt, ok := automationPrompt(m)
-	if !ok {
-		return 1
+	prompt, code := automationPrompt(m)
+	if code != 0 {
+		return code
 	}
 	opts := automationUpdateOptions{
 		at: m.Optional("at"), every: m.Optional("every"), cron: m.Optional("cron"), timeZone: m.Optional("time_zone"),
