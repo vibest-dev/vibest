@@ -10611,11 +10611,18 @@
             "description": "<No Content>"
           },
           "400": {
-            "description": "InvalidRequest",
+            "description": "InvalidMcpConfig | InvalidRequest",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/InvalidMcpConfigEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidRequestEncoded"
+                    }
+                  ]
                 }
               }
             }
