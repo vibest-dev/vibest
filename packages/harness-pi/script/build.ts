@@ -6,7 +6,7 @@ const outdir = path.resolve(process.argv[2] ?? path.join(root, "dist"))
 
 process.chdir(root)
 
-const version = JSON.parse(await Bun.file("package.json").text()).version
+const version = JSON.parse(await Bun.file(new URL("../../cli/package.json", import.meta.url)).text()).version
 
 const result = await Bun.build({
   entrypoints: [path.join(root, "src/extension.ts")],

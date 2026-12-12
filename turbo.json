@@ -83,20 +83,27 @@
     },
     "@vibest/harness-agy#build": {
       "dependsOn": ["^build"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tools/harness-files.ts"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tools/harness-files.ts", "$TURBO_ROOT$/packages/cli/package.json"],
       "outputs": ["dist/**"]
     },
     "@vibest/harness-grok#build": {
       "dependsOn": ["^build"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tools/harness-files.ts"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tools/harness-files.ts", "$TURBO_ROOT$/packages/cli/package.json"],
+      "outputs": ["dist/**"]
+    },
+    "@vibest/harness-claude#build": {
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/cli/package.json"],
       "outputs": ["dist/**"]
     },
     "@vibest/harness-pi#build": {
       "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/cli/package.json"],
       "outputs": ["dist/**"]
     },
     "@vibest/harness-opencode#build": {
       "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/cli/package.json"],
       "outputs": ["dist/**"]
     },
     "lint": {
@@ -142,10 +149,12 @@
     },
     "@vibest/harness-agy#test": {
       "dependsOn": ["^typecheck", "@vibest/cli#build"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/cli/package.json"],
       "outputs": []
     },
     "@vibest/harness-grok#test": {
       "dependsOn": ["^typecheck", "@vibest/cli#build"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/cli/package.json"],
       "outputs": []
     },
     "//#test:oxlint": {

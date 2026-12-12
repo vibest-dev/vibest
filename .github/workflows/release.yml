@@ -1,12 +1,12 @@
 name: Release
 
 # The only way to release (.agents/rules/release.md, which also lists the GitHub and npm settings it needs). Trunk-based:
-# the selected commit already carries its release version in the root and every first-party package.json. The tag
+# the selected commit already carries its release version in packages/cli and packages/plugin. The tag
 # v<version> records the release. The owner starts this workflow on main from the Actions page, or
 #   gh workflow run release.yml -R vibest-dev/vibest --ref main [-f commit=<sha>]
 #     [-f version=<exact version>] [-f release_notes=<markdown>] [-f provenance=false]
 # commit: the known-good commit of main to release, empty for main's head; it must be an ancestor of main. Every job
-# builds, verifies, tags and publishes exactly that commit, at the version in its root package.json. No job rewrites a
+# builds, verifies, tags and publishes exactly that commit, at the version in packages/cli/package.json. No job rewrites a
 # manifest or commits. version, when set, must be that version; with no version input the committed one is used. It must
 # be newer than every release: x.y.z-beta.n is a beta, x.y.z is stable. A stable release needs notes
 # (release_notes, or a CHANGELOG.md section for the version); a beta's are optional. During Public Beta, a stable release goes to npm's
@@ -46,7 +46,7 @@ on:
         default: ""
         type: string
       version:
-        description: "Optional. When set, must equal the version in the selected commit. Empty uses that version."
+        description: "Optional. When set, must equal packages/cli/package.json. Empty uses that version."
         required: false
         default: ""
         type: string
@@ -132,17 +132,13 @@ jobs:
           NOTES: ${{ inputs.release_notes }}
         run: |
           repo="https://github.com/$GITHUB_REPOSITORY.git"
-          version=$(jq -er '.version | select(type == "string" and length > 0)' package.json)
+          version=$(jq -er '.version | select(type == "string" and length > 0)' packages/cli/package.json)
+          plugin=$(jq -er '.version | select(type == "string" and length > 0)' packages/plugin/package.json)
+          if [ "$plugin" != "$version" ]; then echo "::error::@vibest/plugin is $plugin, not $version"; exit 1; fi
           if [ -n "$INPUT" ] && [ "$INPUT" != "$version" ]; then
             echo "::error::this commit is $version; the input selects $INPUT"
             exit 1
           fi
-          while IFS= read -r -d '' manifest; do
-            name=$(jq -r 'if (.name | type) == "string" and .name != "" then .name else "" end' "$manifest")
-            [ -n "$name" ] || continue
-            got=$(jq -r '.version // ""' "$manifest")
-            if [ "$got" != "$version" ]; then echo "::error::$manifest ($name) is ${got:-missing}, not $version"; exit 1; fi
-          done < <(git ls-files -z -- ':(glob)**/package.json')
           # The newest of the release versions on stdin (x.y.z and x.y.z-beta.n; a release sorts after its betas).
           newest() {
             sed -n -e 's/^\([0-9][0-9]*\)\.\([0-9][0-9]*\)\.\([0-9][0-9]*\)$/\1 \2 \3 1 0 &/p' \

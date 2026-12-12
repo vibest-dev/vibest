@@ -1,6 +1,5 @@
 {
   "name": "vibest-monorepo",
-  "version": "0.0.3",
   "private": true,
   "type": "module",
   "scripts": {

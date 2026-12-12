@@ -1,6 +1,5 @@
 {
   "name": "@vibest/harness-pi",
-  "version": "0.0.3",
   "private": true,
   "description": "vibest's Pi integration: a session's execution-end report, a root session's inbox delivery, and both agents' guard.",
   "keywords": [

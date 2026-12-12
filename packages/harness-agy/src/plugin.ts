@@ -4,10 +4,10 @@ import pkg from "../package.json" with { type: "json" }
 
 export const PLUGIN = "vibest"
 
-export const HOOK = `#!/bin/sh
-# @vibest/harness-agy ${pkg.version}: posts hooks to vibest.sock through "$VIBEST_CLI_PATH" harness hook.
+const hookScript = (version: string) => `#!/bin/sh
+# @vibest/harness-agy ${version}: posts hooks to vibest.sock through "$VIBEST_CLI_PATH" harness hook.
 post() {
-  printf '%s' "$2" | "\${VIBEST_CLI_PATH:-vibest}" harness hook "$1" "${HARNESS_HEADER}: agy" "${USER_AGENT_HEADER}: vibest-agy/${pkg.version}" 2>&1
+  printf '%s' "$2" | "\${VIBEST_CLI_PATH:-vibest}" harness hook "$1" "${HARNESS_HEADER}: agy" "${USER_AGENT_HEADER}: vibest-agy/${version}" 2>&1
 }
 # Hooks carry no subagent marker: the first conversation this process reports is its own; agy's subagents are not.
 own_conversation() {
@@ -52,8 +52,8 @@ exit 0
 
 const hook = (action: string) => [{ type: "command", command: `sh ./hook.sh ${action}`, timeout: 30 }]
 
-export const files = {
-  [`${PLUGIN}/plugin.json`]: `${JSON.stringify({ name: "vibest", version: pkg.version, description: pkg.description }, null, 2)}\n`,
+export const files = (version: string) => ({
+  [`${PLUGIN}/plugin.json`]: `${JSON.stringify({ name: "vibest", version: version, description: pkg.description }, null, 2)}\n`,
   [`${PLUGIN}/hooks.json`]: `${JSON.stringify(
     {
       vibest: {
@@ -67,5 +67,5 @@ export const files = {
     null,
     2,
   )}\n`,
-  [`${PLUGIN}/hook.sh`]: HOOK,
-} satisfies Readonly<Record<string, string>>
+  [`${PLUGIN}/hook.sh`]: hookScript(version),
+})
