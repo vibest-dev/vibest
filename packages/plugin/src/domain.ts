@@ -3,13 +3,31 @@ import type { Machine } from "@vibest/schema/machine"
 import { PluginContext } from "@vibest/schema/plugin-context"
 import type { SubscriptionLimit } from "@vibest/schema/subscription"
 
-import { SessionRefused, SessionSendFailed, SessionStopFailed, ToolRefused, type Writable } from "./public/failures.ts"
+import {
+  SessionRefused,
+  SessionSendFailed,
+  SessionStopFailed,
+  ToolRefused,
+  type AgentFailures,
+  type SessionFailures,
+  type ToolFailures,
+  type Writable,
+} from "./public/failures.ts"
 
 export type { Machine } from "@vibest/schema/machine"
 
 export type { Session } from "@vibest/schema/session"
 
-export { SessionRefused, SessionSendFailed, SessionStopFailed, ToolRefused, type Writable }
+export {
+  SessionRefused,
+  SessionSendFailed,
+  SessionStopFailed,
+  ToolRefused,
+  type AgentFailures,
+  type SessionFailures,
+  type ToolFailures,
+  type Writable,
+}
 
 export const SendInput = Session.SendInput
 
@@ -47,24 +65,12 @@ export interface SessionHooks {
   readonly "start.before": SessionStartBefore
 }
 
-export interface SessionFailures extends Record<keyof SessionHooks, unknown> {
-  readonly "start.before": SessionRefused
-}
-
 export interface AgentHooks {
   readonly "experimental.choose.before": AgentChooseBefore
 }
 
-export interface AgentFailures extends Record<keyof AgentHooks, unknown> {
-  readonly "experimental.choose.before": SessionRefused
-}
-
 export interface ToolHooks {
   readonly "experimental.execute.before": ToolExecuteBefore
-}
-
-export interface ToolFailures extends Record<keyof ToolHooks, unknown> {
-  readonly "experimental.execute.before": ToolRefused
 }
 
 export interface AgentDefinition {

@@ -10,11 +10,12 @@ import type {
   StartWrites,
 } from "./events.ts"
 import type {
+  AgentFailures,
   PluginOptions,
-  SessionRefused,
+  SessionFailures,
   SessionSendFailed,
   SessionStopFailed,
-  ToolRefused,
+  ToolFailures,
   Writable,
 } from "./failures.ts"
 
@@ -40,18 +41,6 @@ export interface AgentHooks {
 
 export interface ToolHooks {
   readonly "experimental.execute.before": ExecuteBefore
-}
-
-export interface SessionFailures {
-  readonly "start.before": SessionRefused
-}
-
-export interface AgentFailures {
-  readonly "experimental.choose.before": SessionRefused
-}
-
-export interface ToolFailures {
-  readonly "experimental.execute.before": ToolRefused
 }
 
 export interface Registration {

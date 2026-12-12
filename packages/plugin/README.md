@@ -315,7 +315,7 @@ type SessionInfo = {
 | `execution`                             | its open or latest execution: `outcome` is `null` while it runs; `summary` is the start of its reply; `endedAt` in ms                            |
 | `createdAt`, `activeAt`                 | when it was created and when it last did anything, in ms since the epoch                                                                         |
 
-`Session.Info` is this shape, the one `vibest ls` prints.
+`Session.Info` is this list and get shape, not the full `vibest ls` row.
 
 ### `session.send`
 
