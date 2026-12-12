@@ -393,7 +393,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M21-bun",
     title:
-      "a B whose one vibest bun installed, at an older release, is upgraded the way it was installed: machine add --install from A has B's bun install this version from B's registry, saying so, the vibest on B's PATH reports this version, nothing is installed in B's ~/.local, and B is added connected on this version",
+      "a B whose one vibest bun installed, at an older release, is upgraded the way it was installed: machine add --install from A has B's bun install this version from B's registry, a piped caller getting the JSON answer and no progress, the vibest on B's PATH reports this version, nothing is installed in B's ~/.local, and B is added connected on this version",
     run: async (w) => {
       if (packs === undefined) throw new Skip("needs this build's npm tarballs (pnpm verify)")
       let s: Setup | undefined
@@ -442,8 +442,8 @@ const checks: ReadonlyArray<Check> = [
         expect(
           added.code === 0 &&
             added.stdout.includes(`"version":"${buildVersion}"`) &&
-            added.stderr.includes("is a package-manager install") &&
-            added.stderr.includes(`bun add -g @vibest/cli@${buildVersion}`),
+            !added.stderr.includes("is a package-manager install") &&
+            !added.stderr.includes("bun add -g"),
           `machine add --install to a bun install: ${added.code} ${added.stderr}${added.stdout}`,
         )
         expect((await versionOnB()) === `vibest v${buildVersion}`, `B's bun install runs ${await versionOnB()}`)
