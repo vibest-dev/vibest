@@ -69,7 +69,7 @@ func TestSetupHarnessesAppliesTheDiffOnlyOnYesAndRefusesNonInteractive(t *testin
 			return "200 OK", `{"data":[{"harnessId":"agy","binary":"agy","status":{"type":"setup","message":"not set up"},"listing":{"type":"pending"}}],"cursor":{}}`
 		case request.Method == "GET" && strings.HasSuffix(request.Route, "/setup"):
 			return "200 OK", `{"data":[{"harness":"agy","description":"Register the plugin","file":"/h/.gemini/config/plugins.json","before":"{\"entries\":[]}","after":"{\"entries\":[{\"path\":\"/p\"}]}"}],"cursor":{}}`
-		case request.Method == "POST" && request.Route == "/api/harness/agy/setup":
+		case request.Method == "POST" && request.Route == "/api/experimental/harness/agy/setup":
 			mu.Lock()
 			installed = append(installed, request.Body)
 			mu.Unlock()

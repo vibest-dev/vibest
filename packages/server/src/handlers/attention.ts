@@ -35,9 +35,9 @@ export const AttentionHandler = HttpApiBuilder.group(VibestApi, "server.attentio
           return yield* attention.open(project.id, caller?.sessionId, payload, yield* actor)
         }),
       )
-      .handle("attention.ui", ({ params }) =>
+      .handle("experimental.attention.ui", ({ params }) =>
         Effect.gen(function* () {
-          const project = yield* scope("attention.ui")
+          const project = yield* scope("experimental.attention.ui")
 
           return yield* ui.read(project.id, params.attentionId)
         }),

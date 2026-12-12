@@ -598,7 +598,7 @@ describe("the TCP listener", () => {
         })) as { readonly data: ReadonlyArray<{ readonly attentionId: string }> }
 
         assert.strictEqual(replied.data[0]?.attentionId, asked.attentionId)
-        assert.isArray(((yield* ok("GET", "/api/agent/outdated")) as { readonly data: unknown }).data)
+        assert.isArray(((yield* ok("GET", "/api/experimental/agent/outdated")) as { readonly data: unknown }).data)
         yield* ok("PUT", "/api/mcp/server/demo", { type: "local", command: ["echo"] })
         yield* ok("DELETE", "/api/mcp/server/demo")
 

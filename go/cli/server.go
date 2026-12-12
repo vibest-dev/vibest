@@ -527,8 +527,8 @@ func restartAgents(version string, yes bool, caller restartCaller, afterPid uint
 	if err != nil {
 		return err
 	}
-	var page api.AgentOutdatedResponse
-	if err := client.GetJSON(api.EndpointAgentOutdated.Path, &page); err != nil {
+	var page api.ExperimentalAgentOutdatedResponse
+	if err := client.GetJSON(api.EndpointExperimentalAgentOutdated.Path, &page); err != nil {
 		return err
 	}
 	outdated := page.Data
@@ -573,7 +573,7 @@ func restartAgents(version string, yes bool, caller restartCaller, afterPid uint
 		}
 	}
 	after := api.Float(afterPid)
-	if err := client.PostNoContent(api.EndpointAgentRestart.Path, api.AgentRestartRequest{SessionIds: restartable, AfterPid: &after}); err != nil {
+	if err := client.PostNoContent(api.EndpointExperimentalAgentRestart.Path, api.ExperimentalAgentRestartRequest{SessionIds: restartable, AfterPid: &after}); err != nil {
 		return err
 	}
 	WriteStdoutLine("Restarting " + strings.Join(restartable, ", ") + " in place once this command exits (outcomes in " + home + "/vibestd.log).")

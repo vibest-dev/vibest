@@ -615,7 +615,7 @@ const checks: ReadonlyArray<Check> = [
         )
 
         const answered = (await (
-          await fetch("http://vibestd/api/server/requests", {
+          await fetch("http://vibestd/api/experimental/server/requests", {
             unix: path.join(w.vibestHome, "vibest.sock"),
             headers: { [PROTOCOL_HEADER]: String(PROTOCOL) },
           } as RequestInit)

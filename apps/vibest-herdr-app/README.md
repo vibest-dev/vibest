@@ -146,7 +146,7 @@ its tab opens, or its open attention count changes; `issue.updated` rows from th
 through `attention.resolve` the same way, Reply with the message.
 
 An attention item that carries a ui (`type: "a2ui"`) is drawn in its card: when the card first shows, the panel reads
-`attention.ui` once and `attention-ui.ts` reads the A2UI messages into what the card draws. It draws only the agreed set
+`experimental.attention.ui` once and `attention-ui.ts` reads the A2UI messages into what the card draws. It draws only the agreed set
 (`COMPONENTS` and `FUNCTIONS` in `@vibest/a2ui/components`) and refuses anything else, a component or function outside
 it, an action that is not a reply, and a message other than the one that creates the surface. The data model is copied into tables made with
 `Object.create(null)` at every level, and paths read only own properties, so no path reaches `Object.prototype`

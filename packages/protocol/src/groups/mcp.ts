@@ -56,17 +56,17 @@ const endpoints = HttpApiGroup.make("server.mcp").add(
     success: Mcp.CallResult,
     error: [Forbidden, Mcp.McpServerNotFound, Mcp.ToolCallError, Mcp.AuthError],
   }).pipe(described("Call an MCP tool", "agent")),
-  HttpApiEndpoint.get("mcp.events", "/api/mcp/server/:server/event", {
+  HttpApiEndpoint.get("experimental.mcp.events", "/api/experimental/mcp/server/:server/event", {
     params: ServerPath,
     success: Page("McpEventPage", Mcp.EventType),
     error: [Forbidden, Mcp.McpServerNotFound, Mcp.ToolCallError],
   }).pipe(described("List MCP server event types", "agent", { codemode: "offered" })),
-  HttpApiEndpoint.get("mcp.skills", "/api/mcp/server/:server/skill", {
+  HttpApiEndpoint.get("experimental.mcp.skills", "/api/experimental/mcp/server/:server/skill", {
     params: ServerPath,
     success: Page("McpSkillPage", Mcp.SkillEntry),
     error: [Forbidden, Mcp.McpServerNotFound, Mcp.ToolCallError],
   }).pipe(described("List SEP-2640 skills advertised by an MCP server", "agent", { codemode: "default" })),
-  HttpApiEndpoint.post("mcp.read", "/api/mcp/server/:server/resource/read", {
+  HttpApiEndpoint.post("experimental.mcp.read", "/api/experimental/mcp/server/:server/resource/read", {
     params: ServerPath,
     payload: Mcp.ReadInput,
     success: Mcp.ReadResourceResult,

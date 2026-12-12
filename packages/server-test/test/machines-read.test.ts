@@ -15,11 +15,14 @@ describe("M10 a session reads the machines", () => {
       assert.deepStrictEqual(yield* asEntry(list), yield* a.cli(list))
       assert.strictEqual(listed!.machineId, b.id)
 
-      const load = yield* asEntry(a.raw["server.machine"]["machine.load"]({ query: { machine: "mb" } }))
+      const load = yield* asEntry(a.raw["server.machine"]["experimental.machine.load"]({ query: { machine: "mb" } }))
 
       assert.isAbove(load.cpu.count, 0)
       assert.isAbove(load.memory.total, 0)
-      assert.isAbove((yield* asEntry(a.raw["server.machine"]["machine.load"]({ query: {} }))).memory.total, 0)
+      assert.isAbove(
+        (yield* asEntry(a.raw["server.machine"]["experimental.machine.load"]({ query: {} }))).memory.total,
+        0,
+      )
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 })

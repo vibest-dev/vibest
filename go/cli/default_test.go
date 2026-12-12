@@ -176,7 +176,7 @@ func TestDefaultNoRuntimeDetectedFallsBackToChooseRuntimeAndHarness(t *testing.T
 				return 500, `{"_tag":"SessionLaunchFailed","message":"` + noRuntimeDetected + `"}`
 			}
 			return 200, `{"projectId":"prj_1","directory":"/repo/root","place":{"type":"launch","runtime":` + sock.JSON(runtime) + `},"running":null}`
-		case method == "POST" && path == "/api/runtime/doctor":
+		case method == "POST" && path == "/api/experimental/runtime/doctor":
 			return 200, `{"data":[{"runtime":"hc","status":"online","name":"hc","checks":[]},{"runtime":"rex","status":"online","name":"rex","checks":[]}],"cursor":{}}`
 		case method == "GET" && path == "/api/harness":
 			return 200, `{"data":[{"harnessId":"claude","binary":"claude","status":{"type":"available"},"listing":{"type":"pending"}},{"harnessId":"pi","binary":"pi","status":{"type":"available"},"listing":{"type":"pending"}}],"cursor":{}}`

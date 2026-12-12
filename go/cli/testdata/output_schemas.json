@@ -12355,7 +12355,7 @@
     "agent.list": {
       "$ref": "#/components/schemas/AgentPage"
     },
-    "agent.outdated": {
+    "experimental.agent.outdated": {
       "$ref": "#/components/schemas/OutdatedAgentPage"
     },
     "harness.list": {
@@ -12367,10 +12367,10 @@
     "harness.models": {
       "$ref": "#/components/schemas/HarnessModelPage"
     },
-    "harness.setup": {
+    "experimental.harness.setup": {
       "$ref": "#/components/schemas/HarnessSetupPage"
     },
-    "runtime.doctor": {
+    "experimental.runtime.doctor": {
       "$ref": "#/components/schemas/RuntimeDoctorPage"
     },
     "plugin.list": {
@@ -12397,19 +12397,19 @@
     "mcp.call": {
       "$ref": "#/components/schemas/McpCallResult"
     },
-    "mcp.events": {
+    "experimental.mcp.events": {
       "$ref": "#/components/schemas/McpEventPage"
     },
-    "mcp.skills": {
+    "experimental.mcp.skills": {
       "$ref": "#/components/schemas/McpSkillPage"
     },
-    "mcp.read": {
+    "experimental.mcp.read": {
       "$ref": "#/components/schemas/McpReadResourceResult"
     },
-    "codemode.execute": {
+    "experimental.codemode.execute": {
       "$ref": "#/components/schemas/CodeModeExecutionResult"
     },
-    "codemode.declarations": {
+    "experimental.codemode.declarations": {
       "$ref": "#/components/schemas/CodeModeDeclarationsResult"
     },
     "automation.create": {
@@ -12478,13 +12478,13 @@
     "attention.list": {
       "$ref": "#/components/schemas/AttentionPage"
     },
-    "attention.ui": {
+    "experimental.attention.ui": {
       "$ref": "#/components/schemas/AttentionUiMessages"
     },
     "attention.resolve": {
       "$ref": "#/components/schemas/AttentionResolvePage"
     },
-    "usage.list": {
+    "experimental.usage.list": {
       "$ref": "#/components/schemas/UsagePage"
     },
     "machine.list": {
@@ -12493,7 +12493,7 @@
     "machine.add": {
       "$ref": "#/components/schemas/MachineAdded"
     },
-    "machine.load": {
+    "experimental.machine.load": {
       "type": "object",
       "properties": {
         "sampledAt": {
@@ -16131,10 +16131,10 @@
     "server.ping": {
       "$ref": "#/components/schemas/ServerInfo"
     },
-    "server.concurrency": {
+    "experimental.server.concurrency": {
       "$ref": "#/components/schemas/ServerConcurrency"
     },
-    "server.requests": {
+    "experimental.server.requests": {
       "$ref": "#/components/schemas/RequestCountPage"
     },
     "server.stop": {

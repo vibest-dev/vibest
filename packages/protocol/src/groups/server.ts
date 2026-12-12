@@ -19,7 +19,7 @@ const endpoints = HttpApiGroup.make("server.server").add(
   })
     .middleware(StableSchemaErrorMiddleware)
     .pipe(described("Ping server", ["open", "remote"], { codemode: "offered", here: "process" })),
-  HttpApiEndpoint.get("server.concurrency", "/api/server/concurrency", {
+  HttpApiEndpoint.get("experimental.server.concurrency", "/api/experimental/server/concurrency", {
     success: Server.Concurrency,
   })
     .middleware(ProtocolMiddleware)
@@ -31,7 +31,7 @@ const endpoints = HttpApiGroup.make("server.server").add(
         codemode: "offered",
       }),
     ),
-  HttpApiEndpoint.get("server.requests", "/api/server/requests", {
+  HttpApiEndpoint.get("experimental.server.requests", "/api/experimental/server/requests", {
     success: Page("RequestCountPage", Server.RequestCount),
   })
     .middleware(ProtocolMiddleware)

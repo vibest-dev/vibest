@@ -8,7 +8,7 @@ export const RuntimeHandler = HttpApiBuilder.group(VibestApi, "server.runtime", 
   Effect.gen(function* () {
     const runtimes = yield* Runtimes.Service
 
-    return handlers.handle("runtime.doctor", ({ payload: { harnesses } }) =>
+    return handlers.handle("experimental.runtime.doctor", ({ payload: { harnesses } }) =>
       Effect.flatMap(runtimes.statuses, (rows) =>
         Effect.map(
           Effect.forEach(rows, ({ runtime, status }) =>

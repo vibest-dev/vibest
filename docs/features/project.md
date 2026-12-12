@@ -51,7 +51,7 @@ repository that is no Project the CLI answers `ProjectNotFound` (P14).
 An agent asks the user with `vibest attention open <summary>`, optionally with a ui it wrote as A2UI Express
 (`--ui <file>`, the `attention` skill says how); every open is its own
 item, so an agent may have several open, and one that wants to replace an item resolves it and opens a new one. A ui that does not compile is refused with the compiler's message and nothing is
-recorded; `attention.ui` compiles an open item's ui into the A2UI messages a client draws, and a client that cannot draw
+recorded; `experimental.attention.ui` compiles an open item's ui into the A2UI messages a client draws, and a client that cannot draw
 them shows the summary. `vibest attention resolve <id> '<message>'` answers: it sends the message to the agent as the
 caller's (the user's, or a session's) and resolves the item, whose ui is then gone. Without a message an agent withdraws its own item, and
 anyone else dismisses it; `--all` dismisses every open item. An item also resolves when the user sends that agent a message or types into its terminal, when its issue
@@ -59,10 +59,10 @@ becomes done or canceled, and when its agent is archived; `vibest attention ls -
 when they were resolved. When an item of an agent ends without an answer because the user dismissed it or its issue
 closed, vibest tells that agent with a notice naming the item (its id and summary) and the reason; an item the agent
 withdrew itself, or one its archive resolved, is not told.
-The local interface lists a Project's items, reads their ui, resolves them and replies (`attention.list`, `attention.ui`,
+The local interface lists a Project's items, reads their ui, resolves them and replies (`attention.list`, `experimental.attention.ui`,
 `attention.resolve` with a message) by naming the Project's id; without an id `attention.list` lists every Project's items. From a repository that is no Project every attention command answers
 `ProjectNotFound` and records nothing (P14).
-herdr-app's attention card draws an item's ui from `attention.ui` when the card shows: only the agreed components
+herdr-app's attention card draws an item's ui from `experimental.attention.ui` when the card shows: only the agreed components
 (Column, Row, Card, Divider, Text, Button, TextField, CheckBox, ChoicePicker) and functions (formatString, required,
 and, or, not), never a remote image, and a link only on the person's click; anything else shows the summary. A
 button answers the item with `attention.resolve` and the message the ui produced, and the card ends; what the person

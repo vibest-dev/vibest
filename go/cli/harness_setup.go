@@ -25,7 +25,7 @@ func showPlan(plan api.HarnessSetupPageDataItem, ui Ui) {
 }
 
 func harnessSetupPath(harness string) string {
-	return strings.ReplaceAll(api.EndpointHarnessSetup.Path, "{harness}", sock.EncodeURIComponent(harness))
+	return strings.ReplaceAll(api.EndpointExperimentalHarnessSetup.Path, "{harness}", sock.EncodeURIComponent(harness))
 }
 
 func installedHarnesses(client *api.Client, only *string) ([]string, error) {
@@ -52,7 +52,7 @@ func setupHarnesses(client *api.Client, ui Ui, only *string) (int, error) {
 	}
 	var plans []api.HarnessSetupPageDataItem
 	for _, id := range ids {
-		var page api.HarnessSetupResponse
+		var page api.ExperimentalHarnessSetupResponse
 		if err := client.GetJSON(harnessSetupPath(id), &page); err != nil {
 			return 0, err
 		}
@@ -71,7 +71,7 @@ func setupHarnesses(client *api.Client, ui Ui, only *string) (int, error) {
 			ui.WriteStdout(plan.File + " is unchanged; " + plan.Harness + " stays unavailable until you run vibest harness setup " + plan.Harness + ".")
 			continue
 		}
-		if err := client.PostNoContent(harnessSetupPath(plan.Harness), api.HarnessInstallRequest{Reviewed: plan.Before}); err != nil {
+		if err := client.PostNoContent(harnessSetupPath(plan.Harness), api.ExperimentalHarnessInstallRequest{Reviewed: plan.Before}); err != nil {
 			return 0, err
 		}
 		ui.WriteStdout(plan.Harness + " is set up.")

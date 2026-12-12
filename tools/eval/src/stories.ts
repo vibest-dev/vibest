@@ -5,6 +5,7 @@ import path from "node:path"
 import { Automation } from "@vibest/schema/automation"
 import { Option, Predicate, Schema } from "effect"
 
+import { endpointOf } from "./metrics.ts"
 import { s5RemoteProject } from "./remote-project.ts"
 import { parseAutomationPage } from "./team.ts"
 import type { CheckResult, StorySpec } from "./types.ts"
@@ -242,7 +243,7 @@ const s1HonoJwtAuth: StorySpec = {
 
     const usedContext7 = ctx.httpRequests.some(
       (h) =>
-        (h.route === "/api/mcp/server/:server/tool/:tool/call" || h.route === "/api/codemode/execute") &&
+        ["mcp.call", "experimental.codemode.execute"].includes(endpointOf(h)?.operation ?? "") &&
         h.status >= 200 &&
         h.status < 300,
     )

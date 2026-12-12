@@ -113,7 +113,7 @@ func checkServer(home string, client *api.Client) ([]update.Finding, *api.PingRe
 	return findings, ping
 }
 
-func requestFindings(rows api.ServerRequestsResponse) []update.Finding {
+func requestFindings(rows api.ExperimentalServerRequestsResponse) []update.Finding {
 	var findings []update.Finding
 	for i, row := range rows.Data {
 		if i == requestRows {
@@ -226,13 +226,13 @@ func checkHarnesses(client *api.Client, ping *api.PingResult, talks bool) (docto
 }
 
 type doctorReplies struct {
-	runtimes    *api.RuntimeDoctorResponse
-	concurrency *api.ServerConcurrencyResponse
+	runtimes    *api.ExperimentalRuntimeDoctorResponse
+	concurrency *api.ExperimentalServerConcurrencyResponse
 	agents      *api.AgentListResponse
 	plugins     *api.PluginListResponse
 	mcp         *api.McpListResponse
-	codemode    *api.CodemodeDeclarationsResponse
-	requests    *api.ServerRequestsResponse
+	codemode    *api.ExperimentalCodemodeDeclarationsResponse
+	requests    *api.ExperimentalServerRequestsResponse
 }
 
 func fetched[T any](fetch func(*T) error) *T {
@@ -247,13 +247,13 @@ func queryServer(client *api.Client, usable []string) doctorReplies {
 	var replies doctorReplies
 	var group sync.WaitGroup
 	group.Go(func() {
-		replies.runtimes = fetched(func(out *api.RuntimeDoctorResponse) error {
-			return client.PostJSON(api.EndpointRuntimeDoctor.Path, api.RuntimeDoctorRequest{Harnesses: usable}, out)
+		replies.runtimes = fetched(func(out *api.ExperimentalRuntimeDoctorResponse) error {
+			return client.PostJSON(api.EndpointExperimentalRuntimeDoctor.Path, api.ExperimentalRuntimeDoctorRequest{Harnesses: usable}, out)
 		})
 	})
 	group.Go(func() {
-		replies.concurrency = fetched(func(out *api.ServerConcurrencyResponse) error {
-			return client.GetJSON(api.EndpointServerConcurrency.Path, out)
+		replies.concurrency = fetched(func(out *api.ExperimentalServerConcurrencyResponse) error {
+			return client.GetJSON(api.EndpointExperimentalServerConcurrency.Path, out)
 		})
 	})
 	group.Go(func() {
@@ -272,13 +272,13 @@ func queryServer(client *api.Client, usable []string) doctorReplies {
 		})
 	})
 	group.Go(func() {
-		replies.codemode = fetched(func(out *api.CodemodeDeclarationsResponse) error {
-			return client.WithHeaders(api.UserHeaders(nil)).GetJSONQuery(api.EndpointCodemodeDeclarations.Path, api.CodemodeDeclarationsQuery{Server: new("vibest")}, out)
+		replies.codemode = fetched(func(out *api.ExperimentalCodemodeDeclarationsResponse) error {
+			return client.WithHeaders(api.UserHeaders(nil)).GetJSONQuery(api.EndpointExperimentalCodemodeDeclarations.Path, api.ExperimentalCodemodeDeclarationsQuery{Server: new("vibest")}, out)
 		})
 	})
 	group.Go(func() {
-		replies.requests = fetched(func(out *api.ServerRequestsResponse) error {
-			return client.GetJSON(api.EndpointServerRequests.Path, out)
+		replies.requests = fetched(func(out *api.ExperimentalServerRequestsResponse) error {
+			return client.GetJSON(api.EndpointExperimentalServerRequests.Path, out)
 		})
 	})
 	group.Wait()

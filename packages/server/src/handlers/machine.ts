@@ -18,12 +18,15 @@ export const MachineHandler = HttpApiBuilder.group(VibestApi, "server.machine", 
     return handlers
       .handle("machine.list", () => machines.listing.pipe(Effect.map((data) => pageReply({ data }))))
       .handle("machine.add", ({ payload: { name, target } }) => machines.add(name, target))
-      .handle("machine.load", ({ query: { machine } }) =>
+      .handle("experimental.machine.load", ({ query: { machine } }) =>
         Effect.gen(function* () {
           if (machine === undefined) return yield* load.read()
 
           if (Predicate.isTagged(yield* Caller, "Remote"))
-            return yield* new Forbidden({ method: "machine.load", message: "a remote reads its own machine" })
+            return yield* new Forbidden({
+              method: "experimental.machine.load",
+              message: "a remote reads its own machine",
+            })
 
           return yield* machines.reading(machine)
         }),

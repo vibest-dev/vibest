@@ -199,22 +199,28 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
                 payload: { arguments: {} },
               }),
             ],
-            ["mcp.events", scopedSession["server.mcp"]["mcp.events"]({ params: { server: "beta" } })],
-            ["mcp.skills", scopedSession["server.mcp"]["mcp.skills"]({ params: { server: "beta" } })],
             [
-              "mcp.read",
-              scopedSession["server.mcp"]["mcp.read"]({
+              "experimental.mcp.events",
+              scopedSession["server.mcp"]["experimental.mcp.events"]({ params: { server: "beta" } }),
+            ],
+            [
+              "experimental.mcp.skills",
+              scopedSession["server.mcp"]["experimental.mcp.skills"]({ params: { server: "beta" } }),
+            ],
+            [
+              "experimental.mcp.read",
+              scopedSession["server.mcp"]["experimental.mcp.read"]({
                 params: { server: "beta" },
                 payload: { uri: "skill://a" },
               }),
             ],
             [
-              "codemode.declarations",
-              scopedSession["server.codemode"]["codemode.declarations"]({ query: { server: "beta" } }),
+              "experimental.codemode.declarations",
+              scopedSession["server.codemode"]["experimental.codemode.declarations"]({ query: { server: "beta" } }),
             ],
             [
-              "codemode.execute",
-              scopedSession["server.codemode"]["codemode.execute"]({
+              "experimental.codemode.execute",
+              scopedSession["server.codemode"]["experimental.codemode.execute"]({
                 headers: {},
                 payload: { code: "return 1;", servers: ["beta"] },
               }),
@@ -236,13 +242,13 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
             assert.strictEqual(failureTag(yield* Effect.exit(op)), "Forbidden", label)
           }
 
-          const scopedDecls = yield* scopedSession["server.codemode"]["codemode.declarations"]({
+          const scopedDecls = yield* scopedSession["server.codemode"]["experimental.codemode.declarations"]({
             query: {},
           })
 
           assert.sameMembers([...scopedDecls.servers], ["vibest", "alpha"])
 
-          const cmOk = yield* scopedSession["server.codemode"]["codemode.execute"]({
+          const cmOk = yield* scopedSession["server.codemode"]["experimental.codemode.execute"]({
             headers: {},
             payload: {
               code: `
@@ -259,7 +265,7 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
             assert.deepStrictEqual(cmOk.value, { ping: { from: "alpha" }, visible: ["alpha", "off-srv"] })
           }
 
-          const cmDeniedBeta = yield* scopedSession["server.codemode"]["codemode.execute"]({
+          const cmDeniedBeta = yield* scopedSession["server.codemode"]["experimental.codemode.execute"]({
             headers: {},
             payload: {
               code: "return await tools.beta.ping({});",
@@ -339,11 +345,11 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
 
           assert.deepStrictEqual((yield* noMcpSession["server.mcp"]["mcp.list"]()).data, [])
 
-          const noMcpDecls = yield* noMcpSession["server.codemode"]["codemode.declarations"]({ query: {} })
+          const noMcpDecls = yield* noMcpSession["server.codemode"]["experimental.codemode.declarations"]({ query: {} })
 
           assert.deepStrictEqual([...noMcpDecls.servers], ["vibest"])
 
-          const noMcpCm = yield* noMcpSession["server.codemode"]["codemode.execute"]({
+          const noMcpCm = yield* noMcpSession["server.codemode"]["experimental.codemode.execute"]({
             headers: {},
             payload: {
               code: `const s = await tools.vibest.mcp_list({}); return s.data.length;`,
@@ -354,7 +360,7 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
 
           if (noMcpCm.outcome === "succeeded") assert.strictEqual(noMcpCm.value, 0)
 
-          const noMcpCmDenied = yield* noMcpSession["server.codemode"]["codemode.execute"]({
+          const noMcpCmDenied = yield* noMcpSession["server.codemode"]["experimental.codemode.execute"]({
             headers: {},
             payload: {
               code: "return await tools.alpha.ping({});",

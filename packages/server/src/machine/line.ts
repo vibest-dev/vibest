@@ -262,7 +262,7 @@ const make = Effect.gen(function* () {
               peer(caller),
             ),
           ),
-        load: call(withHeaders(client["server.machine"]["machine.load"]({ query: {} }), peer())),
+        load: call(withHeaders(client["server.machine"]["experimental.machine.load"]({ query: {} }), peer())),
         outbox: stream(Stream.unwrap(withHeaders(client["server.remote"]["remote.outbox"](), peer()))),
         ack: (itemIds) => call(withHeaders(client["server.remote"]["remote.ack"]({ payload: { itemIds } }), peer())),
         events: (types) =>

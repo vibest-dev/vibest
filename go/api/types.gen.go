@@ -11,12 +11,9 @@ type Endpoint struct {
 }
 
 var EndpointAgentList = Endpoint{ID: "agent.list", Method: "GET", Path: "/api/agent", SSE: false, JSON: true}
-var EndpointAgentOutdated = Endpoint{ID: "agent.outdated", Method: "GET", Path: "/api/agent/outdated", SSE: false, JSON: true}
-var EndpointAgentRestart = Endpoint{ID: "agent.restart", Method: "POST", Path: "/api/agent/restart", SSE: false, JSON: false}
 var EndpointAttentionList = Endpoint{ID: "attention.list", Method: "GET", Path: "/api/attention", SSE: false, JSON: true}
 var EndpointAttentionOpen = Endpoint{ID: "attention.open", Method: "POST", Path: "/api/attention", SSE: false, JSON: true}
 var EndpointAttentionResolve = Endpoint{ID: "attention.resolve", Method: "POST", Path: "/api/attention/resolve", SSE: false, JSON: true}
-var EndpointAttentionUi = Endpoint{ID: "attention.ui", Method: "GET", Path: "/api/attention/{attentionId}/ui", SSE: false, JSON: true}
 var EndpointAutomationList = Endpoint{ID: "automation.list", Method: "GET", Path: "/api/automation", SSE: false, JSON: true}
 var EndpointAutomationCreate = Endpoint{ID: "automation.create", Method: "POST", Path: "/api/automation", SSE: false, JSON: true}
 var EndpointAutomationGet = Endpoint{ID: "automation.get", Method: "GET", Path: "/api/automation/{automationId}", SSE: false, JSON: true}
@@ -25,20 +22,31 @@ var EndpointAutomationRemove = Endpoint{ID: "automation.remove", Method: "DELETE
 var EndpointAutomationPause = Endpoint{ID: "automation.pause", Method: "POST", Path: "/api/automation/{automationId}/pause", SSE: false, JSON: true}
 var EndpointAutomationResume = Endpoint{ID: "automation.resume", Method: "POST", Path: "/api/automation/{automationId}/resume", SSE: false, JSON: true}
 var EndpointAutomationRunNow = Endpoint{ID: "automation.runNow", Method: "POST", Path: "/api/automation/{automationId}/run-now", SSE: false, JSON: true}
-var EndpointCodemodeDeclarations = Endpoint{ID: "codemode.declarations", Method: "GET", Path: "/api/codemode/declarations", SSE: false, JSON: true}
-var EndpointCodemodeExecute = Endpoint{ID: "codemode.execute", Method: "POST", Path: "/api/codemode/execute", SSE: false, JSON: true}
 var EndpointCredentialList = Endpoint{ID: "credential.list", Method: "GET", Path: "/api/credential", SSE: false, JSON: true}
 var EndpointCredentialRemove = Endpoint{ID: "credential.remove", Method: "DELETE", Path: "/api/credential/{credentialId}", SSE: false, JSON: false}
 var EndpointCredentialActivate = Endpoint{ID: "credential.activate", Method: "POST", Path: "/api/credential/{credentialId}/activate", SSE: false, JSON: false}
 var EndpointDebugHeapDump = Endpoint{ID: "debug.heapDump", Method: "POST", Path: "/api/debug/heap-dump", SSE: false, JSON: true}
 var EndpointEventSubscribe = Endpoint{ID: "event.subscribe", Method: "GET", Path: "/api/event", SSE: true, JSON: false}
+var EndpointExperimentalAgentOutdated = Endpoint{ID: "experimental.agent.outdated", Method: "GET", Path: "/api/experimental/agent/outdated", SSE: false, JSON: true}
+var EndpointExperimentalAgentRestart = Endpoint{ID: "experimental.agent.restart", Method: "POST", Path: "/api/experimental/agent/restart", SSE: false, JSON: false}
+var EndpointExperimentalAttentionUi = Endpoint{ID: "experimental.attention.ui", Method: "GET", Path: "/api/experimental/attention/{attentionId}/ui", SSE: false, JSON: true}
+var EndpointExperimentalCodemodeDeclarations = Endpoint{ID: "experimental.codemode.declarations", Method: "GET", Path: "/api/experimental/codemode/declarations", SSE: false, JSON: true}
+var EndpointExperimentalCodemodeExecute = Endpoint{ID: "experimental.codemode.execute", Method: "POST", Path: "/api/experimental/codemode/execute", SSE: false, JSON: true}
 var EndpointExperimentalGenerateDecisions = Endpoint{ID: "experimental.generate.decisions", Method: "POST", Path: "/api/experimental/generate/decisions", SSE: false, JSON: true}
+var EndpointExperimentalHarnessSetup = Endpoint{ID: "experimental.harness.setup", Method: "GET", Path: "/api/experimental/harness/{harness}/setup", SSE: false, JSON: true}
+var EndpointExperimentalHarnessInstall = Endpoint{ID: "experimental.harness.install", Method: "POST", Path: "/api/experimental/harness/{harness}/setup", SSE: false, JSON: false}
+var EndpointExperimentalMachineLoad = Endpoint{ID: "experimental.machine.load", Method: "GET", Path: "/api/experimental/machine/load", SSE: false, JSON: true}
+var EndpointExperimentalMcpEvents = Endpoint{ID: "experimental.mcp.events", Method: "GET", Path: "/api/experimental/mcp/server/{server}/event", SSE: false, JSON: true}
+var EndpointExperimentalMcpRead = Endpoint{ID: "experimental.mcp.read", Method: "POST", Path: "/api/experimental/mcp/server/{server}/resource/read", SSE: false, JSON: true}
+var EndpointExperimentalMcpSkills = Endpoint{ID: "experimental.mcp.skills", Method: "GET", Path: "/api/experimental/mcp/server/{server}/skill", SSE: false, JSON: true}
+var EndpointExperimentalRuntimeDoctor = Endpoint{ID: "experimental.runtime.doctor", Method: "POST", Path: "/api/experimental/runtime/doctor", SSE: false, JSON: true}
+var EndpointExperimentalServerConcurrency = Endpoint{ID: "experimental.server.concurrency", Method: "GET", Path: "/api/experimental/server/concurrency", SSE: false, JSON: true}
+var EndpointExperimentalServerRequests = Endpoint{ID: "experimental.server.requests", Method: "GET", Path: "/api/experimental/server/requests", SSE: false, JSON: true}
 var EndpointExperimentalSessionLog = Endpoint{ID: "experimental.session.log", Method: "GET", Path: "/api/experimental/session/{sessionId}/log", SSE: false, JSON: true}
+var EndpointExperimentalUsageList = Endpoint{ID: "experimental.usage.list", Method: "GET", Path: "/api/experimental/usage", SSE: false, JSON: true}
 var EndpointHarnessList = Endpoint{ID: "harness.list", Method: "GET", Path: "/api/harness", SSE: false, JSON: true}
 var EndpointHarnessGet = Endpoint{ID: "harness.get", Method: "GET", Path: "/api/harness/{harness}", SSE: false, JSON: true}
 var EndpointHarnessModels = Endpoint{ID: "harness.models", Method: "GET", Path: "/api/harness/{harness}/model", SSE: false, JSON: true}
-var EndpointHarnessSetup = Endpoint{ID: "harness.setup", Method: "GET", Path: "/api/harness/{harness}/setup", SSE: false, JSON: true}
-var EndpointHarnessInstall = Endpoint{ID: "harness.install", Method: "POST", Path: "/api/harness/{harness}/setup", SSE: false, JSON: false}
 var EndpointHookExecutionEnd = Endpoint{ID: "hook.executionEnd", Method: "POST", Path: "/api/hook/{harness}/execution-end", SSE: false, JSON: false}
 var EndpointHookGuard = Endpoint{ID: "hook.guard", Method: "POST", Path: "/api/hook/{harness}/guard", SSE: false, JSON: true}
 var EndpointHookPrompt = Endpoint{ID: "hook.prompt", Method: "POST", Path: "/api/hook/{harness}/prompt", SSE: false, JSON: true}
@@ -58,7 +66,6 @@ var EndpointIssueGet = Endpoint{ID: "issue.get", Method: "GET", Path: "/api/issu
 var EndpointIssueUpdate = Endpoint{ID: "issue.update", Method: "PATCH", Path: "/api/issue/{issueId}", SSE: false, JSON: true}
 var EndpointMachineList = Endpoint{ID: "machine.list", Method: "GET", Path: "/api/machine", SSE: false, JSON: true}
 var EndpointMachineAdd = Endpoint{ID: "machine.add", Method: "POST", Path: "/api/machine", SSE: false, JSON: true}
-var EndpointMachineLoad = Endpoint{ID: "machine.load", Method: "GET", Path: "/api/machine/load", SSE: false, JSON: true}
 var EndpointMachineRemove = Endpoint{ID: "machine.remove", Method: "DELETE", Path: "/api/machine/{machine}", SSE: false, JSON: true}
 var EndpointMachineConnect = Endpoint{ID: "machine.connect", Method: "POST", Path: "/api/machine/{machine}/connect", SSE: false, JSON: true}
 var EndpointMcpList = Endpoint{ID: "mcp.list", Method: "GET", Path: "/api/mcp", SSE: false, JSON: true}
@@ -66,9 +73,6 @@ var EndpointMcpAdd = Endpoint{ID: "mcp.add", Method: "PUT", Path: "/api/mcp/serv
 var EndpointMcpRemove = Endpoint{ID: "mcp.remove", Method: "DELETE", Path: "/api/mcp/server/{server}", SSE: false, JSON: false}
 var EndpointMcpConnect = Endpoint{ID: "mcp.connect", Method: "POST", Path: "/api/mcp/server/{server}/connect", SSE: false, JSON: true}
 var EndpointMcpDisconnect = Endpoint{ID: "mcp.disconnect", Method: "POST", Path: "/api/mcp/server/{server}/disconnect", SSE: false, JSON: false}
-var EndpointMcpEvents = Endpoint{ID: "mcp.events", Method: "GET", Path: "/api/mcp/server/{server}/event", SSE: false, JSON: true}
-var EndpointMcpRead = Endpoint{ID: "mcp.read", Method: "POST", Path: "/api/mcp/server/{server}/resource/read", SSE: false, JSON: true}
-var EndpointMcpSkills = Endpoint{ID: "mcp.skills", Method: "GET", Path: "/api/mcp/server/{server}/skill", SSE: false, JSON: true}
 var EndpointMcpDescribe = Endpoint{ID: "mcp.describe", Method: "GET", Path: "/api/mcp/server/{server}/tool/{tool}", SSE: false, JSON: true}
 var EndpointMcpCall = Endpoint{ID: "mcp.call", Method: "POST", Path: "/api/mcp/server/{server}/tool/{tool}/call", SSE: false, JSON: true}
 var EndpointMcpTools = Endpoint{ID: "mcp.tools", Method: "GET", Path: "/api/mcp/tool", SSE: false, JSON: true}
@@ -89,16 +93,13 @@ var EndpointRemoteLink = Endpoint{ID: "remote.link", Method: "POST", Path: "/api
 var EndpointRemoteOutbox = Endpoint{ID: "remote.outbox", Method: "GET", Path: "/api/remote/outbox", SSE: true, JSON: false}
 var EndpointRemoteRun = Endpoint{ID: "remote.run", Method: "POST", Path: "/api/remote/run", SSE: false, JSON: true}
 var EndpointRemoteUnlink = Endpoint{ID: "remote.unlink", Method: "POST", Path: "/api/remote/unlink", SSE: false, JSON: true}
-var EndpointRuntimeDoctor = Endpoint{ID: "runtime.doctor", Method: "POST", Path: "/api/runtime/doctor", SSE: false, JSON: true}
 var EndpointSecretList = Endpoint{ID: "secret.list", Method: "GET", Path: "/api/secret", SSE: false, JSON: true}
 var EndpointSecretReadFile = Endpoint{ID: "secret.readFile", Method: "POST", Path: "/api/secret/file/read", SSE: false, JSON: true}
 var EndpointSecretWriteFile = Endpoint{ID: "secret.writeFile", Method: "POST", Path: "/api/secret/file/write", SSE: false, JSON: true}
 var EndpointSecretGet = Endpoint{ID: "secret.get", Method: "GET", Path: "/api/secret/{secret}", SSE: false, JSON: true}
 var EndpointSecretSet = Endpoint{ID: "secret.set", Method: "PUT", Path: "/api/secret/{secret}", SSE: false, JSON: false}
 var EndpointSecretRemove = Endpoint{ID: "secret.remove", Method: "DELETE", Path: "/api/secret/{secret}", SSE: false, JSON: false}
-var EndpointServerConcurrency = Endpoint{ID: "server.concurrency", Method: "GET", Path: "/api/server/concurrency", SSE: false, JSON: true}
 var EndpointServerPing = Endpoint{ID: "server.ping", Method: "GET", Path: "/api/server/ping", SSE: false, JSON: true}
-var EndpointServerRequests = Endpoint{ID: "server.requests", Method: "GET", Path: "/api/server/requests", SSE: false, JSON: true}
 var EndpointServerStop = Endpoint{ID: "server.stop", Method: "POST", Path: "/api/server/stop", SSE: false, JSON: true}
 var EndpointSessionList = Endpoint{ID: "session.list", Method: "GET", Path: "/api/session", SSE: false, JSON: true}
 var EndpointSessionAttach = Endpoint{ID: "session.attach", Method: "POST", Path: "/api/session/attach", SSE: false, JSON: true}
@@ -116,17 +117,13 @@ var EndpointSessionRead = Endpoint{ID: "session.read", Method: "GET", Path: "/ap
 var EndpointSessionSeen = Endpoint{ID: "session.seen", Method: "POST", Path: "/api/session/{sessionId}/seen", SSE: false, JSON: false}
 var EndpointSessionSend = Endpoint{ID: "session.send", Method: "POST", Path: "/api/session/{sessionId}/send", SSE: false, JSON: true}
 var EndpointSessionStop = Endpoint{ID: "session.stop", Method: "POST", Path: "/api/session/{sessionId}/stop", SSE: false, JSON: true}
-var EndpointUsageList = Endpoint{ID: "usage.list", Method: "GET", Path: "/api/usage", SSE: false, JSON: true}
 var EndpointWorktreeList = Endpoint{ID: "worktree.list", Method: "GET", Path: "/api/worktree", SSE: false, JSON: true}
 
 var AllEndpoints = []Endpoint{
 	EndpointAgentList,
-	EndpointAgentOutdated,
-	EndpointAgentRestart,
 	EndpointAttentionList,
 	EndpointAttentionOpen,
 	EndpointAttentionResolve,
-	EndpointAttentionUi,
 	EndpointAutomationList,
 	EndpointAutomationCreate,
 	EndpointAutomationGet,
@@ -135,20 +132,31 @@ var AllEndpoints = []Endpoint{
 	EndpointAutomationPause,
 	EndpointAutomationResume,
 	EndpointAutomationRunNow,
-	EndpointCodemodeDeclarations,
-	EndpointCodemodeExecute,
 	EndpointCredentialList,
 	EndpointCredentialRemove,
 	EndpointCredentialActivate,
 	EndpointDebugHeapDump,
 	EndpointEventSubscribe,
+	EndpointExperimentalAgentOutdated,
+	EndpointExperimentalAgentRestart,
+	EndpointExperimentalAttentionUi,
+	EndpointExperimentalCodemodeDeclarations,
+	EndpointExperimentalCodemodeExecute,
 	EndpointExperimentalGenerateDecisions,
+	EndpointExperimentalHarnessSetup,
+	EndpointExperimentalHarnessInstall,
+	EndpointExperimentalMachineLoad,
+	EndpointExperimentalMcpEvents,
+	EndpointExperimentalMcpRead,
+	EndpointExperimentalMcpSkills,
+	EndpointExperimentalRuntimeDoctor,
+	EndpointExperimentalServerConcurrency,
+	EndpointExperimentalServerRequests,
 	EndpointExperimentalSessionLog,
+	EndpointExperimentalUsageList,
 	EndpointHarnessList,
 	EndpointHarnessGet,
 	EndpointHarnessModels,
-	EndpointHarnessSetup,
-	EndpointHarnessInstall,
 	EndpointHookExecutionEnd,
 	EndpointHookGuard,
 	EndpointHookPrompt,
@@ -168,7 +176,6 @@ var AllEndpoints = []Endpoint{
 	EndpointIssueUpdate,
 	EndpointMachineList,
 	EndpointMachineAdd,
-	EndpointMachineLoad,
 	EndpointMachineRemove,
 	EndpointMachineConnect,
 	EndpointMcpList,
@@ -176,9 +183,6 @@ var AllEndpoints = []Endpoint{
 	EndpointMcpRemove,
 	EndpointMcpConnect,
 	EndpointMcpDisconnect,
-	EndpointMcpEvents,
-	EndpointMcpRead,
-	EndpointMcpSkills,
 	EndpointMcpDescribe,
 	EndpointMcpCall,
 	EndpointMcpTools,
@@ -199,16 +203,13 @@ var AllEndpoints = []Endpoint{
 	EndpointRemoteOutbox,
 	EndpointRemoteRun,
 	EndpointRemoteUnlink,
-	EndpointRuntimeDoctor,
 	EndpointSecretList,
 	EndpointSecretReadFile,
 	EndpointSecretWriteFile,
 	EndpointSecretGet,
 	EndpointSecretSet,
 	EndpointSecretRemove,
-	EndpointServerConcurrency,
 	EndpointServerPing,
-	EndpointServerRequests,
 	EndpointServerStop,
 	EndpointSessionList,
 	EndpointSessionAttach,
@@ -226,18 +227,15 @@ var AllEndpoints = []Endpoint{
 	EndpointSessionSeen,
 	EndpointSessionSend,
 	EndpointSessionStop,
-	EndpointUsageList,
 	EndpointWorktreeList,
 }
 
 type Route[T any] struct{ Endpoint }
 
 var RouteAgentList = Route[AgentListResponse]{EndpointAgentList}
-var RouteAgentOutdated = Route[AgentOutdatedResponse]{EndpointAgentOutdated}
 var RouteAttentionList = Route[AttentionListResponse]{EndpointAttentionList}
 var RouteAttentionOpen = Route[AttentionOpenResponse]{EndpointAttentionOpen}
 var RouteAttentionResolve = Route[AttentionResolveResponse]{EndpointAttentionResolve}
-var RouteAttentionUi = Route[AttentionUiResponse]{EndpointAttentionUi}
 var RouteAutomationList = Route[AutomationListResponse]{EndpointAutomationList}
 var RouteAutomationCreate = Route[AutomationCreateResponse]{EndpointAutomationCreate}
 var RouteAutomationGet = Route[AutomationGetResponse]{EndpointAutomationGet}
@@ -245,16 +243,26 @@ var RouteAutomationUpdate = Route[AutomationUpdateResponse]{EndpointAutomationUp
 var RouteAutomationPause = Route[AutomationPauseResponse]{EndpointAutomationPause}
 var RouteAutomationResume = Route[AutomationResumeResponse]{EndpointAutomationResume}
 var RouteAutomationRunNow = Route[AutomationRunNowResponse]{EndpointAutomationRunNow}
-var RouteCodemodeDeclarations = Route[CodemodeDeclarationsResponse]{EndpointCodemodeDeclarations}
-var RouteCodemodeExecute = Route[CodemodeExecuteResponse]{EndpointCodemodeExecute}
 var RouteCredentialList = Route[CredentialListResponse]{EndpointCredentialList}
 var RouteDebugHeapDump = Route[DebugHeapDumpResponse]{EndpointDebugHeapDump}
+var RouteExperimentalAgentOutdated = Route[ExperimentalAgentOutdatedResponse]{EndpointExperimentalAgentOutdated}
+var RouteExperimentalAttentionUi = Route[ExperimentalAttentionUiResponse]{EndpointExperimentalAttentionUi}
+var RouteExperimentalCodemodeDeclarations = Route[ExperimentalCodemodeDeclarationsResponse]{EndpointExperimentalCodemodeDeclarations}
+var RouteExperimentalCodemodeExecute = Route[ExperimentalCodemodeExecuteResponse]{EndpointExperimentalCodemodeExecute}
 var RouteExperimentalGenerateDecisions = Route[ExperimentalGenerateDecisionsResponse]{EndpointExperimentalGenerateDecisions}
+var RouteExperimentalHarnessSetup = Route[ExperimentalHarnessSetupResponse]{EndpointExperimentalHarnessSetup}
+var RouteExperimentalMachineLoad = Route[ExperimentalMachineLoadResponse]{EndpointExperimentalMachineLoad}
+var RouteExperimentalMcpEvents = Route[ExperimentalMcpEventsResponse]{EndpointExperimentalMcpEvents}
+var RouteExperimentalMcpRead = Route[ExperimentalMcpReadResponse]{EndpointExperimentalMcpRead}
+var RouteExperimentalMcpSkills = Route[ExperimentalMcpSkillsResponse]{EndpointExperimentalMcpSkills}
+var RouteExperimentalRuntimeDoctor = Route[ExperimentalRuntimeDoctorResponse]{EndpointExperimentalRuntimeDoctor}
+var RouteExperimentalServerConcurrency = Route[ExperimentalServerConcurrencyResponse]{EndpointExperimentalServerConcurrency}
+var RouteExperimentalServerRequests = Route[ExperimentalServerRequestsResponse]{EndpointExperimentalServerRequests}
 var RouteExperimentalSessionLog = Route[ExperimentalSessionLogResponse]{EndpointExperimentalSessionLog}
+var RouteExperimentalUsageList = Route[ExperimentalUsageListResponse]{EndpointExperimentalUsageList}
 var RouteHarnessList = Route[HarnessListResponse]{EndpointHarnessList}
 var RouteHarnessGet = Route[HarnessGetResponse]{EndpointHarnessGet}
 var RouteHarnessModels = Route[HarnessModelsResponse]{EndpointHarnessModels}
-var RouteHarnessSetup = Route[HarnessSetupResponse]{EndpointHarnessSetup}
 var RouteHookGuard = Route[HookGuardResponse]{EndpointHookGuard}
 var RouteHookPrompt = Route[HookPromptResponse]{EndpointHookPrompt}
 var RouteHookReady = Route[HookReadyResponse]{EndpointHookReady}
@@ -269,15 +277,11 @@ var RouteIssueGet = Route[IssueGetResponse]{EndpointIssueGet}
 var RouteIssueUpdate = Route[IssueUpdateResponse]{EndpointIssueUpdate}
 var RouteMachineList = Route[MachineListResponse]{EndpointMachineList}
 var RouteMachineAdd = Route[MachineAddResponse]{EndpointMachineAdd}
-var RouteMachineLoad = Route[MachineLoadResponse]{EndpointMachineLoad}
 var RouteMachineRemove = Route[MachineRemoveResponse]{EndpointMachineRemove}
 var RouteMachineConnect = Route[MachineConnectResponse]{EndpointMachineConnect}
 var RouteMcpList = Route[McpListResponse]{EndpointMcpList}
 var RouteMcpAdd = Route[McpAddResponse]{EndpointMcpAdd}
 var RouteMcpConnect = Route[McpConnectResponse]{EndpointMcpConnect}
-var RouteMcpEvents = Route[McpEventsResponse]{EndpointMcpEvents}
-var RouteMcpRead = Route[McpReadResponse]{EndpointMcpRead}
-var RouteMcpSkills = Route[McpSkillsResponse]{EndpointMcpSkills}
 var RouteMcpDescribe = Route[McpDescribeResponse]{EndpointMcpDescribe}
 var RouteMcpCall = Route[McpCallResponse]{EndpointMcpCall}
 var RouteMcpTools = Route[McpToolsResponse]{EndpointMcpTools}
@@ -295,14 +299,11 @@ var RouteRemoteHello = Route[RemoteHelloResponse]{EndpointRemoteHello}
 var RouteRemoteLink = Route[RemoteLinkResponse]{EndpointRemoteLink}
 var RouteRemoteRun = Route[RemoteRunResponse]{EndpointRemoteRun}
 var RouteRemoteUnlink = Route[RemoteUnlinkResponse]{EndpointRemoteUnlink}
-var RouteRuntimeDoctor = Route[RuntimeDoctorResponse]{EndpointRuntimeDoctor}
 var RouteSecretList = Route[SecretListResponse]{EndpointSecretList}
 var RouteSecretReadFile = Route[SecretReadFileResponse]{EndpointSecretReadFile}
 var RouteSecretWriteFile = Route[SecretWriteFileResponse]{EndpointSecretWriteFile}
 var RouteSecretGet = Route[SecretGetResponse]{EndpointSecretGet}
-var RouteServerConcurrency = Route[ServerConcurrencyResponse]{EndpointServerConcurrency}
 var RouteServerPing = Route[ServerPingResponse]{EndpointServerPing}
-var RouteServerRequests = Route[ServerRequestsResponse]{EndpointServerRequests}
 var RouteServerStop = Route[ServerStopResponse]{EndpointServerStop}
 var RouteSessionList = Route[SessionListResponse]{EndpointSessionList}
 var RouteSessionAttach = Route[SessionAttachResponse]{EndpointSessionAttach}
@@ -319,7 +320,6 @@ var RouteSessionInterrupt = Route[SessionInterruptResponse]{EndpointSessionInter
 var RouteSessionRead = Route[SessionReadResponse]{EndpointSessionRead}
 var RouteSessionSend = Route[SessionSendResponse]{EndpointSessionSend}
 var RouteSessionStop = Route[SessionStopResponse]{EndpointSessionStop}
-var RouteUsageList = Route[UsageListResponse]{EndpointUsageList}
 var RouteWorktreeList = Route[WorktreeListResponse]{EndpointWorktreeList}
 
 func (r Route[T]) Decode(data []byte) error {
@@ -331,16 +331,12 @@ func DecodeAnswer(id string, data []byte) (bool, error) {
 	switch id {
 	case "agent.list":
 		return true, RouteAgentList.Decode(data)
-	case "agent.outdated":
-		return true, RouteAgentOutdated.Decode(data)
 	case "attention.list":
 		return true, RouteAttentionList.Decode(data)
 	case "attention.open":
 		return true, RouteAttentionOpen.Decode(data)
 	case "attention.resolve":
 		return true, RouteAttentionResolve.Decode(data)
-	case "attention.ui":
-		return true, RouteAttentionUi.Decode(data)
 	case "automation.list":
 		return true, RouteAutomationList.Decode(data)
 	case "automation.create":
@@ -355,26 +351,46 @@ func DecodeAnswer(id string, data []byte) (bool, error) {
 		return true, RouteAutomationResume.Decode(data)
 	case "automation.runNow":
 		return true, RouteAutomationRunNow.Decode(data)
-	case "codemode.declarations":
-		return true, RouteCodemodeDeclarations.Decode(data)
-	case "codemode.execute":
-		return true, RouteCodemodeExecute.Decode(data)
 	case "credential.list":
 		return true, RouteCredentialList.Decode(data)
 	case "debug.heapDump":
 		return true, RouteDebugHeapDump.Decode(data)
+	case "experimental.agent.outdated":
+		return true, RouteExperimentalAgentOutdated.Decode(data)
+	case "experimental.attention.ui":
+		return true, RouteExperimentalAttentionUi.Decode(data)
+	case "experimental.codemode.declarations":
+		return true, RouteExperimentalCodemodeDeclarations.Decode(data)
+	case "experimental.codemode.execute":
+		return true, RouteExperimentalCodemodeExecute.Decode(data)
 	case "experimental.generate.decisions":
 		return true, RouteExperimentalGenerateDecisions.Decode(data)
+	case "experimental.harness.setup":
+		return true, RouteExperimentalHarnessSetup.Decode(data)
+	case "experimental.machine.load":
+		return true, RouteExperimentalMachineLoad.Decode(data)
+	case "experimental.mcp.events":
+		return true, RouteExperimentalMcpEvents.Decode(data)
+	case "experimental.mcp.read":
+		return true, RouteExperimentalMcpRead.Decode(data)
+	case "experimental.mcp.skills":
+		return true, RouteExperimentalMcpSkills.Decode(data)
+	case "experimental.runtime.doctor":
+		return true, RouteExperimentalRuntimeDoctor.Decode(data)
+	case "experimental.server.concurrency":
+		return true, RouteExperimentalServerConcurrency.Decode(data)
+	case "experimental.server.requests":
+		return true, RouteExperimentalServerRequests.Decode(data)
 	case "experimental.session.log":
 		return true, RouteExperimentalSessionLog.Decode(data)
+	case "experimental.usage.list":
+		return true, RouteExperimentalUsageList.Decode(data)
 	case "harness.list":
 		return true, RouteHarnessList.Decode(data)
 	case "harness.get":
 		return true, RouteHarnessGet.Decode(data)
 	case "harness.models":
 		return true, RouteHarnessModels.Decode(data)
-	case "harness.setup":
-		return true, RouteHarnessSetup.Decode(data)
 	case "hook.guard":
 		return true, RouteHookGuard.Decode(data)
 	case "hook.prompt":
@@ -403,8 +419,6 @@ func DecodeAnswer(id string, data []byte) (bool, error) {
 		return true, RouteMachineList.Decode(data)
 	case "machine.add":
 		return true, RouteMachineAdd.Decode(data)
-	case "machine.load":
-		return true, RouteMachineLoad.Decode(data)
 	case "machine.remove":
 		return true, RouteMachineRemove.Decode(data)
 	case "machine.connect":
@@ -415,12 +429,6 @@ func DecodeAnswer(id string, data []byte) (bool, error) {
 		return true, RouteMcpAdd.Decode(data)
 	case "mcp.connect":
 		return true, RouteMcpConnect.Decode(data)
-	case "mcp.events":
-		return true, RouteMcpEvents.Decode(data)
-	case "mcp.read":
-		return true, RouteMcpRead.Decode(data)
-	case "mcp.skills":
-		return true, RouteMcpSkills.Decode(data)
 	case "mcp.describe":
 		return true, RouteMcpDescribe.Decode(data)
 	case "mcp.call":
@@ -455,8 +463,6 @@ func DecodeAnswer(id string, data []byte) (bool, error) {
 		return true, RouteRemoteRun.Decode(data)
 	case "remote.unlink":
 		return true, RouteRemoteUnlink.Decode(data)
-	case "runtime.doctor":
-		return true, RouteRuntimeDoctor.Decode(data)
 	case "secret.list":
 		return true, RouteSecretList.Decode(data)
 	case "secret.readFile":
@@ -465,12 +471,8 @@ func DecodeAnswer(id string, data []byte) (bool, error) {
 		return true, RouteSecretWriteFile.Decode(data)
 	case "secret.get":
 		return true, RouteSecretGet.Decode(data)
-	case "server.concurrency":
-		return true, RouteServerConcurrency.Decode(data)
 	case "server.ping":
 		return true, RouteServerPing.Decode(data)
-	case "server.requests":
-		return true, RouteServerRequests.Decode(data)
 	case "server.stop":
 		return true, RouteServerStop.Decode(data)
 	case "session.list":
@@ -503,8 +505,6 @@ func DecodeAnswer(id string, data []byte) (bool, error) {
 		return true, RouteSessionSend.Decode(data)
 	case "session.stop":
 		return true, RouteSessionStop.Decode(data)
-	case "usage.list":
-		return true, RouteUsageList.Decode(data)
 	case "worktree.list":
 		return true, RouteWorktreeList.Decode(data)
 	}
@@ -7507,10 +7507,6 @@ func (v *WrongInstanceEncoded) UnmarshalJSON(data []byte) error {
 
 type AgentListResponse = AgentPage
 
-type AgentOutdatedResponse = OutdatedAgentPage
-
-type AgentRestartRequest = AgentRestartInput
-
 type AttentionListQueryResolved string
 
 const AttentionListQueryResolvedTrue AttentionListQueryResolved = "true"
@@ -7548,8 +7544,6 @@ type AttentionResolveRequest = AttentionResolveInput
 
 type AttentionResolveResponse = AttentionResolvePage
 
-type AttentionUiResponse = AttentionUiMessages
-
 type AutomationListQuery struct {
 	Status         *AutomationStatus `json:"status,omitzero"`
 	ActorSessionId *string           `json:"actorSessionId,omitzero"`
@@ -7582,24 +7576,6 @@ type AutomationPauseResponse = AutomationInfo
 type AutomationResumeResponse = AutomationInfo
 
 type AutomationRunNowResponse = AutomationInfo
-
-type CodemodeDeclarationsQuery struct {
-	Server *string `json:"server,omitzero"`
-}
-
-func (v CodemodeDeclarationsQuery) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *CodemodeDeclarationsQuery) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type CodemodeDeclarationsResponse = CodeModeDeclarationsResult
-
-type CodemodeExecuteRequest = CodeModeExecuteBody
-
-type CodemodeExecuteResponse = CodeModeExecutionResult
 
 type CredentialListResponse = CredentialPage
 
@@ -9809,9 +9785,118 @@ func (v *EventSubscribeEvent) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type ExperimentalAgentOutdatedResponse = OutdatedAgentPage
+
+type ExperimentalAgentRestartRequest = AgentRestartInput
+
+type ExperimentalAttentionUiResponse = AttentionUiMessages
+
+type ExperimentalCodemodeDeclarationsQuery struct {
+	Server *string `json:"server,omitzero"`
+}
+
+func (v ExperimentalCodemodeDeclarationsQuery) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *ExperimentalCodemodeDeclarationsQuery) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type ExperimentalCodemodeDeclarationsResponse = CodeModeDeclarationsResult
+
+type ExperimentalCodemodeExecuteRequest = CodeModeExecuteBody
+
+type ExperimentalCodemodeExecuteResponse = CodeModeExecutionResult
+
 type ExperimentalGenerateDecisionsRequest = GenerateDecisionRequest
 
 type ExperimentalGenerateDecisionsResponse = GenerateDecisionResult
+
+type ExperimentalHarnessSetupResponse = HarnessSetupPage
+
+type ExperimentalHarnessInstallRequest = HarnessInstallInput
+
+type ExperimentalMachineLoadQuery struct {
+	Machine *string `json:"machine,omitzero"`
+}
+
+func (v ExperimentalMachineLoadQuery) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *ExperimentalMachineLoadQuery) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type ExperimentalMachineLoadResponseCpu struct {
+	Count       Float  `json:"count"`
+	Utilization *Float `json:"utilization" vibest:"nullable"`
+}
+
+func (v ExperimentalMachineLoadResponseCpu) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *ExperimentalMachineLoadResponseCpu) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type ExperimentalMachineLoadResponseMemory struct {
+	Total     Float `json:"total"`
+	Available Float `json:"available"`
+}
+
+func (v ExperimentalMachineLoadResponseMemory) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *ExperimentalMachineLoadResponseMemory) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type ExperimentalMachineLoadResponseExecutions struct {
+	Working Float `json:"working"`
+}
+
+func (v ExperimentalMachineLoadResponseExecutions) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *ExperimentalMachineLoadResponseExecutions) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type ExperimentalMachineLoadResponse struct {
+	SampledAt  Float                                     `json:"sampledAt"`
+	Cpu        ExperimentalMachineLoadResponseCpu        `json:"cpu"`
+	Memory     ExperimentalMachineLoadResponseMemory     `json:"memory"`
+	Executions ExperimentalMachineLoadResponseExecutions `json:"executions"`
+}
+
+func (v ExperimentalMachineLoadResponse) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *ExperimentalMachineLoadResponse) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type ExperimentalMcpEventsResponse = McpEventPage
+
+type ExperimentalMcpReadRequest = McpReadInput
+
+type ExperimentalMcpReadResponse = McpReadResourceResult
+
+type ExperimentalMcpSkillsResponse = McpSkillPage
+
+type ExperimentalRuntimeDoctorRequest = RuntimeCheckInput
+
+type ExperimentalRuntimeDoctorResponse = RuntimeDoctorPage
+
+type ExperimentalServerConcurrencyResponse = ServerConcurrency
+
+type ExperimentalServerRequestsResponse = RequestCountPage
 
 type ExperimentalSessionLogQuery struct {
 	After *string `json:"after,omitzero"`
@@ -9827,6 +9912,8 @@ func (v *ExperimentalSessionLogQuery) UnmarshalJSON(data []byte) error {
 }
 
 type ExperimentalSessionLogResponse = SessionLog
+
+type ExperimentalUsageListResponse = UsagePage
 
 type HarnessListResponse = HarnessPage
 
@@ -9845,10 +9932,6 @@ func (v *HarnessModelsQuery) UnmarshalJSON(data []byte) error {
 }
 
 type HarnessModelsResponse = HarnessModelPage
-
-type HarnessSetupResponse = HarnessSetupPage
-
-type HarnessInstallRequest = HarnessInstallInput
 
 type HookGuardResponse = json.RawMessage
 
@@ -10031,71 +10114,6 @@ type MachineAddRequest = MachineAddInput
 
 type MachineAddResponse = MachineAdded
 
-type MachineLoadQuery struct {
-	Machine *string `json:"machine,omitzero"`
-}
-
-func (v MachineLoadQuery) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *MachineLoadQuery) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type MachineLoadResponseCpu struct {
-	Count       Float  `json:"count"`
-	Utilization *Float `json:"utilization" vibest:"nullable"`
-}
-
-func (v MachineLoadResponseCpu) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *MachineLoadResponseCpu) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type MachineLoadResponseMemory struct {
-	Total     Float `json:"total"`
-	Available Float `json:"available"`
-}
-
-func (v MachineLoadResponseMemory) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *MachineLoadResponseMemory) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type MachineLoadResponseExecutions struct {
-	Working Float `json:"working"`
-}
-
-func (v MachineLoadResponseExecutions) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *MachineLoadResponseExecutions) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type MachineLoadResponse struct {
-	SampledAt  Float                         `json:"sampledAt"`
-	Cpu        MachineLoadResponseCpu        `json:"cpu"`
-	Memory     MachineLoadResponseMemory     `json:"memory"`
-	Executions MachineLoadResponseExecutions `json:"executions"`
-}
-
-func (v MachineLoadResponse) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *MachineLoadResponse) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type MachineRemoveResponse = MachineRemoved
 
 type MachineConnectResponse = MachineInfo
@@ -10107,14 +10125,6 @@ type McpAddRequest = McpServerConfig
 type McpAddResponse = McpServerInfo
 
 type McpConnectResponse = McpServerInfo
-
-type McpEventsResponse = McpEventPage
-
-type McpReadRequest = McpReadInput
-
-type McpReadResponse = McpReadResourceResult
-
-type McpSkillsResponse = McpSkillPage
 
 type McpDescribeResponse = McpToolInfo
 
@@ -10355,10 +10365,6 @@ type RemoteUnlinkRequest = SessionEdges
 
 type RemoteUnlinkResponse = SessionEdges
 
-type RuntimeDoctorRequest = RuntimeCheckInput
-
-type RuntimeDoctorResponse = RuntimeDoctorPage
-
 type SecretListResponse = SecretPage
 
 type SecretReadFileRequest = SecretFileReadInput
@@ -10373,11 +10379,7 @@ type SecretGetResponse = SecretInfo
 
 type SecretSetRequest = SecretSetInput
 
-type ServerConcurrencyResponse = ServerConcurrency
-
 type ServerPingResponse = ServerInfo
-
-type ServerRequestsResponse = RequestCountPage
 
 type ServerStopRequest = ServerStopInput
 
@@ -10573,7 +10575,5 @@ type SessionSendRequest = SessionSendInput
 type SessionSendResponse = SessionAck
 
 type SessionStopResponse = SessionAck
-
-type UsageListResponse = UsagePage
 
 type WorktreeListResponse = WorktreePage

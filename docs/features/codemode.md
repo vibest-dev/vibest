@@ -42,13 +42,13 @@ thrown error, timeout, policy violation, or cancellation rolls back without emit
 Enabled MCP servers (`codemode !== false`, not disabled) are exposed lazily as `tools.<server>.<tool>(args)`. Built-in
 read-only `vibest` queries are derived directly from `OpenApi.fromApi(VibestApi)` under `tools.vibest.<operation>`
 (default allowlist: `project.current`, `project.search`, `session.list`, `session.get`, `session.read`, `agent.list`,
-`harness.list`, `harness.get`, `harness.models`, `automation.list`, `automation.get`, `mcp.list`, `mcp.skills`, `mcp.read`; configurable via
+`harness.list`, `harness.get`, `harness.models`, `automation.list`, `automation.get`, `mcp.list`, `experimental.mcp.skills`, `experimental.mcp.read`; configurable via
 `codemode.vibest` in `~/.vibest/vibest.json`) and dispatched through the unified `VibestApi` HTTP pipeline with the
 caller's headers so parameters, return shapes, and access control stay 100% identical to CLI and HTTP.
 
 Tool results are unwrapped cleanly (returning `structured` content or parsed JSON text when valid JSON) so scripts can
 chain `Promise.all` and filter results directly. `server.ping` keeps the frozen `capabilities.codemode: true` of
-0.0.2-beta.17, `vibestd` serves `POST /api/codemode/execute` and `GET /api/codemode/declarations`, and the CLI exposes `vibest mcp exec` (with
+0.0.2-beta.17, `vibestd` serves `POST /api/experimental/codemode/execute` and `GET /api/experimental/codemode/declarations`, and the CLI exposes `vibest mcp exec` (with
 `--file`, `--input`, `--server`, `--timeout-ms`) and `vibest mcp types [server]`. A script's MCP servers are those of
 `~/.vibest/mcp.json`, run as in MCP1; no request names a folder.
 
@@ -61,7 +61,7 @@ program to bytes (`program.suspend()` -> `toBytes(state)`) and resume it later (
 
 ## CM7. `tools.vibest.experimental_generate_decisions`, off by default
 
-`experimental.generate.decisions` (PRV3) is the one `POST` operation besides `mcp.read` that `codemode.vibest` can list. It is not in
+`experimental.generate.decisions` (PRV3) is the one `POST` operation besides `experimental.mcp.read` that `codemode.vibest` can list. It is not in
 the default allowlist, so a script reaches `tools.vibest.experimental_generate_decisions(request)` only after the user adds
 `"experimental.generate.decisions"` to `codemode.vibest` in `~/.vibest/vibest.json` (read when vibestd starts). Working means the tool
 is absent without that entry and returns the decision result with it.
@@ -69,7 +69,7 @@ is absent without that entry and returns the decision result with it.
 ## CM8. Unknown `codemode.vibest` keys are reported
 
 An entry in `codemode.vibest` that is not an operation CodeMode can offer is ignored, and reported: vibestd logs a
-warning when it starts, `GET /api/codemode/declarations` returns it in `problems` (for the `vibest` server), and
+warning when it starts, `GET /api/experimental/codemode/declarations` returns it in `problems` (for the `vibest` server), and
 `vibest doctor` shows it under "CodeMode (vibest.json)" with the list of valid keys. A comment or trailing comma in
 `vibest.json` does not replace an explicit allowlist with the default. Declarations, a script, and automation validation all read that allowlist through one effect, so an edit is
 visible to the next of those without a prior reload. An invalid `codemode` value keeps the last allowlist that decoded, and doctor names it. A

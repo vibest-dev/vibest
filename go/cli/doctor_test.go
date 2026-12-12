@@ -86,16 +86,16 @@ func TestDoctorQueriesServerFormatsAllSectionsAndEmitsUpdateNotice(t *testing.T)
 	}
 	h := harnessWithHomeAndWorkdir(t)
 	routes := map[string]string{
-		"GET /api/server/ping":                         `{"protocol":` + sock.Protocol + `,"version":"` + version + `","pid":7777,"instance":"inst_doc","capabilities":{"agents":true},"update":{"checked":1,"latest":"99.0.0","checking":false}}`,
-		"GET /api/harness":                             `{"data":[{"harnessId":"claude","binary":"claude","status":{"type":"available"},"listing":{"type":"listed","listedAt":1}},{"harnessId":"pi","binary":"pi","version":"0.1.0","minVersion":"0.2.0","status":{"type":"outdated","message":"pi 0.1.0 is too old (requires >= 0.2.0). Run pi update","update":["pi","update"]},"listing":{"type":"pending"}},{"harnessId":"grok","binary":"grok","status":{"type":"available"},"listing":{"type":"failed","reason":"no_list","message":"grok gave no model list: Error: offline","listedAt":1,"retryAt":30001}}],"cursor":{}}`,
-		"GET /api/harness/claude/model":                `{"data":[{"modelId":"sonnet","name":"Sonnet","default":true}],"cursor":{}}`,
-		"POST /api/runtime/doctor":                     `{"data":[{"runtime":"hc","status":"online","name":"herdr-core 0.1.22","checks":[]}],"cursor":{}}`,
-		"GET /api/server/concurrency":                  `{"max":3,"problems":["rules with harness or agent are not supported yet; it is not applied"],"unsupported":[]}`,
-		"GET /api/agent":                               `{"data":[{"agentId":"general","description":"work","plugin":"builtin","system":""}],"cursor":{},"invalid":[{"agentId":"broken","source":"/tmp/broken.md","error":"unknown key color","plugin":"user"}]}`,
-		"GET /api/codemode/declarations?server=vibest": `{"declarations":"","servers":["vibest"],"toolCount":0,"problems":["codemode.vibest lists \"generate.decisions\", which CodeMode does not offer"]}`,
-		"GET /api/plugin":                              `{"data":[{"pluginId":"vibest.claude","source":"builtin","revision":"1","loadedAt":1,"status":"active","calls":0,"changed":0,"crashed":0,"timedOut":0,"refused":0}],"cursor":{},"problems":["vibest.json key \"logLevel\" is unknown and ignored"]}`,
-		"GET /api/mcp":                                 `{"data":[],"cursor":{},"problems":["mcp.json mcpServers.docs is written for another tool; it is not loaded"]}`,
-		"GET /api/server/requests":                     `{"data":[{"method":"POST","route":"/api/inbox/take","status":204,"count":1200},{"method":"GET","route":"/api/session/:id","status":404,"count":3}],"cursor":{}}`,
+		"GET /api/server/ping":                                      `{"protocol":` + sock.Protocol + `,"version":"` + version + `","pid":7777,"instance":"inst_doc","capabilities":{"agents":true},"update":{"checked":1,"latest":"99.0.0","checking":false}}`,
+		"GET /api/harness":                                          `{"data":[{"harnessId":"claude","binary":"claude","status":{"type":"available"},"listing":{"type":"listed","listedAt":1}},{"harnessId":"pi","binary":"pi","version":"0.1.0","minVersion":"0.2.0","status":{"type":"outdated","message":"pi 0.1.0 is too old (requires >= 0.2.0). Run pi update","update":["pi","update"]},"listing":{"type":"pending"}},{"harnessId":"grok","binary":"grok","status":{"type":"available"},"listing":{"type":"failed","reason":"no_list","message":"grok gave no model list: Error: offline","listedAt":1,"retryAt":30001}}],"cursor":{}}`,
+		"GET /api/harness/claude/model":                             `{"data":[{"modelId":"sonnet","name":"Sonnet","default":true}],"cursor":{}}`,
+		"POST /api/experimental/runtime/doctor":                     `{"data":[{"runtime":"hc","status":"online","name":"herdr-core 0.1.22","checks":[]}],"cursor":{}}`,
+		"GET /api/experimental/server/concurrency":                  `{"max":3,"problems":["rules with harness or agent are not supported yet; it is not applied"],"unsupported":[]}`,
+		"GET /api/agent":                                            `{"data":[{"agentId":"general","description":"work","plugin":"builtin","system":""}],"cursor":{},"invalid":[{"agentId":"broken","source":"/tmp/broken.md","error":"unknown key color","plugin":"user"}]}`,
+		"GET /api/experimental/codemode/declarations?server=vibest": `{"declarations":"","servers":["vibest"],"toolCount":0,"problems":["codemode.vibest lists \"generate.decisions\", which CodeMode does not offer"]}`,
+		"GET /api/plugin":                                           `{"data":[{"pluginId":"vibest.claude","source":"builtin","revision":"1","loadedAt":1,"status":"active","calls":0,"changed":0,"crashed":0,"timedOut":0,"refused":0}],"cursor":{},"problems":["vibest.json key \"logLevel\" is unknown and ignored"]}`,
+		"GET /api/mcp":                                              `{"data":[],"cursor":{},"problems":["mcp.json mcpServers.docs is written for another tool; it is not loaded"]}`,
+		"GET /api/experimental/server/requests":                     `{"data":[{"method":"POST","route":"/api/inbox/take","status":204,"count":1200},{"method":"GET","route":"/api/session/:id","status":404,"count":3}],"cursor":{}}`,
 	}
 	startOnboardServer(t, h.home, func(method, path, _ string) (int, string) {
 		if body, ok := routes[method+" "+path]; ok {

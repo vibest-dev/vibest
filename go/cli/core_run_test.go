@@ -318,7 +318,7 @@ func TestStatusPrintsPingAndLoadAndUpdateNotice(t *testing.T) {
 	server := spawnScriptedServer(t, h.sock, ok200(ping), ok200(load))
 	out := h.run(t, []string{"status"})
 	reqs := server.wait(t)
-	if out.Code != 0 || h.sentinelRan() || len(reqs) != 2 || reqs[0].Route != "/api/server/ping" || reqs[1].Route != "/api/machine/load" || reqs[1].Headers["vibest-caller"] != "" {
+	if out.Code != 0 || h.sentinelRan() || len(reqs) != 2 || reqs[0].Route != "/api/server/ping" || reqs[1].Route != "/api/experimental/machine/load" || reqs[1].Headers["vibest-caller"] != "" {
 		t.Fatalf("%+v %+v", out, reqs)
 	}
 	if out.Stderr != "vibest 99.0.0 is available (current: "+version+"); upgrade with: vibest upgrade\n" {

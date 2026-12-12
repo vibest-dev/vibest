@@ -6,7 +6,7 @@ import { ProtocolMiddleware } from "../middleware.ts"
 import { Page } from "../page.ts"
 
 const endpoints = HttpApiGroup.make("server.runtime").add(
-  HttpApiEndpoint.post("runtime.doctor", "/api/runtime/doctor", {
+  HttpApiEndpoint.post("experimental.runtime.doctor", "/api/experimental/runtime/doctor", {
     payload: Runtime.CheckInput,
     success: Page("RuntimeDoctorPage", Runtime.Check),
   }).pipe(described("Run runtime doctor checks", "open", { codemode: "offered" })),

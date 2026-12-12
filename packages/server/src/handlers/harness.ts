@@ -14,10 +14,12 @@ export const HarnessHandler = HttpApiBuilder.group(VibestApi, "server.harness", 
       effect.pipe(Effect.provideService(Harnesses.Service, harnesses), Effect.provideService(Harness.Service, harness))
 
     return handlers
-      .handle("harness.setup", ({ params: { harness: only } }) =>
+      .handle("experimental.harness.setup", ({ params: { harness: only } }) =>
         Effect.map(here(pendingSetups(only)), (data) => pageReply({ data })),
       )
-      .handle("harness.install", ({ params: { harness: id }, payload: { reviewed } }) => harness.install(id, reviewed))
+      .handle("experimental.harness.install", ({ params: { harness: id }, payload: { reviewed } }) =>
+        harness.install(id, reviewed),
+      )
       .handle("harness.list", () => Effect.map(here(harnessList), (data) => pageReply({ data })))
       .handle("harness.get", ({ params: { harness: name } }) => here(harnessGet(name)))
       .handle("harness.models", ({ params: { harness: name }, query: { provider } }) =>

@@ -426,7 +426,7 @@ const checks: ReadonlyArray<Check> = [
           30_000,
         )
         expect(m?.status === "connected" && m.machineId === b.id, `machine ls: ${JSON.stringify(m)}`)
-        const loaded = JSON.parse(await s.okA(["api", "machine.load", "--machine", "mb"])) as MachineLoad
+        const loaded = JSON.parse(await s.okA(["api", "experimental.machine.load", "--machine", "mb"])) as MachineLoad
         expect(plausible(loaded), `M10 mb load: ${JSON.stringify(loaded)}`)
         const remote = s.bDb<{ id: string; n: number }>("SELECT id, (SELECT count(*) FROM remote) AS n FROM remote")
         expect(remote?.n === 1 && remote.id === a.id, `B's remote rows: ${JSON.stringify(remote)}`)
@@ -762,7 +762,7 @@ const checks: ReadonlyArray<Check> = [
           60_000,
         )
 
-        const lost = await s.onA(["api", "machine.load", "--machine", "mb"])
+        const lost = await s.onA(["api", "experimental.machine.load", "--machine", "mb"])
         expect(
           lost.code !== 0 && lost.stdout.trim() === "" && lost.stderr.includes("mb"),
           `M10 mb down reads as a load: ${lost.stdout}${lost.stderr}`,

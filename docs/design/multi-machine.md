@@ -91,7 +91,7 @@ machines`), then
 supervised one (add dials once); a failure records nothing. It is refused when B answers this vibestd's
 own id ("<name> is this vibestd") or an id another row already has (`MachineAlreadyAdded`: "this is the vibestd already
 added as <name> (<id8>); use that name"), decided from the result of the `INSERT … ON CONFLICT DO NOTHING`.
-`vibest machine ls` prints `machine.list` as returned (`Machine.Info` per row), `vibest status` shows this machine's load and `machine.load` with a machine reads another's (`Machine.Load`). Another machine is asked over the remote link (capability `load`) and measures itself; one that is not connected, runs an older vibestd or does not answer in 3 s fails with `MachineUnavailable` or `MachineIncompatible`. A reading is cached for 5 seconds and not stored. `vibest
+`vibest machine ls` prints `machine.list` as returned (`Machine.Info` per row), `vibest status` shows this machine's load and `experimental.machine.load` with a machine reads another's (`Machine.Load`). Another machine is asked over the remote link (capability `load`) and measures itself; one that is not connected, runs an older vibestd or does not answer in 3 s fails with `MachineUnavailable` or `MachineIncompatible`. A reading is cached for 5 seconds and not stored. `vibest
 machine rm` stops the connection and deletes the row (`MachineNotFound` when there is none), with no checks: agents and undelivered messages stay on B.
 
 The ssh command is `ssh -S <vibest home>/ssh-<12 hex> -o ControlMaster=no -o BatchMode=yes -o ServerAliveInterval=15

@@ -44,7 +44,7 @@ func machineCommand() *Command {
 			},
 			{
 				Name:    "ls",
-				About:   "The machines this vibestd connects to: connection, runtimes, and whether this machine shows their terminals (here). JSON; vibest api machine.load --machine <name> reads one machine's load",
+				About:   "The machines this vibestd connects to: connection, runtimes, and whether this machine shows their terminals (here). JSON; vibest api experimental.machine.load --machine <name> reads one machine's load",
 				Run:     machineLs,
 				Returns: []string{"machine.list"},
 			},

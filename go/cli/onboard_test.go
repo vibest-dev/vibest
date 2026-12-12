@@ -222,7 +222,7 @@ ln -s herdr-core "$HC_INSTALL_DIR/hc"
 	env := onboardEnvIn(dir, installer.URL)
 	started := filepath.Join(env.BinDir, "started")
 	socket := startOnboardServer(t, dir, func(_, path, _ string) (int, string) {
-		if path == "/api/runtime/doctor" {
+		if path == "/api/experimental/runtime/doctor" {
 			status := "offline"
 			if _, err := os.Stat(started); err == nil {
 				status = "online"
@@ -256,7 +256,7 @@ ln -s herdr-core "$HC_INSTALL_DIR/hc"
 func TestChooseRuntimeDeclineMultiPickReuseAndNonInteractive(t *testing.T) {
 	dir := testkit.TempDir(t)
 	offline := startOnboardServer(t, dir, func(_, path, _ string) (int, string) {
-		if path == "/api/runtime/doctor" {
+		if path == "/api/experimental/runtime/doctor" {
 			return 200, `{"data":[{"runtime":"hc","status":"offline","name":"hc","checks":[]}],"cursor":{}}`
 		}
 		return 404, "{}"
@@ -272,7 +272,7 @@ func TestChooseRuntimeDeclineMultiPickReuseAndNonInteractive(t *testing.T) {
 
 	multiDir := testkit.TempDir(t)
 	multi := startOnboardServer(t, multiDir, func(_, path, _ string) (int, string) {
-		if path == "/api/runtime/doctor" {
+		if path == "/api/experimental/runtime/doctor" {
 			return 200, `{"data":[{"runtime":"herdr","status":"online","name":"herdr","checks":[]},{"runtime":"rex","status":"online","name":"rex","checks":[]},{"runtime":"hc","status":"online","name":"hc","checks":[]}],"cursor":{}}`
 		}
 		return 404, "{}"
@@ -300,13 +300,13 @@ func TestOnboardRefusesNonInteractiveAndSavesRuntimeAndHarness(t *testing.T) {
 	var installed []string
 	socket := startOnboardServer(t, dir, func(method, path, body string) (int, string) {
 		switch {
-		case method == "POST" && path == "/api/runtime/doctor":
+		case method == "POST" && path == "/api/experimental/runtime/doctor":
 			return 200, `{"data":[{"runtime":"hc","status":"online","name":"hc","checks":[]}],"cursor":{}}`
-		case method == "GET" && strings.HasSuffix(path, "/setup") && path != "/api/harness/claude/setup":
+		case method == "GET" && strings.HasSuffix(path, "/setup") && path != "/api/experimental/harness/claude/setup":
 			return 200, `{"data":[],"cursor":{}}`
-		case method == "GET" && path == "/api/harness/claude/setup":
+		case method == "GET" && path == "/api/experimental/harness/claude/setup":
 			return 200, `{"data":[{"harness":"agy","description":"Register the plugin","file":"/h/.gemini/config/plugins.json","before":"{\"entries\":[]}","after":"{\"entries\":[{\"path\":\"/p\"}]}"}],"cursor":{}}`
-		case method == "POST" && path == "/api/harness/agy/setup":
+		case method == "POST" && path == "/api/experimental/harness/agy/setup":
 			mu.Lock()
 			installed = append(installed, body)
 			mu.Unlock()

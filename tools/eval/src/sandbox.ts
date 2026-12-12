@@ -485,7 +485,7 @@ export const runStoryEval = async (story: StorySpec, opts: EvalCliOptions): Prom
       path.join(vibestHome, "vibest.sock"),
       "-H",
       `${PROTOCOL_HEADER}: ${PROTOCOL}`,
-      "http://vibestd/api/server/requests",
+      "http://vibestd/api/experimental/server/requests",
     ])
 
     const httpRequests = parseRequestCounts(requests.stdout)

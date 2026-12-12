@@ -9,7 +9,7 @@ import { CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
 import { ProjectHeaders } from "../protocol.ts"
 
 const endpoints = HttpApiGroup.make("server.codemode").add(
-  HttpApiEndpoint.post("codemode.execute", "/api/codemode/execute", {
+  HttpApiEndpoint.post("experimental.codemode.execute", "/api/experimental/codemode/execute", {
     payload: CodeMode.ExecuteBody,
     headers: ProjectHeaders,
     success: CodeMode.ExecutionResult,
@@ -17,7 +17,7 @@ const endpoints = HttpApiGroup.make("server.codemode").add(
   }).pipe(
     described("Execute JavaScript in the confined Psychoscript CodeMode sandbox with mounted MCP tools", "agent"),
   ),
-  HttpApiEndpoint.get("codemode.declarations", "/api/codemode/declarations", {
+  HttpApiEndpoint.get("experimental.codemode.declarations", "/api/experimental/codemode/declarations", {
     query: { server: Schema.optional(Schema.String) },
     success: CodeMode.DeclarationsResult,
     error: [Forbidden],

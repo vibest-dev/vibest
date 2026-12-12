@@ -26,7 +26,7 @@ const endpoints = HttpApiGroup.make("server.machine").add(
     success: Machine.Added,
     error: [Forbidden, MachineFailed, MachineUnavailable, MachineIncompatible, MachineAlreadyAdded],
   }).pipe(described("Add machine", "agent", { here: "link" })),
-  HttpApiEndpoint.get("machine.load", "/api/machine/load", {
+  HttpApiEndpoint.get("experimental.machine.load", "/api/experimental/machine/load", {
     query: Schema.Struct({ machine: Schema.optional(MachineName) }),
     success: MachineLoad,
     error: [Forbidden, MachineNotFound, MachineUnavailable, MachineIncompatible],

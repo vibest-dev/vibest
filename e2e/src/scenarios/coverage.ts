@@ -425,7 +425,7 @@ const codemode: ReadonlyArray<Check> = [
       await w.ok(["server", "start"])
       const ping = await w.api<{ capabilities?: Record<string, boolean> }>("/api/server/ping")
       expect(ping.capabilities?.codemode === true, `codemode capability: ${JSON.stringify(ping.capabilities)}`)
-      const declarations = JSON.stringify(await w.api("/api/codemode/declarations"))
+      const declarations = JSON.stringify(await w.api("/api/experimental/codemode/declarations"))
       expect(declarations.includes("function"), `declarations: ${declarations.slice(0, 300)}`)
 
       const sum = await executed(w, "return 2 + 2")
@@ -630,7 +630,7 @@ const harness: ReadonlyArray<Check> = [
         models.some((m) => m.modelId !== ""),
         `grok models: ${JSON.stringify(models).slice(0, 400)}`,
       )
-      const { data: rows } = await w.api<{ data: Array<{ harness?: string }> }>("/api/usage")
+      const { data: rows } = await w.api<{ data: Array<{ harness?: string }> }>("/api/experimental/usage")
       expect(!rows.some((r) => r.harness === "grok"), `subscriptions: ${JSON.stringify(rows)}`)
     },
   },

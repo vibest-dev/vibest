@@ -161,7 +161,7 @@ const checks: ReadonlyArray<Check> = [
         `models: ${JSON.stringify(models).slice(0, 500)}`,
       )
 
-      const { data: rows } = await w.api<{ data: Array<{ harness: string }> }>("/api/usage")
+      const { data: rows } = await w.api<{ data: Array<{ harness: string }> }>("/api/experimental/usage")
       expect(!rows.some((r) => r.harness === "agy"), `subscriptions: ${JSON.stringify(rows)}`)
     },
   },
