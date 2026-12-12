@@ -112,12 +112,13 @@ field comments from the contract, and the error tags of its own operation; other
 text, a script, nothing). The type is generated from the contract, and CodeMode declares the same type for
 `tools.vibest.<operation>`.
 
-A request with `prefer: return=minimal` (every command that prints a server answer sends it) whose JSON answer is
-over 20 KiB gets `{ truncated: true, outputFile, byteCount, outputType, itemCount? }` in its place: the absolute path
+A request with `prefer: return=minimal` whose JSON answer is over 20 KiB gets `{ truncated: true, outputFile, byteCount, outputType, itemCount? }` in its place: the absolute path
 of a file holding the whole answer, its size, the TypeScript type of what it holds and, for a list, how many items it
-holds. This holds for every endpoint, on the Unix socket and the TCP listener, and for a call sent to another machine
+holds. The CLI sends it only from an agent session (`VIBEST_SESSION_ID` set) on a command that prints a server answer;
+a person running a command always gets the whole answer. This holds for every endpoint, on the Unix socket and the TCP listener, and for a call sent to another machine
 with `--machine`, whose file is written on the caller's machine. A session's file goes to its own folder in the
-project scratchpad (`<scratchpad>/<sessionId>/`); a person's goes to `~/.vibest/tool-output`. The file is named by
+project scratchpad (`<scratchpad>/<sessionId>/`); another client that asks without a session gets its file in
+`~/.vibest/tool-output`. The file is named by
 the hash of its content, so asking again for the same answer reuses it, and it is kept 7 days; an agent's file has its
 secrets redacted, as its answers do. `--full` prints the whole answer on stdout instead. Other clients of the HTTP API
 (herdr-app) send no `prefer` and always get the whole answer.

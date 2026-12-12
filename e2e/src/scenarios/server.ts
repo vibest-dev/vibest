@@ -11,8 +11,11 @@ import { Issue } from "../../../packages/schema/src/issue.ts"
 import type { Spilled } from "../../../packages/schema/src/spill.ts"
 import { PROTOCOL } from "../../../packages/schema/src/version.ts"
 import type { Check } from "../check.ts"
+import { reply } from "../fake-model.ts"
 import { buildProbed, growth, mb, Meter, type Sample, settle, workload } from "../memory/measure.ts"
 import { alive, compiledCli, expect, needs, until, type World } from "../world.ts"
+import { entryIdOf, piEntry, recordingModel } from "./delivery.ts"
+import { dropHerdrSession } from "./inbox.ts"
 
 type HeapSnapshot = {
   readonly snapshot?: { readonly meta?: object; readonly node_count?: number; readonly edge_count?: number }
@@ -432,31 +435,56 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "D17",
     title:
-      "D17 an answer over 20 KiB is written to a file: vibest issue ls prints a small answer (truncated, outputFile, byteCount, outputType, itemCount), the file holds the whole page as JSON of the type its help states, and --full prints that page itself",
+      "D17 an answer over 20 KiB to an agent session is written to a file: vibest issue ls run as a Pi session prints a small answer (truncated, outputFile in that session's scratchpad folder, byteCount, outputType, itemCount), the file holds the whole page as JSON of the type its help states, --full prints the page itself, and a person running the same command gets the whole page",
     run: async (w) => {
-      const count = 30
-      await w.ok(["project", "add", w.repository])
+      needs("pi", "herdr")
+      const entryModel = recordingModel(() => reply("ok"))
+      let session = ""
 
-      for (let index = 0; index < count; index++) await w.ok(["issue", "create", `${index} ${"x".repeat(2_000)}`])
+      try {
+        const m = await piEntry(w, "spill", entryModel.url)
+        session = m.session
+        const asAgent = { cwd: m.repo, env: { VIBEST_SESSION_ID: entryIdOf(w) } }
+        const count = 30
 
-      const help = await w.ok(["issue", "ls", "--help"])
-      const small = await w.json<Spilled>(["issue", "ls", "--limit", "500"])
-      expect(small.truncated === true && small.itemCount === count, `issue ls: ${JSON.stringify(small)}`)
-      expect(path.isAbsolute(small.outputFile), `outputFile is not absolute: ${small.outputFile}`)
+        for (let index = 0; index < count; index++)
+          await w.ok(["issue", "create", `${index} ${"x".repeat(2_000)}`], { cwd: m.repo })
 
-      const text = await fs.readFile(small.outputFile, "utf8")
-      expect(
-        Buffer.byteLength(text) === small.byteCount,
-        `byteCount ${small.byteCount}, file ${Buffer.byteLength(text)}`,
-      )
-      const page = Schema.decodeUnknownSync(Schema.toCodecJson(Page("IssuePage", Issue.Info)))(JSON.parse(text))
-      expect(page.data.length === count, `the file holds ${page.data.length} issues`)
+        const help = await w.ok(["issue", "ls", "--help"], { cwd: m.repo })
+        const small = await w.json<Spilled>(["issue", "ls", "--limit", "500"], asAgent)
+        expect(small.truncated === true && small.itemCount === count, `issue ls: ${JSON.stringify(small)}`)
+        expect(
+          path.isAbsolute(small.outputFile) && path.basename(path.dirname(small.outputFile)) === entryIdOf(w),
+          `outputFile is not in the session's folder: ${small.outputFile}`,
+        )
 
-      for (const line of small.outputType.split("\n").filter((line) => line.trim() !== ""))
-        expect(help.includes(line), `issue ls --help does not state ${line}`)
+        const text = await fs.readFile(small.outputFile, "utf8")
+        expect(
+          Buffer.byteLength(text) === small.byteCount,
+          `byteCount ${small.byteCount}, file ${Buffer.byteLength(text)}`,
+        )
+        const page = Schema.decodeUnknownSync(Schema.toCodecJson(Page("IssuePage", Issue.Info)))(JSON.parse(text))
+        expect(page.data.length === count, `the file holds ${page.data.length} issues`)
 
-      const full = await w.json<{ data: ReadonlyArray<unknown> }>(["issue", "ls", "--limit", "500", "--full"])
-      expect(full.data.length === count, `issue ls --full printed ${full.data.length} issues`)
+        for (const line of small.outputType.split("\n").filter((line) => line.trim() !== ""))
+          expect(help.includes(line), `issue ls --help does not state ${line}`)
+
+        const full = await w.json<{ data: ReadonlyArray<unknown> }>(
+          ["issue", "ls", "--limit", "500", "--full"],
+          asAgent,
+        )
+
+        expect(full.data.length === count, `issue ls --full printed ${full.data.length} issues`)
+
+        const person = await w.json<{ data: ReadonlyArray<unknown> }>(["issue", "ls", "--limit", "500"], {
+          cwd: m.repo,
+        })
+
+        expect(person.data.length === count, `a person's issue ls printed ${JSON.stringify(person).slice(0, 200)}`)
+      } finally {
+        entryModel.stop()
+        await dropHerdrSession(w, session)
+      }
     },
   },
 ]

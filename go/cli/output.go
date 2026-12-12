@@ -3,6 +3,8 @@ package cli
 import (
 	"strconv"
 	"strings"
+
+	"github.com/vibest-dev/vibest/go/sock"
 )
 
 const fullFlag = "full"
@@ -70,12 +72,13 @@ func outputHelp(spec *Command) string {
 
 func addFullFlag(spec *Command) {
 	if spec.Spills {
-		spec.Args = append(spec.Args, &Arg{ID: fullFlag, Long: fullFlag, Action: SetTrue, Help: "Print the whole answer on stdout, even over " + strconv.Itoa(SpillBytes/1024) + " KiB"})
+		spec.Args = append(spec.Args, &Arg{ID: fullFlag, Long: fullFlag, Action: SetTrue, Help: "In an agent session, print the whole answer on stdout even over " + strconv.Itoa(SpillBytes/1024) + " KiB instead of writing it to a file; a person always gets the whole answer"})
 	}
 }
 
 func minimalAnswer(m *Matches) bool {
-	return m.Command.Spills && !m.Flag(fullFlag)
+	_, agent := sock.AgentSessionFromEnv()
+	return agent && m.Command.Spills && !m.Flag(fullFlag)
 }
 
 func isSpilled(value any) bool {
