@@ -140,6 +140,16 @@ func TestMcpGetTypesInputErrorsAndRemoveMatchContract(t *testing.T) {
 	}
 }
 
+func TestMcpEventListPrintsThePage(t *testing.T) {
+	h := newHarness(t, false)
+	body := `{"data":[{"name":"push","description":null,"delivery":["sse"],"inputSchema":null,"payloadSchema":null}],"cursor":{"next":"n"}}`
+	out, req := h.mockOne(t, []string{"mcp", "get", "fs", "--events"}, "200 OK", body)
+	configWant(t, out, 0, body+"\n", "")
+	if req.Method != "GET" || req.Route != "/api/mcp/server/fs/event" || h.sentinelRan() {
+		t.Fatalf("%+v", req)
+	}
+}
+
 func TestMcpOpsCommandsMatchContract(t *testing.T) {
 	h := newHarness(t, false)
 	out, req := h.configCall(t, []string{"mcp", "add", "fs", "--working-directory", "/work", "--", "npx", "-y", "srv"}, "200 OK",

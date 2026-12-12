@@ -22,6 +22,13 @@ type lifecycleRouter struct {
 
 func spawnLifecycleRouter(t testing.TB, socket string, handle func(method, route string) (string, string)) *lifecycleRouter {
 	t.Helper()
+	return listenLifecycle(t, socket, func(method, route, _ string) (string, string) {
+		return handle(method, route)
+	})
+}
+
+func listenLifecycle(t testing.TB, socket string, handle func(method, route, body string) (string, string)) *lifecycleRouter {
+	t.Helper()
 	listener, err := net.Listen("unix", socket)
 	if err != nil {
 		t.Fatalf("bind router socket: %v", err)
@@ -36,7 +43,7 @@ func spawnLifecycleRouter(t testing.TB, socket string, handle func(method, route
 				return
 			}
 			request, _ := testkit.ReadHTTPRequest(bufio.NewReader(conn))
-			status, body := handle(request.Method, request.Route)
+			status, body := handle(request.Method, request.Route, request.Body)
 			_ = testkit.WriteJSONResponse(conn, status, body)
 			_ = conn.Close()
 		}
