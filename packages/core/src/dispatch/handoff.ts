@@ -25,9 +25,10 @@ import { Executions } from "../session/executions.ts"
 import { Launcher } from "../session/launcher.ts"
 import { SessionLive } from "../session/live.ts"
 import { SessionLocks } from "../session/locks.ts"
-import { unwrapped } from "../session/replies.ts"
+import { noticeEnvelope, unwrapped } from "../session/replies.ts"
 import { actorLabel } from "../session/sql-reads.ts"
 import { SessionStore } from "../session/store.ts"
+import { withTask } from "../session/system-prompt.ts"
 import { carrierLabel, handoffInput } from "./handoff-input.ts"
 import type * as Start from "./start.ts"
 
@@ -227,7 +228,7 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
             const record = yield* sessionStore.sessionRecord(id, resumed ? earlier.lastExecution : 0)
             const issues = (yield* issueStore.list(session.projectId)).filter((issue) => issue.sessions.includes(id))
 
-            const text = handoffInput({
+            const recordText = handoffInput({
               id,
               agent: session.agent,
               from: carrierLabel(from),
@@ -238,6 +239,12 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
               issues: issues.map((issue) => ({ ref: `I-${issue.number}`, title: issue.title })),
               entries: record.entries,
             })
+
+            const inlineFresh = !resumed && (yield* harnesses.get(choice.harness)).systemPromptInPrompt
+
+            const text = inlineFresh
+              ? withTask(yield* launcher.systemPromptOf(session), recordText)
+              : noticeEnvelope(recordText)
 
             const done = yield* sessionStore.switchCarrier(
               id,

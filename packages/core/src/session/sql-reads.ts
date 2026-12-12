@@ -171,9 +171,11 @@ export const sessionReads = (sql: SqlClient.SqlClient) => ({
         at: number
         senderType: string
         senderSession: string | null
+        senderMachine: string | null
         senderPlugin: string | null
         text: string
-      }>`SELECT m.enqueued_at AS at, m.sender_type, m.sender_session_id AS sender_session, m.sender_plugin, m.text
+      }>`SELECT m.enqueued_at AS at, m.sender_type, m.sender_session_id AS sender_session, m.sender_machine,
+          m.sender_plugin, m.text
           FROM inbox m WHERE m.recipient_session_id = ${id} AND m.status = 'delivered'
             AND m.recipient_execution_id > ${after}
             AND m.id IS NOT (SELECT message_id FROM session WHERE id = ${id})
@@ -197,7 +199,12 @@ export const sessionReads = (sql: SqlClient.SqlClient) => ({
         ...received.map((r) => ({
           kind: "received" as const,
           at: r.at,
-          from: actorLabel({ type: r.senderType, sessionId: r.senderSession, plugin: r.senderPlugin }),
+          from: actorLabel({
+            type: r.senderType,
+            sessionId: r.senderSession,
+            machine: r.senderMachine,
+            plugin: r.senderPlugin,
+          }),
           text: r.text,
         })),
         ...sent.map((r) => ({ kind: "sent" as const, ...r })),
