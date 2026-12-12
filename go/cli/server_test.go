@@ -149,7 +149,7 @@ func TestServerStartAndRestartHandleRunningAndStoppedStates(t *testing.T) {
 	router.stop()
 	_ = os.Remove(h.sock)
 	sentence := strings.TrimPrefix(strings.TrimSuffix(older.Stderr, "\n"), "ReplaceFailed: ")
-	if older.Code != 1 || !strings.HasPrefix(older.Stderr, "ReplaceFailed: ") || !strings.Contains(sentence, "is older than 0.0.2-beta.17") || !strings.Contains(sentence, "v0.0.2-beta.17/install.sh | sh -s -- --beta") {
+	if older.Code != 1 || !strings.HasPrefix(older.Stderr, "ReplaceFailed: ") || !strings.Contains(sentence, "is older than 0.0.2-beta.17") || !strings.Contains(sentence, `npm i -g @vibest/cli@0.0.2-beta.17 && "$(npm prefix -g)/bin/vibest" server restart && "$(npm prefix -g)/bin/vibest" upgrade`) {
 		t.Fatalf("restart over a vibestd before the update floor: %+v", older)
 	}
 
