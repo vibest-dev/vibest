@@ -242,7 +242,14 @@ describe("Guard.check and tool.execute.before hooks", () => {
         )
 
         assert.strictEqual(r2, "promise plugin refused bash")
-        assert.deepStrictEqual(seenPromise, [{ session, tool: "Bash", input: { command: "rm -rf /" }, cwd: "/work" }])
+        assert.deepStrictEqual(seenPromise, [
+          {
+            session: { sessionId: session.sessionId, agent: session.agent, directory: session.directory },
+            tool: "Bash",
+            input: { command: "rm -rf /" },
+            cwd: "/work",
+          },
+        ])
 
         const listed = yield* plugins.list
         assert.deepInclude(

@@ -17,6 +17,7 @@ export class PluginLoader extends Context.Service<
       readonly unresolved: ReadonlyArray<string>
     }
     readonly load: (entry: string, files: ReadonlyArray<string>) => Promise<object>
+    readonly builtin: (file: string) => boolean
     readonly watch: (directory: string, changed: (name: string) => void, failed: (error: Error) => void) => () => void
   }
 >()("vibest/PluginLoader") {}
@@ -63,6 +64,11 @@ const isPlugin = (u: unknown): u is AnyPlugin =>
   Predicate.isString(u.id) &&
   ((Predicate.hasProperty(u, "effect") && Predicate.isFunction(u.effect)) ||
     (Predicate.hasProperty(u, "setup") && Predicate.isFunction(u.setup)))
+
+const publicPlugin = (plugin: AnyPlugin): PromisePlugin.Plugin | { readonly error: string } =>
+  "setup" in plugin
+    ? { id: plugin.id, setup: (context) => plugin.setup(context) }
+    : { error: "must export default Plugin.define({ id, setup }) from @vibest/plugin" }
 
 const PluginModule = Schema.Struct({
   default: Schema.declare(isPlugin),
@@ -219,7 +225,7 @@ export const openSources = Effect.fnUntraced(function* (timeout: Duration.Input)
       }),
       Effect.flatMap((m) =>
         Schema.decodeUnknownEffect(PluginModule)(m).pipe(
-          Effect.mapError(() => "must export default Plugin.define({ id, effect }) or Plugin.define({ id, setup })"),
+          Effect.mapError(() => "must export default Plugin.define({ id, setup }) from @vibest/plugin"),
         ),
       ),
       Effect.result,
@@ -229,7 +235,11 @@ export const openSources = Effect.fnUntraced(function* (timeout: Duration.Input)
       real,
       graph,
       revision,
-      plugin: Result.isFailure(module) ? { error: module.failure } : module.success.default,
+      plugin: Result.isFailure(module)
+        ? { error: module.failure }
+        : loader.builtin(real)
+          ? module.success.default
+          : publicPlugin(module.success.default),
     }
 
     imported.set(file, result)

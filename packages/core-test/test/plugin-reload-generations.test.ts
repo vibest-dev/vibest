@@ -61,6 +61,7 @@ describe("plugins: builtins follow the latest config", () => {
         const loader: PluginLoader["Service"] = {
           ...platform,
           prepare: Effect.void,
+          builtin: () => true,
           load: async (entry, files) => {
             const name = /gate:(\w+)/.exec(await Bun.file(entry).text())?.[1]
 

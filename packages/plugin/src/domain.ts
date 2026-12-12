@@ -1,7 +1,8 @@
 import type { Machine } from "@vibest/schema/machine"
-import type { Session } from "@vibest/schema/session"
-import type { Subscription, SubscriptionLimit } from "@vibest/schema/subscription"
-import { Schema } from "effect"
+import { Session } from "@vibest/schema/session"
+import { SessionEvent } from "@vibest/schema/session-event"
+import { Subscription, type SubscriptionLimit } from "@vibest/schema/subscription"
+import { Schema, Struct } from "effect"
 
 export type { Machine } from "@vibest/schema/machine"
 
@@ -23,11 +24,12 @@ export class SessionStopFailed extends Schema.TaggedError<SessionStopFailed>()("
   message: Schema.String,
 }) {}
 
-export interface SessionSend {
-  readonly to: string
-  readonly text: string
-  readonly request?: string
-}
+export const SendInput = Session.SendInput.mapFields((fields) => ({
+  ...Struct.pick(fields, ["text"]),
+  ...Struct.pick(SessionEvent.InboxEnqueued.data.fields, ["requestId"]),
+}))
+
+export type SessionSend = typeof SendInput.Type
 
 export interface SessionStop {
   readonly idleSinceAt?: number
@@ -44,46 +46,53 @@ export interface MachineNote {
   readonly fix?: string
 }
 
-interface SessionContext {
-  readonly directory: string
-  readonly parentSessionId: string | undefined
-  readonly harnesses: ReadonlyArray<Session.HarnessInfo>
-  readonly subscriptions: ReadonlyArray<Subscription>
-}
+export type Writable<T, K extends keyof T> = Omit<T, K> & { -readonly [P in K]: T[P] }
 
-export interface AgentChooseBefore {
-  readonly directory: string
-  readonly parentSessionId: string | undefined
-  readonly prompt: string
-  readonly files: ReadonlyArray<string>
-  readonly issues?: ReadonlyArray<IssueRef> | undefined
-  agent: string | undefined
-}
+export const IssueRef = Schema.Struct({ ref: Schema.String, title: Schema.String })
 
-export interface SessionStartBefore extends SessionContext {
-  readonly agent: string
-  prompt: string
-  readonly files: ReadonlyArray<string>
-  harness: string | undefined
-  provider: string | undefined
-  model: string | undefined
-  machine: string
-  runtime: string | undefined
-  readonly parentRuntime: string | undefined
-  readonly issues?: ReadonlyArray<IssueRef> | undefined
-  readonly handoff?: { readonly from: SessionCarrier } | undefined
-}
+export type IssueRef = typeof IssueRef.Type
 
-export interface IssueRef {
-  readonly ref: string
-  readonly title: string
-}
+export const SessionCarrier = Schema.Struct({
+  harness: Schema.String,
+  provider: Schema.optional(Schema.String),
+  model: Schema.optional(Schema.String),
+})
 
-export interface SessionCarrier {
-  readonly harness: string
-  readonly provider?: string | undefined
-  readonly model?: string | undefined
-}
+export type SessionCarrier = typeof SessionCarrier.Type
+
+export const AgentChoice = Schema.Struct({
+  directory: Schema.String,
+  parentSessionId: Schema.UndefinedOr(Schema.String),
+  prompt: Schema.String,
+  files: Schema.Array(Schema.String),
+  issues: Schema.optional(Schema.Array(IssueRef)),
+  agent: Schema.UndefinedOr(Schema.String),
+})
+
+export type AgentChooseBefore = Writable<typeof AgentChoice.Type, "agent">
+
+export const SessionStart = Schema.Struct({
+  directory: Schema.String,
+  parentSessionId: Schema.UndefinedOr(Schema.String),
+  harnesses: Schema.Array(Session.HarnessInfo),
+  subscriptions: Schema.Array(Subscription),
+  agent: Schema.String,
+  prompt: Schema.String,
+  files: Schema.Array(Schema.String),
+  harness: Schema.UndefinedOr(Schema.String),
+  provider: Schema.UndefinedOr(Schema.String),
+  model: Schema.UndefinedOr(Schema.String),
+  machine: Schema.String,
+  runtime: Schema.UndefinedOr(Schema.String),
+  parentRuntime: Schema.UndefinedOr(Schema.String),
+  issues: Schema.optional(Schema.Array(IssueRef)),
+  handoff: Schema.optional(Schema.Struct({ from: SessionCarrier })),
+})
+
+export type SessionStartBefore = Writable<
+  typeof SessionStart.Type,
+  "prompt" | "harness" | "provider" | "model" | "machine" | "runtime"
+>
 
 export interface SessionHandoff {
   readonly harness?: string
@@ -91,18 +100,20 @@ export interface SessionHandoff {
   readonly model?: string
 }
 
-export interface ToolExecuteBefore {
-  readonly session: {
-    readonly sessionId: string
-    readonly agent: string
-    readonly projectId: string
-    readonly projectDir: string
-    readonly directory: string
-  }
-  readonly tool: string
-  readonly input: Schema.JsonObject
-  readonly cwd: string
-}
+export const ToolExecution = Schema.Struct({
+  session: Schema.Struct({
+    sessionId: Schema.String,
+    agent: Schema.String,
+    projectId: Schema.String,
+    projectDir: Schema.String,
+    directory: Schema.String,
+  }),
+  tool: Schema.String,
+  input: Schema.JsonObject,
+  cwd: Schema.String,
+})
+
+export type ToolExecuteBefore = typeof ToolExecution.Type
 
 export interface SessionHooks {
   readonly "start.before": SessionStartBefore

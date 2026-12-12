@@ -69,6 +69,7 @@ export const base: LayerNode.Replacements = [
       parseJsonc: (text) => JSON.parse(text),
       graph: () => ({ files: [], unresolved: [] }),
       load: () => Promise.reject(new Error("the test plugin loader loads no module")),
+      builtin: () => false,
       watch: () => () => undefined,
     }),
   ),

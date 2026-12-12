@@ -29,7 +29,7 @@ import * as HerdrBun from "@vibest/herdr-sdk/bun"
 import { Mcp } from "@vibest/mcp/index"
 import * as VibestPlugin from "@vibest/plugin"
 import { pre } from "@vibest/plugin-builtins"
-import * as VibestPluginEffect from "@vibest/plugin/builtin"
+import * as VibestPluginBuiltin from "@vibest/plugin/builtin"
 import * as VibestPluginHost from "@vibest/plugin/host"
 import { messageOf } from "@vibest/schema/error"
 import { Layout, UserUid } from "@vibest/schema/layout"
@@ -200,10 +200,12 @@ export const runMain = BunRuntime.runMain
 
 type ModuleExports = Bun.OnLoadResultObject["exports"]
 
-const provided = new Map<string, ModuleExports>([
+const publicModules = new Map<string, ModuleExports>([["@vibest/plugin", VibestPlugin]])
+
+const builtinModules = new Map<string, ModuleExports>([
+  ...publicModules,
   ["effect", effect],
-  ["@vibest/plugin", VibestPlugin],
-  ["@vibest/plugin/builtin", VibestPluginEffect],
+  ["@vibest/plugin/builtin", VibestPluginBuiltin],
   ["@vibest/plugin/host", VibestPluginHost],
   ["effect/process/ChildProcess", ChildProcess],
   ["effect/process/ChildProcessSpawner", ChildProcessSpawner],
@@ -212,7 +214,14 @@ const provided = new Map<string, ModuleExports>([
   ),
 ])
 
+const testBuiltins = (process.env.VIBEST_TEST_BUILTINS ?? "").split(path.delimiter).filter((dir) => dir !== "")
+
+const provided = testBuiltins.length === 0 ? publicModules : builtinModules
+
 const providedPackages: ReadonlySet<string> = new Set(provided.keys().map(packageName))
+
+const isTestBuiltin = (file: string) =>
+  testBuiltins.some((dir) => file === dir || file.startsWith(dir.endsWith(path.sep) ? dir : dir + path.sep))
 
 export const parseJsonc = (text: string) => Schema.decodeUnknownSync(Schema.Json)(Bun.JSONC.parse(text))
 
@@ -236,6 +245,7 @@ export const makePluginLoader = (): PluginLoader["Service"] => {
     }),
     parseJsonc,
     graph: (entry) => graph(entry, providedPackages),
+    builtin: isTestBuiltin,
     load,
     watch,
   }

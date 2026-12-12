@@ -266,6 +266,7 @@ const makeLoader = (): PluginLoader["Service"] => {
   return {
     ...platform,
     prepare: Effect.void,
+    builtin: () => true,
     parseJsonc: (text) => {
       wake()
 

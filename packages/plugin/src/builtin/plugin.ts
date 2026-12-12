@@ -49,7 +49,7 @@ export interface SessionDomain {
   readonly get: (id: string) => Effect.Effect<Session.Info | undefined>
   readonly status: (id: string) => Effect.Effect<Session.Status | undefined>
   readonly sentIn: (sessionId: string, executionId: number) => Effect.Effect<number>
-  readonly send: (input: SessionSend) => Effect.Effect<void, SessionSendFailed>
+  readonly send: (sessionId: string, input: SessionSend) => Effect.Effect<void, SessionSendFailed>
   readonly stop: (id: string, options?: SessionStop) => Effect.Effect<boolean, SessionStopFailed>
   readonly handoff: (id: string, choice: SessionHandoff) => Effect.Effect<string, SessionHandoffFailed>
 }

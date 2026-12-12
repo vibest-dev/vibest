@@ -92,8 +92,8 @@ const sessionsFor = (
   get: (id) => infos.get(id).pipe(Effect.catchTag("SessionNotFound", () => Effect.succeed(undefined))),
   status: (id) => infos.status(id).pipe(Effect.catchTag("SessionNotFound", () => Effect.succeed(undefined))),
   sentIn: infos.sentIn,
-  send: (input) =>
-    sends.relay(input.to, input.text, { type: "plugin", plugin }, input.request).pipe(
+  send: (sessionId, input) =>
+    sends.relay(sessionId, input.text, { type: "plugin", plugin }, input.requestId).pipe(
       Effect.asVoid,
       Effect.mapError((e) => new VibestPlugin.SessionSendFailed({ message: e.message })),
     ),

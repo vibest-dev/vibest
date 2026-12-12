@@ -193,6 +193,7 @@ export const setup = async (
 
   const bEnv = {
     VIBEST_HOME: path.join(b, "home"),
+    VIBEST_TEST_BUILTINS: b,
     PATH: options.bBinary === undefined ? loginPath : `${path.dirname(options.bBinary)}:${loginPath}`,
     HC_SESSION: `${w.herdrSession.toLowerCase()}-b`,
     XDG_RUNTIME_DIR: path.join(b, "r"),

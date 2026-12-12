@@ -433,7 +433,11 @@ export default Plugin.define({ id: ${JSON.stringify(id)}, effect: (ctx) => ctx.s
 `
 
 const loaded = (dir: string) =>
-  supervise(dir, Layer.succeed(PluginLoader, { ...Platform.makePluginLoader(), prepare: Effect.void }), [])
+  supervise(
+    dir,
+    Layer.succeed(PluginLoader, { ...Platform.makePluginLoader(), prepare: Effect.void, builtin: () => true }),
+    [],
+  )
 
 const settledAfterLoad = (dir: string) =>
   loaded(dir).pipe(Effect.tap((plugins) => until(plugins.settled, (activated) => activated)))

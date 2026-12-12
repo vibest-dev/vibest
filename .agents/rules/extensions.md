@@ -10,7 +10,10 @@ on) or a reaction (`event.subscribe` with `session.list`, `session.get`, `sessio
    covers reloads and restarts by a pass over current state when it activates, and makes its sends idempotent with
    `request`.
 3. Core asks: a hook. Nobody asks: a reaction. Do not add a hook for something nobody waits on.
-4. A builtin gets nothing a user plugin cannot.
+4. Built-ins use the built-in context (`@vibest/plugin/builtin`, Effect form), which is workspace-only: the host builds it
+   only for vibest's built-in sources. A user plugin gets the public context (`@vibest/plugin`, `{ id, setup }` only),
+   whose types are picked from the schema package. A member moves to the public context only with a real outside use,
+   named `experimental.` first.
 5. If removing an extension would make an accepted command silently do nothing, it is engine and belongs in core, not
    in a plugin.
 6. Core never awaits a plugin reaction while holding a session lock.

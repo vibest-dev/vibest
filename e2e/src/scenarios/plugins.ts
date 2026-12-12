@@ -531,7 +531,10 @@ export default Plugin.define({
       expect(
         seen.some(
           (e) =>
-            e.by === "promise" && e.session.sessionId === entry.sessionId && e.session.projectId === entry.projectId,
+            e.by === "promise" &&
+            e.session.sessionId === entry.sessionId &&
+            !("projectId" in e.session) &&
+            e.cwd === w.repository,
         ),
         `promise plugin did not receive session context: ${JSON.stringify(seen)}`,
       )

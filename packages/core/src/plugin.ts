@@ -1,5 +1,5 @@
 import * as VibestPlugin from "@vibest/plugin/builtin"
-import { fromPromise } from "@vibest/plugin/promise/adapter"
+import { fromPublic } from "@vibest/plugin/public/adapter"
 import { messageOf } from "@vibest/schema/error"
 import { SessionRefused, type Change, PluginInfo, PluginsNotActive, TraceEntry } from "@vibest/schema/plugin"
 import { Bounded } from "@vibest/util/bounded"
@@ -64,7 +64,7 @@ const ACTIVATION_WAIT = Duration.seconds(10)
 
 type Stats = Hooks.Stats
 
-const effectOf = (plugin: AnyPlugin) => ("effect" in plugin ? plugin.effect : fromPromise(plugin))
+const effectOf = (plugin: AnyPlugin) => ("effect" in plugin ? plugin.effect : fromPublic(plugin))
 
 type Loaded = Candidate & { readonly plugin: AnyPlugin }
 

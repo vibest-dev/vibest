@@ -752,30 +752,20 @@ Copied from omac `db.ts`, on the four tables of `schema.md`:
 
 ## 7. Plugin architecture
 
-**Definition**: a plugin is an id and either an effect or a Promise setup, one per entry point as in OpenCode:
-`@vibest/plugin/builtin` (`packages/plugin/src/builtin/plugin.ts`) defines `{ id, effect }` and `@vibest/plugin`
-(`packages/plugin/src/promise/plugin.ts`) defines `{ id, setup }`; `Plugin.define` takes one shape each. The domain types
-both use (`domain.ts`) are exported from both.
-
-```ts
-export interface Plugin {
-  readonly id: string
-  readonly effect: (context: Context) => Effect.Effect<void, never, Scope.Scope>
-}
-export interface Plugin {
-  readonly id: string
-  readonly setup: (context: Context) => Promise<Cleanup | void> | Cleanup | void
-}
-```
-
-A `setup` plugin is turned into an `effect` plugin when it is set up (`packages/plugin/src/promise/adapter.ts`, as OpenCode's
-`promise/adapter.ts`; core's plugin host picks the form; `@vibest/plugin/promise/adapter` exports the adapter `fromPromise`), so both forms share one loading, failure and reload path. Its Promise `Context` has the same
-domains with Promises: `hook` callbacks return `Promise<result | void>` or the result, and refuse by throwing
-`SessionRefused`; registrations resolve to `{ dispose(): Promise<void> }`; `event.subscribe` is an `AsyncIterable`,
-closed when the plugin unloads; `subscription.report` returns a Promise; `transform` takes the same
-synchronous editor (runtime and harness definitions stay Effect types, so their authors write Effect). The `Cleanup`
-`setup` returns runs when the plugin's scope closes; registrations made later, from inside `setup`, still belong to
-that scope.
+**Two contexts.** A user plugin is `{ id, setup }` from `@vibest/plugin` (`packages/plugin/src/public/`), the only
+published entry point: `setup` gets the public `Context` (`options`, `session.hook("start.before")`, `session.list`,
+`get`, `send`, `event.subscribe`, the experimental `agent` and `tool` hooks and `experimental.session`), whose
+types are picked from the schema package (`packages/plugin/src/public/events.ts`). vibest's built-in integrations are
+`{ id, effect }` from the workspace-only `@vibest/plugin/builtin` (`packages/plugin/src/builtin/`), whose `Context`
+also has the harness, runtime and agent transforms, the machine hooks, subscription reporting and the rest of
+`session`. Core builds the built-in context only for the static built-in list (`Builtins`); the loader accepts only
+`{ id, setup }` from a file, folder or config source and wraps it in a fresh object, and
+`packages/plugin/src/public/adapter.ts` (`fromPublic`) builds the public context from the built-in one, so both
+share one loading, failure and reload path. The public hook events are sealed views decoded from the picked schemas:
+a write outside the writable fields throws, and the writable fields are decoded when the callback returns, naming the
+field on a wrong value. `VIBEST_TEST_BUILTINS` (test tooling only) names folders whose plugins load as built-ins, so
+E2E can exercise built-in behaviour through file plugins. The `vibest/plugin-builtin` lint rule keeps the built-in
+context out of every other package and out of `src/public`.
 
 **Two capabilities**, as OpenCode V2: `transform(editor)` with a synchronous editor (`add`, plus `update` on the harness editor), and `hook(name, callback)` for live interception. Both return
 a `Registration` (`{ dispose }`) owned by the plugin's scope: unloading the plugin disposes everything it registered,
