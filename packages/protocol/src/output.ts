@@ -1,7 +1,6 @@
 import { CLI_OUTPUTS } from "@vibest/schema/cli-output"
-import { Spilled } from "@vibest/schema/spill"
 import { SchemaType } from "@vibest/util/schema-type"
-import { Predicate, Schema } from "effect"
+import { Predicate, Schema, SchemaAST } from "effect"
 import { OpenApi } from "effect/http-api"
 
 import { VibestApi } from "./api.ts"
@@ -9,6 +8,15 @@ import { VibestApi } from "./api.ts"
 export * as Output from "./output.ts"
 
 const COMPONENTS = "#/components/schemas/"
+
+const OWN_ERRORS: ReadonlyMap<string, ReadonlySet<string>> = new Map(
+  Object.values(VibestApi.groups).flatMap((group) =>
+    Object.values(group.endpoints).map((endpoint) => [
+      endpoint.identifier,
+      new Set([...endpoint.error].flatMap((error) => SchemaAST.resolveIdentifier(error.ast) ?? [])),
+    ]),
+  ),
+)
 
 type Json = Schema.Json
 
@@ -61,13 +69,12 @@ export const typeOf = (schema: Schema.Top): string => {
   return declared(root, root, "#/$defs/")
 }
 
-export const spilledType = (): string => typeOf(Spilled)
-
 export const cliOutputs = (): ReadonlyArray<readonly [string, string]> =>
   Object.entries(CLI_OUTPUTS).map(([name, schema]) => [name, typeOf(schema)])
 
 export const stated = (root: Json, operation: Json): Stated => {
   const components = isObject(root) ? root : {}
+  const operationId = String(member(operation, "operationId"))
   const responses = member(operation, "responses")
   const content = member(member(responses, "200"), "content")
   const json = member(member(content, "application/json"), "schema")
@@ -78,12 +85,12 @@ export const stated = (root: Json, operation: Json): Stated => {
   const output = answer === undefined ? undefined : SchemaType.declare(answer, components, COMPONENTS)
 
   return {
-    operationId: String(member(operation, "operationId")),
+    operationId,
     stream,
     paged: json !== undefined && isPage(json, components),
     output,
     type: output === undefined ? undefined : text(output),
-    errors: [...new Set(errorTags(responses))],
+    errors: [...new Set(errorTags(responses))].filter((tag) => OWN_ERRORS.get(operationId)?.has(tag) ?? true),
   }
 }
 

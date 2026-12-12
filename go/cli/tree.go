@@ -8,7 +8,7 @@ func harnessCommand() *Command {
 		Subcommands: []*Command{
 			{
 				Name:  "ls",
-				About: "Each harness as JSON: id, binary, version, status (type available, or missing, outdated, setup or plugin with the message saying why it cannot start) and listing (type pending, listed with listedAt, or failed with listedAt and the message). Answers at once and never waits on model listing; vibest harness models lists the models. --machine lists another machine's. This is the whole machine",
+				About: "Each harness with its status (why it cannot start, when it cannot) and its model listing. Answers at once and never waits on model listing; vibest harness models lists the models. --machine lists another machine's. This is the whole machine",
 				Args: []*Arg{
 					{ID: "machine", Long: "machine", Help: "List another machine's harnesses. Asked each time", ValueName: "machine", Validate: nonEmpty},
 				},
@@ -17,7 +17,7 @@ func harnessCommand() *Command {
 			},
 			{
 				Name:  "models",
-				About: "The models a harness accepts, as the harness reports them: id, name, default and provider when it has one. With a harness it prints that harness's list, or fails with HarnessListingFailed and the reason when its listing failed, or HarnessUnavailable when it cannot start. Without one it asks every available harness at once and prints one entry per harness: harness and data, or harness and error. Lists are kept for 5 minutes (30 seconds after a failure) and listed again in the background when older; a harness's first listing after vibestd starts can take up to 15 seconds. Start a session with an entry's harness, provider and model id",
+				About: "The models a harness accepts, as the harness reports them. With a harness it prints that harness's list, or fails with HarnessListingFailed and the reason when its listing failed, or HarnessUnavailable when it cannot start. Without one it asks every available harness at once and prints one entry per harness. Lists are kept for 5 minutes (30 seconds after a failure) and listed again in the background when older; a harness's first listing after vibestd starts can take up to 15 seconds. Start a session with an entry's harness, provider and model id",
 				Args: []*Arg{
 					{ID: "harness", Help: "Only this harness", ValueName: "harness"},
 					{ID: "provider", Long: "provider", Help: "Only this provider's models. A harness with no provider option refuses it", ValueName: "provider"},

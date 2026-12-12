@@ -977,8 +977,6 @@ export const renderGoEndpoints = (root: Json): string => {
     "",
     `const SpillBytes = ${SPILL_BYTES}`,
     "",
-    `const SpilledType = ${JSON.stringify(Output.spilledType())}`,
-    "",
     `var CLIOutputs = map[string]string{${Output.cliOutputs()
       .map(([name, type]) => `${JSON.stringify(name)}: ${JSON.stringify(type)}`)
       .join(", ")}}`,

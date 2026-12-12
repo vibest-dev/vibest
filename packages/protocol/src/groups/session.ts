@@ -106,7 +106,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
         command: "result",
         brief: "A session and its latest reply, as JSON",
         about:
-          "A session and its latest reply, as JSON: { session, reply } (the session.get operation; the command is named for what it is read for). For an id that exists the object is always returned; reply is null until the first result. Test reply, not the object",
+          "A session and its latest reply (the session.get operation; the command is named for what it is read for). For an id that exists the object is always returned; reply is null until the first result. Test reply, not the object",
         args: ["sessionId"],
         fields: { sessionId: SESSION_ID },
         output: "object",

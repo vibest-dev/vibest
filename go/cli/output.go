@@ -65,9 +65,6 @@ func outputHelp(spec *Command) string {
 		parts[i] = returnedHelp(spec, name)
 	}
 	text := "Output: " + strings.Join(parts, "\n\nOr, depending on the arguments: ")
-	if spec.Spills {
-		text += "\n\nAn answer over " + strconv.Itoa(SpillBytes/1024) + " KiB is written to a file instead, and this prints, in its place:\n\n" + indented(SpilledType) + "\n\n--" + fullFlag + " prints the whole answer however large"
-	}
 	return text
 }
 
