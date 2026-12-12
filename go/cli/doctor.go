@@ -2,6 +2,7 @@ package cli
 
 import (
 	"math"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -35,6 +36,13 @@ type doctorSection struct {
 
 func doctorNote(text string) update.Finding {
 	return update.Finding{Mark: update.MarkNote, Text: text}
+}
+
+func testBuiltinsFindings(dirs string) []update.Finding {
+	if dirs == "" {
+		return nil
+	}
+	return []update.Finding{doctorNote("VIBEST_TEST_BUILTINS is set (test tooling only): plugins under " + dirs + " load with the built-in plugin context")}
 }
 
 func doctorProblem(text, fix string) update.Finding {
@@ -317,6 +325,7 @@ func doctorRun(m *Matches) int {
 		sections = append(sections, doctorSection{Title: "Installs (vibest on PATH)", Findings: installs})
 	}
 	serverFindings, ping := checkServer(home, client)
+	serverFindings = append(serverFindings, testBuiltinsFindings(os.Getenv("VIBEST_TEST_BUILTINS"))...)
 	talks := ping != nil && talksProtocol(*ping)
 	sections = append(sections, doctorSection{Title: "Background service (vibestd)", Findings: serverFindings})
 	harnessSection, usable, width := checkHarnesses(client, ping, talks)

@@ -1,4 +1,4 @@
-export { SessionRefused, ToolRefused, type PluginOptions, type SessionSend, type SessionStop } from "../domain.ts"
+export { SessionRefused, ToolRefused, type PluginOptions, type SessionSend } from "../domain.ts"
 
 export * as Plugin from "./plugin.ts"
 

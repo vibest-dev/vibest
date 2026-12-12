@@ -1,7 +1,7 @@
 import type { PublicEventOf as EventOf, PublicEventType as EventType } from "@vibest/schema/durable-event-manifest"
 import type { Session } from "@vibest/schema/session"
 
-import type { PluginOptions, SessionSend, SessionStop, Writable } from "../domain.ts"
+import type { PluginOptions, SessionSend, Writable } from "../domain.ts"
 import type {
   ChooseBefore as Choose,
   ChooseWrites,
@@ -51,6 +51,7 @@ export interface Context {
     readonly list: () => Promise<ReadonlyArray<SessionInfo>>
     readonly get: (sessionId: string) => Promise<SessionInfo | undefined>
     readonly send: (sessionId: string, input: SessionSend) => Promise<void>
+    readonly stop: (sessionId: string) => Promise<boolean>
   }
   readonly event: {
     readonly subscribe: <T extends EventType = EventType>(input?: {
@@ -62,7 +63,6 @@ export interface Context {
   readonly experimental: {
     readonly session: {
       readonly status: (sessionId: string) => Promise<Session.Status | undefined>
-      readonly stop: (sessionId: string, options?: SessionStop) => Promise<boolean>
     }
   }
 }

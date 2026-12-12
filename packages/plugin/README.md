@@ -75,6 +75,7 @@ interface Context {
     readonly list: () => Promise<ReadonlyArray<SessionInfo>>
     readonly get: (sessionId: string) => Promise<SessionInfo | undefined>
     readonly send: (sessionId: string, input: SendInput) => Promise<void>
+    readonly stop: (sessionId: string) => Promise<boolean>
   }
   readonly event: {
     readonly subscribe: <T extends EventType = EventType>(input?: {
@@ -96,7 +97,6 @@ interface Context {
   readonly experimental: {
     readonly session: {
       readonly status: (sessionId: string) => Promise<SessionStatus | undefined>
-      readonly stop: (sessionId: string, options?: { readonly idleSinceAt?: number }) => Promise<boolean>
     }
   }
 }
@@ -117,11 +117,11 @@ registered is removed when it unloads.
 | `session.hook("start.before")`             | stable       |
 | `session.list`, `session.get`              | stable       |
 | `session.send`                             | stable       |
+| `session.stop`                             | stable       |
 | `event.subscribe`                          | stable       |
 | `agent.hook("experimental.choose.before")` | experimental |
 | `tool.hook("experimental.execute.before")` | experimental |
 | `experimental.session.status`              | experimental |
-| `experimental.session.stop`                | experimental |
 
 ### Hook names
 
@@ -257,6 +257,16 @@ session does not exist.
 
 Picked from `Session.SendInput` (`text`, `requestId`; the HTTP API's `actor` and `delivery` are left out: the
 plugin is always the sender, and a plugin's message is always queued).
+
+### `session.stop`
+
+```ts
+stop(sessionId: string): Promise<boolean>
+```
+
+Stops a running session as `vibest stop` does, recorded as stopped by the plugin: its harness ends and its terminal
+closes; its worktree and messages stay, and the next message resumes it. It answers whether this call stopped it. A
+root or archived session rejects with an error tagged `SessionStopFailed`.
 
 ### `event.subscribe`
 
@@ -419,15 +429,6 @@ type SessionStatus = {
 ```
 
 `Session.Status` as `vibest read` prints it. Experimental because it is an observation of the terminal, which may move.
-
-### `experimental.session.stop`
-
-`stop(sessionId, { idleSinceAt? })` stops a running session as `vibest stop` does, recorded as stopped by the plugin:
-its harness ends and its terminal closes; its worktree and messages stay, and the next message resumes it. With
-`idleSinceAt` (ms) it stops only a session that did nothing after that time and has nothing waiting. It answers
-whether this call stopped it. A root or archived session rejects with an error tagged `SessionStopFailed`.
-
-Experimental because `idleSinceAt` is shaped for one use (stopping idle subagents).
 
 ## Errors
 

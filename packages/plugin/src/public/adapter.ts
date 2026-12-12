@@ -141,6 +141,7 @@ export const fromPublic =
           list: () => run(host.session.list()).then((sessions) => sessions.map((session) => info(session))),
           get: (sessionId) => run(host.session.get(sessionId)).then((s) => (s === undefined ? undefined : info(s))),
           send: (sessionId, input) => run(host.session.send(sessionId, input)),
+          stop: (sessionId) => run(host.session.stop(sessionId)),
         },
         event: { subscribe: (input) => iterable(host.event.subscribe(input)) },
         agent: {
@@ -170,7 +171,6 @@ export const fromPublic =
         experimental: {
           session: {
             status: (sessionId) => run(host.session.status(sessionId)),
-            stop: (sessionId, options) => run(host.session.stop(sessionId, options)),
           },
         },
       }
