@@ -3,7 +3,6 @@ package cli
 import (
 	"encoding/json"
 	"errors"
-	"strings"
 
 	"github.com/vibest-dev/vibest/go/api"
 	"github.com/vibest-dev/vibest/go/sock"
@@ -50,8 +49,9 @@ func automationPrompt(m *Matches) (*string, int) {
 	if err == nil {
 		return &text, 0
 	}
-	if strings.HasPrefix(err.Error(), "StdinReadFailed:") {
-		return nil, exitWith(err)
+	var rejected *textInputError
+	if errors.As(err, &rejected) && rejected.kind == textInputStdin {
+		return nil, exitWith(rejected)
 	}
 	return nil, localUsage(m, err.Error())
 }
