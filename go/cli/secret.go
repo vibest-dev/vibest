@@ -25,7 +25,7 @@ func secretCommand() *Command {
 			},
 			{
 				Name:  "has",
-				About: "Check that secrets exist, as JSON. Exit 0 when all exist; exit 1 with SecretNotFound naming the missing ones",
+				About: "Check that secrets exist; prints nothing. Exit 0 when all exist; exit 1 with SecretNotFound naming the missing ones",
 				Args: []*Arg{
 					{ID: "names", Help: "Secret names", ValueName: "name", Action: Append, Min: 1, Max: Unbounded, Required: true},
 				},
@@ -90,12 +90,7 @@ func secretCommand() *Command {
 const minImportLength = 8
 
 func secretLs(m *Matches) int {
-	listed, err := requestJSON("GET", "/api/secret", nil)
-	if err != nil {
-		return exitWith(err)
-	}
-	writeJSONLine(listed)
-	return 0
+	return executeAnswer("GET", "/api/secret", nil)
 }
 
 func secretHas(m *Matches) int {
@@ -158,16 +153,12 @@ func secretHasRun(names []string) int {
 	if err != nil {
 		return exitWith(err)
 	}
-	shown := sock.NewObject()
 	var missing []string
 	for _, name := range names {
-		_, found := findSecret(secrets, name)
-		shown.Set(name, found)
-		if !found {
+		if _, found := findSecret(secrets, name); !found {
 			missing = append(missing, name)
 		}
 	}
-	writeJSONLine(shown)
 	if len(missing) == 0 {
 		return 0
 	}
@@ -176,16 +167,8 @@ func secretHasRun(names []string) int {
 
 func secretGetRun(name string, reveal bool) error {
 	if !reveal {
-		secrets, err := loadSecrets()
-		if err != nil {
-			return err
-		}
-		found, ok := findSecret(secrets, name)
-		if !ok {
-			return errors.New(missingSecret(name))
-		}
-		writeJSONLine(found)
-		return nil
+		_, err := printAnswered(answerOn(nil, "GET", secretRoute(name), nil))
+		return err
 	}
 	if err := refuseToAgent("vibest secret get --reveal", "vibest secret get "+name+" --reveal"); err != nil {
 		return err
@@ -196,10 +179,6 @@ func secretGetRun(name string, reveal bool) error {
 	}
 	WriteStdoutLine(stringAt(revealed, "value"))
 	return nil
-}
-
-func missingSecret(name string) string {
-	return guidance("SecretNotFound", "no secret named "+name, "Ask the user to run in a terminal of their own: vibest secret set "+name, "user")
 }
 
 func readStdinText() (string, error) {
@@ -432,10 +411,6 @@ func secretWriteRun(path string, given *string) error {
 	if err != nil {
 		return err
 	}
-	written, err := requestJSON("POST", "/api/secret/file/write", sock.NewObject().Set("path", resolved).Set("content", content))
-	if err != nil {
-		return err
-	}
-	writeJSONLine(written)
-	return nil
+	_, err = printAnswered(answerOn(nil, "POST", "/api/secret/file/write", sock.NewObject().Set("path", resolved).Set("content", content)))
+	return err
 }

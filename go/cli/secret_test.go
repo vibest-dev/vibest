@@ -28,7 +28,7 @@ func TestSecretHasTellsAMissingSecretFromAFailedCall(t *testing.T) {
 	listed := spawnScriptedServer(t, h.sock, ok200(`{"data":[{"name":"stripe-key"}],"cursor":{}}`))
 	missing := h.run(t, []string{"secret", "has", "stripe-key", "gone"})
 	listed.wait(t)
-	if missing.Code != 1 || missing.Stdout != `{"stripe-key":true,"gone":false}`+"\n" || missing.Stderr != "SecretNotFound: no secret named gone\n" {
+	if missing.Code != 1 || missing.Stdout != "" || missing.Stderr != "SecretNotFound: no secret named gone\n" {
 		t.Errorf("%+v", missing)
 	}
 	spawnScriptedServer(t, h.sock, reply("503 Service Unavailable", `{"_tag":"ServiceUnavailable","message":"the secret store is locked"}`))

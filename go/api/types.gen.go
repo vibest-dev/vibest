@@ -93,6 +93,7 @@ var EndpointRuntimeDoctor = Endpoint{ID: "runtime.doctor", Method: "POST", Path:
 var EndpointSecretList = Endpoint{ID: "secret.list", Method: "GET", Path: "/api/secret", SSE: false, JSON: true}
 var EndpointSecretReadFile = Endpoint{ID: "secret.readFile", Method: "POST", Path: "/api/secret/file/read", SSE: false, JSON: true}
 var EndpointSecretWriteFile = Endpoint{ID: "secret.writeFile", Method: "POST", Path: "/api/secret/file/write", SSE: false, JSON: true}
+var EndpointSecretGet = Endpoint{ID: "secret.get", Method: "GET", Path: "/api/secret/{secret}", SSE: false, JSON: true}
 var EndpointSecretSet = Endpoint{ID: "secret.set", Method: "PUT", Path: "/api/secret/{secret}", SSE: false, JSON: false}
 var EndpointSecretRemove = Endpoint{ID: "secret.remove", Method: "DELETE", Path: "/api/secret/{secret}", SSE: false, JSON: false}
 var EndpointSecretReveal = Endpoint{ID: "secret.reveal", Method: "GET", Path: "/api/secret/{secret}/value", SSE: false, JSON: true}
@@ -203,6 +204,7 @@ var AllEndpoints = []Endpoint{
 	EndpointSecretList,
 	EndpointSecretReadFile,
 	EndpointSecretWriteFile,
+	EndpointSecretGet,
 	EndpointSecretSet,
 	EndpointSecretRemove,
 	EndpointSecretReveal,
@@ -299,6 +301,7 @@ var RouteRuntimeDoctor = Route[RuntimeDoctorResponse]{EndpointRuntimeDoctor}
 var RouteSecretList = Route[SecretListResponse]{EndpointSecretList}
 var RouteSecretReadFile = Route[SecretReadFileResponse]{EndpointSecretReadFile}
 var RouteSecretWriteFile = Route[SecretWriteFileResponse]{EndpointSecretWriteFile}
+var RouteSecretGet = Route[SecretGetResponse]{EndpointSecretGet}
 var RouteSecretReveal = Route[SecretRevealResponse]{EndpointSecretReveal}
 var RouteServerConcurrency = Route[ServerConcurrencyResponse]{EndpointServerConcurrency}
 var RouteServerPing = Route[ServerPingResponse]{EndpointServerPing}
@@ -463,6 +466,8 @@ func DecodeAnswer(id string, data []byte) (bool, error) {
 		return true, RouteSecretReadFile.Decode(data)
 	case "secret.writeFile":
 		return true, RouteSecretWriteFile.Decode(data)
+	case "secret.get":
+		return true, RouteSecretGet.Decode(data)
 	case "secret.reveal":
 		return true, RouteSecretReveal.Decode(data)
 	case "server.concurrency":
@@ -10501,6 +10506,8 @@ type SecretReadFileResponse = SecretFileRead
 type SecretWriteFileRequest = SecretFileWriteInput
 
 type SecretWriteFileResponse = SecretFileWritten
+
+type SecretGetResponse = SecretInfo
 
 type SecretSetRequest = SecretSetInput
 

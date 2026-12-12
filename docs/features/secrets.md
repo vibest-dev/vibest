@@ -16,8 +16,8 @@ Working means the file is `0600`, holds no value in plain text, and is the only 
 
 `vibest secret set <name> [--description <text>]` reads the value with echo off in a terminal, or from stdin
 (`pbpaste | vibest secret set <name>`); `vibest secret get <name> --reveal` prints it, also when piped, and
-`auth/<integration>` names an integration's active key. `vibest secret ls` and `vibest secret has <name>…` show
-names and descriptions only (`has` exits 0 only when all exist). `vibest secret remove` and `vibest secret import <.env>`
+`auth/<integration>` names an integration's active key. `vibest secret ls` and `vibest secret get <name>` show
+names and descriptions only; `vibest secret has <name>…` prints nothing and exits 0 only when all exist. `vibest secret remove` and `vibest secret import <.env>`
 (values under 8 characters skipped) confirm in a terminal. In an agent session (`VIBEST_SESSION_ID` set) every sensitive
 `secret` and `auth` command is refused with the command for the user to run, and vibestd refuses the matching
 endpoints to session callers. Working means the user's reveal prints the values, the agent's sensitive commands are

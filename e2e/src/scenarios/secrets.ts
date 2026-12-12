@@ -95,9 +95,7 @@ const checks: ReadonlyArray<Check> = [
 
         const has = await w.vibest(["secret", "has", "stripe-key", "missing-one"])
         expect(
-          has.code === 1 &&
-            has.stdout.includes('"missing-one":false') &&
-            has.stderr.startsWith("SecretNotFound: no secret named missing-one"),
+          has.code === 1 && has.stdout === "" && has.stderr.startsWith("SecretNotFound: no secret named missing-one"),
           `secret has: ${has.stdout}${has.stderr}`,
         )
 
