@@ -19,7 +19,7 @@ while [ $# -gt 0 ]; do
     --from) from=${2:?}; shift ;;
     --root) root=${2:?}; shift ;;
     --releases) releases=${2:?}; shift ;;
-    *) echo "vibest: unknown option $1 (install.sh takes only --beta)" >&2; exit 1 ;;
+    *) echo "vibest: unknown option $1" >&2; exit 1 ;;
   esac
   shift
 done

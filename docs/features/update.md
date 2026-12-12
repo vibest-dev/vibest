@@ -58,11 +58,11 @@ pane on the same conversation, with a new harness process and the new integratio
 
 An older release, installed with `install.sh`, with vibestd and Pi agents running, moves onto this version by
 `install.sh` of this version and then `vibest server restart`: the restart asks the older vibestd to stop with
-`server.stop` and starts this version's; vibestd answers with the new version, the entry
+`server.stop` and starts this version's; vibestd answers with the new version, the root
 session and the subagent restart in new panes with their session and conversation and a new harness process,
 sessions are still listed, and so are the issues the older release made. The older release is the last release a
 user updates from: its published GitHub release assets and npm tarballs, installed with its own install.sh or npm. A release older than
-0.0.2-beta.17 is not updated from: such a machine installs 0.0.2-beta.17 once, then updates.
+0.0.2-beta.17 is not updated from: such a machine installs 0.0.2-beta.17 once, then runs vibest upgrade.
 
 The checks that need a release newer than this one (U14 to U19) use a build of this checkout labelled 99.0.0. The
 older release (`OLDER_VERSION` in `e2e/src/world/release-build.ts`) moves to each new release once
@@ -136,7 +136,7 @@ new version is downloaded once.
 ## U20. An older npm install moves onto this version
 
 An older release installed by `npm install -g`, with vibestd and Pi agents running, is moved onto this version by
-`npm install -g` of this version and then `vibest upgrade`: it exits 0, vibestd answers with the new version, and the entry
+`npm install -g` of this version and then `vibest upgrade`: it exits 0, vibestd answers with the new version, and the root
 session and the subagent restart in new panes with their session and conversation and a new harness process.
 
 ## U21. A turn that ends before the restart keeps its reply

@@ -30,7 +30,10 @@ with `--yes`.
 ## D5. Protocol version
 
 A request without the vibest protocol header, or with an old value, is refused as a protocol mismatch, and vibestd
-keeps answering.
+keeps answering. `server.ping`, `server.stop` and `hook.executionEnd` are the exceptions: they are accepted without
+that header, so an older vibest can still inspect or stop this vibestd and an older integration can still deliver a
+turn's reply after an upgrade. A call from another machine (it sends `via`) is checked against this vibestd's
+generation (`vibest-generation`), not the protocol header. A different generation is refused as a generation mismatch.
 
 ## D6. Caller roles
 

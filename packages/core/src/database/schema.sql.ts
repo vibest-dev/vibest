@@ -79,7 +79,7 @@ export class SchemaMismatch extends Schema.TaggedError<SchemaMismatch>()("Schema
       return `${file} was migrated by a newer vibest (migration ${this.unknownMigration}): run vibest upgrade`
 
     if (this.missingMigration !== undefined)
-      return `${file} was last opened by a vibest older than 0.0.2-beta.17 (migration ${this.missingMigration} is not applied), which this vibest cannot upgrade. Nothing in it was changed. Install vibest 0.0.2-beta.17, start it once (vibest server start), then update again`
+      return `${file} was last opened by a vibest older than 0.0.2-beta.17 (migration ${this.missingMigration} is not applied), which this vibest cannot upgrade. Nothing in it was changed. Install vibest 0.0.2-beta.17, start it once (vibest server start), then run vibest upgrade`
     const aside = `To start empty, with vibestd stopped, move it aside with its -wal and -shm files: for f in ${["", "-wal", "-shm"].map((suffix) => shellQuote(file + suffix)).join(" ")}; do [ -e "$f" ] && mv "$f" "$f.old"; done (the sessions, results and queued messages it holds are lost; agents still running keep running, but vibest no longer knows them)`
 
     if (this.older)
