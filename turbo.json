@@ -168,8 +168,10 @@
       "dependsOn": ["^typecheck"],
       "inputs": [
         "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/go/api/testdata/errors.jsonl",
         "$TURBO_ROOT$/go/api/types.gen.go",
         "$TURBO_ROOT$/go/cli/endpoints.gen.go",
+        "$TURBO_ROOT$/go/cli/testdata/output_schemas.json",
         "$TURBO_ROOT$/go/sock/protocol.gen.go"
       ],
       "outputs": []
