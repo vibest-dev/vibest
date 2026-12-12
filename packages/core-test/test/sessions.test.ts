@@ -138,12 +138,13 @@ describe.concurrent("Session", () => {
         [waiting.id],
       )
       const after = (yield* inboxStore.insertSend(entryId, "after the exit"))!
-      yield* until(sessionStore.currentProcessId(entryId), (id) => id !== first)
-      assert.deepStrictEqual(
-        (yield* inboxStore.inboxWithStatus(entryId, "pending")).map((row) => row.id),
-        [after.id],
-      )
+      yield* until(inboxStore.inboxWithStatus(entryId, "delivered"), (rows) => rows.some((row) => row.id === after.id))
+      const restarted = (yield* sessionStore.getSession(entryId))!.process!
+      assert.notStrictEqual(restarted.id, first)
+      assert.isNotNull(restarted.placedAt)
+      assert.isNull(restarted.endedAt)
     }),
+    { hooked: ["pulling-pi"] },
   )
 
   test(
