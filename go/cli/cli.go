@@ -121,6 +121,22 @@ func notice(line string) {
 	WriteStderrLine(line)
 }
 
+func progress(line string) {
+	if isTerminal(os.Stderr.Fd()) {
+		WriteStderrLine(line)
+	}
+}
+
+func printThenNotice(value any, notices []string) (int, error) {
+	if code, err := printJSON(value); err != nil {
+		return code, err
+	}
+	for _, line := range notices {
+		notice(line)
+	}
+	return 0, nil
+}
+
 func usageFailure(line string) int {
 	WriteStderrLine(line)
 	return 2

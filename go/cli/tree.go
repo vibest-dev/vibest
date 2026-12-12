@@ -16,7 +16,7 @@ func harnessCommand() *Command {
 			},
 			{
 				Name:  "models",
-				About: "The models a harness accepts, as the harness reports them, as JSON. It fails with HarnessListingFailed and the reason when the harness's listing failed, or HarnessUnavailable when it cannot start. Lists are kept for 5 minutes (30 seconds after a failure) and listed again in the background when older; a harness's first listing after vibestd starts can take up to 15 seconds. Pass a model's harness, provider and model to vibest run as --harness, --provider and --model",
+				About: "The models a harness accepts, as the harness reports them, as JSON. It fails with HarnessListingFailed and the reason when the harness's listing failed, or HarnessUnavailable when it cannot start. Lists are kept for 5 minutes (30 seconds after a failure) and listed again in the background when older; a harness's first listing after vibestd starts can take up to 15 seconds. Start a session on one with vibest run --harness <harness> --model <modelId>, adding --provider <provider> when the model names one",
 				Args: []*Arg{
 					{ID: "harness", Help: "The harness, as vibest harness ls names it", ValueName: "harness", Required: true},
 					{ID: "provider", Long: "provider", Help: "Only this provider's models. A harness with no provider option refuses it", ValueName: "provider"},

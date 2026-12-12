@@ -270,7 +270,7 @@ func mcpCall(m *Matches) int {
 	if text != nil && strings.TrimSpace(*text) != "" {
 		parsed, ok := parseJSONObject(*text)
 		if !ok {
-			return invalidInput("Tool arguments must be a JSON object")
+			return usageFailure("Error: tool arguments must be a JSON object")
 		}
 		arguments = parsed
 	}

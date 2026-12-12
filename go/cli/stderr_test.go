@@ -15,6 +15,7 @@ var stderrWriters = map[string]string{
 	"exitWith":               "the one error printer: a tagged first line, exit 1",
 	"usageFailure":           "a usage error, exit 2",
 	"notice":                 "a line that is not a failure, after the command's result",
+	"progress":               "a live line only a terminal sees",
 	"TerminalUI.WriteStderr": "the interactive screens of bare vibest, which every Ui.WriteStderr call reaches",
 	"Run":                    "cobra's own usage errors",
 	"runHarnessHook":         "a harness hook's own stderr",
@@ -23,6 +24,76 @@ var stderrWriters = map[string]string{
 	"runInherit":             "a child process the person watches",
 	"runThere":               "ssh to another machine, which the person watches",
 	"machineLogin":           "ssh to another machine, which the person watches",
+}
+
+func TestANoticeComesOnlyWhereNothingCanFailAfterIt(t *testing.T) {
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fset := token.NewFileSet()
+	for _, name := range files {
+		if strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		parsed, err := parser.ParseFile(fset, name, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ast.Inspect(parsed, func(node ast.Node) bool {
+			fn, ok := node.(*ast.FuncLit)
+			var body *ast.BlockStmt
+			if ok {
+				body = fn.Body
+			} else if decl, ok := node.(*ast.FuncDecl); ok && decl.Name.Name != "notice" {
+				body = decl.Body
+			}
+			if body == nil {
+				return true
+			}
+			first := token.NoPos
+			ast.Inspect(body, func(inner ast.Node) bool {
+				if _, nested := inner.(*ast.FuncLit); nested && inner != node {
+					return false
+				}
+				if call, ok := inner.(*ast.CallExpr); ok {
+					if ident, ok := call.Fun.(*ast.Ident); ok && ident.Name == "notice" && first == token.NoPos {
+						first = call.Pos()
+					}
+				}
+				return true
+			})
+			if first == token.NoPos {
+				return true
+			}
+			ast.Inspect(body, func(inner ast.Node) bool {
+				if _, nested := inner.(*ast.FuncLit); nested && inner != node {
+					return false
+				}
+				ret, ok := inner.(*ast.ReturnStmt)
+				if !ok || ret.Pos() < first {
+					return true
+				}
+				for _, result := range ret.Results {
+					if !succeeds(result) {
+						t.Errorf("%s: a return that can fail comes after a notice at %s; a failure's first stderr line is its tag, so print the notice after the last step that can fail, or use progress for a line only a terminal sees", fset.Position(ret.Pos()), fset.Position(first))
+					}
+				}
+				return true
+			})
+			return true
+		})
+	}
+}
+
+func succeeds(result ast.Expr) bool {
+	switch r := result.(type) {
+	case *ast.BasicLit:
+		return r.Value == "0"
+	case *ast.Ident:
+		return r.Name == "nil" || r.Name == "true" || r.Name == "false"
+	}
+	return false
 }
 
 func TestTheErrorPrinterKnowsATaggedLine(t *testing.T) {

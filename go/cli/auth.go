@@ -346,7 +346,7 @@ func loginOAuth(integration any, name string) error {
 		select {
 		case code := <-pasted:
 			if _, err := requestJSON("POST", attemptRoute+"/complete", sock.NewObject().Set("code", code)); err != nil {
-				notice(err.Error())
+				progress(err.Error())
 			}
 		default:
 		}

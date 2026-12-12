@@ -69,6 +69,7 @@ func TestMcpGetTypesInputErrorsAndRemoveMatchContract(t *testing.T) {
 		{[]string{"automation", "create", "job", "--every", "5m", "--cron", "0 9 * * *", "--", "go"}, "Error: --every cannot be used with --cron\n"},
 		{[]string{"automation", "update", "aut_1", "--send-to", "ses_1", "--run-agent", "general"}, "Error: --send-to cannot be used with --run-agent\n"},
 		{[]string{"--resume", "ses_a", "--continue"}, "Error: --resume cannot be used with --continue\n"},
+		{[]string{"mcp", "call", "fs", "read", "not json"}, "Error: tool arguments must be a JSON object\n"},
 	} {
 		got := h.run(t, c.args)
 		if got.Code != 2 || got.Stdout != "" || !strings.HasPrefix(got.Stderr, c.want) {

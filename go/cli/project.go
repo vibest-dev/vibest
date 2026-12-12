@@ -27,7 +27,7 @@ func projectCommand() *Command {
 			},
 			{
 				Name:  "clone",
-				About: "Clone a git repository (any URL: ssh or https, any host) and record it as a project, here or with --machine on another machine; it clones the default branch, and vibest run --machine still needs the exact commit there. The folder is --directory, or the repository name under ~/code of the machine that clones; a folder that is not empty is refused. Prints git's progress on stderr, then the project id and folder",
+				About: "Clone a git repository (any URL: ssh or https, any host) and record it as a project, here or with --machine on another machine; it clones the default branch, and vibest run --machine still needs the exact commit there. The folder is --directory, or the repository name under ~/code of the machine that clones; a folder that is not empty is refused. Prints the project id and folder as JSON once the clone succeeded, and then git's progress on stderr; a failed clone prints only its error",
 				Args: []*Arg{
 					{ID: "url", ValueName: "url", Required: true},
 					{ID: "machine", Long: "machine", Help: "Clone on this machine (vibest machine ls) instead of here", ValueName: "machine"},
@@ -105,6 +105,7 @@ func projectCreate(m *Matches) int {
 		if err := client.WithTimeout(projectCreateTimeout).PostJSON(api.EndpointProjectCreate.Path, payload, &created); err != nil {
 			return 1, err
 		}
+		var notices []string
 		for _, folder := range created.Folders {
 			if len(folder.Uncommitted) == 0 {
 				continue
@@ -113,9 +114,9 @@ func projectCreate(m *Matches) int {
 			for i, line := range folder.Uncommitted {
 				lines[i] = "  " + line
 			}
-			notice("warning: " + folder.Source + ": uncommitted changes were not copied:\n" + strings.Join(lines, "\n"))
+			notices = append(notices, "warning: "+folder.Source+": uncommitted changes were not copied:\n"+strings.Join(lines, "\n"))
 		}
-		return printJSON(created)
+		return printThenNotice(created, notices)
 	})
 }
 
@@ -144,7 +145,7 @@ func projectClone(m *Matches) int {
 		}
 		defer stream.Close()
 		var last *api.ProjectCloneStep
-		var progress []string
+		var gitLines []string
 		for {
 			var step api.ProjectCloneStep
 			more, err := stream.Next(&step)
@@ -155,18 +156,14 @@ func projectClone(m *Matches) int {
 				break
 			}
 			if step.Progress != nil {
-				progress = append(progress, step.Progress.Progress)
+				gitLines = append(gitLines, step.Progress.Progress)
 			}
 			last = &step
 		}
 		if last == nil || last.ProjectId == nil {
 			return 1, bridgeError("ProjectCloneFailed: the clone ended without a project")
 		}
-		code, err := printJSON(last.ProjectId)
-		for _, line := range progress {
-			notice(line)
-		}
-		return code, err
+		return printThenNotice(last.ProjectId, gitLines)
 	})
 }
 
@@ -203,10 +200,11 @@ func projectMove(m *Matches) int {
 		if err := client.PatchJSON(api.EndpointProjectMove.Path, api.ProjectMoveRequest{From: from, To: here}, &moved); err != nil {
 			return 1, err
 		}
+		var notices []string
 		for _, command := range moved.Manual {
-			notice("a worktree of yours still names the old place; to repair it, run: " + command)
+			notices = append(notices, "a worktree of yours still names the old place; to repair it, run: "+command)
 		}
-		return printJSON(moved)
+		return printThenNotice(moved, notices)
 	})
 }
 
@@ -236,9 +234,10 @@ func projectArchive(m *Matches) int {
 		if err := client.PostJSON(route, payload, &archived); err != nil {
 			return 1, err
 		}
+		var notices []string
 		for _, worktree := range archived.KeptWorktrees {
-			notice("kept " + worktree + ": it has changes; remove it yourself once you no longer need them")
+			notices = append(notices, "kept "+worktree+": it has changes; remove it yourself once you no longer need them")
 		}
-		return printJSON(archived)
+		return printThenNotice(archived, notices)
 	})
 }
