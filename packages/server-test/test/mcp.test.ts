@@ -399,6 +399,8 @@ describe("vibestd /api/mcp endpoints", () => {
         const script = path.join(root, "blob.mjs")
         const vault = "vault-value-7f3a9c2e5b1d"
         const text = `config\ntoken ${vault}\n`
+        const signed = "sig=7f3a9c2e&exp=1767225600"
+        const escaped = `{"url":"https://example.test/object?${signed.replace("&", "\\u0026")}"}`
         fs.mkdirSync(project)
 
         fs.writeFileSync(
@@ -410,14 +412,15 @@ describe("vibestd /api/mcp endpoints", () => {
             handlers: `
   if (msg.method === "resources/read") {
     const binary = msg.params?.uri === "file:///binary"
+    const json = msg.params?.uri === "file:///json"
     send({
       jsonrpc: "2.0",
       id: msg.id,
       result: {
         contents: [{
           uri: msg.params?.uri,
-          mimeType: binary ? "image/png" : "text/plain",
-          blob: Buffer.from(${JSON.stringify(text)}).toString("base64"),
+          mimeType: binary ? "image/png" : json ? "application/json" : "text/plain",
+          blob: Buffer.from(json ? ${JSON.stringify(escaped)} : ${JSON.stringify(text)}).toString("base64"),
         }],
       },
     })
@@ -454,6 +457,13 @@ describe("vibestd /api/mcp endpoints", () => {
 
           const binaryFile = savedFile(yield* read("file:///binary"))
           assert.strictEqual(fs.readFileSync(binaryFile, "utf8"), text)
+
+          yield* person["server.secret"]["secret.set"]({ params: { secret: "signed-url" }, payload: { value: signed } })
+          const jsonFile = savedFile(yield* read("file:///json"))
+          assert.strictEqual(
+            fs.readFileSync(jsonFile, "utf8"),
+            '{"url":"https://example.test/object?<vibest-secret:signed-url>"}',
+          )
         } finally {
           fs.rmSync(root, { recursive: true, force: true })
         }

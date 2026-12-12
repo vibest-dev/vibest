@@ -173,6 +173,7 @@ export const makeHarness = (options: HarnessOptions = {}) => {
           Layer.succeed(Secret.Service, {
             ...inertSecret,
             redact: (text) => text.replaceAll(VAULT, "<vibest-secret:vault>"),
+            redactJson: (text) => text.replaceAll(VAULT, "<vibest-secret:vault>"),
           }),
         ),
       ],

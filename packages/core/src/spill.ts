@@ -125,13 +125,13 @@ export const layer = Layer.effect(
     })
 
     const redacted = (content: string | Media) => {
-      if (Predicate.isString(content)) return secrets.redact(content)
+      if (Predicate.isString(content)) return secrets.redactJson(content)
 
       if (!TEXT_MIME.test(baseMime(content.mimeType))) return content.bytes
 
       const text = textOf(content)
 
-      return text === undefined ? undefined : encoder.encode(secrets.redact(text))
+      return text === undefined ? undefined : encoder.encode(secrets.redactJson(text))
     }
 
     const save = Effect.fn("Spill.save")(function* (input: Input): Effect.fn.Return<Saved> {
