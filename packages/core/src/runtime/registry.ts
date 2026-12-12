@@ -253,26 +253,6 @@ export const paneTail = Effect.fn("Runtimes.paneTail")((h: Runtime, terminal: Te
     : Effect.succeed(""),
 )
 
-const TAIL_LINES = 10
-
-const LINE_CHARS = 200
-
-const TAIL_CHARS = 2000
-
-export const shownTail = (text: string, lines = TAIL_LINES) =>
-  text
-    .split("\n")
-    .slice(-lines)
-    .map((line) => line.slice(0, LINE_CHARS))
-    .join("\n")
-    .slice(0, TAIL_CHARS)
-
-export const screenTail = (h: Runtime, terminal: Terminal | undefined, lines = TAIL_LINES) =>
-  Effect.map(paneTail(h, terminal, lines), (text) => shownTail(text, lines))
-
-export const terminalShows = (id: string, tail: string) =>
-  tail === "" ? `; ${readHint(id)}` : `\n\nIts terminal shows:\n\n${tail}`
-
 export const runtimesHere = Effect.fn("Runtimes.runtimesHere")((runtimes: RuntimesDomain) =>
   Effect.flatMap(runtimes.statuses, (rows) =>
     Effect.forEach(

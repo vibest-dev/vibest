@@ -13,8 +13,9 @@ import {
 } from "../database/rows.ts"
 import { Inbox } from "../inbox.ts"
 import { InboxStore } from "../inbox/store.ts"
-import { screenTail, type Runtime } from "../runtime/registry.ts"
+import type { Runtime } from "../runtime/registry.ts"
 import { Launcher } from "./launcher.ts"
+import { Screen } from "./screen.ts"
 import { SessionStore } from "./store.ts"
 
 export * as Exits from "./exits.ts"
@@ -24,11 +25,11 @@ export const make = Effect.gen(function* () {
   const inboxStore = yield* InboxStore.Service
   const inbox = yield* Inbox.Service
   const { notice, closeWithNotice, recount } = yield* Launcher.Service
+  const screen = yield* Screen.Service
 
   const lastScreen = (h: Runtime, session: SessionRow, execution: number | undefined) =>
     Effect.gen(function* () {
-      const tail = yield* screenTail(h, terminalOf(session)?.target)
-      const output = tail === "" ? "" : `\n\nIts terminal shows:\n\n${tail}`
+      const output = yield* screen.lastLines(h, terminalOf(session)?.target, session)
       const beforeWork = execution !== undefined && !(yield* sessionStore.executionTaken(session.id))
 
       return { how: beforeWork ? " before it started working" : "", output }
@@ -121,5 +122,5 @@ export const layer = Layer.effect(Service, make)
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [SessionStore.node, InboxStore.node, Inbox.node, Launcher.node],
+  deps: [SessionStore.node, InboxStore.node, Inbox.node, Launcher.node, Screen.node],
 })

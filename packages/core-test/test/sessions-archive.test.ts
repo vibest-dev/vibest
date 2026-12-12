@@ -1,7 +1,8 @@
 import { assert, describe } from "@effect/vitest"
 import { exitedAt, terminalOf } from "@vibest/core/database/rows"
-import { Runtimes, shownTail } from "@vibest/core/runtime/registry"
+import { Runtimes } from "@vibest/core/runtime/registry"
 import { Exits } from "@vibest/core/session/exits"
+import { Screen, shownTail } from "@vibest/core/session/screen"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { Layout } from "@vibest/schema/layout"
 import { makeRepository } from "@vibest/testkit/session"
@@ -38,12 +39,15 @@ describe.concurrent("an exited session", () => {
     Effect.gen(function* () {
       const w = yield* runWorking(yield* makeRepository)
       const runtime = yield* (yield* Runtimes.Service).route(RUNTIME)
-      const exits = yield* Exits.make
+      const exits = yield* Exits.make.pipe(Effect.provide(Screen.layer))
       const screen = Array.from({ length: 40 }, (_, i) => `line${i}`.padEnd(65_536, "x")).join("\n")
       yield* exits.settle({ ...runtime, read: () => Effect.succeed(screen) }, w.id, w.row.process!.id)
       const [notice] = yield* sqlNotices(w.id)
-      assert.include(notice, `Its terminal shows:\n\n${shownTail(screen)}`)
+      const saved = /the 40 lines read are saved to (\S+)\):\n\n/.exec(notice ?? "")?.[1]
+      assert.isDefined(saved)
+      assert.include(notice, `):\n\n${shownTail(screen)}`)
       assert.notInclude(notice, "x".repeat(201))
+      assert.strictEqual(yield* (yield* FileSystem.FileSystem).readFileString(saved!), screen)
     }),
   )
 })
