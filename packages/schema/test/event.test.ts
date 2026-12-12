@@ -9,8 +9,10 @@ import {
   PublicEvents,
   toPublic,
 } from "../src/durable-event-manifest.ts"
+import { EventStream } from "../src/event-stream.ts"
 import { Event, Actor } from "../src/event.ts"
 import { Identifier } from "../src/identifier.ts"
+import { MachineEvent } from "../src/machine-event.ts"
 import { ProcessEvent } from "../src/process-event.ts"
 import { SessionEvent } from "../src/session-event.ts"
 
@@ -170,6 +172,23 @@ describe("event primitives and manifest", () => {
     assert.strictEqual(DurableEvents.get("session.handoff.1"), SessionEvent.HandedOff)
     assert.strictEqual(DurableEvents.get("session.handoff.done.3"), SessionEvent.HandedOff)
     assert.strictEqual(DurableEvents.get("process.started.1"), ProcessEvent.Started)
+    assert.strictEqual(DurableEvents.get("machine.added.1"), MachineEvent.Added)
+    assert.strictEqual(DurableEvents.get("machine.added.2"), MachineEvent.Added)
+    assert.strictEqual(DurableEvents.get("machine.added.3"), MachineEvent.Added)
+
+    const keys = (type: string) =>
+      Object.keys(PublicEvents.find((definition) => definition.type === type)?.data.fields ?? {})
+
+    assert.isFalse(keys("session.created").includes("routing"))
+    assert.isFalse(keys("session.handoff.done").includes("routing"))
+    assert.isFalse(keys("machine.added").includes("target"))
+    assert.notStrictEqual(
+      PublicEvents.find((definition) => definition.type === "machine.added"),
+      MachineEvent.Added,
+    )
+    assert.ok("target" in MachineEvent.Added.data.fields)
+    assert.ok("routing" in SessionEvent.Created.data.fields)
+    assert.ok("routing" in SessionEvent.HandedOff.data.fields)
   })
 
   it("toPublic drops the fields the public event set leaves out", () => {
@@ -194,6 +213,83 @@ describe("event primitives and manifest", () => {
         data: { sessionId: "ses_1", executionId: 1 },
       }),
     )
+
+    const routing = { decisions: { harness: "p" }, trace: [] }
+
+    const created = toPublic({
+      id,
+      type: "session.created",
+      created: 1,
+      durable: { aggregateId: "ses_1", seq: 1, version: 3 },
+      data: {
+        sessionId: "ses_1",
+        projectId: "prj_1",
+        agent: "general",
+        title: "alpha",
+        directory: "/w",
+        origin: { machineId: "r1", projectId: "prj_2", sessionId: "s9" },
+        messageId: 4,
+        harness: "pi",
+        runtime: "herdr",
+        routing,
+      },
+    })
+
+    assert.deepStrictEqual(created?.data, {
+      sessionId: "ses_1",
+      projectId: "prj_1",
+      agent: "general",
+      title: "alpha",
+      directory: "/w",
+      harness: "pi",
+    })
+
+    const handedOff = toPublic({
+      id,
+      type: "session.handoff.done",
+      created: 1,
+      durable: { aggregateId: "ses_1", seq: 2, version: 3 },
+      data: {
+        sessionId: "ses_1",
+        harness: "pi",
+        runtime: "herdr",
+        routing,
+        processId: 2,
+        actor: { type: "user" },
+      },
+    })
+
+    assert.deepStrictEqual(handedOff?.data, {
+      sessionId: "ses_1",
+      harness: "pi",
+      actor: { type: "user" },
+    })
+
+    const added = toPublic({
+      id,
+      type: "machine.added",
+      created: 1,
+      durable: { aggregateId: "mc", seq: 1, version: 3 },
+      data: { name: "mc", machineId: "m1", target: { type: "ssh", destination: "mc" } },
+    })
+
+    assert.deepStrictEqual(added?.data, { name: "mc", machineId: "m1" })
+
+    const encode = Schema.encodeUnknownSync(Schema.toCodecJson(EventStream.Item))
+
+    for (const item of [created, handedOff, added]) {
+      const json = JSON.stringify(
+        encode({
+          eventId: item!.id,
+          createdAt: item!.created,
+          type: item!.type,
+          durable: item!.durable,
+          data: item!.data,
+        }),
+      )
+
+      assert.isFalse(json.includes('"routing"') || json.includes('"target"') || json.includes('"runtime"'))
+    }
   })
 
   it.effect("decodeRow decodes versioned types and refuses unknown types", () =>
@@ -330,6 +426,54 @@ describe("event primitives and manifest", () => {
           trace: [{ plugin: "p", hook: "h", outcome: "ok", durationMs: 3, changes: [] }],
         },
       })
+      assert.notProperty(toPublic(handedOff)?.data, "routing")
+    }),
+  )
+
+  it.effect("decodeRow keeps legacy and current machine.added rows, and the public view drops target", () =>
+    Effect.gen(function* () {
+      const row = (type: string, data: string) => ({
+        id: `evt_${Identifier.make().ascending(100)}`,
+        aggregateId: "mc",
+        seq: 1,
+        created: 100,
+        type,
+        data,
+      })
+
+      const current = { name: "mc", machineId: "m1", target: { type: "ssh" as const, destination: "mc" } }
+
+      for (const [type, data] of [
+        ["machine.added.1", { name: "mc", target: "mc", remote: "m1" }],
+        ["machine.added.2", { name: "mc", target: "mc", machineId: "m1" }],
+        ["machine.added.3", current],
+      ] as const) {
+        const decoded = yield* decodeRow(row(type, JSON.stringify(data)))
+
+        assert.strictEqual(decoded.type, "machine.added")
+        assert.deepStrictEqual(decoded.data, current)
+        assert.deepStrictEqual(toPublic(decoded)?.data, { name: "mc", machineId: "m1" })
+      }
+
+      const created = yield* decodeRow(
+        row(
+          "session.created.3",
+          JSON.stringify({
+            sessionId: "s1",
+            projectId: "prj_1",
+            agent: "general",
+            title: "alpha",
+            directory: "/w",
+            harness: "pi",
+            runtime: "herdr",
+            routing: { decisions: { harness: "p" }, trace: [] },
+          }),
+        ),
+      )
+
+      assert.deepInclude(created.data, { runtime: "herdr", routing: { decisions: { harness: "p" }, trace: [] } })
+      assert.notProperty(toPublic(created)?.data, "routing")
+      assert.notProperty(toPublic(created)?.data, "runtime")
     }),
   )
 })

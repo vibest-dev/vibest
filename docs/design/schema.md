@@ -178,7 +178,11 @@ handoff notice (`request_id` `handoff:…`, taken first so the next carrier gets
 domain modules (`project-event.ts`, `session-event.ts`, `process-event.ts`, `machine-event.ts`), whose definitions are
 the field lists, and are registered in `packages/schema/src/durable-event-manifest.ts`. The public event set
 (`PublicEvents`) is what plugins and the HTTP event stream get: each entry is a stored definition, or a view of one
-(`Event.omit`) that leaves out fields describing how vibest works inside; `toPublic` turns a stored event into it. The
+(`Event.omit`) that leaves out fields describing how vibest works inside (`origin`, `messageId`, `runtime`, `processId`,
+`transferId`, `routing` on `session.created` and `session.handoff.done`, and `target` on `machine.added`). The stored
+definition, its earlier codecs and its projector keep those fields; session and machine rows still carry `routing` and
+`target`, `session.updated` and `machine.updated` still carry the rows, and `experimental.session.log` still returns the
+stored JSON. `toPublic` turns a stored event into the public view. The
 others are internal bookkeeping and transport. Each
 durable definition carries `durable: { aggregate: "<field>", version: 1 }` (stored as `versionedType = "<name>.<version>"`)
 and a `schema`. `Bus.publish` reads `aggregate_id` from `data[def.durable.aggregate]` — every entity id
@@ -190,7 +194,7 @@ rules as a fact.
 
 What a fact means beyond its fields:
 
-- `session.created` carries the session's choice (harness, provider?, model?, runtime, machine, routing?) and, on A for a session on another machine, the write-once `start`; `session.handoff.done` changes the choice and `actor` says who asked. `session.created.messageId` is the original delegation's message; `process.started.pid` is an entry session's launch.
+- `session.created` stores the session's choice (harness, provider?, model?, runtime, machine, routing?) and, on A for a session on another machine, the write-once `start`; `session.handoff.done` stores the new choice, `routing?` and `actor`. The public view of both leaves `routing` out. `machine.added` stores `target`; its public view leaves `target` out. `session.created.messageId` is the original delegation's message; `process.started.pid` is an entry session's launch.
 - `process.updated` patches the terminal placement, pid or harness conversation id; `process.ready` may repeat after a
   plugin reload; `process.ended` `handoff` is the carrier being replaced (or an entry session moving terminal), and `by` says who stopped it.
 - `session.execution.allocated` is not a start, and its `typed` is direct input, not an inbox message;

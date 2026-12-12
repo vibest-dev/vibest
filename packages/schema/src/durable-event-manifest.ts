@@ -15,7 +15,7 @@ export const AllDurableDefinitions = Event.inventory(
   ...ProjectEvent.Internal,
   ...SessionEvent.Durable,
   ...ProcessEvent.Internal,
-  ...MachineEvent.Public,
+  ...MachineEvent.Durable,
   ...MachineEvent.Internal,
 )
 

@@ -415,33 +415,35 @@ type Routing = {
 }
 ```
 
-| Type                                             | Payload (`data`)                                                                                                                   | When                                          |
-| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
-| `project.created`                                | `projectId`, `directory?`, `repositories: Repository[]`                                                                            | a project is registered                       |
-| `project.moved`                                  | `projectId`, `from`, `to`, `repositories`                                                                                          | its folder moved                              |
-| `project.repositories.changed`                   | `projectId`, `repositories`                                                                                                        | its repositories changed                      |
-| `project.archived` / `project.unarchived`        | `projectId`                                                                                                                        |                                               |
-| `session.created`                                | `sessionId`, `projectId`, `agent`, `title`, `directory`, `parentSessionId?`, `harness`, `provider?`, `model?`, `routing?: Routing` | a session is created                          |
-| `session.handoff.done`                           | `sessionId`, `harness`, `provider?`, `model?`, `routing?`, `actor: Actor`                                                          | a session moved to another harness            |
-| `session.renamed`                                | `sessionId`, `title`                                                                                                               |                                               |
-| `session.directory.changed`                      | `sessionId`, `directory`                                                                                                           |                                               |
-| `session.archived`                               | `sessionId`, `actor?`                                                                                                              |                                               |
-| `session.linked` / `session.unlinked`            | `sessionId`, `toSessionId`, `toMachineId?`, `actor?`                                                                               | a link between sessions is added or removed   |
-| `session.execution.started`                      | `sessionId`, `executionId`                                                                                                         | the agent began working                       |
-| `session.execution.succeeded`                    | `sessionId`, `executionId`, `reply?`                                                                                               | it finished with a reply                      |
-| `session.execution.failed`                       | `sessionId`, `executionId`, `failure: Failure`, `reply?`                                                                           | it failed (`kind: "limit"` for a usage limit) |
-| `session.execution.interrupted`                  | `sessionId`, `executionId`, `reason?`, `reply?`, `actor?`                                                                          | it was interrupted                            |
-| `session.execution.unresolved`                   | `sessionId`, `executionId`, `observation: "lost" \| "not_started"`, `failure?`, `reply?`                                           | vibest could not tell how it ended            |
-| `session.inbox.enqueued`                         | `sessionId`, `messageId`, `sender: Actor`, `requestId?`, `aboutSessionId?`, `text`, `delivery: "steer" \| "queue"`                 | a message was queued for the session          |
-| `session.inbox.delivered`                        | `sessionId`, `messageId`, `recipientExecutionId`                                                                                   | it reached the agent                          |
-| `session.inbox.failed` / `session.inbox.dropped` | `sessionId`, `messageId`, `reason`                                                                                                 | it could not be delivered / was dropped       |
-| `machine.added`                                  | `name`, `machineId`, `target: { type: "ssh"; destination: string }`                                                                | another machine was added                     |
-| `machine.removed`                                | `name`                                                                                                                             | it was removed                                |
+| Type                                             | Payload (`data`)                                                                                                   | When                                          |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ | --------------------------------------------- |
+| `project.created`                                | `projectId`, `directory?`, `repositories: Repository[]`                                                            | a project is registered                       |
+| `project.moved`                                  | `projectId`, `from`, `to`, `repositories`                                                                          | its folder moved                              |
+| `project.repositories.changed`                   | `projectId`, `repositories`                                                                                        | its repositories changed                      |
+| `project.archived` / `project.unarchived`        | `projectId`                                                                                                        |                                               |
+| `session.created`                                | `sessionId`, `projectId`, `agent`, `title`, `directory`, `parentSessionId?`, `harness`, `provider?`, `model?`      | a session is created                          |
+| `session.handoff.done`                           | `sessionId`, `harness`, `provider?`, `model?`, `actor: Actor`                                                      | a session moved to another harness            |
+| `session.renamed`                                | `sessionId`, `title`                                                                                               |                                               |
+| `session.directory.changed`                      | `sessionId`, `directory`                                                                                           |                                               |
+| `session.archived`                               | `sessionId`, `actor?`                                                                                              |                                               |
+| `session.linked` / `session.unlinked`            | `sessionId`, `toSessionId`, `toMachineId?`, `actor?`                                                               | a link between sessions is added or removed   |
+| `session.execution.started`                      | `sessionId`, `executionId`                                                                                         | the agent began working                       |
+| `session.execution.succeeded`                    | `sessionId`, `executionId`, `reply?`                                                                               | it finished with a reply                      |
+| `session.execution.failed`                       | `sessionId`, `executionId`, `failure: Failure`, `reply?`                                                           | it failed (`kind: "limit"` for a usage limit) |
+| `session.execution.interrupted`                  | `sessionId`, `executionId`, `reason?`, `reply?`, `actor?`                                                          | it was interrupted                            |
+| `session.execution.unresolved`                   | `sessionId`, `executionId`, `observation: "lost" \| "not_started"`, `failure?`, `reply?`                           | vibest could not tell how it ended            |
+| `session.inbox.enqueued`                         | `sessionId`, `messageId`, `sender: Actor`, `requestId?`, `aboutSessionId?`, `text`, `delivery: "steer" \| "queue"` | a message was queued for the session          |
+| `session.inbox.delivered`                        | `sessionId`, `messageId`, `recipientExecutionId`                                                                   | it reached the agent                          |
+| `session.inbox.failed` / `session.inbox.dropped` | `sessionId`, `messageId`, `reason`                                                                                 | it could not be delivered / was dropped       |
+| `machine.added`                                  | `name`, `machineId`                                                                                                | another machine was added                     |
+| `machine.removed`                                | `name`                                                                                                             | it was removed                                |
 
 Optional fields (`?`) are left out when not set. Times are ms since the epoch; ids of executions and messages are
 integers.
 
 The HTTP event stream (`GET /api/event`) carries the same events with the same payloads.
+
+`routing` is no longer on `session.created` or `session.handoff.done`, and `target` is no longer on `machine.added` (protocol 60, generation 30). A plugin or stream client reads the decision from `session.updated` (`routing` on the session) and the destination from `machine.updated` or `machine.list` (`target`). The stored log, the rows and `experimental.session.log` are unchanged. Another machine has to run this generation too: `event.subscribe` is forwarded, and a different generation does not connect.
 
 ## Experimental
 
