@@ -214,3 +214,38 @@ func containsJSON(options []any, value any) bool {
 	}
 	return false
 }
+
+func TestEveryFixedShapeInTheOutputSchemasIsClosed(t *testing.T) {
+	var walk func(node any, at string)
+	walk = func(node any, at string) {
+		switch typed := node.(type) {
+		case map[string]any:
+			if _, fixed := typed["properties"]; fixed && typed["additionalProperties"] != false {
+				t.Errorf("%s has fixed fields and accepts others", at)
+			}
+			for key, child := range typed {
+				walk(child, at+"/"+key)
+			}
+		case []any:
+			for i, child := range typed {
+				walk(child, fmt.Sprintf("%s/%d", at, i))
+			}
+		}
+	}
+	walk(loadOutputSchemas(t).root, "#")
+}
+
+func TestACLIOwnShapeRefusesAFieldItDoesNotState(t *testing.T) {
+	schemas := loadOutputSchemas(t)
+	for name, printed := range map[string]string{
+		"ProjectCloned": `{"projectId":"prj_1","directory":"/repo","machine":"mini"}`,
+		"Status":        `{"client":{"version":"1","command":["vibest"]},"server":null,"load":null,"runtimes":null}`,
+	} {
+		if err := schemas.printedAs(name, printed); err == nil {
+			t.Errorf("%s accepted %s", name, printed)
+		}
+	}
+	if err := schemas.printedAs("ProjectCloned", `{"projectId":"prj_1","directory":"/repo"}`); err != nil {
+		t.Error(err)
+	}
+}

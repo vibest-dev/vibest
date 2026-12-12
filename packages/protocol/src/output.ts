@@ -119,7 +119,10 @@ export const schemaDocument = (root: Json): Schema.JsonObject => {
   for (const [operationId, one] of all(root)) if (one.schema !== undefined) outputs[operationId] = one.schema
 
   for (const [name, schema] of Object.entries(CLI_OUTPUTS)) {
-    const document: Schema.JsonObject = JSON.parse(JSON.stringify(Schema.toJsonSchemaDocument(schema)))
+    const document: Schema.JsonObject = JSON.parse(
+      JSON.stringify(Schema.toJsonSchemaDocument(schema, { onExcessProperty: "error" })),
+    )
+
     outputs[name] = document.schema ?? {}
     Object.assign(definitions, isObject(document.definitions) ? document.definitions : {})
   }

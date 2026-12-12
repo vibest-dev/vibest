@@ -11731,7 +11731,7 @@
           ]
         }
       },
-      "additionalProperties": true
+      "additionalProperties": false
     },
     "ServerUpdate": {
       "type": "object",
@@ -11773,7 +11773,7 @@
         "latest",
         "checking"
       ],
-      "additionalProperties": true
+      "additionalProperties": false
     },
     "ServerRuntime": {
       "type": "object",
@@ -11799,7 +11799,7 @@
         "kind",
         "status"
       ],
-      "additionalProperties": true
+      "additionalProperties": false
     },
     "ServerInfo": {
       "type": "object",
@@ -11974,7 +11974,7 @@
       "required": [
         "version"
       ],
-      "additionalProperties": true
+      "additionalProperties": false
     }
   },
   "outputs": {
@@ -16191,7 +16191,7 @@
         "projectId",
         "directory"
       ],
-      "additionalProperties": true
+      "additionalProperties": false
     },
     "SkillList": {
       "type": "object",
@@ -16212,7 +16212,7 @@
               "name",
               "description"
             ],
-            "additionalProperties": true
+            "additionalProperties": false
           }
         },
         "cursor": {
@@ -16223,7 +16223,7 @@
         "data",
         "cursor"
       ],
-      "additionalProperties": true
+      "additionalProperties": false
     },
     "ServerStatus": {
       "anyOf": [
@@ -16248,7 +16248,7 @@
             "socket",
             "log"
           ],
-          "additionalProperties": true
+          "additionalProperties": false
         },
         {
           "type": "object",
@@ -16456,7 +16456,7 @@
                     "count",
                     "utilization"
                   ],
-                  "additionalProperties": true
+                  "additionalProperties": false
                 },
                 "memory": {
                   "type": "object",
@@ -16496,7 +16496,7 @@
                     "total",
                     "available"
                   ],
-                  "additionalProperties": true
+                  "additionalProperties": false
                 },
                 "executions": {
                   "type": "object",
@@ -16520,7 +16520,7 @@
                   "required": [
                     "working"
                   ],
-                  "additionalProperties": true
+                  "additionalProperties": false
                 }
               },
               "required": [
@@ -16529,7 +16529,7 @@
                 "memory",
                 "executions"
               ],
-              "additionalProperties": true
+              "additionalProperties": false
             }
           },
           "required": [
@@ -16547,7 +16547,7 @@
             "log",
             "recordedPid"
           ],
-          "additionalProperties": true
+          "additionalProperties": false
         }
       ]
     },
@@ -16571,7 +16571,7 @@
             "version",
             "command"
           ],
-          "additionalProperties": true
+          "additionalProperties": false
         },
         "server": {
           "anyOf": [
@@ -16645,7 +16645,7 @@
                     "count",
                     "utilization"
                   ],
-                  "additionalProperties": true
+                  "additionalProperties": false
                 },
                 "memory": {
                   "type": "object",
@@ -16685,7 +16685,7 @@
                     "total",
                     "available"
                   ],
-                  "additionalProperties": true
+                  "additionalProperties": false
                 },
                 "executions": {
                   "type": "object",
@@ -16709,7 +16709,7 @@
                   "required": [
                     "working"
                   ],
-                  "additionalProperties": true
+                  "additionalProperties": false
                 }
               },
               "required": [
@@ -16718,7 +16718,7 @@
                 "memory",
                 "executions"
               ],
-              "additionalProperties": true
+              "additionalProperties": false
             },
             {
               "type": "null"
@@ -16732,7 +16732,7 @@
         "server",
         "load"
       ],
-      "additionalProperties": true
+      "additionalProperties": false
     }
   }
 }
