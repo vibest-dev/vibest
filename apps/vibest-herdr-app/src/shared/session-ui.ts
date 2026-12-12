@@ -336,11 +336,7 @@ const place = (terminal: string, s: VibestSession): void => {
   )
 }
 
-const adopt = (terminal: string, s: VibestSession): void => {
-  if (!paneOf(terminal)) place(terminal, s)
-}
-
-const moveIntoProject = (terminal: string, s: VibestSession, cx: Context, tries = FOCUS_TRIES): void => {
+const migrate = (terminal: string, s: VibestSession, cx: Context, tries = FOCUS_TRIES): void => {
   const pane = paneOf(terminal)
 
   if (pane === undefined) return place(terminal, s)
@@ -349,26 +345,30 @@ const moveIntoProject = (terminal: string, s: VibestSession, cx: Context, tries 
 
   if (tries === FOCUS_TRIES) run("terminal.park", { terminal })
 
-  if (tries > 0) cx.timer.after(FOCUS_MS, (next) => moveIntoProject(terminal, s, next, tries - 1))
+  if (tries > 0) cx.timer.after(FOCUS_MS, (next) => migrate(terminal, s, next, tries - 1))
 }
 
-const focusWhenShown = (terminal: string, s: VibestSession, cx: Context, tries = FOCUS_TRIES): void => {
+const focusWhenShown = (
+  terminal: string,
+  ready: (pane: PaneInfo) => boolean,
+  cx: Context,
+  tries = FOCUS_TRIES,
+): void => {
   const pane = paneOf(terminal)
 
-  if (pane && placed(pane, s)) {
+  if (pane && ready(pane)) {
     run("pane.focus", { terminal })
 
     return
   }
 
-  if (tries > 0) cx.timer.after(FOCUS_MS, (next) => focusWhenShown(terminal, s, next, tries - 1))
+  if (tries > 0) cx.timer.after(FOCUS_MS, (next) => focusWhenShown(terminal, ready, next, tries - 1))
 }
 
 const showMain = (terminal: string, group: ProjectGroup, s: VibestSession, cx: Context): void => {
   showStart(null)
   recordActivatedProjectTab(group.key, sessionTabEntryFrom(s))
-  moveIntoProject(terminal, s, cx)
-  focusWhenShown(terminal, s, cx)
+  focusWhenShown(terminal, () => true, cx)
 }
 
 const rememberPlace = (key: string): void => {
@@ -856,9 +856,9 @@ const keepSpaces = (groups: readonly ProjectGroup[], moving: Set<string>, cx: Co
       const shown = activeFocus()?.terminal === step.terminal
 
       moving.add(step.terminal)
-      moveIntoProject(step.terminal, s, cx)
+      migrate(step.terminal, s, cx)
 
-      if (shown) focusWhenShown(step.terminal, s, cx)
+      if (shown) focusWhenShown(step.terminal, (pane) => placed(pane, s), cx)
       cx.timer.after(FOCUS_MS * FOCUS_TRIES, () => moving.delete(step.terminal))
     }
   }
@@ -868,17 +868,12 @@ export const followProjects = (groups: readonly ProjectGroup[], moving: Set<stri
   followPendingLaunch(groups, cx)
   keepSpaces(groups, moving, cx)
 
-  const tabs = new Set(panes().map((p) => local(p.tab)))
   const start = startRequest()
 
   for (const group of groups) {
     const wanted = awaited(group, start)
 
     if (wanted?.address) showMain(wanted.address, group, wanted, cx)
-
-    for (const s of group.tops) {
-      if (s !== wanted && s.address && tabs.has(sessionTab(s))) adopt(s.address, s)
-    }
   }
 }
 
