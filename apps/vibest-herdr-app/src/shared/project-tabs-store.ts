@@ -67,10 +67,10 @@ const writeProjectTabs = (next: ProjectTabsState): void => {
 export const sessionTabEntryFrom = (session: VibestSession): SessionTabEntry => ({
   kind: "session",
   machine: session.machine,
-  sessionId: session.id,
-  title: session.name,
-  topLevel: session.parentId === null,
-  running: session.terminal !== null,
+  sessionId: session.session.sessionId,
+  title: session.session.title,
+  topLevel: session.parent === null,
+  running: session.address !== null,
 })
 
 export const recordActivatedProjectTab = (projectKey: string, entry: ProjectTabEntry): ProjectTabsState => {
@@ -144,11 +144,11 @@ export const syncProjectTabs = (input: SyncProjectTabsInput): SyncedProjectTabs 
       liveSessions.push({
         projectKey: group.key,
         machine: session.machine,
-        sessionId: session.id,
-        title: session.name,
-        isTop: session.parentId === null,
-        running: session.terminal !== null,
-        parentId: session.parentId,
+        sessionId: session.session.sessionId,
+        title: session.session.title,
+        isTop: session.parent === null,
+        running: session.address !== null,
+        parentId: session.parent,
       })
     }
   }
@@ -158,7 +158,7 @@ export const syncProjectTabs = (input: SyncProjectTabsInput): SyncedProjectTabs 
   if (input.localLoaded) loadedSessionMachines.add(LOCAL)
 
   for (const machine of input.vibestMachines) {
-    if (machine.state === "connected") loadedSessionMachines.add(machine.name)
+    if (machine.status === "connected") loadedSessionMachines.add(machine.name)
   }
 
   const now = Date.now()
@@ -172,7 +172,7 @@ export const syncProjectTabs = (input: SyncProjectTabsInput): SyncedProjectTabs 
   let syncNext = syncBefore
   const liveFocus = focusedVibestSession(input.groups, input.sessions, input.panes)
 
-  const ownedFocus = liveFocus !== null && liveFocus.session.parentId !== null
+  const ownedFocus = liveFocus !== null && liveFocus.session.parent !== null
 
   if (!input.startActive && liveFocus !== null && !ownedFocus) {
     const projectKey = liveFocus.group.key

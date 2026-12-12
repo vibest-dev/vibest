@@ -9,6 +9,7 @@ import {
 } from "@vibest/plugin/builtin/launch"
 import { Mcp } from "@vibest/schema/mcp"
 import { ProjectFolder } from "@vibest/schema/project-folder"
+import { Text } from "@vibest/util/text"
 import { Effect, FileSystem, Hash, Option, Path, Random, Schema } from "effect"
 
 export {
@@ -38,9 +39,9 @@ const linesWord = (count: number) => (count === 1 ? "line" : "lines")
 const truncate = (text: string, what: string) =>
   text.length <= INJECT_LIMIT
     ? text
-    : `${text.slice(0, INJECT_LIMIT)}\n\n[${what} truncated at ${INJECT_LIMIT} characters]`
+    : `${Text.cut(text, INJECT_LIMIT)}\n\n[${what} truncated at ${INJECT_LIMIT} characters]`
 
-const clip = (text: string) => (text.length <= ENTRY_LIMIT ? text : text.slice(0, ENTRY_LIMIT))
+const clip = (text: string) => Text.cut(text, ENTRY_LIMIT)
 
 const memorySummary = (text: string) => {
   const lines = text.split(/\r?\n/)

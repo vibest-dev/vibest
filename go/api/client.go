@@ -133,27 +133,16 @@ func (c *Client) DeleteNoContent(path string) error {
 	return c.do("DELETE", path, nil, nil, c.timeout, nil)
 }
 
-func (c *Client) Call(method, path string, query [][2]string, body any) (any, bool, error) {
+func (c *Client) Answer(method, path string, query [][2]string, body any) ([]byte, error) {
 	var payload []byte
 	if body != nil {
 		payload = encodeBody(body)
 	}
 	exchange, err := c.send(method, buildTarget(path, query), payload, c.timeout, "")
 	if err != nil {
-		return nil, false, err
+		return nil, err
 	}
-	data, err := exchange.readBody()
-	if err != nil {
-		return nil, false, err
-	}
-	if len(data) == 0 {
-		return nil, false, nil
-	}
-	var value any
-	if err := decodeInto(data, &value); err != nil {
-		return nil, false, decodeError("JSON response for "+path, data, err)
-	}
-	return value, true, nil
+	return exchange.readBody()
 }
 
 func (c *Client) GetSSE(path string) (*SseStream, error) {

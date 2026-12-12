@@ -1,33 +1,37 @@
 import { describe, expect, it } from "vitest"
 
 import type { ProjectGroup } from "../../shared/project-groups.ts"
+import { projectOf, type SessionFields, sessionOf } from "../../shared/vibest-mock.ts"
 import type { VibestProject, VibestSession } from "../../shared/vibest-model.ts"
 import { projectCard } from "./project-card.ts"
 
-const project = (machine: string, directory: string): VibestProject => ({
-  id: `prj_${machine}`,
-  machine,
-  directory,
-  repositories: [],
-  changedAt: 0,
-})
+const project = (machine: string, directory: string): VibestProject =>
+  projectOf({
+    projectId: `prj_${machine}`,
+    machine,
+    directory,
+    repositories: [],
+    archivedAt: null,
+    changedAt: 0,
+  })
 
-const session = (overrides: Partial<VibestSession>): VibestSession => ({
-  id: "ses_1",
-  projectId: "prj_local",
-  machine: "local",
-  parentId: null,
-  name: "a",
-  agent: "coordinator",
-  harness: "pi",
-  status: "idle",
-  branch: "main",
-  terminal: "t1",
-  lastActive: null,
-  finished: null,
-  to: [],
-  ...overrides,
-})
+const session = (overrides: SessionFields): VibestSession =>
+  sessionOf({
+    sessionId: "ses_1",
+    projectId: "prj_local",
+    machine: "local",
+    parentSessionId: null,
+    title: "a",
+    agent: "coordinator",
+    harness: "pi",
+    status: "idle",
+    branch: "main",
+    address: "t1",
+    activeAt: null,
+    finishedTurns: null,
+    to: [],
+    ...overrides,
+  })
 
 const group = (sessions: VibestSession[]): ProjectGroup => ({
   key: "k",
@@ -52,9 +56,9 @@ describe("projectCard", () => {
   it("counts only running agents, and says which work and which wait for the person", () => {
     const card = projectCard(
       group([
-        session({ id: "a", status: "working", lastActive: 5 }),
-        session({ id: "b", status: "blocked", lastActive: 9 }),
-        session({ id: "c", status: "blocked", terminal: null, lastActive: 20 }),
+        session({ sessionId: "a", status: "working", activeAt: 5 }),
+        session({ sessionId: "b", status: "blocked", activeAt: 9 }),
+        session({ sessionId: "c", status: "blocked", address: null, activeAt: 20 }),
       ]),
       "/Users/me",
     )
@@ -64,7 +68,7 @@ describe("projectCard", () => {
   })
 
   it("says no agent runs when none does", () => {
-    expect(projectCard(group([session({ terminal: null })]), "/Users/me")).toMatchObject({
+    expect(projectCard(group([session({ address: null })]), "/Users/me")).toMatchObject({
       agents: "No agent running",
       lastActive: null,
     })

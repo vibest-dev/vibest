@@ -79,7 +79,7 @@ export const failedBundle = (bundle: ProjectBundle, failure: BundleFailure): Pro
 })
 
 const isListed = (state: VibestState, member: MachineMember): boolean =>
-  state.projects.some((p) => p.id === member.project.id && p.machine === member.machine)
+  state.projects.some((p) => p.project.projectId === member.project.project.projectId && p.machine === member.machine)
 
 export const mayRead = (
   state: VibestState,
@@ -203,11 +203,11 @@ export interface SessionChipInfo {
 }
 
 export const sessionChipInfo = (sessionId: string, sessions: readonly VibestSession[]): SessionChipInfo => {
-  const match = sessions.find((s) => s.id === sessionId) ?? null
+  const match = sessions.find((s) => s.session.sessionId === sessionId) ?? null
 
   return {
     session: match,
-    label: match?.name || sessionId.slice(0, 10),
+    label: match?.session.title || sessionId.slice(0, 10),
   }
 }
 
@@ -228,21 +228,24 @@ const urgency = (card: AgentCard): number =>
   card.asks.length > 0 || card.session.status === "blocked" ? 2 : card.session.status === "working" ? 1 : 0
 
 const byUrgencyThenRecent = (a: AgentCard, b: AgentCard): number =>
-  urgency(b) - urgency(a) || (b.session.lastActive ?? 0) - (a.session.lastActive ?? 0)
+  urgency(b) - urgency(a) || (b.session.session.activeAt ?? 0) - (a.session.session.activeAt ?? 0)
 
 export const agentCards = (
   rows: readonly AgentRow[],
   issues: readonly VibestIssue[],
   attention: readonly VibestAttention[],
 ): AgentCards => {
-  const names = new Map(rows.map((row) => [row.session.id, row.session.name]))
+  const names = new Map(rows.map((row) => [row.session.session.sessionId, row.session.session.title]))
 
   const cards = rows.map(({ session }): AgentCard => ({
     session,
-    startedBy: session.parentId === null ? null : (names.get(session.parentId) ?? null),
-    role: session.agent === "" || session.agent.toLowerCase() === session.name.toLowerCase() ? null : session.agent,
-    issues: issues.filter((issue) => issue.sessions.includes(session.id)),
-    asks: attention.filter((item) => item.sessionId === session.id && item.resolvedAt === null),
+    startedBy: session.parent === null ? null : (names.get(session.parent) ?? null),
+    role:
+      session.session.agent === "" || session.session.agent.toLowerCase() === session.session.title.toLowerCase()
+        ? null
+        : session.session.agent,
+    issues: issues.filter((issue) => issue.sessions.includes(session.session.sessionId)),
+    asks: attention.filter((item) => item.sessionId === session.session.sessionId && item.resolvedAt === null),
   }))
 
   const active = cards.filter((card) => card.asks.length > 0 || isBusy(card.session.status))
@@ -276,7 +279,7 @@ const headlineOf = (needsYou: number, toReview: number, working: number): string
 }
 
 const agentItem = (card: AgentCard, title: string): FocusItem => ({
-  id: card.session.id,
+  id: card.session.session.sessionId,
   title,
   detail: issueRef(card),
   session: card.session,
@@ -291,15 +294,15 @@ export const focusOf = (
   const quiet = (card: AgentCard, status: string): boolean => card.session.status === status && card.asks.length === 0
 
   const asked = attention.flatMap((ask): FocusItem[] => {
-    const session = all.find((card) => card.session.id === ask.sessionId)?.session ?? null
+    const session = all.find((card) => card.session.session.sessionId === ask.sessionId)?.session ?? null
 
     return ask.resolvedAt === null
-      ? [{ id: ask.attentionId, title: ask.summary, detail: session?.name ?? "", session }]
+      ? [{ id: ask.attentionId, title: ask.summary, detail: session?.session.title ?? "", session }]
       : []
   })
 
   const stuck = all.flatMap((card) =>
-    quiet(card, "blocked") ? [agentItem(card, `${card.session.name} is waiting for you`)] : [],
+    quiet(card, "blocked") ? [agentItem(card, `${card.session.session.title} is waiting for you`)] : [],
   )
 
   const inReview = issues.flatMap((issue): FocusItem[] =>
@@ -309,17 +312,17 @@ export const focusOf = (
             id: issue.issueId,
             title: `I-${issue.number} ${issue.title}`,
             detail: "In review",
-            session: all.find((card) => issue.sessions.includes(card.session.id))?.session ?? null,
+            session: all.find((card) => issue.sessions.includes(card.session.session.sessionId))?.session ?? null,
           },
         ]
       : [],
   )
 
   const finished = all.flatMap((card) =>
-    quiet(card, "done") ? [agentItem(card, `${card.session.name} finished`)] : [],
+    quiet(card, "done") ? [agentItem(card, `${card.session.session.title} finished`)] : [],
   )
 
-  const working = all.flatMap((card) => (quiet(card, "working") ? [agentItem(card, card.session.name)] : []))
+  const working = all.flatMap((card) => (quiet(card, "working") ? [agentItem(card, card.session.session.title)] : []))
   const needsYou = [...asked, ...stuck]
   const toReview = [...inReview, ...finished]
 
@@ -327,9 +330,9 @@ export const focusOf = (
 }
 
 export const machineNote = (m: VibestMachine): string =>
-  m.state === "needs_login"
+  m.status === "needs_login"
     ? `${m.name} needs a login: run ${loginCommand(m.name)}`
-    : [m.name, m.state.replaceAll("_", " "), m.why].filter((part) => part !== "").join(" · ")
+    : [m.name, m.status.replaceAll("_", " "), m.why ?? ""].filter((part) => part !== "").join(" · ")
 
 export const projectOfflineMachines = (
   group: ProjectGroup | null | undefined,
@@ -337,5 +340,5 @@ export const projectOfflineMachines = (
 ): VibestMachine[] => {
   if (!group) return []
 
-  return machines.filter((m) => m.state !== "connected" && group.members.some((member) => member.machine === m.name))
+  return machines.filter((m) => m.status !== "connected" && group.members.some((member) => member.machine === m.name))
 }

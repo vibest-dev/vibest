@@ -71,7 +71,7 @@ export const topbarState = (input: TopbarStateInput): TopbarState => {
   if (input.activeProjectKey !== null) {
     const projectKey = input.activeProjectKey
     const list = projectTabList(input.projectTabs, projectKey)
-    const liveByKey = new Map(input.sessions.map((s) => [`session:${s.machine}:${s.id}`, s]))
+    const liveByKey = new Map(input.sessions.map((s) => [`session:${s.machine}:${s.session.sessionId}`, s]))
     const tabs: TopbarTab[] = []
 
     for (const entry of list.entries) {
@@ -80,7 +80,7 @@ export const topbarState = (input: TopbarStateInput): TopbarState => {
 
       const live = liveByKey.get(key)
 
-      if (live ? live.parentId !== null : !entry.topLevel) continue
+      if (live ? live.parent !== null : !entry.topLevel) continue
 
       tabs.push({
         kind: "session",
@@ -88,7 +88,7 @@ export const topbarState = (input: TopbarStateInput): TopbarState => {
         projectKey,
         machine: entry.machine,
         sessionId: entry.sessionId,
-        title: live?.name || entry.title || entry.sessionId,
+        title: live?.session.title || entry.title || entry.sessionId,
         status: live?.status ?? "idle",
         active,
         closable: isClosableEntry(entry),

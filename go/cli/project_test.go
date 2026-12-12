@@ -99,7 +99,7 @@ func TestProjectCreateAddMoveAndArchiveMatchContract(t *testing.T) {
 	out, req := h.configCall(t, []string{"project", "create", "/tmp/combo", "--from", "/src/app"}, "200 OK",
 		`{"directory":"/tmp/combo","folders":[{"name":"app","source":"/src/app","path":"/tmp/combo/app","branch":"main","url":null,"uncommitted":[" M a.ts","?? b.ts"]}]}`)
 	configWant(t, out, 0,
-		"{\"directory\":\"/tmp/combo\",\"folders\":[{\"name\":\"app\",\"source\":\"/src/app\",\"path\":\"/tmp/combo/app\",\"branch\":\"main\",\"uncommitted\":[\" M a.ts\",\"?? b.ts\"]}]}\n",
+		"{\"directory\":\"/tmp/combo\",\"folders\":[{\"name\":\"app\",\"source\":\"/src/app\",\"path\":\"/tmp/combo/app\",\"branch\":\"main\",\"url\":null,\"uncommitted\":[\" M a.ts\",\"?? b.ts\"]}]}\n",
 		"warning: /src/app: uncommitted changes were not copied:\n   M a.ts\n  ?? b.ts\n")
 	if req.Method != "POST" || req.Route != "/api/project" || req.Body != `{"directory":"/tmp/combo","repositories":["/src/app"]}` {
 		t.Fatalf("create request %+v", req)
@@ -149,7 +149,7 @@ func TestProjectCloneStreamsSSEProgressAndHandlesFailures(t *testing.T) {
 		"data: {\"projectId\":\"prj_clone1234\",\"directory\":\"/code/repo\"}\n\n")
 	out := h.run(t, []string{"project", "clone", "https://example.com/repo.git", "--machine", "mini", "--directory", "custom"})
 	seen := <-done
-	configWant(t, out, 0, "{\"projectId\":\"prj_clone1234\",\"directory\":\"/code/repo\",\"machine\":\"mini\"}\n", "Cloning into 'repo'...\nReceiving objects: 100%\n")
+	configWant(t, out, 0, "{\"projectId\":\"prj_clone1234\",\"directory\":\"/code/repo\"}\n", "Cloning into 'repo'...\nReceiving objects: 100%\n")
 	if len(seen) != 2 || seen[1].Method != "POST" || seen[1].Route != "/api/project/clone" || seen[1].Body != `{"url":"https://example.com/repo.git","directory":"custom"}` || seen[1].Headers["vibest-machine"] != "mini" {
 		t.Fatalf("clone requests %+v", seen)
 	}
@@ -159,7 +159,7 @@ func TestProjectCloneStreamsSSEProgressAndHandlesFailures(t *testing.T) {
 		"data: {\"_tag\":\"ProjectCloneFailed\",\"message\":\"target not empty\"}\n\n")
 	failed := h.run(t, []string{"project", "clone", "https://example.com/repo.git"})
 	<-done
-	configWant(t, failed, 1, "", "Cloning...\nProjectCloneFailed: target not empty\n")
+	configWant(t, failed, 1, "", "ProjectCloneFailed: target not empty\n")
 	if h.sentinelRan() {
 		t.Fatal("the CLI stub ran")
 	}
@@ -179,4 +179,18 @@ func TestProjectLsEnforcesUserOnlyAndPrintsTheList(t *testing.T) {
 	if h.sentinelRan() {
 		t.Fatal("the CLI stub ran")
 	}
+}
+
+func TestAPIStreamPrintsEachEventAsReceivedEvenALoneSurrogate(t *testing.T) {
+	h := newHarness(t, false)
+	event := `{"type":"session.updated","task":"` + strings.Repeat("a", 498) + `\ud83d…"}`
+	done := configServe(t, h.sock, 2, func(request testkit.Request) (string, string, string) {
+		if request.Route == "/api/server/ping" {
+			return "200 OK", "application/json", pingWith("0.0.1", `"events":true`)
+		}
+		return "200 OK", "text/event-stream", "data: " + event + "\n\n"
+	})
+	out := h.run(t, []string{"api", "event.subscribe"})
+	<-done
+	configWant(t, out, 0, event+"\n", "")
 }

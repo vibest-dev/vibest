@@ -18,10 +18,10 @@ func TestResolvesIntegrationsByIDThenUniqueName(t *testing.T) {
 			t.Fatalf("%q: %v %v", target, found, err)
 		}
 	}
-	if _, err := resolveIntegration(list, "same"); err == nil || err.Error() != "Integration name \"same\" is ambiguous: a, b" {
+	if _, err := resolveIntegration(list, "same"); err == nil || err.Error() != "AmbiguousName: integration name \"same\" matches a, b" {
 		t.Fatal(err)
 	}
-	if _, err := resolveIntegration(list, "x"); err == nil || err.Error() != "Integration not found: x" {
+	if _, err := resolveIntegration(list, "x"); err == nil || err.Error() != "IntegrationNotFound: no integration x" {
 		t.Fatal(err)
 	}
 }

@@ -16,7 +16,7 @@ func skillCommand() *Command {
 		Subcommands: []*Command{
 			{
 				Name:  "ls",
-				About: "Each built-in skill with its description, as JSON: {data, cursor}",
+				About: "Each built-in skill with its description, as JSON",
 				Run:   skillLs,
 			},
 			{
@@ -44,8 +44,7 @@ func skillGet(m *Matches) int {
 	name, _ := m.Value("name")
 	skill, ok := findSkill(name)
 	if !ok {
-		WriteStderrLine(unknownSkillError(name))
-		return 1
+		return exitText(unknownSkillError(name))
 	}
 	WriteStdoutLine(strings.TrimRightFunc(skill.Body, unicode.IsSpace))
 	return 0

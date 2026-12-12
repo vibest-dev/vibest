@@ -152,7 +152,17 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
             }),
           )
 
-          const { data: sessionMcpList } = yield* scopedSession["server.mcp"]["mcp.list"]()
+          const written = JSON.parse(fs.readFileSync(layout.mcpConfig, "utf8"))
+          fs.writeFileSync(
+            layout.mcpConfig,
+            JSON.stringify({ ...written, mcpServers: { ...written.mcpServers, outside: { command: "x" } } }),
+          )
+          const { problems: allProblems } = yield* cli["server.mcp"]["mcp.list"]()
+          assert.strictEqual(allProblems.length, 1)
+          assert.include(allProblems[0], "mcpServers.outside")
+
+          const { data: sessionMcpList, problems: scopedProblems } = yield* scopedSession["server.mcp"]["mcp.list"]()
+          assert.deepStrictEqual(scopedProblems, [])
           assert.sameMembers(
             sessionMcpList.map((s) => s.name),
             ["alpha", "off-srv"],

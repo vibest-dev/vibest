@@ -32,6 +32,7 @@ type Arg struct {
 	Hide      bool
 	Last      bool
 	Validate  func(string) error
+	Conflicts []string
 	index     int
 }
 
@@ -57,6 +58,15 @@ func (a *Arg) takesValue() bool {
 
 func (a *Arg) multiple() bool {
 	return a.Action == Append || a.Max > 1
+}
+
+func (c *Command) arg(id string) *Arg {
+	for _, arg := range c.Args {
+		if arg.ID == id {
+			return arg
+		}
+	}
+	panic("no argument " + id + " in vibest " + c.Name)
 }
 
 func (c *Command) positionals() []*Arg {
