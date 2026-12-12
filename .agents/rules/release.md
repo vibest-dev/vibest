@@ -35,10 +35,10 @@
    to finish a release: it builds new bytes, and it refuses a version that is already tagged or on npm. Changed code
    needs a new version.
 
-   During Public Beta, a failed alias step leaves the GitHub Release and npm packages available. If npm has not yet
-   caught up or a permission is missing, wait for propagation or correct the permission and re-run the failed job of
-   the same run. It keeps matching aliases. Never resume a superseded release: the job checks for newer release tags
-   on retry, and refuses to alias a package if `latest` is not this version or `beta` is newer.
+   During Public Beta, a failed alias step leaves the GitHub Release and npm packages available. A successful publish
+   is enough to point `beta` at that version; the step does not read `latest` back. Re-run the failed job of the same
+   run to finish a missing permission. It keeps matching aliases. On a re-run, a newer release tag or a newer `beta`
+   refuses the alias.
 
 4. The version decides the channel: `x.y.z-beta.n` is a beta, a plain `x.y.z` is
    stable, and the workflow refuses any other shape. During **Public Beta**, a plain version uses the stable channel:

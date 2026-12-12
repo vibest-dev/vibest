@@ -751,11 +751,7 @@ jobs:
         run: |
           while read -r name _; do
             tags=$(npm dist-tag ls "$name" </dev/null)
-            latest=$(awk '$1 == "latest:" { print $2 }' <<<"$tags")
             beta=$(awk '$1 == "beta:" { print $2 }' <<<"$tags")
-            if [ "$latest" != "$VERSION" ]; then
-              echo "::error::$name latest is ${latest:-missing}, expected $VERSION; leaving beta alone"; exit 1
-            fi
             if [ "$beta" = "$VERSION" ]; then echo "$name beta already points to $VERSION; kept"; continue; fi
             if [ -n "$beta" ] && ! printf '%s\n' "${beta%-beta.*}" "$VERSION" | sort -VC; then
               echo "::error::$name beta is $beta; refusing to move it back to $VERSION"; exit 1
