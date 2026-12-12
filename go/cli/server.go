@@ -199,12 +199,8 @@ func heapDump(file *string) error {
 	}
 	socket := socketPath()
 	client := api.UnixWithHeaders(socket, caller.apiHeaders()).WithTimeout(heapDumpTimeout)
-	ping, err := client.Ping()
-	if err != nil {
+	if _, err := client.Ping(); err != nil {
 		return errors.New("vibestd is not running on " + socket)
-	}
-	if !pingMatchesProtocol(ping) {
-		return errors.New(described(ping) + " cannot write a heap snapshot; run vibest server restart to replace it with this vibest")
 	}
 	var reply api.DebugHeapDumpResponse
 	if err := client.PostJSON(api.EndpointDebugHeapDump.Path, request, &reply); err != nil {
