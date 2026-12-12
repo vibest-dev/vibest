@@ -14,6 +14,10 @@
     "tools/tsconfig/web-globals.d.ts",
     "packages/testkit/src/**",
     "vitest.config.ts",
+    "vitest.globalSetup.ts",
+    "vitest.setup.ts",
+    "tools/reap.ts",
+    "tools/reap-preload.ts",
     "tools/failed-tests.ts"
   ],
   "tasks": {
@@ -110,6 +114,11 @@
       "dependsOn": ["^typecheck"],
       "outputs": []
     },
+    "@vibest/a2ui#test": {
+      "dependsOn": ["^typecheck"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/skills/a2ui/SKILL.md", "$TURBO_ROOT$/skills/attention/SKILL.md"],
+      "outputs": []
+    },
     "@vibest/cli#test": {
       "dependsOn": ["build"],
       "outputs": []
@@ -168,6 +177,7 @@
       "dependsOn": ["^typecheck"],
       "inputs": [
         "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/.agents/rules/http-api-and-naming.md",
         "$TURBO_ROOT$/go/api/testdata/errors.jsonl",
         "$TURBO_ROOT$/go/api/types.gen.go",
         "$TURBO_ROOT$/go/cli/endpoints.gen.go",
@@ -186,6 +196,9 @@
     "go#test": {
       "inputs": [
         "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/*/fakes/**/*.ts",
+        "$TURBO_ROOT$/packages/*/script/**/*.ts",
+        "$TURBO_ROOT$/packages/protocol/fixtures/headers.json",
         "$TURBO_ROOT$/packages/schema/src/version.ts",
         "$TURBO_ROOT$/packages/client/src/pipe-frame.ts",
         "$TURBO_ROOT$/packages/cli/package.json",
