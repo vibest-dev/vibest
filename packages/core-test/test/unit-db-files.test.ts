@@ -384,7 +384,10 @@ describe("Db", () => {
           said,
           `${file} was last opened by a vibest older than 0.0.2-beta.17 (migration 20261209000000_automation_folder is not applied)`,
         )
-        assert.include(said, "Install vibest 0.0.2-beta.17, start it once (vibest server start), then update again")
+        assert.include(
+          said,
+          "Install vibest 0.0.2-beta.17, start it once (vibest server start), then run vibest upgrade",
+        )
         assert.notInclude(said, "move it aside")
         assert.deepStrictEqual(yield* fs.readFile(file), before)
       }).pipe(Effect.provide(Platform.services)),
