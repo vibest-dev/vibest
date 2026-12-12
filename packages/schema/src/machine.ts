@@ -41,7 +41,7 @@ export class MachineNotFound extends GuidedError<MachineNotFound>()(
   }
 }
 
-export const MachineStatus = Schema.Literals(["connecting", "connected", "needs_login", "needs_update", "unreachable"])
+export const MachineStatus = Schema.Literals(["connecting", "connected", "needs_login", "needs_upgrade", "unreachable"])
 
 export type MachineStatus = typeof MachineStatus.Type
 
@@ -60,7 +60,7 @@ export class MachineUnavailable extends GuidedError<MachineUnavailable>()(
           action: `Ask the user to sign in on ${e.machine} (\`vibest machine login ${e.machine}\`).`,
           actionBy: "user",
         }
-      case "needs_update":
+      case "needs_upgrade":
         return {
           action: `Ask the user to update ${e.machine} (\`vibest machine upgrade ${e.machine}\`).`,
           actionBy: "user",

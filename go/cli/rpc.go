@@ -72,10 +72,6 @@ func serverUnreachableForAgent(socket string) string {
 	return guidance("ServerUnavailable", "vibestd is unreachable on "+socket+" (not running, or this process may not connect to its socket)", "Ask the user to check it (`vibest server status`) or to start it (`vibest server start`).", "user")
 }
 
-func pingHasCapability(ping api.PingResult, capability string) bool {
-	return ping.Capabilities[capability]
-}
-
 func pingMatchesProtocol(ping api.PingResult) bool {
 	return ping.Protocol != nil && float64(*ping.Protocol) == float64(sock.ProtocolNumber())
 }
@@ -287,14 +283,9 @@ func retriable(err error) bool {
 func withRequestedOnClient[T any](client *api.Client, ping api.PingResult, f func(*api.Client, api.PingResult, string) (T, error)) (T, bool) {
 	var zero T
 	requestID := newRequestID()
-	known := pingHasCapability(ping, api.CapabilityRequests)
-	firstID := ""
-	if known {
-		firstID = requestID
-	}
-	value, err := f(client, ping, firstID)
+	value, err := f(client, ping, requestID)
 	var validation validationError
-	if err != nil && !errors.As(err, &validation) && known && retriable(err) {
+	if err != nil && !errors.As(err, &validation) && retriable(err) {
 		retryPing, ok := awaitServerPing(client)
 		if !ok {
 			dispatchAPIError(err)
@@ -302,10 +293,6 @@ func withRequestedOnClient[T any](client *api.Client, ping api.PingResult, f fun
 		}
 		if !pingMatchesProtocol(retryPing) {
 			WriteStderrLine(formatIncompatibleServer(socketPath(), retryPing))
-			return zero, false
-		}
-		if !pingHasCapability(retryPing, api.CapabilityRequests) {
-			dispatchAPIError(err)
 			return zero, false
 		}
 		value, err = f(client, retryPing, requestID)

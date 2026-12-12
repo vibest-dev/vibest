@@ -1,0 +1,128 @@
+import {
+  APP_HEADER,
+  AUTHORIZATION_HEADER,
+  DIRECTORY_HEADER,
+  GENERATION_HEADER,
+  HARNESS_HEADER,
+  HEADERS,
+  MACHINE_HEADER,
+  PROTOCOL_HEADER,
+  SESSION_HEADER,
+  VIA_HEADER,
+} from "@vibest/schema/headers"
+import { Context, Option } from "effect"
+import { HttpApi, type HttpApiGroup, type HttpApiMiddleware, OpenApi } from "effect/http-api"
+
+import { AccessAnnotation, type AccessLevel, type Here, HereAnnotation } from "./endpoint.ts"
+import { AgentMiddleware, ProtocolMiddleware } from "./middleware.ts"
+import { GENERATION } from "./protocol.ts"
+
+const CALLER_HEADERS = [SESSION_HEADER, HARNESS_HEADER, APP_HEADER, DIRECTORY_HEADER]
+const PEER_HEADERS = [GENERATION_HEADER, VIA_HEADER]
+const METHODS: ReadonlyArray<OpenApi.OpenAPISpecMethodName> = ["get", "post", "put", "patch", "delete"]
+
+const described = (name: string) => HEADERS.find((header) => header.name === name)?.description ?? name
+
+const parameter = (name: string, required: boolean): OpenApi.OpenAPISpecParameter => ({
+  name,
+  in: "header",
+  required,
+  description: described(name),
+  schema: { type: "string" },
+})
+
+interface Declared {
+  readonly headers: ReadonlyArray<OpenApi.OpenAPISpecParameter>
+  readonly extensions: {
+    readonly "x-vibest-access": AccessLevel
+    readonly "x-vibest-here"?: Here
+    readonly "x-vibest-header-sets"?: ReadonlyArray<ReadonlyArray<string>>
+  }
+}
+
+const runs = (middleware: ReadonlySet<HttpApiMiddleware.AnyService>, wanted: { readonly key: string }) =>
+  [...middleware].some((service) => service.key === wanted.key)
+
+const declared = <Id extends string, Groups extends HttpApiGroup.Constraint>(api: HttpApi.HttpApi<Id, Groups>) => {
+  const operations = new Map<string, Declared>()
+
+  HttpApi.reflect(api, {
+    onGroup: () => undefined,
+    onEndpoint: ({ endpoint, middleware }) => {
+      const access = Option.getOrThrow(Context.getOption(endpoint.annotations, AccessAnnotation))
+      const here = Option.getOrUndefined(Context.getOption(endpoint.annotations, HereAnnotation))
+      const remote = here === undefined || [access].flat().includes("remote")
+      const ping = endpoint.identifier === "server.ping"
+      const peer = access === "remote"
+      const agent = runs(middleware, AgentMiddleware)
+      const protocol = runs(middleware, ProtocolMiddleware) && !peer
+      const either = protocol && remote && !ping
+
+      operations.set(endpoint.identifier, {
+        headers: [
+          ...(protocol ? [parameter(PROTOCOL_HEADER, !either)] : []),
+          ...(ping ? [] : CALLER_HEADERS.map((name) => parameter(name, agent && name === SESSION_HEADER))),
+          ...(here === undefined ? [parameter(MACHINE_HEADER, false)] : []),
+          ...(remote && !ping ? PEER_HEADERS.map((name) => parameter(name, peer)) : []),
+        ],
+        extensions: {
+          "x-vibest-access": access,
+          ...(here !== undefined && { "x-vibest-here": here }),
+          ...(either && { "x-vibest-header-sets": [[PROTOCOL_HEADER], PEER_HEADERS] }),
+        },
+      })
+    },
+  })
+
+  return operations
+}
+
+const withHeaders = (operation: OpenApi.OpenAPISpecOperation, own: Declared | undefined) => {
+  if (own === undefined) return operation
+  const named = new Set(operation.parameters.map((p) => p.name))
+
+  return {
+    ...operation,
+    parameters: [...operation.parameters, ...own.headers.filter((header) => !named.has(header.name))],
+    security: [{}, { bearer: [] }],
+    ...own.extensions,
+  }
+}
+
+export const withContract =
+  <Id extends string, Groups extends HttpApiGroup.Constraint>(api: HttpApi.HttpApi<Id, Groups>) =>
+  (spec: Partial<OpenApi.OpenAPISpec>) => {
+    const operations = declared(api)
+
+    const paths = Object.fromEntries(
+      Object.entries(spec.paths ?? {}).map(([route, item]) => [
+        route,
+        Object.fromEntries(
+          Object.entries(item).map(([key, value]) => {
+            const method = METHODS.find((m) => m === key)
+            const operation = method === undefined ? undefined : item[method]
+
+            return [
+              key,
+              operation === undefined ? value : withHeaders(operation, operations.get(operation.operationId)),
+            ]
+          }),
+        ),
+      ]),
+    )
+
+    const info = { ...spec.info, "x-vibest-generation": GENERATION }
+
+    const bearer = {
+      type: "http",
+      scheme: "bearer",
+      description: `${described(AUTHORIZATION_HEADER)}; vibest.sock takes no authorization`,
+    }
+
+    return {
+      ...spec,
+      info,
+      paths,
+      components: { ...spec.components, securitySchemes: { ...spec.components?.securitySchemes, bearer } },
+    }
+  }

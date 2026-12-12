@@ -108,19 +108,6 @@ describe("vibest CLI without vibestd", () => {
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
     TIMEOUT,
   )
-
-  it.effect(
-    "send to a vibestd without request ids carries none and is not sent again when its connection drops",
-    () =>
-      Effect.gen(function* () {
-        const d = yield* fakeServer({ http: true }, (n) => (n === 1 ? undefined : { sessionId: id }))
-        const r = yield* d.send
-        assert.strictEqual(r.code, 1, r.stdout)
-        assert.lengthOf(d.sends, 1)
-        assert.isUndefined(d.sends[0]!.request)
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
-    TIMEOUT,
-  )
 })
 
 describe("bare vibest --detach and non-TTY session.claim", () => {

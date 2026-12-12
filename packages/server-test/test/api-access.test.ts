@@ -11,6 +11,7 @@ import { GENERATION_HEADER, PROJECT_HEADER } from "@vibest/schema/headers"
 import { randomId } from "@vibest/schema/id"
 import { Credential, Generate, Integration } from "@vibest/schema/provider"
 import { EdgeMutual } from "@vibest/schema/session"
+import { PROTOCOL } from "@vibest/schema/version"
 import { authed, FakeRuntime, makeRepository, projectOf, until } from "@vibest/testkit/fakes"
 import { asClaimedEntry, asCli, asEntry, asSession, client, failureTag, test } from "@vibest/testkit/rpc-helpers"
 import { Cause, Effect, Exit, Option, Schema, Stream } from "effect"
@@ -187,7 +188,6 @@ describe("vibest.sock access and endpoint coverage", () => {
           c["server.automation"]["automation.update"]({ params: { automationId: "a" }, payload: { codeFile: "a.js" } }),
         ],
         ["automation.remove", c["server.automation"]["automation.remove"]({ params: { automationId: "a" } })],
-        ["automation.tick", c["server.automation"]["automation.tick"]({})],
         ["automation.runNow", c["server.automation"]["automation.runNow"]({ params: { automationId: "a" } })],
         ["issue.create", c["server.issue"]["issue.create"]({ headers: {}, payload: { title: "t" } })],
         ["issue.update", c["server.issue"]["issue.update"]({ headers: {}, params: { issueId: "1" }, payload: {} })],
@@ -315,6 +315,12 @@ describe("vibest.sock access and endpoint coverage", () => {
         ([m]) => !STABLE_CALLS.has(m),
       ))
         assert.strictEqual(failureTag(yield* Effect.exit(call)), "ProtocolRejected", method)
+      assert.deepInclude(yield* Effect.flip(otherGeneration["server.server"]["server.concurrency"]({})), {
+        protocol: PROTOCOL,
+        callerProtocol: null,
+        generation: GENERATION,
+        callerGeneration: String(GENERATION + 1),
+      })
       assert.isTrue(REMOTE_CALLS.has("server.ping"))
       assert.match(
         yield* refusal(remote["server.server"]["server.stop"]({ payload: { instance: "x" } })),

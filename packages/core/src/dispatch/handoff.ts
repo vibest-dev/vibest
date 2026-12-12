@@ -17,7 +17,6 @@ import { Cause, Effect, Predicate, Ref } from "effect"
 import { archived, exitedAt, terminalOf } from "../database/rows.ts"
 import { Harness, harnessList, preflight } from "../harness.ts"
 import { Harnesses, unprovided } from "../harness/registry.ts"
-import { Identity } from "../identity.ts"
 import { IssueStore } from "../issue/store.ts"
 import { Plugins, type Routing } from "../plugin.ts"
 import { Runtimes, type Terminal } from "../runtime/registry.ts"
@@ -36,7 +35,6 @@ export interface HandoffInput {
   readonly harness?: HarnessId | undefined
   readonly provider?: string | undefined
   readonly model?: string | undefined
-  readonly machine?: string | undefined
 }
 
 export interface HandedOff {
@@ -73,12 +71,9 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
     const locks = yield* SessionLocks.Service
     const launcher = yield* Launcher.Service
     const executions = yield* Executions.Service
-    const identity = yield* Identity.Service
     const issueStore = yield* IssueStore.Service
     const secrets = yield* Secret.Service
     const { startOf, provided, chosenRuntime } = start
-
-    const isHere = (machine: string) => machine === "" || machine === "local" || machine === identity.name
 
     const closed = (terminal: ReturnType<typeof terminalOf>) =>
       terminal === null
@@ -111,18 +106,11 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
 
       return yield* Effect.gen(function* () {
         const from = session.choice
-        const away = input.machine !== undefined && !isHere(input.machine)
         const provider = input.provider ?? (input.harness === undefined ? (from.provider ?? undefined) : undefined)
 
         const model =
           input.model ??
           (input.harness === undefined && input.provider === undefined ? (from.model ?? undefined) : undefined)
-
-        if (away)
-          return yield* new HandoffRefused({
-            sessionId: id,
-            message: `${id} runs on ${identity.name}; a handoff to another machine is not supported yet`,
-          })
 
         const { root } = yield* launcher.locate(session).pipe(Effect.orElseSucceed(() => ({ root: "" })))
         const task = (yield* sessionStore.sessionRecord(id, Number.MAX_SAFE_INTEGER)).task

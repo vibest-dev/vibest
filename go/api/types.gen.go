@@ -2,18 +2,6 @@ package api
 
 import "encoding/json"
 
-const CapabilityAutomation = "automation"
-const CapabilityCodemode = "codemode"
-const CapabilityEvents = "events"
-const CapabilityHarnessSetup = "harnessSetup"
-const CapabilityHeapDump = "heapDump"
-const CapabilityHttp = "http"
-const CapabilityMcp = "mcp"
-const CapabilityProjects = "projects"
-const CapabilityRequests = "requests"
-const CapabilityStop = "stop"
-const CapabilityWatch = "watch"
-
 type Endpoint struct {
 	ID     string
 	Method string
@@ -30,7 +18,6 @@ var EndpointAttentionResolve = Endpoint{ID: "attention.resolve", Method: "POST",
 var EndpointAttentionUi = Endpoint{ID: "attention.ui", Method: "GET", Path: "/api/attention/{attentionId}/ui", SSE: false}
 var EndpointAutomationList = Endpoint{ID: "automation.list", Method: "GET", Path: "/api/automation", SSE: false}
 var EndpointAutomationCreate = Endpoint{ID: "automation.create", Method: "POST", Path: "/api/automation", SSE: false}
-var EndpointAutomationTick = Endpoint{ID: "automation.tick", Method: "POST", Path: "/api/automation/tick", SSE: false}
 var EndpointAutomationGet = Endpoint{ID: "automation.get", Method: "GET", Path: "/api/automation/{automationId}", SSE: false}
 var EndpointAutomationUpdate = Endpoint{ID: "automation.update", Method: "PATCH", Path: "/api/automation/{automationId}", SSE: false}
 var EndpointAutomationRemove = Endpoint{ID: "automation.remove", Method: "DELETE", Path: "/api/automation/{automationId}", SSE: false}
@@ -141,7 +128,6 @@ var AllEndpoints = []Endpoint{
 	EndpointAttentionUi,
 	EndpointAutomationList,
 	EndpointAutomationCreate,
-	EndpointAutomationTick,
 	EndpointAutomationGet,
 	EndpointAutomationUpdate,
 	EndpointAutomationRemove,
@@ -4037,11 +4023,11 @@ type MachineInfoStatus string
 const MachineInfoStatusConnecting MachineInfoStatus = "connecting"
 const MachineInfoStatusConnected MachineInfoStatus = "connected"
 const MachineInfoStatusNeedsLogin MachineInfoStatus = "needs_login"
-const MachineInfoStatusNeedsUpdate MachineInfoStatus = "needs_update"
+const MachineInfoStatusNeedsUpgrade MachineInfoStatus = "needs_upgrade"
 const MachineInfoStatusUnreachable MachineInfoStatus = "unreachable"
 
 func (v MachineInfoStatus) serdeEnum() serdeEnum {
-	return serdeEnum{name: "MachineInfoStatus", variants: []string{"connecting", "connected", "needs_login", "needs_update", "unreachable"}}
+	return serdeEnum{name: "MachineInfoStatus", variants: []string{"connecting", "connected", "needs_login", "needs_upgrade", "unreachable"}}
 }
 
 func (v *MachineInfoStatus) UnmarshalJSON(data []byte) error {
@@ -4226,11 +4212,11 @@ type MachineUnavailableEncodedStatus string
 const MachineUnavailableEncodedStatusConnecting MachineUnavailableEncodedStatus = "connecting"
 const MachineUnavailableEncodedStatusConnected MachineUnavailableEncodedStatus = "connected"
 const MachineUnavailableEncodedStatusNeedsLogin MachineUnavailableEncodedStatus = "needs_login"
-const MachineUnavailableEncodedStatusNeedsUpdate MachineUnavailableEncodedStatus = "needs_update"
+const MachineUnavailableEncodedStatusNeedsUpgrade MachineUnavailableEncodedStatus = "needs_upgrade"
 const MachineUnavailableEncodedStatusUnreachable MachineUnavailableEncodedStatus = "unreachable"
 
 func (v MachineUnavailableEncodedStatus) serdeEnum() serdeEnum {
-	return serdeEnum{name: "MachineUnavailableEncodedStatus", variants: []string{"connecting", "connected", "needs_login", "needs_update", "unreachable"}}
+	return serdeEnum{name: "MachineUnavailableEncodedStatus", variants: []string{"connecting", "connected", "needs_login", "needs_upgrade", "unreachable"}}
 }
 
 func (v *MachineUnavailableEncodedStatus) UnmarshalJSON(data []byte) error {
@@ -5655,14 +5641,16 @@ func (v *PromptTooLargeEncoded) UnmarshalJSON(data []byte) error {
 }
 
 type ProtocolRejectedEncoded struct {
-	Tag            string         `json:"_tag"`
-	Message        string         `json:"message"`
-	Action         string         `json:"action"`
-	ActionBy       *ErrorActionBy `json:"actionBy,omitzero"`
-	Protocol       Float          `json:"protocol"`
-	Version        string         `json:"version"`
-	Method         string         `json:"method"`
-	CallerProtocol *string        `json:"callerProtocol" vibest:"nullable"`
+	Tag              string         `json:"_tag"`
+	Message          string         `json:"message"`
+	Action           string         `json:"action"`
+	ActionBy         *ErrorActionBy `json:"actionBy,omitzero"`
+	Protocol         Float          `json:"protocol"`
+	Version          string         `json:"version"`
+	Method           string         `json:"method"`
+	CallerProtocol   *string        `json:"callerProtocol" vibest:"nullable"`
+	Generation       *Float         `json:"generation,omitzero"`
+	CallerGeneration *string        `json:"callerGeneration,omitzero"`
 }
 
 func (v ProtocolRejectedEncoded) MarshalJSON() ([]byte, error) {
@@ -6324,7 +6312,6 @@ type SessionHandoffInput struct {
 	Harness  *string `json:"harness,omitzero"`
 	Provider *string `json:"provider,omitzero"`
 	Model    *string `json:"model,omitzero"`
-	Machine  *string `json:"machine,omitzero"`
 }
 
 func (v SessionHandoffInput) MarshalJSON() ([]byte, error) {

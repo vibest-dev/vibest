@@ -12,7 +12,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M5",
     title:
-      "clear failures: an unknown machine, vibest missing on the target (needs_update), a vibest only the interactive login shell's rc puts on PATH, as bun and npm do, is found (the add reaches the vibestd already added), ssh exiting 255, the target being this vibestd, agents running vibest connect, machine add or machine login, ssh refusing the key (needs_login, a call fails naming vibest machine login, which logs in and reconnects at once), and a different vibestd behind the target (unreachable saying so)",
+      "clear failures: an unknown machine, vibest missing on the target (needs_upgrade), a vibest only the interactive login shell's rc puts on PATH, as bun and npm do, is found (the add reaches the vibestd already added), ssh exiting 255, the target being this vibestd, agents running vibest connect, machine add or machine login, ssh refusing the key (needs_login, a call fails naming vibest machine login, which logs in and reconnects at once), and a different vibestd behind the target (unreachable saying so)",
     run: async (w) => {
       let s: Setup | undefined
 
