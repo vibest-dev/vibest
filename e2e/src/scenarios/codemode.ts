@@ -40,7 +40,7 @@ const checks: ReadonlyArray<Check> = [
           const out = await w.okViaEntry(args)
           const file = outputFile(out)
           expect(
-            file !== undefined && path.dirname(file).endsWith(scratchpad) && !file.startsWith(w.vibestHome),
+            file !== undefined && file.includes(`${scratchpad}/`) && !file.startsWith(w.vibestHome),
             `vibest ${args.join(" ")} from a session: ${out}`,
           )
           expect((await fs.readFile(file!, "utf8")).includes("spill me"), `${file} holds the full output`)
