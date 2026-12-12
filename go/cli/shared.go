@@ -25,21 +25,39 @@ func isEmptyInput(text string) bool {
 	return strings.TrimFunc(text, isJSWhitespace) == ""
 }
 
-func readTextInput(raw, what string) (string, bool) {
+type textInputKind int
+
+const (
+	textInputEmpty textInputKind = iota
+	textInputStdin
+)
+
+type textInputError struct {
+	kind  textInputKind
+	what  string
+	cause error
+}
+
+func (e *textInputError) Error() string {
+	if e.kind == textInputStdin {
+		return "StdinReadFailed: " + sock.OSErrorText(e.cause)
+	}
+	return guidance("InvalidInput", "the "+e.what+" is empty", "Give the "+e.what+"; nothing was sent.", "caller")
+}
+
+func readTextInput(raw, what string) (string, error) {
 	text := raw
 	if raw == "-" {
 		data, err := io.ReadAll(os.Stdin)
 		if err != nil {
-			exitText("StdinReadFailed: " + sock.OSErrorText(err))
-			return "", false
+			return "", &textInputError{kind: textInputStdin, what: what, cause: err}
 		}
 		text = lossyString(data)
 	}
 	if isEmptyInput(text) {
-		exitText(guidance("InvalidInput", "the "+what+" is empty", "Give the "+what+"; nothing was sent.", "caller"))
-		return "", false
+		return "", &textInputError{kind: textInputEmpty, what: what}
 	}
-	return text, true
+	return text, nil
 }
 
 func lossyString(data []byte) string {

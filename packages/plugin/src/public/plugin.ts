@@ -52,6 +52,18 @@ type Hook<Spec, Failures extends Record<keyof Spec, unknown>> = <Name extends ke
   callback: (event: Spec[Name]) => Effect.Effect<void, Failures[Name]>,
 ) => Effect.Effect<Registration, never, Scope.Scope>
 
+type Subscribed<Kind extends "stream" | "list", T extends EventType> = Kind extends "stream"
+  ? Stream.Stream<EventOf<T>>
+  : AsyncIterable<EventOf<T>>
+
+type Subscribe<Kind extends "stream" | "list"> = {
+  (): Subscribed<Kind, EventType>
+  <const T extends readonly [EventType, ...ReadonlyArray<EventType>]>(input: {
+    readonly types: T
+  }): Subscribed<Kind, T[number] & EventType>
+  (input?: { readonly types?: ReadonlyArray<EventType> }): Subscribed<Kind, EventType>
+}
+
 export interface Context {
   readonly options: PluginOptions
   readonly session: {
@@ -62,9 +74,7 @@ export interface Context {
     readonly stop: (sessionId: string) => Effect.Effect<boolean, SessionStopFailed>
   }
   readonly event: {
-    readonly subscribe: <T extends EventType = EventType>(input?: {
-      readonly types?: ReadonlyArray<T>
-    }) => Stream.Stream<EventOf<T>>
+    readonly subscribe: Subscribe<"stream">
   }
   readonly agent: { readonly hook: Hook<AgentHooks, AgentFailures> }
   readonly tool: { readonly hook: Hook<ToolHooks, ToolFailures> }
@@ -107,9 +117,7 @@ export interface PromiseContext {
     readonly stop: (sessionId: string) => Promise<boolean>
   }
   readonly event: {
-    readonly subscribe: <T extends EventType = EventType>(input?: {
-      readonly types?: ReadonlyArray<T>
-    }) => AsyncIterable<EventOf<T>>
+    readonly subscribe: Subscribe<"list">
   }
   readonly agent: { readonly hook: PromiseHook<AgentHooks> }
   readonly tool: { readonly hook: PromiseHook<ToolHooks> }

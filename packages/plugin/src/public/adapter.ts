@@ -24,10 +24,12 @@ import {
   StartBefore,
   StartWrites,
 } from "./events.ts"
-import type { SessionRefused, ToolRefused } from "./failures.ts"
+import type { SessionRefused, SessionSendFailed, SessionStopFailed, ToolRefused } from "./failures.ts"
 import type {
   Cleanup,
   Context,
+  EventOf,
+  EventType,
   Plugin,
   PromiseContext,
   PromisePlugin,
@@ -41,6 +43,12 @@ type Isolate = <A, E>(effect: Effect.Effect<A, E>) => Effect.Effect<A, E>
 
 const isSessionRefused = (cause: unknown): cause is SessionRefused => Predicate.isTagged(cause, "SessionRefused")
 const isToolRefused = (cause: unknown): cause is ToolRefused => Predicate.isTagged(cause, "ToolRefused")
+
+const isSessionSendFailed = (cause: unknown): cause is SessionSendFailed =>
+  Predicate.isTagged(cause, "SessionSendFailed")
+
+const isSessionStopFailed = (cause: unknown): cause is SessionStopFailed =>
+  Predicate.isTagged(cause, "SessionStopFailed")
 
 const refuseSession = (cause: unknown) => (isSessionRefused(cause) ? Effect.fail(cause) : Effect.die(cause))
 
@@ -131,6 +139,35 @@ const stopCall = Schema.decodeUnknownSync(Schema.Struct({ sessionId: SessionId }
 
 const info = Schema.decodeUnknownSync(SessionInfo)
 
+const subscribeStream = (subscribe: BuiltinContext["event"]["subscribe"]): Context["event"]["subscribe"] => {
+  function adapted(): Stream.Stream<EventOf<EventType>>
+  function adapted<const T extends readonly [EventType, ...ReadonlyArray<EventType>]>(input: {
+    readonly types: T
+  }): Stream.Stream<EventOf<T[number] & EventType>>
+  function adapted(input?: { readonly types?: ReadonlyArray<EventType> }): Stream.Stream<EventOf<EventType>>
+  function adapted(input?: { readonly types?: ReadonlyArray<EventType> }): Stream.Stream<EventOf<EventType>> {
+    return subscribe(input)
+  }
+
+  return adapted
+}
+
+const subscribeList = (
+  subscribe: Context["event"]["subscribe"],
+  iterable: <A>(stream: Stream.Stream<A>) => AsyncIterable<A>,
+): PromiseContext["event"]["subscribe"] => {
+  function adapted(): AsyncIterable<EventOf<EventType>>
+  function adapted<const T extends readonly [EventType, ...ReadonlyArray<EventType>]>(input: {
+    readonly types: T
+  }): AsyncIterable<EventOf<T[number] & EventType>>
+  function adapted(input?: { readonly types?: ReadonlyArray<EventType> }): AsyncIterable<EventOf<EventType>>
+  function adapted(input?: { readonly types?: ReadonlyArray<EventType> }): AsyncIterable<EventOf<EventType>> {
+    return iterable(subscribe(input))
+  }
+
+  return adapted
+}
+
 const contextOf = (host: BuiltinContext, isolate: Isolate): Context => ({
   options: host.options,
   session: {
@@ -153,7 +190,7 @@ const contextOf = (host: BuiltinContext, isolate: Isolate): Context => ({
         (call) => host.session.stop(call.sessionId),
       ),
   },
-  event: { subscribe: (input) => host.event.subscribe(input) },
+  event: { subscribe: subscribeStream(host.event.subscribe) },
   agent: {
     hook: (name, callback) =>
       name === "experimental.choose.before"
@@ -184,17 +221,23 @@ const promiseContextOf = (context: Context, pluginId: string) =>
     const call = <A>(operation: string, work: () => Promise<A>) =>
       Promise.resolve()
         .then(work)
-        .catch((cause: Error) =>
-          Promise.reject(Object.assign(new Error(cause.message, { cause }), { operation, pluginId })),
-        )
+        .catch((cause: unknown) => {
+          if (isSessionSendFailed(cause) || isSessionStopFailed(cause))
+            return Promise.reject(Object.assign(cause, { operation, pluginId }))
+          const error = cause instanceof Error ? cause : new Error(String(cause))
+
+          return Promise.reject(Object.assign(new Error(error.message, { cause: error }), { operation, pluginId }))
+        })
 
     const register = (registering: Effect.Effect<Registration, never, Scope.Scope>) =>
       run(registering).then((registration): PromiseRegistration => ({ dispose: () => run(registration.dispose) }))
 
     const iterators = new Set<AsyncIterator<unknown>>()
-    yield* Effect.addFinalizer(() =>
-      Effect.promise(() => Promise.all(Array.from(iterators, (iterator) => iterator.return?.()))),
-    )
+
+    const closeIterators = () =>
+      Effect.promise(() => Promise.all(Array.from(iterators, (iterator) => iterator.return?.())))
+
+    yield* Effect.addFinalizer(closeIterators)
 
     const iterable = <A>(stream: Stream.Stream<A>): AsyncIterable<A> => ({
       [Symbol.asyncIterator]: () => {
@@ -244,7 +287,7 @@ const promiseContextOf = (context: Context, pluginId: string) =>
         send: (sessionId, input) => call("session.send", () => run(context.session.send(sessionId, input))),
         stop: (sessionId) => call("session.stop", () => run(context.session.stop(sessionId))),
       },
-      event: { subscribe: (input) => iterable(context.event.subscribe(input)) },
+      event: { subscribe: subscribeList(context.event.subscribe, iterable) },
       agent: {
         hook: (name, callback) =>
           register(
@@ -258,7 +301,7 @@ const promiseContextOf = (context: Context, pluginId: string) =>
       experimental: { session: { status: (sessionId) => run(context.experimental.session.status(sessionId)) } },
     }
 
-    return Object.freeze(promiseContext)
+    return { promiseContext: Object.freeze(promiseContext), closeIterators }
   })
 
 const scopedFibers = (scope: Scope.Scope): ReadonlyArray<Fiber.Fiber<unknown, unknown>> => {
@@ -322,11 +365,15 @@ export const fromPublic =
           }),
           (outer: Services.Context<never>) => Services.merge(logging(outer), own),
         )
-      const promiseContext = yield* promiseContextOf(context, plugin.id)
+      const { promiseContext, closeIterators } = yield* promiseContextOf(context, plugin.id)
 
       yield* Effect.acquireRelease(
         settle(() => plugin.setup(promiseContext)),
-        (cleanup: Cleanup | void) => (cleanup === undefined ? Effect.void : settle(cleanup)),
+        (cleanup: Cleanup | void) =>
+          Effect.andThen(
+            Effect.uninterruptible(closeIterators()),
+            cleanup === undefined ? Effect.void : settle(cleanup),
+          ),
         { interruptible: true },
       )
     })

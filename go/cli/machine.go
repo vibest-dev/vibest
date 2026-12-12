@@ -20,7 +20,7 @@ func machineCommand() *Command {
 					{ID: "install", Long: "install", Help: "When vibest is missing there or older than this one, install this version there without asking (without a terminal, add fails instead)", Action: SetTrue},
 				},
 				Run:    machineAdd,
-				Prints: "plain text: the machine added and its notes",
+				Prints: "one line of JSON: the machine added and its notes",
 			},
 			{
 				Name:      "upgrade",

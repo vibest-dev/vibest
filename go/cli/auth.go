@@ -33,7 +33,6 @@ func authCommand() *Command {
 				Args: []*Arg{
 					{ID: "target", Help: "The integration: its id or name", ValueName: "integration"},
 					{ID: "method", Long: "method", Help: "Authentication method id", ValueName: "method"},
-					{ID: "answers", Long: "answer", Help: "Provider form answer (key=value; repeat for multiple fields)", ValueName: "key=value", Action: Append},
 				},
 				Run:    authLogin,
 				Prints: "plain text: the sign-in steps, asked in this terminal",
@@ -68,7 +67,7 @@ func authLs(m *Matches) int {
 }
 
 func authLogin(m *Matches) int {
-	return exitWith(login(m, m.Optional("target"), m.Optional("method"), m.Values("answers")))
+	return exitWith(login(m, m.Optional("target"), m.Optional("method")))
 }
 
 func authRemove(m *Matches) int {
@@ -188,7 +187,7 @@ func resolveIntegration(integrations []any, target string) (any, error) {
 	return nil, failure("AmbiguousName", "integration name \""+target+"\" matches "+idsOf(matches))
 }
 
-func login(m *Matches, target, method *string, answers []string) error {
+func login(m *Matches, target, method *string) error {
 	if target == nil {
 		if err := requireInteractive("Pass an integration id or name when running without an interactive terminal"); err != nil {
 			return err
@@ -212,12 +211,6 @@ func login(m *Matches, target, method *string, answers []string) error {
 	chosen, err := chooseMethod(integration, name, method)
 	if err != nil {
 		return err
-	}
-	if len(answers) > 0 {
-		if index := strings.IndexByte(answers[0], '='); index > 0 {
-			return failure("InvalidInput", "unknown form field "+answers[0][:index])
-		}
-		return failure("InvalidInput", "expected --answer key=value")
 	}
 	if stringAt(chosen, "type") == "oauth" {
 		return loginOAuth(m, integration, name)

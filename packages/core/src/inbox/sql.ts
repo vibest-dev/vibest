@@ -22,9 +22,18 @@ export const inboxWhere = (
   where: Statement.Fragment,
   order: Statement.Fragment = sql`m.id`,
 ) =>
-  sql<InboxColumns>`SELECT m.id, m.recipient_session_id AS session_id, m.sender_type, m.sender_session_id, m.sender_agent, m.sender_title,
-      m.sender_machine, m.sender_plugin, m.text, m.status, m.delivery
-    FROM inbox m WHERE ${where} ORDER BY ${order}`.pipe(Effect.flatMap((rows) => decodeInbox(rows.map(toInbox))))
+  sql<InboxColumns & { readonly requestId: string | null }>`SELECT m.id, m.recipient_session_id AS session_id,
+      m.sender_type, m.sender_session_id, m.sender_agent, m.sender_title, m.sender_machine, m.sender_plugin, m.text,
+      m.status, m.delivery, m.request_id
+    FROM inbox m WHERE ${where} ORDER BY ${order}`.pipe(
+    Effect.flatMap((rows) =>
+      decodeInbox(rows.map(toInbox)).pipe(
+        Effect.map((decoded) =>
+          decoded.map((row, index) => ({ ...row, requestId: rows[index]?.requestId || undefined })),
+        ),
+      ),
+    ),
+  )
 
 export const inboxIn = (sql: SqlClient.SqlClient, recipient: string, ids: ReadonlyArray<number>) =>
   inboxWhere(sql, sql`m.recipient_session_id = ${recipient} AND ${sql.in("m.id", ids)}`)
