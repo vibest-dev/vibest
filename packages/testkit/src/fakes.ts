@@ -184,7 +184,6 @@ export const runVibestd = (cwd: string, env: Record<string, string>) =>
 
 export const inertSecret = Secret.Service.of({
   list: Effect.die("unused"),
-  reveal: () => Effect.die("unused"),
   set: () => Effect.die("unused"),
   remove: () => Effect.die("unused"),
   known: Effect.die("unused"),

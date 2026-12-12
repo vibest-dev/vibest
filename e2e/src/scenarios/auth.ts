@@ -121,15 +121,6 @@ const checks: ReadonlyArray<Check> = [
           `login without a terminal: ${refused.stderr}`,
         )
 
-        const agent = await w.vibest(["auth", "login", "local"], { env: { VIBEST_SESSION_ID: "ses_agent" } })
-
-        expect(
-          agent.code !== 0 &&
-            agent.stderr.trim() ===
-              "Forbidden: vibest auth login is for the user, and agents never handle secret values\nNext (the user): Ask the user to run `vibest auth login local` in a terminal of their own.",
-          `login from an agent: ${agent.stderr}`,
-        )
-
         const login = await w.tty(["auth", "login", "local"], `${FAKE_KEY}\n`)
         expect(login.code === 0 && login.stdout.includes("Connected to Local judge"), `auth login: ${login.stdout}`)
         expect(!login.stdout.includes(FAKE_KEY), "the typed key is not echoed")

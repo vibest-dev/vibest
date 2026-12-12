@@ -69,10 +69,6 @@ func TestRunValidationAttachmentsCapabilityGatesAndHarnessGuard(t *testing.T) {
 	if folder.Code != 1 || folder.Stderr != "InvalidInput: --file folder is not a regular file\n" {
 		t.Errorf("%+v", folder)
 	}
-	stopped := h.run(t, []string{"run", "do work"}, "VIBEST_SESSION_ID=ses_parent")
-	if stopped.Code != 1 || !strings.HasPrefix(stopped.Stderr, "ServerUnavailable: vibestd is unreachable on ") || h.sentinelRan() {
-		t.Errorf("%+v", stopped)
-	}
 	twoWords := h.run(t, []string{"run", "claude", "do work"}, "VIBEST_SESSION_ID=ses_parent")
 	if twoWords.Code != 2 || h.sentinelRan() {
 		t.Errorf("%+v", twoWords)
@@ -335,20 +331,20 @@ func TestStatusPrintsPingAndLoadAndUpdateNotice(t *testing.T) {
 
 func TestStatusLoadIsNullWhenUnreadAndNoticeSuppressedInSession(t *testing.T) {
 	h := harnessWithHomeAndWorkdir(t)
-	server := spawnOneShotServer(t, h.sock, "200 OK", `{"protocol":55,"version":"0.0.0","update":{"checked":1,"latest":"99.0.0","checking":false}}`)
+	server := spawnOneShotServer(t, h.sock, "200 OK", `{"protocol":56,"version":"0.0.0","update":{"checked":1,"latest":"99.0.0","checking":false}}`)
 	out := h.run(t, []string{"status"}, "VIBEST_SESSION_ID=ses_test")
 	req := server.one(t)
 	if out.Code != 0 || req.Route != "/api/server/ping" || out.Stderr != "" || h.sentinelRan() {
 		t.Fatalf("%+v", out)
 	}
-	if !strings.HasSuffix(out.Stdout, `"server":{"protocol":55,"version":"0.0.0","update":{"checked":1,"latest":"99.0.0","checking":false}},"load":null}`+"\n") {
+	if !strings.HasSuffix(out.Stdout, `"server":{"protocol":56,"version":"0.0.0","update":{"checked":1,"latest":"99.0.0","checking":false}},"load":null}`+"\n") {
 		t.Error(out.Stdout)
 	}
 }
 
 func TestStatusEmptySessionEnvDoesNotSuppressUpdateNotice(t *testing.T) {
 	h := harnessWithHomeAndWorkdir(t)
-	server := spawnOneShotServer(t, h.sock, "200 OK", `{"protocol":55,"version":"0.0.0","update":{"checked":1,"latest":"99.0.0","checking":false}}`)
+	server := spawnOneShotServer(t, h.sock, "200 OK", `{"protocol":56,"version":"0.0.0","update":{"checked":1,"latest":"99.0.0","checking":false}}`)
 	out := h.run(t, []string{"status"}, "VIBEST_SESSION_ID=")
 	req := server.one(t)
 	if out.Code != 0 || req.Route != "/api/server/ping" || h.sentinelRan() || out.Stderr != "vibest 99.0.0 is available (current: "+cliVersion(t)+"); upgrade with: vibest upgrade\n" {
@@ -487,13 +483,5 @@ func TestConnectAutostartsServerOnUnavailableAndReportsFailureWithCleanStdout(t 
 	recorded, err := os.ReadFile(record)
 	if out.Code != 1 || out.Stdout != "" || err != nil || strings.TrimSpace(string(recorded)) != "" || !strings.Contains(out.Stderr, "BootFailed: mock server declined to bind") {
 		t.Errorf("%+v %v", out, err)
-	}
-}
-
-func TestConnectRefusesAgentSessionWithoutExecingCLI(t *testing.T) {
-	h := newHarness(t, false)
-	out := h.run(t, []string{"connect"}, "VIBEST_SESSION_ID=ses_blocked")
-	if out.Code != 1 || h.sentinelRan() || out.Stdout != "" || !strings.Contains(out.Stderr, "Forbidden") {
-		t.Errorf("%+v", out)
 	}
 }

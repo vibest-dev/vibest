@@ -254,7 +254,7 @@ every machine runs its own vibestd, and machine A reaches machine B's vibestd ov
 ([multi-machine.md](multi-machine.md)). So no member takes a machine, a `Terminal` is only its id, `reset` names no
 machine, and vibest never installs, prepares or reaches another machine through a runtime.
 
-- `vibest machine add <name> <ssh target>` and `vibest machine rm <name>` (user only) and `vibest machine ls` are core's:
+- `vibest machine add <name> <ssh target>` and `vibest machine rm <name>` and `vibest machine ls` are core's:
   `add` runs `Ping` and `Remote.Hello` over `ssh <target> … vibest connect` and stores the machine row. Which runtimes
   and harnesses B has is B's own `vibest.json`; nothing is copied there.
 - `status()` is the runtime on this machine. `vibest machine ls` shows B's runtimes from B's last `Remote.Hello`, which

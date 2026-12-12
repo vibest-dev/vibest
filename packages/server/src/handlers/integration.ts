@@ -4,33 +4,20 @@ import { pageReply } from "@vibest/schema/page"
 import { Effect } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 
-import * as CallerChecks from "./caller.ts"
-
 export const IntegrationHandler = HttpApiBuilder.group(VibestApi, "server.integration", (handlers) =>
   Effect.gen(function* () {
-    const { userOnly } = yield* CallerChecks.Service
     const integrations = yield* Integrations.Service
 
     return handlers
       .handle("integration.list", () => Effect.map(integrations.list, (data) => pageReply({ data })))
       .handle("integration.connectKey", ({ params, payload }) =>
-        userOnly("integration.connectKey").pipe(
-          Effect.andThen(integrations.connectKey(params.integrationId, payload.key, payload.label)),
-        ),
+        integrations.connectKey(params.integrationId, payload.key, payload.label),
       )
-      .handle("integration.connectOAuth", ({ params }) =>
-        userOnly("integration.connectOAuth").pipe(Effect.andThen(integrations.oauth.connect(params.integrationId))),
-      )
-      .handle("integration.oauthStatus", ({ params }) =>
-        userOnly("integration.oauthStatus").pipe(Effect.andThen(integrations.oauth.status(params))),
-      )
+      .handle("integration.connectOAuth", ({ params }) => integrations.oauth.connect(params.integrationId))
+      .handle("integration.oauthStatus", ({ params }) => integrations.oauth.status(params))
       .handle("integration.oauthComplete", ({ params, payload }) =>
-        userOnly("integration.oauthComplete").pipe(
-          Effect.andThen(integrations.oauth.complete({ ...params, code: payload.code })),
-        ),
+        integrations.oauth.complete({ ...params, code: payload.code }),
       )
-      .handle("integration.oauthCancel", ({ params }) =>
-        userOnly("integration.oauthCancel").pipe(Effect.andThen(integrations.oauth.cancel(params))),
-      )
+      .handle("integration.oauthCancel", ({ params }) => integrations.oauth.cancel(params))
   }),
 )

@@ -1,6 +1,6 @@
 package sock
 
-const Protocol = "55"
+const Protocol = "56"
 
 const HeaderProtocol = "vibest-protocol"
 const HeaderGeneration = "vibest-generation"
@@ -15,3 +15,5 @@ const HeaderUserAgent = "user-agent"
 const HeaderVia = "via"
 
 var CallerEnvKeys = []string{"HC_TERMINAL_ID", "HC_TERMINAL_SOCKET", "HERDR_PANE_ID", "HERDR_SOCKET_PATH", "REX_BLOCK"}
+
+var SessionEnvKeys = []string{"VIBEST_SESSION_ID", "VIBEST_PROCESS_ID"}

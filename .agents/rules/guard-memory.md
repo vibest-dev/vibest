@@ -9,7 +9,7 @@
 5. The builtin plugin `vibest.guard` (`packages/plugin-builtins/src/guard.ts`) uses only `@vibest/plugin/builtin` and enforces minimal protocol self-protection invariants on shell tools (`bash`, `powershell`, `shell`):
    - Running `vibest` with `VIBEST_SESSION_ID` assigned, exported, unset, or cleared anywhere in the command (since caller identity comes from `VIBEST_SESSION_ID`).
    - Invoking socket/HTTP tools (`curl`, `nc`, `ncat`, `socat`, `wget`) targeting `vibestd`'s Unix socket (`vibest.sock`), or `vibest harness hook` (the hook scripts' transport to that socket), so an agent cannot forge hook calls.
-6. Everything else (`hc`, `rex`, `herdr`, `~/.vibest`, `gh`, file edits) is allowed by default unless a user plugin refuses it with `ToolRefused({ reason })`. Which `vibest` commands an agent may run is enforced directly where they run (`caller.ts` `userOnly`, `server.ts` `ACCESS`), not in the guard.
+6. Everything else (`hc`, `rex`, `herdr`, `~/.vibest`, `gh`, file edits) is allowed by default unless a user plugin refuses it with `ToolRefused({ reason })`. An agent runs every `vibest` command the user does, within its own project; that boundary is enforced where each call runs (`packages/server/src/handlers/caller.ts`), not in the guard.
 7. The guard checks what a tool call says; it is not a sandbox. A call is allowed unless a `tool.hook("experimental.execute.before")` plugin refuses it, and such a hook that crashes or times out is logged and skipped so a broken user plugin does not brick all tool calls.
 
 Status: in force (`packages/core/src/agent/guard.ts`, `packages/plugin-builtins/src/guard.ts`).

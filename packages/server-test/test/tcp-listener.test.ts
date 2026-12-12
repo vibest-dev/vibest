@@ -308,7 +308,7 @@ describe("the TCP listener", () => {
 
         const stop = yield* ask("POST", "/api/server/stop", { instance: "x" })
         assert.strictEqual(stop.status, 403)
-        assert.match(stop.body, /only the user stops vibestd/)
+        assert.match(stop.body, /server\.stop is called by this machine's vibest CLI/)
       }).pipe(Effect.provide(servedWithListener())),
   )
 

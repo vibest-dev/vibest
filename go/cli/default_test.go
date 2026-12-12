@@ -240,10 +240,6 @@ func TestDefaultRefusalsAndBinaryExecutionWithoutCLIFallback(t *testing.T) {
 		t.Fatalf("tty: %v", err)
 	}
 
-	agent := baseCommand(dir, vibestBin, dir).with("VIBEST_SESSION_ID=ses_agent").run(t)
-	if agent.Code != 1 || agent.Stdout != "" || !strings.Contains(agent.Stderr, "Forbidden: an agent may not run vibest.") {
-		t.Fatalf("agent: %+v", agent)
-	}
 	bare := baseCommand(dir, vibestBin, dir).run(t)
 	if bare.Code != 1 || !strings.Contains(bare.Stderr, "taking over this herdr terminal requires an interactive TTY") {
 		t.Fatalf("bare: %+v", bare)

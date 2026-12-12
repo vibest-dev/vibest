@@ -15,7 +15,7 @@ import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/ht
 
 import { described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
-import { AdmissionMiddleware, CallerMiddleware, ProtocolMiddleware, UserMiddleware } from "../middleware.ts"
+import { AdmissionMiddleware, CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
 import { InvalidCursor, Page, PageQuery } from "../page.ts"
 import { ProjectHeaders } from "../protocol.ts"
 import { BooleanFromQuery } from "../schemas.ts"
@@ -25,42 +25,35 @@ const endpoints = HttpApiGroup.make("server.project").add(
     payload: Project.AddInput,
     success: Project.Info,
     error: [Forbidden, NotInRepository, MachineNotFound, MachineUnavailable, MachineIncompatible],
-  }).pipe(described("Open project", "user")),
+  }).pipe(described("Open project", "agent")),
   HttpApiEndpoint.get("project.locate", "/api/project/location", {
     query: { directory: LocalPath },
     success: Project.Info,
     error: [Forbidden, NotInRepository, ProjectNotFound],
-  })
-    .middleware(UserMiddleware)
-    .pipe(described("Find the project of a folder", "user")),
+  }).pipe(described("Find the project of a folder", "agent")),
   HttpApiEndpoint.post("project.create", "/api/project", {
     payload: Project.CreateInput,
     success: Project.Created,
     error: [Forbidden, ProjectCreateFailed],
   })
-    .middleware(UserMiddleware)
     .middleware(AdmissionMiddleware)
-    .pipe(described("Create multi-repo project", "user")),
+    .pipe(described("Create multi-repo project", "agent")),
   HttpApiEndpoint.patch("project.move", "/api/project/location", {
     payload: Project.MoveInput,
     success: Project.Moved,
     error: [Forbidden, NotInRepository, ProjectMoveRefused],
-  })
-    .middleware(UserMiddleware)
-    .pipe(described("Move project", "user")),
+  }).pipe(described("Move project", "agent")),
   HttpApiEndpoint.post("project.archive", "/api/project/:projectId/archive", {
     params: Schema.Struct({ projectId: Schema.String }),
     payload: Project.ArchiveInput,
     success: Project.Archived,
     error: [Forbidden, ProjectNotFound, ProjectArchiveRefused],
-  }).pipe(described("Archive project", "user")),
+  }).pipe(described("Archive project", "agent")),
   HttpApiEndpoint.get("project.list", "/api/project", {
     query: Schema.Struct({ archived: Schema.optional(BooleanFromQuery), ...PageQuery }),
     success: Page("ProjectPage", Project.Info),
     error: [Forbidden, InvalidCursor],
-  })
-    .middleware(UserMiddleware)
-    .pipe(described("List projects", "user")),
+  }).pipe(described("List projects", "agent")),
   HttpApiEndpoint.get("project.current", "/api/project/current", {
     headers: ProjectHeaders,
     success: Project.Folder,

@@ -1,36 +1,14 @@
 import { Logging } from "@vibest/client/logging"
-import { Forbidden } from "@vibest/protocol/errors"
 import { Rendered, renderError } from "@vibest/schema/guided-error"
 import { EmbeddedAssets, Layout, VibestCommand } from "@vibest/schema/layout"
 import * as Serve from "@vibest/server/serve"
-import { Cause, Config, Console, Effect, Exit, Layer, Option, type Runtime, Schema } from "effect"
+import { Cause, Console, Effect, Exit, Layer, Option, type Runtime, Schema } from "effect"
 
 import * as Platform from "#platform"
 
 import { materializeEmbedded } from "./embedded-assets.ts"
 import { updater } from "./update-check.ts"
 import { VERSION } from "./version.ts"
-
-const userOnlyRefusal = (command: string, sessionId: string) =>
-  `an agent may not run vibest ${command}. This shell carries agent session ${sessionId}`
-
-const userOnly = (command: string) =>
-  Config.option(Config.String("VIBEST_SESSION_ID")).pipe(
-    Effect.orDie,
-    Effect.flatMap((value) => {
-      const sessionId = Option.getOrUndefined(value) || undefined
-
-      return sessionId !== undefined
-        ? Effect.fail(
-            new Forbidden({
-              method: `vibest ${command}`,
-              message: userOnlyRefusal(command, sessionId),
-              actionBy: "user",
-            }),
-          )
-        : Effect.void
-    }),
-  )
 
 const printFailure = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   effect.pipe(
@@ -57,18 +35,14 @@ const teardown: Runtime.Teardown = (exit, onExit) => {
 const replacements = [...Platform.replacements, Platform.app({ version: VERSION }), Platform.updateCheck(updater)]
 
 const runForeground = () =>
-  userOnly("server start").pipe(
-    Effect.andThen(
-      Effect.gen(function* () {
-        const layout = yield* Layout
+  Effect.gen(function* () {
+    const layout = yield* Layout
 
-        yield* Effect.sync(() => materializeEmbedded(layout.home))
-        yield* Console.log(`vibestd log: ${layout.log}`)
+    yield* Effect.sync(() => materializeEmbedded(layout.home))
+    yield* Console.log(`vibestd log: ${layout.log}`)
 
-        return yield* Serve.run(Platform.server, replacements)
-      }),
-    ),
-  )
+    return yield* Serve.run(Platform.server, replacements)
+  })
 
 const serverLog = Layer.unwrap(
   Effect.gen(function* () {

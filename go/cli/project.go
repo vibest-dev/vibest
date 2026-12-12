@@ -18,7 +18,7 @@ func projectCommand() *Command {
 		Subcommands: []*Command{
 			{
 				Name:  "create",
-				About: "For working on several repositories together. One git repository is already a project: cd into it and run vibest. Copies each repository into a new directory, one folder each, and leaves your originals untouched. The new directory must not be inside a git repository. Example: vibest project create ~/work/combo --from ~/code/shop --from ~/code/admin. Only the user runs this",
+				About: "For working on several repositories together. One git repository is already a project: cd into it and run vibest. Copies each repository into a new directory, one folder each, and leaves your originals untouched. The new directory must not be inside a git repository. Example: vibest project create ~/work/combo --from ~/code/shop --from ~/code/admin",
 				Args: []*Arg{
 					{ID: "directory", Help: "The project directory to create, or an empty directory to use", ValueName: "directory", Required: true},
 					{ID: "from", Long: "from", Help: "A git repository to copy in, as a folder named after it. Repeat for each repository", ValueName: "from", Action: Append, Required: true},
@@ -37,7 +37,7 @@ func projectCommand() *Command {
 			},
 			{
 				Name:  "add",
-				About: "Record a checkout as a project without opening a session, so another machine can run agents in it (the project.add operation). Only the user runs this",
+				About: "Record a checkout as a project without opening a session, so another machine can run agents in it (the project.add operation)",
 				Args: []*Arg{
 					{ID: "directory", ValueName: "directory", Defaults: []string{"."}},
 				},
@@ -45,7 +45,7 @@ func projectCommand() *Command {
 			},
 			{
 				Name:  "move",
-				About: "Continue, here, the project recorded at an old directory: same id, memory and sessions. Run it inside the repository at its new place, and only when the old directory is gone. Prints git worktree repair for each of your worktrees outside vibest's. Only the user runs this",
+				About: "Continue, here, the project recorded at an old directory: same id, memory and sessions. Run it inside the repository at its new place, and only when the old directory is gone. Prints git worktree repair for each of your worktrees outside vibest's",
 				Args: []*Arg{
 					{ID: "old_directory", ValueName: "old-directory", Required: true},
 				},
@@ -53,7 +53,7 @@ func projectCommand() *Command {
 			},
 			{
 				Name:  "archive",
-				About: "Hide a project from vibest: its automations are paused, exited unarchived sessions are archived (a worktree with changes is kept), and it leaves the project list. Its repository and its project folder (memory, notes, artifacts, issues) are kept, and running vibest in it again brings it back. Refused while it has live sessions, unless --force archives them first. Only the user runs this",
+				About: "Hide a project from vibest: its automations are paused, exited unarchived sessions are archived (a worktree with changes is kept), and it leaves the project list. Its repository and its project folder (memory, notes, artifacts, issues) are kept, and running vibest in it again brings it back. Refused while it has live sessions, unless --force archives them first",
 				Args: []*Arg{
 					{ID: "project", Help: "The project: its id (prj_…), a unique prefix of it, or a folder in it. Default: here", ValueName: "project", Defaults: []string{"."}},
 					{ID: "force", Long: "force", Help: "Archive the project's live sessions too", Action: SetTrue},
@@ -62,7 +62,7 @@ func projectCommand() *Command {
 			},
 			{
 				Name:  "ls",
-				About: "The projects on this machine as JSON, a page at a time; pass cursor.next as --cursor for the next page. --all includes archived projects. Only the user runs this",
+				About: "The projects on this machine as JSON, a page at a time; pass cursor.next as --cursor for the next page. --all includes archived projects. An agent session sees only its own project",
 				Args: []*Arg{
 					{ID: "all", Long: "all", Help: "Include archived projects", Action: SetTrue},
 					{ID: "limit", Long: "limit", Help: "At most this many projects (default 50, at most 500)", ValueName: "integer"},
@@ -77,17 +77,11 @@ func projectCommand() *Command {
 const projectCreateTimeout = 300 * time.Second
 
 func projectLs(m *Matches) int {
-	if refusedToAgent("project ls") {
-		return 1
-	}
 	route := buildQuery("/api/project", queryParam{"archived", new(strconv.FormatBool(m.Flag("all")))}, queryParam{"limit", m.Optional("limit")}, queryParam{"cursor", m.Optional("cursor")})
 	return executeAnswer("GET", route, nil)
 }
 
 func projectCreate(m *Matches) int {
-	if refusedToAgent("project create") {
-		return 1
-	}
 	directory, _ := m.Value("directory")
 	target, ok := resolveFromCwd(directory)
 	if !ok {
@@ -172,9 +166,6 @@ func projectClone(m *Matches) int {
 }
 
 func projectAdd(m *Matches) int {
-	if refusedToAgent("project add") {
-		return 1
-	}
 	directory, _ := m.Value("directory")
 	root, ok := resolveFromCwd(directory)
 	if !ok {
@@ -186,9 +177,6 @@ func projectAdd(m *Matches) int {
 }
 
 func projectMove(m *Matches) int {
-	if refusedToAgent("project move") {
-		return 1
-	}
 	old, _ := m.Value("old_directory")
 	from, ok := resolveFromCwd(old)
 	here, okHere := currentDirectory()
@@ -209,9 +197,6 @@ func projectMove(m *Matches) int {
 }
 
 func projectArchive(m *Matches) int {
-	if refusedToAgent("project archive") {
-		return 1
-	}
 	project, _ := m.Value("project")
 	if !isProjectPrefix(project) {
 		resolved, ok := resolveFromCwd(project)

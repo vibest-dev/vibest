@@ -3,7 +3,7 @@ import { OpenApi } from "effect/http-api"
 
 import type { Cli } from "./cli.ts"
 
-export type Access = "open" | "session" | "agent" | "owner" | "user" | "cli" | "self" | "remote"
+export type Access = "open" | "session" | "agent" | "owner" | "cli" | "self" | "remote"
 
 export type AccessLevel = Access | readonly Access[]
 

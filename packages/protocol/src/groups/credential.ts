@@ -21,12 +21,12 @@ const endpoints = HttpApiGroup.make("server.credential").add(
     params: credentialParam,
     success: HttpApiSchema.NoContent,
     error: [Forbidden, ServiceUnavailable],
-  }).pipe(described("Activate credential", "user", { description: "Activate a stored integration credential." })),
+  }).pipe(described("Activate credential", "agent", { description: "Activate a stored integration credential." })),
   HttpApiEndpoint.delete("credential.remove", "/api/credential/:credentialId", {
     params: credentialParam,
     success: HttpApiSchema.NoContent,
     error: [Forbidden, ServiceUnavailable],
-  }).pipe(described("Remove credential", "user", { description: "Remove a stored integration credential." })),
+  }).pipe(described("Remove credential", "agent", { description: "Remove a stored integration credential." })),
 )
 
 export type CredentialEndpoint = HttpApiGroup.Endpoints<typeof endpoints>

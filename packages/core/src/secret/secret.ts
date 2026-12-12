@@ -21,7 +21,6 @@ export interface SetInput {
 
 export interface Interface {
   readonly list: Effect.Effect<ReadonlyArray<Info>, ServiceUnavailable>
-  readonly reveal: (name: string) => Effect.Effect<string, SecretNotFound | ServiceUnavailable>
   readonly set: (input: SetInput) => Effect.Effect<void, ServiceUnavailable>
   readonly remove: (name: string) => Effect.Effect<void, SecretNotFound | ServiceUnavailable>
   readonly known: Effect.Effect<ReadonlyArray<Redact.Known>, ServiceUnavailable>
@@ -126,15 +125,6 @@ export const make = Effect.gen(function* () {
       ...secrets.map(({ name, description, updatedAt }) => ({ name, description, updatedAt })),
       ...keys.map(({ name, description }) => ({ name, description })),
     ]
-  })
-
-  const reveal = Effect.fn("Secret.reveal")(function* (name: string) {
-    const stored = name.startsWith(AUTH_PREFIX) ? yield* activeKeys : (yield* store.read).secrets
-    const found = stored.find((entry) => entry.name === name)
-
-    if (found === undefined) return yield* notFound(name)
-
-    return found.value
   })
 
   const set = Effect.fn("Secret.set")(function* (input: SetInput) {
@@ -245,7 +235,7 @@ export const make = Effect.gen(function* () {
     return { restored: named.restored.length + unvaulted.restored }
   })
 
-  return Service.of({ list, reveal, set, remove, known, redact, redactJson, read, write, resolve })
+  return Service.of({ list, set, remove, known, redact, redactJson, read, write, resolve })
 })
 
 export const layer = Layer.effect(Service, make)

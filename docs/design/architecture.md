@@ -1203,7 +1203,7 @@ the new version; an older caller is told vibest was updated, a newer one that vi
 (`user` with a Project directory, or `agent` with `VIBEST_SESSION_ID`); the role comes from the stored row, and
 missing or mixed headers are `InvalidCaller`, never the user. The ACCESS table lists every endpoint, checked at
 compile time: open (integration notifications), subagent (`Report`), entry session or user (`Run`, `Send`,
-`Interrupt`, `Stop`, …, only on Runs of its Project), user only (server, update). Socket mode 0600 is
+`Interrupt`, `Stop`, …, only on Runs of its Project), the CLI (`server.stop`). Socket mode 0600 is
 the authentication; roles prevent mistakes, not attackers.
 
 **HttpApi endpoints** (`packages/protocol/src/api.ts` and `groups/<domain>.ts`). Three middlewares: `ProtocolGate` (every endpoint except `server.ping` and `server.stop`),
@@ -1237,7 +1237,7 @@ prompt from the entry session or from vibest's own delivery is ignored). Of the 
 - `Session.Info.task` is the first row delivered from the user or the parent, cut to 500 characters in every answer and event; the full text stays in the session log;
   `latest.summary` is the first trimmed line of the execution's `reply`.
 - `Launch` opens `vibest`'s entry session outside the repository's workspace: a tab there, or a new workspace at its
-  root, whose shell runs argv. `Project.Open` finds or makes the project of the directory; `Project.Move` (the user only) moves the project
+  root, whose shell runs argv. `Project.Open` finds or makes the project of the directory; `Project.Move` moves the project
   recorded at an old directory to it. `Project.StartEntry` picks the entry session's harness, provider, model and runtime and writes
   nothing. `Project.EntrySession` then upserts the entry session row at its terminal and returns the harness
   command the CLI execs, with the caller's PID. An entry session's pane does not keep those variables in its shell.
@@ -1248,20 +1248,22 @@ prompt from the entry session or from vibest's own delivery is ignored). Of the 
   notice): `Project.Open` with `Project.EntryPlace`, then `Project.StartEntry` with `Project.RunningEntry`, then
   `Project.EntrySession`. Every call locates the project afresh, so a call made after a wait for the user sees a
   project moved meanwhile.
-- `event.subscribe` and `Session.Seen` (user only, `projects` capability) serve the desktop. A session row carries `finished` (the
+- `event.subscribe` and `Session.Seen` (`projects` capability) serve the desktop, and any caller may call them; a seen
+  mark records no event and nothing of who raised it. A session row carries `finished` (the
   runtime's count of finished executions, null without `seen`) and `status` `done` when it is idle and its finished count is past
   the runtime's seen mark. A project row is the stored `Project.Info` and carries no activity: the desktop shows the
   first of blocked, done, working its sessions show, else idle (herdr's order: a finished agent waiting for the user
   outranks a busy one). `Session.Seen({id, finished})`
   raises that mark to `finished` only when it rises and no further than the runtime's count; anything else writes nothing.
-- `event.subscribe` (user only, optional `types`) is one live stream: `server.connected` with only the stream id
+- `event.subscribe` (optional `types`) is one live stream (an agent session's carries only its own project's rows and
+  facts, beside machine and harness rows, and no other machine's): `server.connected` with only the stream id
   first, then the rows (`*.updated`, `*.removed`, `issue.updated`) and the public stored facts as they commit. The
   reader is added before `server.connected` is sent, so a client that reads the list endpoints after it, keeps the events
   that arrive meanwhile and applies them after the answer misses nothing. Each connected machine's stream is relayed per
   client with `machine` set; its `server.connected` is the signal to read that machine's lists. A reader that falls 2 MiB behind is failed with
   `EventDeliveryFailed`; nothing is replayed. `experimental.session.log` reads one session's stored facts a page at a time
   after a `seq` (`Bus.logPage`), an ended session too, forwarded by address to the machine that has it.
-- `server.stop` (user only, naming the instance from Ping): accepted, not exited; a client sends it once and
+- `server.stop` (the CLI, naming the instance from Ping): accepted, not exited; a client sends it once and
   watches Ping. `vibest upgrade` and `vibest server restart` replace vibestd with it: the old vibestd never starts the
   new one; the CLI starts it once the old one has stopped answering.
 - A restart in place types the entry session's harness command into its shell with the identity variables as an env prefix, so the shell does not keep them.
@@ -1286,7 +1288,7 @@ serialization does not encode keep-alive pings and the default 5 s timeout would
 server restart` cannot replace is stopped by the user: vibest prints the PID check and `kill -TERM`, and never
 signals it.
 
-**Server:** only the user starts vibestd; replacement drains vibestd operations, not running agents.
+**Server:** any caller's CLI starts vibestd, with the environment of [server lifecycle](server.md#lifecycle-and-replacement); replacement drains vibestd operations, not running agents.
 See [server lifecycle and replacement](server.md#lifecycle-and-replacement).
 
 **Server start:** a start lock serializes startup; a successor never removes a live vibestd's socket.

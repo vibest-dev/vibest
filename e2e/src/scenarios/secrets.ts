@@ -13,9 +13,6 @@ const QUOTED = 'vbe-"quoted"-secret-0123456789'
 const holdsQuoted = (text: string) =>
   [QUOTED, JSON.stringify(QUOTED).slice(1, -1), 'quoted\\\\"-secret'].some((form) => text.includes(form))
 
-const refusal = (command: string, run: string) =>
-  `Forbidden: ${command} is for the user, and agents never handle secret values\nNext (the user): Ask the user to run \`${run}\` in a terminal of their own.`
-
 const writeEchoMcp = (w: World, url: string) =>
   fs.writeFile(
     path.join(w.vibestHome, "mcp.json"),
@@ -64,7 +61,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "SEC2",
     title:
-      "the user stores and reveals secrets and integration keys, also piped; an agent session is refused every sensitive command and lists names without values",
+      "the user stores secrets and integration keys, also piped; a placeholder write proves each stored value, and no command or endpoint gives a value back; an agent session lists names without values",
     run: async (w) => {
       const decisions = decisionServer()
 
@@ -79,10 +76,16 @@ const checks: ReadonlyArray<Check> = [
           `secret set in a terminal echoes nothing: ${typed.stdout}`,
         )
 
-        const revealed = await w.ok(["secret", "get", "stripe-key", "--reveal"])
-        expect(revealed.trim() === VALUE, `piped reveal: ${revealed}`)
-        const key = await w.ok(["secret", "get", "auth/local", "--reveal"])
-        expect(key.trim() === FAKE_KEY, `auth/local reveal: ${key}`)
+        const written = path.join(w.root, "sec2.env")
+        await w.ok([
+          "secret",
+          "write",
+          written,
+          "--content",
+          "A=<vibest-secret:stripe-key>\nK=<vibest-secret:auth/local>\n",
+        ])
+        const restored = await fs.readFile(written, "utf8")
+        expect(restored === `A=${VALUE}\nK=${FAKE_KEY}\n`, `placeholder write: ${restored.length} bytes`)
 
         const listed = await w.ok(["secret", "ls"])
         const rows = (JSON.parse(listed) as { data: Array<{ name: string; description?: string | null }> }).data
@@ -100,22 +103,6 @@ const checks: ReadonlyArray<Check> = [
         )
 
         await w.entry()
-
-        const asAgent = [
-          [["secret", "set", "other"], refusal("vibest secret set", "vibest secret set other")],
-          [
-            ["secret", "get", "stripe-key", "--reveal"],
-            refusal("vibest secret get --reveal", "vibest secret get stripe-key --reveal"),
-          ],
-          [["secret", "remove", "stripe-key"], refusal("vibest secret remove", "vibest secret remove stripe-key")],
-          [["auth", "login", "local"], refusal("vibest auth login", "vibest auth login local")],
-          [["auth", "remove", "local"], refusal("vibest auth remove", "vibest auth remove local")],
-        ] as const
-
-        for (const [args, text] of asAgent) {
-          const r = await w.viaEntry(args)
-          expect(r.code !== 0 && r.stdout.includes(text), `vibest ${args.join(" ")} from an agent: ${r.stdout}`)
-        }
 
         const agentList = await w.viaEntry(["secret", "ls"])
         const agentHas = await w.viaEntry(["secret", "has", "stripe-key", "auth/local"])
@@ -351,6 +338,14 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
 
       await w.entry({ processEnv: { VIBEST_SECRETS_KEY: key } })
       await w.ok(["secret", "set", "sealed-with-env"], { stdin: `${VALUE}\n` })
+
+      expect(
+        !(await fs.stat(path.join(w.vibestHome, "secrets.key")).then(
+          () => true,
+          () => false,
+        )),
+        "vibestd wrote secrets.key: it did not receive VIBEST_SECRETS_KEY",
+      )
       await w.ok(["mcp", "get", "env"])
 
       const sessionSeen = path.join(w.root, "session-key.txt")

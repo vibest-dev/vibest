@@ -13,7 +13,7 @@ import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 
 import { described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
-import { CallerMiddleware, ProtocolMiddleware, UserMiddleware } from "../middleware.ts"
+import { CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
 import { Page } from "../page.ts"
 
 const endpoints = HttpApiGroup.make("server.machine").add(
@@ -25,9 +25,7 @@ const endpoints = HttpApiGroup.make("server.machine").add(
     payload: Machine.AddInput,
     success: Machine.Added,
     error: [Forbidden, MachineFailed, MachineUnavailable, MachineIncompatible, MachineAlreadyAdded],
-  })
-    .middleware(UserMiddleware)
-    .pipe(described("Add machine", "user", { here: "link" })),
+  }).pipe(described("Add machine", "agent", { here: "link" })),
   HttpApiEndpoint.get("machine.load", "/api/machine/load", {
     query: Schema.Struct({ machine: Schema.optional(MachineName) }),
     success: MachineLoad,
@@ -37,16 +35,12 @@ const endpoints = HttpApiGroup.make("server.machine").add(
     params: Schema.Struct({ machine: MachineName }),
     success: Machine.Info,
     error: [Forbidden, MachineNotFound],
-  })
-    .middleware(UserMiddleware)
-    .pipe(described("Connect to machine now", "user", { here: "link" })),
+  }).pipe(described("Connect to machine now", "agent", { here: "link" })),
   HttpApiEndpoint.delete("machine.remove", "/api/machine/:machine", {
     params: Schema.Struct({ machine: MachineName }),
     success: Machine.Removed,
     error: [Forbidden, MachineNotFound],
-  })
-    .middleware(UserMiddleware)
-    .pipe(described("Remove machine", "user", { here: "link" })),
+  }).pipe(described("Remove machine", "agent", { here: "link" })),
 )
 
 export type MachineEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
