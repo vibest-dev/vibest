@@ -1,6 +1,6 @@
 {
   "name": "@vibest/replay",
-  "version": "0.0.2-dev",
+  "version": "0.0.3",
   "private": true,
   "description": "Recorded real-model team runs, replayed with only the model mocked. Not published.",
   "type": "module",

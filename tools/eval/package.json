@@ -1,6 +1,6 @@
 {
   "name": "@vibest/eval",
-  "version": "0.0.0",
+  "version": "0.0.3",
   "private": true,
   "description": "Zero-hint real user-story evaluation suite for Vibest MCP, CodeMode, and Automations.",
   "type": "module",

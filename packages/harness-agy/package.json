@@ -1,6 +1,6 @@
 {
   "name": "@vibest/harness-agy",
-  "version": "0.0.2-dev",
+  "version": "0.0.3",
   "private": true,
   "description": "vibest's Antigravity CLI plugin: a plugin registered in agy's plugins.json by `vibest harness setup agy` whose hooks report a vibest session's conversation, work and execution end, and do nothing outside vibest.",
   "license": "Apache-2.0",

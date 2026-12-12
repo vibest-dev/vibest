@@ -1,6 +1,6 @@
 {
   "name": "@vibest/herdr-core-sdk",
-  "version": "0.0.2-dev",
+  "version": "0.0.3",
   "private": true,
   "description": "Effect-native client for the herdr-core (hc) JSON-RPC API. Schemas generated from the OpenRPC document hc schema prints.",
   "license": "Apache-2.0",

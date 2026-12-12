@@ -1,6 +1,6 @@
 {
   "name": "@vibest/harness-claude",
-  "version": "0.0.2-dev",
+  "version": "0.0.3",
   "private": true,
   "description": "VIBEST for Claude Code: native execution-end reports, the tool guard, and the root session inbox.",
   "license": "Apache-2.0",
