@@ -456,7 +456,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "P12",
     title:
-      "vibest project archive hides a project from project ls (--all shows it with archivedAt) and keeps its project folder; vibest in its directory brings it back; a live session refuses the archive, naming that session, until --force archives it",
+      "vibest project archive hides a project from project ls (--all shows it with archivedAt) and keeps its project folder; vibest in its directory brings it back; a live session refuses the archive, naming that session, until --force archives it; an agent session lists the projects as the user does",
     run: async (w) => {
       needs("pi", "herdr")
 
@@ -495,6 +495,12 @@ const checks: ReadonlyArray<Check> = [
 
       try {
         await w.entry({ cwd: repo, session })
+
+        const fromAgent = await w.viaEntry(["project", "ls"], { cwd: repo })
+        expect(
+          fromAgent.code === 0 && fromAgent.stdout.includes(project!.projectId),
+          `project ls from an agent session: ${fromAgent.code} ${fromAgent.stdout}${fromAgent.stderr}`,
+        )
 
         const back = (await w.json<{ data: Listed }>(["project", "ls"])).data.find(
           (p) => p.projectId === project!.projectId,

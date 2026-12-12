@@ -371,15 +371,6 @@ const checks: ReadonlyArray<Check> = [
           ),
           `machine upgrade installed ${link} beside ${second}`,
         )
-
-        const agent = await w.run(w.repository, [binary, "machine", "upgrade", "mb"], {
-          env: { ...s.aEnv, VIBEST_SESSION_ID: crypto.randomUUID() },
-        })
-
-        expect(
-          agent.code !== 0 && /agent may not run|only the user/.test(agent.stderr),
-          `agent ran machine upgrade: ${agent.stderr}`,
-        )
       } finally {
         release?.stop()
         await s?.stop()

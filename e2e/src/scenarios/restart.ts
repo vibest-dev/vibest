@@ -9,14 +9,12 @@ import {
 } from "../../../packages/schema/src/headers.ts"
 import { PROTOCOL } from "../../../packages/schema/src/version.ts"
 import type { Check } from "../check.ts"
-import { answerFolderTrust, typeAndEnter } from "../drivers/claude.ts"
 import {
   ask,
   claudeEnv,
   envArgs,
   fakeAnthropic,
   holdsSlowMessageModel,
-  lastUser,
   piDir,
   text,
   usageLimitedModel,
@@ -29,7 +27,6 @@ import {
   expect,
   expectFacts,
   harnesses,
-  herdr,
   row,
   rows,
   runId,
@@ -624,121 +621,6 @@ const checks: ReadonlyArray<Check> = [
           }),
           "the restarted Claude did not continue the conversation that held its task",
         )
-      } finally {
-        model.stop()
-        await dropHerdrSession(w, session)
-      }
-    },
-  },
-  {
-    id: "U4",
-    covers: ["D8"],
-    title:
-      "vibest upgrade run by a Claude root session (fake model) is refused: the tool result says it is for the user, the session keeps running on the same process and conversation, and nothing is installed or restarted",
-    run: async (w) => {
-      needs("herdr", "claude")
-      const session = `${w.herdrSession}-cupdate`
-      const socket = w.herdrSocket(session)
-      const UPDATE = "Run vibest upgrade --yes now."
-      let updates = 0
-
-      const model = fakeAnthropic((r) => {
-        const last = text(lastUser(r))
-
-        if (last.includes(UPDATE)) {
-          if (r.tools.length > 0) updates++
-
-          return { tool: "Bash", input: { command: "vibest upgrade --yes" } }
-        }
-
-        return last.includes('"tool_result"') ? "UPDATED" : "ok"
-      })
-
-      try {
-        const repo = await project(w, "claude-update")
-        const install = await oldInstall(w, "cupdate")
-        const configTheResumeCheckReads = w.config.claude
-        const flags = await claudeEnv(w, "cupdate", model.url, configTheResumeCheckReads)
-
-        const vibest = async (args: ReadonlyArray<string>, timeoutMs = 120_000) => {
-          const r = await w.run(repo, [install.wrapper, ...ensureRuntime(args)], { env: install.env, timeoutMs })
-          expect(r.code === 0, `vibest ${args.join(" ")} exited ${r.code}: ${r.stderr.trim() || r.stdout.trim()}`)
-
-          return r.stdout
-        }
-
-        type EntryRow = {
-          id: string
-          conversation: string | null
-          runtime: string
-          pid: number | null
-          version: string | null
-        }
-
-        const entryId = () =>
-          row<EntryRow>(
-            w,
-            `SELECT id, harness_session_id AS conversation, runtime, pid, version
-                   FROM ${SESSIONS} s WHERE agent_type = 'coordinator' AND ended_at IS NULL AND directory = ?`,
-            repo,
-          )
-
-        const pane = () => ((JSON.parse(entryId()?.runtime ?? "{}") as { id?: string }).id ?? "").split("/")[1] ?? ""
-
-        const screen = async () => {
-          const r = await herdr(socket, "pane.read", { pane_id: pane(), source: "visible", strip_ansi: true })
-
-          return String((r.read as { text?: string } | undefined)?.text ?? "")
-        }
-
-        const log = async () =>
-          (await fs.readFile(path.join(w.vibestHome, "vibestd.log"), "utf8").catch(() => "")).slice(-4000)
-
-        const failWith = async (e: Error) => {
-          throw new Error(`${e.message}; row ${JSON.stringify(entryId())}; screen:\n${await screen()}\n${await log()}`)
-        }
-
-        await w.stopServer()
-        await vibest(["server", "start"])
-        await w.startEntry({
-          harness: "claude",
-          session,
-          cwd: repo,
-          env: flags,
-          processEnv: install.env,
-          bin: install.wrapper,
-          timeoutMs: 120_000,
-        })
-        await until("the root session's row", () => pane() !== "", 60_000)
-        await answerFolderTrust(screen, (key) => herdr(socket, "pane.send_keys", { pane_id: pane(), keys: [key] }))
-        await until(
-          "the root session polls on the old integration",
-          () => entryId()?.version === install.old && entryId()?.conversation != null && entryId()?.pid != null,
-          120_000,
-        ).catch(failWith)
-        const before = entryId()!
-
-        await typeAndEnter(
-          screen,
-          {
-            text: (text) => herdr(socket, "pane.send_text", { pane_id: pane(), text }),
-            enter: () => herdr(socket, "pane.send_keys", { pane_id: pane(), keys: ["enter"] }),
-          },
-          UPDATE,
-        )
-
-        await until(
-          "the refusal reached the model",
-          () => model.requests.some((r) => text(lastUser(r)).includes("Forbidden")),
-          120_000,
-        ).catch(failWith)
-        await until("the root session replies", async () => /[⏺●] UPDATED/.test(await screen()), 120_000).catch(
-          failWith,
-        )
-        expect(updates === 1, `vibest upgrade was asked for ${updates} times`)
-        expect(entryId()?.pid === before.pid && alive(before.pid!), "the root session's harness was restarted")
-        expect(entryId()?.conversation === before.conversation, "the conversation changed")
-        expect(entryId()?.version === install.old, `the integration changed to ${entryId()?.version}`)
       } finally {
         model.stop()
         await dropHerdrSession(w, session)

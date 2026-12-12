@@ -3,7 +3,7 @@ import path from "node:path"
 
 import { Predicate } from "effect"
 
-import { MACHINE_HEADER, PROJECT_HEADER, SESSION_HEADER } from "../../../packages/schema/src/headers.ts"
+import { MACHINE_HEADER, PROJECT_HEADER } from "../../../packages/schema/src/headers.ts"
 import type { Check } from "../check.ts"
 import { ask } from "../fake-model.ts"
 import { vibestdAs } from "../world-http.ts"
@@ -319,7 +319,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M22",
     title:
-      "every call goes to mb with the vibest-machine header and B answers it under its own rules: the user on A reads B's issues, attention queue and project, answers the item a session on mb opened, marks that session seen and reads its events; a session on A is refused answering it there",
+      "every call goes to mb with the vibest-machine header and B answers it under its own rules: the user on A reads B's issues, attention queue and project, answers the item a session on mb opened, marks that session seen and reads its events",
     run: async (w) => {
       let s: Setup | undefined
 
@@ -356,26 +356,8 @@ const checks: ReadonlyArray<Check> = [
         )
 
         expect(item !== undefined && item.sessionId === id, `attention.list: ${shown(listed)}`)
-        const entry = (await w.entryOf(w.repository))!
-        const aProject = row<{ p: string }>(w, "SELECT project_id AS p FROM session WHERE id = ?", entry)!.p
-
-        const asSession = {
-          [SESSION_HEADER]: entry,
-          [PROJECT_HEADER]: aProject,
-          [MACHINE_HEADER]: "mb",
-        }
-
         const resolve = "/api/attention/resolve"
 
-        const refused = await vibestdAs(w, asSession, "POST", resolve, {
-          attentionId: item!.attentionId,
-          message: "from a session",
-        })
-
-        expect(
-          refused.status === 403 && shown(refused).includes("only the user answers an item with a message"),
-          `attention.resolve with a message by a session on A: ${shown(refused)}`,
-        )
         const replied = await vibestdAs(w, user, "POST", resolve, { attentionId: item!.attentionId, message: "pick a" })
         expect(replied.status === 200, `attention.resolve with a message by the user: ${shown(replied)}`)
 

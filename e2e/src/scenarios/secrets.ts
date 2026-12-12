@@ -13,9 +13,6 @@ const QUOTED = 'vbe-"quoted"-secret-0123456789'
 const holdsQuoted = (text: string) =>
   [QUOTED, JSON.stringify(QUOTED).slice(1, -1), 'quoted\\\\"-secret'].some((form) => text.includes(form))
 
-const refusal = (command: string, run: string) =>
-  `Forbidden: ${command} is for the user, and agents never handle secret values\nNext (the user): Ask the user to run \`${run}\` in a terminal of their own.`
-
 const writeEchoMcp = (w: World, url: string) =>
   fs.writeFile(
     path.join(w.vibestHome, "mcp.json"),
@@ -64,7 +61,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "SEC2",
     title:
-      "the user stores and reveals secrets and integration keys, also piped; an agent session is refused every sensitive command and lists names without values",
+      "the user stores and reveals secrets and integration keys, also piped; an agent session is refused a value and lists names without values",
     run: async (w) => {
       const decisions = decisionServer()
 
@@ -98,21 +95,14 @@ const checks: ReadonlyArray<Check> = [
 
         await w.entry()
 
-        const asAgent = [
-          [["secret", "set", "other"], refusal("vibest secret set", "vibest secret set other")],
-          [
-            ["secret", "get", "stripe-key", "--reveal"],
-            refusal("vibest secret get --reveal", "vibest secret get stripe-key --reveal"),
-          ],
-          [["secret", "remove", "stripe-key"], refusal("vibest secret remove", "vibest secret remove stripe-key")],
-          [["auth", "login", "local"], refusal("vibest auth login", "vibest auth login local")],
-          [["auth", "remove", "local"], refusal("vibest auth remove", "vibest auth remove local")],
-        ] as const
-
-        for (const [args, text] of asAgent) {
-          const r = await w.viaEntry(args)
-          expect(r.code !== 0 && r.stdout.includes(text), `vibest ${args.join(" ")} from an agent: ${r.stdout}`)
-        }
+        const agentReveal = await w.viaEntry(["secret", "get", "stripe-key", "--reveal"])
+        expect(
+          agentReveal.code !== 0 &&
+            agentReveal.stdout.includes(
+              "Forbidden: secret.reveal returns a secret value, and a secret value never enters an agent session's context",
+            ),
+          `secret get --reveal from an agent: ${agentReveal.stdout}`,
+        )
 
         const agentList = await w.viaEntry(["secret", "ls"])
         const agentHas = await w.viaEntry(["secret", "has", "stripe-key", "auth/local"])
@@ -126,7 +116,7 @@ const checks: ReadonlyArray<Check> = [
 
         expect(agentAuth.code === 0 && agentGet.code === 0, `auth ls and get from an agent: ${agentAuth.stdout}`)
 
-        for (const shown of [agentList, agentHas, agentAuth, agentGet])
+        for (const shown of [agentReveal, agentList, agentHas, agentAuth, agentGet])
           expect(
             !shown.stdout.includes(VALUE) && !shown.stdout.includes(FAKE_KEY),
             `an agent saw a value: ${shown.stdout}`,
