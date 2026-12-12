@@ -21,9 +21,12 @@ export const McpHandler = HttpApiBuilder.group(VibestApi, "server.mcp", (handler
           const scope = yield* checks.mcpScope
           const items = yield* mcp.list()
 
-          return pageReply({
-            data: Option.isSome(scope) ? items.filter((item) => scope.value.allowed.has(item.name)) : items,
-          })
+          return {
+            ...pageReply({
+              data: Option.isSome(scope) ? items.filter((item) => scope.value.allowed.has(item.name)) : items,
+            }),
+            problems: Option.isSome(scope) ? [] : yield* mcp.configProblems,
+          }
         }),
       )
       .handle("mcp.add", ({ params, payload }) => UserCaller.use(() => mcp.add(params.server, payload)))

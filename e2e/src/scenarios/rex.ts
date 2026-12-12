@@ -298,7 +298,7 @@ const lifecycle = async (
   const id = (
     JSON.parse(
       await w
-        .okViaEntry(["run", "pi", ...input.worker, "--title", "Remember a codeword", "--", TELL], {
+        .okViaEntry(["run", "--harness", "pi", ...input.worker, "--title", "Remember a codeword", "--", TELL], {
           cwd: repo,
           asIs: true,
           timeoutMs: 120_000,
@@ -404,7 +404,7 @@ const checks: ReadonlyArray<Check> = [
         )
 
         const first = JSON.parse(
-          await w.okViaEntry(["run", "pi", "--title", "Inspect repo in Rex", "--", "rex-inspect"], {
+          await w.okViaEntry(["run", "--harness", "pi", "--title", "Inspect repo in Rex", "--", "rex-inspect"], {
             cwd: repo,
             asIs: true,
             timeoutMs: 90_000,
@@ -447,7 +447,17 @@ const checks: ReadonlyArray<Check> = [
 
         const shared = JSON.parse(
           await w.okViaEntry(
-            ["run", "pi", "--split", first.sessionId, "--title", "Verify in split block", "--", "rex-split"],
+            [
+              "run",
+              "--harness",
+              "pi",
+              "--split",
+              first.sessionId,
+              "--title",
+              "Verify in split block",
+              "--",
+              "rex-split",
+            ],
             { cwd: repo, asIs: true, timeoutMs: 90_000 },
           ),
         ) as { sessionId: string }
@@ -543,9 +553,9 @@ const checks: ReadonlyArray<Check> = [
 
         const task = [
           "This checks agents running in Rex. Do exactly these steps in your shell, and do not do the workers' work yourself:",
-          `1. Run: vibest run pi ${flags} --title 'Inspect repo in Rex' -- "${worker}"`,
+          `1. Run: vibest run --harness pi ${flags} --title 'Inspect repo in Rex' -- "${worker}"`,
           "   It prints the new session's id as JSON.",
-          `2. Run: vibest run pi ${flags} --worktree <the id from step 1> --split <the id from step 1> --title 'Verify in split block' -- "Run git log --oneline -3 and reply with its output. Change no file."`,
+          `2. Run: vibest run --harness pi ${flags} --worktree <the id from step 1> --split <the id from step 1> --title 'Verify in split block' -- "Run git log --oneline -3 and reply with its output. Change no file."`,
           "3. End your turn. When the report of the first session arrives as a <vibest-agent-message>, reply with a short summary of it whose first word is SUMMARY-REX. Archive nothing.",
         ].join("\n")
 
@@ -712,7 +722,7 @@ const checks: ReadonlyArray<Check> = [
         const run = async (task: string, ...flags: Array<string>) =>
           (
             JSON.parse(
-              await w.okViaEntry(["run", "pi", ...flags, "--title", task, "--", ask(task)], {
+              await w.okViaEntry(["run", "--harness", "pi", ...flags, "--title", task, "--", ask(task)], {
                 cwd: repo,
                 asIs: true,
                 timeoutMs: 90_000,

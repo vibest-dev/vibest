@@ -112,7 +112,7 @@ const cases: ReadonlyArray<Case> = [
   {
     name: "session link with --chain and --to is refused before any request",
     argv: (ids) => ["session", "link", "--chain", "--to", ids.child!, ids.entry],
-    check: refused(1, "InvalidInput: "),
+    check: refused(2, "Error: --chain cannot be used with --to"),
   },
   {
     name: "interrupt reaches the handler, which needs the session's runtime",
@@ -306,11 +306,11 @@ const cases: ReadonlyArray<Case> = [
     },
   },
   {
-    name: "automation rm prints what it removed",
+    name: "automation rm prints nothing when vibestd answers nothing",
     argv: (ids) => ["automation", "rm", ids.automation!],
-    check: (ran, out, ids) => {
+    check: (ran) => {
       ok(ran)
-      assert.deepStrictEqual(out, { removed: ids.automation! })
+      assert.strictEqual(ran.stdout, "")
     },
   },
   {

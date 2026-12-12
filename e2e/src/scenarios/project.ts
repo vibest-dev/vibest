@@ -105,15 +105,19 @@ const checks: ReadonlyArray<Check> = [
         await fs.writeFile(path.join(info.memory, "curated.md"), "CURATED_TOPIC_BODY_P8\n")
         await fs.writeFile(path.join(info.memory, "unindexed.md"), "UNINDEXED_SUMMARY_P8\nUNINDEXED_BODY_P8\n")
 
-        const run = async (args: ReadonlyArray<string>) =>
-          await runId(w, [...args, "--runtime-session", session, "--", "Work in the project folder."], {
-            cwd: repo,
-            timeoutMs: 60_000,
-          })
+        const run = async (harness: string, flags: ReadonlyArray<string>) =>
+          await runId(
+            w,
+            { harness, flags: [...flags, "--runtime-session", session], prompt: "Work in the project folder." },
+            {
+              cwd: repo,
+              timeoutMs: 60_000,
+            },
+          )
 
         const subs = {
-          pi: await run(["pi", "--env", env]),
-          claude: await run(["claude", ...envArgs(await claudeEnv(w, "files", claude.url))]),
+          pi: await run("pi", ["--env", env]),
+          claude: await run("claude", [...envArgs(await claudeEnv(w, "files", claude.url))]),
         }
 
         const answered = (who: string) => (results[who]?.length ?? 0) >= 2
@@ -218,10 +222,14 @@ const checks: ReadonlyArray<Check> = [
         await w.entry({ cwd: old, session })
         const pi = `PI_CODING_AGENT_DIR=${await piDir(w, "pi-p7", model.url)}`
 
-        const id = await runId(w, ["pi", "--runtime-session", session, "--env", pi, "--", ask("p7")], {
-          cwd: old,
-          timeoutMs: 90_000,
-        })
+        const id = await runId(
+          w,
+          { harness: "pi", flags: ["--runtime-session", session, "--env", pi], prompt: ask("p7") },
+          {
+            cwd: old,
+            timeoutMs: 90_000,
+          },
+        )
 
         await until("the subagent's answer", async () => (await replyOf(w, id, old)).includes("done-p7"), 90_000)
         vibestOwnWorktree = row<{ d: string }>(w, "SELECT directory AS d FROM session WHERE id = ?", id)?.d ?? ""

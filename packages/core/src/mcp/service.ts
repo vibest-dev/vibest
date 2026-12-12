@@ -10,6 +10,7 @@ export * as McpService from "./service.ts"
 export interface Interface {
   readonly awaitStartup: () => Effect.Effect<void>
   readonly list: () => Effect.Effect<ReadonlyArray<Mcp.ServerInfo>>
+  readonly configProblems: Effect.Effect<ReadonlyArray<string>>
   readonly add: (server: string, config: Mcp.ServerConfig) => Effect.Effect<Mcp.ServerInfo, Mcp.ConfigError>
   readonly remove: (server: string) => Effect.Effect<void, Mcp.McpServerNotFound | Mcp.ConfigError>
   readonly connect: (server: string) => Effect.Effect<Mcp.ServerInfo, Mcp.McpServerNotFound>

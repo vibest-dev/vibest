@@ -1,10 +1,23 @@
 package cli
 
-import "testing"
+import (
+	"encoding/json"
+	"testing"
+
+	"github.com/vibest-dev/vibest/go/api"
+)
 
 const sessionAckBody = `{"sessionId":"ses_1","machine":"mini","message":"stopped","notes":[{"message":"note"}]}`
 
 const projectInfoBody = `{"projectId":"prj_1","directory":"/repo","archivedAt":null,"repositories":[{"path":"/repo","identity":"github.com/o/r"}]}`
+
+func contractJSON(value any) string {
+	data, err := json.Marshal(value)
+	if err != nil {
+		panic(err)
+	}
+	return string(data)
+}
 
 func TestCLIPrintsTheResponseBodyUnchanged(t *testing.T) {
 	version := binaryVersion(t)
@@ -19,9 +32,9 @@ func TestCLIPrintsTheResponseBodyUnchanged(t *testing.T) {
 		{[]string{"stop", "ses_1"}, sessionAckBody},
 		{[]string{"handoff", "ses_1", "--harness", "pi"}, sessionAckBody},
 		{[]string{"session", "link", "ses_1", "ses_2"}, `{"edges":[{"from":{"sessionId":"ses_1"},"to":{"sessionId":"ses_2","machine":"mini"}}]}`},
-		{[]string{"issue", "get", "1"}, `{"issue":{"issueId":"iss_1","projectId":"prj_1","number":1,"title":"T","status":"todo","sessions":["ses_1"],"artifacts":[]},"sessions":[]}`},
-		{[]string{"attention", "ls"}, `{"data":[{"attentionId":"att_1","number":1,"summary":"Decide","status":"open","sessionId":"ses_1","createdAt":1,"updatedAt":2}],"cursor":{}}`},
-		{[]string{"automation", "ls"}, `{"data":[{"automationId":"aut_1","name":"nightly","status":"active","trigger":{"_tag":"Every","every":"1h"},"action":{"_tag":"Prompt","prompt":"p"},"sessionId":"ses_1","createdAt":1,"updatedAt":2}],"cursor":{}}`},
+		{[]string{"issue", "get", "1"}, contractJSON(api.IssueResult{Issue: issue(), Sessions: []api.SessionInfo{}})},
+		{[]string{"attention", "ls"}, contractJSON(api.AttentionPage{Data: []api.AttentionInfo{attention()}})},
+		{[]string{"automation", "ls"}, contractJSON(api.AutomationPage{Data: []api.AutomationInfo{automation()}})},
 	}
 	for _, c := range cases {
 		body := c.body

@@ -13,10 +13,8 @@ reason). A harness whose CLI is missing says so. `status` is worked out again on
 
 ## H2. Listing models
 
-`vibest harness models <harness>` lists a non-empty set of models for an installed harness (`id`, `name`, `default` and
-`provider` when it has one). A harness whose listing failed is refused with `HarnessListingFailed`: the reason (`timeout`, `no_list` or `failed`), the
-harness's own text, and `retryAt`, when a request next lists it again; its `listing` shows the same; one that cannot start is refused with `HarnessUnavailable`. `vibest harness models` asks every
-available harness at once and prints one entry per harness: its models, or the error that refused them. vibestd lists every harness's models once when it starts, keeps a list for 5 minutes (30 seconds
+`vibest harness models <harness>` lists a non-empty set of models for an installed harness. A harness whose listing failed is refused with `HarnessListingFailed`: the reason (`timeout`, `no_list` or `failed`), the
+harness's own text, and `retryAt`, when a request next lists it again; its `listing` shows the same; one that cannot start is refused with `HarnessUnavailable`. vibestd lists every harness's models once when it starts, keeps a list for 5 minutes (30 seconds
 after a failure) and lists again in the background when someone asks after that; a reader gets the kept list at once.
 
 ## H3. Doctor
@@ -61,7 +59,7 @@ each. Whether this machine can start one is checked only when it is asked for: a
 
 ## H9. Antigravity (agy)
 
-`agy` appears in `vibest harness ls` and its models in `vibest harness models`, read from the agy CLI without a model turn.
+`agy` appears in `vibest harness ls` and its models in `vibest harness models agy`, read from the agy CLI without a model turn.
 The usage list (`usage.list`) has no agy data: vibest runs no background usage probe for agy, because agy's print mode starts
 an interactive OAuth in the browser when it is signed out. vibest never reads agy's own config or credential files and never
 signs in.
@@ -70,7 +68,7 @@ named `agy`.
 
 ## H10. An agy session runs on its reports
 
-`vibest run agy -- <task>` starts agy with the task after the system prompt; the session records agy's conversation id from
+`vibest run --harness agy -- <task>` starts agy with the task after the system prompt; the session records agy's conversation id from
 its `SessionStart`, and the execution completes at agy's `Stop` with the reply from the transcript that `Stop` names
 (`transcriptPath`): after the last `USER_INPUT`, each `MODEL` `PLANNER_RESPONSE` sets the reply to its `content` only when
 that step is `DONE`, has no `tool_calls`, and `content` is a string, and clears it otherwise. vibestd reads that file while
@@ -118,13 +116,13 @@ names no update command), and a session on it does not start. A version that can
 
 ## H16. Grok Build (grok)
 
-`grok` appears in `vibest harness ls` and its models in `vibest harness models`, read from `grok models` without a model
+`grok` appears in `vibest harness ls` and its models in `vibest harness models grok`, read from `grok models` without a model
 turn. The usage list (`usage.list`) has no grok data: vibest runs no background usage probe, because `grok usage` starts
 grok's background service. vibest never reads grok's own config or credential files and never signs in.
 
 ## H17. A grok session runs on its reports
 
-`vibest run grok -- <task>` starts `grok --no-leader -s <id> --trust --plugin-dir <vibest's grok plugin>` with the task after the
+`vibest run --harness grok -- <task>` starts `grok --no-leader -s <id> --trust --plugin-dir <vibest's grok plugin>` with the task after the
 system prompt. The launch passes `--trust`, so grok asks nothing about a new worktree and records its trust in
 `~/.grok/trusted_folders.toml` (as agy records its trust in its settings). vibest registers nothing in `~/.grok`: its
 `config.toml`, `hooks`, `installed-plugins` and `skills` stay as they were; what changes there is grok's own (that trust and its
@@ -139,12 +137,12 @@ run. Prompts and turn ends of grok's own subagents are not reported as the sessi
 ## H18. OpenCode (opencode)
 
 `opencode` appears in `vibest harness ls` with its version (at least 2.4.5; `opencode upgrade` updates it) and its models in
-`vibest harness models`, read from `opencode models --standalone` as `<provider>/<model>`. vibest never reads or writes
+`vibest harness models opencode`, read from `opencode models --standalone` as `<provider>/<model>`. vibest never reads or writes
 OpenCode's own config or credential files and never signs in.
 
 ## H19. An OpenCode session runs on vibest's plugin
 
-`vibest run opencode -- <task>` starts `opencode --standalone --auto --session ses_<id>` with the task as `--prompt`. vibest's
+`vibest run --harness opencode -- <task>` starts `opencode --standalone --auto --session ses_<id>` with the task as `--prompt`. vibest's
 OpenCode plugin, the system prompt (as an instruction file), vibest's skills and a chosen `<provider>/<model>` reach OpenCode only
 through `OPENCODE_CONFIG_CONTENT` for that launch; a caller's `--env` (for example `OPENCODE_CONFIG` naming the user's own provider
 file) is merged by OpenCode itself. The plugin reports each prompt and each execution's end to vibestd: an execution completes with

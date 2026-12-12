@@ -36,11 +36,11 @@ import { inspectorBadges, inspectorView, shownGroup } from "./view.ts"
 
 const CLOCK_MS = 30_000
 
-const memberKeyOf = (member: MachineMember): string => `${member.machine}:${member.project.id}`
+const memberKeyOf = (member: MachineMember): string => `${member.machine}:${member.project.project.projectId}`
 
 const emptyBundle = (member: MachineMember): ProjectBundle => ({
   memberKey: memberKeyOf(member),
-  directory: member.project.directory,
+  directory: member.project.project.directory,
   machine: member.machine,
   loading: true,
   issues: [],
@@ -139,7 +139,7 @@ export default class Agents extends View {
     this.bundles.set(key, { ...existing, loading: true })
 
     this.cx.spawn(async (task) => {
-      const next = await projectSnapshot(member.project.id, member.machine).then(
+      const next = await projectSnapshot(member.project.project.projectId, member.machine).then(
         (snap) => loadedBundle(existing, snap, Date.now()),
         () => failedBundle(existing, "load"),
       )
@@ -174,7 +174,7 @@ export default class Agents extends View {
     this.uis.set(item.attentionId, loading)
 
     this.cx.spawn(async (task) => {
-      const surface = await attentionUi(member.project.id, member.machine, item.attentionId).then(
+      const surface = await attentionUi(member.project.project.projectId, member.machine, item.attentionId).then(
         (answer): Surface | null => (answer === null ? null : surfaceOf(answer.messages)),
         (): Surface | null => null,
       )
@@ -214,7 +214,7 @@ export default class Agents extends View {
     cx.notify()
 
     this.cx.spawn(async (task) => {
-      await replyAttention(member.project.id, member.machine, id, message).then(
+      await replyAttention(member.project.project.projectId, member.machine, id, message).then(
         () => {
           if (this.replyingId === id) {
             this.replyingId = null
@@ -243,7 +243,7 @@ export default class Agents extends View {
     cx.notify()
 
     this.cx.spawn(async (task) => {
-      await resolveAttention(member.project.id, member.machine, id).then(
+      await resolveAttention(member.project.project.projectId, member.machine, id).then(
         () => {
           if (this.replyingId === id) {
             this.replyingId = null
@@ -320,7 +320,7 @@ export default class Agents extends View {
 
     const loaded = nextKey ? (this.bundles.get(nextKey) ?? null) : null
 
-    const bundle = withFeedIssues(loaded, member?.project.id, this.feed.issues)
+    const bundle = withFeedIssues(loaded, member?.project.project.projectId, this.feed.issues)
 
     if (!checking()) {
       setPanelFocus("agents", this.handle.is_focused() || this.inputFocused)

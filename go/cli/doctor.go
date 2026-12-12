@@ -229,6 +229,7 @@ type doctorReplies struct {
 	concurrency *api.ServerConcurrencyResponse
 	agents      *api.AgentListResponse
 	plugins     *api.PluginListResponse
+	mcp         *api.McpListResponse
 	codemode    *api.CodemodeDeclarationsResponse
 	requests    *api.ServerRequestsResponse
 }
@@ -262,6 +263,11 @@ func queryServer(client *api.Client, usable []string) doctorReplies {
 	group.Go(func() {
 		replies.plugins = fetched(func(out *api.PluginListResponse) error {
 			return client.GetJSON(api.EndpointPluginList.Path, out)
+		})
+	})
+	group.Go(func() {
+		replies.mcp = fetched(func(out *api.McpListResponse) error {
+			return client.GetJSON(api.EndpointMcpList.Path, out)
 		})
 	})
 	group.Go(func() {
@@ -313,6 +319,13 @@ func serverSections(home string, replies doctorReplies, width int) []doctorSecti
 		}
 		sections = append(sections, doctorSection{Title: "CodeMode (vibest.json)", Findings: findings})
 	}
+	if replies.mcp != nil && len(replies.mcp.Problems) > 0 {
+		var findings []update.Finding
+		for _, text := range replies.mcp.Problems {
+			findings = append(findings, doctorProblem(text, "edit "+home+"/mcp.json"))
+		}
+		sections = append(sections, doctorSection{Title: "MCP servers (mcp.json)", Findings: findings})
+	}
 	sections = append(sections,
 		doctorSection{Title: "Agent definitions", Findings: agentDefinitionFindings(replies.agents)},
 		doctorSection{Title: "Plugins", Findings: pluginFindings(replies.plugins, configPath)},
@@ -348,8 +361,8 @@ func doctorRun(m *Matches) int {
 	if noticePing != nil && noticePing.Update != nil && noticePing.Update.Latest != nil {
 		latest = *noticePing.Update.Latest
 	}
-	if notice, ok := update.UpdateNoticeFromEnv(Version, latest); ok {
-		WriteStderrLine(notice)
+	if line, ok := update.UpdateNoticeFromEnv(Version, latest); ok {
+		notice(line)
 	}
 	return 0
 }

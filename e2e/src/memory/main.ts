@@ -3,6 +3,7 @@ import path from "node:path"
 import util from "node:util"
 
 import { stdioMcpSource } from "../fixtures/stdio-mcp.ts"
+import { type HarnessInfo, usable } from "../harness-info.ts"
 import { World } from "../world.ts"
 import { capture } from "../world/user-env.ts"
 import { buildProbed, growth, mb, Meter, settle, treePeak, watcher, workload } from "./measure.ts"
@@ -97,10 +98,15 @@ try {
 
     const listing = await treePeak(
       (await w.serverPid())!,
-      Promise.all([
-        w.ok(["harness", "ls"], { cwd: work.repo, timeoutMs: 120_000 }),
-        w.ok(["harness", "models"], { cwd: work.repo, timeoutMs: 120_000 }),
-      ]),
+      w
+        .json<{ data: Array<HarnessInfo> }>(["harness", "ls"], { cwd: work.repo, timeoutMs: 120_000 })
+        .then(({ data }) =>
+          Promise.all(
+            data
+              .filter(usable)
+              .map((h) => w.vibest(["harness", "models", h.harnessId], { cwd: work.repo, timeoutMs: 120_000 })),
+          ),
+        ),
     )
 
     console.log(`cycle ${c}: harness ls and models, vibestd and its children peak at ${mb(listing.peak)} MB`)

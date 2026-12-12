@@ -38,22 +38,29 @@ func (s *SseStream) Close() {
 }
 
 func (s *SseStream) Next(out any) (bool, error) {
+	data, err := s.NextData()
+	if err != nil || data == nil {
+		return err != nil, err
+	}
+	if err := decodeInto(data, out); err != nil {
+		return true, decodeError("SSE event payload", data, err)
+	}
+	return true, nil
+}
+
+func (s *SseStream) NextData() ([]byte, error) {
 	for {
 		event, err := s.NextEvent()
 		if err != nil || event == nil {
-			return err != nil, err
+			return nil, err
 		}
 		if event.Event == EffectStreamFailureEvent {
 			tagged, _ := parseSseFailureTagged(event.Data)
-			return true, &ApiError{Kind: ErrSseFailure, Event: event.Event, Data: event.Data, Tagged: tagged}
+			return nil, &ApiError{Kind: ErrSseFailure, Event: event.Event, Data: event.Data, Tagged: tagged}
 		}
-		if event.Data == "" {
-			continue
+		if event.Data != "" {
+			return []byte(event.Data), nil
 		}
-		if err := decodeInto([]byte(event.Data), out); err != nil {
-			return true, decodeError("SSE event `"+event.Event+"` payload", []byte(event.Data), err)
-		}
-		return true, nil
 	}
 }
 

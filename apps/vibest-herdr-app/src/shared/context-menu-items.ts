@@ -100,7 +100,7 @@ export interface ProjectContextInput {
 export const projectContextItems = (input: ProjectContextInput): ContextMenuItem[] => {
   const { group, closableCount, isMac } = input
   const primary = group.members[0] ?? null
-  const localDir = group.members.find((m) => m.machine === LOCAL)?.project.directory || null
+  const localDir = group.members.find((m) => m.machine === LOCAL)?.project.project.directory || null
 
   const top: ContextMenuItem[] = [
     {
@@ -112,25 +112,25 @@ export const projectContextItems = (input: ProjectContextInput): ContextMenuItem
     },
   ]
 
-  if (primary?.project.directory) {
+  if (primary?.project.project.directory) {
     top.push({
       kind: "action",
       id: "project-open-space",
       label: "Open a space here",
       icon: "terminal",
-      action: { kind: "open-space", directory: primary.project.directory, machine: primary.machine },
+      action: { kind: "open-space", directory: primary.project.project.directory, machine: primary.machine },
     })
   }
 
   const bottom: ContextMenuItem[] = []
 
-  if (primary?.project.directory) {
+  if (primary?.project.project.directory) {
     bottom.push({
       kind: "action",
       id: "project-copy-path",
       label: "Copy path",
       icon: "files",
-      action: { kind: "copy-text", text: primary.project.directory },
+      action: { kind: "copy-text", text: primary.project.project.directory },
     })
   }
 

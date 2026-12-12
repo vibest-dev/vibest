@@ -16,14 +16,11 @@ type automationCreateOptions struct {
 }
 
 func automationInvalid(message string) int {
-	WriteStderrLine("InvalidAutomation: " + message)
-	return 1
+	return exitText("InvalidAutomation: " + message)
 }
 
 func automationTarget(sendTo, runAgent *string) (*api.AutomationTarget, error) {
 	switch {
-	case sendTo != nil && runAgent != nil:
-		return nil, errors.New("Specify at most one target: --send-to or --run-agent")
 	case sendTo != nil:
 		return &api.AutomationTarget{Send: &api.AutomationTargetSendVariant{SessionId: *sendTo}}, nil
 	case runAgent != nil:
@@ -122,8 +119,7 @@ func buildCreateInput(opts automationCreateOptions) (api.AutomationCreateInput, 
 func automationCreate(m *Matches) int {
 	caller, ok := callerFromEnv()
 	if !ok {
-		WriteStderrLine(noCurrentDir)
-		return 1
+		return exitText(noCurrentDir)
 	}
 	prompt, ok := automationPrompt(m)
 	if !ok {
@@ -146,11 +142,7 @@ func automationCreate(m *Matches) int {
 		return 1
 	}
 	return runVibestWithHeaders(caller.apiHeaders(), !caller.isSession(), func(client *api.Client, _ api.PingResult) (int, error) {
-		var value any
-		if err := client.PostJSON(api.EndpointAutomationCreate.Path, payload, &value); err != nil {
-			return 1, err
-		}
-		return writeTransformedJSON(value, expectObject)
+		return printAnswered(client.Answer("POST", api.EndpointAutomationCreate.Path, nil, payload))
 	})
 }
 
@@ -159,15 +151,11 @@ type automationUpdateOptions struct {
 }
 
 func scheduleTrigger(opts automationUpdateOptions) (*api.AutomationScheduleTrigger, error) {
-	switch countSet(opts.at != nil, opts.every != nil, opts.cron != nil) {
-	case 0:
+	if opts.at == nil && opts.every == nil && opts.cron == nil {
 		if opts.timeZone != nil {
 			return nil, errors.New("--time-zone goes with a new trigger: --at, --every or --cron")
 		}
 		return nil, nil
-	case 1:
-	default:
-		return nil, errors.New("Specify at most one trigger: --at, --every or --cron")
 	}
 	switch {
 	case opts.at != nil:
@@ -212,10 +200,6 @@ func automationUpdate(m *Matches) int {
 	id, _ := m.Value("id")
 	route := "/api/automation/" + sock.EncodeURIComponent(id)
 	return runVibest(func(client *api.Client, _ api.PingResult) (int, error) {
-		var value any
-		if err := client.PatchJSON(route, payload, &value); err != nil {
-			return 1, err
-		}
-		return writeTransformedJSON(value, expectObject)
+		return printAnswered(client.Answer("PATCH", route, nil, payload))
 	})
 }

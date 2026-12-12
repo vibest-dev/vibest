@@ -259,7 +259,7 @@ func TestServerStopSendsStopAndWaitsUntilTheInstanceIsGone(t *testing.T) {
 	refused, _ := h.mockScript(t, []string{"server", "stop"},
 		ok200(`{"protocol":`+sock.Protocol+`,"version":"1.0.0","pid":1,"instance":"inst_old"}`),
 		reply("409 Conflict", `{"_tag":"ServerStopping","method":"server.stop"}`))
-	if refused.Code != 1 || !strings.HasPrefix(refused.Stderr, "vibestd not stopped: ") {
+	if refused.Code != 1 || !strings.HasPrefix(refused.Stderr, "StopFailed: vibestd not stopped: ") {
 		t.Fatalf("refused: %+v", refused)
 	}
 }

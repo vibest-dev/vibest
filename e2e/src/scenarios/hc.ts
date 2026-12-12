@@ -184,10 +184,13 @@ const checks: ReadonlyArray<Check> = [
           }
         })()
 
-        await w.okViaEntry(["run", "pi", "--runtime", "hc", "--env", env, "--title", "Fix login bug", ask("zero")], {
-          cwd: repo,
-          timeoutMs: 60_000,
-        })
+        await w.okViaEntry(
+          ["run", "--harness", "pi", "--runtime", "hc", "--env", env, "--title", "Fix login bug", ask("zero")],
+          {
+            cwd: repo,
+            timeoutMs: 60_000,
+          },
+        )
         await reached("the root session's execution on the first result", "done-zero")
         await reached("the root session's execution on the result of the subagent it started", "done-one")
         await reached("the root session's execution on the result after its vibest send", "done-two")
@@ -413,10 +416,13 @@ const checks: ReadonlyArray<Check> = [
           entryAt.kind === "hc" && onHcSocket(entryAt.id, caller.address, w.hcSocket),
           `the root session runs in ${JSON.stringify(entryAt)}, not in ${caller.address} on ${w.hcSocket}`,
         )
-        await w.okViaEntry(["run", "pi", "--runtime", "hc", "--env", env, "--title", "Wake parent", ask("zero")], {
-          cwd: repo,
-          timeoutMs: 60_000,
-        })
+        await w.okViaEntry(
+          ["run", "--harness", "pi", "--runtime", "hc", "--env", env, "--title", "Wake parent", ask("zero")],
+          {
+            cwd: repo,
+            timeoutMs: 60_000,
+          },
+        )
         await until("the root session starts a subagent", () => model.sessionId() !== "", 180_000).catch(
           async (e: Error) => {
             throw new Error(
@@ -447,7 +453,7 @@ const checks: ReadonlyArray<Check> = [
 
         const placed = JSON.parse(
           await w.okViaEntry(
-            ["run", "pi", "--runtime", "herdr", "--env", env, "--title", "Place in herdr", ask("side")],
+            ["run", "--harness", "pi", "--runtime", "herdr", "--env", env, "--title", "Place in herdr", ask("side")],
             {
               cwd: repo,
               timeoutMs: 90_000,
@@ -503,7 +509,11 @@ const checks: ReadonlyArray<Check> = [
 
         const sub = await runId(
           w,
-          ["pi", "--runtime", "hc", "--env", env, "--title", "Check seen state", "--", ask("seen")],
+          {
+            harness: "pi",
+            flags: ["--runtime", "hc", "--env", env, "--title", "Check seen state"],
+            prompt: ask("seen"),
+          },
           {
             cwd: repo,
             timeoutMs: 60_000,
@@ -582,19 +592,20 @@ const checks: ReadonlyArray<Check> = [
 
         const pinned = await runId(
           w,
-          [
-            "pi",
-            "--runtime",
-            "hc",
-            "--env",
-            `PI_CODING_AGENT_DIR=${piAgentDir}`,
-            "--env",
-            `ZDOTDIR=${zdotdir}`,
-            "--title",
-            "Pinned",
-            "--",
-            ask("pinned"),
-          ],
+          {
+            harness: "pi",
+            flags: [
+              "--runtime",
+              "hc",
+              "--env",
+              `PI_CODING_AGENT_DIR=${piAgentDir}`,
+              "--env",
+              `ZDOTDIR=${zdotdir}`,
+              "--title",
+              "Pinned",
+            ],
+            prompt: ask("pinned"),
+          },
           { cwd: repo, timeoutMs: 60_000 },
         )
 
@@ -616,19 +627,20 @@ const checks: ReadonlyArray<Check> = [
 
         const sub = await runId(
           w,
-          [
-            "pi",
-            "--runtime",
-            "hc",
-            "--env",
-            `PI_CODING_AGENT_DIR=${broken}`,
-            "--env",
-            `ZDOTDIR=${zdotdir}`,
-            "--title",
-            "Exit at once",
-            "--",
-            ask("never"),
-          ],
+          {
+            harness: "pi",
+            flags: [
+              "--runtime",
+              "hc",
+              "--env",
+              `PI_CODING_AGENT_DIR=${broken}`,
+              "--env",
+              `ZDOTDIR=${zdotdir}`,
+              "--title",
+              "Exit at once",
+            ],
+            prompt: ask("never"),
+          },
           { cwd: repo, timeoutMs: 60_000 },
         )
 
@@ -762,21 +774,22 @@ const checks: ReadonlyArray<Check> = [
 
         const sub = await runId(
           w,
-          [
-            "pi",
-            "--runtime",
-            "hc",
-            "--env",
-            `PI_CODING_AGENT_DIR=${piAgentDir}`,
-            "--env",
-            `PATH=${shim}:${Bun.env.PATH}`,
-            "--env",
-            `ZDOTDIR=${zdotdir}`,
-            "--title",
-            "Inner shell",
-            "--",
-            ask("inner"),
-          ],
+          {
+            harness: "pi",
+            flags: [
+              "--runtime",
+              "hc",
+              "--env",
+              `PI_CODING_AGENT_DIR=${piAgentDir}`,
+              "--env",
+              `PATH=${shim}:${Bun.env.PATH}`,
+              "--env",
+              `ZDOTDIR=${zdotdir}`,
+              "--title",
+              "Inner shell",
+            ],
+            prompt: ask("inner"),
+          },
           { cwd: repo, timeoutMs: 60_000 },
         )
 
@@ -880,7 +893,7 @@ const checks: ReadonlyArray<Check> = [
           (
             JSON.parse(
               await w.okViaEntry(
-                ["run", "pi", "--runtime", "hc", "--env", env, "--title", task, ...flags, "--", ask(task)],
+                ["run", "--harness", "pi", "--runtime", "hc", "--env", env, "--title", task, ...flags, "--", ask(task)],
                 { cwd: repo, timeoutMs: 90_000 },
               ),
             ) as { sessionId: string }
@@ -896,7 +909,20 @@ const checks: ReadonlyArray<Check> = [
           const before = row<{ n: number }>(w, "SELECT count(*) AS n FROM session")?.n
 
           const out = await w.viaEntry(
-            ["run", "pi", "--runtime", "hc", "--env", env, "--title", "refused", ...flags, "--", ask("refused")],
+            [
+              "run",
+              "--harness",
+              "pi",
+              "--runtime",
+              "hc",
+              "--env",
+              env,
+              "--title",
+              "refused",
+              ...flags,
+              "--",
+              ask("refused"),
+            ],
             { cwd: repo, timeoutMs: 30_000 },
           )
 

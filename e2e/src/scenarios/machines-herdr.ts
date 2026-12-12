@@ -227,7 +227,11 @@ const checks: ReadonlyArray<Check> = [
         const herdr = machines[0]?.here?.find((r) => r.runtime === "herdr")
         expect(herdr?.visible === true && herdr.as === label, `machine ls: ${JSON.stringify(machines)}`)
 
-        const printed = await runId(w, ["--machine", "mb", "pi", "--", ask("hseven")], { env: s.aEnv, asIs: true })
+        const printed = await runId(
+          w,
+          { harness: "pi", flags: ["--machine", "mb"], prompt: ask("hseven") },
+          { env: s.aEnv, asIs: true },
+        )
 
         const id8 = printed
 
@@ -244,20 +248,27 @@ const checks: ReadonlyArray<Check> = [
 
         expect(aRow?.agent === "general", `A's row: ${JSON.stringify(aRow)}`)
 
-        const unknown = await w.viaEntry(["run", "--machine", "mb", "--agent", "nosuch", "pi", "--", ask("hnone")], {
-          env: s.aEnv,
-          asIs: true,
-        })
+        const unknown = await w.viaEntry(
+          ["run", "--machine", "mb", "--agent", "nosuch", "--harness", "pi", "--", ask("hnone")],
+          {
+            env: s.aEnv,
+            asIs: true,
+          },
+        )
 
         expect(
           unknown.code !== 0 && unknown.stderr.includes("nosuch"),
           `unknown agent on B: ${unknown.code} ${unknown.stdout}${unknown.stderr}`,
         )
 
-        const coordinator = await runId(w, ["--machine", "mb", "--agent", "coordinator", "pi", "--", ask("hcoord")], {
-          env: s.aEnv,
-          asIs: true,
-        })
+        const coordinator = await runId(
+          w,
+          { harness: "pi", flags: ["--machine", "mb", "--agent", "coordinator"], prompt: ask("hcoord") },
+          {
+            env: s.aEnv,
+            asIs: true,
+          },
+        )
 
         const onB = (JSON.parse(await s.okB(["ls"])) as { data: Array<Listed> }).data
         expect(
@@ -327,7 +338,11 @@ const checks: ReadonlyArray<Check> = [
         const kept = (await s.profiles()).map((p) => p.id)
         await s.stopB()
 
-        const again = await runId(w, ["--machine", "mb", "pi", "--", ask("hnine")], { env: s.aEnv, asIs: true })
+        const again = await runId(
+          w,
+          { harness: "pi", flags: ["--machine", "mb"], prompt: ask("hnine") },
+          { env: s.aEnv, asIs: true },
+        )
 
         await until(
           "A's row of the agent after B's herdr session restarted has its terminal",
