@@ -3,9 +3,9 @@ import { ProjectId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import type { Mcp } from "@vibest/schema/mcp"
 import { SPILL_BYTES, type Spilled } from "@vibest/schema/spill"
+import { Text } from "@vibest/schema/text"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Text } from "@vibest/util/text"
-import { Context, Effect, FileSystem, Layer, Option, Path, Predicate, Schema } from "effect"
+import { Context, Effect, FileSystem, Layer, Option, Predicate, Schema } from "effect"
 import { Digest } from "effect/crypto"
 
 import { PlatformNode } from "./effect/platform.ts"
@@ -58,15 +58,6 @@ export const byteBoundary = (text: string, budget: number): number => {
   return start + (graphemes.segment(text.slice(start, index + 2)).containing(index - start)?.index ?? index - start)
 }
 
-export const truncateInline = (text: string, maxBytes: number = MAX_BYTES): string => {
-  if (utf8ByteLength(text) <= maxBytes) return text
-  const suffix = "…"
-  const suffixBytes = utf8ByteLength(suffix)
-  const end = byteBoundary(text, Math.max(0, maxBytes - suffixBytes))
-
-  return text.slice(0, end) + suffix
-}
-
 const decodeBase64Option = Schema.decodeUnknownOption(Schema.Uint8ArrayFromBase64)
 
 const decodeBase64 = (raw: string): Uint8Array =>
@@ -101,7 +92,7 @@ const sliceTextItems = <Item>(input: {
       continue
     }
 
-    if (remaining > 0) bounded.push(input.withText(item, Text.cut(text, remaining)))
+    if (remaining > 0) bounded.push(input.withText(item, Text.cut(text, remaining, "")))
 
     if (!marked) bounded.push(input.makeMarker())
     remaining = 0
@@ -112,8 +103,6 @@ const sliceTextItems = <Item>(input: {
 
   return bounded
 }
-
-const baseMime = (mimeType: string) => mimeType.split(";")[0]?.trim().toLowerCase() ?? ""
 
 const MIME_EXTENSIONS = new Map([
   ["image/png", ".png"],
@@ -128,7 +117,7 @@ const MIME_EXTENSIONS = new Map([
   ["text/html", ".html"],
 ])
 
-const extensionForMime = (mimeType: string): string => MIME_EXTENSIONS.get(baseMime(mimeType)) ?? ".bin"
+const extensionForMime = (mimeType: string): string => MIME_EXTENSIONS.get(Spill.baseMime(mimeType)) ?? ".bin"
 
 const stripTrailingLineBreak = (text: string, end: number): string =>
   text.slice(0, text.endsWith("\r\n", end) ? end - 2 : text.endsWith("\n", end) ? end - 1 : end)
@@ -149,39 +138,6 @@ export type Redaction = (text: string) => string
 
 const unredacted: Redaction = (text) => text
 
-const TEXT_MIME = /^text\/|[+/](json|xml|yaml|javascript)$/
-
-const decoder = new TextDecoder()
-
-const UTF8_BOM = [0xef, 0xbb, 0xbf]
-
-const decodeKeepingBom = (bytes: Uint8Array) =>
-  (UTF8_BOM.every((byte, index) => bytes[index] === byte) ? "\u{FEFF}" : "") + decoder.decode(bytes)
-
-const strictUtf8 = (bytes: Uint8Array) => {
-  const text = decodeKeepingBom(bytes)
-  const again = encoder.encode(text)
-
-  return again.length === bytes.length && again.every((byte, index) => byte === bytes[index]) ? text : undefined
-}
-
-const CHARSET = /;\s*charset\s*=\s*"?([^";\s]+)/i
-
-const isUtf8 = (mimeType: string) => /^utf-?8$/i.test(CHARSET.exec(mimeType)?.[1] ?? "utf-8")
-
-const withheld = (mimeType: string) =>
-  `[Text resource (${mimeType}) withheld: only UTF-8 text can be checked for stored secrets]`
-
-const blobBytes = (base64: string, mimeType: string, redact: Redaction | undefined) => {
-  const bytes = decodeBase64(base64)
-
-  if (redact === undefined || !TEXT_MIME.test(baseMime(mimeType))) return bytes
-
-  const text = isUtf8(mimeType) ? strictUtf8(bytes) : undefined
-
-  return text === undefined ? undefined : encoder.encode(redact(text))
-}
-
 export interface TruncateResourceInput {
   readonly redact?: Redaction | undefined
   readonly server: string
@@ -189,6 +145,12 @@ export interface TruncateResourceInput {
   readonly result: Mcp.ReadResourceResult
   readonly maxBytes?: number | undefined
   readonly projectId?: string | undefined
+}
+
+export interface BoundTextInput {
+  readonly text: string
+  readonly label: string
+  readonly projectId: string | undefined
 }
 
 export interface TruncateExecutionOptions {
@@ -220,6 +182,8 @@ export interface Interface {
     result: CodeMode.ExecutionResult,
     options?: TruncateExecutionOptions,
   ) => Effect.Effect<CodeMode.ExecutionResult>
+  readonly boundText: (input: BoundTextInput) => Effect.Effect<string>
+  readonly boundServerInfo: (info: Mcp.ServerInfo, projectId: string | undefined) => Effect.Effect<Mcp.ServerInfo>
 }
 
 export class Service extends Context.Service<Service, Interface>()("vibest/ToolOutput") {}
@@ -231,7 +195,6 @@ export const layer = Layer.effect(
     const layout = yield* Layout
     const spill = yield* Spill.Service
     const digest = yield* Digest.Digest
-    const paths = yield* Path.Path
     const defaultDir = layout.toolOutput
 
     const projects = yield* fs
@@ -244,11 +207,8 @@ export const layer = Layer.effect(
       }),
     )
 
-    const directoryFor = (projectId: string | undefined) =>
-      projectId === undefined ? defaultDir : layout.scratchpadDir(projectId)
-
-    const saveMedia = (directory: string, label: string, bytes: Uint8Array, mimeType: string) =>
-      spill.save({ directory, label, extension: extensionForMime(mimeType), content: bytes }).pipe(
+    const saveMedia = (projectId: string | undefined, label: string, bytes: Uint8Array, mimeType: string) =>
+      spill.save({ projectId, label, extension: extensionForMime(mimeType), content: { bytes, mimeType } }).pipe(
         Effect.map(({ file, failure }) =>
           failure === undefined
             ? { file, text: `[Binary resource (${mimeType}, ${bytes.byteLength} bytes) saved to ${file}]` }
@@ -286,7 +246,7 @@ export const layer = Layer.effect(
     const spillText = (input: {
       readonly text: string
       readonly maxBytes: number
-      readonly targetDir: string
+      readonly projectId: string | undefined
       readonly label: string
     }) =>
       Effect.gen(function* () {
@@ -295,7 +255,7 @@ export const layer = Layer.effect(
         const shown = stripTrailingLineBreak(input.text, end)
 
         const { file, failure } = yield* spill.save({
-          directory: input.targetDir,
+          projectId: input.projectId,
           label: input.label,
           extension: ".txt",
           content: input.text,
@@ -311,7 +271,6 @@ export const layer = Layer.effect(
     ): Effect.fn.Return<Mcp.CallResult> {
       if (input.result.truncated !== undefined) return input.result
       const maxBytes = input.maxBytes ?? MAX_BYTES
-      const targetDir = directoryFor(input.projectId)
 
       const normalizedContent: Array<Mcp.CallContent> = []
       let savedMediaFile: string | undefined
@@ -320,14 +279,13 @@ export const layer = Layer.effect(
 
       for (const item of input.result.content) {
         if (item.type === "media") {
-          const bytes = blobBytes(item.data, item.mimeType, input.redact)
+          const saved = yield* saveMedia(
+            input.projectId,
+            `${input.server}_${input.tool}`,
+            decodeBase64(item.data),
+            item.mimeType,
+          )
 
-          if (bytes === undefined) {
-            normalizedContent.push({ type: "text", text: withheld(item.mimeType) })
-            continue
-          }
-
-          const saved = yield* saveMedia(targetDir, `${input.server}_${input.tool}`, bytes, item.mimeType)
           savedMediaFile ??= saved.file
           normalizedContent.push({ type: "text", text: saved.text })
           continue
@@ -366,7 +324,7 @@ export const layer = Layer.effect(
       const { shown, file, failure, marker } = yield* spillText({
         text,
         maxBytes,
-        targetDir,
+        projectId: input.projectId,
         label: `${input.server}_${input.tool}`,
       })
 
@@ -391,7 +349,6 @@ export const layer = Layer.effect(
     ): Effect.fn.Return<Mcp.ReadResourceResult> {
       if (input.result.truncated !== undefined) return input.result
       const maxBytes = input.maxBytes ?? MAX_BYTES
-      const targetDir = directoryFor(input.projectId)
 
       const normalizedContents: Array<Mcp.ResourceContent> = []
       let savedBlobFile: string | undefined
@@ -401,15 +358,7 @@ export const layer = Layer.effect(
       for (const item of input.result.contents) {
         if (item.blob !== undefined) {
           const mimeType = item.mimeType ?? "application/octet-stream"
-
-          const bytes = blobBytes(item.blob, mimeType, input.redact)
-
-          if (bytes === undefined) {
-            normalizedContents.push({ uri: item.uri, mimeType: "text/plain", text: withheld(mimeType) })
-            continue
-          }
-
-          const saved = yield* saveMedia(targetDir, `${input.server}_resource`, bytes, mimeType)
+          const saved = yield* saveMedia(input.projectId, `${input.server}_resource`, decodeBase64(item.blob), mimeType)
           savedBlobFile ??= saved.file
           normalizedContents.push({ uri: item.uri, mimeType: "text/plain", text: saved.text })
           continue
@@ -434,7 +383,7 @@ export const layer = Layer.effect(
       const { shown, file, failure, marker } = yield* spillText({
         text,
         maxBytes,
-        targetDir,
+        projectId: input.projectId,
         label: `${input.server}_resource`,
       })
 
@@ -459,7 +408,6 @@ export const layer = Layer.effect(
       options?: TruncateExecutionOptions,
     ): Effect.fn.Return<CodeMode.ExecutionResult> {
       if (result.truncated !== undefined) return result
-      const targetDir = directoryFor(options?.projectId)
 
       const redact = options?.redact ?? unredacted
       const logsText = redact(result.logs.join("\n"))
@@ -472,7 +420,7 @@ export const layer = Layer.effect(
         const { shown, file, failure, marker } = yield* spillText({
           text: logsText,
           maxBytes: MAX_BYTES,
-          targetDir,
+          projectId: options?.projectId,
           label: "codemode_logs",
         })
 
@@ -486,7 +434,22 @@ export const layer = Layer.effect(
         ? { ...result, logs: nextLogs, truncated: true, ...(outputFile !== undefined && { outputFile }) }
         : result
 
-      if (result.outcome === "failed") return logsOnly
+      if (result.outcome === "failed") {
+        const message = redact(result.error.message)
+
+        if (countLines(message) <= MAX_LINES && utf8ByteLength(message) <= MAX_BYTES) return logsOnly
+
+        return {
+          ...result,
+          logs: nextLogs,
+          ...(outputFile !== undefined && { outputFile }),
+          error: {
+            ...result.error,
+            message: yield* boundText({ text: message, label: "codemode_error", projectId: options?.projectId }),
+          },
+          truncated: true,
+        }
+      }
 
       const serializedValue = redact(
         result.value === undefined
@@ -503,7 +466,7 @@ export const layer = Layer.effect(
       const { shown, file, failure, marker } = yield* spillText({
         text: serializedValue,
         maxBytes: MAX_BYTES,
-        targetDir,
+        projectId: options?.projectId,
         label: "codemode",
       })
 
@@ -518,6 +481,27 @@ export const layer = Layer.effect(
       }
     })
 
+    const boundText = Effect.fn("ToolOutput.boundText")(function* (input: BoundTextInput) {
+      if (countLines(input.text) <= MAX_LINES && utf8ByteLength(input.text) <= MAX_BYTES) return input.text
+
+      const { shown, marker } = yield* spillText({
+        text: input.text,
+        maxBytes: MAX_BYTES,
+        projectId: input.projectId,
+        label: input.label,
+      })
+
+      return shown.length > 0 ? `${shown}\n\n${marker}` : marker
+    })
+
+    const boundServerInfo = (info: Mcp.ServerInfo, projectId: string | undefined) =>
+      info.status.type === "failed" || info.status.type === "needs_auth"
+        ? Effect.map(boundText({ text: info.status.error, label: `${info.name}_error`, projectId }), (error) => ({
+            ...info,
+            status: { ...info.status, error },
+          }))
+        : Effect.succeed(info)
+
     const spillAnswer = Effect.fn("ToolOutput.spillAnswer")(function* (
       input: SpillAnswerInput,
     ): Effect.fn.Return<Spilled | undefined> {
@@ -527,10 +511,8 @@ export const layer = Layer.effect(
       const hash = yield* digest.digestHex(Digest.sha256, new TextEncoder().encode(text))
 
       const { file, failure } = yield* spill.save({
-        directory:
-          input.session === undefined
-            ? defaultDir
-            : paths.join(layout.scratchpadDir(input.session.projectId), input.session.sessionId),
+        projectId: input.session?.projectId,
+        sessionId: input.session?.sessionId,
         label: input.label,
         extension: ".json",
         content: text,
@@ -549,12 +531,19 @@ export const layer = Layer.effect(
       }
     })
 
-    return Service.of({ spillAnswer, truncateCallResult, truncateResourceResult, truncateExecutionResult })
+    return Service.of({
+      spillAnswer,
+      truncateCallResult,
+      truncateResourceResult,
+      truncateExecutionResult,
+      boundText,
+      boundServerInfo,
+    })
   }),
 )
 
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [Spill.node, PlatformNode.fileSystem, PlatformNode.path, PlatformNode.layout, PlatformNode.digest],
+  deps: [Spill.node, PlatformNode.fileSystem, PlatformNode.layout, PlatformNode.digest],
 })

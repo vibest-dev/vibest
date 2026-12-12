@@ -9,6 +9,6 @@ export const agentOutput = Effect.gen(function* () {
 
   return {
     redact: agent ? secrets.redactJson : undefined,
-    projectId: Predicate.isTagged(caller, "Session") ? caller.projectId : undefined,
+    projectId: caller.projectId,
   }
 })

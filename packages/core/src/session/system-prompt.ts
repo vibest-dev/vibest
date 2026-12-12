@@ -9,7 +9,7 @@ import {
 } from "@vibest/plugin/builtin/launch"
 import { Mcp } from "@vibest/schema/mcp"
 import { ProjectFolder } from "@vibest/schema/project-folder"
-import { Text } from "@vibest/util/text"
+import { Text } from "@vibest/schema/text"
 import { Effect, FileSystem, Hash, Option, Path, Random, Schema } from "effect"
 
 export {
@@ -37,9 +37,7 @@ const utf8Bytes = (text: string) => new TextEncoder().encode(text).byteLength
 const linesWord = (count: number) => (count === 1 ? "line" : "lines")
 
 const truncate = (text: string, what: string) =>
-  text.length <= INJECT_LIMIT
-    ? text
-    : `${Text.cut(text, INJECT_LIMIT)}\n\n[${what} truncated at ${INJECT_LIMIT} characters]`
+  Text.cut(text, INJECT_LIMIT, `\n\n[${what} truncated at ${INJECT_LIMIT} characters]`)
 
 const clip = (text: string) => Text.cut(text, ENTRY_LIMIT)
 
@@ -279,11 +277,8 @@ const ownIssueFact = (own: Board["own"]) =>
 const activeIssuesFact = (active: Board["active"]) => {
   if (active.length === 0) return []
 
-  const shown = active
-    .slice(0, BOARD_LIMIT)
-    .map((issue) => `  - I-${issue.number} [${issue.status}] ${clip(issue.title)}`)
-
-  const left = active.length - shown.length
+  const { shown: listed, more: left } = Text.cap(active, BOARD_LIMIT)
+  const shown = listed.map((issue) => `  - I-${issue.number} [${issue.status}] ${clip(issue.title)}`)
 
   return [
     [
@@ -305,16 +300,16 @@ const boardFacts = (board: Board | undefined) =>
 const ROSTER_LIMIT = 20
 
 const rosterFact = (agents: SystemPromptInput["agents"]) => {
-  const shown = agents.slice(0, ROSTER_LIMIT).map((agent) => `${agent.id} (${clip(agent.description)})`)
-  const left = agents.length - shown.length
+  const { shown: listed, more: left } = Text.cap(agents, ROSTER_LIMIT)
+  const shown = listed.map((agent) => `${agent.id} (${clip(agent.description)})`)
 
   return `Agents you can start with \`vibest run --agent <id>\`: ${shown.join("; ")}${left > 0 ? `; and ${left} more` : ""}. \`vibest agent ls\` is the current list.`
 }
 
 const mcpServersFact = (servers: SystemPromptInput["mcpServers"]) => {
   if (servers === undefined || servers.length === 0) return []
-  const shown = servers.slice(0, ROSTER_LIMIT).map((server) => `${server.name} (${server.type})`)
-  const left = servers.length - shown.length
+  const { shown: listed, more: left } = Text.cap(servers, ROSTER_LIMIT)
+  const shown = listed.map((server) => `${server.name} (${server.type})`)
 
   return [
     `Configured MCP servers in this workspace: ${shown.join(", ")}${left > 0 ? `, and ${left} more` : ""} (inspect tools with \`vibest mcp get <server>\` or \`vibest mcp search <query>\`; batch multi-tool calls with \`vibest mcp exec\`).`,

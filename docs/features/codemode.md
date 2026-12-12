@@ -10,7 +10,7 @@ and when it counts as working.
 Scripts execute inside `psychoscript/effect`'s confined bytecode interpreter with zero network (`fetch`), filesystem,
 timers, `process`/`env`, or dynamic code evaluation (`eval`/`Function` are rejected). Wall-clock `timeoutMs` (default
 30,000 ms) terminates infinite loops (`while (true) {}`) with `outcome: "failed", error.kind: "timeout"`. `console.log`/`warn`/
-`error`/`info`/`debug` output is captured into `logs` and bounded to `maxOutputBytes` (default 32 KiB).
+`error`/`info`/`debug` output is captured into `logs` whole; logs over 2,000 lines or 50 KiB are shown in part with a marker and kept whole in a file (the tool output spill), never cut silently.
 
 ## CM2. Lazy `Host.namespace` tool dispatch and runtime policy guard
 

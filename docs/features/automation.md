@@ -18,8 +18,7 @@ next to `action.codeFile`, and archiving the session does not break the automati
 from the same folder by the same rule.
 
 Code actions are checked at creation via `CodeMode.check(code)` (see AUTO9) and execute
-inside the confined `@vibest/codemode` `psychoscript/effect` bytecode VM (`30s` timeout, `20` max MCP tool calls, `32 KiB`
-log cap) with bindings `{ input, state, now, runs, args, event? }` and lazy `Host.namespace` `@vibest/mcp` tool
+inside the confined `@vibest/codemode` `psychoscript/effect` bytecode VM (`30s` timeout, `20` max MCP tool calls) with bindings `{ input, state, now, runs, args, event? }` and lazy `Host.namespace` `@vibest/mcp` tool
 dispatch. A runtime `allowTool` policy guard forbids `shell` and recursive `automation.*` / `*.automation_*` tools (except the read-only `vibest.automation_list` and
 `vibest.automation_get`) before
 any invocation, immediately pausing the automation with error kind `tool_denied` if attempted. Return values are decoded strictly
@@ -41,7 +40,7 @@ Automations live in a single operational SQLite table (`automation`, created by 
 
 ## AUTO6. Failure backoff and auto-pause protection
 
-Transient failures in scheduled CodeMode runs back off by 1 minute and auto-pause after 3 consecutive failures (`MAX_CODE_FAILURES = 3`). Invalid code errors (parse errors, forbidden tools, invalid return shapes), failed delivery handoffs, and event-stream invalidations pause immediately with a bounded diagnostic in `lastOutput`. Every automatic pause sends the repair notice of AUTO10.
+Transient failures in scheduled CodeMode runs back off by 1 minute and auto-pause after 3 consecutive failures (`MAX_CODE_FAILURES = 3`). Invalid code errors (parse errors, forbidden tools, invalid return shapes), failed delivery handoffs, and event-stream invalidations pause immediately with the diagnostic in `lastOutput`. An output or reason over 2,000 lines or 50 KiB is stored as its first part with a marker that names the file in the project's scratchpad holding it whole. Every automatic pause sends the repair notice of AUTO10.
 
 ## AUTO7. HttpApi surface, server capability, and `vibest automation` CLI
 

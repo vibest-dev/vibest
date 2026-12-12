@@ -22122,16 +22122,6 @@
                                 "type": "null"
                               }
                             ]
-                          },
-                          "truncated": {
-                            "anyOf": [
-                              {
-                                "type": "boolean"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
                           }
                         },
                         "required": [
@@ -34637,18 +34627,6 @@
                 "type": "integer",
                 "minimum": 1,
                 "maximum": 100
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "maxLogBytes": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "minimum": 1,
-                "maximum": 262144
               },
               {
                 "type": "null"

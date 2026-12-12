@@ -67,7 +67,7 @@ describe("switcherCards", () => {
       blocked: 1,
       idle: 1,
       latest: "Checkout page copy",
-      reply: "one\ntwo\nthree",
+      reply: "one\ntwo\nthree…",
     })
   })
 

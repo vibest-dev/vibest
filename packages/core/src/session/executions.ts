@@ -15,15 +15,13 @@ import {
   alive,
   sessionState,
   type AgentStatus,
-  paneTail,
   type Runtime,
-  shownTail,
-  terminalShows,
   stateOf,
   type Terminal,
   type AgentSeen,
 } from "../runtime/registry.ts"
 import { SessionLive } from "./live.ts"
+import { Screen } from "./screen.ts"
 import { SessionStore } from "./store.ts"
 import { notReadyMessage, READY_TIMEOUT, STARTUP_DIALOG_POLL, Typed } from "./typed.ts"
 
@@ -61,6 +59,7 @@ export const make = Effect.gen(function* () {
   const inbox = yield* Inbox.Service
   const typed = yield* Typed.Service
   const { awaitReady } = typed
+  const screen = yield* Screen.Service
 
   const reportedStatus = (id: string) =>
     Effect.map(sessionStore.getSession(id), (session) => session?.status ?? "unknown")
@@ -192,8 +191,7 @@ export const make = Effect.gen(function* () {
     )
 
     if (took !== undefined) return took
-    const screen = yield* paneTail(h, terminal)
-    const shows = terminalShows(session.id, shownTail(screen))
+    const shows = yield* screen.lastLinesOrHint(h, terminal, session)
     const notReady = pulls(adapter) && (yield* sessionStore.readyAt(session.id)) === undefined
 
     const message = notReady
@@ -211,7 +209,7 @@ export const make = Effect.gen(function* () {
     h: Runtime,
     terminal: Terminal,
     adapter: HarnessDefinition,
-    id: string,
+    session: Screen.Owner,
     process: number,
   ) {
     const subscription = yield* bus.subscribe()
@@ -231,17 +229,13 @@ export const make = Effect.gen(function* () {
       READY_TIMEOUT,
       Effect.never,
     ).pipe(
-      Effect.andThen(paneTail(h, terminal)),
-      Effect.flatMap((tail) =>
-        Effect.fail(
-          new SessionLaunchFailed({
-            message: `${adapter.binary} exited before it was ready${tail.trim() === "" ? "" : `: ${tail.trim()}`}`,
-          }),
-        ),
+      Effect.andThen(screen.lastLines(h, terminal, session)),
+      Effect.flatMap((shows) =>
+        Effect.fail(new SessionLaunchFailed({ message: `${adapter.binary} exited before it was ready${shows}` })),
       ),
     )
 
-    return yield* awaitReady(h, terminal, adapter, id, process).pipe(Effect.raceFirst(exited))
+    return yield* awaitReady(h, terminal, adapter, session.id, process).pipe(Effect.raceFirst(exited))
   }, Effect.scoped)
 
   return { awaitCandidate, interruptAgent, launched }
@@ -256,5 +250,5 @@ export const layer = Layer.effect(Service, make)
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [SessionStore.node, Harnesses.node, Bus.node, SessionLive.node, Inbox.node, Typed.node],
+  deps: [SessionStore.node, Harnesses.node, Bus.node, SessionLive.node, Inbox.node, Typed.node, Screen.node],
 })

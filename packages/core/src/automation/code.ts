@@ -4,19 +4,16 @@ import { PROJECT_HEADER, SESSION_HEADER } from "@vibest/schema/headers"
 import { Effect, Option, Result, type Schema } from "effect"
 
 import type { CodeMode } from "../codemode.ts"
-import { ToolOutput } from "../tool-output.ts"
 import type { AutomationEventStream } from "./event.ts"
 
 export * as AutomationCode from "./code.ts"
 
 export const TIMEOUT_MS = 30_000
 export const MAX_TOOL_CALLS = 20
-export const MAX_OUTPUT_BYTES = 32 * 1024
 
 const CODE_LIMITS: CodeModeSchema.ExecutionLimits = {
   timeoutMs: TIMEOUT_MS,
   maxToolCalls: MAX_TOOL_CALLS,
-  maxLogBytes: MAX_OUTPUT_BYTES,
 }
 
 const FORBIDDEN_TOOLS = new Set([
@@ -47,10 +44,8 @@ export const validateCode = Effect.fn("AutomationCode.validateCode")(function* (
   return yield* codemode.check(code)
 })
 
-export const boundedOutput = (text: string): string => ToolOutput.truncateInline(text, MAX_OUTPUT_BYTES)
-
 export const handoffOutput = (delivery: string, logs?: string): string =>
-  boundedOutput(logs === undefined ? delivery : `${delivery}\n${logs}`)
+  logs === undefined ? delivery : `${delivery}\n${logs}`
 
 export interface RunCaller {
   readonly sessionId: string
@@ -124,7 +119,7 @@ export const run = Effect.fn("AutomationCode.run")(function* (
   }
 
   const result = executed.value
-  const output = result.logs.length > 0 ? boundedOutput(result.logs.join("\n")) : undefined
+  const output = result.logs.length > 0 ? result.logs.join("\n") : undefined
 
   if (result.outcome === "failed") {
     const invalid = result.error.kind === "parse_error" || result.error.kind === "tool_denied"

@@ -1,8 +1,8 @@
 import { Layout } from "@vibest/schema/layout"
 import { type Project as ProjectSchema, ProjectKind, ProjectSearchInput } from "@vibest/schema/project"
 import { ProjectFolder } from "@vibest/schema/project-folder"
+import { Text } from "@vibest/schema/text"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Text } from "@vibest/util/text"
 import { Context, Effect, FileSystem, Layer, Path } from "effect"
 
 import { PlatformNode } from "./effect/platform.ts"
@@ -156,7 +156,7 @@ export const layer = Layer.effect(
           const rel = name.split(path.sep).join("/")
           content.split("\n").forEach((l, i) => {
             if (hits.length < SEARCH_HITS && l.toLowerCase().includes(q))
-              hits.push(`${kind}/${rel}:${i + 1}: ${Text.cut(l.trim(), 200)}`)
+              hits.push(`${kind}/${rel}:${i + 1}: ${Text.cut(l.trim(), 200, "")}`)
           })
         }
       }

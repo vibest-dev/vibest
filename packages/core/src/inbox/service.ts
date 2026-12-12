@@ -1,6 +1,5 @@
 import { type Actor } from "@vibest/schema/event"
 import { sessionLabel } from "@vibest/schema/id"
-import { Layout } from "@vibest/schema/layout"
 import type { InboxRow, InboxSignal, Taken } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
 import type { TerminalTarget } from "@vibest/schema/terminal"
@@ -9,7 +8,6 @@ import { Context, Duration, Effect, Layer, Option, Predicate, Queue, Scope, Stre
 
 import { Bus } from "../bus.ts"
 import { type NewInboxRow, type SessionRow, harnessIdOf, localSessionOf } from "../database/rows.ts"
-import { PlatformNode } from "../effect/platform.ts"
 import { Harnesses, pulls } from "../harness/registry.ts"
 import * as Reactor from "../reactor.ts"
 import { Drain } from "../runtime/drain.ts"
@@ -81,7 +79,6 @@ export const layer = Layer.effect(
     const harnesses = yield* Harnesses.Service
     const reactor = yield* Reactor.make
     const spill = yield* Spill.Service
-    const layout = yield* Layout
 
     const pullsId = (harnessId: string) => pulls(harnesses.find(harnessId))
 
@@ -172,7 +169,7 @@ export const layer = Layer.effect(
       if (!spills(batch)) return content(batch)
 
       const saved = yield* spill.save({
-        directory: layout.scratchpadDir(session.projectId),
+        projectId: session.projectId,
         label: `inbox-${session.id}`,
         extension: ".md",
         content: spillFile(batch),
@@ -293,5 +290,5 @@ export const layer = Layer.effect(
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [Bus.node, SessionStore.node, InboxStore.node, Drain.node, Harnesses.node, Spill.node, PlatformNode.layout],
+  deps: [Bus.node, SessionStore.node, InboxStore.node, Drain.node, Harnesses.node, Spill.node],
 })

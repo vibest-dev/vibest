@@ -60,6 +60,8 @@ export { defaultSessionName, type Accepted, type RunInput } from "./dispatch/dis
 
 export type { HandedOff, HandoffInput } from "./dispatch/handoff.ts"
 
+const READ_MAX_LINES = 500
+
 const SESSION_DEPS = [
   Archive.node,
   SessionStore.node,
@@ -196,11 +198,15 @@ export const make = Effect.gen(function* () {
       })
     const h = yield* runtimes.route(terminal.runtime)
 
+    const asked = Math.max(1, Math.floor(lines))
+
     const text = yield* h
-      .read(terminal.target, Math.max(1, Math.min(Math.floor(lines), 500)))
+      .read(terminal.target, Math.min(asked, READ_MAX_LINES))
       .pipe(Effect.catchTag("RuntimeError", unreachable(session)))
 
-    return text.trimEnd()
+    return asked > READ_MAX_LINES
+      ? `[the last ${READ_MAX_LINES} lines; a read returns at most ${READ_MAX_LINES}]\n${text.trimEnd()}`
+      : text.trimEnd()
   })
 
   return Service.of({

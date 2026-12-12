@@ -233,7 +233,7 @@ B's refusals (`NoProject`, `NoCommit`, `NoRuntime`, an unknown agent, a failed s
 reach A's `vibest run` unchanged; nothing is written on either machine.
 
 Every notice of a remote session with a `reportTo` goes to B's `outbox` as a `notice`, and every `vibest send` it makes to a linked remote session goes as a `send`; an execution end queues nothing. The item is written as `remote.outbox.queued` in the transaction that writes the row. With no `remote` row for the recipient's machine nothing is queued: a session on B reaches only the machines that dialed B, never a third machine through A (herdr-core has no relay either: a peer reaches only the work it started, `remote.rs` 833-834). `Remote.Outbox` streams
-the remote's rows in `seq` order, then each new one after its commit; an item over 1 MiB is sent cut with `cut: true`.
+the remote's rows in `seq` order, then each new one after its commit; an item is sent whole, whatever its size, as a local message would be.
 `Remote.Ack { ids }` appends `remote.outbox.acked`, which sets their `acked_at`; an acknowledged row stays, so a retry of the
 same request id finds it and queues nothing. Archiving a remote session (`session.archived`) deletes its unacknowledged
 rows.

@@ -13,8 +13,8 @@ import {
   type HarnessId,
 } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
+import { Text } from "@vibest/schema/text"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Text } from "@vibest/util/text"
 import { Cause, Clock, Context, Effect, FileSystem, Layer, Option, Ref, Schema, Semaphore, Stream } from "effect"
 
 import { Bus } from "../bus.ts"
@@ -62,7 +62,7 @@ export * as Dispatch from "./dispatch.ts"
 
 export class LinkRefused extends Schema.TaggedError<LinkRefused>()("LinkRefused", { message: Schema.String }) {}
 
-export const defaultSessionName = (prompt: string) => Text.cut(prompt.trim().split("\n")[0] ?? "", 40) || "task"
+export const defaultSessionName = (prompt: string) => Text.cut(prompt.trim().split("\n")[0] ?? "", 40, "") || "task"
 
 export const resolveLiveTarget = (sessionStore: SessionStore.Interface, projectId: string) => (ref: string) =>
   Effect.gen(function* () {

@@ -204,7 +204,7 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
               Effect.tap((terminal) => Ref.set(opened, terminal)),
               Effect.flatMap((terminal) =>
                 Effect.flatMap(harnesses.get(choice.harness), (adapter) =>
-                  executions.awaitCandidate(rt, terminal, adapter, id, candidate),
+                  executions.awaitCandidate(rt, terminal, adapter, session, candidate),
                 ),
               ),
               Effect.catchCause((cause) =>

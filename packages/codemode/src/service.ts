@@ -8,12 +8,8 @@ import { renderDeclarations, type DeclarationTool } from "./declarations.ts"
 
 export * as CodeModeRuntime from "./service.ts"
 
-const encoder = new TextEncoder()
-
 export const DEFAULT_TIMEOUT_MS = 30_000
 export const DEFAULT_MAX_TOOL_CALLS = 20
-export const DEFAULT_MAX_LOG_BYTES = 32 * 1024
-const MAX_SANDBOX_OUTPUT_BYTES = 16 * 1024 * 1024
 const MAX_STORE_VALUE_CHARS = 256 * 1024
 const MAX_STORE_TOTAL_CHARS = 1024 * 1024
 
@@ -132,7 +128,6 @@ const execute = Effect.fn("CodeModeRuntime.execute")(function* (
 ): Effect.fn.Return<CodeMode.ExecutionResult> {
   const timeoutMs = clampLimit(input.limits?.timeoutMs, DEFAULT_TIMEOUT_MS, CodeMode.MAX_TIMEOUT_MS)
   const maxToolCalls = clampLimit(input.limits?.maxToolCalls, DEFAULT_MAX_TOOL_CALLS, CodeMode.MAX_TOOL_CALLS)
-  const maxLogBytes = clampLimit(input.limits?.maxLogBytes, DEFAULT_MAX_LOG_BYTES, CodeMode.MAX_LOG_BYTES)
 
   const staticByPath = new Map<string, ToolDefinition>()
   const staticServerTools = new Map<string, Array<string>>()
@@ -316,10 +311,7 @@ const execute = Effect.fn("CodeModeRuntime.execute")(function* (
       load: loadFn,
       store: storeFn,
     }),
-    limits: {
-      timeoutMs,
-      maxOutputBytes: Math.max(maxLogBytes, MAX_SANDBOX_OUTPUT_BYTES),
-    },
+    limits: { timeoutMs },
     translate: {
       functions: "drop",
       promises: "await",
@@ -330,29 +322,7 @@ const execute = Effect.fn("CodeModeRuntime.execute")(function* (
     bindings: toPsychoscriptBindings(input.bindings),
   })
 
-  const rawLogs = rawResult.logs ?? []
-  const logs: Array<string> = []
-  let logBytes = 0
-
-  for (const line of rawLogs) {
-    const lineBytes = encoder.encode(line).byteLength
-
-    if (logBytes + lineBytes <= maxLogBytes) {
-      logs.push(line)
-      logBytes += lineBytes
-      continue
-    }
-
-    const remaining = maxLogBytes - logBytes
-
-    if (remaining > 0) {
-      const { read } = encoder.encodeInto(line, new Uint8Array(remaining))
-      logs.push(line.slice(0, read))
-      logBytes = maxLogBytes
-    }
-
-    break
-  }
+  const logs = rawResult.logs ?? []
 
   if (policyViolation !== undefined) {
     return {

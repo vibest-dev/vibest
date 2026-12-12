@@ -14,11 +14,25 @@ import { Automation as AutomationSchema } from "@vibest/schema/automation"
 import { Mcp as McpSchema } from "@vibest/schema/mcp"
 import { ProjectEvent } from "@vibest/schema/project-event"
 import { SessionEvent } from "@vibest/schema/session-event"
-import { memorySqlite } from "@vibest/testkit/bun"
-import { Clock, Cron, DateTime, Deferred, Duration, Effect, Exit, Fiber, Layer, Option, Queue, Result } from "effect"
+import { memorySqlite, services as bunServices } from "@vibest/testkit/bun"
+import {
+  Clock,
+  Cron,
+  DateTime,
+  Deferred,
+  Duration,
+  Effect,
+  Exit,
+  Fiber,
+  FileSystem,
+  Layer,
+  Option,
+  Queue,
+  Result,
+} from "effect"
 import { TestClock } from "effect/testing"
 
-import { makeHarness, PROJECT_ID, SESSION_ID } from "./automation-harness.ts"
+import { makeHarness, PROJECT_ID, SESSION_ID, VAULT } from "./automation-harness.ts"
 
 describe("Automation core", () => {
   it("parses relative, ISO offset, and zoned wall-clock times, coalesces missed every slots, and guards DST fallback", () => {
@@ -125,6 +139,78 @@ describe("Automation core", () => {
           assert.strictEqual(remaining.length, 0)
         }).pipe(Effect.provide(harness.layer))
       }),
+  )
+
+  it.effect("keeps a code run's whole output in a file and stores a marked preview naming it", () =>
+    Effect.gen(function* () {
+      const logs = Array.from({ length: 2_100 }, (_, i) => `line ${i} ${"é".repeat(20)}`)
+      logs[2_050] = `token ${VAULT}`
+
+      const harness = makeHarness({
+        executeCode: () =>
+          Effect.succeed({
+            outcome: "succeeded",
+            value: null,
+            logs,
+            calls: [],
+            storeWrites: { set: {}, delete: [] },
+          }),
+      })
+
+      yield* Effect.gen(function* () {
+        const automation = yield* Automation.Service
+        const fs = yield* FileSystem.FileSystem
+
+        const created = yield* automation.create({
+          name: "loud",
+          projectId: PROJECT_ID,
+          actor: { type: "session", sessionId: SESSION_ID },
+          trigger: { type: "every", every: "1 minute" },
+          action: { type: "code", code: "return null" },
+        })
+
+        yield* TestClock.setTime((yield* Clock.currentTimeMillis) + 60_000)
+        yield* automation.tick
+        const output = (yield* automation.get(created.automationId)).lastOutput ?? ""
+        const savedTo = /full output saved to (\S+)\]$/.exec(output)?.[1]
+
+        assert.isDefined(savedTo)
+        assert.isTrue(output.startsWith("line 0 "))
+        assert.strictEqual(yield* fs.readFileString(savedTo!), logs.join("\n").replace(VAULT, "<vibest-secret:vault>"))
+      }).pipe(Effect.provide(Layer.merge(harness.layer, bunServices)))
+    }),
+  )
+
+  it.effect("keeps a run's whole failure message in a file and stores a marked preview naming it", () =>
+    Effect.gen(function* () {
+      const message = Array.from({ length: 2_100 }, (_, i) => (i === 2_050 ? `token ${VAULT}` : `cause ${i}`)).join(
+        "\n",
+      )
+
+      const harness = makeHarness({ executeCode: () => Effect.die(new Error(message)) })
+
+      yield* Effect.gen(function* () {
+        const automation = yield* Automation.Service
+        const fs = yield* FileSystem.FileSystem
+
+        const created = yield* automation.create({
+          name: "broken",
+          projectId: PROJECT_ID,
+          actor: { type: "session", sessionId: SESSION_ID },
+          trigger: { type: "every", every: "1 minute" },
+          action: { type: "code", code: "return null" },
+        })
+
+        yield* TestClock.setTime((yield* Clock.currentTimeMillis) + 60_000)
+        yield* automation.tick
+        const after = yield* automation.get(created.automationId)
+        const savedTo = /full output saved to (\S+)\]$/.exec(after.lastOutput ?? "")?.[1]
+
+        assert.strictEqual(after.lastOutcome, "failed")
+        assert.isDefined(savedTo)
+        assert.strictEqual(yield* fs.readFileString(savedTo!), message.replace(VAULT, "<vibest-secret:vault>"))
+      }).pipe(Effect.provide(Layer.merge(harness.layer, bunServices)))
+    }),
   )
 
   it.effect(

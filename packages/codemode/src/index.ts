@@ -3,7 +3,7 @@ import { Runtime } from "psychoscript/effect"
 
 export { checkToolCalls } from "./check.ts"
 
-export { renderDeclarations, renderToolSignature, schemaToType, type DeclarationTool } from "./declarations.ts"
+export { renderDeclarations, renderToolSignature, type DeclarationTool } from "./declarations.ts"
 
 export const toCodeModeIdentifier = SchemaType.toIdentifier
 
@@ -13,7 +13,6 @@ export const SuspendError = Runtime.SuspendError
 
 export {
   CodeModeRuntime,
-  DEFAULT_MAX_LOG_BYTES,
   DEFAULT_MAX_TOOL_CALLS,
   DEFAULT_TIMEOUT_MS,
   layer,

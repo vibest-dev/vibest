@@ -1,8 +1,10 @@
+import { Layout } from "@vibest/schema/layout"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Clock, Context, Duration, Effect, FiberSet, FileSystem, Layer, Option, Path } from "effect"
+import { Clock, Context, Duration, Effect, FiberSet, FileSystem, Layer, Option, Path, Predicate } from "effect"
 
 import { PlatformNode } from "./effect/platform.ts"
 import { PrivateFile } from "./effect/private-file.ts"
+import { Secret } from "./secret/secret.ts"
 
 export * as Spill from "./spill.ts"
 
@@ -13,11 +15,17 @@ const CLEANUP_CONCURRENCY = 8
 const LABEL_LIMIT = 64
 const SPILLED = /^spill_[0-9a-f]{11,}_[0-9a-z]{8}_/
 
+export interface Media {
+  readonly bytes: Uint8Array
+  readonly mimeType: string
+}
+
 export interface Input {
-  readonly directory: string
+  readonly projectId: string | undefined
   readonly label: string
   readonly extension: string
-  readonly content: string | Uint8Array
+  readonly sessionId?: string | undefined
+  readonly content: string | Media
   readonly name?: string | undefined
 }
 
@@ -33,6 +41,30 @@ export interface Interface {
 
 export class Service extends Context.Service<Service, Interface>()("vibest/Spill") {}
 
+export const baseMime = (mimeType: string) => mimeType.split(";")[0]?.trim().toLowerCase() ?? ""
+
+const TEXT_MIME = /^text\/|[+/](json|xml|yaml|javascript)$/
+
+const CHARSET = /;\s*charset\s*=\s*"?([^";\s]+)/i
+
+const UTF8_BOM = [0xef, 0xbb, 0xbf]
+
+const encoder = new TextEncoder()
+
+const decoder = new TextDecoder()
+
+const strictUtf8 = (bytes: Uint8Array) => {
+  const text = (UTF8_BOM.every((byte, index) => bytes[index] === byte) ? "\u{FEFF}" : "") + decoder.decode(bytes)
+  const again = encoder.encode(text)
+
+  return again.length === bytes.length && again.every((byte, index) => byte === bytes[index]) ? text : undefined
+}
+
+const textOf = (media: Media) =>
+  /^utf-?8$/i.test(CHARSET.exec(media.mimeType)?.[1] ?? "utf-8") ? strictUtf8(media.bytes) : undefined
+
+const NOT_CHECKABLE = "only UTF-8 text can be checked for stored secrets"
+
 const sanitize = (value: string): string =>
   value
     .replace(/[^a-zA-Z0-9._-]+/g, "-")
@@ -47,6 +79,8 @@ export const layer = Layer.effect(
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
+    const secrets = yield* Secret.Service
+    const layout = yield* Layout
     const sweeps = yield* FiberSet.makeRuntime<never, void, never>()
     const directories = new Set<string>()
     const state = { lastCleanupAt: yield* Clock.currentTimeMillis }
@@ -92,10 +126,28 @@ export const layer = Layer.effect(
       sweeps(Effect.forEach([...directories], sweep, { discard: true }))
     })
 
-    const save = Effect.fn("Spill.save")(function* (input: Input): Effect.fn.Return<Saved> {
-      const file = path.join(input.directory, fileName(yield* Clock.currentTimeMillis, input))
+    const redacted = (content: string | Media) => {
+      if (Predicate.isString(content)) return secrets.redactJson(content)
 
-      const failure = yield* PrivateFile.writePrivateAtomic(fs, path, file, input.content).pipe(
+      if (!TEXT_MIME.test(baseMime(content.mimeType))) return content.bytes
+
+      const text = textOf(content)
+
+      return text === undefined ? undefined : encoder.encode(secrets.redactJson(text))
+    }
+
+    const save = Effect.fn("Spill.save")(function* (input: Input): Effect.fn.Return<Saved> {
+      const directory =
+        input.projectId === undefined
+          ? layout.toolOutput
+          : path.join(layout.scratchpadDir(input.projectId), input.sessionId ?? "")
+
+      const file = path.join(directory, fileName(yield* Clock.currentTimeMillis, input))
+      const content = redacted(input.content)
+
+      if (content === undefined) return { file, failure: NOT_CHECKABLE }
+
+      const failure = yield* PrivateFile.writePrivateAtomic(fs, path, file, content).pipe(
         Effect.as(undefined),
         Effect.catch((error) =>
           Effect.logWarning("could not write the spill file; delivering inline", { file, error: error.message }).pipe(
@@ -104,7 +156,7 @@ export const layer = Layer.effect(
         ),
       )
 
-      yield* scheduleCleanup(input.directory)
+      yield* scheduleCleanup(directory)
 
       return { file, failure }
     })
@@ -116,5 +168,5 @@ export const layer = Layer.effect(
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [PlatformNode.fileSystem, PlatformNode.path],
+  deps: [Secret.node, PlatformNode.fileSystem, PlatformNode.path, PlatformNode.layout],
 })

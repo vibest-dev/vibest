@@ -1,12 +1,15 @@
 import { assert, describe } from "@effect/vitest"
 import { exitedAt, terminalOf } from "@vibest/core/database/rows"
-import { Runtimes, shownTail } from "@vibest/core/runtime/registry"
+import { Runtimes } from "@vibest/core/runtime/registry"
+import { Secret } from "@vibest/core/secret/secret"
 import { Exits } from "@vibest/core/session/exits"
+import { Screen, shownTail } from "@vibest/core/session/screen"
+import { Spill } from "@vibest/core/spill"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { Layout } from "@vibest/schema/layout"
 import { makeRepository } from "@vibest/testkit/session"
 import { idleSession, sessionWorktree, runInput, runWorking, sqlNotices, test } from "@vibest/testkit/sessions-helpers"
-import { Effect, FileSystem, Path } from "effect"
+import { Effect, FileSystem, Layer, Path } from "effect"
 
 import { settled, until } from "../../core/fakes/observe.ts"
 import { KIND as RUNTIME } from "../../runtime-herdr/src/terminal-runtime.ts"
@@ -38,12 +41,22 @@ describe.concurrent("an exited session", () => {
     Effect.gen(function* () {
       const w = yield* runWorking(yield* makeRepository)
       const runtime = yield* (yield* Runtimes.Service).route(RUNTIME)
-      const exits = yield* Exits.make
-      const screen = Array.from({ length: 40 }, (_, i) => `line${i}`.padEnd(65_536, "x")).join("\n")
+      const vault = "vault-value-7f3a9c2e5b1d"
+      yield* (yield* Secret.Service).set({ name: "deploy-key", value: vault, description: undefined })
+      const exits = yield* Exits.make.pipe(Effect.provide(Screen.layer.pipe(Layer.provide(Spill.layer))))
+      const lines = Array.from({ length: 40 }, (_, i) => `line${i}`.padEnd(65_536, "x"))
+      lines[20] = `token ${vault}`
+      const screen = lines.join("\n")
       yield* exits.settle({ ...runtime, read: () => Effect.succeed(screen) }, w.id, w.row.process!.id)
       const [notice] = yield* sqlNotices(w.id)
-      assert.include(notice, `Its terminal shows:\n\n${shownTail(screen)}`)
+      const saved = /the 40 lines read are saved to (\S+)\):\n\n/.exec(notice ?? "")?.[1]
+      assert.isDefined(saved)
+      assert.include(notice, `):\n\n${shownTail(screen)}`)
       assert.notInclude(notice, "x".repeat(201))
+      const kept = yield* (yield* FileSystem.FileSystem).readFileString(saved!)
+      assert.notInclude(kept, vault)
+      assert.strictEqual(kept, screen.replace(vault, "<vibest-secret:deploy-key>"))
+      assert.isTrue(saved!.startsWith((yield* Layout).scratchpadDir(w.row.projectId)))
     }),
   )
 })

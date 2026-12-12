@@ -22,15 +22,7 @@ import { InboxStore } from "../inbox/store.ts"
 import { Plugins } from "../plugin.ts"
 import * as Reactor from "../reactor.ts"
 import { Processes } from "../runtime/processes.ts"
-import {
-  agentState,
-  alive,
-  reportedWhenUnknown,
-  Runtimes,
-  screenTail,
-  stateOf,
-  terminalShows,
-} from "../runtime/registry.ts"
+import { agentState, alive, reportedWhenUnknown, Runtimes, stateOf } from "../runtime/registry.ts"
 import { Archive } from "./archive.ts"
 import { Delivery } from "./delivery.ts"
 import { HOOK_GRACE } from "./executions.ts"
@@ -39,6 +31,7 @@ import { Launcher } from "./launcher.ts"
 import { SessionLive } from "./live.ts"
 import { SessionLocks } from "./locks.ts"
 import { RunCoordinator } from "./run-coordinator.ts"
+import { Screen } from "./screen.ts"
 import { SessionStore } from "./store.ts"
 import { CONFIRM_TIMEOUT, confirmLeft } from "./typed.ts"
 
@@ -61,6 +54,7 @@ export const make = Effect.gen(function* () {
   const locks = yield* SessionLocks.Service
   const { deliverQueued } = yield* Delivery.Service
   const exits = yield* Exits.Service
+  const screen = yield* Screen.Service
   const { finishArchive } = yield* Archive.Service
   const { notice, closeWithNotice, republish, inherited } = yield* Launcher.Service
   const scope = yield* Effect.scope
@@ -273,7 +267,7 @@ export const make = Effect.gen(function* () {
       const shows =
         terminal === undefined || Option.isNone(routed)
           ? ""
-          : terminalShows(session.id, yield* screenTail(routed.value, terminal))
+          : yield* screen.lastLinesOrHint(routed.value, terminal, session)
 
       return `${sessionLabel(session)} did not start the execution it was sent; it is idle and takes queued messages again (if it starts late, that reply is not collected)${shows}`
     })
@@ -383,6 +377,7 @@ export const node = LayerNode.make({
     Launcher.node,
     Processes.node,
     Runtimes.node,
+    Screen.node,
     SessionLive.node,
     SessionLocks.node,
   ],

@@ -8,7 +8,7 @@ import { unwrapped } from "@vibest/core/session/replies"
 import { GENERATION, sessionHeaders } from "@vibest/protocol/protocol"
 import { GENERATION_HEADER, MACHINE_HEADER, VIA_HEADER } from "@vibest/schema/headers"
 import { randomId } from "@vibest/schema/id"
-import { OUTBOX_ITEM_MAX, PROMPT_MAX } from "@vibest/schema/machine"
+import { PROMPT_MAX } from "@vibest/schema/machine"
 import {
   callerPlugin,
   FakeGit,
@@ -315,9 +315,10 @@ describe("vibest run --machine and remote sessions", () => {
       assert.deepStrictEqual(yield* a.run(sendersTo(entryId)), [
         { type: "session", sessionId: onB(ran.sessionId), agent: "general", title: asker.title, machine: "mb" },
       ])
-      yield* b.db.remote.sendToLinkedRemote(onB(ran.sessionId), entryId, "x".repeat(OUTBOX_ITEM_MAX + 1))
+      const longText = `${"é".repeat(2 * 1024 * 1024)}end`
+      yield* b.db.remote.sendToLinkedRemote(onB(ran.sessionId), entryId, longText)
       const [, long] = yield* until(a.run(inboxOf(entryId)), (rows) => rows.length === 2)
-      assert.include(long!.content, `(full text: vibest result ${ran.sessionId})`, "the cut hint names the address")
+      assert.include(long!.content, longText, "a long item arrives whole")
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 

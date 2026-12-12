@@ -60,6 +60,12 @@ describe("ConfigFile", () => {
     assert.ok(found.problems.some((problem) => problem.includes("last valid rules are kept")))
   })
 
+  it("keeps the path to the bad field in a decode problem", () => {
+    const found = diagnose({ providers: { local: { name: 3 } } })
+
+    assert.include(found.problems, 'vibest.json providers: Expected string at ["local"]["name"]')
+  })
+
   it("rejects an unclosed comment", () => {
     assert.throws(() => parseConfigText("{ /* never"), /unclosed comment/)
   })
