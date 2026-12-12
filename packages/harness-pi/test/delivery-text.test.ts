@@ -22,7 +22,7 @@ describe("Pi delivery text", () => {
       ]),
       [
         "Message from @General · Upgrade without stopping agents (ses_6b8b00e4111141118111111111)",
-        "Progress: done",
+        "Progress: done…",
         "",
         "Message from Vibest",
         "w1 exited.",
