@@ -203,8 +203,6 @@ export class NoCommit extends GuidedError<NoCommit>()("NoCommit", { message: Sch
   action: "Commit in the repository the message names, then run again; no session was started.",
 })) {}
 
-export const OUTBOX_ITEM_MAX = 1024 * 1024
-
 export const PROMPT_MAX = 1024 * 1024
 
 export class PromptTooLarge extends GuidedError<PromptTooLarge>()(
@@ -224,7 +222,6 @@ export const OutboxItem = Schema.Struct({
   type: Schema.Literals(["send", "notice"]),
   text: Schema.String,
   actor: Schema.optional(SessionActor),
-  truncated: Schema.optional(Schema.Boolean),
 })
 
 export type OutboxItem = typeof OutboxItem.Type

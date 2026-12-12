@@ -10186,7 +10186,6 @@ type RemoteOutboxEvent struct {
 	Type               RemoteOutboxEventType   `json:"type"`
 	Text               string                  `json:"text"`
 	Actor              *RemoteOutboxEventActor `json:"actor,omitzero"`
-	Truncated          *bool                   `json:"truncated,omitzero"`
 }
 
 func (v RemoteOutboxEvent) MarshalJSON() ([]byte, error) {

@@ -1,11 +1,4 @@
-import {
-  NoCommit,
-  NoProject,
-  OUTBOX_ITEM_MAX,
-  type OutboxItem,
-  PROMPT_MAX,
-  PromptTooLarge,
-} from "@vibest/schema/machine"
+import { NoCommit, NoProject, type OutboxItem, PROMPT_MAX, PromptTooLarge } from "@vibest/schema/machine"
 import { MachineEvent } from "@vibest/schema/machine-event"
 import { NoRuntime, type Session as SessionSchema, SessionNotFound } from "@vibest/schema/session"
 import type { RemoteRunInput, SessionStart } from "@vibest/schema/session-event"
@@ -54,21 +47,14 @@ const pinned = ({ wanted, row }: Paired) => ({
   commit: wanted.commit,
 })
 
-const outboxItem = (row: OutboxRow): OutboxItem => {
-  const base = {
-    itemId: row.id,
-    sessionId: row.sessionId,
-    recipientSessionId: row.recipientSessionId,
-    type: row.type,
-    ...(row.actor !== null && { actor: row.actor }),
-  }
-
-  const { read } = new TextEncoder().encodeInto(row.text, new Uint8Array(OUTBOX_ITEM_MAX))
-
-  return read === row.text.length
-    ? { ...base, text: row.text }
-    : { ...base, text: row.text.slice(0, read), truncated: true }
-}
+const outboxItem = (row: OutboxRow): OutboxItem => ({
+  itemId: row.id,
+  sessionId: row.sessionId,
+  recipientSessionId: row.recipientSessionId,
+  type: row.type,
+  text: row.text,
+  ...(row.actor !== null && { actor: row.actor }),
+})
 
 const make = Effect.gen(function* () {
   const sessionStore = yield* SessionStore.Service

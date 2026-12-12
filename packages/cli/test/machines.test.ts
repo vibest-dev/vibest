@@ -15,7 +15,7 @@ import { peerHeaders } from "@vibest/protocol/protocol"
 import { MACHINE_HEADER, SESSION_HEADER } from "@vibest/schema/headers"
 import { randomId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
-import { OUTBOX_ITEM_MAX, type OutboxItem, PROMPT_MAX } from "@vibest/schema/machine"
+import { type OutboxItem, PROMPT_MAX } from "@vibest/schema/machine"
 import { controlPath, REMOTE_LINE, sshArgv, wantsLogin } from "@vibest/server/machine/ssh"
 import { runVibest, tempDirectory, until, untilVirtual, yieldToIo } from "@vibest/testkit/fakes"
 import {
@@ -749,18 +749,15 @@ describe("another machine's vibestd runs agents here", () => {
           recipient: item.recipientSessionId,
           type: item.type,
           text: item.text,
-          truncated: item.truncated,
         },
-        { session, recipient: A_ENTRY, type: "notice", text: "General Agent completed", truncated: undefined },
+        { session, recipient: A_ENTRY, type: "notice", text: "General Agent completed" },
       )
       assert.lengthOf(yield* b.run(outboxRows), 1)
       yield* call(b.raw["server.remote"]["remote.ack"]({ payload: { itemIds: [item.itemId] } }))
       assert.deepStrictEqual(yield* b.run(outboxRows), [])
-      const big = "é".repeat(OUTBOX_ITEM_MAX)
+      const big = `${"é".repeat(1024 * 1024)}end`
       yield* finish(b.db, session, big)
-      const cut = yield* Queue.take(items)
-      assert.isTrue(cut.truncated)
-      assert.strictEqual(new TextEncoder().encode(cut.text).length, OUTBOX_ITEM_MAX)
+      assert.strictEqual((yield* Queue.take(items)).text, big)
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 

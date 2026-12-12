@@ -22124,16 +22124,6 @@
                                 "type": "null"
                               }
                             ]
-                          },
-                          "truncated": {
-                            "anyOf": [
-                              {
-                                "type": "boolean"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
                           }
                         },
                         "required": [

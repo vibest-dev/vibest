@@ -1,5 +1,5 @@
 import { type Runtime } from "@vibest/plugin/effect"
-import { address, MachineNamePattern } from "@vibest/schema/id"
+import { MachineNamePattern } from "@vibest/schema/id"
 import {
   type Machine,
   MachineAlreadyAdded,
@@ -270,7 +270,6 @@ const make = Effect.gen(function* () {
     Effect.gen(function* () {
       const name = (yield* remoteStore.nameForRemote(row.machineId)) ?? row.name
       const sender = item.sessionId
-      const text = `${item.text}${item.truncated ? `… (full text: vibest result ${address(name, sender)})` : ""}`
 
       const outcome = yield* remoteStore.receiveRemoteItem({
         id: item.itemId,
@@ -280,7 +279,7 @@ const make = Effect.gen(function* () {
         sender,
         machine: name,
         ...(item.actor !== undefined && { actor: item.actor }),
-        text,
+        text: item.text,
       })
 
       if (outcome === "unknown")
