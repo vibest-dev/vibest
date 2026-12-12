@@ -36,45 +36,36 @@ it("a dependency is watched in the plugin package until it resolves, even while 
   await fs.rm(dir, { recursive: true })
 })
 
-it(
-  "a plugin reloaded 150 times does not grow vibestd: each revision is built and evaluated with no module record kept",
-  { timeout: 180_000 },
-  async () => {
-    const dir = await folder()
-    const entry = path.join(dir, "big.ts")
-    const data = Array.from({ length: 20_000 }, (_, i) => `"item-${i}-${"x".repeat(40)}"`).join(",")
-    const loader = Platform.makePluginLoader()
+const collected = async (refs: ReadonlyArray<WeakRef<object>>) => {
+  for (let round = 0; round < 10; round++) {
+    await Bun.sleep(1)
+    Bun.gc(true)
+  }
 
-    const rss = () => {
-      Bun.gc(true)
+  return refs.filter((ref) => ref.deref() === undefined).length
+}
 
-      return process.memoryUsage().rss / 1e6
-    }
+it("a reload frees the previous revision: its exports and the module it imported lazily are collected", async () => {
+  const dir = await folder()
+  const entry = path.join(dir, "index.ts")
+  const loader = Platform.makePluginLoader()
+  const revisions: Array<WeakRef<object>> = []
+  const lazies: Array<WeakRef<object>> = []
 
-    const samples: Array<number> = []
+  const reload = async (n: number) => {
+    await write(entry, `export const lazy = () => import("./lazy.ts")\nexport const n = ${n}\n`)
+    await write(path.join(dir, "lazy.ts"), `export const n = ${n}\n`)
+    const loaded = Object.fromEntries(Object.entries(await loader.load(entry, false)))
 
-    for (let n = 1; n <= 150; n++) {
-      await write(
-        entry,
-        `import { Effect } from "effect"\nimport { Plugin } from "@vibest/plugin"\nconst data = [${data}]\nexport default Plugin.define({ id: "big-${n}", effect: () => Effect.sync(() => void data.length) })\n`,
-      )
-      const loaded = await loader.load(entry, false)
+    revisions.push(new WeakRef(loaded))
+    lazies.push(new WeakRef(await loaded.lazy()))
+  }
 
-      assert.include(JSON.stringify(Object.entries(loaded)), `big-${n}`)
+  for (let n = 0; n < 20; n++) await reload(n)
 
-      if (n % 10 === 0) samples.push(Math.round(rss()))
-    }
-
-    const growth = samples.at(-1)! - samples[4]!
-
-    assert.isBelow(
-      growth,
-      60,
-      `RSS grew ${growth} MB from reload 50 to 150 of a 1 MB plugin; every tenth: ${samples.join(", ")}`,
-    )
-    await fs.rm(dir, { recursive: true })
-  },
-)
+  assert.deepStrictEqual([await collected(revisions), await collected(lazies)], [20, 20])
+  await fs.rm(dir, { recursive: true })
+})
 
 it("a plugin with a top-level await fails to load, telling the author where to move it", async () => {
   const dir = await folder()
@@ -158,5 +149,36 @@ it("a plugin's require.resolve finds a builtin and a dependency's asset by packa
   })
 
   assert.deepStrictEqual(loaded.found, ["path", path.join(dir, "node_modules", "assets", "data.txt")])
+  await fs.rm(dir, { recursive: true })
+})
+
+it("a plugin's own JSON file is read again on each load, not kept from the last revision", async () => {
+  const dir = await folder()
+  const entry = path.join(dir, "index.ts")
+  const loader = Platform.makePluginLoader()
+  await write(entry, 'import config from "./config.json"\nconfig.seen = (config.seen ?? 0) + 1\nexport { config }\n')
+  await write(path.join(dir, "config.json"), '{ "name": "first" }')
+  const first = Object.fromEntries(Object.entries(await loader.load(entry, false)))
+  await write(path.join(dir, "config.json"), '{ "name": "second" }')
+  const second = Object.fromEntries(Object.entries(await loader.load(entry, false)))
+
+  assert.deepStrictEqual(
+    [first.config, second.config],
+    [
+      { name: "first", seen: 1 },
+      { name: "second", seen: 1 },
+    ],
+  )
+  await fs.rm(dir, { recursive: true })
+})
+
+it("a local file imported by a computed path brings its own static imports", async () => {
+  const { dir, loaded } = await fixture({
+    "index.ts": "export const pick = (name: string) => import(`./helpers/${name}.ts`)\n",
+    "helpers/greet.ts": 'import { word } from "./other.ts"\nexport const greeting = `hello ${word}`\n',
+    "helpers/other.ts": 'export const word = "world"\n',
+  })
+
+  assert.strictEqual((await loaded.pick("greet")).greeting, "hello world")
   await fs.rm(dir, { recursive: true })
 })

@@ -103,12 +103,13 @@ drop the directory's cached listing and retry); without that the plugin's next i
 `vm.Script`, whose `importModuleDynamically` serves the file's dynamic `import()`. Each file runs with its own module
 wrapper and a `require` (with `require.resolve`) that returns vibestd's own `effect`, `effect/<Module>` and
 `@vibest/plugin` (plus the built-in modules for an entry under the test built-in folders), refuses any other `effect`
-or `@vibest/plugin` path, runs a local file once per load, and resolves anything else with `Bun.resolveSync` (the
+or `@vibest/plugin` path, runs a local file (and reads a local JSON file) once per load, builds a file reached by a computed `import()`
+together with its own static imports, and resolves anything else with `Bun.resolveSync` (the
 `import` conditions, so an ESM-only package loads) before requiring it. Nothing of a revision is kept in a module
 registry, so a reload frees it: Bun never frees an ESM record, nor a CommonJS one dropped from `require.cache`, and a
 re-import per revision grew vibestd by about 1.2 times the plugin's size each time. `packages/platform-bun/test/plugin-source.test.ts`
-reloads a 1 MB plugin 150 times and fails when RSS grows by 60 MB from reload 50 to 150 (a re-import per revision
-grows it by about 115 MB there), and checks dynamic import, ESM-only dependencies, per-file `__dirname` and
+holds WeakRefs to every reloaded revision's exports and to the module each one imported lazily and fails unless all
+are collected after `Bun.gc(true)`; it also checks dynamic import, ESM-only dependencies, per-file `__dirname` and
 `import.meta`, and `require.resolve`. `node_modules` is required normally, so it is shared and never reloaded.
 Top-level `await` cannot build to CommonJS; the import error names the file and line and says to move it into
 `effect` or `setup`. A watched directory that goes away closes its watcher; the next read watches what still exists.

@@ -153,9 +153,12 @@ const refused = (id: string) =>
 
 export const evaluate = async (entry: string, provided: ReadonlyMap<string, object>): Promise<object> => {
   const nativeRequire = module.createRequire(entry)
+  const packages = new Set([...provided.keys()].map(packageName))
   const compiled = new Map<string, Function>()
   const instances = new Map<string, { exports: object }>()
-  const local = (file: string) => SCANNED.test(file) && !file.split(path.sep).includes("node_modules")
+  const own = (file: string) => path.isAbsolute(file) && !file.split(path.sep).includes("node_modules")
+  const code = (file: string) => own(file) && SCANNED.test(file)
+  const local = (file: string) => code(file) || (own(file) && file.endsWith(".json"))
 
   const resolve = (id: string, dir: string) => {
     if (provided.has(id) || module.isBuiltin(id)) return id
@@ -165,10 +168,27 @@ export const evaluate = async (entry: string, provided: ReadonlyMap<string, obje
     return Bun.resolveSync(id.startsWith("file://") ? url.fileURLToPath(id) : id, dir)
   }
 
+  const compileGraph = async (root: string) => {
+    const files = [root, ...graph(root, packages).files].filter((file) => code(file) && !compiled.has(file))
+
+    for (const [file, run] of await Promise.all(
+      [...new Set(files)].map(async (file) => [file, await compile(file, importFrom(file))] as const),
+    ))
+      compiled.set(file, run)
+  }
+
   const instance = (file: string): object => {
     const known = instances.get(file)
 
     if (known !== undefined) return known.exports
+
+    if (file.endsWith(".json")) {
+      const json = { exports: JSON.parse(fs.readFileSync(file, "utf8")) }
+      instances.set(file, json)
+
+      return json.exports
+    }
+
     const run = compiled.get(file)
 
     if (run === undefined) throw new Error(`${file} is required by a computed path; import it with a literal path`)
@@ -204,19 +224,12 @@ export const evaluate = async (entry: string, provided: ReadonlyMap<string, obje
 
       if (!local(target)) return import(target)
 
-      if (!compiled.has(target)) compiled.set(target, await compile(target, importFrom(target)))
+      if (code(target)) await compileGraph(target)
 
       return instance(target)
     }
 
-  const files = graph(entry, new Set([...provided.keys()].map(packageName))).files.filter(local)
-
-  for (const [file, run] of await Promise.all(
-    [entry, ...files.filter((file) => file !== entry)].map(
-      async (file) => [file, await compile(file, importFrom(file))] as const,
-    ),
-  ))
-    compiled.set(file, run)
+  await compileGraph(entry)
 
   return instance(entry)
 }
