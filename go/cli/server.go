@@ -329,7 +329,7 @@ func olderThanFloor(socket string, err error) error {
 	if !answered || status != 404 {
 		return nil
 	}
-	return failure("UpgradeFailed", "the vibestd on "+socket+" is older than "+updateFloor+", the oldest release this vibest updates from; nothing was stopped. Install "+updateFloor+" once ("+reinstallLine(updateFloor)+"), run vibest server restart with it, then run vibest upgrade")
+	return failure("UpgradeFailed", "the vibestd on "+socket+" is older than "+updateFloor+", the oldest release this vibest updates from; nothing was stopped. Install "+updateFloor+" once and run that version's server restart, then its upgrade (npm: npm i -g @vibest/cli@"+updateFloor+` && "$(npm prefix -g)/bin/vibest" server restart && "$(npm prefix -g)/bin/vibest" upgrade)`)
 }
 
 func replaceServer(target serverTarget, startedFrom []string, confirm bool) *replaceFailed {

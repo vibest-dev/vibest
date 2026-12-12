@@ -1,4 +1,5 @@
 import type { AuthProvider, FetchLike, Implementation } from "@modelcontextprotocol/client"
+import { App } from "@vibest/core/app"
 import { PlatformNode } from "@vibest/core/effect/platform"
 import { Secret } from "@vibest/core/secret/secret"
 import type { Mcp } from "@vibest/schema/mcp"
@@ -39,7 +40,7 @@ export interface Selection {
 
 export interface Input extends Omit<
   McpConnection.Input,
-  "spawner" | "secrets" | "fs" | "path" | "fetch" | "endpointLocks"
+  "app" | "spawner" | "secrets" | "fs" | "path" | "fetch" | "endpointLocks"
 > {
   readonly select: Effect.Effect<Selection>
 }
@@ -147,6 +148,7 @@ export const make = Effect.fn("McpPool.make")(function* (options?: { readonly ba
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
   const fetch = yield* FetchHttpClient.Fetch
+  const app = yield* App.Service
   const endpointLocks = KeyedMutex.makeUnsafe<string>()
   const unpoolable = new Set<string>()
   const legacy = new Set<string>()
@@ -197,6 +199,7 @@ export const make = Effect.fn("McpPool.make")(function* (options?: { readonly ba
         vibestHome: input.vibestHome,
         shared: true,
         clientInfo: input.clientInfo,
+        app,
         mcpEvents: input.mcpEvents,
         authProvider: Effect.suspend(() => (slot.holders.values().next().value ?? slotKey).authProvider),
         baseFetch: input.baseFetch ?? options?.baseFetch,
@@ -296,6 +299,7 @@ export const make = Effect.fn("McpPool.make")(function* (options?: { readonly ba
       McpConnection.make({
         ...input,
         config,
+        app,
         spawner,
         secrets,
         fs,
@@ -416,5 +420,12 @@ export const layer = (options?: { readonly baseFetch?: FetchLike }) => Layer.eff
 export const node = LayerNode.make({
   service: Service,
   layer: layer(),
-  deps: [PlatformNode.childProcessSpawner, PlatformNode.fileSystem, PlatformNode.path, PlatformNode.fetch, Secret.node],
+  deps: [
+    App.node,
+    PlatformNode.childProcessSpawner,
+    PlatformNode.fileSystem,
+    PlatformNode.path,
+    PlatformNode.fetch,
+    Secret.node,
+  ],
 })
