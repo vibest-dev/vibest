@@ -1,3 +1,4 @@
+import fs from "node:fs"
 import http from "node:http"
 
 import { assert, describe, it } from "@effect/vitest"
@@ -8,6 +9,7 @@ import { Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import { agy as agyHarness } from "@vibest/plugin-harnesses"
 import { sessionHeaders, type SessionIdentity } from "@vibest/protocol/protocol"
+import { OPENAPI_JSON } from "@vibest/protocol/script/contract"
 import { KIND as RUNTIME } from "@vibest/runtime-herdr/terminal-runtime"
 import { Layout } from "@vibest/schema/layout"
 import { PROTOCOL } from "@vibest/schema/version"
@@ -298,6 +300,31 @@ describe("vibestd's unified HTTP API", () => {
       assert.strictEqual(agyMalformed.status, 200)
       assert.strictEqual((agyMalformed.body as { decision: string }).decision, "deny")
       assert.include((agyMalformed.body as { reason: string }).reason, "vibest could not check this tool call")
+    }),
+  )
+
+  test(
+    "GET /openapi.json serves the committed openapi.json",
+    Effect.gen(function* () {
+      const layout = yield* Layout
+
+      const served = yield* Effect.promise(
+        () =>
+          new Promise<string>((resolve, reject) => {
+            http
+              .get({ socketPath: layout.socket, path: "/openapi.json" }, (res) => {
+                let text = ""
+                res.setEncoding("utf8")
+                res.on("data", (chunk: string) => {
+                  text += chunk
+                })
+                res.on("end", () => resolve(text))
+              })
+              .on("error", reject)
+          }),
+      )
+
+      assert.deepStrictEqual(JSON.parse(served), JSON.parse(fs.readFileSync(OPENAPI_JSON, "utf8")))
     }),
   )
 })

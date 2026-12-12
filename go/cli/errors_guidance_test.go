@@ -138,21 +138,19 @@ func contractRoutes(t *testing.T) []contractRoute {
 		t.Fatal(err)
 	}
 	var contract struct {
-		Access  map[string]json.RawMessage `json:"access"`
-		OpenAPI struct {
-			Paths map[string]map[string]struct {
-				OperationID string `json:"operationId"`
-			} `json:"paths"`
-		} `json:"openapi"`
+		Paths map[string]map[string]struct {
+			OperationID string          `json:"operationId"`
+			Access      json.RawMessage `json:"x-vibest-access"`
+		} `json:"paths"`
 	}
 	if err := json.Unmarshal(data, &contract); err != nil {
 		t.Fatal(err)
 	}
 	var routes []contractRoute
-	for path, methods := range contract.OpenAPI.Paths {
+	for path, methods := range contract.Paths {
 		for method, operation := range methods {
 			var levels []string
-			raw := contract.Access[operation.OperationID]
+			raw := operation.Access
 			if json.Unmarshal(raw, &levels) != nil {
 				var level string
 				_ = json.Unmarshal(raw, &level)

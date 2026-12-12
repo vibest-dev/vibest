@@ -3,8 +3,13 @@
 What a client outside this TypeScript workspace (for example `apps/desktop`) builds against. Generated from `VibestApi`;
 never edit by hand.
 
-- `openapi.json`: OpenAPI 3.1 specification of every endpoint, request/response schema, and error (`ProtocolRejected`,
-  `InvalidCaller`, `SessionNotFound`, `ServerStopping`, etc.). Regenerate with `pnpm --filter @vibest/protocol contract`.
+- `openapi.json`: a plain OpenAPI 3.1 document of every endpoint, request/response schema, and error (`ProtocolRejected`,
+  `InvalidCaller`, `SessionNotFound`, `ServerStopping`, etc.), the same document vibestd serves at `GET /openapi.json`.
+  `info.version` is `PROTOCOL` and `info.x-vibest-generation` is `GENERATION`. Each operation declares the request
+  headers it reads as header parameters (`vibest-protocol` required where vibestd checks it; `server.ping`,
+  `server.stop` and `hook.executionEnd` are the exceptions), who may call it in `x-vibest-access` and, for an operation
+  that is never sent to another machine, `x-vibest-here`; the `bearer` scheme is needed on the TCP listener only.
+  Regenerate with `pnpm --filter @vibest/protocol contract`.
 - Wire: HTTP/1.1 over `~/.vibest/vibest.sock` (`0600`) and vibestd's TCP listener (`127.0.0.1:<port>` with `authorization: Bearer <token>`).
   Streaming endpoints (`GET /api/event`, `GET /api/remote/outbox`, `GET /api/inbox/subscribe`,
   `POST /api/project/clone`) use Server-Sent Events (`text/event-stream`).

@@ -556,7 +556,7 @@ const resolveSchema = (root: Json, schema: Json | undefined): Json | undefined =
   const target =
     reference === undefined
       ? schema
-      : member(member(member(member(root, "openapi"), "components"), "schemas"), reference.split("/").at(-1)!)
+      : member(member(member(root, "components"), "schemas"), reference.split("/").at(-1)!)
 
   const options = member(target, "anyOf")
 
@@ -772,7 +772,7 @@ const nonNull = (root: Json, schema: Json | undefined): Json | undefined => {
   const target =
     reference === undefined
       ? schema
-      : member(member(member(member(root, "openapi"), "components"), "schemas"), reference.split("/").at(-1)!)
+      : member(member(member(root, "components"), "schemas"), reference.split("/").at(-1)!)
 
   const options = items(member(target, "anyOf")).filter(
     (option) =>
@@ -921,24 +921,24 @@ const renderOperation = (root: Json, routePath: string, method: string, operatio
     )
       ? ["Project: true"]
       : []),
-    ...(member(member(root, "here"), id) === undefined && !names.has("machine") ? ["Machine: true"] : []),
+    ...(member(operation, "x-vibest-here") === undefined && !names.has("machine") ? ["Machine: true"] : []),
     ...(fields.length > 0 ? [`Fields: []Field{${fields.join(", ")}}`] : []),
   ]
 
   return `\t{${parts.join(", ")}},`
 }
 
-const operationIds = (root: Json, tag: string): ReadonlyArray<string> =>
-  entries(member(member(root, "openapi"), "paths")).flatMap(([, methods]) =>
+const operationsTagged = (root: Json, tag: string): ReadonlyArray<Json> =>
+  entries(member(root, "paths")).flatMap(([, methods]) =>
     entries(methods)
       .filter(([, operation]) => texts(member(operation, "tags"))[0] === tag)
-      .map(([, operation]) => text(member(operation, "operationId"))!),
+      .map(([, operation]) => operation),
   )
 
 export const renderGoEndpoints = (root: Json): string => {
   const lines = ["package cli", "", "var Endpoints = []Endpoint{"]
 
-  for (const [routePath, methods] of entries(member(member(root, "openapi"), "paths"))) {
+  for (const [routePath, methods] of entries(member(root, "paths"))) {
     for (const [method, operation] of entries(methods)) {
       if (!isNull(member(operation, "x-cli"))) lines.push(renderEndpoint(root, routePath, method, operation))
     }
@@ -946,23 +946,22 @@ export const renderGoEndpoints = (root: Json): string => {
 
   lines.push("}", "", "var Groups = []Group{")
 
-  for (const tag of items(member(member(root, "openapi"), "tags"))) {
+  for (const tag of items(member(root, "tags"))) {
     const name = text(member(tag, "name"))!
     const about = text(member(tag, "description"))
 
     if (about === undefined) throw new Error(`the ${name} group has no description`)
 
-    if (operationIds(root, name).some((id) => callableFromCli(member(member(root, "access"), id))))
+    if (operationsTagged(root, name).some((operation) => callableFromCli(member(operation, "x-vibest-access"))))
       lines.push(`\t{Name: ${JSON.stringify(name)}, About: ${JSON.stringify(about)}},`)
   }
 
   lines.push("}", "", "var Operations = []Operation{")
 
-  for (const [routePath, methods] of entries(member(member(root, "openapi"), "paths"))) {
+  for (const [routePath, methods] of entries(member(root, "paths"))) {
     for (const [method, operation] of entries(methods)) {
-      const access = member(member(root, "access"), text(member(operation, "operationId"))!)
-
-      if (callableFromCli(access)) lines.push(renderOperation(root, routePath, method, operation))
+      if (callableFromCli(member(operation, "x-vibest-access")))
+        lines.push(renderOperation(root, routePath, method, operation))
     }
   }
 

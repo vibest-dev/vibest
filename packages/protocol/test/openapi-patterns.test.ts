@@ -78,11 +78,9 @@ describe("openapi patterns", () => {
     const regenerated = OpenApi.fromApi(VibestApi)
     assert.deepStrictEqual(generated, regenerated)
 
-    const committed = JSON.parse(fs.readFileSync(OPENAPI_JSON, "utf8")) as {
-      readonly openapi: OpenApi.OpenAPISpec
-    }
+    const committed = JSON.parse(fs.readFileSync(OPENAPI_JSON, "utf8")) as OpenApi.OpenAPISpec
 
-    assert.deepStrictEqual(generated, committed.openapi)
+    assert.deepStrictEqual(generated, committed)
 
     const paths = Object.entries(generated.paths)
     assert.isAbove(paths.length, 0)
