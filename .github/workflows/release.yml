@@ -3,12 +3,12 @@ name: Release
 # The only way to release (.agents/rules/release.md, which also lists the GitHub and npm settings it needs). Trunk-based:
 # the selected commit already carries its release version in the root and every first-party package.json. The tag
 # v<version> records the release. The owner starts this workflow on main from the Actions page, or
-#   gh workflow run release.yml -R vibest-dev/vibest --ref main [-f commit=<sha>] [-f bump=beta|patch|minor|major]
+#   gh workflow run release.yml -R vibest-dev/vibest --ref main [-f commit=<sha>]
 #     [-f version=<exact version>] [-f release_notes=<markdown>] [-f provenance=false]
 # commit: the known-good commit of main to release, empty for main's head; it must be an ancestor of main. Every job
-# builds, verifies, tags and publishes exactly that commit, at the version committed in it. No job rewrites a manifest.
-# bump, or version when it is set, must select that committed version (version overrides bump); a different one is
-# rejected. It must be newer than every release: x.y.z-beta.n is a beta, x.y.z is stable. A stable release needs notes
+# builds, verifies, tags and publishes exactly that commit, at the version in its root package.json. No job rewrites a
+# manifest or commits. version, when set, must be that version; with no version input the committed one is used. It must
+# be newer than every release: x.y.z-beta.n is a beta, x.y.z is stable. A stable release needs notes
 # (release_notes, or a CHANGELOG.md section for the version); a beta's are optional. During Public Beta, a stable release goes to npm's
 # `latest` and `beta` and is GitHub's Latest; a beta goes only to npm's `beta` and is a GitHub prerelease
 # (.agents/rules/release.md section 4).
@@ -45,14 +45,8 @@ on:
         required: false
         default: ""
         type: string
-      bump:
-        description: "Must select the version committed on the commit: beta, or patch, minor, major for a stable version. version overrides this."
-        required: true
-        default: beta
-        type: choice
-        options: [beta, patch, minor, major]
       version:
-        description: "The committed version, when passed instead of bump. A different version is rejected."
+        description: "Optional. When set, must equal the version in the selected commit. Empty uses that version."
         required: false
         default: ""
         type: string
@@ -134,55 +128,21 @@ jobs:
         id: version
         env:
           DRY_RUN: ${{ inputs.dry_run }}
-          BUMP: ${{ inputs.bump }}
           INPUT: ${{ inputs.version }}
           NOTES: ${{ inputs.release_notes }}
         run: |
           repo="https://github.com/$GITHUB_REPOSITORY.git"
-          same() {
-            EXPECTED=$1 node -e '
-            const fs = require("node:fs")
-            const path = require("node:path")
-            const expected = process.env.EXPECTED
-            const text = fs.readFileSync("pnpm-workspace.yaml", "utf8")
-            const patterns = []
-            let on = false
-            for (const line of text.split("\n")) {
-              if (line.startsWith("packages:")) { on = true; continue }
-              if (on && /^\S/.test(line)) break
-              const match = line.match(/^\s+-\s+(\S+)/)
-              if (on && match && !match[1].startsWith("!")) patterns.push(match[1])
-            }
-            const manifests = ["package.json"]
-            for (const pattern of patterns) {
-              const star = pattern.indexOf("*")
-              if (star === -1) {
-                const manifest = path.join(pattern, "package.json")
-                if (!fs.existsSync(manifest)) { console.error("::error::" + pattern + " is a workspace package with no package.json"); process.exit(1) }
-                manifests.push(manifest)
-                continue
-              }
-              const base = pattern.slice(0, star).replace(/\/$/, "")
-              const suffix = pattern.slice(star + 1)
-              if (suffix.includes("*") || suffix.includes("/")) { console.error("::error::unsupported workspace pattern " + pattern); process.exit(1) }
-              for (const name of fs.readdirSync(base)) {
-                if (suffix && !name.endsWith(suffix)) continue
-                const dir = path.join(base, name)
-                if (!fs.statSync(dir).isDirectory()) continue
-                const manifest = path.join(dir, "package.json")
-                if (!fs.existsSync(manifest)) continue
-                manifests.push(manifest)
-              }
-            }
-            for (const manifest of manifests) {
-              const pkg = JSON.parse(fs.readFileSync(manifest, "utf8"))
-              if (typeof pkg.name !== "string" || pkg.name === "") { console.error("::error::" + manifest + " is not a package"); process.exit(1) }
-              if (pkg.version !== expected) { console.error("::error::" + manifest + " is " + (pkg.version ?? "missing") + ", not " + expected); process.exit(1) }
-            }
-            '
-          }
-          committed=$(node -p "require('./package.json').version")
-          same "$committed"
+          version=$(jq -er '.version | select(type == "string" and length > 0)' package.json)
+          if [ -n "$INPUT" ] && [ "$INPUT" != "$version" ]; then
+            echo "::error::this commit is $version; the input selects $INPUT"
+            exit 1
+          fi
+          while IFS= read -r -d '' manifest; do
+            name=$(jq -r 'if (.name | type) == "string" and .name != "" then .name else "" end' "$manifest")
+            [ -n "$name" ] || continue
+            got=$(jq -r '.version // ""' "$manifest")
+            if [ "$got" != "$version" ]; then echo "::error::$manifest ($name) is ${got:-missing}, not $version"; exit 1; fi
+          done < <(git ls-files -z -- ':(glob)**/package.json')
           # The newest of the release versions on stdin (x.y.z and x.y.z-beta.n; a release sorts after its betas).
           newest() {
             sed -n -e 's/^\([0-9][0-9]*\)\.\([0-9][0-9]*\)\.\([0-9][0-9]*\)$/\1 \2 \3 1 0 &/p' \
@@ -192,38 +152,6 @@ jobs:
           tags=$(git ls-remote --tags "$repo" 'v*' | sed -n 's#^[0-9a-f]*\trefs/tags/v\([^^]*\)$#\1#p')
           # The newest release of either channel: a new one follows it, so Latest and the dist-tags never move backwards.
           last=$(newest <<<"$tags")
-          if [ -n "$INPUT" ]; then
-            version=$INPUT
-          elif [ "$BUMP" = beta ]; then
-            if [ -z "$last" ]; then echo "::error::no release tag to follow; pass -f version=<version>"; exit 1; fi
-            case "$last" in
-              *-beta.*) version="${last%.*}.$((${last##*.} + 1))" ;;
-              *) version="${last%.*}.$((${last##*.} + 1))-beta.0" ;;
-            esac
-          else
-            from=$(grep -v -e '-' <<<"$tags" | newest || true)
-            if [ -z "$from" ]; then
-              base=${last%-beta.*}
-              if [ -z "$base" ]; then echo "::error::no release tag to bump; pass -f version=<version>"; exit 1; fi
-              IFS=. read -r major minor patch <<<"$base"
-              case "$BUMP" in
-                major) [ "$minor.$patch" = 0.0 ] || major=$((major + 1)); minor=0 patch=0 ;;
-                minor) [ "$patch" = 0 ] || minor=$((minor + 1)); patch=0 ;;
-              esac
-            else
-              IFS=. read -r major minor patch <<<"$from"
-              case "$BUMP" in
-                major) major=$((major + 1)) minor=0 patch=0 ;;
-                minor) minor=$((minor + 1)) patch=0 ;;
-                patch) patch=$((patch + 1)) ;;
-              esac
-            fi
-            version="$major.$minor.$patch"
-          fi
-          if [ "$version" != "$committed" ]; then
-            echo "::error::this commit is $committed; the input selects $version"
-            exit 1
-          fi
           if [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-beta\.[0-9]+$ ]]; then
             channel=beta dist_tag=beta
           elif [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
@@ -232,7 +160,7 @@ jobs:
             echo "::error::$version is neither a beta (x.y.z-beta.n) nor a stable version (x.y.z)"; exit 1
           fi
           if [ -n "$last" ] && [ "$version" != "$last" ] && [ "$(printf '%s\n%s\n' "$last" "$version" | newest)" != "$version" ]; then
-            echo "::error::$version is older than the newest release, $last; pass a newer -f version"; exit 1
+            echo "::error::$version is older than the newest release, $last"; exit 1
           fi
           # A stable release says what changed: the release_notes input, or the CHANGELOG.md section headed with it.
           section=$(awk -v v="$version" '/^## /{ h = $2; sub(/^v/, "", h); on = (h == v); next } on' CHANGELOG.md 2>/dev/null || true)

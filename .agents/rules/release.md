@@ -2,23 +2,24 @@
 
 1. **The version committed on `main` is the release.** The root `package.json` and every first-party workspace package,
    including private apps, the website, docs, e2e, replay, tools and skills, hold that one version. There is no separate
-   development version. Bump them together on a branch with the installed bumpp and no package list:
+   development version. Bump them together on a branch with the installed bumpp and no package list, then merge that
+   commit to `main` before publishing. The `0.0.3` manifests are that backfill.
 
    `pnpm exec bumpp --recursive --release <x.y.z|x.y.z-beta.n> --no-commit --no-tag --no-push --yes`
 
-   `--recursive` reads `pnpm-workspace.yaml`. A `package.json` with no `version` is not a package and is left unchanged.
-   Running the same command again changes nothing. bumpp does not tag or push; the tag `v<version>` is still only created
-   by the Release workflow. That workflow builds, tags and publishes the version committed in the selected commit. It does
-   not choose or write another. `-f version=` overrides `-f bump=`; either must select the committed version, and a
-   different one is rejected. `x.y.z-beta.n` is a beta and `x.y.z` is stable, so a build from `main` follows the channel
-   of the version it carries. A newer version sorts after every release before it, so `vibest upgrade` does not offer a
-   downgrade. Two builds of one version do not tell each other apart.
+   `--recursive` reads `pnpm-workspace.yaml`. A `package.json` with no name is not a package and is left unchanged.
+   Running the same command again changes nothing. bumpp does not tag, push, or commit. The Release workflow reads the
+   root version of the selected commit and publishes that. It does not choose, write, or commit a version, and it never
+   force-pushes or rewrites a release tag. `-f version=`, when passed, must equal the root version; with no version
+   input the committed one is used. `x.y.z-beta.n` is a beta and `x.y.z` is stable, so a build from `main` follows the
+   channel of the version it carries. A newer version sorts after every release before it, so `vibest upgrade` does not
+   offer a downgrade. Two builds of one version do not tell each other apart.
 
 2. **The Release workflow** (`.github/workflows/release.yml`) is the only way to release, started by the owner on
    `main` from the Actions page or with `gh workflow run release.yml -R vibest-dev/vibest --ref main`. It releases one
    known-good commit of `main` (`-f commit=<sha>`, an ancestor of `main`; without it, the head of `main`). The version
-   is the one committed there. `-f version=<x.y.z-beta.n|x.y.z>` overrides `-f bump=beta|patch|minor|major`; either must
-   be that committed version. A stable release needs notes (`-f release_notes=<markdown>`
+   is the one in that commit's root `package.json`. `-f version=<x.y.z-beta.n|x.y.z>`, when passed, must be that
+   version. A stable release needs notes (`-f release_notes=<markdown>`
    or a CHANGELOG.md section `## <version>`). The workflow's jobs are the procedure: they run the whole of
    `pnpm verify --no-cache` on that commit (its E2E suites name every area exactly once, `e2e/test/suites.test.ts`), wait
    for the owner's approval (environment `release`), and only then tag that commit and publish exactly the files verify
@@ -67,8 +68,8 @@
    the version is already released. Agents never approve the `release` environment, push `v*` tags, or publish to npm
    themselves.
 7. Only the owner's runs do anything: anyone else's run is skipped.
-8. A new workspace package is added to `pnpm-workspace.yaml` and holds the same version as the rest. bumpp `--recursive` and the
-   release plan see it. The workflow has no package list.
+8. A new workspace package is added to `pnpm-workspace.yaml` and holds the same version as the rest. bumpp `--recursive` includes it.
+   The release plan requires every tracked `package.json` that has a name to match the root. The workflow has no package list.
 9. The gate is `pnpm verify` as it is: the workflow runs its stages (`--stage`, `--leg`, areas) in parallel jobs and
    replaces no part of it with other commands. Every stage, every leg and every area must run: a new area goes into
    a suite of the matrix (ci.yml runs the same suites when started by hand, e2e/test/suites.test.ts). A part the runner cannot run fails the run; fix the runner or verify, never narrow the gate.
