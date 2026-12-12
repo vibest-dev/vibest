@@ -30,15 +30,16 @@ that session as well as to send to it, and reaches only sessions on this machine
 send, a session waiting for a free slot keeps its place, and on a session with no live process it is plain pending
 input, which starts or resumes the session.
 
-## S80. A typed message keeps the person's draft
+## S80. A typed message does not clear the box first
 
-A harness that takes messages typed into its input box (agy, grok) gets nothing cleared before a message: with
-text the person typed sitting unsent in the box, `vibest send` delivers the message, the text is not erased, and the
-message arrives. On herdr-core the message waits behind the draft only for the core's own hold after the person's last
-key; a draft left longer is submitted together with the message (on herdr and Rex, which have no hold, at once).
-The harness's clear keys are sent only right after `vibest interrupt` of an execution vibest typed, to remove the
-prompt the harness drew back. Check `S80` types the draft through an attached herdr-core client into a typed
-harness definition running a real Pi, and reads the screen and what the model received.
+A harness that takes messages typed into its input box (agy, grok) gets nothing cleared before a message. That is
+not a promise that an unsent draft stays unsent. On herdr-core the message waits behind the draft only for the core's
+own hold after the person's last key; a draft left longer is submitted together with the message. On herdr and Rex,
+which have no hold, the message is typed after the draft and submitted with it at once. The harness's clear keys are
+sent only right after `vibest interrupt` of an execution vibest typed, to remove the prompt the harness drew back,
+and that can erase a draft the person typed while that execution was running. Check `S80` types the draft through an
+attached herdr-core client into a typed harness definition running a real Pi, and reads the screen and what the model
+received: the draft is still on screen, or it went out with the message.
 
 ## S53. A Claude session takes its messages when idle
 

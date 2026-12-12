@@ -13,8 +13,10 @@ vibest's integration for [Grok Build](https://x.ai) (`grok`):
 - **subagents are left out**: grok's subagents report with their own session id, which is not the one `SessionStart`
   recorded, so their prompts and turn ends are not posted; a failed or cancelled report that names `subagentType` is
   ignored by vibestd.
-- **typed messages**: grok takes no messages through its hooks, so vibestd types them, after `Ctrl+A Ctrl+K` clears
-  the draft (`Esc Esc` would open grok's rewind picker).
+- **typed messages**: grok takes no messages through its hooks, so vibestd types them and does not clear the box
+  first (`Ctrl+A Ctrl+K` would; `Esc Esc` would open grok's rewind picker). Not clearing first does not keep a draft
+  unsent: the runtime may submit it with the message. Those clear keys are sent only after vibest interrupts an
+  execution it typed, and that can erase a draft typed while that execution ran.
 
 Every hook pipes its payload to `"$VIBEST_CLI_PATH" harness hook <route>`, which posts it to `vibest.sock` with the
 session headers (no `curl`). Every hook prints nothing and exits 0 except the guard: grok reads a `Stop` or `UserPromptSubmit` hook that prints

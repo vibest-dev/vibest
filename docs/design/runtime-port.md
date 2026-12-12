@@ -182,12 +182,12 @@ product keeps one instance per machine (one herdr session `vibest`, one rex serv
   once the start releases the session lock instead of after the ready timeout. When a harness exits with an execution it never started working on, the exit notice to
   its creator says so and carries the last 10 lines of its terminal.
 - The input box is the person's: vibestd never clears it before it types a message (a first task, delivered messages,
-  a retype). A harness definition's `clearKeys` are sent in one case only: right after the interrupt keys of a definition that interrupts by keys, once the
+  a retype). Not clearing first does not keep an unsent draft unsent. A harness definition's `clearKeys` are sent in one case only: right after the interrupt keys of a definition that interrupts by keys, once the
   interrupt took, when vibest typed that execution's input itself (vibestd remembers, in memory, the execution it
   opened with a launch prompt or typed a message or retype into; the harness echoing that text as a submitted prompt
   does not change it), because the harness may draw the cancelled prompt back into the box (grok does when the
-  interrupt lands before it starts working). That text is vibest's own; from then on any text in the box is the
-  person's. grok's `clearKeys` are `ctrl+a` then `ctrl+k`.
+  interrupt lands before it starts working). That text is vibest's own; a draft the person typed while that execution
+  ran can be erased with it. grok's `clearKeys` are `ctrl+a` then `ctrl+k`.
 - Known and accepted, not handled: on herdr-core a typed message waits behind a person's draft only for the core's own
   hold (measured from the person's last key); a draft left unsent past it is submitted together with the delivered
   message. On runtimes without a hold (herdr, Rex) the message is typed after whatever draft is in the box and

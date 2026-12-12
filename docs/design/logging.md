@@ -14,10 +14,16 @@ command (`vibest ls`, `vibest result`, `vibest events`, `vibest doctor`) cannot 
 - decisions with their reason that leave no fact: a hook result vibestd ignored (`execution end <id> (<harness>,
   <status> ignored)`), a plugin hook that refused or crashed, a plugin disabled, a reconcile and how many sessions
   it found, a machine link changing state;
-- failures with their cause: a request answered with 400 or more (method, route and status, from the HTTP
-  server's error-response logger), a defect, a plugin or runtime error, a harness hook that did not reach vibestd.
+- two different lines for an HTTP answer, not one:
+  the response logger (`errorResponseLogger` in `packages/server/src/server.ts`, Effect's `HttpMiddleware.logger`)
+  logs a response of 400 or more as `Sent HTTP response` with `http.method`, `http.url` and `http.status`. It is
+  disabled only below 400. That line is not the failure cause;
+  a separate `request failed` line (`packages/server/src/gates.ts`) is written only for a status of 500 or more,
+  as a warning for 503 and an error otherwise, and it carries the endpoint and the cause. A 4xx has no such line.
+  The same response logger is the one on the TCP listener. A defect, a plugin or runtime error, and a harness hook
+  that did not reach vibestd are logged apart from both.
 
-It does not keep what is already a fact or a success path: no line per request, no line per conversation or
+It does not keep what is already a fact or a success path: no line for a response below 400, no line per conversation or
 integration noted for a session (both are events), no line per plugin hook that changed nothing, no MCP
 request started or succeeded.
 
