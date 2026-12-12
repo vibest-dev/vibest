@@ -31,14 +31,12 @@ import {
   emitStatus,
   loadConfiguredServers,
   createServerEntry,
-  readConfigFile,
   serverTools,
   toServerInfo,
-  writeGlobalConfig,
   type EntryContext,
   type ServerEntry,
 } from "./entry.ts"
-import { decodeServerName, parseServerName, verifySkillDigest } from "./helpers.ts"
+import { decodeServerName, deleteServer, insertServer, parseServerName, verifySkillDigest } from "./helpers.ts"
 import { McpMetadataCache } from "./metadata-cache.ts"
 import { McpOAuth } from "./oauth.ts"
 import { McpPool } from "./pool.ts"
@@ -306,8 +304,7 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
 
     yield* reconcileLock.withPermit(
       Effect.gen(function* () {
-        const existing = yield* readConfigFile(fs, configPath)
-        yield* writeGlobalConfig(ctx, { ...existing, [name]: config })
+        yield* insertServer(fs, path, configPath, name, config)
         yield* metadataCache.invalidate(name)
 
         yield* transition(
@@ -330,21 +327,18 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
 
   const remove = Effect.fn("Mcp.remove")(function* (
     rawServer: string,
-  ): Effect.fn.Return<void, McpSchema.McpServerNotFound> {
+  ): Effect.fn.Return<void, McpSchema.McpServerNotFound | McpSchema.ConfigError> {
     yield* reconcileLock.withPermit(
       Effect.gen(function* () {
-        const existing = yield* readConfigFile(fs, configPath)
+        const removed = yield* deleteServer(fs, path, configPath, rawServer)
 
-        if (!(rawServer in existing)) {
+        if (!removed) {
           return yield* new McpSchema.McpServerNotFound({
             server: rawServer,
             message: `MCP server not found: ${rawServer}`,
           })
         }
 
-        const next = { ...existing }
-        delete next[rawServer]
-        yield* writeGlobalConfig(ctx, next).pipe(Effect.ignore)
         yield* metadataCache.invalidate(rawServer)
 
         yield* transition(
