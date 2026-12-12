@@ -22,8 +22,6 @@ func automationInvalid(message string) int {
 
 func automationTarget(sendTo, runAgent *string) (*api.AutomationTarget, error) {
 	switch {
-	case sendTo != nil && runAgent != nil:
-		return nil, errors.New("Specify at most one target: --send-to or --run-agent")
 	case sendTo != nil:
 		return &api.AutomationTarget{Send: &api.AutomationTargetSendVariant{SessionId: *sendTo}}, nil
 	case runAgent != nil:
@@ -159,15 +157,11 @@ type automationUpdateOptions struct {
 }
 
 func scheduleTrigger(opts automationUpdateOptions) (*api.AutomationScheduleTrigger, error) {
-	switch countSet(opts.at != nil, opts.every != nil, opts.cron != nil) {
-	case 0:
+	if opts.at == nil && opts.every == nil && opts.cron == nil {
 		if opts.timeZone != nil {
 			return nil, errors.New("--time-zone goes with a new trigger: --at, --every or --cron")
 		}
 		return nil, nil
-	case 1:
-	default:
-		return nil, errors.New("Specify at most one trigger: --at, --every or --cron")
 	}
 	switch {
 	case opts.at != nil:

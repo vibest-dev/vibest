@@ -258,6 +258,7 @@ func checkValue(arg *Arg, value string) error {
 
 func matchesFrom(spec *Command, path []string, c *cobra.Command, words []string) (*Matches, error) {
 	m := &Matches{Command: spec, Path: path, values: map[string][]string{}}
+	given := map[string]bool{}
 	positionals, err := positionalValues(spec.positionals(), words, c.ArgsLenAtDash())
 	if err != nil {
 		return nil, err
@@ -279,6 +280,7 @@ func matchesFrom(spec *Command, path []string, c *cobra.Command, words []string)
 				values = nil
 			}
 		}
+		given[arg.ID] = explicit && (arg.Action != SetTrue || values[0] == "true")
 		if !explicit && len(arg.Defaults) > 0 {
 			values = arg.Defaults
 		}
@@ -291,7 +293,25 @@ func matchesFrom(spec *Command, path []string, c *cobra.Command, words []string)
 			m.values[arg.ID] = values
 		}
 	}
-	return m, nil
+	return m, checkConflicts(spec, given)
+}
+
+func checkConflicts(spec *Command, given map[string]bool) error {
+	for _, arg := range spec.Args {
+		for _, other := range arg.Conflicts {
+			if given[arg.ID] && given[other] {
+				return fmt.Errorf("%s cannot be used with %s", argName(arg), argName(spec.arg(other)))
+			}
+		}
+	}
+	return nil
+}
+
+func argName(arg *Arg) string {
+	if arg.Long != "" {
+		return "--" + arg.Long
+	}
+	return usageName(arg)
 }
 
 func completionRun(m *Matches) int {

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/vibest-dev/vibest/go/api"
@@ -8,9 +9,6 @@ import (
 )
 
 func TestMcpAddPayloadValidatesMutuallyExclusiveInputs(t *testing.T) {
-	if _, problem := mcpAddPayload(mcpAddOptions{args: []string{"npx"}, url: new("https://example.com")}); problem != "Provide either --url or a local command, not both" {
-		t.Errorf("both kinds: %q", problem)
-	}
 	if _, problem := mcpAddPayload(mcpAddOptions{}); problem != "Provide either --url or a local command (-- <cmd> <args...>)" {
 		t.Errorf("neither kind: %q", problem)
 	}
@@ -62,10 +60,20 @@ func TestMcpGetTypesInputErrorsAndRemoveMatchContract(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"mcp", "get", "fs", "--events", "--skills"}, "InvalidInput: Specify at most one of --events or --skills\n"},
-		{[]string{"mcp", "get", "fs", "read", "--events"}, "InvalidInput: --events and --skills cannot be combined with a <tool> argument\n"},
+		{[]string{"mcp", "get", "fs", "--events", "--skills"}, "Error: --events cannot be used with --skills\n"},
+		{[]string{"mcp", "get", "fs", "read", "--events"}, "Error: --events cannot be used with [tool]\n"},
+		{[]string{"mcp", "get", "fs", "read", "--skills"}, "Error: --skills cannot be used with [tool]\n"},
+		{[]string{"mcp", "add", "fs", "--url", "https://example.com", "--", "npx"}, "Error: --url cannot be used with [command...]\n"},
+		{[]string{"mcp", "exec", "return 1", "--code-file", "a.js"}, "Error: [code] cannot be used with --code-file\n"},
+		{[]string{"session", "link", "ses_1", "ses_2", "--chain", "--to", "ses_3"}, "Error: --chain cannot be used with --to\n"},
+		{[]string{"automation", "create", "job", "--every", "5m", "--cron", "0 9 * * *", "--", "go"}, "Error: --every cannot be used with --cron\n"},
+		{[]string{"automation", "update", "aut_1", "--send-to", "ses_1", "--run-agent", "general"}, "Error: --send-to cannot be used with --run-agent\n"},
+		{[]string{"--resume", "ses_a", "--continue"}, "Error: --resume cannot be used with --continue\n"},
 	} {
-		configWant(t, h.run(t, c.args), 1, "", c.want)
+		got := h.run(t, c.args)
+		if got.Code != 2 || got.Stdout != "" || !strings.HasPrefix(got.Stderr, c.want) {
+			t.Errorf("%v: %+v", c.args, got)
+		}
 	}
 
 	types, req := h.mockOne(t, []string{"mcp", "types"}, "200 OK", `{"declarations":"declare const x: number;","servers":[],"toolCount":0}`)

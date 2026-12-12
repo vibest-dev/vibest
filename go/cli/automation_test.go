@@ -14,9 +14,6 @@ func TestBuildCreateInputValidatesTriggersTargetsAndActions(t *testing.T) {
 	}{
 		{func(*automationCreateOptions) {}, "Specify exactly one trigger: --at, --every, --cron, or --event-server + --event"},
 		{func(o *automationCreateOptions) { o.eventServer = new("gh") }, "Event trigger requires both --event-server and --event"},
-		{func(o *automationCreateOptions) {
-			o.every, o.sendTo, o.runAgent = new("5m"), new("ses_1"), new("general")
-		}, "Specify at most one target: --send-to or --run-agent"},
 		{func(o *automationCreateOptions) { o.every, o.codeFile = new("5m"), new("gate.js") }, "Specify exactly one of -- <prompt> or --code-file <file name>"},
 		{func(o *automationCreateOptions) { o.every, o.codeArgs = new("5m"), new("1") }, "--code-args goes with --code-file"},
 	}
@@ -44,7 +41,6 @@ func TestBuildCreateInputValidatesTriggersTargetsAndActions(t *testing.T) {
 
 func TestBuildUpdateInputSendsOnlyTheGivenFields(t *testing.T) {
 	for _, opts := range []automationUpdateOptions{
-		{every: new("5m"), cron: new("0 9 * * *")},
 		{timeZone: new("UTC")},
 	} {
 		if _, err := buildUpdateInput(opts); err == nil {

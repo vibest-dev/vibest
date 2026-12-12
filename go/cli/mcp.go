@@ -27,8 +27,8 @@ func mcpCommand() *Command {
 				Args: []*Arg{
 					{ID: "server", Help: "Server name", ValueName: "server", Required: true, Validate: nonEmpty},
 					{ID: "tool", Help: "Tool name to describe", ValueName: "tool", Validate: nonEmpty},
-					{ID: "events", Long: "events", Help: "List only the server's SEP-3415 event types, as JSON: {data, cursor}", Action: SetTrue},
-					{ID: "skills", Long: "skills", Help: "List only the server's SEP-2640 skills, as JSON: {data, cursor}", Action: SetTrue},
+					{ID: "events", Long: "events", Help: "List only the server's SEP-3415 event types, as JSON: {data, cursor}", Action: SetTrue, Conflicts: []string{"tool", "skills"}},
+					{ID: "skills", Long: "skills", Help: "List only the server's SEP-2640 skills, as JSON: {data, cursor}", Action: SetTrue, Conflicts: []string{"tool"}},
 				},
 				Run: mcpGet,
 			},
@@ -46,7 +46,7 @@ func mcpCommand() *Command {
 				Args: []*Arg{
 					{ID: "server", Help: "Server name", ValueName: "server", Required: true},
 					{ID: "args", Help: "Local MCP server command and arguments after -- (for example: vibest mcp add fs -- npx -y @modelcontextprotocol/server-filesystem /dir)", ValueName: "command", Action: Append, Min: 1, Max: Unbounded, Last: true},
-					{ID: "url", Long: "url", Help: "Remote MCP server URL", ValueName: "url"},
+					{ID: "url", Long: "url", Help: "Remote MCP server URL", ValueName: "url", Conflicts: []string{"args"}},
 					{ID: "working_directory", Long: "working-directory", Help: "Working directory for a local MCP server", ValueName: "directory"},
 					{ID: "exposure", Long: "exposure", Help: "Tool exposure mode: skill, router, or direct (default skill)", ValueName: "exposure", Choices: []string{"skill", "router", "direct"}},
 					{ID: "bearer_token", Long: "bearer-token", Help: "Bearer token or !command for a remote MCP server", ValueName: "bearer-token"},
@@ -94,7 +94,7 @@ func mcpCommand() *Command {
 				Name:  "exec",
 				About: "Execute JavaScript in the confined Psychoscript CodeMode sandbox with mounted MCP tools (the codemode.execute operation)",
 				Args: []*Arg{
-					{ID: "code", Help: "JavaScript async body to execute", ValueName: "code"},
+					{ID: "code", Help: "JavaScript async body to execute", ValueName: "code", Conflicts: []string{"code_file"}},
 					{ID: "code_file", Long: "code-file", Help: "Name of a file in your codemode folder to run instead of inline code; vibestd reads it", ValueName: "file name"},
 					{ID: "input", Long: "input", Help: "JSON value bound to the global `input` variable", ValueName: "input"},
 					{ID: "servers", Long: "server", Help: "Restrict mounted MCP servers (repeat for multiple servers)", ValueName: "server", Action: Append},
@@ -134,12 +134,6 @@ func mcpGet(m *Matches) int {
 	server, _ := m.Value("server")
 	tool := m.Optional("tool")
 	events, skills := m.Flag("events"), m.Flag("skills")
-	switch {
-	case events && skills:
-		return invalidInput("Specify at most one of --events or --skills")
-	case tool != nil && (events || skills):
-		return invalidInput("--events and --skills cannot be combined with a <tool> argument")
-	}
 	encoded := sock.EncodeURIComponent(server)
 	switch {
 	case tool != nil:
@@ -153,9 +147,6 @@ func mcpGet(m *Matches) int {
 }
 
 func mcpAddPayload(server mcpAddOptions) (api.McpServerConfig, string) {
-	if server.url != nil && len(server.args) > 0 {
-		return api.McpServerConfig{}, "Provide either --url or a local command, not both"
-	}
 	var idle *api.Float
 	if server.idleTimeout != nil {
 		idle = new(api.Float(*server.idleTimeout))
@@ -304,8 +295,8 @@ func mcpExec(m *Matches) int {
 		code = nil
 	}
 	codeFile := m.Optional("code_file")
-	if (code == nil) == (codeFile == nil) {
-		return invalidInput("Provide JavaScript code or --code-file <file name>, not both")
+	if code == nil && codeFile == nil {
+		return invalidInput("Provide JavaScript code or --code-file <file name>")
 	}
 	var bindings map[string]json.RawMessage
 	if input, ok := m.Value("input"); ok && strings.TrimSpace(input) != "" {

@@ -21,7 +21,7 @@ func defaultCommand() *Command {
 		About:     "In a project directory, start a new root session in this terminal and print its id. --continue reopens the root session you last opened; --resume <id> reopens that session",
 		AfterHelp: "PATHS\n  Home      ~/.vibest (override with VIBEST_HOME)\n  Config    ~/.vibest/vibest.json\n  Logs      ~/.vibest/vibestd.log\n\nFOR AI AGENTS\n  Skills matching this vibest ship inside it. SKIP if the relevant vibest skill is already in your context.\n  Otherwise read a skill instead of guessing flags:\n  vibest skill ls                    List built-in skills\n  vibest skill get core              Core workflow guide (routes to delegate, pipeline, mcp)\n  vibest skill get <name>            Load a skill",
 		Args: []*Arg{
-			{ID: "resume", Long: "resume", Help: "Reopen this session (an id or unique prefix from vibest ls --stopped) in this terminal instead of starting a new one", ValueName: "id"},
+			{ID: "resume", Long: "resume", Help: "Reopen this session (an id or unique prefix from vibest ls --stopped) in this terminal instead of starting a new one", ValueName: "id", Conflicts: []string{"continue"}},
 			{ID: "continue", Long: "continue", Help: "Reopen the root session of this project you last opened in a terminal, instead of starting a new one", Action: SetTrue},
 			{ID: "harness", Long: "harness", Help: "The harness for the session. Leave it out to keep a reopened session's harness; a new session uses defaultHarness, else Claude when Claude can start", ValueName: "harness"},
 			{ID: "provider", Long: "provider", Help: "The provider for --model. Used only when you pass it; leaving it out does not keep the previous one", ValueName: "provider"},
@@ -171,9 +171,6 @@ func (cmd entryArgs) harnessSession() api.EntryHarnessSession {
 }
 
 func checkReopen(cmd entryArgs) error {
-	if cmd.Resume != nil && cmd.Continue {
-		return errors.New(launchFailed("--continue and --resume both name the session to reopen: run vibest --continue for the root session you last opened, or vibest --resume <id> for another"))
-	}
 	if cmd.Resume != nil && strings.TrimSpace(*cmd.Resume) == "" {
 		return errors.New(launchFailed("--resume needs a session id: run vibest --resume <id> with an id or unique prefix from vibest ls --stopped"))
 	}

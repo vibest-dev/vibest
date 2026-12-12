@@ -180,7 +180,7 @@ func TestUpdateHandlesDevCheckoutFlagConflictAndPinnedHTTPInstallFlows(t *testin
 	h := harnessWithHomeAndWorkdir(t)
 
 	conflict := h.run(t, []string{"upgrade", "--beta", "--stable"})
-	if conflict.Code != 1 || !strings.Contains(conflict.Stderr, "InvalidInput: --beta and --stable choose opposite channels; pass one") {
+	if conflict.Code != 2 || !strings.HasPrefix(conflict.Stderr, "Error: --beta cannot be used with --stable") {
 		t.Fatalf("conflict: %+v", conflict)
 	}
 

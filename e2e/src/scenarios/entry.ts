@@ -225,7 +225,7 @@ const checks: ReadonlyArray<Check> = [
         const before = processStarts(w)
 
         for (const [args, refusal] of [
-          [["--continue", "--resume", one.id], /--continue and --resume both name the session to reopen/],
+          [["--continue", "--resume", one.id], /--resume cannot be used with --continue/],
           [["--resume", "ses_nope"], /no session ses_nope in this project/],
           [["--resume", two.id], /was archived/],
         ] as const) {
