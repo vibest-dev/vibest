@@ -228,34 +228,38 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
         const switched = yield* locks.withLock(id)(
           Effect.gen(function* () {
             const before = yield* sessionStore.getSession(id)
-
-            const record = yield* sessionStore.sessionRecord(
-              id,
-              resumed && earlier !== undefined ? earlier.lastExecution : 0,
-            )
-
-            const issues = (yield* issueStore.list(session.projectId)).filter((issue) => issue.sessions.includes(id))
-
             const carried = (yield* inboxStore.untakenTask(id)) !== undefined
 
-            const recordText = handoffInput({
-              id,
-              agent: session.agent,
-              from: carrierLabel(from),
-              actor: actorLabel(actor),
-              interrupted: candidate !== undefined && before?.openExecution != null,
-              resumed,
-              task: carried ? undefined : record.task?.text,
-              taskFrom: carried ? undefined : record.task?.from,
-              issues: issues.map((issue) => ({ ref: `I-${issue.number}`, title: issue.title })),
-              entries: record.entries,
-            })
+            const text = carried
+              ? undefined
+              : yield* Effect.gen(function* () {
+                  const record = yield* sessionStore.sessionRecord(
+                    id,
+                    resumed && earlier !== undefined ? earlier.lastExecution : 0,
+                  )
 
-            const notice = noticeEnvelope(recordText)
+                  const issues = (yield* issueStore.list(session.projectId)).filter((issue) =>
+                    issue.sessions.includes(id),
+                  )
 
-            const bootstrap = !resumed && !carried && (yield* harnesses.get(choice.harness)).systemPromptInPrompt
+                  const recordText = handoffInput({
+                    id,
+                    agent: session.agent,
+                    from: carrierLabel(from),
+                    actor: actorLabel(actor),
+                    interrupted: candidate !== undefined && before?.openExecution != null,
+                    resumed,
+                    task: record.task?.text,
+                    taskFrom: record.task?.from,
+                    issues: issues.map((issue) => ({ ref: `I-${issue.number}`, title: issue.title })),
+                    entries: record.entries,
+                  })
 
-            const text = bootstrap ? withTask(yield* launcher.systemPromptOf(session), notice) : notice
+                  const notice = noticeEnvelope(recordText)
+                  const bootstrap = !resumed && (yield* harnesses.get(choice.harness)).systemPromptInPrompt
+
+                  return bootstrap ? withTask(yield* launcher.systemPromptOf(session), notice) : notice
+                })
 
             const done = yield* sessionStore.switchCarrier(
               id,

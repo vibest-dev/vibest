@@ -9,6 +9,7 @@ import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { makeRepository } from "@vibest/testkit/session"
 import { readyCandidates, runInput, test } from "@vibest/testkit/sessions-helpers"
 import { Effect, Exit, Fiber } from "effect"
+import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 
 import { settled, until, writeEnd } from "../../core/fakes/observe.ts"
@@ -67,7 +68,7 @@ test(
 )
 
 test(
-  "a never-started child keeps the task bootstrap and the later handoff does not repeat it",
+  "a never-started child switches harness and launches its task once, with no handoff notice",
   Effect.gen(function* () {
     const runtime = yield* FakeRuntime
     const sessions = yield* Session.Service
@@ -101,34 +102,31 @@ test(
     yield* runtime.endExecution(id)
     yield* sessions.check(id)
     yield* settled
-    yield* until(
-      Effect.gen(function* () {
-        return modelText(
-          (yield* runtime.callsTo("open")).slice(before.opens),
-          (yield* runtime.callsTo("send")).slice(before.sends),
-        )
-      }),
-      (inputs) => inputs.some((text) => text.includes("handed over to you")),
-    )
 
     const inputs = modelText(
       (yield* runtime.callsTo("open")).slice(before.opens),
       (yield* runtime.callsTo("send")).slice(before.sends),
     )
 
-    const handoff = inputs.find((text) => text.includes("handed over to you"))!
-    const boot = inputs.find((text) => text.includes("## Session facts"))!
-
     const joined = inputs.join("\n\n")
-    assert.strictEqual(inputs.filter((text) => text.includes("## Session facts")).length, 1)
+    const sql = yield* SqlClient.SqlClient
+
+    const handoffs = yield* sql<{ id: number }>`SELECT id FROM inbox WHERE recipient_session_id = ${id}
+      AND coalesce(request_id, '') LIKE 'handoff:%'`
+
+    const executions = yield* sql<{ id: number; outcome: string | null }>`SELECT id, outcome FROM execution
+      WHERE session_id = ${id}`
+
+    assert.deepStrictEqual(handoffs, [])
+    assert.deepStrictEqual(
+      executions.map((row) => row.outcome),
+      ["succeeded"],
+    )
     assert.strictEqual(times(joined, "waiting-task-marker"), 1)
     assert.strictEqual(times(joined, "files/plan.md"), 1)
-    assert.include(boot, "waiting-task-marker")
-    assert.notInclude(handoff, "## Session facts")
-    assert.notInclude(handoff, "waiting-task-marker")
-    assert.notInclude(handoff, "First task")
-    assert.include(handoff, "not the user speaking now")
-    assert.include(handoff, "Ship the waiting plan")
+    assert.strictEqual(times(joined, "## Session facts"), 1)
+    assert.include(joined, "Ship the waiting plan")
+    assert.notInclude(joined, "handed over to you")
   }),
   { hooked: ["pi", "grok"] },
 )
