@@ -3,11 +3,15 @@ package cli
 import (
 	"archive/tar"
 	"compress/gzip"
+	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -121,8 +125,13 @@ func writeFile(t testing.TB, path, content string) {
 
 func releaseArchive(t testing.TB, dir, name, reported string) (string, []byte, string) {
 	t.Helper()
+	return releaseArchiveBinary(t, dir, name, "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo 'vibest v"+reported+"'; exit 0; fi\nexit 0\n")
+}
+
+func releaseArchiveBinary(t testing.TB, dir, name, vibest string) (string, []byte, string) {
+	t.Helper()
 	release := filepath.Join(dir, "release-"+name)
-	testkit.WriteExecutable(t, filepath.Join(release, "bin", "vibest"), "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo 'vibest v"+reported+"'; exit 0; fi\nexit 0\n")
+	testkit.WriteExecutable(t, filepath.Join(release, "bin", "vibest"), vibest)
 	testkit.WriteExecutable(t, filepath.Join(release, "libexec", "vibestd"), "#!/bin/sh\necho 'vibestd takes no arguments; start it with vibest server start' >&2\nexit 2\n")
 	target, err := update.DetectPlatformTarget()
 	if err != nil {
@@ -305,6 +314,103 @@ func TestUpdateRestartAgentsAfterRejectsAPidOutsideU32(t *testing.T) {
 		if out != (outcome{Code: 2, Stderr: "vibest: invalid command arguments\n"}) {
 			t.Fatalf("%s: %+v", pid, out)
 		}
+	}
+}
+
+func TestUpgradeRestartAgentsAfterPassesThePid(t *testing.T) {
+	version := testVersion(t)
+	h := harnessWithHomeAndWorkdir(t)
+	var restartBody atomic.Value
+	listenLifecycle(t, h.sock, func(method, route, body string) (string, string) {
+		switch {
+		case method == "GET" && route == "/api/server/ping":
+			return "200 OK", `{"protocol":` + sock.Protocol + `,"version":"` + version + `","pid":1001,"instance":"inst","command":["/bin/vibest"]}`
+		case method == "GET" && route == "/api/agent/outdated":
+			return "200 OK", `{"data":[{"sessionId":"ses_old1","agent":"general","harness":"pi","integration":"0.0.2-beta.17","working":false,"blocked":null}],"cursor":{}}`
+		case method == "POST" && route == "/api/agent/restart":
+			restartBody.Store(body)
+			return "204 No Content", ""
+		}
+		return "404 Not Found", "{}"
+	})
+
+	out := h.run(t, []string{"upgrade", "--restart-agents-after", "4242", "--yes"}, "PATH=/usr/bin:/bin")
+	if out.Code != 0 || h.sentinelRan() || !strings.Contains(out.Stdout, "Restarting ses_old1 in place once this command exits") {
+		t.Fatalf("restart: %+v", out)
+	}
+	got, _ := restartBody.Load().(string)
+	var sent struct {
+		SessionIds []string `json:"sessionIds"`
+		AfterPid   uint32   `json:"afterPid"`
+	}
+	if json.Unmarshal([]byte(got), &sent) != nil || sent.AfterPid != 4242 || !slices.Equal(sent.SessionIds, []string{"ses_old1"}) {
+		t.Fatalf("restart body: %q", got)
+	}
+}
+
+func TestUpgradeHandsRestartToTheInstalledBinary(t *testing.T) {
+	version := testVersion(t)
+	for _, yes := range []bool{false, true} {
+		t.Run(fmt.Sprintf("yes=%t", yes), func(t *testing.T) {
+			h := harnessWithHomeAndWorkdir(t)
+			layout := installCurlLayout(t, h.dir, version)
+			record := filepath.Join(h.dir, "argv")
+			if strings.ContainsAny(record, " \t\n'\"\\") {
+				t.Fatal(record)
+			}
+			script := "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo 'vibest v999.0.0'; exit 0; fi\n{ printf '%s\\n' \"$PPID\"; printf '%s\\n' \"$@\"; } > " + record + "\nexit 0\n"
+			archiveName, archive, digest := releaseArchiveBinary(t, h.dir, "999-"+fmt.Sprintf("%t", yes), script)
+			url := spawnFileServer(t, releaseSource("999.0.0", map[string][]byte{
+				archiveName:  archive,
+				"SHA256SUMS": []byte(digest + "  " + archiveName + "\n"),
+			}))
+			share, err := filepath.EvalSymlinks(layout.share)
+			if err != nil {
+				t.Fatal(err)
+			}
+			installed := filepath.Join(share, "versions", "999.0.0", "bin", "vibest")
+			var stopped atomic.Bool
+			listenLifecycle(t, h.sock, func(method, route, _ string) (string, string) {
+				switch {
+				case method == "GET" && route == "/api/server/ping" && stopped.Load():
+					return "200 OK", `{"protocol":` + sock.Protocol + `,"version":"999.0.0","pid":2002,"instance":"inst_new","command":[` + sock.JSON(installed) + `]}`
+				case method == "GET" && route == "/api/server/ping":
+					return "200 OK", `{"protocol":19,"version":"0.0.0","pid":1001,"instance":"inst_old","command":["/old/bin/vibest"]}`
+				case method == "POST" && route == "/api/server/stop":
+					stopped.Store(true)
+					return "200 OK", `{"instance":"inst_old"}`
+				}
+				return "404 Not Found", "{}"
+			})
+			writeFile(t, filepath.Join(layout.share, "releases"), url+"/releases\n")
+			args := []string{"upgrade"}
+			if yes {
+				args = append(args, "--yes")
+			}
+			out := invocation{bin: layout.oldBin, args: args, dir: h.workdir, env: append(hostEnv(), "VIBEST_HOME="+h.home, "PATH=/usr/bin:/bin")}.run(t)
+			if out.Code != 0 || !stopped.Load() || strings.Contains(out.Stdout, "Restarting ") {
+				t.Fatalf("handover: %+v", out)
+			}
+			recorded, err := os.ReadFile(record)
+			if err != nil {
+				t.Fatalf("no handover argv (%v); output: %+v", err, out)
+			}
+			lines := strings.Split(strings.TrimSuffix(string(recorded), "\n"), "\n")
+			if len(lines) < 2 {
+				t.Fatalf("argv:\n%s", recorded)
+			}
+			parent := lines[0]
+			if _, err := strconv.ParseUint(parent, 10, 32); err != nil || parent == "0" {
+				t.Fatalf("parent pid %q\n%s", parent, recorded)
+			}
+			want := []string{"upgrade", "--restart-agents-after", parent}
+			if yes {
+				want = append(want, "--yes")
+			}
+			if !slices.Equal(lines[1:], want) {
+				t.Fatalf("argv %q, want %q", lines[1:], want)
+			}
+		})
 	}
 }
 
