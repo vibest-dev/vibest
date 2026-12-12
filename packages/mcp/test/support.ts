@@ -3,6 +3,7 @@ import os from "node:os"
 import path from "node:path"
 
 import { BunServices } from "@effect/platform-bun"
+import { App } from "@vibest/core/app"
 import { Bus } from "@vibest/core/bus"
 import { Integrations } from "@vibest/core/integration/integration"
 import { Credential } from "@vibest/core/provider/credential"
@@ -69,7 +70,9 @@ export const noSecrets = Layer.succeed(
   }),
 )
 
-export const withoutSecrets = Layer.merge(BunServices.layer, noSecrets)
+const testApp = Layer.succeed(App.Service, { version: "0.0.0-test" })
+
+export const withoutSecrets = Layer.mergeAll(BunServices.layer, noSecrets, testApp)
 
 export const testMcpEnv = (vibestHome: string) => {
   const layoutLayer = Layer.effect(Layout, Layout.make(vibestHome)).pipe(Layer.provide(BunServices.layer))
@@ -85,5 +88,6 @@ export const testMcpEnv = (vibestHome: string) => {
   return Layer.mergeAll(McpPool.layer(), noIntegrationsLayer, McpMetadataCache.layer(vibestHome)).pipe(
     Layer.provideMerge(secrets),
     Layer.provideMerge(base),
+    Layer.provideMerge(testApp),
   )
 }

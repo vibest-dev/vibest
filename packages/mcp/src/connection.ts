@@ -1,6 +1,7 @@
 import crypto from "node:crypto"
 
 import type { AuthProvider, FetchLike, Implementation } from "@modelcontextprotocol/client"
+import { App } from "@vibest/core/app"
 import { Secret } from "@vibest/core/secret/secret"
 import type { Mcp } from "@vibest/schema/mcp"
 import { KeyedMutex } from "@vibest/util/keyed-mutex"
@@ -34,6 +35,7 @@ export interface Input {
   readonly vibestHome?: string | undefined
   readonly shared?: boolean | undefined
   readonly clientInfo?: Implementation | undefined
+  readonly app: App.Interface
   readonly mcpEvents?: boolean | undefined
   readonly authProvider: Effect.Effect<AuthProvider | undefined>
   readonly baseFetch?: FetchLike | undefined
@@ -198,6 +200,7 @@ export const make = (input: Input): Connection => {
               : client.tools().pipe(Effect.map((listed) => ({ client, listed }))),
         ),
         Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, input.spawner),
+        Effect.provideService(App.Service, input.app),
         Effect.provideService(Secret.Service, input.secrets),
         Effect.provideService(FileSystem.FileSystem, input.fs),
         Effect.provideService(Path.Path, input.path),
