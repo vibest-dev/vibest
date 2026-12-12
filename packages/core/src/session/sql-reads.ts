@@ -164,16 +164,24 @@ export const sessionReads = (sql: SqlClient.SqlClient) => ({
 
   sessionRecord: Effect.fn("SessionStore.sessionRecord")((id: string, after: number) =>
     Effect.gen(function* () {
-      const [task] = yield* sql<{ text: string }>`SELECT i.text FROM inbox i JOIN session s
-          ON s.id = i.recipient_session_id AND s.message_id = i.id WHERE s.id = ${id}`
+      const [task] = yield* sql<{
+        text: string
+        senderType: string
+        senderSession: string | null
+        senderMachine: string | null
+        senderPlugin: string | null
+      }>`SELECT i.text, i.sender_type, i.sender_session_id AS sender_session, i.sender_machine, i.sender_plugin
+          FROM inbox i JOIN session s ON s.id = i.recipient_session_id AND s.message_id = i.id WHERE s.id = ${id}`
 
       const received = yield* sql<{
         at: number
         senderType: string
         senderSession: string | null
+        senderMachine: string | null
         senderPlugin: string | null
         text: string
-      }>`SELECT m.enqueued_at AS at, m.sender_type, m.sender_session_id AS sender_session, m.sender_plugin, m.text
+      }>`SELECT m.enqueued_at AS at, m.sender_type, m.sender_session_id AS sender_session, m.sender_machine,
+          m.sender_plugin, m.text
           FROM inbox m WHERE m.recipient_session_id = ${id} AND m.status = 'delivered'
             AND m.recipient_execution_id > ${after}
             AND m.id IS NOT (SELECT message_id FROM session WHERE id = ${id})
@@ -197,14 +205,33 @@ export const sessionReads = (sql: SqlClient.SqlClient) => ({
         ...received.map((r) => ({
           kind: "received" as const,
           at: r.at,
-          from: actorLabel({ type: r.senderType, sessionId: r.senderSession, plugin: r.senderPlugin }),
+          from: actorLabel({
+            type: r.senderType,
+            sessionId: r.senderSession,
+            machine: r.senderMachine,
+            plugin: r.senderPlugin,
+          }),
           text: r.text,
         })),
         ...sent.map((r) => ({ kind: "sent" as const, ...r })),
         ...executions.map((r) => ({ kind: "execution" as const, ...r })),
       ]
 
-      return { task: task?.text, entries: entries.toSorted((a, b) => a.at - b.at) }
+      return {
+        task:
+          task === undefined
+            ? undefined
+            : {
+                text: task.text,
+                from: actorLabel({
+                  type: task.senderType,
+                  sessionId: task.senderSession,
+                  machine: task.senderMachine,
+                  plugin: task.senderPlugin,
+                }),
+              },
+        entries: entries.toSorted((a, b) => a.at - b.at),
+      }
     }).pipe(Effect.orDie),
   ),
 

@@ -138,7 +138,7 @@ func TestLocalChecksFailNativelyWithoutExecingCLI(t *testing.T) {
 	for _, c := range cases {
 		t.Run(strings.Join(c.argv, " "), func(t *testing.T) {
 			got := invocation{bin: vibestBin, args: c.argv, env: env}.run(t)
-			if got.Code != 1 || !strings.HasPrefix(got.Stderr, c.prefix) {
+			if got.Code != 2 || !strings.HasPrefix(got.Stderr, c.prefix) {
 				t.Fatalf("%+v", got)
 			}
 		})

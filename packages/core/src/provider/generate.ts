@@ -32,16 +32,7 @@ export interface Interface {
 
 export class Service extends Context.Service<Service, Interface>()("vibest/Generate") {}
 
-const PROVIDER_SETTINGS = new Set([
-  "timeout",
-  "headerTimeout",
-  "chunkTimeout",
-  "compaction",
-  "cache",
-  "transport",
-  "encoding",
-  "tls",
-])
+const PROVIDER_SETTINGS = new Set(Object.keys(ConfigProvider.Settings.schema.fields))
 
 const CONFIGURED_AUTH = ["apiKey", "gatewayApiKey", "authToken", "accessToken"]
 const CREDENTIAL_SETTINGS = ["accessToken", "apiKey", "authToken"]

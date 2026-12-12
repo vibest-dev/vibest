@@ -10,7 +10,7 @@ import { ProjectStore } from "@vibest/core/project/store"
 import { Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import type { EventStream } from "@vibest/schema/event-stream"
-import { type Paged, type PageRequest, pageOf } from "@vibest/schema/page"
+import { pageOf, sessionTie, type PageRequest, type Paged } from "@vibest/schema/page"
 import { canonicalTarget, type TerminalTarget } from "@vibest/schema/terminal"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, Layer, Predicate } from "effect"
@@ -21,6 +21,15 @@ type Created = { readonly createdAt: number; readonly sessionId: string }
 
 const byCreation = (a: Created, b: Created) =>
   a.createdAt - b.createdAt || (a.sessionId < b.sessionId ? -1 : a.sessionId > b.sessionId ? 1 : 0)
+
+export const afterAnchor = <A extends Created>(rows: ReadonlyArray<A>, after: PageRequest["after"]) => {
+  const tie = sessionTie(after)
+
+  if (tie === undefined) return rows
+  const bound = { createdAt: tie[0], sessionId: tie[1] }
+
+  return rows.filter((row) => byCreation(row, bound) > 0)
+}
 
 export const mergedPage = <A extends Created>(
   rows: ReadonlyArray<A>,
@@ -55,7 +64,9 @@ export const sessionListing = (deps: {
 
   const filterOf = (scope: ListScope) =>
     Predicate.isTagged(scope, "Remote")
-      ? { remote: scope }
+      ? scope.project === "" && scope.session === undefined
+        ? {}
+        : { remote: scope }
       : Predicate.isTagged(scope, "Project")
         ? { projectId: scope.id }
         : {}

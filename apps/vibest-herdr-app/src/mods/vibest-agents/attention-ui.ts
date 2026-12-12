@@ -52,8 +52,9 @@ type Component = Laid &
         readonly value: Dynamic
         readonly placeholder: Dynamic
         readonly long: boolean
+        readonly checks: readonly Check[]
       }
-    | { readonly type: "CheckBox"; readonly label: Dynamic; readonly value: Dynamic }
+    | { readonly type: "CheckBox"; readonly label: Dynamic; readonly value: Dynamic; readonly checks: readonly Check[] }
     | {
         readonly type: "ChoicePicker"
         readonly label: Dynamic
@@ -61,6 +62,7 @@ type Component = Laid &
         readonly many: boolean
         readonly chips: boolean
         readonly options: readonly Option[]
+        readonly checks: readonly Check[]
       }
   )
 
@@ -109,6 +111,7 @@ export type Drawn =
       readonly value: string
       readonly placeholder: string
       readonly path: string | null
+      readonly error: string | null
     }
   | {
       readonly kind: "check"
@@ -116,6 +119,7 @@ export type Drawn =
       readonly label: string
       readonly on: boolean
       readonly path: string | null
+      readonly error: string | null
     }
   | {
       readonly kind: "choice"
@@ -126,6 +130,7 @@ export type Drawn =
       readonly chips: boolean
       readonly path: string | null
       readonly options: readonly Choice[]
+      readonly error: string | null
     }
 
 export type FieldNode = Extract<Drawn, { kind: "field" }>
@@ -200,6 +205,9 @@ const checkOf = (check: Json): Check | null => {
   return condition === null || !isData(check) ? null : { condition, message: textOr(check.message, "") }
 }
 
+const checksOf = (raw: Data): readonly Check[] | null =>
+  isList(raw["@checks"]) ? allParsed(raw["@checks"].map(checkOf)) : raw["@checks"] === undefined ? [] : null
+
 const optionOf = (option: Json): Option | null => {
   const label = isData(option) && isText(option.value) ? dynamicOf(option.label) : null
 
@@ -241,12 +249,7 @@ const componentOf = (raw: Json): Component | null => {
 
     case "Button": {
       const reply = replyOf(raw.action)
-
-      const checks = isList(raw["@checks"])
-        ? allParsed(raw["@checks"].map(checkOf))
-        : raw["@checks"] === undefined
-          ? []
-          : null
+      const checks = checksOf(raw)
 
       return reply === "refused" || checks === null || !isText(raw.child)
         ? null
@@ -257,25 +260,30 @@ const componentOf = (raw: Json): Component | null => {
       const label = dynamicOf(raw.label)
       const value = dynamicOf(raw.value)
       const placeholder = dynamicOf(raw.placeholder)
+      const checks = checksOf(raw)
 
-      return label === null || value === null || placeholder === null
+      return label === null || value === null || placeholder === null || checks === null
         ? null
-        : { ...laid, type: "TextField", label, value, placeholder, long: raw.variant === "longText" }
+        : { ...laid, type: "TextField", label, value, placeholder, long: raw.variant === "longText", checks }
     }
 
     case "CheckBox": {
       const label = dynamicOf(raw.label)
       const value = dynamicOf(raw.value)
+      const checks = checksOf(raw)
 
-      return label === null || value === null ? null : { ...laid, type: "CheckBox", label, value }
+      return label === null || value === null || checks === null
+        ? null
+        : { ...laid, type: "CheckBox", label, value, checks }
     }
 
     case "ChoicePicker": {
       const label = dynamicOf(raw.label)
       const value = dynamicOf(raw.value)
       const options = isList(raw.options) ? allParsed(raw.options.map(optionOf)) : null
+      const checks = checksOf(raw)
 
-      return label === null || value === null || options === null
+      return label === null || value === null || options === null || checks === null
         ? null
         : {
             ...laid,
@@ -285,6 +293,7 @@ const componentOf = (raw: Json): Component | null => {
             many: raw.variant === "multipleSelection",
             chips: raw.displayStyle === "chips",
             options,
+            checks,
           }
     }
 
@@ -439,6 +448,9 @@ const called = (name: Fn, given: ReadonlyMap<string, Dynamic>, data: Data): Json
   }
 }
 
+const unmet = (checks: readonly Check[], data: Data): string | null =>
+  checks.find((check) => !resolve(check.condition, data))?.message ?? null
+
 const textOf = (value: Dynamic, data: Data): string => shown(resolve(value, data))
 
 const pathOf = (value: Dynamic): string | null => (value.kind === "path" ? value.path : null)
@@ -478,14 +490,13 @@ export const layout = (surface: Surface, data: Data): Drawn | null => {
 
       case "Button": {
         const child = surface.components.get(c.child)
-        const failed = c.checks.find((check) => !resolve(check.condition, data))
 
         return {
           kind: "button",
           id,
           label: child.type === "Text" ? textOf(child.text, data) : "",
           primary: c.primary,
-          blocked: failed?.message ?? null,
+          blocked: unmet(c.checks, data),
           reply: c.reply === null ? null : textOf(c.reply, data),
         }
       }
@@ -500,6 +511,7 @@ export const layout = (surface: Surface, data: Data): Drawn | null => {
           value: textOf(c.value, data),
           placeholder: textOf(c.placeholder, data),
           path: pathOf(c.value),
+          error: unmet(c.checks, data),
         }
 
       case "CheckBox":
@@ -509,6 +521,7 @@ export const layout = (surface: Surface, data: Data): Drawn | null => {
           label: textOf(c.label, data),
           on: resolve(c.value, data) === true,
           path: pathOf(c.value),
+          error: unmet(c.checks, data),
         }
 
       case "ChoicePicker": {
@@ -527,6 +540,7 @@ export const layout = (surface: Surface, data: Data): Drawn | null => {
             value: option.value,
             on: picked.includes(option.value),
           })),
+          error: unmet(c.checks, data),
         }
       }
     }

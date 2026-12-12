@@ -5,7 +5,7 @@ vibestd loads plugins from the vibest home's plugins folder and from `vibest.jso
 entry is `{ "plugin", "options" }`. `vibest doctor` names an unknown key, a bad section and an entry it did not load;
 one bad section does not drop the others. The file is JSON with comments and trailing commas, and an edit is read
 without a restart. When a section does not decode: `plugins` and `concurrency` keep the last value that did; `codemode`
-keeps the last allowlist that did; `providers` fails that call and does not apply it; `defaultHarness` is unset, so the
+keeps the last allowlist that did; `providers` fails that call and does not apply it when a field vibest reads is invalid; a field it does not read is named and ignored; `defaultHarness` is unset, so the
 builtin default is used. A missing file is an empty config (`codemode` then uses its default allowlist). Any other read
 error keeps what was in force for `plugins`, `concurrency` and `codemode`, and fails the `providers` call. Each
 capability below says what it is and when it counts as working.
@@ -78,7 +78,7 @@ does not set it up again; editing the plugin itself does.
 
 A plugin (the public API's `event.subscribe`) that subscribes to `session.inbox.enqueued`, `session.created`, `session.execution.started` and
 `session.execution.succeeded` gets those facts of a real Pi subagent, in that order, and none it did not ask for. A plugin that
-subscribes to every fact gets only public facts (`PublicEvents`: `project.*`, public `session.*`, `session.execution.*` and `session.inbox.*` facts, and `machine.added` / `machine.removed` — excluding `process.*`, `session.execution.allocated`, `session.execution.input.typed`, internal bookkeeping/transport facts, fields such as `processId` and `transferId`, and ephemeral events). After the plugin is edited, the new revision gets the next agent's
+subscribes to every fact gets only public facts (`PublicEvents`: `project.*`, public `session.*`, `session.execution.*` and `session.inbox.*` facts, and `machine.added` / `machine.removed` — excluding `process.*`, `session.execution.allocated`, `session.execution.input.typed`, internal bookkeeping/transport facts, fields such as `processId`, `transferId`, `routing` on `session.created` and `session.handoff.done`, and `target` on `machine.added`, and ephemeral events). After the plugin is edited, the new revision gets the next agent's
 facts and the old one gets nothing more.
 
 ## G13. A plugin written with Promises

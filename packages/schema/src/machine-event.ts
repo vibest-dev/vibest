@@ -134,6 +134,8 @@ export const OutboxAcked = Event.durable({
 
 export type OutboxAcked = Event.Payload<typeof OutboxAcked>
 
-export const Public = Event.inventory(Added, Removed)
+export const Durable = Event.inventory(Added, Removed)
+
+export const Public = Event.inventory(Event.omit(Added, ["target"]), Removed)
 
 export const Internal = Event.inventory(Connected, RemoteSeen, OutboxQueued, OutboxAcked)

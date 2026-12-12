@@ -402,8 +402,8 @@ export const HandedOff = Event.durable({
 export type HandedOff = Event.Payload<typeof HandedOff>
 
 export const Public = Event.inventory(
-  Event.omit(Created, ["origin", "messageId", "runtime"]),
-  Event.omit(HandedOff, ["runtime", "processId"]),
+  Event.omit(Created, ["origin", "messageId", "runtime", "routing"]),
+  Event.omit(HandedOff, ["runtime", "processId", "routing"]),
   Renamed,
   DirectoryChanged,
   Archived,
