@@ -1,7 +1,7 @@
 {
   "name": "@vibest/plugin",
   "version": "0.0.2-dev",
-  "description": "Authoring API for vibest plugins (experimental). vibestd provides this module (and effect) to plugins at runtime.",
+  "description": "Authoring API for vibest plugins (experimental). vibestd provides this module to plugins at runtime.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -15,11 +15,11 @@
   ],
   "type": "module",
   "exports": {
-    ".": "./src/promise/index.ts",
-    "./effect": "./src/effect/index.ts",
-    "./effect/launch": "./src/effect/launch.ts",
+    ".": "./src/public/index.ts",
+    "./builtin": "./src/builtin/index.ts",
+    "./builtin/launch": "./src/builtin/launch.ts",
     "./host": "./src/host.ts",
-    "./promise/adapter": "./src/promise/adapter.ts",
+    "./public/adapter": "./src/public/adapter.ts",
     "./testing": "./src/testing.ts",
     "./fakes/*": "./fakes/*.ts"
   },
@@ -39,6 +39,6 @@
     "effect": "catalog:"
   },
   "peerDependencies": {
-    "effect": "^4.1.5"
+    "effect": "catalog:"
   }
 }

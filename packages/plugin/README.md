@@ -1,29 +1,58 @@
-# @vibest/plugin
+# vibest plugin API
 
-**Experimental.** This API may change in any release, without aliases or a deprecation period, until vibest declares it
-stable.
+This is the reference for `@vibest/plugin`, the API a plugin you write uses. Every field a plugin can see is on this
+page. vibest's own integrations (harnesses, runtimes, machine links) use a separate built-in context that is not
+published and not described here.
 
-The authoring API for vibest plugins. vibestd provides this module and `effect` to a plugin when it loads it, so a
-plugin imports both normally and bundles neither.
+**Status.** No vibest API is declared stable yet (see "What is promised" below). Members marked _stable_ are the ones
+vibest means to keep; members under `experimental` may change or go in any release without notice.
 
 ## A plugin
 
-A plugin is an id and an effect (`@vibest/plugin/effect`), or an id and a Promise `setup` (`@vibest/plugin`). The effect
-runs once per load in the plugin's own scope; everything it registers lasts until the plugin is unloaded or reloaded.
+A plugin is a module whose default export is `Plugin.define(...)` in one of two forms with the same capabilities:
+the Effect form `{ id, effect }`, which vibest prefers, or the Promise form `{ id, setup }`. The Promise form is
+built on the Effect form: every member, type, hook name and check on this page is the same in both, only the way a
+result comes back differs.
+
+### The Effect form
 
 ```ts
-import { Plugin } from "@vibest/plugin/effect"
+import { Plugin } from "@vibest/plugin"
 import { Effect } from "effect"
 
 export default Plugin.define({
   id: "my-plugin",
-  effect: (context) => Effect.void,
+  effect: (context) =>
+    Effect.gen(function* () {
+      yield* context.session.hook("start.before", (event) =>
+        Effect.sync(() => {
+          if (event.prompt.startsWith("ask:")) event.harness = "pi"
+        }),
+      )
+      yield* Effect.addFinalizer(() => Effect.log("unloaded"))
+    }),
 })
 ```
 
-Or write it with Promises: `setup` gets the same context with Promises (hook callbacks return a value or a Promise and
-refuse by throwing `SessionRefused` or `ToolRefused`; `event.subscribe` is an `AsyncIterable`) and may return a cleanup that runs when the
-plugin unloads.
+```ts
+interface Plugin {
+  readonly id: string
+  readonly effect: (context: Context) => Effect.Effect<void, never, Scope.Scope>
+}
+```
+
+- `effect` returns an Effect (write `effect: (context) => Effect.gen(...)`, never an `async` function); anything else
+  fails that plugin with "effect must return an Effect". It runs once per load and has 5 seconds; an effect that does
+  not finish by then fails that plugin with "setup timed out", and the other plugins and vibestd go on. Its `Scope` lasts until the plugin is unloaded or reloaded: what it
+  registers, the finalizers it adds and the fibers it forks with `Effect.forkScoped` end then.
+- The only service in a plugin's context is that `Scope` (with vibestd's logger and tracer). A plugin that asks for
+  any other service does not typecheck, and at run time it does not find one, whatever it imports.
+- Fork long-running work (a loop over `event.subscribe`, a poller) with `Effect.forkScoped`, so unloading the plugin
+  stops it. Such a fiber that fails while nobody joins it is the plugin's own failure: vibestd keeps running, logs it
+  naming the plugin, and counts it once in `crashed` with `lastError` "fiber failed: ...", which `vibest doctor` shows.
+  A failure the plugin observes (joined, caught, or the result of its setup or of a hook callback) is not counted again.
+
+### The Promise form
 
 ```ts
 import { Plugin } from "@vibest/plugin"
@@ -31,101 +60,579 @@ import { Plugin } from "@vibest/plugin"
 export default Plugin.define({
   id: "my-plugin",
   setup: async (context) => {
-    await context.session.hook("start.before", async (event) => {
+    await context.session.hook("start.before", (event) => {
       if (event.prompt.startsWith("ask:")) event.harness = "pi"
     })
+
     return () => console.log("unloaded")
   },
 })
 ```
 
-Drop the file into `$VIBEST_HOME/plugins/`, or add the file or a folder (`index.ts`, or a `package.json` with `exports`) to `plugins` in `vibest.json`. `context.options` holds the
-options its entry gives (`{ "plugin": "./my-plugin", "options": { … } }`); they reload live. Vibestd's plugin list (`GET /api/plugin`)
-lists every plugin, builtins first, with its status and counters.
+```ts
+interface PromisePlugin {
+  readonly id: string
+  readonly setup: (context: PromiseContext) => Promise<Cleanup | void> | Cleanup | void
+}
+
+type Cleanup = () => Promise<void> | void
+```
+
+- `setup` runs once per load and has 5 seconds; a `setup` that does not settle by then fails that plugin with "setup
+  timed out", and the other plugins and vibestd go on. What it registers lasts until the plugin is unloaded or reloaded. The
+  `Cleanup` it may return runs when the plugin unloads.
+- A rejection nothing handles (for example one thrown in a `void (async () => { ... })()` loop) does not stop vibestd:
+  it is logged, and when it came from the plugin's own code or from a call it made through its context it counts in
+  `crashed` with `lastError` "unhandled rejection: ...".
+
+### Both forms
+
+- `id` names the plugin in `vibest doctor`, in the routing record of a session it decided, and as the sender of the
+  messages it sends. Two plugins with one id: the second is not loaded.
+- A plugin imports two packages, exactly so:
+
+  ```ts
+  import { Plugin, Session } from "@vibest/plugin"
+  import { Effect, Stream } from "effect"
+  ```
+
+  `@vibest/plugin` also re-exports the schema namespaces a plugin needs, picked from vibest's schema package:
+  `Session` (`Session.Info`, `Session.HarnessInfo`, `Session.SendInput`, `Session.Status`) and `PluginContext` (the
+  start, agent and tool hook events). A plugin never imports a vibest schema from anywhere else.
+
+- `@vibest/plugin` names `effect` as a peer dependency at exactly the version vibestd ships, so installing
+  `@vibest/plugin` installs that `effect` with it and gives an author the right types. Do not add a separate `effect`
+  version to the plugin's `package.json`: a second copy gives type errors that never mention versions, and the
+  package manager refuses or warns at install when the versions differ. At run time vibestd provides its own single
+  `effect` (`effect` and `effect/<Module>` for each top-level module) and `@vibest/plugin`; do not bundle them. Any
+  other dependency the plugin bundles or installs itself (a folder plugin may have its own `node_modules`). vibest's
+  internal modules are not provided and fail to import.
+- A module whose default export is anything else is listed as failed with
+  `must export default Plugin.define({ id, effect }) or Plugin.define({ id, setup }) from @vibest/plugin`.
+
+### Where the file goes and how it is enabled
+
+- Drop a file (`.ts`, `.js`, `.mts`, `.mjs`) or a folder into `$VIBEST_HOME/plugins/` (`~/.vibest/plugins/` by default).
+- Or name it in `plugins` of `$VIBEST_HOME/vibest.json`: a path to a file or a folder, absolute, relative to the file,
+  or a `file://` URL; with options, `{ "plugin": "./my-plugin", "options": { … } }`.
+- A folder loads the file its `package.json` `exports` names for `./server`, else for `.`, else `server.*` or
+  `index.*`.
+- `"-<id>"` in `plugins` removes the plugin with that id; `"-*"` removes every plugin listed before it (never vibest's
+  built-ins, which are removed only by their exact id).
+- Plugins load in order: the plugins folder, then `plugins` in `vibest.json`. Editing a plugin file or
+  `vibest.json` reloads it without restarting vibestd. An edit that fails to import keeps the running revision. A
+  plugin that fails to import is logged once per revision in vibestd's log, with its name and the error.
+- A reload does not free the previous revision's modules: Bun keeps every imported module until vibestd exits. Each
+  edit of a plugin grows vibestd by about one and a half times the size of the plugin's own source files (a bundled
+  plugin rebuilt by a watch build: its bundle size per rebuild). `vibest server restart` returns it to its start size.
+- `vibest doctor` lists every plugin with its status (`active` or `failed` with the error) and its counters:
+  `calls`, `changed`, `crashed`, `timedOut`, `refused` and `lastError`.
 
 ## Context
 
-| Member                | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `options`             | the plugin's options                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `session.hook`        | intercept `agent.choose` (once per new session whose caller named no agent, on the machine that starts it, with `directory`, `parentSessionId`, `prompt`, `files` and `issues`; assign `agent` to choose it; refuse with `SessionRefused`; an agent the caller named is final and this hook is not asked), `start.before` (read `agent`; assign `prompt`, `harness`, `provider`, `model`, `machine` (a machine name), `runtime` to change; refuse with `SessionRefused`; read `harnesses`, each loaded harness as `Session.HarnessInfo` (`harnessId`, `status` with `type: "available"` when it can start); `files`, the absolute paths of the files attached with `vibest run --file`; `issues`, the `{ ref, title }` of the issues the session is on; and `handoff: { from }`, the harness, provider and model it leaves, when `vibest handoff` or `session.handoff` asks for a new harness) and `tool.execute.before` (receives a frozen `{ session: { sessionId, agent, projectId, projectDir, directory }, tool, input, cwd }` event; refuse with `ToolRefused`) |
-| `agent.transform`     | add agent definitions (`add`) or report a file that is not one (`invalid`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `machine.hook`        | `("connect.after"                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | "remove.after", callback, { runtime? })`: called after vibest connects or removes another machine, with that machine as `Machine.Info`, the shape `vibest machine ls` prints (`name`, `machineId`, `target`, `status`, `runtimes`, each runtime `{ runtime, status, reason?, link? }`); answers its notes (`{ message, fix? }`); with `runtime` it runs only for that runtime's connects and removes; 30 s each, every subscriber runs |
-| `runtime.transform`   | add, change or remove `Runtime.RuntimeDefinition`s                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `harness.transform`   | add, change or remove `Harness.HarnessDefinition`s                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `subscription.report` | replace one `(harness, provider)` row's usage limits                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `session.list`        | the running sessions and those waiting to start, each as `Session.Info`, the shape `vibest ls` prints: `sessionId`, `projectId`, `parentSessionId`, `title`, `agent`, `to` (outgoing linked sessions as `SessionRef { sessionId, machine? }`), `state` (`waiting`, `running`, `idle`, `stopped`, `archived`), `activeAt` (when it last did anything), `execution` (the open or latest execution: `executionId`, `outcome`, null while it runs, `summary`, `endedAt`) and the rest of that shape                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `session.get`         | one session by id as `Session.Info`, or `undefined`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| `session.status`      | one session by id as `Session.Status`: `status` (what its agent is observed doing), `finishedTurns` and `git`; it reads the terminal and the worktree, or `undefined`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `session.sentIn`      | `(sessionId, executionId)`: how many messages the session sent during that execution                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `session.send`        | `{ to, text, request? }`: queue a message from this plugin (shown "Message from Vibest · <plugin id>"); one to a session that ended goes to the nearest running session above it on this machine; a repeat of `request` queues nothing; fails with `SessionSendFailed`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| `session.stop`        | `(id, { idleSinceAt? })`: stop a running session as `vibest stop` does (recorded as stopped by this plugin): its harness ends and its terminal closes, its worktree and messages stay, and the next message resumes it; with `idleSinceAt` only if it did nothing after that time and nothing waits; answers whether this call stopped it, so a session that is not running, including one still waiting to start (archive cancels that), answers `false`; root sessions and archived sessions fail with `SessionStopFailed`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `session.handoff`     | `(id, { harness?, provider?, model? })`: hand a session over to another harness, provider or model as `vibest handoff` does (recorded as this plugin); the session id, links and inbox stay; answers the message; a refusal or a failed start fails with `SessionHandoffFailed` and changes nothing                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| `event.subscribe`     | a `Stream` of the event log's public facts (`PublicEvents`: `project.*`, `session.*` including `session.execution.*` and public `session.inbox.*`, and `machine.added` / `machine.removed`, excluding `process.*`, internal bookkeeping/transport facts, and ephemeral events; `project.created`, `project.moved` and `project.repositories.changed` carry `repositories` as `{ path, url }`, `url` being `remote.origin.url` as git prints it, while the normalized `identity` appears only on the HTTP project rows) delivered as `Event.Payload` (`{ id, type, created, durable, data }`) after they commit, all or only the `types` asked for; run it with `Effect.forkScoped`                                                                                                                                                                                                                                                                                                                                                                                    |
-
-**Hooks** run in plugin order; each callback gets the event, changes it by assigning to its fields, and has 5 seconds. A callback that times out or fails changes nothing. **Transforms** take a synchronous
-editor (`add`; the harness editor also has `update`) and apply in registration order, so a later plugin sees and may
-change what earlier ones, builtins included, defined. Load effectful data before registering a transform. A transform that throws fails the whole plugin and removes what it registered.
-
-`hook` and `transform` return a `Registration`. Its `dispose` removes it early (a second call does nothing); the
-plugin's scope disposes the rest when it unloads, and removing a transform restores the definitions it changed.
-
-## A runtime plugin
-
-A runtime is where agents' terminals live. Its definition has an `id`, the required members (`status`, `events`,
-`open`, `send`, `read`, `process`, `close`) and optional ones, and an optional `caller`: the environment variables its
-terminals set, so `vibest` started in one of them runs there.
-
 ```ts
-import { Plugin, Runtime } from "@vibest/plugin/effect"
-import { Effect } from "effect"
-
-declare const mine: Omit<Runtime.RuntimeDefinition, "id" | "caller">
-
-const definition: Runtime.RuntimeDefinition = {
-  ...mine,
-  id: "mine",
-  caller: { env: ["MINE_TERM"], terminal: (env) => Effect.succeed(env.MINE_TERM) },
+interface Context {
+  readonly options: PluginOptions
+  readonly session: {
+    readonly hook: <Name extends keyof SessionHooks>(
+      name: Name,
+      callback: (event: SessionHooks[Name]) => Effect.Effect<void, SessionRefused>,
+    ) => Effect.Effect<Registration, never, Scope.Scope>
+    readonly list: () => Effect.Effect<ReadonlyArray<SessionInfo>>
+    readonly get: (sessionId: string) => Effect.Effect<SessionInfo | undefined>
+    readonly send: (sessionId: string, input: SendInput) => Effect.Effect<void, SessionSendFailed>
+    readonly stop: (sessionId: string) => Effect.Effect<boolean, SessionStopFailed>
+  }
+  readonly event: {
+    readonly subscribe: <T extends EventType = EventType>(input?: {
+      readonly types?: ReadonlyArray<T>
+    }) => Stream.Stream<EventOf<T>>
+  }
+  readonly agent: {
+    readonly hook: <Name extends keyof AgentHooks>(
+      name: Name,
+      callback: (event: AgentHooks[Name]) => Effect.Effect<void, SessionRefused>,
+    ) => Effect.Effect<Registration, never, Scope.Scope>
+  }
+  readonly tool: {
+    readonly hook: <Name extends keyof ToolHooks>(
+      name: Name,
+      callback: (event: ToolHooks[Name]) => Effect.Effect<void, ToolRefused>,
+    ) => Effect.Effect<Registration, never, Scope.Scope>
+  }
+  readonly experimental: {
+    readonly session: {
+      readonly status: (sessionId: string) => Effect.Effect<SessionStatus | undefined>
+    }
+  }
 }
 
-export default Plugin.define({
-  id: "runtime-mine",
-  effect: (context) => context.runtime.transform((editor) => editor.add(definition)).pipe(Effect.asVoid),
-})
+interface Registration {
+  readonly dispose: Effect.Effect<void>
+}
+
+type PluginOptions = JsonObject
 ```
 
-Keep stable references in runtime definitions: build the definition (and any function you put in it with `update`)
-once, outside the transform, because every registry commit runs all transforms again, and a member that is a new
-inline arrow each time makes vibest treat the runtime as replaced (a `runtime.reset` and a `machine.connect.after` per connected
-machine).
+`PromiseContext` has the same members, with a Promise for each Effect, an `AsyncIterable` for the `Stream` of
+`event.subscribe`, and callbacks that return `Promise<void> | void` and refuse by throwing; its `hook` resolves a
+`PromiseRegistration` whose `dispose` is `() => Promise<void>`. A failure in the Effect form (`SessionSendFailed`,
+an input that does not decode) is a rejection in the Promise form. The Effect form logs with `Effect.log` and its
+levels; the Promise form has `log.debug`, `log.info`, `log.warn` and `log.error` (`(message: string) => void`). Both
+reach vibestd's log the same way.
 
-`runtimeContract(definition, { cwd })` from `@vibest/plugin/testing` checks a definition against a real local
-instance.
+`hook` returns a `Registration`; `dispose` removes the hook early (a second call does nothing). Everything a plugin
+registered is removed when it unloads.
 
-## A harness plugin
+| Member                                     | Set          |
+| ------------------------------------------ | ------------ |
+| `options`                                  | stable       |
+| `session.hook("start.before")`             | stable       |
+| `session.list`, `session.get`              | stable       |
+| `session.send`                             | stable       |
+| `session.stop`                             | stable       |
+| `event.subscribe`                          | stable       |
+| `agent.hook("experimental.choose.before")` | experimental |
+| `tool.hook("experimental.execute.before")` | experimental |
+| `experimental.session.status`              | experimental |
 
-A harness is a coding-agent CLI. The builtin ones (`pi`, `claude`, `opencode`, `agy`, `grok`) are plugins too, so a plugin may add a
-harness or change one:
+### Hook names
+
+A hook is `<domain>.hook("<action>.<phase>")`:
+
+- the domain is the product noun the hook belongs to: `session`, `agent`, `tool`;
+- the action is the verb the CLI and HTTP API use for it: `start`, `choose`, `execute`;
+- the phase is `before` (the callback may change the event or refuse) or `after` (it observes);
+- an experimental hook's name starts with `experimental.`.
+
+An unknown hook name fails `hook` (a defect in the Effect form, a rejection in the Promise form), naming the hook and
+the supported ones, so a plugin that registers it at load fails to load and `vibest doctor` shows why. It never registers a hook that silently never fires.
+
+### How a hook event behaves
+
+- Hooks run in plugin load order, one at a time. Each callback has **5 seconds**.
+- A callback gets its own copy of the event as decided so far. It changes the event by assigning to the fields marked
+  _write_ below; vibest copies those fields back only when the callback returns in time.
+- The event is sealed. Assigning to a field that is not writable, adding a field, or deleting one throws at once
+  (a defect in the Effect form):
+  `start.before may not write machine; it may write prompt, harness, provider, model`. Values under a read-only field
+  (arrays, objects) are frozen.
+- When the callback returns, every writable field is decoded against its type. A value of the wrong type fails the
+  callback with the field named: `start.before wrote a value it may not: Expected string | undefined at ["harness"]`,
+  and nothing it wrote is applied.
+- A callback that fails or throws (including the two failures above) or times out counts as `crashed` or `timedOut` in
+  `vibest doctor` with `lastError`. What that does to the operation is given per hook below. A plugin that fails this
+  way never silently stops deciding: the operation it was asked about fails, or for `tool` the failure is logged and
+  counted.
+
+## Stable
+
+### `options`
+
+The `options` object of the plugin's entry in `vibest.json` (`{}` when there is none). Editing it reloads the plugin
+with the new options. vibest does not validate it.
+
+### `session.hook("start.before")`
+
+Fires before every agent session starts on this machine, the entry session included, and again when `vibest handoff`
+moves a session to another harness. It decides the harness, provider and model, and may change the prompt.
+
+| Field             | Type                          | Read/write | Meaning                                                                      | Picked from                                      |
+| ----------------- | ----------------------------- | ---------- | ---------------------------------------------------------------------------- | ------------------------------------------------ |
+| `prompt`          | `string`                      | write      | the task the agent receives                                                  | `SessionStart.prompt`                            |
+| `agent`           | `string`                      | read       | the agent id of the session (`--agent` or the one chosen for it)             | `SessionStart.agent`                             |
+| `directory`       | `string`                      | read       | the directory the session will run in                                        | `SessionStart.directory`                         |
+| `parentSessionId` | `string \| undefined`         | read       | the session that started this one; `undefined` for a root session            | `SessionStart.parentSessionId`                   |
+| `harnesses`       | `ReadonlyArray<HarnessEntry>` | read       | every harness vibest knows and whether it can start                          | `SessionStart.harnesses` (`Session.HarnessInfo`) |
+| `harness`         | `string \| undefined`         | write      | the harness id to run; `undefined` lets a later plugin or the default decide | `SessionStart.harness`                           |
+| `provider`        | `string \| undefined`         | write      | the provider, for a harness that has several                                 | `SessionStart.provider`                          |
+| `model`           | `string \| undefined`         | write      | the model id                                                                 | `SessionStart.model`                             |
+
+The values start as the caller and the agent definition set them (`--harness`, `--provider`, `--model`, the agent's
+own choice, or what a handoff inherits). A later plugin sees and may overwrite an earlier one's choice; the session's
+routing record names which plugin decided each field.
+
+**Refuse**: fail with `new SessionRefused({ reason })` (the Promise form throws it). The start fails before any terminal or worktree exists, and the
+caller (for example `vibest run`) prints the reason. **Crash or timeout**: the start fails the same way with
+`plugin <id> crashed: <error>` or `plugin <id> timed out after 5s`.
 
 ```ts
-import { Plugin } from "@vibest/plugin/effect"
+type HarnessEntry = {
+  readonly harnessId: string
+  readonly status:
+    | { readonly type: "available" }
+    | { readonly type: "missing"; readonly message: string }
+    | { readonly type: "outdated"; readonly message: string; readonly update?: ReadonlyArray<string> }
+    | { readonly type: "setup"; readonly message: string }
+    | { readonly type: "plugin"; readonly message: string }
+}
+```
+
+Picked from `Session.HarnessInfo` (`harnessId`, `status`; `binary`, `version`, `minVersion` and `listing` are left
+out). A harness can start only when its `status.type` is `"available"`.
+
+### `session.list` and `session.get`
+
+`list()` answers the sessions `vibest ls` lists on this machine (every one not archived); `get(sessionId)` one session,
+or `undefined` when there is none.
+
+```ts
+type SessionInfo = {
+  readonly sessionId: string
+  readonly projectId: string
+  readonly parentSessionId: string | null
+  readonly title: string
+  readonly agent: string
+  readonly harness: string
+  readonly provider: string | null
+  readonly model: string | null
+  readonly directory: string
+  readonly state: "waiting" | "running" | "idle" | "stopped" | "archived"
+  readonly execution: {
+    readonly executionId: number
+    readonly outcome: "succeeded" | "failed" | "interrupted" | "lost" | "not_started" | null
+    readonly summary: string
+    readonly endedAt: number | null
+  } | null
+  readonly createdAt: number
+  readonly activeAt: number
+}
+```
+
+| Field                                   | Meaning                                                                                                                                          |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `sessionId`, `projectId`                | the session and its project                                                                                                                      |
+| `parentSessionId`                       | the session that started it; `null` for a root session                                                                                           |
+| `title`                                 | its title                                                                                                                                        |
+| `agent`, `harness`, `provider`, `model` | what it runs                                                                                                                                     |
+| `directory`                             | where it runs                                                                                                                                    |
+| `state`                                 | `waiting` to start, `running` an execution, `idle` between executions, `stopped` (its process ended, it resumes on the next message), `archived` |
+| `execution`                             | its open or latest execution: `outcome` is `null` while it runs; `summary` is the start of its reply; `endedAt` in ms                            |
+| `createdAt`, `activeAt`                 | when it was created and when it last did anything, in ms since the epoch                                                                         |
+
+Picked from `Session.Info` (the shape `vibest ls` prints). Left out: `runtime`, `terminal`, `machine`, `routing`,
+`to`, `task`.
+
+### `session.send`
+
+```ts
+type SendInput = {
+  readonly text: string
+  readonly requestId?: string
+}
+```
+
+`send(sessionId, { text, requestId? })` queues a message from the plugin to a session, as `vibest send` does. The
+recipient's model sees it as a message from vibest naming the plugin (`Message from Vibest · <plugin id>`), and the
+inbox row's sender is `{ type: "plugin", plugin: <id> }`. A message to a session that has ended goes to the nearest
+running session above it on this machine. `requestId` is an idempotency key the plugin chooses: any non-empty text of
+at most 256 characters, the same type as `requestId` of the HTTP `session.send` and of `session.inbox.enqueued`. A
+second send with the same `requestId` queues nothing, so a plugin that replays its work after a reload does not send
+twice. An input that does not decode is a defect naming the field (a rejection in the Promise form). It fails with
+`SessionSendFailed` when the
+session does not exist.
+
+Picked from `Session.SendInput` (`text`, `requestId`; the HTTP API's `actor` and `delivery` are left out: the
+plugin is always the sender, and a plugin's message is always queued).
+
+### `session.stop`
+
+```ts
+stop(sessionId: string): Effect.Effect<boolean, SessionStopFailed>
+```
+
+Stops a running session as `vibest stop` does, recorded as stopped by the plugin: its harness ends and its terminal
+closes; its worktree and messages stay, and the next message resumes it. It answers whether this call stopped it. A
+root or archived session fails with `SessionStopFailed`.
+
+### `event.subscribe`
+
+```ts
+subscribe<T extends EventType = EventType>(input?: { readonly types?: ReadonlyArray<T> }): Stream.Stream<EventOf<T>>
+```
+
+A `Stream` (an `AsyncIterable` in the Promise form) of the facts vibest records on this machine, each after it is committed, in commit order: all of
+them, or only the `types` asked for. It is live: no replay of earlier facts, no cursor. An unknown type is logged and
+ignored. It ends when the plugin unloads; ending the stream (or leaving the `for await` loop) ends it early. These are the same
+facts and the same payloads as the HTTP event stream.
+
+Every fact has this envelope:
+
+```ts
+type Event<T extends EventType> = {
+  readonly id: string
+  readonly type: T
+  readonly created: number
+  readonly durable: { readonly aggregateId: string; readonly seq: number; readonly version: number }
+  readonly data: /* the payload below */
+}
+```
+
+Shared payload parts:
+
+```ts
+type Actor =
+  | {
+      readonly type: "session"
+      readonly sessionId: string
+      readonly agent?: string
+      readonly title?: string
+      readonly machine?: string
+    }
+  | { readonly type: "plugin"; readonly plugin: string }
+  | { readonly type: "vibest" }
+  | {
+      readonly type: "user"
+      readonly harness?: string
+      readonly harnessSessionId?: string
+      readonly app?: string
+      readonly appSessionId?: string
+    }
+
+type Repository = { readonly path: string; readonly url?: string }
+
+type Failure = { readonly message: string; readonly kind?: "limit"; readonly resetAt?: number }
+
+type Routing = {
+  readonly decisions: JsonObject
+  readonly trace: ReadonlyArray<{
+    readonly plugin: string
+    readonly hook: string
+    readonly outcome: "ok" | "refused" | "crashed" | "timeout"
+    readonly durationMs: number
+    readonly changes: ReadonlyArray<{
+      readonly field: string
+      readonly from?: Json
+      readonly to?: Json
+      readonly overwrote?: string
+    }>
+    readonly reason?: string
+    readonly error?: string
+  }>
+}
+```
+
+| Type                                             | Payload (`data`)                                                                                                                   | When                                          |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| `project.created`                                | `projectId`, `directory?`, `repositories: Repository[]`                                                                            | a project is registered                       |
+| `project.moved`                                  | `projectId`, `from`, `to`, `repositories`                                                                                          | its folder moved                              |
+| `project.repositories.changed`                   | `projectId`, `repositories`                                                                                                        | its repositories changed                      |
+| `project.archived` / `project.unarchived`        | `projectId`                                                                                                                        |                                               |
+| `session.created`                                | `sessionId`, `projectId`, `agent`, `title`, `directory`, `parentSessionId?`, `harness`, `provider?`, `model?`, `routing?: Routing` | a session is created                          |
+| `session.handoff.done`                           | `sessionId`, `harness`, `provider?`, `model?`, `routing?`, `actor: Actor`                                                          | a session moved to another harness            |
+| `session.renamed`                                | `sessionId`, `title`                                                                                                               |                                               |
+| `session.directory.changed`                      | `sessionId`, `directory`                                                                                                           |                                               |
+| `session.archived`                               | `sessionId`, `actor?`                                                                                                              |                                               |
+| `session.linked` / `session.unlinked`            | `sessionId`, `toSessionId`, `toMachineId?`, `actor?`                                                                               | a link between sessions is added or removed   |
+| `session.execution.started`                      | `sessionId`, `executionId`                                                                                                         | the agent began working                       |
+| `session.execution.succeeded`                    | `sessionId`, `executionId`, `reply?`                                                                                               | it finished with a reply                      |
+| `session.execution.failed`                       | `sessionId`, `executionId`, `failure: Failure`, `reply?`                                                                           | it failed (`kind: "limit"` for a usage limit) |
+| `session.execution.interrupted`                  | `sessionId`, `executionId`, `reason?`, `reply?`, `actor?`                                                                          | it was interrupted                            |
+| `session.execution.unresolved`                   | `sessionId`, `executionId`, `observation: "lost" \| "not_started"`, `failure?`, `reply?`                                           | vibest could not tell how it ended            |
+| `session.inbox.enqueued`                         | `sessionId`, `messageId`, `sender: Actor`, `requestId?`, `aboutSessionId?`, `text`, `delivery: "steer" \| "queue"`                 | a message was queued for the session          |
+| `session.inbox.delivered`                        | `sessionId`, `messageId`, `recipientExecutionId`                                                                                   | it reached the agent                          |
+| `session.inbox.failed` / `session.inbox.dropped` | `sessionId`, `messageId`, `reason`                                                                                                 | it could not be delivered / was dropped       |
+| `machine.added`                                  | `name`, `machineId`, `target: { type: "ssh"; destination: string }`                                                                | another machine was added                     |
+| `machine.removed`                                | `name`                                                                                                                             | it was removed                                |
+
+Optional fields (`?`) are left out when not set. Times are ms since the epoch; ids of executions and messages are
+integers.
+
+The HTTP event stream (`GET /api/event`) carries the same events with the same payloads.
+
+## Experimental
+
+Experimental members may change or go in any release without notice or alias. A hook's name says so; other members
+live under `context.experimental`.
+
+### `agent.hook("experimental.choose.before")`
+
+Fires once for a new session whose caller named no agent, on the machine that starts it, before `start.before`. The
+agent a caller names is final and this hook is not asked.
+
+| Field             | Type                  | Read/write | Meaning                               | Picked from                   |
+| ----------------- | --------------------- | ---------- | ------------------------------------- | ----------------------------- |
+| `directory`       | `string`              | read       | the directory the session will run in | `AgentChoice.directory`       |
+| `parentSessionId` | `string \| undefined` | read       | the session that starts it            | `AgentChoice.parentSessionId` |
+| `prompt`          | `string`              | read       | its task                              | `AgentChoice.prompt`          |
+| `agent`           | `string \| undefined` | write      | the agent id to use                   | `AgentChoice.agent`           |
+
+When no callback leaves an `agent`, vibest's built-in choice applies (the coordinator for a root session, `general`
+for a subagent). **Refuse** with `SessionRefused`; a crash or timeout fails the start like `start.before`.
+
+Experimental because one decider per session and its place before `start.before` may change.
+
+### `tool.hook("experimental.execute.before")`
+
+Fires before an agent's harness runs a tool call, through the harness's pre-tool hook. The event is read only. It does
+not see the `tools.vibest` calls a script makes inside CodeMode (`vibest mcp exec`), which are not harness tool calls.
+
+| Field               | Type         | Read/write | Meaning                                             | Picked from             |
+| ------------------- | ------------ | ---------- | --------------------------------------------------- | ----------------------- |
+| `tool`              | `string`     | read       | the harness's tool name (`Bash`, `bash`, `Edit`, …) | `ToolExecution.tool`    |
+| `input`             | `JsonObject` | read       | the tool call's input as the harness sends it       | `ToolExecution.input`   |
+| `cwd`               | `string`     | read       | the directory the call runs in                      | `ToolExecution.cwd`     |
+| `session.sessionId` | `string`     | read       | the calling session                                 | `ToolExecution.session` |
+| `session.agent`     | `string`     | read       | its agent                                           | `ToolExecution.session` |
+| `session.directory` | `string`     | read       | its directory                                       | `ToolExecution.session` |
+
+**Refuse**: fail with `new ToolRefused({ reason })` (the Promise form throws it); the harness refuses the call and the agent sees the reason. A
+callback that crashes or times out is logged, counted, and skipped, so one broken plugin does not stop every tool call.
+While plugins are still loading, a tool call is refused, naming them.
+
+Experimental because tool names and inputs differ per harness and are passed through as each harness sends them.
+
+### `experimental.session.status`
+
+`status(sessionId)` answers what the session's agent is observed doing, read from its terminal and worktree, or
+`undefined`:
+
+```ts
+type SessionStatus = {
+  readonly sessionId: string
+  readonly machine?: string | null
+  readonly status: "idle" | "working" | "blocked" | "done" | "unknown"
+  readonly finishedTurns: number | null
+  readonly git:
+    | {
+        readonly type: "known"
+        readonly branch: string
+        readonly pushed: boolean
+        readonly saved: boolean
+        readonly why: string
+      }
+    | { readonly type: "unknown"; readonly error: string }
+    | null
+}
+```
+
+`Session.Status` as `vibest read` prints it. Experimental because it is an observation of the terminal, which may move.
+
+## Errors
+
+```ts
+import { SessionRefused, ToolRefused } from "@vibest/plugin"
+import { Effect } from "effect"
+
+Effect.fail(new SessionRefused({ reason: "no runs in the release branch" }))
+throw new ToolRefused({ reason: "writes outside the project are not allowed" })
+```
+
+## What is promised
+
+- **Stable** members are the ones vibest means to keep. While no vibest API is declared stable they may still change
+  in a release, with a migration note under "Breaking changes" in the changelog. Once the plugin API is declared
+  stable, a stable member changes only by adding; a renamed or moved one keeps its old name as a deprecated alias until
+  the next minor release.
+- **Experimental** members (an `experimental.` hook name, or `context.experimental`) may change or go in any release,
+  without notice or alias. One graduates by losing the prefix.
+- There is no plugin API version number. `@vibest/plugin` is released with vibest, at the same version. A plugin that
+  writes a field that no longer exists, or a value of the wrong type, fails loudly as described above; a read of a field
+  that no longer exists is not caught.
+- The fields on this page are picked from vibest's schema package (`Session.Info`, `Session.HarnessInfo`,
+  `Session.SendInput`, `Session.Status`, the start, agent and tool hook events, and the public event set). The HTTP API,
+  the CLI output and the plugin API take each shape from that one definition.
+
+## Examples
+
+### A router
+
+Pick Pi for questions and keep Claude for the rest, only when the harness can start:
+
+```ts
+import { Plugin } from "@vibest/plugin"
 import { Effect } from "effect"
 
 export default Plugin.define({
-  id: "claude-wrapper",
-  effect: (context) =>
-    context.harness
-      .transform((editor) =>
-        editor.update("claude", (definition) => {
-          definition.binary = "claude-wrapper"
+  id: "router",
+  effect: ({ session }) =>
+    session
+      .hook("start.before", (event) =>
+        Effect.sync(() => {
+          const ready = (id: string) => event.harnesses.some((h) => h.harnessId === id && h.status.type === "available")
+
+          if (event.harness !== undefined) return
+          event.harness = event.prompt.startsWith("ask:") && ready("pi") ? "pi" : "claude"
         }),
       )
       .pipe(Effect.asVoid),
 })
 ```
 
-## Stability
+### A policy that refuses
 
-The plugin API is experimental, like every vibest API until vibest declares one stable: it may change in any release,
-without aliases or a deprecation period. Each release lists what broke and how to migrate under "Breaking changes" in
-[CHANGELOG.md](../../CHANGELOG.md).
+Refuse agent runs in a protected checkout, named in the plugin's options:
+
+```ts
+import { Plugin, SessionRefused } from "@vibest/plugin"
+import { Effect } from "effect"
+
+export default Plugin.define({
+  id: "protected-dirs",
+  effect: ({ options, session }) => {
+    const protectedDirs = Array.isArray(options.dirs) ? options.dirs.filter((d) => typeof d === "string") : []
+
+    return session
+      .hook("start.before", (event) =>
+        protectedDirs.some((dir) => event.directory.startsWith(dir))
+          ? Effect.fail(new SessionRefused({ reason: `${event.directory} is protected; run in a worktree` }))
+          : Effect.void,
+      )
+      .pipe(Effect.asVoid)
+  },
+})
+```
+
+`vibest.json`: `{ "plugins": [{ "plugin": "./protected-dirs.ts", "options": { "dirs": ["/srv/release"] } }] }`
+
+### A notifier
+
+Tell a session's parent when one of its subagents fails, once per execution:
+
+```ts
+import { Plugin } from "@vibest/plugin"
+import { Effect, Stream } from "effect"
+
+export default Plugin.define({
+  id: "failure-notifier",
+  effect: ({ session, event }) =>
+    event.subscribe({ types: ["session.execution.failed"] }).pipe(
+      Stream.runForEach((fact) =>
+        Effect.gen(function* () {
+          const failed = yield* session.get(fact.data.sessionId)
+
+          if (failed?.parentSessionId == null) return
+          yield* session.send(failed.parentSessionId, {
+            text: `${failed.title} (${failed.sessionId}) failed: ${fact.data.failure.message}`,
+            requestId: `failed:${failed.sessionId}:${fact.data.executionId}`,
+          })
+        }),
+      ),
+      Effect.forkScoped,
+      Effect.asVoid,
+    ),
+})
+```
+
+The same notifier in the Promise form:
+
+```ts
+import { Plugin } from "@vibest/plugin"
+
+export default Plugin.define({
+  id: "failure-notifier",
+  setup: ({ session, event }) => {
+    void (async () => {
+      for await (const fact of event.subscribe({ types: ["session.execution.failed"] })) {
+        const failed = await session.get(fact.data.sessionId)
+
+        if (failed?.parentSessionId == null) continue
+        await session.send(failed.parentSessionId, {
+          text: `${failed.title} (${failed.sessionId}) failed: ${fact.data.failure.message}`,
+          requestId: `failed:${failed.sessionId}:${fact.data.executionId}`,
+        })
+      }
+    })()
+  },
+})
+```

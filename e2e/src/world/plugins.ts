@@ -18,7 +18,7 @@ export const useAgyBinary = async (w: { readonly vibestHome: string }, binary: s
   await fs.mkdir(dir, { recursive: true })
   await fs.writeFile(
     path.join(dir, "index.js"),
-    `import { Plugin } from "@vibest/plugin/effect"
+    `import { Plugin } from "@vibest/plugin/builtin"
 import { Effect } from "effect"
 export default Plugin.define({
   id: "agy-binary",

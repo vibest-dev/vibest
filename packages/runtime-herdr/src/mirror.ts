@@ -1,4 +1,4 @@
-import type * as VibestPlugin from "@vibest/plugin/effect"
+import type * as VibestPlugin from "@vibest/plugin/builtin"
 import { Duration, Effect, Option, type Scope } from "effect"
 
 import { type Cli, mirrorOf, profiles, said, sameTarget } from "./machines.ts"

@@ -14,9 +14,9 @@ import {
   type Scope,
 } from "effect"
 
-import type { Machine, MachineHooks, MachineNote, PluginOptions } from "./effect/index.ts"
-import type { Plugin } from "./effect/plugin.ts"
-import type * as Runtime from "./effect/runtime.ts"
+import type { Machine, MachineHooks, MachineNote, PluginOptions } from "./builtin/index.ts"
+import type { Plugin } from "./builtin/plugin.ts"
+import type * as Runtime from "./builtin/runtime.ts"
 
 class ContractFailure extends Schema.TaggedError<ContractFailure>()("ContractFailure", {
   member: Schema.String,
@@ -277,7 +277,9 @@ export const machineHooks = (
     const registration = { dispose: Effect.void }
     yield* plugin.effect({
       options,
-      agent: { transform: () => Effect.succeed(registration) },
+      failed: () => undefined,
+      agent: { hook: () => Effect.succeed(registration), transform: () => Effect.succeed(registration) },
+      tool: { hook: () => Effect.succeed(registration) },
       machine: {
         hook: (name, callback, hookOptions) =>
           name === "connect.after" || name === "remove.after"
@@ -300,7 +302,6 @@ export const machineHooks = (
         sentIn: () => Effect.succeed(0),
         send: () => Effect.void,
         stop: () => Effect.succeed(false),
-        handoff: () => Effect.succeed(""),
       },
     })
 

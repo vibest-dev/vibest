@@ -1,4 +1,4 @@
-import { Harness as PluginHarness } from "@vibest/plugin/effect"
+import { Harness as PluginHarness } from "@vibest/plugin/builtin"
 import { HarnessUnavailable } from "@vibest/schema/session"
 import { Effect, Layer, Predicate, type Scope } from "effect"
 

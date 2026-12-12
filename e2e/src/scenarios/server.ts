@@ -66,7 +66,7 @@ const raw = (
     req.end()
   })
 
-const hungTeardownPlugin = `import { Plugin } from "@vibest/plugin/effect"
+const hungTeardownPlugin = `import { Plugin } from "@vibest/plugin/builtin"
 import { Effect } from "effect"
 export default Plugin.define({ id: "hung-teardown", effect: () => Effect.addFinalizer(() => Effect.never) })
 `

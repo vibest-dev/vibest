@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { type SessionStartBefore, Plugin } from "@vibest/plugin/effect"
+import { type SessionStartBefore, Plugin } from "@vibest/plugin/builtin"
 import { Deferred, Effect, Fiber } from "effect"
 import { TestClock } from "effect/testing"
 

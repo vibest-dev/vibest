@@ -1,19 +1,18 @@
-import * as VibestPlugin from "@vibest/plugin/effect"
+import * as VibestPlugin from "@vibest/plugin/builtin"
 import {
   isPublicEventType,
   type PublicDurableEvent,
   type PublicEventOf,
   PublicEvents,
   type PublicEventType,
+  toPublic,
 } from "@vibest/schema/durable-event-manifest"
-import { messageOf } from "@vibest/schema/error"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Effect, Layer, Predicate, type Scope, Stream } from "effect"
+import { Cause, Effect, FileSystem, Layer, Predicate, type PubSub, type Scope, Stream } from "effect"
 
 import { Agents } from "../agent/registry.ts"
-import { Bus } from "../bus.ts"
+import { Bus, type BusEvent } from "../bus.ts"
 import { Admission } from "../dispatch/admission.ts"
-import { Dispatch } from "../dispatch/dispatch.ts"
 import { PlatformNode } from "../effect/platform.ts"
 import { Harnesses } from "../harness/registry.ts"
 import { Subscriptions } from "../harness/subscriptions.ts"
@@ -28,13 +27,32 @@ import type { Candidate } from "./sources.ts"
 import { openSources, PluginLoader, pluginLoaderNode } from "./sources.ts"
 import { supervise } from "./supervisor.ts"
 
-type Short = keyof VibestPlugin.SessionHooks
-
-type SessionRegistrations = {
-  readonly [S in Short]: (
-    callback: (event: VibestPlugin.SessionHooks[S]) => Effect.Effect<void, VibestPlugin.SessionFailures[S]>,
+type Registrations<Spec, Failures extends Record<keyof Spec, unknown>> = {
+  readonly [S in keyof Spec]: (
+    callback: (event: Spec[S]) => Effect.Effect<void, Failures[S]>,
   ) => Effect.Effect<VibestPlugin.Registration, never, Scope.Scope>
 }
+
+const SUPPORTED = Object.entries(VibestPlugin.HOOKS)
+  .flatMap(([domain, names]) => names.map((name) => `${domain}.hook("${name}")`))
+  .join(", ")
+
+const unsupported = (domain: string, name: PropertyKey) =>
+  Effect.die(new Error(`unsupported hook ${domain}.hook(${JSON.stringify(String(name))}); supported: ${SUPPORTED}`))
+
+const hooksIn =
+  <Spec, Failures extends Record<keyof Spec, unknown>>(
+    domain: string,
+    table: Registrations<Spec, Failures>,
+  ): VibestPlugin.Hooks<Spec, Failures> =>
+  (name, callback) =>
+    Object.hasOwn(table, name) ? table[name](callback) : unsupported(domain, name)
+
+const facts = (subscription: PubSub.Subscription<BusEvent>) =>
+  Stream.fromSubscription(subscription).pipe(
+    Stream.map((event) => ("durable" in event ? toPublic(event) : undefined)),
+    Stream.filter(Predicate.isNotUndefined),
+  )
 
 export const factsFor = (bus: Bus.Interface, plugin: string): VibestPlugin.EventDomain["subscribe"] => {
   function subscribe<T extends PublicEventType = PublicEventType>(input?: {
@@ -54,13 +72,10 @@ export const factsFor = (bus: Bus.Interface, plugin: string): VibestPlugin.Event
 
     if (known.size > 0)
       return Stream.unwrap(
-        Effect.andThen(
-          warned,
-          Effect.map(bus.subscribe([...known].map((type) => ({ type }))), Stream.fromSubscription),
-        ),
+        Effect.andThen(warned, Effect.map(bus.subscribe([...known].map((type) => ({ type }))), facts)),
       )
 
-    return Stream.unwrap(Effect.map(bus.subscribe(PublicEvents), Stream.fromSubscription))
+    return Stream.unwrap(Effect.map(bus.subscribe(PublicEvents), facts))
   }
 
   return subscribe
@@ -70,7 +85,6 @@ const sessionsFor = (
   infos: Infos.Interface,
   sends: Sends.Interface,
   archive: Archive.Interface,
-  handoff: Dispatch.Interface["handoff"],
   hook: VibestPlugin.SessionDomain["hook"],
   plugin: string,
 ): VibestPlugin.SessionDomain => ({
@@ -79,8 +93,8 @@ const sessionsFor = (
   get: (id) => infos.get(id).pipe(Effect.catchTag("SessionNotFound", () => Effect.succeed(undefined))),
   status: (id) => infos.status(id).pipe(Effect.catchTag("SessionNotFound", () => Effect.succeed(undefined))),
   sentIn: infos.sentIn,
-  send: (input) =>
-    sends.relay(input.to, input.text, { type: "plugin", plugin }, input.request).pipe(
+  send: (sessionId, input) =>
+    sends.relay(sessionId, input.text, { type: "plugin", plugin }, input.requestId).pipe(
       Effect.asVoid,
       Effect.mapError((e) => new VibestPlugin.SessionSendFailed({ message: e.message })),
     ),
@@ -88,11 +102,6 @@ const sessionsFor = (
     archive.stop(id, { type: "plugin", plugin }, options?.idleSinceAt).pipe(
       Effect.map((out) => out.stopped),
       Effect.mapError((e) => new VibestPlugin.SessionStopFailed({ message: e.message })),
-    ),
-  handoff: (id, choice) =>
-    handoff(id, choice, { type: "plugin", plugin }).pipe(
-      Effect.map((out) => out.message),
-      Effect.mapError((e) => new VibestPlugin.SessionHandoffFailed({ message: messageOf(e) })),
     ),
 })
 
@@ -106,57 +115,51 @@ export const make = Effect.gen(function* () {
   const infos = yield* Infos.Service
   const sends = yield* Sends.Service
   const archive = yield* Archive.Service
-  const dispatch = yield* Dispatch.Service
+  const services = yield* Effect.context<never>()
 
   const contextFor: ContextFor = ({ plugin, activation, options, stats }: Input) => {
+    const failed = (cause: Cause.Cause<unknown>) => {
+      stats.crashed++
+      const error = Cause.squash(cause)
+      stats.lastError = `fiber failed: ${error instanceof Error ? error.message : Cause.pretty(cause)}`
+      Effect.runForkWith(services)(Effect.logError(`plugin ${plugin}: a fiber failed`, cause))
+    }
+
     const register = <N extends Hooks.Name>(
       name: N,
       callback: Hooks.Entry<N>["callback"],
       runtime: string | undefined = undefined,
     ) => hooks.register(name, { plugin, activation, stats, runtime, callback })
 
-    const sessionRegistrations: SessionRegistrations = {
-      "agent.choose": (callback) => register("session.agent.choose", callback),
+    const hook = hooksIn<VibestPlugin.SessionHooks, VibestPlugin.SessionFailures>("session", {
       "start.before": (callback) => register("session.start.before", callback),
-      "tool.execute.before": (callback) => register("session.tool.execute.before", callback),
-    }
+    })
 
-    const hook: VibestPlugin.SessionDomain["hook"] = (short, callback) => {
-      if (!Predicate.isString(short) || !Object.hasOwn(sessionRegistrations, short)) {
-        return Effect.die(
-          new Error(
-            `unsupported hook ${JSON.stringify(`session.${String(short)}`)}; supported: ${Object.keys(
-              sessionRegistrations,
-            )
-              .map((s) => `session.${s}`)
-              .join(", ")}`,
-          ),
-        )
-      }
+    const agentHook = hooksIn<VibestPlugin.AgentHooks, VibestPlugin.AgentFailures>("agent", {
+      "experimental.choose.before": (callback) => register("agent.experimental.choose.before", callback),
+    })
 
-      return sessionRegistrations[short](callback)
-    }
+    const toolHook = hooksIn<VibestPlugin.ToolHooks, VibestPlugin.ToolFailures>("tool", {
+      "experimental.execute.before": (callback) => register("tool.experimental.execute.before", callback),
+    })
 
     const machine: VibestPlugin.MachineDomain["hook"] = (name, callback, options) => {
-      if (name !== "connect.after" && name !== "remove.after")
-        return Effect.die(
-          new Error(
-            `unsupported hook ${JSON.stringify(`machine.${String(name)}`)}; supported: machine.connect.after, machine.remove.after`,
-          ),
-        )
+      if (name !== "connect.after" && name !== "remove.after") return unsupported("machine", name)
 
       return register(`machine.${name}`, callback, options?.runtime)
     }
 
     return {
       options,
-      agent: { transform: agents.transformFor(plugin) },
+      failed,
+      agent: { hook: agentHook, transform: agents.transformFor(plugin) },
+      tool: { hook: toolHook },
       machine: { hook: machine },
       runtime: { transform: runtimes.transform },
       harness: { transform: harnesses.transform },
       subscription: { report: (input) => subscriptions.report(input) },
       event: { subscribe: factsFor(bus, plugin) },
-      session: sessionsFor(infos, sends, archive, dispatch.handoff, hook, plugin),
+      session: sessionsFor(infos, sends, archive, hook, plugin),
     }
   }
 
@@ -169,10 +172,32 @@ export const withContexts = (host: Host) =>
     activate: (candidates: ReadonlyArray<Candidate>) => host.activate(candidates, contextFor),
   }))
 
+const rejected = (host: Host, fs: FileSystem.FileSystem) => (cause: unknown) =>
+  Effect.gen(function* () {
+    const message = cause instanceof Error ? cause.message : String(cause)
+    const stack = cause instanceof Error ? (cause.stack ?? message) : message
+
+    const owner =
+      Predicate.hasProperty(cause, "pluginId") && Predicate.isString(cause.pluginId) ? cause.pluginId : undefined
+
+    for (const plugin of yield* host.service.list) {
+      const real = yield* fs.realPath(plugin.source).pipe(Effect.orElseSucceed(() => plugin.source))
+
+      if (plugin.pluginId !== owner && !stack.includes(real) && !stack.includes(plugin.source)) continue
+      yield* host.crashed(plugin.pluginId, `unhandled rejection: ${message}`)
+
+      return yield* Effect.logError(`plugin ${plugin.pluginId}: unhandled rejection`, cause)
+    }
+
+    yield* Effect.logError("unhandled rejection", cause)
+  })
+
 export const layer = Layer.effectDiscard(
   Effect.gen(function* () {
-    yield* (yield* PluginLoader).prepare
+    const loader = yield* PluginLoader
+    yield* loader.prepare
     const { host, opened } = yield* Activation
+    yield* loader.rejections.pipe(Stream.runForEach(rejected(host, yield* FileSystem.FileSystem)), Effect.forkScoped)
     const bound = yield* withContexts(host)
     const concurrency = yield* Admission.Service
     const sources = yield* openSources(DEFAULT_TIMEOUT)
@@ -195,7 +220,6 @@ export const node = LayerNode.make({
     builtinsNode,
     pluginLoaderNode,
     Admission.node,
-    Dispatch.node,
     Agents.node,
     Bus.node,
     Harnesses.node,

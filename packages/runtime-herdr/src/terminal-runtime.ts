@@ -1,8 +1,8 @@
 import { NodeFileSystem, NodePath } from "@effect/platform-node-shared"
 import type { Frame, HerdrFailure, HerdrClient, results } from "@vibest/herdr-sdk"
-import type * as VibestPlugin from "@vibest/plugin/effect"
-import { Runtime as RuntimeApi } from "@vibest/plugin/effect"
-import { typedLine } from "@vibest/plugin/effect/launch"
+import type * as VibestPlugin from "@vibest/plugin/builtin"
+import { Runtime as RuntimeApi } from "@vibest/plugin/builtin"
+import { typedLine } from "@vibest/plugin/builtin/launch"
 import type { RuntimeLocation, RuntimeUnreachable } from "@vibest/schema/session"
 import {
   Cause,

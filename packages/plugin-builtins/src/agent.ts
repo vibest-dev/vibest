@@ -1,4 +1,4 @@
-import { Plugin, type AgentDefinition } from "@vibest/plugin/effect"
+import { Plugin, type AgentDefinition } from "@vibest/plugin/builtin"
 import { Effect } from "effect"
 
 const COORDINATOR_SYSTEM = `You are an AI assistant that orchestrates software engineering tasks across multiple coding agents.
@@ -142,7 +142,7 @@ export const agentPlugin = Plugin.define({
       })
       .pipe(
         Effect.andThen(
-          ctx.session.hook("agent.choose", (event) =>
+          ctx.agent.hook("experimental.choose.before", (event) =>
             Effect.sync(() => {
               event.agent = event.parentSessionId === undefined ? coordinator.id : general.id
             }),

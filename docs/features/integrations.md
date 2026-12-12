@@ -1,7 +1,7 @@
 # Integrations and the guard
 
 vibest's plugin for each harness ships with vibest and is loaded into every session vibest starts; nothing is
-installed into the harness's own configuration. Its pre-tool guard runs `session.tool.execute.before` plugin hooks, with
+installed into the harness's own configuration. Its pre-tool guard runs `tool.hook("experimental.execute.before")` plugin hooks, with
 `vibest.guard` enforcing minimal protocol invariants. Each capability below
 says what it is and when it counts as working.
 

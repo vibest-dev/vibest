@@ -2,7 +2,7 @@ import { BunServices, BunSocketServer } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
 import { Hc, SocketConnector } from "@vibest/herdr-core-sdk"
 import * as HcBun from "@vibest/herdr-core-sdk/bun"
-import type * as VibestPlugin from "@vibest/plugin/effect"
+import type * as VibestPlugin from "@vibest/plugin/builtin"
 import {
   Cause,
   Deferred,

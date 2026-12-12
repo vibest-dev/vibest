@@ -18,7 +18,7 @@ capability below says what it is and when it counts as working.
 ## G2. Reloading an edited plugin
 
 Editing a plugin file reloads it without a server restart: `vibest doctor` lists the new version active, and vibestd is the
-same process. An Effect plugin edited into the `{ id, setup }` form reloads the same way. A plugin whose teardown fails
+same process. A plugin whose teardown fails
 is logged as an error with its plugin id and cause, and its edited revision still runs.
 
 ## G3. A plugin that fails to load
@@ -40,15 +40,16 @@ plugin of one's own, such a run fails saying there is no harness to inherit. Wit
 names the plugin as the one that decided the harness (the `routing` field of `vibest ls` and `vibest result`; `vibest
 run` itself prints only `{"sessionId":"<session id>",…}`), and the result arrives.
 
-## G6. A plugin changes a builtin harness
+## G6. A built-in plugin changes a harness
 
-A user plugin can change a builtin harness, for example the binary it runs: `vibest harness ls` shows the changed
-definition as startable, and the next `vibest run` of that harness starts that binary. Removing the plugin restores the
-builtin harness.
+vibest's built-in plugin context can change a harness definition, for example the binary it runs: `vibest harness ls`
+shows the changed definition as startable, and the next `vibest run` of that harness starts that binary. Removing the
+plugin restores the harness. A user plugin cannot: harness definitions are not in the public plugin API.
 
-## G7. A plugin adds a runtime
+## G7. A built-in plugin adds a runtime
 
-A user plugin can add a terminal runtime and route an agent to it; the agent starts there and its result arrives.
+vibest's built-in plugin context can add a terminal runtime and route an agent to it; the agent starts there and its
+result arrives. A user plugin cannot: runtimes are not in the public plugin API.
 
 ## G8. A broken edit keeps the running plugin
 
@@ -75,17 +76,20 @@ does not set it up again; editing the plugin itself does.
 
 ## G12. A plugin observes the event log's facts
 
-A plugin that subscribes with `ctx.event.subscribe` to `session.inbox.enqueued`, `session.created`, `session.execution.started` and
+A plugin (the public API's `event.subscribe`) that subscribes to `session.inbox.enqueued`, `session.created`, `session.execution.started` and
 `session.execution.succeeded` gets those facts of a real Pi subagent, in that order, and none it did not ask for. A plugin that
-subscribes to every fact gets only public facts (`PublicEvents`: `project.*`, `session.*` including `session.execution.*` and public `session.inbox.*`, and `machine.added` / `machine.removed` — excluding `process.*`, internal bookkeeping/transport facts, and ephemeral events). After the plugin is edited, the new revision gets the next agent's
+subscribes to every fact gets only public facts (`PublicEvents`: `project.*`, public `session.*`, `session.execution.*` and `session.inbox.*` facts, and `machine.added` / `machine.removed` — excluding `process.*`, `session.execution.allocated`, `session.execution.input.typed`, internal bookkeeping/transport facts, fields such as `processId` and `transferId`, and ephemeral events). After the plugin is edited, the new revision gets the next agent's
 facts and the old one gets nothing more.
 
 ## G13. A plugin written with Promises
 
-A plugin defined as `{ id, setup }` with Promises loads like an Effect plugin: its `session.start.before` callback routes
+A user plugin takes one of two forms with the same public capabilities: `{ id, effect }` (preferred) or `{ id, setup }`
+with Promises, an adapter over the Effect form. A Promise plugin's `session.hook("start.before")` callback routes
 `vibest run -- <task>` to a real Pi and `vibest ls` names it as the decider, its `event.subscribe` iterator gets the
-agent's `session.execution.succeeded`, and deleting its file unloads it and runs the cleanup its `setup` returned. Editing an Effect
-plugin into the `setup` form reloads it like any edit (G2).
+agent's `session.execution.succeeded`, and deleting its file unloads it and runs the cleanup its `setup` returned. A
+user plugin in the Effect form runs with only its `Scope` (and vibestd's logger and tracer) in its context: a built-in
+service is not reachable from it. A file whose default export is neither form is listed as failed with
+`must export default Plugin.define({ id, effect }) or Plugin.define({ id, setup }) from @vibest/plugin`.
 
 ## G14. A builtin plugin can be removed
 
@@ -101,13 +105,13 @@ A plugin is identified by its declared id and the content of its files, not by w
 plugin folder and updating `vibest.json` to the new path does not set it up again; vibestd's plugin list (`GET /api/plugin`) lists it under the
 new path. Changing its declared id makes it a new plugin.
 
-## G17. A plugin reads sessions and sends a message
+## G17. A built-in plugin reads sessions and sends a message
 
-`ctx.session.get` and `ctx.session.list` give a plugin a session as `Session.Info`, the shape `vibest ls` prints: its
-id, title, parent, `state` and its latest execution; `ctx.session.status` gives one session's `Session.Status`, what
-its agent is observed doing. `ctx.session.sentIn` gives how many messages the session sent during an execution: 0 for
-a subagent that only replied, 1 for one that ran `vibest send` once. `ctx.session.send` queues a message from the plugin itself: the recipient's model sees it in a
-`<vibest-message>` naming the plugin, and the inbox row's sender is the plugin. A repeat with the same `request` queues
+In the built-in plugin context, `session.get` and `session.list` give a session as `Session.Info`, the shape `vibest ls` prints: its
+id, title, parent, `state` and its latest execution; `session.status` gives one session's `Session.Status`, what
+its agent is observed doing. `session.sentIn` gives how many messages the session sent during an execution: 0 for
+a subagent that only replied, 1 for one that ran `vibest send` once. `session.send(sessionId, { text, requestId? })` queues a message from the plugin itself: the recipient's model sees it in a
+`<vibest-message>` naming the plugin, and the inbox row's sender is the plugin. A repeat with the same `requestId` queues
 nothing more, and a message to an archived subagent goes to the session that started it.
 
 ## G18. A reminder when a subagent's execution sends nothing
@@ -141,6 +145,25 @@ execution open or a message waiting, keeps running and its creator hears nothing
 open execution, and a session started from another machine (its creator is not on this machine) keep running. The
 plugin keeps no state of its own: it reads each session's last activity, so a vibestd restart changes nothing.
 
-## G21. A plugin guards tool calls with `session.tool.execute.before`
+## G21. Tool calls are guarded with `tool.hook("experimental.execute.before")`
 
-Both an Effect plugin and a Promise plugin can register `ctx.session.hook("tool.execute.before", ...)`. Each receives `{ session, tool, input, cwd }`, can refuse a tool call with `ToolRefused({ reason })` (surfacing that exact reason to the harness pre-tool hook), and increments `calls` and `refused` in vibestd's plugin list (`GET /api/plugin`). The builtin `vibest.guard` enforces only `VIBEST_SESSION_ID` tampering and direct `vibest.sock` requests; other commands are allowed by default unless a plugin refuses them.
+The built-in `vibest.guard` registers `tool.hook("experimental.execute.before")` and enforces only `VIBEST_SESSION_ID` tampering and direct `vibest.sock` requests; other commands are allowed by default unless a plugin refuses them. A built-in plugin receives `{ session: { sessionId, agent, projectId, projectDir, directory }, tool, input, cwd }`; a user plugin, through the experimental public hook, receives the picked `{ session: { sessionId, agent, directory }, tool, input, cwd }`. Either refuses a tool call with `ToolRefused({ reason })` (surfacing that exact reason to the harness pre-tool hook), and each increments `calls` and `refused` in vibestd's plugin list (`GET /api/plugin`).
+
+## G22. A failure escaping a plugin does not stop vibestd
+
+In the Promise form, a rejection that nothing handles, such as one thrown inside a plugin's
+`void (async () => { ... })()` loop, is caught at the process boundary: vibestd keeps running, logs it, and when the
+rejection came from a plugin's own code or from a call it made through its context, counts it in that plugin's
+`crashed` with `lastError` "unhandled rejection: ...". In the Effect form, a fiber forked into the plugin's scope that fails while nobody joins it (for
+example a `Stream.runForEach` forked with `Effect.forkScoped`) is the plugin's own failure: vibestd logs it naming the
+plugin and counts it once with `lastError` "fiber failed: ...". A failure the plugin observes (caught, joined, or a
+hook callback's own result) is not counted by this. `vibest doctor` shows the error beside the plugin,
+which stays active.
+
+## G23. Test fixtures with the built-in context load only from the listed folders
+
+The E2E world's test switch (`.agents/rules/testing.md` rule 6) gives the built-in plugin context and the internal
+modules (`@vibest/plugin/builtin`, `@vibest/plugin/host`) only to plugin files under the folders it lists; a plugin
+file anywhere else is loaded as a user plugin with the public modules (`@vibest/plugin`, `effect`): one in the Effect
+form loads, and one that imports `@vibest/plugin/builtin` fails to load. A listed folder that does not exist is
+skipped.

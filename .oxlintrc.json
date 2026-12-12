@@ -27,6 +27,7 @@
     "vibest/no-module-let": "error",
     "vibest/no-src-tests": "error",
     "vibest/package-imports": "error",
+    "vibest/plugin-builtin": "error",
     "vibest/core-no-node": "error",
     "vibest/machine-transport": "error",
     "vibest/id-suffix": "error",

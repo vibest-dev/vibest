@@ -3,7 +3,7 @@ import { Harness } from "@vibest/core/harness"
 import { Harnesses } from "@vibest/core/harness/registry"
 import { Subscriptions } from "@vibest/core/harness/subscriptions"
 import { claude, claudePlugin, pi, piPlugin } from "@vibest/plugin-harnesses"
-import { type Harness as HarnessTypes, Plugin } from "@vibest/plugin/effect"
+import { type Harness as HarnessTypes, Plugin } from "@vibest/plugin/builtin"
 import { HarnessUnavailable } from "@vibest/schema/session"
 import { memoryPluginHost } from "@vibest/testkit/bun"
 import { agentsLayer, runtimesLayer, subscriptionsLayer, harnessesLayer } from "@vibest/testkit/fakes"
@@ -79,7 +79,9 @@ const fakeMachine = (options: {
 
       const ctx: Parameters<typeof plugin.effect>[0] = {
         options: {},
-        agent: { transform: () => Effect.succeed(registration) },
+        failed: () => undefined,
+        agent: { hook: () => Effect.succeed(registration), transform: () => Effect.succeed(registration) },
+        tool: { hook: () => Effect.succeed(registration) },
         machine: { hook: () => Effect.succeed(registration) },
         runtime: { transform: () => Effect.succeed(registration) },
         harness: { transform: (edit) => Effect.sync(() => (edit(editor), registration)) },
@@ -93,7 +95,6 @@ const fakeMachine = (options: {
           sentIn: () => Effect.succeed(0),
           send: () => Effect.void,
           stop: () => Effect.succeed(false),
-          handoff: () => Effect.succeed(""),
         },
       }
 

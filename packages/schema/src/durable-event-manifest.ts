@@ -11,10 +11,11 @@ export * as DurableEventManifest from "./durable-event-manifest.ts"
 export const PublicEvents = Event.inventory(...ProjectEvent.Public, ...SessionEvent.Public, ...MachineEvent.Public)
 
 export const AllDurableDefinitions = Event.inventory(
-  ...PublicEvents,
+  ...ProjectEvent.Public,
   ...ProjectEvent.Internal,
-  ...SessionEvent.Internal,
+  ...SessionEvent.Durable,
   ...ProcessEvent.Internal,
+  ...MachineEvent.Public,
   ...MachineEvent.Internal,
 )
 
@@ -43,6 +44,12 @@ export type DurableEventOf<T extends DurableEventType> = Extract<DurableEvent, {
 export const PublicEventTypes: ReadonlySet<string> = new Set(PublicEvents.map((definition) => definition.type))
 
 export const isPublicEventType = (type: string): type is PublicEventType => PublicEventTypes.has(type)
+
+const views: ReadonlyMap<string, (event: DurableEvent) => PublicDurableEvent> = new Map(
+  PublicEvents.map((view) => [view.type, Schema.decodeUnknownSync(Schema.toType(view))]),
+)
+
+export const toPublic = (event: DurableEvent): PublicDurableEvent | undefined => views.get(event.type)?.(event)
 
 export const isDurableEventOf = <T extends DurableEventType>(
   type: T,

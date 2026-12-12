@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { SessionStore } from "@vibest/core/session/store"
-import { Plugin } from "@vibest/plugin/effect"
+import { Plugin } from "@vibest/plugin/builtin"
 import { KIND as RUNTIME } from "@vibest/runtime-herdr/terminal-runtime"
 import { Layout } from "@vibest/schema/layout"
 import { makeRepository, projectOf, runVibest } from "@vibest/testkit/fakes"
