@@ -34,6 +34,7 @@ import {
   EXECUTIONS,
   until,
   type World,
+  runArgs,
 } from "../world.ts"
 import { buildPackagedVibest } from "../world/packaged.ts"
 import { piShadow } from "../world/shadow.ts"
@@ -127,7 +128,11 @@ const usageLimited = async (
 
     const id = await runId(
       w,
-      ["pi", "--provider", "first", "--model", "m", "--runtime-session", session, ask("limit")],
+      {
+        harness: "pi",
+        flags: ["--provider", "first", "--model", "m", "--runtime-session", session],
+        prompt: ask("limit"),
+      },
       {
         cwd: repo,
         env,
@@ -209,7 +214,9 @@ const checks: ReadonlyArray<Check> = [
         })
 
         const zero = (
-          JSON.parse(await viaEntry(["run", "pi", "--runtime-session", session, "--env", piEnv, ask("zero")])) as {
+          JSON.parse(
+            await viaEntry(["run", "--harness", "pi", "--runtime-session", session, "--env", piEnv, ask("zero")]),
+          ) as {
             sessionId: string
           }
         ).sessionId
@@ -242,7 +249,7 @@ const checks: ReadonlyArray<Check> = [
           ).find((e) => e.sessionId === before.id)?.terminal
 
         const addressBefore = await address()
-        await viaEntry(["run", "pi", "--runtime-session", session, "--env", piEnv, ask("slow")])
+        await viaEntry(["run", "--harness", "pi", "--runtime-session", session, "--env", piEnv, ask("slow")])
         await until("the root session's held execution", () => model.held() > 0, 120_000)
 
         await point(binary)
@@ -336,7 +343,7 @@ const checks: ReadonlyArray<Check> = [
             m.some((x) => x.includes("done-zero")) &&
             m.some((x) => x.includes("done-slow")),
         )
-        await viaEntry(["run", "pi", "--runtime-session", session, "--env", piEnv, ask("after")])
+        await viaEntry(["run", "--harness", "pi", "--runtime-session", session, "--env", piEnv, ask("after")])
         await reached("the root session's execution on a message after the update", result("done-after"))
 
         for (const id of [before.id, zero]) {
@@ -393,15 +400,13 @@ const checks: ReadonlyArray<Check> = [
 
         const id = (
           JSON.parse(
-            await viaEntry([
-              "run",
-              "pi",
-              "--runtime-session",
-              session,
-              "--env",
-              `PI_CODING_AGENT_DIR=${agentDir}`,
-              ask("one"),
-            ]),
+            await viaEntry(
+              runArgs({
+                harness: "pi",
+                flags: ["--runtime-session", session, "--env", `PI_CODING_AGENT_DIR=${agentDir}`],
+                prompt: ask("one"),
+              }),
+            ),
           ) as { sessionId: string }
         ).sessionId
 
@@ -545,15 +550,13 @@ const checks: ReadonlyArray<Check> = [
         const id = (
           JSON.parse(
             await w.okViaEntry(
-              ensureRuntime([
-                "run",
-                "claude",
-                "--runtime-session",
-                session,
-                ...envArgs(claudeVars),
-                "--",
-                `Work on ${TASK}.`,
-              ]),
+              ensureRuntime(
+                runArgs({
+                  harness: "claude",
+                  flags: ["--runtime-session", session, ...envArgs(claudeVars)],
+                  prompt: `Work on ${TASK}.`,
+                }),
+              ),
               { cwd: repo, env, bin: wrapper },
             ),
           ) as { sessionId: string }

@@ -21,6 +21,16 @@ const endpoints = HttpApiGroup.make("server.secret").add(
         "List stored secret names, descriptions and update times, and auth/<integration> for active keys, without values.",
     }),
   ),
+  HttpApiEndpoint.get("secret.get", "/api/secret/:secret", {
+    params: nameParam,
+    success: Secret.Info,
+    error: [Forbidden, Secret.SecretNotFound, ServiceUnavailable],
+  }).pipe(
+    described("Get secret", "agent", {
+      description:
+        "Return one stored secret's name, description and update time, or auth/<integration>, without its value.",
+    }),
+  ),
   HttpApiEndpoint.put("secret.set", "/api/secret/:secret", {
     params: { secret: Secret.Name },
     payload: Secret.SetInput,
@@ -63,6 +73,6 @@ export const SecretGroup = endpoints
     OpenApi.annotations({
       title: "secret",
       description:
-        "Stored secrets: names, set, remove, and files read or written with placeholders; a stored value never comes back out",
+        "Stored secrets: names, get, set, remove, and files read or written with placeholders; a stored value never comes back out",
     }),
   )

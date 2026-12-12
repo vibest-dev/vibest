@@ -268,6 +268,7 @@ describe("vibest.sock access and endpoint coverage", () => {
           c["server.credential"]["credential.remove"]({ params: { credentialId: Credential.ID.make("cred_a") } }),
         ],
         ["secret.list", c["server.secret"]["secret.list"]({})],
+        ["secret.get", c["server.secret"]["secret.get"]({ params: { secret: "k" } })],
         ["secret.set", c["server.secret"]["secret.set"]({ params: { secret: "k" }, payload: { value: "v" } })],
         ["secret.remove", c["server.secret"]["secret.remove"]({ params: { secret: "k" } })],
         ["secret.readFile", c["server.secret"]["secret.readFile"]({ payload: { path: "/k" } })],

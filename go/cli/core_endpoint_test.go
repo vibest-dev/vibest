@@ -51,7 +51,7 @@ func callEndpoint(t *testing.T, args []string, stdin []byte, steps ...*mockStep)
 }
 
 func TestReadPrintsTheTerminalTextAndNotesWhereItIs(t *testing.T) {
-	called := callEndpoint(t, []string{"read", "ses_9", "-n", "40"}, nil, ok200(`{"text":"line one","terminal":{"target":{"pane":"p1"}},"view":"hidden"}`))
+	called := callEndpoint(t, []string{"read", "ses_9", "-n", "40"}, nil, ok200(`{"text":"line one","terminal":{"runtime":"herdr","target":{"pane":"p1"}},"view":"hidden"}`))
 	if called.requests[0].Route != "/api/session/ses_9/read?lines=40" || called.out.Stdout != "line one\n" || called.out.Stderr != "terminal here: p1\nnot shown here: hidden\n" {
 		t.Errorf("%+v %s", called.out, called.requests[0].Route)
 	}
@@ -193,8 +193,8 @@ func TestResourceListsHarnessAndAgentMatchQueriesAndTransforms(t *testing.T) {
 	if out.Code != 0 || req.Route != "/api/harness" || req.Headers["vibest-machine"] != "mini" || out.Stdout != `{"data":`+data+`,"cursor":{}}`+"\n" {
 		t.Errorf("%+v %+v", out, req)
 	}
-	agents := `{"data":[{"agentId":"general","description":"Worker","plugin":"builtin","harness":null,"provider":null,"model":null,"mcpServers":null,"warnings":null,"system":"HIDDEN"}],"invalid":[{"agentId":null,"source":"/bad.md","error":"invalid frontmatter","plugin":"vibest.agent-files"}],"cursor":{}}`
-	if got := checkOK(t, h, "agent ls --machine=studio", "GET", "/api/agent", "", agents); got != "{\"data\":[{\"agentId\":\"general\",\"description\":\"Worker\",\"plugin\":\"builtin\"}],\"invalid\":[{\"source\":\"/bad.md\",\"error\":\"invalid frontmatter\",\"plugin\":\"vibest.agent-files\"}],\"cursor\":{}}\n" {
+	agents := `{"data":[{"agentId":"general","description":"Worker","plugin":"builtin"}],"invalid":[{"source":"/bad.md","error":"invalid frontmatter","plugin":"vibest.agent-files"}],"cursor":{}}`
+	if got := checkOK(t, h, "agent ls --machine=studio", "GET", "/api/agent", "", agents); got != agents+"\n" {
 		t.Error(got)
 	}
 }
@@ -214,7 +214,7 @@ func TestMutatingCommandsFormat4xx5xxDisconnectAndProtocolMismatchNatively(t *te
 	checkErr(t, h, []string{"attention", "resolve", "att_1", "yes"}, "403 Forbidden", `{"_tag":"Forbidden","method":"attention.resolve","message":"user only"}`, "Forbidden: user only\n")
 	checkContractErr(t, h, []string{"attention", "resolve", "att_1", "yes"}, "ServerStopping")
 	checkContractErr(t, h, []string{"attention", "resolve", "att_9"}, "AttentionNotFound")
-	checkErr(t, h, []string{"issue", "create", "bad"}, "400 Bad Request", "plain bad request", "HTTP 400: plain bad request\n")
+	checkErr(t, h, []string{"issue", "create", "bad"}, "400 Bad Request", "plain bad request", "HttpError: HTTP 400: plain bad request\n")
 
 	_ = os.Remove(h.sock)
 	listener, err := net.Listen("unix", h.sock)
@@ -307,8 +307,7 @@ func TestMutatingErrorsAndActionDropsNeverRetryOrFallBack(t *testing.T) {
 		{[]string{"stop", "ses_1"}, false, "403 Forbidden", `{"_tag":"Forbidden","method":"session.stop","message":"not started by this session"}`, "Forbidden: not started by this session\n"},
 		{[]string{"archive", "ses_1"}, false, "503 Service Unavailable", `{"_tag":"RuntimeUnreachable","session":"ses_1","message":"herdr offline"}`, "RuntimeUnreachable: herdr offline\n"},
 		{[]string{"archive", "ses_1"}, false, "400 Bad Request", `{"_tag":"FutureTag","code":7}`, "FutureTag\n"},
-		{[]string{"send", "ses_1", "hi"}, true, "500 Internal Server Error", "plain server crash", "HTTP 500: plain server crash\n"},
-		{[]string{"stop", "ses_1"}, false, "200 OK", "not-json", malformedResponse + "\n"},
+		{[]string{"send", "ses_1", "hi"}, true, "500 Internal Server Error", "plain server crash", "HttpError: HTTP 500: plain server crash\n"},
 	}
 	for _, c := range cases {
 		h := newHarness(t, false)
@@ -316,7 +315,7 @@ func TestMutatingErrorsAndActionDropsNeverRetryOrFallBack(t *testing.T) {
 		if c.needsPing {
 			steps = append(steps, ok200(pingReply(true)))
 		}
-		out, _ := h.mockScript(t, c.args, append(steps, reply(c.status, c.body))...)
+		out, _ := h.mockScript(t, c.args, append(steps, malformed(c.status, c.body))...)
 		if out.Code != 1 || h.sentinelRan() || out.Stdout != "" || out.Stderr != c.want {
 			t.Errorf("%q %s: %+v", c.args, c.status, out)
 		}

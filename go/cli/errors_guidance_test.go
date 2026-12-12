@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -17,48 +18,11 @@ var namedCommand = regexp.MustCompile("`(?:env -u VIBEST_SESSION_ID )?(vibest(?:
 
 func subcommand(command *Command, word string) *Command {
 	for _, sub := range command.Subcommands {
-		if sub.Name == word {
+		if sub.Name == word || slices.Contains(sub.Aliases, word) {
 			return sub
-		}
-		for _, alias := range sub.Aliases {
-			if alias == word {
-				return sub
-			}
 		}
 	}
 	return nil
-}
-
-func hasFlag(command *Command, word string) bool {
-	name := strings.TrimPrefix(word, "--")
-	for _, arg := range command.Args {
-		if arg.Long == name {
-			return true
-		}
-	}
-	return false
-}
-
-func commandProblem(root *Command, line string) string {
-	command := root
-	positional := false
-	for _, word := range strings.Fields(line)[1:] {
-		switch {
-		case word == "--" || strings.HasPrefix(word, "<"):
-			positional = true
-		case strings.HasPrefix(word, "--"):
-			if !hasFlag(command, word) {
-				return "no flag " + word + " on " + command.Name
-			}
-		case !positional && subcommand(command, word) != nil:
-			command = subcommand(command, word)
-		case len(command.positionals()) > 0:
-			positional = true
-		default:
-			return "no command " + word + " under " + command.Name
-		}
-	}
-	return ""
 }
 
 func contractSamples(t *testing.T) []string {
@@ -88,10 +52,6 @@ func contractError(t *testing.T, tag string) (status, body, stderr string) {
 }
 
 func TestEveryDeclaredErrorRendersItsGuidanceAndNamesRealCommands(t *testing.T) {
-	root := rootCommand()
-	if commandProblem(root, "vibest issue nosuch") == "" || commandProblem(root, "vibest ls --nosuch") == "" || commandProblem(root, "vibest ls --stopped") != "" {
-		t.Fatal("commandProblem does not tell real commands from made-up ones")
-	}
 	named := 0
 	for _, line := range contractSamples(t) {
 		parsed, err := sock.ParseJSON([]byte(line))
@@ -116,7 +76,7 @@ func TestEveryDeclaredErrorRendersItsGuidanceAndNamesRealCommands(t *testing.T) 
 		}
 		for _, match := range namedCommand.FindAllStringSubmatch(tagged.Action, -1) {
 			named++
-			if problem := commandProblem(root, match[1]); problem != "" {
+			if problem := commandLineProblem(match[1], false); problem != "" {
 				t.Errorf("%s names %q: %s", tagged.Tag, match[1], problem)
 			}
 		}

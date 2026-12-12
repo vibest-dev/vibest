@@ -130,12 +130,12 @@ func TestRequestBytesOnTheWire(t *testing.T) {
 	ignore(func() error { return client.PatchJSON("/api/patch", []any{}, &out) })
 	ignore(func() error { return client.DeleteJSON("/api/del", &out) })
 	ignore(func() error {
-		_, _, err := client.Call("POST", "/api/call", [][2]string{{"x", "a&b=c/é"}}, nil)
+		_, err := client.Answer("POST", "/api/call", [][2]string{{"x", "a&b=c/é"}}, nil)
 		return err
 	})
-	ignore(func() error { _, _, err := client.Call("GET", "/api/call2?pre=1", nil, nil); return err })
+	ignore(func() error { _, err := client.Answer("GET", "/api/call2?pre=1", nil, nil); return err })
 	ignore(func() error {
-		_, _, err := client.Call("POST", "/api/call3", nil, sock.NewObject().Set("a", 1))
+		_, err := client.Answer("POST", "/api/call3", nil, sock.NewObject().Set("a", 1))
 		return err
 	})
 	for _, open := range []func() (*SseStream, error){
@@ -169,7 +169,7 @@ func TestUnixSocketJSONPropagatesHeadersAndKeepsKeyOrder(t *testing.T) {
 	done := serve(t, listener, 3, func(conn net.Conn, request capturedRequest) {
 		switch request.method + " " + request.target {
 		case "GET /api/server/ping":
-			io.WriteString(conn, jsonResponse("200 OK", `{"protocol":55,"version":"0.0.2-dev","pid":42,"instance":"inst_a","capabilities":{"events":true}}`))
+			io.WriteString(conn, jsonResponse("200 OK", `{"protocol":56,"version":"0.0.2-dev","pid":42,"instance":"inst_a","capabilities":{"events":true}}`))
 		case "POST /api/server/stop":
 			var parsed ServerStopRequest
 			if err := decodeInto(request.body, &parsed); err != nil {
@@ -246,7 +246,7 @@ func TestStructuredAPIErrorsDecodeTaggedAndPlainResponses(t *testing.T) {
 		{409, "ProtocolRejected: mismatch\nNext: vibest upgrade", true},
 		{409, "ServerBusy: vibestd was not stopped; still in use by:\n  ses_1: running\nNext (the user): Let the listed work finish or stop it, then stop vibestd again.", false},
 		{426, "ProtocolRejected: upgrade required\nNext: vibest upgrade", true},
-		{500, "boom", false},
+		{500, "HttpError: HTTP 500: boom", false},
 	}
 	for i, c := range cases {
 		var out any
@@ -342,20 +342,20 @@ func TestTransportErrorsReadLikeReqwest(t *testing.T) {
 	serve(t, listener, 1, func(net.Conn, capturedRequest) {})
 	var out any
 	err := Unix(path+".missing").GetJSON("/api/x", &out).(*ApiError)
-	if err.Error() != "HTTP transport error: error sending request for url (http://vibest/api/x)" || !err.IsConnectError() || err.IsTimeout() {
+	if err.Error() != "ConnectionLost: HTTP transport error: error sending request for url (http://vibest/api/x)" || !err.IsConnectError() || err.IsTimeout() {
 		t.Fatalf("missing: %v", err)
 	}
 	err = Unix(path).GetJSON("/api/close", &out).(*ApiError)
-	if err.Error() != "HTTP transport error: error sending request for url (http://vibest/api/close)" || err.IsConnectError() {
+	if err.Error() != "ConnectionLost: HTTP transport error: error sending request for url (http://vibest/api/close)" || err.IsConnectError() {
 		t.Fatalf("closed: %v", err)
 	}
 }
 
 func TestDecodeErrorsReadLikeSerde(t *testing.T) {
 	cases := map[string]string{
-		"hello": "failed to decode JSON response for /api/x: expected value at line 1 column 1",
-		"":      "failed to decode JSON response for /api/x: EOF while parsing a value at line 1 column 0",
-		"{} {}": "failed to decode JSON response for /api/x: trailing characters at line 1 column 4",
+		"hello": "InvalidResponse: failed to decode JSON response for /api/x: expected value at line 1 column 1",
+		"":      "InvalidResponse: failed to decode JSON response for /api/x: EOF while parsing a value at line 1 column 0",
+		"{} {}": "InvalidResponse: failed to decode JSON response for /api/x: trailing characters at line 1 column 4",
 	}
 	for body, want := range cases {
 		var out any
@@ -369,7 +369,7 @@ func TestDecodeErrorsReadLikeSerde(t *testing.T) {
 func TestEnsureServerReturnsAtOnceWhenRunning(t *testing.T) {
 	path, listener := listen(t)
 	serve(t, listener, 1, func(conn net.Conn, _ capturedRequest) {
-		io.WriteString(conn, jsonResponse("200 OK", `{"protocol":55,"version":"0.0.2-dev","instance":"existing_inst"}`))
+		io.WriteString(conn, jsonResponse("200 OK", `{"protocol":56,"version":"0.0.2-dev","instance":"existing_inst"}`))
 	})
 	options := ServerOptionsForCommand(filepath.Dir(path), "/nonexistent/should-not-run", "vibest", nil)
 	ping, err := EnsureServer(options)
@@ -399,7 +399,7 @@ srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
 srv.bind(sock_path)
 srv.listen(5)
 srv.settimeout(5.0)
-body = b'{"protocol":55,"version":"0.0.2-dev","instance":"spawned_inst"}'
+body = b'{"protocol":56,"version":"0.0.2-dev","instance":"spawned_inst"}'
 resp = (
     b"HTTP/1.1 200 OK\r\n"
     b"Content-Type: application/json\r\n"

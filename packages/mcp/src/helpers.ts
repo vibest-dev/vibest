@@ -79,10 +79,8 @@ const parsedFile = (raw: string, filePath: string): JsonRecord => {
 
   try {
     parsed = decodeJson(JSON.parse(raw))
-  } catch (cause) {
-    const detail = cause instanceof Error ? cause.message : String(cause)
-
-    throw configError(filePath, detail)
+  } catch {
+    throw configError(filePath, "is not valid JSON")
   }
 
   if (!isRecord(parsed)) throw configError(filePath, "mcp.json must be a JSON object")
@@ -102,9 +100,40 @@ const serverRecord = (file: JsonRecord, filePath: string): JsonRecord | undefine
 
 const encodedServer = (config: McpSchema.ServerConfig): Schema.Json => decodeJson(JSON.parse(JSON.stringify(config)))
 
-const listedServers = (servers: JsonRecord) => {
+const isForeignLocal = Schema.is(
+  Schema.Union([
+    Schema.Struct({ command: Schema.String }),
+    Schema.Struct({ args: Schema.Json }),
+    Schema.Struct({ env: Schema.Json }),
+  ]),
+)
+
+const isUntypedRemote = Schema.is(Schema.Struct({ url: Schema.String }))
+
+const isTyped = (type: string) => Schema.is(Schema.Struct({ type: Schema.Literal(type) }))
+
+const isLocal = isTyped("local")
+
+const isRemote = isTyped("remote")
+
+const entryProblem = (value: Schema.Json): string => {
+  if (isLocal(value))
+    return 'is a local server whose fields do not match { "type": "local", "command": ["<program>", ...<args>], "environment": { "<NAME>": "<text>" } }'
+
+  if (isRemote(value))
+    return 'is a remote server whose fields do not match { "type": "remote", "url": "<url>", "headers": { "<name>": "<text>" } }'
+
+  if (isForeignLocal(value))
+    return 'is written for another tool: vibest takes { "type": "local", "command": ["<program>", ...<args>], "environment": { ... } }, so move args into command and rename env to environment'
+
+  if (isUntypedRemote(value)) return 'needs "type": "remote" beside its url'
+
+  return 'is neither a local server { "type": "local", "command": [...] } nor a remote one { "type": "remote", "url": "..." }'
+}
+
+const listedServers = (servers: JsonRecord, filePath: string) => {
   const known: Record<string, McpSchema.ServerConfig> = {}
-  const rejected: Array<string> = []
+  const problems: Array<string> = []
 
   for (const name of Object.keys(servers)) {
     const value = servers[name]
@@ -113,42 +142,35 @@ const listedServers = (servers: JsonRecord) => {
 
     const decoded = decodeServerEntry(value)
 
-    if (decoded === undefined) rejected.push(name)
+    if (decoded === undefined) problems.push(`${filePath} mcpServers.${name} ${entryProblem(value)}; it is not loaded`)
     else known[name] = decoded
   }
 
-  return { known, rejected }
+  return { servers: known, problems }
 }
 
-const readParsed = (raw: string, filePath: string) => {
-  const file = parsedFile(raw, filePath)
-  const servers = serverRecord(file, filePath)
-
-  if (servers === undefined) return { known: {}, rejected: [] }
-
-  return listedServers(servers)
+export interface ConfigRead {
+  readonly servers: Record<string, McpSchema.ServerConfig>
+  readonly problems: ReadonlyArray<string>
 }
 
-export const readConfigFile = (
-  fs: FileSystem.FileSystem,
-  filePath: string,
-): Effect.Effect<Record<string, McpSchema.ServerConfig>> =>
+const unreadable = (message: string): ConfigRead => ({ servers: {}, problems: [message] })
+
+const readParsed = (raw: string, filePath: string): ConfigRead => {
+  try {
+    const servers = serverRecord(parsedFile(raw, filePath), filePath)
+
+    return servers === undefined ? { servers: {}, problems: [] } : listedServers(servers, filePath)
+  } catch (cause) {
+    return unreadable(cause instanceof McpSchema.ConfigError ? cause.message : `${filePath}: ${String(cause)}`)
+  }
+}
+
+export const readConfigFile = (fs: FileSystem.FileSystem, filePath: string): Effect.Effect<ConfigRead> =>
   fs.readFileString(filePath).pipe(
-    Effect.flatMap((raw) => {
-      try {
-        const listed = readParsed(raw, filePath)
-
-        if (listed.rejected.length === 0) return Effect.succeed(listed.known)
-
-        return Effect.logWarning("mcp.json server entry could not be read", {
-          path: filePath,
-          server: listed.rejected.join(", "),
-        }).pipe(Effect.as(listed.known))
-      } catch {
-        return Effect.succeed({})
-      }
-    }),
-    Effect.orElseSucceed(() => ({})),
+    Effect.map((raw) => readParsed(raw, filePath)),
+    Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed<ConfigRead>({ servers: {}, problems: [] })),
+    Effect.catch((error) => Effect.succeed(unreadable(`${filePath}: ${error.message}`))),
   )
 
 const editConfig = (

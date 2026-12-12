@@ -15,18 +15,17 @@ Working means the file is `0600`, holds no value in plain text, and is the only 
 
 `vibest secret set <name> [--description <text>]` reads the value with echo off in a terminal, or from stdin
 (`pbpaste | vibest secret set <name>`); `auth/<integration>` names an integration's active key. No command or
-endpoint returns a stored value: `vibest secret write` puts it into a file through a placeholder (SEC3). `vibest secret ls` and `vibest secret has <name>…` show
-names and descriptions only (`has` exits 0 only when all exist). `vibest secret remove` and `vibest secret import <.env>`
-(values under 8 characters skipped) confirm in a terminal. Working means a placeholder write restores each stored
-value and integration key, `secret get --reveal` is an unknown flag, and an agent's list, has, get and auth ls work and
-show no value.
+endpoint returns a stored value: `vibest secret write` puts it into a file through a placeholder (SEC3). `vibest secret ls`
+and `vibest secret get <name>` show names and descriptions only; `vibest secret has <name>…` prints nothing and exits 0
+only when all exist. `vibest secret remove` and `vibest secret import <.env>` (values under 8 characters skipped) confirm
+in a terminal. Working means a placeholder write restores each stored value and integration key, and an agent's list, has, get and auth ls work and show no value.
 
 ## SEC3. Files through placeholders
 
 `vibest secret read <file>` prints a file as `cat -n` with stored values replaced by `<vibest-secret:NAME>` (user secrets
 by name, integration keys and OAuth tokens as `auth/<integration>`). `vibest secret write <file> [--content <text>]`
 takes the content from `--content` or stdin and writes it with user secrets and active integration keys restored,
-printing `Wrote <file> (N secrets restored)`; a name that is not stored fails without writing and names the
+printing vibestd's answer `{"restored": N}`; a name that is not stored fails without writing and names the
 `vibest secret set` (or `vibest auth login`) command for the user. Both are safe and run in vibestd. Working means an
 agent's write puts the values in the file, its read shows placeholders, nothing it sees holds a value, and a missing
 name leaves the file alone.

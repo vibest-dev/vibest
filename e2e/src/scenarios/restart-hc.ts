@@ -55,11 +55,14 @@ const checks: ReadonlyArray<Check> = [
           })
 
         const delegate = async (marker: string) => {
-          const started = await w.okViaEntry(["run", "pi", "--runtime", "hc", "--env", piEnv, ask(marker)], {
-            cwd: repo,
-            env,
-            bin: wrapper,
-          })
+          const started = await w.okViaEntry(
+            ["run", "--harness", "pi", "--runtime", "hc", "--env", piEnv, ask(marker)],
+            {
+              cwd: repo,
+              env,
+              bin: wrapper,
+            },
+          )
 
           await reached(`the root session's execution on the result of ${marker}`, `done-${marker}`)
 

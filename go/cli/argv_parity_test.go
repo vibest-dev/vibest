@@ -11,11 +11,14 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
 
+	"github.com/vibest-dev/vibest/go/api"
 	"github.com/vibest-dev/vibest/go/internal/testkit"
 	"github.com/vibest-dev/vibest/go/sock"
 )
@@ -24,124 +27,231 @@ const parityFixture = "testdata/argv_parity.jsonl"
 
 const stopLine = "STOP / HTTP/1.1"
 
+var taggedFailure = regexp.MustCompile(`^[A-Z][A-Za-z0-9]*: \S`)
+
+func execsVibestd(argv []string) bool {
+	return len(argv) == 2 && argv[0] == "server" && argv[1] == "--foreground"
+}
+
 var updateParity = flag.Bool("update", false, "rewrite the expected stdout and stderr of testdata/argv_parity.jsonl with what the binary prints")
 
 type route struct {
-	method  string
-	pattern string
-	body    string
+	endpoint api.Endpoint
+	path     string
+	body     string
+}
+
+func answers[T any](r api.Route[T], body T) route {
+	return answersAt(r, r.Path, body)
+}
+
+func answersAt[T any](r api.Route[T], path string, body T) route {
+	if !pathMatches(r.Path, path) {
+		panic(path + " is not a path of " + r.ID)
+	}
+	data, err := json.Marshal(body)
+	if err != nil {
+		panic(r.ID + ": " + err.Error())
+	}
+	return route{endpoint: r.Endpoint, path: path, body: string(data)}
+}
+
+func session(id string) api.SessionInfo {
+	return api.SessionInfo{SessionId: id, ProjectId: "prj_1", Title: "Build", Agent: "general", Harness: "pi", Runtime: "herdr", Directory: "/repo", Task: new("do it"), State: api.SessionStateIdle, To: []api.SessionInfoToItem{}}
+}
+
+func issue() api.IssueInfo {
+	return api.IssueInfo{IssueId: "iss_1", ProjectId: "prj_1", Number: 1, Title: "Ship", Status: api.IssueStatusTodo, Sessions: []string{}, Artifacts: []string{}, CreatedAt: 1, UpdatedAt: 2}
+}
+
+func attention() api.AttentionInfo {
+	return api.AttentionInfo{AttentionId: "att_1", ProjectId: "prj_1", SessionId: new("ses_1"), Summary: "Decide", CreatedAt: 1, UpdatedAt: 2}
+}
+
+func automation() api.AutomationInfo {
+	return api.AutomationInfo{
+		AutomationId: "aut_1", Name: "nightly", ProjectId: "prj_1", TimeZone: "UTC", Status: api.AutomationStatusActive, CreatedAt: 1, UpdatedAt: 2,
+		Actor:   api.AutomationActor{Session: &api.AutomationActorSession{SessionId: "ses_1"}},
+		Trigger: api.AutomationTrigger{Every: &api.AutomationTriggerEveryVariant{Every: "1h"}},
+		Action:  api.AutomationStoredAction{Prompt: &api.AutomationStoredActionPrompt{Prompt: "p"}},
+	}
+}
+
+func edges() api.SessionEdges {
+	return api.SessionEdges{Edges: []api.SessionEdge{{From: api.SessionEdgeEnd{SessionId: "ses_1"}, To: api.SessionEdgeEnd{SessionId: "ses_2", Machine: new("mini")}}}}
 }
 
 var parityRoutes = []route{
-	{"GET", "/api/server/ping", `PING`},
-	{"GET", "/api/project/location", `LOCATE`},
-	{"GET", "/api/session", `{"data":[{"sessionId":"ses_1","title":"Build","agent":"general","harness":"pi","task":"do it","state":"idle"}],"cursor":{},"machines":[{"name":"mini","state":"connected","id":null}]}`},
-	{"GET", "/api/session/ses_pane/read", `{"text":"one","terminal":{"machine":null,"target":{"pane":"%42"}},"view":null}`},
-	{"POST", "/api/session/ses_m/send", `{"sessionId":"ses_1","machine":"mini"}`},
-	{"GET", "/api/session/*/read", `{"text":"line one\nline two","terminal":{"machine":null,"target":{"pane":"p1","runtime":"herdr"}},"view":"tab 2"}`},
-	{"GET", "/api/session/*", `{"session":{"sessionId":"ses_1","title":"Build","agent":"general","harness":"pi","task":"do it","state":"idle"},"reply":{"executionId":1,"outcome":"succeeded","text":"done","failure":null,"endedAt":2}}`},
-	{"POST", "/api/session/run", `{"sessionId":"ses_2","notes":[{"message":"note"}]}`},
-	{"POST", "/api/session/*/send", `{"sessionId":"ses_1"}`},
-	{"POST", "/api/session/*/interrupt", `{"sessionId":"ses_1","message":"done"}`},
-	{"POST", "/api/session/*/stop", `{"sessionId":"ses_1","message":"done"}`},
-	{"POST", "/api/session/*/handoff", `{"sessionId":"ses_1","harness":"pi","runtime":"herdr"}`},
-	{"POST", "/api/session/*/archive", `null`},
-	{"POST", "/api/session/link", `{"edges":[{"from":{"sessionId":"ses_1"},"to":{"sessionId":"ses_2","machine":"mini"}}]}`},
-	{"POST", "/api/session/unlink", `{"edges":[{"from":{"sessionId":"ses_1"},"to":{"sessionId":"ses_2","machine":"mini"}}]}`},
-	{"GET", "/api/issue", `{"data":[{"issueId":"iss_1","number":1,"ref":"I-1","title":"Ship","status":"todo","sessions":[],"artifacts":[],"createdAt":1,"updatedAt":2}],"cursor":{}}`},
-	{"GET", "/api/issue/*", `{"issueId":"iss_1","number":1,"ref":"I-1","title":"Ship","status":"todo","sessions":[{"sessionId":"ses_1","title":"Build","state":"idle"}],"artifacts":[],"createdAt":1,"updatedAt":2}`},
-	{"POST", "/api/issue", `{"issueId":"iss_1","number":1,"ref":"I-1","title":"Ship","status":"todo","sessions":[],"artifacts":[],"createdAt":1,"updatedAt":2}`},
-	{"PATCH", "/api/issue/*", `{"issueId":"iss_1","number":1,"ref":"I-1","title":"Ship","status":"todo","sessions":[],"artifacts":[],"createdAt":1,"updatedAt":2}`},
-	{"GET", "/api/attention", `{"data":[{"attentionId":"att_1","number":1,"summary":"Decide","status":"open","sessionId":"ses_1","createdAt":1,"updatedAt":2}],"cursor":{}}`},
-	{"POST", "/api/attention/resolve", `{"data":[{"attentionId":"att_1","number":1,"summary":"Decide","status":"open","sessionId":"ses_1","createdAt":1,"updatedAt":2}],"cursor":{}}`},
-	{"POST", "/api/attention", `{"attentionId":"att_1","number":1,"summary":"Decide","status":"open","sessionId":"ses_1","createdAt":1,"updatedAt":2}`},
-	{"GET", "/api/automation", `{"data":[{"automationId":"aut_1","name":"nightly","status":"active","trigger":{"_tag":"Every","every":"1h"},"action":{"_tag":"Prompt","prompt":"p"},"sessionId":"ses_1","createdAt":1,"updatedAt":2}],"cursor":{}}`},
-	{"GET", "/api/automation/*", `{"automationId":"aut_1","name":"nightly","status":"active","trigger":{"_tag":"Every","every":"1h"},"action":{"_tag":"Prompt","prompt":"p"},"sessionId":"ses_1","createdAt":1,"updatedAt":2}`},
-	{"POST", "/api/automation/*/run-now", `{"executionId":"exe_1"}`},
-	{"POST", "/api/automation/*/*", `{"automationId":"aut_1","name":"nightly","status":"active","trigger":{"_tag":"Every","every":"1h"},"action":{"_tag":"Prompt","prompt":"p"},"sessionId":"ses_1","createdAt":1,"updatedAt":2}`},
-	{"POST", "/api/automation", `{"automationId":"aut_1","name":"nightly","status":"active","trigger":{"_tag":"Every","every":"1h"},"action":{"_tag":"Prompt","prompt":"p"},"sessionId":"ses_1","createdAt":1,"updatedAt":2}`},
-	{"PATCH", "/api/automation/*", `{"automationId":"aut_1","name":"nightly","status":"active","trigger":{"_tag":"Every","every":"1h"},"action":{"_tag":"Prompt","prompt":"p"},"sessionId":"ses_1","createdAt":1,"updatedAt":2}`},
-	{"DELETE", "/api/automation/*", `null`},
-	{"GET", "/api/project", `{"projects":[{"id":"prj_1","name":"shop","directory":"/tmp/shop","repositories":[]}]}`},
-	{"GET", "/api/harness", `{"harnesses":[{"name":"pi","binary":"/bin/pi","available":true,"model":null}]}`},
-	{"GET", "/api/harness/*/models", `{"models":[{"provider":"p","id":"m"}]}`},
-	{"GET", "/api/agent", `{"agents":[{"name":"general","description":"d"}]}`},
-	{"GET", "/api/machine", `{"machines":[{"name":"mini","target":"mini.local","status":"connected","id":"m1"}]}`},
-	{"GET", "/api/mcp", `{"data":[{"name":"fs","description":null,"status":{"state":"connected","error":null}}],"cursor":{}}`},
-	{"GET", "/api/mcp/tool", `{"data":[{"server":"fs","name":"read","description":"r","inputSchema":null}],"cursor":{}}`},
-	{"GET", "/api/mcp/server/fs/skill", `{"data":[{"name":"s","frontmatter":{"description":null},"resources":[{"uri":"u","mimeType":null}]}],"cursor":{}}`},
-	{"GET", "/api/mcp/server/fs/event", `{"data":[{"name":"e","description":null}],"cursor":{}}`},
-	{"GET", "/api/mcp/server/fs/tool/read", `{"server":"fs","name":"read","description":null}`},
-	{"GET", "/api/secret", `{"secrets":[{"name":"TOKEN","description":"d"}]}`},
-	{"GET", "*", `{}`},
-	{"*", "*", `{"ok":true}`},
+	answers(api.RouteServerStop, api.ServerStopped{Instance: "inst"}),
+	answers(api.RouteProjectLocate, api.ProjectInfo{ProjectId: "prj_1", Directory: "/repo", Repositories: []api.ProjectRepository{}}),
+	answers(api.RouteSessionList, api.SessionPage{Data: []api.SessionInfo{session("ses_1")}, Machines: []api.MachineInfo{{Name: "mini", MachineId: "m1", Status: api.MachineInfoStatusConnected, Target: api.MachineTarget{Type: "ssh", Destination: "mini.local"}}}}),
+	answersAt(api.RouteSessionRead, "/api/session/ses_pane/read", api.SessionScreen{Text: "one", Terminal: &api.SessionScreenTerminal{Runtime: "herdr", Target: map[string]string{"pane": "%42"}}}),
+	answers(api.RouteSessionRead, api.SessionScreen{Text: "line one\nline two", Terminal: &api.SessionScreenTerminal{Runtime: "herdr", Target: map[string]string{"pane": "p1"}}, View: new("tab 2")}),
+	answers(api.RouteSessionGet, api.SessionResult{Session: session("ses_1"), Reply: &api.SessionReply{ExecutionId: 1, Outcome: api.SessionReplyOutcomeSucceeded, Text: new("done"), EndedAt: new(api.Float(2))}}),
+	answers(api.RouteSessionRun, api.SessionAck{SessionId: "ses_2", Notes: []api.SessionAckNotesItem{{Message: "note"}}}),
+	answersAt(api.RouteSessionSend, "/api/session/ses_m/send", api.SessionAck{SessionId: "ses_1", Machine: new("mini")}),
+	answers(api.RouteSessionSend, api.SessionAck{SessionId: "ses_1"}),
+	answers(api.RouteSessionInterrupt, api.SessionAck{SessionId: "ses_1", Message: new("done")}),
+	answers(api.RouteSessionStop, api.SessionAck{SessionId: "ses_1", Message: new("done")}),
+	answers(api.RouteSessionHandoff, api.SessionAck{SessionId: "ses_1"}),
+	answers(api.RouteSessionArchive, api.SessionArchiveResponse{SessionId: "ses_1", Processes: api.SessionArchiveResponseProcessesExited, Pane: api.SessionArchiveResponsePaneClosed, Workspace: api.SessionArchiveResponseWorkspaceNone, Worktree: api.SessionArchiveResponseWorktreeRemoved, Path: "/repo/.wt/ses_1", Branches: []api.SessionArchiveResponseBranchesItem{}}),
+	answers(api.RouteSessionLink, edges()),
+	answers(api.RouteSessionUnlink, edges()),
+	answers(api.RouteIssueList, api.IssuePage{Data: []api.IssueInfo{issue()}}),
+	answers(api.RouteIssueGet, api.IssueResult{Issue: issue(), Sessions: []api.SessionInfo{session("ses_1")}}),
+	answers(api.RouteIssueCreate, issue()),
+	answers(api.RouteIssueUpdate, issue()),
+	answers(api.RouteAttentionList, api.AttentionPage{Data: []api.AttentionInfo{attention()}}),
+	answers(api.RouteAttentionResolve, api.AttentionResolvePage{Data: []api.AttentionInfo{attention()}}),
+	answers(api.RouteAttentionOpen, attention()),
+	answers(api.RouteAutomationList, api.AutomationPage{Data: []api.AutomationInfo{automation()}}),
+	answers(api.RouteAutomationGet, automation()),
+	answers(api.RouteAutomationRunNow, automation()),
+	answers(api.RouteAutomationPause, automation()),
+	answers(api.RouteAutomationResume, automation()),
+	answers(api.RouteAutomationCreate, automation()),
+	answers(api.RouteAutomationUpdate, automation()),
+	answers(api.RouteProjectList, api.ProjectPage{Data: []api.ProjectInfo{{ProjectId: "prj_1", Directory: "/tmp/shop", Repositories: []api.ProjectRepository{}}}}),
+	answers(api.RouteHarnessList, api.HarnessPage{Data: []api.HarnessInfo{{HarnessId: "pi", Binary: "/bin/pi", Status: api.HarnessStatus{Available: &api.HarnessStatusAvailable{}}, Listing: api.HarnessListing{Listed: &api.HarnessListingListed{ListedAt: 1}}}}}),
+	answers(api.RouteHarnessModels, api.HarnessModelPage{Data: []api.HarnessModel{{ModelId: "m", Name: "M", Default: true, Provider: new("p")}}}),
+	answers(api.RouteAgentList, api.AgentPage{Data: []api.AgentPageDataItem{{AgentId: "general", Description: "d", Plugin: "vibest"}}, Invalid: []api.AgentPageInvalidItem{}}),
+	answers(api.RouteMachineList, api.MachinePage{Data: []api.MachineInfo{{Name: "mini", MachineId: "m1", Status: api.MachineInfoStatusConnected, Target: api.MachineTarget{Type: "ssh", Destination: "mini.local"}}}}),
+	answers(api.RouteMcpList, api.McpServerPage{Data: []api.McpServerInfo{{Name: "fs", Type: api.McpServerInfoTypeLocal, Exposure: api.McpExposureModeSkill, Status: api.McpStatus{Connected: &api.McpStatusConnectedVariant{}}, ToolCount: 1}}, Problems: []string{}}),
+	answers(api.RouteMcpTools, api.McpToolPage{Data: []api.McpToolInfo{{Server: "fs", Name: "read", Description: new("r"), Signature: "read(): unknown", InputSchema: map[string]json.RawMessage{}}}}),
+	answersAt(api.RouteMcpSkills, "/api/mcp/server/fs/skill", api.McpSkillPage{Data: []api.McpSkillEntry{{Uri: "skill://s", Frontmatter: api.McpSkillFrontmatter{Name: "s"}, Resources: []api.McpSkillResource{{Uri: "u"}}}}}),
+	answersAt(api.RouteMcpEvents, "/api/mcp/server/fs/event", api.McpEventPage{Data: []api.McpEventType{{Name: "e"}}}),
+	answersAt(api.RouteMcpDescribe, "/api/mcp/server/fs/tool/read", api.McpToolInfo{Server: "fs", Name: "read", Signature: "read(): unknown", InputSchema: map[string]json.RawMessage{}}),
+	answers(api.RouteSecretList, api.SecretPage{Data: []api.SecretInfo{{Name: "TOKEN", Description: new("d")}}}),
+	answers(api.RouteSecretReadFile, api.SecretFileRead{Content: "A=<vibest-secret:TOKEN>"}),
+	answers(api.RouteSecretWriteFile, api.SecretFileWritten{Restored: 1}),
+	answers(api.RouteMcpAdd, api.McpServerInfo{Name: "fs", Type: api.McpServerInfoTypeLocal, Exposure: api.McpExposureModeSkill, Status: api.McpStatus{Connected: &api.McpStatusConnectedVariant{}}, ToolCount: 1}),
+	answers(api.RouteMcpDescribe, api.McpToolInfo{Server: "fs", Name: "read", Signature: "read(): unknown", InputSchema: map[string]json.RawMessage{}}),
+	answers(api.RouteMcpSearch, api.McpToolPage{Data: []api.McpToolInfo{{Server: "fs", Name: "read", Signature: "read(): unknown", InputSchema: map[string]json.RawMessage{}}}}),
+	answers(api.RouteMcpCall, api.McpCallResult{Content: []api.McpCallContent{{Text: &api.McpCallContentTextVariant{Text: "ok"}}}}),
+	answers(api.RouteMcpRead, api.McpReadResourceResult{Uri: "u", Contents: []api.McpResourceContent{{Uri: "u", Text: new("ok")}}}),
+	answers(api.RouteCodemodeExecute, api.CodeModeExecutionResult{Succeeded: &api.CodeModeExecutionResultSucceeded{Value: json.RawMessage("1"), Logs: []string{}, Calls: []api.CodeModeToolCallRecord{}, StoreWrites: api.CodeModeStoreWrites{Set: map[string]json.RawMessage{}, Delete: []string{}}}}),
+	answers(api.RouteCodemodeDeclarations, api.CodeModeDeclarationsResult{Declarations: "declare const x: number;", Servers: []string{"fs"}, ToolCount: 1, Problems: []string{}}),
+	answers(api.RouteRuntimeDoctor, api.RuntimeDoctorPage{Data: []api.RuntimeCheck{}}),
+	answers(api.RouteServerRequests, api.RequestCountPage{Data: []api.ServerRequestCount{}}),
+	answers(api.RouteServerConcurrency, api.ServerConcurrency{Problems: []string{}, Unsupported: []string{}}),
+	answers(api.RoutePluginList, api.PluginPage{Data: []api.PluginPageDataItem{}, Problems: []string{}}),
+	answers(api.RouteIntegrationList, api.IntegrationPage{Data: []api.IntegrationInfo{}}),
+	answers(api.RouteHarnessSetup, api.HarnessSetupPage{Data: []api.HarnessSetupPageDataItem{}}),
+	answers(api.RouteProjectCreate, api.ProjectCreated{Directory: "/repo", Folders: []api.ProjectCreatedFoldersItem{}}),
+	answers(api.RouteProjectAdd, api.ProjectInfo{ProjectId: "prj_1", Directory: "/repo", Repositories: []api.ProjectRepository{}}),
+	answers(api.RouteProjectMove, api.ProjectMoved{ProjectId: "prj_1", From: "/old", To: "/repo", Repaired: []string{}, Manual: []string{}}),
+	answers(api.RouteProjectArchive, api.ProjectArchived{ProjectId: "prj_1", ArchivedSessionIds: []string{}, KeptWorktrees: []string{}, PausedAutomationIds: []string{}}),
+	answers(api.RouteMachineAdd, api.MachineAdded{Machine: api.MachineInfo{Name: "mini", MachineId: "m1", Status: api.MachineInfoStatusConnected, Target: api.MachineTarget{Type: "ssh", Destination: "mini.local"}}, Notes: []api.MachineAddedNotesItem{}}),
+	answers(api.RouteMachineRemove, api.MachineRemoved{Machine: "mini", Notes: []api.MachineRemovedNotesItem{}}),
+	answers(api.RouteHookReady, api.HookReady{}),
+	answers(api.RouteSessionLaunch, api.EntryLaunched{SessionId: "ses_new", ProjectId: "prj_1", Runtime: "hc", Terminal: map[string]string{"address": "t1"}, Location: "hc t1"}),
+	answers(api.RouteSessionAttach, api.EntryAttached{ProjectId: "prj_1", Directory: "/repo", Place: api.EntryAttachedPlace{Launch: &api.EntryAttachedPlaceLaunch{Runtime: "hc"}}}),
 }
 
-func routeMatches(pattern, path string) bool {
-	if pattern == "*" {
-		return true
-	}
-	want := strings.Split(pattern, "/")
+func pathMatches(template, path string) bool {
+	want := strings.Split(template, "/")
 	got := strings.Split(path, "/")
 	if len(want) != len(got) {
 		return false
 	}
 	for i := range want {
-		if want[i] != "*" && want[i] != got[i] {
+		if !strings.HasPrefix(want[i], "{") && want[i] != got[i] {
 			return false
 		}
 	}
 	return true
 }
 
+func literalSegments(template string) int {
+	count := 0
+	for _, segment := range strings.Split(template, "/") {
+		if !strings.HasPrefix(segment, "{") {
+			count++
+		}
+	}
+	return count
+}
+
+func endpointOf(method, path string) (api.Endpoint, bool) {
+	var found api.Endpoint
+	ok := false
+	for _, endpoint := range api.AllEndpoints {
+		if endpoint.Method == method && pathMatches(endpoint.Path, path) && (!ok || literalSegments(endpoint.Path) > literalSegments(found.Path)) {
+			found, ok = endpoint, true
+		}
+	}
+	return found, ok
+}
+
 func pingBody(version string) string {
-	data, _ := json.Marshal(map[string]any{
-		"protocol": json.Number(sock.Protocol),
-		"version":  version,
-		"pid":      4242,
-		"instance": "inst_1",
-		"capabilities": map[string]bool{
+	protocol, _ := strconv.ParseFloat(sock.Protocol, 64)
+	data, err := json.Marshal(api.ServerInfo{
+		Protocol: new(api.Float(protocol)),
+		Version:  version,
+		Pid:      new(api.Float(4242)),
+		Instance: new("inst_1"),
+		Capabilities: map[string]bool{
 			"http": true, "requests": true, "watch": true, "remoteWatch": true, "events": true, "projects": true,
 			"projectClone": true, "load": true, "agents": true, "worktrees": true, "stop": true, "mcp": true,
 			"codemode": true, "automation": true, "harnessSetup": true,
 		},
-		"command": []string{"/bin/vibestd"},
+		Command: []string{"/bin/vibestd"},
 	})
+	if err != nil {
+		panic(err)
+	}
 	return string(data)
 }
 
-func answer(method, target, version string, reply *string) string {
+type parityAnswer struct {
+	status, body string
+	problem      string
+}
+
+func answer(method, target, version string, reply *string) parityAnswer {
 	path, _, _ := strings.Cut(target, "?")
-	body := "{}"
-	for _, r := range parityRoutes {
-		if (r.method == "*" || r.method == method) && routeMatches(r.pattern, path) {
-			body = r.body
-			break
+	endpoint, ok := endpointOf(method, path)
+	switch {
+	case !ok:
+		return parityAnswer{"404 Not Found", `{"_tag":"NotFound","message":"no endpoint"}`, "the CLI called " + method + " " + path + ", which no endpoint of the contract has"}
+	case endpoint.ID == api.EndpointServerPing.ID:
+		return parityAnswer{status: "200 OK", body: pingBody(version)}
+	case endpoint.ID == api.EndpointProjectLocate.ID:
+		reply = nil
+	case !endpoint.JSON:
+		return parityAnswer{status: "204 No Content"}
+	}
+	var mock *route
+	for i := range parityRoutes {
+		r := &parityRoutes[i]
+		if r.endpoint.ID == endpoint.ID && pathMatches(r.path, path) && (mock == nil || literalSegments(r.path) > literalSegments(mock.path)) {
+			mock = r
 		}
 	}
-	if body == "PING" {
-		return pingBody(version)
+	switch {
+	case reply != nil:
+		if _, err := api.DecodeAnswer(endpoint.ID, []byte(*reply)); err != nil {
+			return parityAnswer{"200 OK", *reply, "the reply for " + endpoint.ID + " is not its contract type: " + err.Error()}
+		}
+		return parityAnswer{status: "200 OK", body: *reply}
+	case mock == nil:
+		return parityAnswer{"200 OK", "{}", endpoint.ID + " has no mock in parityRoutes"}
 	}
-	if body == "LOCATE" {
-		return `{"projectId":"prj_1","directory":"/repo","archivedAt":null,"repositories":[]}`
-	}
-	if reply != nil {
-		return *reply
-	}
-	return body
+	return parityAnswer{status: "200 OK", body: mock.body}
 }
 
 type parityCase struct {
-	Line   string          `json:"-"`
-	Test   string          `json:"test"`
-	Argv   []string        `json:"argv"`
-	Agent  bool            `json:"agent"`
-	Reply  *string         `json:"reply"`
-	Ping   *parityPing     `json:"ping"`
-	Code   *int            `json:"code"`
-	Stdout json.RawMessage `json:"stdout"`
-	Stderr json.RawMessage `json:"stderr"`
-	Reqs   json.RawMessage `json:"requests"`
+	Line      string          `json:"-"`
+	Test      string          `json:"test"`
+	Argv      []string        `json:"argv"`
+	Agent     bool            `json:"agent"`
+	Reply     *string         `json:"reply"`
+	Malformed bool            `json:"malformed"`
+	Ping      *parityPing     `json:"ping"`
+	Code      *int            `json:"code"`
+	Stdout    json.RawMessage `json:"stdout"`
+	Stderr    json.RawMessage `json:"stderr"`
+	Reqs      json.RawMessage `json:"requests"`
 }
 
 type parityPing struct {
@@ -154,6 +264,7 @@ type fakeVibestd struct {
 	listener net.Listener
 	mu       sync.Mutex
 	seen     [][3]string
+	problems []string
 	done     sync.WaitGroup
 }
 
@@ -197,7 +308,17 @@ func (s *fakeVibestd) respond(conn net.Conn, version string, reply *string, fail
 		_ = testkit.WriteJSONResponse(conn, pingStatus, pingBody)
 		return true
 	}
-	_ = testkit.WriteJSONResponse(conn, "200 OK", answer(request.Method, request.Route, version, reply))
+	got := answer(request.Method, request.Route, version, reply)
+	if got.problem != "" && request.Method != "" {
+		s.mu.Lock()
+		s.problems = append(s.problems, got.problem)
+		s.mu.Unlock()
+	}
+	if got.body == "" {
+		_ = testkit.WriteHTTP(conn, got.status, "application/json", "")
+		return true
+	}
+	_ = testkit.WriteJSONResponse(conn, got.status, got.body)
 	return true
 }
 
@@ -301,6 +422,11 @@ func runParity(t *testing.T, version string, c *parityCase) parityResult {
 	bin := installedWith(t, failing)
 	got := invocation{bin: bin, args: c.Argv, env: env, dir: repo}.run(t)
 	seen := server.stop(t)
+	if !c.Malformed {
+		for _, problem := range server.problems {
+			t.Errorf("%s %v: %s", c.Test, c.Argv, problem)
+		}
+	}
 	n := normalizer{root: root, bin: bin, version: version}
 	result := parityResult{code: got.Code, stdout: n.apply(got.Stdout), stderr: n.apply(got.Stderr), requests: []any{}}
 	for _, request := range seen {
@@ -416,6 +542,9 @@ func parityDifferences(c *parityCase, got parityResult) []string {
 	actual, _ := json.Marshal(got.requests)
 	if !reflect.DeepEqual(requestSet(c, decodeJSON(c.Reqs)), requestSet(c, decodeJSON(actual))) {
 		out = append(out, fmt.Sprintf("requests: want %s got %s", c.Reqs, actual))
+	}
+	if first, _, _ := strings.Cut(got.stderr, "\n"); got.code == 1 && !execsVibestd(c.Argv) && !taggedFailure.MatchString(first) {
+		out = append(out, fmt.Sprintf("stderr: a failure's first line is <Tag>: <message>, got %q", first))
 	}
 	streams := []string{got.stdout, got.stderr}
 	textOnly := c.Code != nil && (*c.Code == 2 || *c.Code == 0 && asksHelp(c.Argv))

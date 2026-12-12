@@ -199,7 +199,7 @@ export default class Feed extends View implements FeedUi {
       cleared.notify()
 
       cleared.spawn(async (task) => {
-        const sent = await sendMessage(session.id, session.machine, message).then(
+        const sent = await sendMessage(session.session.sessionId, session.machine, message).then(
           () => true,
           () => false,
         )
@@ -224,7 +224,7 @@ export default class Feed extends View implements FeedUi {
     const here = session !== null && session.machine === LOCAL
 
     if (!checking()) {
-      this.replies.follow(here ? session.id : null, this.cx)
+      this.replies.follow(here ? session.session.sessionId : null, this.cx)
 
       const quoted = consumeQuoteAction()
 
@@ -241,7 +241,7 @@ export default class Feed extends View implements FeedUi {
         openRuns: this.openRuns,
         query: this.query,
         here,
-        stopped: session !== null && session.terminal === null,
+        stopped: session !== null && session.address === null,
         now: Date.now(),
       },
       this,

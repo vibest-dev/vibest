@@ -21,12 +21,12 @@ export interface ProjectGroup {
   readonly activity: Activity
 }
 
-const physicalKey = (p: VibestProject): string => `${p.machine}:${p.directory}`
+const physicalKey = (p: VibestProject): string => `${p.machine}:${p.project.directory}`
 
 export const groupKey = (p: VibestProject): string => {
-  const identities = p.repositories.flatMap((r) => (r.identity === null ? [] : [r.identity]))
+  const identities = p.project.repositories.flatMap((r) => (r.identity === null ? [] : [r.identity]))
 
-  if (identities.length === 0 || identities.length < p.repositories.length) return physicalKey(p)
+  if (identities.length === 0 || identities.length < p.project.repositories.length) return physicalKey(p)
 
   return [...new Set(identities)].sort().join("+")
 }
@@ -34,7 +34,7 @@ export const groupKey = (p: VibestProject): string => {
 const lastSegment = (path: string): string => path.split("/").filter(Boolean).at(-1) ?? path
 
 const singleIdentity = (key: string, p: VibestProject): string | null => {
-  const single = p.repositories.length === 1 ? (p.repositories[0]?.identity ?? null) : null
+  const single = p.project.repositories.length === 1 ? (p.project.repositories[0]?.identity ?? null) : null
 
   return single === key ? single : null
 }
@@ -42,7 +42,7 @@ const singleIdentity = (key: string, p: VibestProject): string | null => {
 const labelOf = (key: string, p: VibestProject): string => {
   const single = singleIdentity(key, p)
 
-  const folder = lastSegment(p.directory)
+  const folder = lastSegment(p.project.directory)
 
   if (!single) return folder
 
@@ -54,7 +54,7 @@ const labelOf = (key: string, p: VibestProject): string => {
 const ownerAndName = (key: string, p: VibestProject): string => {
   const single = singleIdentity(key, p)
 
-  return single ? single.split("/").filter(Boolean).slice(-2).join("/") : p.directory
+  return single ? single.split("/").filter(Boolean).slice(-2).join("/") : p.project.directory
 }
 
 const distinct = (groups: ProjectGroup[]): ProjectGroup[] => {
@@ -70,17 +70,19 @@ const distinct = (groups: ProjectGroup[]): ProjectGroup[] => {
 const machineOrder = (a: string, b: string): number =>
   a === b ? 0 : a === LOCAL ? -1 : b === LOCAL ? 1 : a.localeCompare(b)
 
-const recent = (a: VibestSession, b: VibestSession): number => (b.lastActive ?? 0) - (a.lastActive ?? 0)
+const recent = (a: VibestSession, b: VibestSession): number => (b.session.activeAt ?? 0) - (a.session.activeAt ?? 0)
 
-const shown = (s: VibestSession): number => (s.terminal === null ? 0 : 1)
+const shown = (s: VibestSession): number => (s.address === null ? 0 : 1)
 
 export const mainSession = (sessions: readonly VibestSession[]): VibestSession | null =>
   sessions
-    .filter((s) => s.parentId === null)
+    .filter((s) => s.parent === null)
     .sort((a, b) => shown(b) - shown(a) || machineOrder(a.machine, b.machine) || recent(a, b))[0] ?? null
 
 const steady = (a: VibestSession, b: VibestSession): number =>
-  machineOrder(a.machine, b.machine) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id)
+  machineOrder(a.machine, b.machine) ||
+  a.session.title.localeCompare(b.session.title) ||
+  a.session.sessionId.localeCompare(b.session.sessionId)
 
 interface Gathered {
   readonly members: MachineMember[]
@@ -91,7 +93,7 @@ export const projectGroups = (state: VibestState): ProjectGroup[] => {
   const sessionsOf = new Map<string, VibestSession[]>()
 
   for (const s of state.sessions) {
-    const key = `${s.machine}:${s.projectId}`
+    const key = `${s.machine}:${s.session.projectId}`
     const list = sessionsOf.get(key)
 
     if (list) list.push(s)
@@ -105,7 +107,7 @@ export const projectGroups = (state: VibestState): ProjectGroup[] => {
     const group = groups.get(key) ?? { members: [], sessions: [] }
 
     group.members.push({ machine: project.machine, project })
-    group.sessions.push(...(sessionsOf.get(`${project.machine}:${project.id}`) ?? []))
+    group.sessions.push(...(sessionsOf.get(`${project.machine}:${project.project.projectId}`) ?? []))
     groups.set(key, group)
   }
 
@@ -117,7 +119,7 @@ export const projectGroups = (state: VibestState): ProjectGroup[] => {
         key,
         label: labelOf(key, sorted[0]!.project),
         members: sorted,
-        tops: sessions.filter((s) => s.parentId === null && s.terminal !== null).sort(steady),
+        tops: sessions.filter((s) => s.parent === null && s.address !== null).sort(steady),
         sessions: sessions.sort(recent),
         activity: loudest(sessions.map((s) => s.status)),
       }
@@ -137,18 +139,21 @@ const MAX_DEPTH = 3
 
 export const agentTree = (sessions: readonly VibestSession[], parentId: string, depth = 0): AgentRow[] =>
   sessions
-    .filter((s) => s.parentId === parentId)
-    .flatMap((s) => [{ session: s, depth: Math.min(depth, MAX_DEPTH) }, ...agentTree(sessions, s.id, depth + 1)])
+    .filter((s) => s.parent === parentId)
+    .flatMap((s) => [
+      { session: s, depth: Math.min(depth, MAX_DEPTH) },
+      ...agentTree(sessions, s.session.sessionId, depth + 1),
+    ])
 
 export const groupAgents = (group: ProjectGroup, top: VibestSession | null): AgentRow[] =>
-  top ? agentTree(group.sessions, top.id) : []
+  top ? agentTree(group.sessions, top.session.sessionId) : []
 
 export const extraLinks = (session: VibestSession, sessions: readonly VibestSession[]): string[] => {
-  const tree = new Set(sessions.flatMap((s) => (s.parentId === session.id ? [s.id] : [])))
+  const tree = new Set(sessions.flatMap((s) => (s.parent === session.session.sessionId ? [s.session.sessionId] : [])))
 
-  if (session.parentId !== null) tree.add(session.parentId)
+  if (session.parent !== null) tree.add(session.parent)
 
-  const names = new Map(sessions.map((s) => [s.id, s.name]))
+  const names = new Map(sessions.map((s) => [s.session.sessionId, s.session.title]))
 
-  return session.to.flatMap((id) => (tree.has(id) ? [] : [names.get(id) ?? id.slice(0, 8)]))
+  return session.session.to.flatMap(({ sessionId: id }) => (tree.has(id) ? [] : [names.get(id) ?? id.slice(0, 8)]))
 }

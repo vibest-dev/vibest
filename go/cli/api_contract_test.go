@@ -171,8 +171,8 @@ func TestLsAndApiSessionListSendTheSameCallerHeaders(t *testing.T) {
 		args  []string
 		steps []*mockStep
 	}{
-		{[]string{"ls"}, []*mockStep{ok200(`{"data":[],"cursor":{}}`)}},
-		{[]string{"api", "session.list"}, []*mockStep{ok200(pingReply(true)), ok200(`{"data":[],"cursor":{}}`)}},
+		{[]string{"ls"}, []*mockStep{ok200(`{"data":[],"cursor":{},"machines":[]}`)}},
+		{[]string{"api", "session.list"}, []*mockStep{ok200(pingReply(true)), ok200(`{"data":[],"cursor":{},"machines":[]}`)}},
 	} {
 		_ = os.Remove(h.sock)
 		server := spawnScriptedServer(t, h.sock, c.steps...)

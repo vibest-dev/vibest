@@ -83,7 +83,7 @@ const agentCard = (
   const s = item.session
   const placed = item.issues.length > 0 || s.branch !== "" || item.startedBy !== null || s.machine !== LOCAL
 
-  return card(t, v_flex().id(`agent-${s.machine}-${s.id}`).flex_none(), "raised")
+  return card(t, v_flex().id(`agent-${s.machine}-${s.session.sessionId}`).flex_none(), "raised")
     .gap(CARD_PART_GAP)
     .hover((el) => el.bg(t.hover))
     .cursor_pointer()
@@ -92,7 +92,7 @@ const agentCard = (
       h_flex()
         .gap(INLINE_GAP)
         .items_center()
-        .child(agentIcon(t, s.harness))
+        .child(agentIcon(t, s.session.harness))
         .child(
           div()
             .flex_initial()
@@ -101,12 +101,12 @@ const agentCard = (
             .text_size(TEXT())
             .font_medium()
             .text_color(quiet ? t.muted : t.foreground)
-            .child(s.name),
+            .child(s.session.title),
         )
         .when(item.role !== null, (el) => el.child(cardAttribute(t, item.role ?? "")))
         .child(div().flex_1())
         .child(statusText(t, item.asks.length > 0 ? "blocked" : s.status))
-        .child(div().flex_none().text_size(SMALL()).text_color(t.dim).child(relativeTime(s.lastActive, now))),
+        .child(div().flex_none().text_size(SMALL()).text_color(t.dim).child(relativeTime(s.session.activeAt, now))),
     )
     .children(item.asks.map((ask) => div().text_size(TEXT()).text_color(t.foreground).child(ask.summary)))
     .when(placed, (el) =>

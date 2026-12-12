@@ -225,7 +225,7 @@ const checks: ReadonlyArray<Check> = [
         const before = processStarts(w)
 
         for (const [args, refusal] of [
-          [["--continue", "--resume", one.id], /--continue and --resume both name the session to reopen/],
+          [["--continue", "--resume", one.id], /--resume cannot be used with --continue/],
           [["--resume", "ses_nope"], /no session ses_nope in this project/],
           [["--resume", two.id], /was archived/],
         ] as const) {
@@ -298,7 +298,7 @@ const checks: ReadonlyArray<Check> = [
         const run = async (cwd: string, task: string) =>
           (
             JSON.parse(
-              await w.okViaEntry(["run", "pi", "--env", env, "--", ask(task)], { cwd, timeoutMs: 60_000 }),
+              await w.okViaEntry(["run", "--harness", "pi", "--env", env, "--", ask(task)], { cwd, timeoutMs: 60_000 }),
             ) as {
               sessionId: string
             }
@@ -391,13 +391,13 @@ const checks: ReadonlyArray<Check> = [
         await w.entry({ cwd: w.repository })
         const worktrees = async () => (await fs.readdir(path.join(w.vibestHome, "worktrees")).catch(() => [])).length
         const before = await worktrees()
-        const refused = await w.viaEntry(["run", "--agent", "nosuch", "pi", "--env", env, "--", ask("no")])
+        const refused = await w.viaEntry(["run", "--agent", "nosuch", "--harness", "pi", "--env", env, "--", ask("no")])
         expect(
           refused.code !== 0 && refused.stderr.includes("nosuch"),
           `unknown agent: ${refused.code} ${refused.stderr}`,
         )
         expect((await worktrees()) === before, "a worktree was made for the unknown agent")
-        const id = await runId(w, ["pi", "--env", env, "--", ask("yes")])
+        const id = await runId(w, { harness: "pi", flags: ["--env", env], prompt: ask("yes") })
         expect(row<{ agent: string }>(w, "SELECT agent FROM session WHERE id = ?", id)?.agent === "general", "agent")
         expect(liveEntry(w)?.id !== undefined, "the root session is not the coordinator")
       } finally {

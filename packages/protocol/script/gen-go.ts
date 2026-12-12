@@ -8,6 +8,7 @@ import { Predicate, Schema } from "effect"
 import { OpenApi } from "effect/http-api"
 
 import { VibestApi } from "../src/api.ts"
+import { endpointLines, type GoEndpoint } from "./go-endpoints.ts"
 import {
   COMPONENT_REF_PREFIX,
   HEADER_CONSTANTS,
@@ -421,32 +422,6 @@ const resolveGo = (state: GoState, rawNode: JsonSchemaNode, hintName: string): G
   return { expr: RAW, nilable: true }
 }
 
-interface GoEndpoint {
-  readonly constName: string
-  readonly id: string
-  readonly method: string
-  readonly path: string
-  readonly sse: boolean
-}
-
-const endpointLines = (endpoints: ReadonlyArray<GoEndpoint>): ReadonlyArray<string> => [
-  "type Endpoint struct {",
-  "\tID     string",
-  "\tMethod string",
-  "\tPath   string",
-  "\tSSE    bool",
-  "}",
-  "",
-  ...endpoints.map(
-    (ep) =>
-      `var ${ep.constName} = Endpoint{ID: ${JSON.stringify(ep.id)}, Method: ${JSON.stringify(ep.method)}, Path: ${JSON.stringify(ep.path)}, SSE: ${ep.sse}}`,
-  ),
-  "",
-  "var AllEndpoints = []Endpoint{",
-  ...endpoints.map((ep) => `\t${ep.constName},`),
-  "}",
-]
-
 export const renderGoTypes = (): string => {
   const spec = OpenApi.fromApi(VibestApi)
   const components = new Map<string, JsonSchemaNode>()
@@ -482,13 +457,15 @@ export const renderGoTypes = (): string => {
       const sseMedia = okResponse?.content?.["text/event-stream"]
       const jsonMedia = okResponse?.content?.["application/json"]
 
-      endpoints.push({
+      const endpoint: GoEndpoint = {
         constName: `Endpoint${opPascal}`,
         id: operation.operationId,
         method: method.toUpperCase(),
         path: routePath,
         sse: sseMedia !== undefined,
-      })
+      }
+
+      endpoints.push(endpoint)
 
       const queryParams = operation.parameters.filter((param) => param.in === "query")
 
@@ -512,7 +489,8 @@ export const renderGoTypes = (): string => {
       }
 
       if (jsonMedia !== undefined) {
-        emitNamed(state, allocateName(state, `${opPascal}Response`), decodeSchemaNode(jsonMedia.schema))
+        endpoint.response = allocateName(state, `${opPascal}Response`)
+        emitNamed(state, endpoint.response, decodeSchemaNode(jsonMedia.schema))
       }
 
       const dataSchema =
@@ -620,7 +598,7 @@ const GO_KINDS = new Map([
 
 const GO_OUTPUTS = new Map([
   ["terminal", "OutputTerminal"],
-  ["removed", "OutputRemoved"],
+  ["none", "OutputNone"],
   ["array", "OutputArray"],
   ["object", "OutputObject"],
   ["page", "OutputPage"],

@@ -29,8 +29,7 @@ func connectRun(m *Matches) int {
 func Main(args []string) int {
 	for _, arg := range args {
 		if !utf8.ValidString(arg) {
-			WriteStderrLine("vibest: arguments must be valid UTF-8")
-			return 2
+			return usageFailure("Error: arguments must be valid UTF-8")
 		}
 	}
 	switch {
@@ -45,18 +44,18 @@ func Main(args []string) int {
 }
 
 func currentExeError(err error) string {
-	return "vibest: could not locate current executable: " + sock.OSErrorText(err)
+	return "ServerUnavailable: could not locate current executable: " + sock.OSErrorText(err)
 }
 
 func execVibestd() int {
 	selfExe, err := api.CanonicalCurrentExe()
 	if err != nil {
-		WriteStderrLine(currentExeError(err))
+		exitText(currentExeError(err))
 		return 127
 	}
 	target, err := api.ResolveVibestdExecFrom(selfExe)
 	if err != nil {
-		WriteStderrLine("vibest: " + err.Error())
+		exitText("ServerUnavailable: " + err.Error())
 		return 127
 	}
 	env := api.ServerEnv(os.Environ())
@@ -64,7 +63,7 @@ func execVibestd() int {
 		env = append(env, "VIBEST_CLI_PATH="+selfExe)
 	}
 	err = syscall.Exec(target, []string{selfExe}, env)
-	WriteStderrLine("vibest: failed to exec " + target + ": " + sock.OSErrorText(err))
+	exitText("ServerUnavailable: failed to exec " + target + ": " + sock.OSErrorText(err))
 	if errors.Is(err, syscall.ENOENT) {
 		return 127
 	}
@@ -78,8 +77,7 @@ func runConnect() int {
 		err = startThenConnect()
 	}
 	if err != nil {
-		WriteStderrLine(err.Error())
-		return 1
+		return exitWith(err)
 	}
 	return 0
 }
@@ -113,4 +111,29 @@ func WriteStdoutLine(text string) {
 
 func WriteStderrLine(text string) {
 	WriteStderr(text + "\n")
+}
+
+func notice(line string) {
+	WriteStderrLine(line)
+}
+
+func progress(line string) {
+	if isTerminal(os.Stderr.Fd()) {
+		WriteStderrLine(line)
+	}
+}
+
+func printThenNotice(data []byte, notices []string) (int, error) {
+	if code, err := printAnswer(data); err != nil {
+		return code, err
+	}
+	for _, line := range notices {
+		notice(line)
+	}
+	return 0, nil
+}
+
+func usageFailure(line string) int {
+	WriteStderrLine(line)
+	return 2
 }

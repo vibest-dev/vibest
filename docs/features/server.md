@@ -8,7 +8,7 @@ it counts as working.
 
 `vibest status` when no vibestd runs prints this client and says vibestd is not running; `vibest server status` says
 `"status": "stopped"` and names its socket and log file. Neither starts anything. Once vibestd runs, `vibest server status`
-says `"status": "running"` and gives its pid and version as well: the `server` object of `vibest status`.
+says `"status": "running"` and gives its pid and version as well. `vibest status` prints vibestd's own `server.ping` answer as `server` (null when it is not running) and its `machine.load` answer as `load`.
 
 ## D2. Starting the server
 

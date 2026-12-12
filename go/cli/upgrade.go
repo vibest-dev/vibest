@@ -37,7 +37,7 @@ func upgradeCommand() *Command {
 		About:     "Upgrade vibest the way it was installed",
 		LongAbout: "Upgrade vibest the way it was installed. install.sh takes a GitHub release; the package manager that installed it (npm, pnpm or bun) installs that exact version from the registry it is configured to use. Then replaces the running vibestd and asks whether to restart agents still on the old version, keeping their conversations. A stable install upgrades to the newest stable release; a beta install upgrades to the newest release of either channel",
 		Args: []*Arg{
-			{ID: "beta", Long: "beta", Help: "Upgrade to the newest release, beta or stable", Action: SetTrue},
+			{ID: "beta", Long: "beta", Help: "Upgrade to the newest release, beta or stable", Action: SetTrue, Conflicts: []string{"stable"}},
 			{ID: "stable", Long: "stable", Help: "Upgrade to the newest stable release only", Action: SetTrue},
 			{ID: "yes", Long: "yes", Help: "Restart agents still on the old version without asking. For a shell with no terminal", Action: SetTrue},
 			{ID: "restart_agents_after", Long: "restart-agents-after", ValueName: "restart-agents-after", Hide: true, Validate: integerValue},
@@ -59,8 +59,7 @@ func upgradeRun(m *Matches) int {
 	request := upgradeRequest{beta: m.Flag("beta"), stable: m.Flag("stable"), yes: m.Flag("yes"), installed: installed}
 	if pid, ok := m.Int("restart_agents_after"); ok {
 		if pid < 0 || pid > math.MaxUint32 {
-			WriteStderrLine("vibest: invalid command arguments")
-			return 2
+			return usageFailure("Error: invalid --restart-agents-after")
 		}
 		request.restartAfter, request.afterPid = true, uint32(pid)
 	}

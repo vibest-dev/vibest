@@ -89,7 +89,7 @@ const issueCard = (t: Theme, issue: VibestIssue, group: ProjectGroup | undefined
                 `issue-ses-${issue.issueId}-${idx}`,
                 info.label,
                 "terminal",
-                info.session?.terminal ? () => showSession(info.session!, group) : null,
+                info.session?.address ? () => showSession(info.session!, group) : null,
               )
             }),
           )

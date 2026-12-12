@@ -511,7 +511,7 @@
       "response": {
         "status": 200,
         "contentType": "text/event-stream",
-        "body": "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_202612092146447d49fffe492747e3\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"glm-5.4\",\"content\":[],\"stop_reason\":null,\"stop_sequence\":null,\"usage\":{\"input_tokens\":0,\"output_tokens\":0}}}\n\nevent: ping\ndata: {\"type\":\"ping\"}\n\nevent: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"tool_use\",\"id\":\"call_3d950a08aa1b4d06b0cd7e86\",\"name\":\"bash\",\"input\":{}}}\n\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"input_json_delta\",\"partial_json\":\"{\\\"command\\\":\\\"vibest run pi --issue 1 --title 'Create result.txt with ORANGE' -- 'Create a file named result.txt at the root of your own worktree. Its content must be exactly the single word ORANGE followed by one newline, nothing else. Do not modify anything else and do not commit. Verify by printing the file with cat result.txt from the worktree root, then send me one short message stating the absolute path of the file and the exact contents you verified.'\\\",\\\"timeout\\\":120}\"}}\n\nevent: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":0}\n\nevent: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":1,\"content_block\":{\"type\":\"tool_use\",\"id\":\"call_e1ce9636131745019a013ac2\",\"name\":\"bash\",\"input\":{}}}\n\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"input_json_delta\",\"partial_json\":\"{\\\"command\\\":\\\"vibest run pi --issue 2 --title 'Create result.txt with LEMON' -- 'Create a file named result.txt at the root of your own worktree. Its content must be exactly the single word LEMON followed by one newline, nothing else. Do not modify anything else and do not commit. Verify by printing the file with cat result.txt from the worktree root, then send me one short message stating the absolute path of the file and the exact contents you verified.'\\\",\\\"timeout\\\":120}\"}}\n\nevent: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":1}\n\nevent: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"tool_use\",\"stop_sequence\":null},\"usage\":{\"input_tokens\":7853,\"output_tokens\":228,\"cache_read_input_tokens\":128,\"server_tool_use\":{\"web_search_requests\":0},\"service_tier\":\"standard\"}}\n\nevent: message_stop\ndata: {\"type\":\"message_stop\"}\n\n"
+        "body": "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_202612092146447d49fffe492747e3\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"glm-5.4\",\"content\":[],\"stop_reason\":null,\"stop_sequence\":null,\"usage\":{\"input_tokens\":0,\"output_tokens\":0}}}\n\nevent: ping\ndata: {\"type\":\"ping\"}\n\nevent: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"tool_use\",\"id\":\"call_3d950a08aa1b4d06b0cd7e86\",\"name\":\"bash\",\"input\":{}}}\n\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"input_json_delta\",\"partial_json\":\"{\\\"command\\\":\\\"vibest run --harness pi --issue 1 --title 'Create result.txt with ORANGE' -- 'Create a file named result.txt at the root of your own worktree. Its content must be exactly the single word ORANGE followed by one newline, nothing else. Do not modify anything else and do not commit. Verify by printing the file with cat result.txt from the worktree root, then send me one short message stating the absolute path of the file and the exact contents you verified.'\\\",\\\"timeout\\\":120}\"}}\n\nevent: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":0}\n\nevent: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":1,\"content_block\":{\"type\":\"tool_use\",\"id\":\"call_e1ce9636131745019a013ac2\",\"name\":\"bash\",\"input\":{}}}\n\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"input_json_delta\",\"partial_json\":\"{\\\"command\\\":\\\"vibest run --harness pi --issue 2 --title 'Create result.txt with LEMON' -- 'Create a file named result.txt at the root of your own worktree. Its content must be exactly the single word LEMON followed by one newline, nothing else. Do not modify anything else and do not commit. Verify by printing the file with cat result.txt from the worktree root, then send me one short message stating the absolute path of the file and the exact contents you verified.'\\\",\\\"timeout\\\":120}\"}}\n\nevent: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":1}\n\nevent: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"tool_use\",\"stop_sequence\":null},\"usage\":{\"input_tokens\":7853,\"output_tokens\":228,\"cache_read_input_tokens\":128,\"server_tool_use\":{\"web_search_requests\":0},\"service_tier\":\"standard\"}}\n\nevent: message_stop\ndata: {\"type\":\"message_stop\"}\n\n"
       }
     },
     {
@@ -591,7 +591,7 @@
                 {
                   "id": "call_3d950a08aa1b4d06b0cd7e86",
                   "input": {
-                    "command": "vibest run pi --issue 1 --title 'Create result.txt with ORANGE' -- 'Create a file named result.txt at the root of your own worktree. Its content must be exactly the single word ORANGE followed by one newline, nothing else. Do not modify anything else and do not commit. Verify by printing the file with cat result.txt from the worktree root, then send me one short message stating the absolute path of the file and the exact contents you verified.'",
+                    "command": "vibest run --harness pi --issue 1 --title 'Create result.txt with ORANGE' -- 'Create a file named result.txt at the root of your own worktree. Its content must be exactly the single word ORANGE followed by one newline, nothing else. Do not modify anything else and do not commit. Verify by printing the file with cat result.txt from the worktree root, then send me one short message stating the absolute path of the file and the exact contents you verified.'",
                     "timeout": 120
                   },
                   "name": "bash",
@@ -600,7 +600,7 @@
                 {
                   "id": "call_e1ce9636131745019a013ac2",
                   "input": {
-                    "command": "vibest run pi --issue 2 --title 'Create result.txt with LEMON' -- 'Create a file named result.txt at the root of your own worktree. Its content must be exactly the single word LEMON followed by one newline, nothing else. Do not modify anything else and do not commit. Verify by printing the file with cat result.txt from the worktree root, then send me one short message stating the absolute path of the file and the exact contents you verified.'",
+                    "command": "vibest run --harness pi --issue 2 --title 'Create result.txt with LEMON' -- 'Create a file named result.txt at the root of your own worktree. Its content must be exactly the single word LEMON followed by one newline, nothing else. Do not modify anything else and do not commit. Verify by printing the file with cat result.txt from the worktree root, then send me one short message stating the absolute path of the file and the exact contents you verified.'",
                     "timeout": 120
                   },
                   "name": "bash",
@@ -1904,7 +1904,7 @@
                 {
                   "id": "call_3d950a08aa1b4d06b0cd7e86",
                   "input": {
-                    "command": "vibest run pi --issue 1 --title 'Create result.txt with ORANGE' -- 'Create a file named result.txt at the root of your own worktree. Its content must be exactly the single word ORANGE followed by one newline, nothing else. Do not modify anything else and do not commit. Verify by printing the file with cat result.txt from the worktree root, then send me one short message stating the absolute path of the file and the exact contents you verified.'",
+                    "command": "vibest run --harness pi --issue 1 --title 'Create result.txt with ORANGE' -- 'Create a file named result.txt at the root of your own worktree. Its content must be exactly the single word ORANGE followed by one newline, nothing else. Do not modify anything else and do not commit. Verify by printing the file with cat result.txt from the worktree root, then send me one short message stating the absolute path of the file and the exact contents you verified.'",
                     "timeout": 120
                   },
                   "name": "bash",
@@ -1913,7 +1913,7 @@
                 {
                   "id": "call_e1ce9636131745019a013ac2",
                   "input": {
-                    "command": "vibest run pi --issue 2 --title 'Create result.txt with LEMON' -- 'Create a file named result.txt at the root of your own worktree. Its content must be exactly the single word LEMON followed by one newline, nothing else. Do not modify anything else and do not commit. Verify by printing the file with cat result.txt from the worktree root, then send me one short message stating the absolute path of the file and the exact contents you verified.'",
+                    "command": "vibest run --harness pi --issue 2 --title 'Create result.txt with LEMON' -- 'Create a file named result.txt at the root of your own worktree. Its content must be exactly the single word LEMON followed by one newline, nothing else. Do not modify anything else and do not commit. Verify by printing the file with cat result.txt from the worktree root, then send me one short message stating the absolute path of the file and the exact contents you verified.'",
                     "timeout": 120
                   },
                   "name": "bash",
@@ -2395,7 +2395,7 @@
                 {
                   "id": "call_3d950a08aa1b4d06b0cd7e86",
                   "input": {
-                    "command": "vibest run pi --issue 1 --title 'Create result.txt with ORANGE' -- 'Create a file named result.txt at the root of your own worktree. Its content must be exactly the single word ORANGE followed by one newline, nothing else. Do not modify anything else and do not commit. Verify by printing the file with cat result.txt from the worktree root, then send me one short message stating the absolute path of the file and the exact contents you verified.'",
+                    "command": "vibest run --harness pi --issue 1 --title 'Create result.txt with ORANGE' -- 'Create a file named result.txt at the root of your own worktree. Its content must be exactly the single word ORANGE followed by one newline, nothing else. Do not modify anything else and do not commit. Verify by printing the file with cat result.txt from the worktree root, then send me one short message stating the absolute path of the file and the exact contents you verified.'",
                     "timeout": 120
                   },
                   "name": "bash",
@@ -2404,7 +2404,7 @@
                 {
                   "id": "call_e1ce9636131745019a013ac2",
                   "input": {
-                    "command": "vibest run pi --issue 2 --title 'Create result.txt with LEMON' -- 'Create a file named result.txt at the root of your own worktree. Its content must be exactly the single word LEMON followed by one newline, nothing else. Do not modify anything else and do not commit. Verify by printing the file with cat result.txt from the worktree root, then send me one short message stating the absolute path of the file and the exact contents you verified.'",
+                    "command": "vibest run --harness pi --issue 2 --title 'Create result.txt with LEMON' -- 'Create a file named result.txt at the root of your own worktree. Its content must be exactly the single word LEMON followed by one newline, nothing else. Do not modify anything else and do not commit. Verify by printing the file with cat result.txt from the worktree root, then send me one short message stating the absolute path of the file and the exact contents you verified.'",
                     "timeout": 120
                   },
                   "name": "bash",
@@ -2678,7 +2678,7 @@
                 {
                   "id": "call_3d950a08aa1b4d06b0cd7e86",
                   "input": {
-                    "command": "vibest run pi --issue 1 --title 'Create result.txt with ORANGE' -- 'Create a file named result.txt at the root of your own worktree. Its content must be exactly the single word ORANGE followed by one newline, nothing else. Do not modify anything else and do not commit. Verify by printing the file with cat result.txt from the worktree root, then send me one short message stating the absolute path of the file and the exact contents you verified.'",
+                    "command": "vibest run --harness pi --issue 1 --title 'Create result.txt with ORANGE' -- 'Create a file named result.txt at the root of your own worktree. Its content must be exactly the single word ORANGE followed by one newline, nothing else. Do not modify anything else and do not commit. Verify by printing the file with cat result.txt from the worktree root, then send me one short message stating the absolute path of the file and the exact contents you verified.'",
                     "timeout": 120
                   },
                   "name": "bash",
@@ -2687,7 +2687,7 @@
                 {
                   "id": "call_e1ce9636131745019a013ac2",
                   "input": {
-                    "command": "vibest run pi --issue 2 --title 'Create result.txt with LEMON' -- 'Create a file named result.txt at the root of your own worktree. Its content must be exactly the single word LEMON followed by one newline, nothing else. Do not modify anything else and do not commit. Verify by printing the file with cat result.txt from the worktree root, then send me one short message stating the absolute path of the file and the exact contents you verified.'",
+                    "command": "vibest run --harness pi --issue 2 --title 'Create result.txt with LEMON' -- 'Create a file named result.txt at the root of your own worktree. Its content must be exactly the single word LEMON followed by one newline, nothing else. Do not modify anything else and do not commit. Verify by printing the file with cat result.txt from the worktree root, then send me one short message stating the absolute path of the file and the exact contents you verified.'",
                     "timeout": 120
                   },
                   "name": "bash",
@@ -2990,7 +2990,7 @@
                 {
                   "id": "call_3d950a08aa1b4d06b0cd7e86",
                   "input": {
-                    "command": "vibest run pi --issue 1 --title 'Create result.txt with ORANGE' -- 'Create a file named result.txt at the root of your own worktree. Its content must be exactly the single word ORANGE followed by one newline, nothing else. Do not modify anything else and do not commit. Verify by printing the file with cat result.txt from the worktree root, then send me one short message stating the absolute path of the file and the exact contents you verified.'",
+                    "command": "vibest run --harness pi --issue 1 --title 'Create result.txt with ORANGE' -- 'Create a file named result.txt at the root of your own worktree. Its content must be exactly the single word ORANGE followed by one newline, nothing else. Do not modify anything else and do not commit. Verify by printing the file with cat result.txt from the worktree root, then send me one short message stating the absolute path of the file and the exact contents you verified.'",
                     "timeout": 120
                   },
                   "name": "bash",
@@ -2999,7 +2999,7 @@
                 {
                   "id": "call_e1ce9636131745019a013ac2",
                   "input": {
-                    "command": "vibest run pi --issue 2 --title 'Create result.txt with LEMON' -- 'Create a file named result.txt at the root of your own worktree. Its content must be exactly the single word LEMON followed by one newline, nothing else. Do not modify anything else and do not commit. Verify by printing the file with cat result.txt from the worktree root, then send me one short message stating the absolute path of the file and the exact contents you verified.'",
+                    "command": "vibest run --harness pi --issue 2 --title 'Create result.txt with LEMON' -- 'Create a file named result.txt at the root of your own worktree. Its content must be exactly the single word LEMON followed by one newline, nothing else. Do not modify anything else and do not commit. Verify by printing the file with cat result.txt from the worktree root, then send me one short message stating the absolute path of the file and the exact contents you verified.'",
                     "timeout": 120
                   },
                   "name": "bash",
@@ -3320,7 +3320,7 @@
                 {
                   "id": "call_3d950a08aa1b4d06b0cd7e86",
                   "input": {
-                    "command": "vibest run pi --issue 1 --title 'Create result.txt with ORANGE' -- 'Create a file named result.txt at the root of your own worktree. Its content must be exactly the single word ORANGE followed by one newline, nothing else. Do not modify anything else and do not commit. Verify by printing the file with cat result.txt from the worktree root, then send me one short message stating the absolute path of the file and the exact contents you verified.'",
+                    "command": "vibest run --harness pi --issue 1 --title 'Create result.txt with ORANGE' -- 'Create a file named result.txt at the root of your own worktree. Its content must be exactly the single word ORANGE followed by one newline, nothing else. Do not modify anything else and do not commit. Verify by printing the file with cat result.txt from the worktree root, then send me one short message stating the absolute path of the file and the exact contents you verified.'",
                     "timeout": 120
                   },
                   "name": "bash",
@@ -3329,7 +3329,7 @@
                 {
                   "id": "call_e1ce9636131745019a013ac2",
                   "input": {
-                    "command": "vibest run pi --issue 2 --title 'Create result.txt with LEMON' -- 'Create a file named result.txt at the root of your own worktree. Its content must be exactly the single word LEMON followed by one newline, nothing else. Do not modify anything else and do not commit. Verify by printing the file with cat result.txt from the worktree root, then send me one short message stating the absolute path of the file and the exact contents you verified.'",
+                    "command": "vibest run --harness pi --issue 2 --title 'Create result.txt with LEMON' -- 'Create a file named result.txt at the root of your own worktree. Its content must be exactly the single word LEMON followed by one newline, nothing else. Do not modify anything else and do not commit. Verify by printing the file with cat result.txt from the worktree root, then send me one short message stating the absolute path of the file and the exact contents you verified.'",
                     "timeout": 120
                   },
                   "name": "bash",
@@ -3679,7 +3679,7 @@
                 {
                   "id": "call_3d950a08aa1b4d06b0cd7e86",
                   "input": {
-                    "command": "vibest run pi --issue 1 --title 'Create result.txt with ORANGE' -- 'Create a file named result.txt at the root of your own worktree. Its content must be exactly the single word ORANGE followed by one newline, nothing else. Do not modify anything else and do not commit. Verify by printing the file with cat result.txt from the worktree root, then send me one short message stating the absolute path of the file and the exact contents you verified.'",
+                    "command": "vibest run --harness pi --issue 1 --title 'Create result.txt with ORANGE' -- 'Create a file named result.txt at the root of your own worktree. Its content must be exactly the single word ORANGE followed by one newline, nothing else. Do not modify anything else and do not commit. Verify by printing the file with cat result.txt from the worktree root, then send me one short message stating the absolute path of the file and the exact contents you verified.'",
                     "timeout": 120
                   },
                   "name": "bash",
@@ -3688,7 +3688,7 @@
                 {
                   "id": "call_e1ce9636131745019a013ac2",
                   "input": {
-                    "command": "vibest run pi --issue 2 --title 'Create result.txt with LEMON' -- 'Create a file named result.txt at the root of your own worktree. Its content must be exactly the single word LEMON followed by one newline, nothing else. Do not modify anything else and do not commit. Verify by printing the file with cat result.txt from the worktree root, then send me one short message stating the absolute path of the file and the exact contents you verified.'",
+                    "command": "vibest run --harness pi --issue 2 --title 'Create result.txt with LEMON' -- 'Create a file named result.txt at the root of your own worktree. Its content must be exactly the single word LEMON followed by one newline, nothing else. Do not modify anything else and do not commit. Verify by printing the file with cat result.txt from the worktree root, then send me one short message stating the absolute path of the file and the exact contents you verified.'",
                     "timeout": 120
                   },
                   "name": "bash",

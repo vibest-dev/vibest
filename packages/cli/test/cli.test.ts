@@ -55,7 +55,7 @@ describe("vibest CLI without vibestd", () => {
   const id = "abcd1234-abcd-4abc-8abc-abcd1234abcd"
 
   it.effect(
-    "status prints a running vibestd without its load when the load does not come in time or that vibestd cannot read it",
+    "status prints what a running vibestd answers, with no load when the load does not come in time or that vibestd cannot read it",
     () =>
       Effect.gen(function* () {
         for (const [capabilities, load] of [
@@ -65,9 +65,9 @@ describe("vibest CLI without vibestd", () => {
           const d = yield* fakeServer(capabilities, () => undefined, load)
           const r = yield* d.status.pipe(Effect.timeout("10 seconds"))
           assert.strictEqual(r.code, 0, `${load}: ${r.stderr}`)
-          const status = decodeJson(r.stdout) as { server: { status: string; load?: unknown } }
-          assert.strictEqual(status.server.status, "running", load)
-          assert.isUndefined(status.server.load, load)
+          const status = decodeJson(r.stdout) as { server: unknown; load: unknown }
+          assert.isNotNull(status.server, load)
+          assert.isNull(status.load, load)
         }
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
     TIMEOUT,

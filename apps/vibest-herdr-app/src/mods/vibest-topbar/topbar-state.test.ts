@@ -7,25 +7,27 @@ import {
   pruneProjectTabs,
   sessionTabKey,
 } from "../../shared/project-tabs.ts"
+import { type SessionFields, sessionOf } from "../../shared/vibest-mock.ts"
 import type { VibestSession } from "../../shared/vibest-model.ts"
 import { activeTopbarTab, topbarState } from "./topbar-state.ts"
 
-const makeSession = (overrides: Partial<VibestSession> = {}): VibestSession => ({
-  id: "ses_1",
-  projectId: "prj_1",
-  machine: "local",
-  parentId: null,
-  name: "Main thread",
-  agent: "coordinator",
-  harness: "pi",
-  status: "working",
-  branch: "main",
-  terminal: "t1",
-  lastActive: 1000,
-  finished: null,
-  to: [],
-  ...overrides,
-})
+const makeSession = (overrides: SessionFields = {}): VibestSession =>
+  sessionOf({
+    sessionId: "ses_1",
+    projectId: "prj_1",
+    machine: "local",
+    parentSessionId: null,
+    title: "Main thread",
+    agent: "coordinator",
+    harness: "pi",
+    status: "working",
+    branch: "main",
+    address: "t1",
+    activeAt: 1000,
+    finishedTurns: null,
+    to: [],
+    ...overrides,
+  })
 
 const layout = (panel: { hidden: boolean; active: string }, sidebarHidden = false) => ({
   id: "root",
@@ -43,11 +45,11 @@ describe("topbarState", () => {
     const localMain = makeSession()
 
     const sub = makeSession({
-      id: "ses_sub",
-      parentId: "ses_1",
-      name: "Worker",
+      sessionId: "ses_sub",
+      parentSessionId: "ses_1",
+      title: "Worker",
       status: "done",
-      terminal: "t2",
+      address: "t2",
     })
 
     let tabs = EMPTY_PROJECT_TABS
@@ -218,8 +220,8 @@ describe("topbarState", () => {
       activeProjectKey: "proj-a",
       hasActiveGroup: true,
       sessions: [
-        makeSession({ id: "parent", name: "Parent" }),
-        makeSession({ id: "child", name: "Child", parentId: "parent" }),
+        makeSession({ sessionId: "parent", title: "Parent" }),
+        makeSession({ sessionId: "child", title: "Child", parentSessionId: "parent" }),
       ],
       start: null,
     })

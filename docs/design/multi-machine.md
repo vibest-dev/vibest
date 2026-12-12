@@ -78,7 +78,7 @@ Canonical kinds (`MachineKind` in `packages/schema/src/machine.ts`): `server`, `
 
 Exposure:
 
-- **Local machine**: `server.ping` (`machineKind`), and `vibest status` (`server.machineKind`).
+- **Local machine**: `server.ping` (`machineKind`), and `vibest status` (its `server` is that ping).
 - **Remote machines**: B reports its detected `kind` in `remote.hello`. A keeps the last reported `kind` in memory per machine entry (omitted when B has not yet connected since A started, or cleared when a different vibestd answers) and exposes it on `machine.add`, `machine.list` (`vibest machine ls`), `session.list` (`machines`), and `event.subscribe` (`machine.updated`).
 
 ## Machines: A dials B
@@ -139,7 +139,7 @@ login <m>`, `<m> is unreachable: <why>; vibest machine ls shows when it comes ba
 
 `vibest machine login <name>` (`go/cli/machine_update.go`) runs `ssh -S <the shared login> -o
 ControlMaster=auto -o ControlPersist=600 -o BatchMode=no [-p <port>] -- <target> exit` in the person's terminal with
-`SSH_ASKPASS` removed, so ssh asks there, then `machine.connect`, and prints `logged in to <m>: <state>` (herdr-core's
+`SSH_ASKPASS` removed, so ssh asks there, then `machine.connect`, and prints vibestd's answer (herdr-core's
 `login`, machines.rs:221-235, and cli/machine.rs:111-136). vibestd's own ssh calls then ride that login for the next
 10 minutes of disuse. `machine add` to a target that wants a login fails saying to set up a key or an agent; the line
 of a saved machine that wants one is `needs_login`.

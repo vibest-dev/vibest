@@ -1,6 +1,6 @@
 import { loginCommand, type VibestMachine } from "../../shared/vibest-model.ts"
 
-export type MachineLinkStatus = "not-added" | VibestMachine["state"]
+export type MachineLinkStatus = "not-added" | VibestMachine["status"]
 
 export interface MachineLink {
   readonly name: string
@@ -59,7 +59,7 @@ export const machineLinks = (
 
   return [...new Set([...remote, ...known.keys()])].map((name) => ({
     name,
-    status: known.get(name)?.state ?? "not-added",
+    status: known.get(name)?.status ?? "not-added",
     why: known.get(name)?.why ?? "",
   }))
 }

@@ -281,7 +281,7 @@ describe("multi-repository isolated workspace", () => {
           VIBEST_HOME: layout.home,
           VIBEST_SESSION_ID: entry.sessionId,
         },
-        ["run", "--runtime", "herdr", "pi", "--", "do it"],
+        ["run", "--runtime", "herdr", "--harness", "pi", "--", "do it"],
       )
 
       assert.strictEqual(ran.code, 0, ran.stderr)

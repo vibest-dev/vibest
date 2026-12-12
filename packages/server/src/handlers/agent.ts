@@ -25,35 +25,32 @@ export const AgentHandler = HttpApiBuilder.group(VibestApi, "server.agent", (han
 
           return {
             ...pageReply({
-              data: agents.all.map(
-                ({ id, description, plugin, harness, provider, model, mcpServers, warnings, system }) => {
-                  const combinedWarnings = [...(warnings ?? [])]
+              data: agents.all.map(({ id, description, plugin, harness, provider, model, mcpServers, warnings }) => {
+                const combinedWarnings = [...(warnings ?? [])]
 
-                  if (mcpServers !== undefined) {
-                    for (const name of mcpServers) {
-                      const info = configuredByName.get(name)
+                if (mcpServers !== undefined) {
+                  for (const name of mcpServers) {
+                    const info = configuredByName.get(name)
 
-                      if (info === undefined) {
-                        combinedWarnings.push(`mcpServers entry "${name}" is not configured in vibest mcp`)
-                      } else if (info.disabled === true) {
-                        combinedWarnings.push(`mcpServers entry "${name}" is disabled in vibest mcp`)
-                      }
+                    if (info === undefined) {
+                      combinedWarnings.push(`mcpServers entry "${name}" is not configured in vibest mcp`)
+                    } else if (info.disabled === true) {
+                      combinedWarnings.push(`mcpServers entry "${name}" is disabled in vibest mcp`)
                     }
                   }
+                }
 
-                  return {
-                    agentId: id,
-                    description,
-                    plugin,
-                    ...(harness !== undefined && { harness }),
-                    ...(provider !== undefined && { provider }),
-                    ...(model !== undefined && { model }),
-                    ...(mcpServers !== undefined && { mcpServers }),
-                    ...(combinedWarnings.length > 0 && { warnings: combinedWarnings }),
-                    system,
-                  }
-                },
-              ),
+                return {
+                  agentId: id,
+                  description,
+                  plugin,
+                  ...(harness !== undefined && { harness }),
+                  ...(provider !== undefined && { provider }),
+                  ...(model !== undefined && { model }),
+                  ...(mcpServers !== undefined && { mcpServers }),
+                  ...(combinedWarnings.length > 0 && { warnings: combinedWarnings }),
+                }
+              }),
             }),
             invalid: agents.invalid.map(({ id, source, error, plugin }) => ({
               ...(id !== undefined && { agentId: id }),

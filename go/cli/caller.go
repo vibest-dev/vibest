@@ -108,7 +108,7 @@ func (c *CallerContext) locateProject() bool {
 	}
 	found, err := locateProject(c.Cwd)
 	if err != nil {
-		WriteStderrLine(err.Error())
+		exitWith(err)
 		return false
 	}
 	c.ProjectID = found

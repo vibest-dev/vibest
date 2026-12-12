@@ -5,6 +5,7 @@ import { randomId } from "@vibest/schema/id"
 import { Layout, VibestCommand } from "@vibest/schema/layout"
 import { type ExecutionState, SessionNotFound } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
+import { Text } from "@vibest/util/text"
 import { Cause, Clock, Context, Effect, Exit, FileSystem, Layer, Path, Ref } from "effect"
 import { ChildProcessSpawner } from "effect/process"
 
@@ -421,7 +422,7 @@ export const make = Effect.gen(function* () {
       directory: input.directory,
       cwd: input.cwd,
       launch,
-      label: session.title.slice(0, 60),
+      label: Text.cut(session.title, 60),
       ...(creator !== undefined && { parent: creator }),
       ...(near !== undefined && { near }),
       ...(input.split === true && { split: true }),
