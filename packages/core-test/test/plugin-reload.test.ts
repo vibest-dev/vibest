@@ -17,7 +17,7 @@ import { Plugin } from "@vibest/plugin/builtin"
 import { agentsLayer } from "@vibest/testkit/agents"
 import { memoryPluginHost } from "@vibest/testkit/bun"
 import * as Platform from "@vibest/testkit/platform"
-import { Clock, Duration, Deferred, Effect, Fiber, FileSystem, Layer, Path, Schedule } from "effect"
+import { Clock, Duration, Deferred, Effect, Fiber, FileSystem, Layer, Logger, Path, References, Schedule } from "effect"
 import { TestClock } from "effect/testing"
 
 import { runtimesLayer, harnessesLayer } from "../../core/fakes/harnesses.ts"
@@ -99,6 +99,24 @@ describe("plugins: activation", () => {
         }),
       ),
   )
+
+  it.effect("a failed import is logged once per revision, naming the plugin and the error", () => {
+    const warnings: Array<string> = []
+    const logger = Logger.make(({ message }) => void warnings.push(String(message)))
+    const broken = candidate("a", "2", { error: "import failed: SyntaxError" })
+
+    return host((h) =>
+      Effect.gen(function* () {
+        yield* h.activate([broken, b1])
+        yield* h.activate([broken, b1])
+        yield* takeEvents
+        assert.deepStrictEqual(
+          warnings.filter((w) => w.includes("failed to load")),
+          ["plugin a failed to load: import failed: SyntaxError"],
+        )
+      }),
+    ).pipe(Effect.provideService(References.CurrentLoggers, new Set([logger])))
+  })
 
   it.effect("a reload does not wait for a hook in flight, which finishes on the snapshot it started with", () =>
     host((h) =>

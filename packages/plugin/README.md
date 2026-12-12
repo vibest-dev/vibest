@@ -120,7 +120,11 @@ type Cleanup = () => Promise<void> | void
 - `"-<id>"` in `plugins` removes the plugin with that id; `"-*"` removes every plugin listed before it (never vibest's
   built-ins, which are removed only by their exact id).
 - Plugins load in order: the plugins folder, then `plugins` in `vibest.json`. Editing a plugin file or
-  `vibest.json` reloads it without restarting vibestd. An edit that fails to import keeps the running revision.
+  `vibest.json` reloads it without restarting vibestd. An edit that fails to import keeps the running revision. A
+  plugin that fails to import is logged once per revision in vibestd's log, with its name and the error.
+- A reload does not free the previous revision's modules: Bun keeps every imported module until vibestd exits. Each
+  edit of a plugin grows vibestd by about one and a half times the size of the plugin's own source files (a bundled
+  plugin rebuilt by a watch build: its bundle size per rebuild). `vibest server restart` returns it to its start size.
 - `vibest doctor` lists every plugin with its status (`active` or `failed` with the error) and its counters:
   `calls`, `changed`, `crashed`, `timedOut`, `refused` and `lastError`.
 
@@ -460,7 +464,8 @@ Experimental because one decider per session and its place before `start.before`
 
 ### `tool.hook("experimental.execute.before")`
 
-Fires before an agent's harness runs a tool call, through the harness's pre-tool hook. The event is read only.
+Fires before an agent's harness runs a tool call, through the harness's pre-tool hook. The event is read only. It does
+not see the `tools.vibest` calls a script makes inside CodeMode (`vibest mcp exec`), which are not harness tool calls.
 
 | Field               | Type         | Read/write | Meaning                                             | Picked from             |
 | ------------------- | ------------ | ---------- | --------------------------------------------------- | ----------------------- |

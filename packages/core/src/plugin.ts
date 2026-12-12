@@ -283,6 +283,9 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
 
       if (disabled !== undefined) return { ...base, failure: disabled, setupFailed: true }
 
+      if ("error" in plugin && !unchanged)
+        yield* Effect.logWarning(`plugin ${candidate.source} failed to load: ${plugin.error}`)
+
       const outcome =
         "error" in plugin
           ? plugin.error
