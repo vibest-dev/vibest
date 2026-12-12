@@ -395,24 +395,6 @@ type Actor =
 type Repository = { readonly path: string; readonly url?: string }
 
 type Failure = { readonly message: string; readonly kind?: "limit"; readonly resetAt?: number }
-
-type Routing = {
-  readonly decisions: JsonObject
-  readonly trace: ReadonlyArray<{
-    readonly plugin: string
-    readonly hook: string
-    readonly outcome: "ok" | "refused" | "crashed" | "timeout"
-    readonly durationMs: number
-    readonly changes: ReadonlyArray<{
-      readonly field: string
-      readonly from?: Json
-      readonly to?: Json
-      readonly overwrote?: string
-    }>
-    readonly reason?: string
-    readonly error?: string
-  }>
-}
 ```
 
 | Type                                             | Payload (`data`)                                                                                                   | When                                          |
@@ -443,7 +425,7 @@ integers.
 
 The HTTP event stream (`GET /api/event`) carries the same events with the same payloads.
 
-`routing` is no longer on `session.created` or `session.handoff.done`, and `target` is no longer on `machine.added` (protocol 60, generation 30). A plugin or stream client reads the decision from `session.updated` (`routing` on the session) and the destination from `machine.updated` or `machine.list` (`target`). The stored log, the rows and `experimental.session.log` are unchanged. Another machine has to run this generation too: `event.subscribe` is forwarded, and a different generation does not connect.
+`routing` is no longer on `session.created` or `session.handoff.done`, and `target` is no longer on `machine.added` (protocol 60, generation 30). A plugin-only caller has no replacement: `event.subscribe` is not sent `session.updated` or `machine.updated`, the plugin API has no `machine.list`, and `session.list` / `session.get` omit `routing`. An HTTP client can read the current row where the field is still present (`routing` on `session.updated`, `target` on `machine.updated` or `machine.list`). That row is not the historical fact. The stored events are unchanged. Another machine has to run this generation too: `event.subscribe` is forwarded, and a different generation does not connect.
 
 ## Experimental
 

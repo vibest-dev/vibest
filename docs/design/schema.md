@@ -177,11 +177,10 @@ handoff notice (`request_id` `handoff:…`, taken first so the next carrier gets
 `packages/schema/src/event.ts` provides `Event.durable` and `Event.ephemeral`. The durable event definitions live in
 domain modules (`project-event.ts`, `session-event.ts`, `process-event.ts`, `machine-event.ts`), whose definitions are
 the field lists, and are registered in `packages/schema/src/durable-event-manifest.ts`. The public event set
-(`PublicEvents`) is what plugins and the HTTP event stream get: each entry is a stored definition, or a view of one
+(`PublicEvents`) is what a plugin's `event.subscribe` and the durable facts on the HTTP event stream get: each entry is a stored definition, or a view of one
 (`Event.omit`) that leaves out fields describing how vibest works inside (`origin`, `messageId`, `runtime`, `processId`,
-`transferId`, `routing` on `session.created` and `session.handoff.done`, and `target` on `machine.added`). The stored
-definition, its earlier codecs and its projector keep those fields; session and machine rows still carry `routing` and
-`target`, `session.updated` and `machine.updated` still carry the rows, and `experimental.session.log` still returns the
+`transferId`, `routing` on `session.created` and `session.handoff.done`, and `target` on `machine.added`). A plugin has no replacement for those fields: it is not sent `session.updated` or `machine.updated`, it has no `machine.list`, and its `session.list` and `session.get` omit `routing`. The HTTP stream's row views still carry the current session and machine rows, including `routing` and `target` where the row has them; a row is not a replay of the omitted fact. The stored
+definition, its earlier codecs and its projector keep those fields, the session and machine rows still store them, and `experimental.session.log` still returns the
 stored JSON. `toPublic` turns a stored event into the public view. The
 others are internal bookkeeping and transport. Each
 durable definition carries `durable: { aggregate: "<field>", version: 1 }` (stored as `versionedType = "<name>.<version>"`)
