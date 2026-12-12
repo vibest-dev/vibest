@@ -4,6 +4,7 @@ import { CALLER_ENV_KEYS, SESSION_ENV_KEYS } from "@vibest/schema/caller-env"
 import { CLI_OUTPUTS } from "@vibest/schema/cli-output"
 import { ConfigDefaults } from "@vibest/schema/config-file"
 import { MINIMAL_ANSWER, PROJECT_HEADER } from "@vibest/schema/headers"
+import { ProjectPrefix } from "@vibest/schema/id"
 import { LOCAL_PATH_FORMAT } from "@vibest/schema/local-path"
 import { SPILL_BYTES } from "@vibest/schema/spill"
 import { PROTOCOL } from "@vibest/schema/version"
@@ -41,7 +42,7 @@ export const GO_ENDPOINTS = path.resolve(PACKAGE_DIR, "../../go/cli/endpoints.ge
 export const GO_PROTOCOL = path.resolve(PACKAGE_DIR, "../../go/sock/protocol.gen.go")
 
 export const renderGoProtocol = (): string =>
-  `package sock\n\nconst Protocol = "${PROTOCOL}"\n\n${HEADER_CONSTANTS.map(([name, value]) => `const Header${toPascalCase(name)} = ${JSON.stringify(value)}\n`).join("")}\nconst MinimalAnswer = ${JSON.stringify(MINIMAL_ANSWER)}\n\nvar CallerEnvKeys = []string{${CALLER_ENV_KEYS.map((key) => JSON.stringify(key)).join(", ")}}\n\nvar SessionEnvKeys = []string{${SESSION_ENV_KEYS.map((key) => JSON.stringify(key)).join(", ")}}\n`
+  `package sock\n\nconst Protocol = "${PROTOCOL}"\n\n${HEADER_CONSTANTS.map(([name, value]) => `const Header${toPascalCase(name)} = ${JSON.stringify(value)}\n`).join("")}\nconst MinimalAnswer = ${JSON.stringify(MINIMAL_ANSWER)}\n\nvar CallerEnvKeys = []string{${CALLER_ENV_KEYS.map((key) => JSON.stringify(key)).join(", ")}}\n\nvar SessionEnvKeys = []string{${SESSION_ENV_KEYS.map((key) => JSON.stringify(key)).join(", ")}}\n\nconst ProjectPrefix = ${JSON.stringify(ProjectPrefix.source)}\n`
 
 const RAW = "json.RawMessage"
 

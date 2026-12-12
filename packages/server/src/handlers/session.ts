@@ -272,6 +272,8 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
             const hits = yield* specHits(specs, env, runtime, detach).pipe(Effect.orDie)
             const place = attachPlace({ runtime, hits, loaded: specs.map((spec) => spec.id), detach })
 
+            if (place.type === "undetected") return yield* new NoRuntime({ message: place.message })
+
             if (place.type === "refused") return yield* new SessionLaunchFailed({ message: place.message })
 
             if (place.type === "terminal") {

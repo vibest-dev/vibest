@@ -215,6 +215,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
       ProjectNotFound,
       SessionNotFound,
       SessionLaunchFailed,
+      NoRuntime,
       AgentNotFound,
       RuntimeUnreachable,
       RuntimeIncompatible,

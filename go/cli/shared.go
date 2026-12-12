@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"syscall"
 	"time"
@@ -106,17 +107,10 @@ func resolveFromCwd(raw string) (string, bool) {
 	return resolved, utf8.ValidString(resolved)
 }
 
+var projectPrefix = regexp.MustCompile(sock.ProjectPrefix)
+
 func isProjectPrefix(value string) bool {
-	rest, ok := strings.CutPrefix(value, "prj_")
-	if !ok || len(rest) < 8 || len(rest) > 26 {
-		return false
-	}
-	for i := 0; i < len(rest); i++ {
-		if !isASCIIAlnum(rest[i]) {
-			return false
-		}
-	}
-	return true
+	return projectPrefix.MatchString(value)
 }
 
 func isASCIIAlnum(b byte) bool {

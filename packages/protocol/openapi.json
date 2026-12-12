@@ -3951,11 +3951,18 @@
             }
           },
           "503": {
-            "description": "RuntimeUnreachable",
+            "description": "NoRuntime | RuntimeUnreachable",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RuntimeUnreachableEncoded"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/NoRuntimeEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RuntimeUnreachableEncoded"
+                    }
+                  ]
                 }
               }
             }
