@@ -152,10 +152,7 @@ const checks: ReadonlyArray<Check> = [
 
         const content = "STRIPE=<vibest-secret:stripe-key>\nJUDGE=<vibest-secret:auth/local>\nPORT=3000\n"
         const wrote = await w.viaEntry(["secret", "write", ".env", "--content", content])
-        expect(
-          wrote.code === 0 && wrote.stdout.includes("Wrote .env (2 secrets restored)"),
-          `agent write: ${wrote.stdout}`,
-        )
+        expect(wrote.code === 0 && JSON.parse(wrote.stdout).restored === 2, `agent write: ${wrote.stdout}`)
 
         const env = path.join(w.repository, ".env")
         const written = await fs.readFile(env, "utf8")

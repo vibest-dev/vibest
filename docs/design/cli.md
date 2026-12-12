@@ -12,7 +12,7 @@ An id is the session id (`ses_…`), or a unique prefix of it that starts with `
 
 ## Naming
 
-A verb names what happens to the user's thing, as `docker stop` and `docker rm`, and Paseo `stop`. One name per operation. The only aliases are `rm` for `vibest machine remove`, `vibest mcp remove` and `vibest automation remove`, and the hidden `vibest login` for `vibest auth login`. Nothing is deleted from the event log: ending a session, forgetting a machine, or any later removal keeps the record.
+A verb names what happens to the user's thing, as `docker stop` and `docker rm`, and Paseo `stop`. One name per operation. The only aliases are `rm` for `vibest machine remove`, `vibest mcp remove`, `vibest automation remove`, `vibest auth remove` and `vibest secret remove`. Nothing is deleted from the event log: ending a session, forgetting a machine, or any later removal keeps the record.
 
 `vibest rm` is not a command. It used to be another name for `archive`, and `rm` says delete. An old `vibest rm` is an unknown command.
 

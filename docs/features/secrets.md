@@ -28,7 +28,7 @@ refused with that text, and its list, has, get and auth ls work and show no valu
 `vibest secret read <file>` prints a file as `cat -n` with stored values replaced by `<vibest-secret:NAME>` (user secrets
 by name, integration keys and OAuth tokens as `auth/<integration>`). `vibest secret write <file> [--content <text>]`
 takes the content from `--content` or stdin and writes it with user secrets and active integration keys restored,
-printing `Wrote <file> (N secrets restored)`; a name that is not stored fails without writing and names the
+printing vibestd's answer `{"restored": N}`; a name that is not stored fails without writing and names the
 `vibest secret set` (or `vibest auth login`) command for the user. Both are safe and run in vibestd. Working means an
 agent's write puts the values in the file, its read shows placeholders, nothing it sees holds a value, and a missing
 name leaves the file alone.

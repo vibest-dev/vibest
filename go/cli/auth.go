@@ -59,20 +59,6 @@ func authCommand() *Command {
 	}
 }
 
-func loginCommand() *Command {
-	return &Command{
-		Name:  "login",
-		About: "Connect an integration (alias for auth login)",
-		Hide:  true,
-		Args: []*Arg{
-			{ID: "target", Help: "The integration: its id or name", ValueName: "integration"},
-			{ID: "method", Long: "method", Help: "Authentication method id", ValueName: "method"},
-			{ID: "answers", Long: "answer", Help: "Provider form answer (key=value; repeat for multiple fields)", ValueName: "key=value", Action: Append},
-		},
-		Run: authLogin,
-	}
-}
-
 func authLs(m *Matches) int {
 	listed, err := requestJSON("GET", "/api/integration", nil)
 	if err != nil {

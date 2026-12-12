@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"encoding/json"
 	"errors"
 	"io"
 	"os"
@@ -188,7 +187,7 @@ func secretGetRun(name string, reveal bool) error {
 		if !ok {
 			return errors.New(missingSecret(name))
 		}
-		WriteStdoutLine(sock.PrettyJSON(found))
+		writeJSONLine(found)
 		return nil
 	}
 	if err := refuseToAgent("vibest secret get --reveal", "vibest secret get "+name+" --reveal"); err != nil {
@@ -264,7 +263,6 @@ func secretSetRun(name string, description *string) error {
 	if err := storeSecret(name, value, description); err != nil {
 		return err
 	}
-	WriteStdoutLine("Saved " + name)
 	return nil
 }
 
@@ -444,12 +442,6 @@ func secretWriteRun(path string, given *string) error {
 	if err != nil {
 		return err
 	}
-	restored := uint64(0)
-	if number, ok := fieldOrNull(written, "restored").(json.Number); ok {
-		if value, err := strconv.ParseUint(string(number), 10, 64); err == nil {
-			restored = value
-		}
-	}
-	WriteStdoutLine("Wrote " + path + " (" + strconv.FormatUint(restored, 10) + " secrets restored)")
+	writeJSONLine(written)
 	return nil
 }
