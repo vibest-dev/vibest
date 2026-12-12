@@ -30,7 +30,6 @@ var EndpointAttentionResolve = Endpoint{ID: "attention.resolve", Method: "POST",
 var EndpointAttentionUi = Endpoint{ID: "attention.ui", Method: "GET", Path: "/api/attention/{attentionId}/ui", SSE: false}
 var EndpointAutomationList = Endpoint{ID: "automation.list", Method: "GET", Path: "/api/automation", SSE: false}
 var EndpointAutomationCreate = Endpoint{ID: "automation.create", Method: "POST", Path: "/api/automation", SSE: false}
-var EndpointAutomationTick = Endpoint{ID: "automation.tick", Method: "POST", Path: "/api/automation/tick", SSE: false}
 var EndpointAutomationGet = Endpoint{ID: "automation.get", Method: "GET", Path: "/api/automation/{automationId}", SSE: false}
 var EndpointAutomationUpdate = Endpoint{ID: "automation.update", Method: "PATCH", Path: "/api/automation/{automationId}", SSE: false}
 var EndpointAutomationRemove = Endpoint{ID: "automation.remove", Method: "DELETE", Path: "/api/automation/{automationId}", SSE: false}
@@ -141,7 +140,6 @@ var AllEndpoints = []Endpoint{
 	EndpointAttentionUi,
 	EndpointAutomationList,
 	EndpointAutomationCreate,
-	EndpointAutomationTick,
 	EndpointAutomationGet,
 	EndpointAutomationUpdate,
 	EndpointAutomationRemove,

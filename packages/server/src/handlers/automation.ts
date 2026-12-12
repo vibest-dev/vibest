@@ -131,7 +131,6 @@ export const AutomationHandler = HttpApiBuilder.group(VibestApi, "server.automat
           Effect.flatMap((info) => automation.remove(info.automationId)),
         ),
       )
-      .handle("automation.tick", () => automation.tick)
       .handle("automation.runNow", ({ params }) =>
         ofCallerProject("automation.runNow", params.automationId).pipe(
           Effect.flatMap((info) => automation.runNow(info.automationId)),

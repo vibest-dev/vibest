@@ -120,9 +120,6 @@ const endpoints = HttpApiGroup.make("server.automation").add(
       },
     }),
   ),
-  HttpApiEndpoint.post("automation.tick", "/api/automation/tick", {
-    success: Schema.Void,
-  }).pipe(described("Trigger all due automations immediately", "agent")),
   HttpApiEndpoint.post("automation.runNow", "/api/automation/:automationId/run-now", {
     params: idParam,
     success: Automation.Info,

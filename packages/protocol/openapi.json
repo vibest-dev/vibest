@@ -83,7 +83,6 @@
     "automation.resume": "agent",
     "automation.update": "agent",
     "automation.remove": "agent",
-    "automation.tick": "agent",
     "automation.runNow": "agent",
     "integration.list": "agent",
     "integration.connectKey": "user",
@@ -9389,96 +9388,6 @@
               }
             }
           }
-        }
-      },
-      "/api/automation/tick": {
-        "post": {
-          "tags": [
-            "automation"
-          ],
-          "operationId": "automation.tick",
-          "parameters": [],
-          "security": [],
-          "responses": {
-            "200": {
-              "description": "<No Content>"
-            },
-            "400": {
-              "description": "InvalidRequest",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestEncoded"
-                  }
-                }
-              }
-            },
-            "403": {
-              "description": "InvalidCaller | Forbidden",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/InvalidCallerEncoded"
-                      },
-                      {
-                        "$ref": "#/components/schemas/ForbiddenEncoded"
-                      }
-                    ]
-                  }
-                }
-              }
-            },
-            "404": {
-              "description": "SessionNotFound | EndpointNotFound",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/SessionNotFoundEncoded"
-                      },
-                      {
-                        "$ref": "#/components/schemas/EndpointNotFoundEncoded"
-                      }
-                    ]
-                  }
-                }
-              }
-            },
-            "409": {
-              "description": "ProtocolRejected",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/ProtocolRejectedEncoded"
-                  }
-                }
-              }
-            },
-            "415": {
-              "description": "UnsupportedMediaType",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
-                  }
-                }
-              }
-            },
-            "500": {
-              "description": "Unknown",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/UnknownEncoded"
-                  }
-                }
-              }
-            }
-          },
-          "summary": "Trigger all due automations immediately"
         }
       },
       "/api/automation/{automationId}/run-now": {
