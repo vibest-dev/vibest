@@ -104,3 +104,15 @@ written is refused with the path and its cause (`HeapSnapshotUnwritable`); nothi
 user or an agent runs it, on this machine only. The help says the file holds secrets, that nothing deletes the
 files, and not to run it while agents work: vibestd answers nothing while it writes (seconds, and over a gigabyte of
 extra memory), so tool calls are refused, a turn can be marked lost and a delivery can fail meanwhile.
+
+## D17. Stated output and large answers
+
+Every command's `--help` states its output: for JSON, the complete TypeScript type of what it prints on success, its
+field comments taken from the contract, and the error tags it can fail with; otherwise what it prints instead (plain
+text, a script, nothing). The type is generated from the contract, so it is the server's answer that the command prints.
+A command that prints a server answer as JSON sends `prefer: return=minimal`; when the answer is over 50 KiB, vibestd
+writes the whole answer as JSON to a file and answers in its place `{ truncated: true, outputFile, byteCount,
+outputType, itemCount? }`: the file's absolute path, its size, the TypeScript type of what it holds and, for a list,
+how many items it holds. The file goes to the caller's project scratchpad, or `~/.vibest/tool-output` outside a
+project, and is kept 7 days; an agent's file has its secrets redacted, as its answers do. `--full` prints the whole
+answer on stdout instead. Other clients of the HTTP API (herdr-app) send no `prefer` and always get the whole answer.
