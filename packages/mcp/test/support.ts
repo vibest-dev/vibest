@@ -9,6 +9,7 @@ import { Credential } from "@vibest/core/provider/credential"
 import { HostEnv } from "@vibest/core/runtime/registry"
 import { Secret } from "@vibest/core/secret/secret"
 import { SecretStore } from "@vibest/core/secret/store"
+import { Spill } from "@vibest/core/spill"
 import { Layout } from "@vibest/schema/layout"
 import { Effect, Layer } from "effect"
 import { Digest } from "effect/crypto"
@@ -70,11 +71,17 @@ export const noSecrets = Layer.succeed(
   }),
 )
 
-export const withoutSecrets = Layer.merge(BunServices.layer, noSecrets)
+const stderrSpill = (vibestHome: string) =>
+  Layer.mergeAll(Spill.layer, Layer.effect(Layout, Layout.make(vibestHome))).pipe(Layer.provideMerge(BunServices.layer))
+
+export const withoutSecrets = Layer.mergeAll(
+  BunServices.layer,
+  noSecrets,
+  stderrSpill(path.join(os.tmpdir(), "vibest-mcp-test-home")),
+)
 
 export const testMcpEnv = (vibestHome: string) => {
-  const layoutLayer = Layer.effect(Layout, Layout.make(vibestHome)).pipe(Layer.provide(BunServices.layer))
-  const base = Layer.mergeAll(BunServices.layer, layoutLayer, noopBusLayer)
+  const base = Layer.mergeAll(stderrSpill(vibestHome), noopBusLayer)
 
   const secrets = Secret.layer.pipe(
     Layer.provideMerge(Credential.layer),
