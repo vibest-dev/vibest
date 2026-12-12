@@ -278,17 +278,19 @@ describe("event primitives and manifest", () => {
     const encode = Schema.encodeUnknownSync(Schema.toCodecJson(EventStream.Item))
 
     for (const item of [created, handedOff, added]) {
-      const json = JSON.stringify(
-        encode({
-          eventId: item!.id,
-          createdAt: item!.created,
-          type: item!.type,
-          durable: item!.durable,
-          data: item!.data,
-        }),
-      )
+      assert.strictEqual(item?.createdAt, 1)
+      assert.match(item?.eventId ?? "", /^evt_/)
+      assert.isFalse(item !== undefined && ("id" in item || "created" in item))
+      const json = JSON.stringify(encode(item))
 
-      assert.isFalse(json.includes('"routing"') || json.includes('"target"') || json.includes('"runtime"'))
+      assert.isTrue(json.includes('"eventId"') && json.includes('"createdAt"'))
+      assert.isFalse(
+        json.includes('"id"') ||
+          json.includes('"created"') ||
+          json.includes('"routing"') ||
+          json.includes('"target"') ||
+          json.includes('"runtime"'),
+      )
     }
   })
 

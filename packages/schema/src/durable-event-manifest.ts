@@ -25,9 +25,24 @@ export type PublicDurableDefinition = (typeof PublicEvents)[number]
 
 export type PublicEventType = PublicDurableDefinition["type"]
 
-export type PublicDurableEvent = {
-  readonly [D in PublicDurableDefinition as D["type"]]: Event.Payload<D>
-}[PublicEventType]
+type PublicStruct<D extends Event.DurableDefinition> = Schema.Struct<{
+  readonly eventId: typeof Event.ID
+  readonly createdAt: typeof Schema.Int
+  readonly type: Schema.Literal<D["type"]>
+  readonly durable: typeof Event.DurableEnvelope
+  readonly data: D["data"]
+}>
+
+function facts<const Ds extends ReadonlyArray<Event.DurableDefinition>>(
+  definitions: Ds,
+): Schema.Union<{ readonly [K in keyof Ds]: PublicStruct<Ds[K]> }>
+function facts(definitions: ReadonlyArray<Event.DurableDefinition>): Schema.Top {
+  return Schema.Union(definitions.map((definition) => Event.expose(definition)))
+}
+
+const PublicFacts = facts(PublicEvents)
+
+export type PublicDurableEvent = typeof PublicFacts.Type
 
 export type PublicEventOf<T extends PublicEventType> = Extract<PublicDurableEvent, { readonly type: T }>
 
@@ -45,11 +60,18 @@ export const PublicEventTypes: ReadonlySet<string> = new Set(PublicEvents.map((d
 
 export const isPublicEventType = (type: string): type is PublicEventType => PublicEventTypes.has(type)
 
-const views: ReadonlyMap<string, (event: DurableEvent) => PublicDurableEvent> = new Map(
-  PublicEvents.map((view) => [view.type, Schema.decodeUnknownSync(Schema.toType(view))]),
-)
+const decodePublic = Schema.decodeUnknownSync(Schema.toType(PublicFacts))
 
-export const toPublic = (event: DurableEvent): PublicDurableEvent | undefined => views.get(event.type)?.(event)
+export const toPublic = (event: DurableEvent): PublicDurableEvent | undefined =>
+  isPublicEventType(event.type)
+    ? decodePublic({
+        eventId: event.id,
+        createdAt: event.created,
+        type: event.type,
+        durable: event.durable,
+        data: event.data,
+      })
+    : undefined
 
 export const isDurableEventOf = <T extends DurableEventType>(
   type: T,

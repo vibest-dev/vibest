@@ -650,9 +650,14 @@ describe("plugins: event.subscribe", () => {
         assert.isTrue(seqs.every((seq, i) => i === 0 || seq > seqs[i - 1]!))
       }
 
-      assert.isTrue(
-        held.some((event) => event.durable.aggregateId === second.sessionId && event.type === "session.created"),
+      const created = held.find(
+        (event) => event.durable.aggregateId === second.sessionId && event.type === "session.created",
       )
+
+      assert.ok(created)
+      assert.match(created.eventId, /^evt_/)
+      assert.strictEqual(Number.isFinite(created.createdAt), true)
+      assert.isFalse("id" in created || "created" in created)
     }),
     { plugins: [watcher] },
   )

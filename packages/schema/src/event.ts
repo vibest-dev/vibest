@@ -150,6 +150,15 @@ export const omit = <
   keys: Keys,
 ) => definition(stored.type, stored.durable, stored.data.mapFields(Struct.omit(keys)), [])
 
+export const expose = <D extends DurableDefinition>(definition: D) =>
+  Schema.Struct({
+    eventId: ID,
+    createdAt: Schema.Int,
+    type: Schema.Literal(definition.type),
+    durable: DurableEnvelope,
+    data: definition.data,
+  })
+
 export const ephemeral = <const Type extends string, const Fields extends Schema.Struct.Fields>(input: {
   readonly type: Type
   readonly schema: Fields

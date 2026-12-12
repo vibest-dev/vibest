@@ -26,7 +26,26 @@ const dynamic = effect.event.subscribe({ types: specific })
 const listed = promise.event.subscribe({ types: ["session.execution.failed"] })
 const listedDynamic = promise.event.subscribe({ types: specificFailure })
 
+type CreatedFact = EventOf<"session.created">
+
+type PromiseFact = Yield<typeof listed>
+
+type PublicEnvelope = [CreatedFact] extends [never]
+  ? false
+  : CreatedFact extends { readonly id: unknown }
+    ? false
+    : CreatedFact extends { readonly created: unknown }
+      ? false
+      : CreatedFact extends { readonly eventId: string; readonly createdAt: number }
+        ? PromiseFact extends { readonly eventId: string; readonly createdAt: number }
+          ? PromiseFact extends { readonly id: unknown }
+            ? false
+            : true
+          : false
+        : false
+
 export type SubscribeChecks = [
+  Must<PublicEnvelope>,
   Must<Equal<Yield<typeof created>, EventOf<"session.created">>>,
   Must<Equal<Yield<typeof both>, EventOf<"session.created"> | EventOf<"session.renamed">>>,
   Must<Equal<Yield<typeof all>, EventOf<EventType>>>,

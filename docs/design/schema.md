@@ -181,7 +181,7 @@ the field lists, and are registered in `packages/schema/src/durable-event-manife
 (`Event.omit`) that leaves out fields describing how vibest works inside (`origin`, `messageId`, `runtime`, `processId`,
 `transferId`, `routing` on `session.created` and `session.handoff.done`, and `target` on `machine.added`). A plugin has no replacement for those fields: it is not sent `session.updated` or `machine.updated`, it has no `machine.list`, and its `session.list` and `session.get` omit `routing`. The HTTP stream's row views still carry the current session and machine rows, including `routing` and `target` where the row has them; a row is not a replay of the omitted fact. The stored
 definition, its earlier codecs and its projector keep those fields, the session and machine rows still store them, and `experimental.session.log` still returns the
-stored JSON. `toPublic` turns a stored event into the public view. The
+stored JSON. `toPublic` projects that view once, naming the fact `eventId` and its time `createdAt`. The plugin API and the durable facts on the HTTP event stream both use that projection; `machine` is only the HTTP item's attribution. The bus, the log, the history read and the upgrade codecs keep `id` and `created`. The
 others are internal bookkeeping and transport. Each
 durable definition carries `durable: { aggregate: "<field>", version: 1 }` (stored as `versionedType = "<name>.<version>"`)
 and a `schema`. `Bus.publish` reads `aggregate_id` from `data[def.durable.aggregate]` — every entity id

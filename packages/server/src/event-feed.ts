@@ -42,18 +42,7 @@ const encodeItem = Schema.encodeUnknownSync(Schema.toCodecJson(EventStream.Item)
 
 export const frame = (item: EventStream.Item) => sseFrame(JSON.stringify(encodeItem(item)))
 
-const factFrame = (event: PublicDurableEvent) =>
-  sseFrame(
-    JSON.stringify(
-      encodeItem({
-        eventId: event.id,
-        type: event.type,
-        createdAt: event.created,
-        durable: event.durable,
-        data: event.data,
-      }),
-    ),
-  )
+const factFrame = (event: PublicDurableEvent) => sseFrame(JSON.stringify(encodeItem(event)))
 
 const factOf = (event: BusEvent) => ("durable" in event ? toPublic(event) : undefined)
 

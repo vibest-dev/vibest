@@ -41,15 +41,29 @@ type Wire<D extends Event.Definition> = D extends Event.DurableDefinition
     >
   : Schema.Struct<Envelope & { readonly type: Schema.Literal<D["type"]>; readonly data: D["data"] }>
 
-const envelope = { eventId: Event.ID, createdAt: Schema.Int, machine: Schema.optional(MachineName) }
+const machine = Schema.optional(MachineName)
 
-const wire = (definition: Event.Definition) =>
-  Schema.Struct({
-    ...envelope,
-    type: Schema.Literal(definition.type),
-    ...(definition.durable !== undefined && { durable: Event.DurableEnvelope }),
-    data: definition.data,
+const wire = (definition: Event.Definition) => {
+  if (definition.durability !== "durable")
+    return Schema.Struct({
+      eventId: Event.ID,
+      createdAt: Schema.Int,
+      machine,
+      type: Schema.Literal(definition.type),
+      data: definition.data,
+    })
+
+  const fact = Event.expose(definition).fields
+
+  return Schema.Struct({
+    eventId: fact.eventId,
+    createdAt: fact.createdAt,
+    machine,
+    type: fact.type,
+    durable: fact.durable,
+    data: fact.data,
   })
+}
 
 function union<const Ds extends ReadonlyArray<Event.Definition>>(
   definitions: Ds,
