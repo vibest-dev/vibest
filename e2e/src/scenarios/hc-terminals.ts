@@ -1,6 +1,7 @@
 import fs from "node:fs/promises"
 import path from "node:path"
 
+import { turnSettled } from "../agent-status.ts"
 import type { Check } from "../check.ts"
 import { ask, holdsSlowMessageModel, type Message, piDir, reply, sseHeaders, text } from "../fake-model.ts"
 import { expect, needs, row, rows, SESSIONS, until } from "../world.ts"
@@ -374,7 +375,7 @@ const checks: ReadonlyArray<Check> = [
 
             const status = statuses[entry]?.status
 
-            return status === "idle" || status === "done"
+            return turnSettled(status)
           },
           90_000,
         ).catch((e: Error) => failing("start", e))

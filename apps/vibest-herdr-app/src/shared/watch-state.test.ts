@@ -132,7 +132,7 @@ describe("the lists read after server.connected", () => {
   })
 
   it("ignores the answer of a read that a newer server.connected replaced, and applies the events held for the newer one", () => {
-    const client = new Client().deliver(connected(), status("blocked"), connected(), status("done"))
+    const client = new Client().deliver(connected(), status("blocked"), connected(), status("unseen_turn"))
     const [stale, fresh] = client.reads
 
     client.answer(stale!, { ...LISTS, sessions: [SESSION("stale")] })
@@ -141,7 +141,7 @@ describe("the lists read after server.connected", () => {
 
     client.answer(fresh!, LISTS)
 
-    expect(client.state.sessions[0]).toMatchObject({ session: { title: "entry" }, status: "done" })
+    expect(client.state.sessions[0]).toMatchObject({ session: { title: "entry" }, status: "unseen_turn" })
   })
 
   it("reads another machine's lists on its relayed server.connected and replaces only that machine's rows, holding only its events", () => {

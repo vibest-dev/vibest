@@ -48,7 +48,7 @@ describe("topbarState", () => {
       sessionId: "ses_sub",
       parentSessionId: "ses_1",
       title: "Worker",
-      status: "done",
+      status: "unseen_turn",
       address: "t2",
     })
 

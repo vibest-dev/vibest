@@ -213,7 +213,7 @@ export type AgentSeen = AgentStatus | "absent"
 export const stateOf = (seen: AgentSeen): AgentStatus | undefined => (seen === "absent" ? undefined : seen)
 
 export const reportedWhenUnknown = (seen: AgentSeen, reported: AgentStatus): AgentSeen =>
-  seen !== "unknown" ? seen : reported === "done" ? "idle" : reported
+  seen !== "unknown" ? seen : reported
 
 export const agentState = Effect.fn("Runtimes.agentState")(
   (h: Runtime, terminal: Terminal): Effect.Effect<AgentSeen, RuntimeError> =>

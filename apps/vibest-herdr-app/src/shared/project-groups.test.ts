@@ -148,8 +148,8 @@ describe("otherMachines", () => {
 })
 
 describe("loudest", () => {
-  it("ranks blocked, working, done, idle", () => {
-    expect(loudest(["idle", "done"])).toBe("done")
+  it("ranks blocked, working, unseen_turn, idle", () => {
+    expect(loudest(["idle", "unseen_turn"])).toBe("unseen_turn")
     expect(loudest(["working", "blocked"])).toBe("blocked")
     expect(loudest([])).toBe("idle")
   })

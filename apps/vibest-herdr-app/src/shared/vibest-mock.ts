@@ -106,7 +106,7 @@ export const mockState = (now: number): VibestState => ({
   sessions: [
     session("p-vibest", LOCAL, "entry", "working", 1, now, "p-vibest-entry"),
     session("p-vibest", LOCAL, "Fix slow session list", "working", 3, now),
-    session("p-vibest", LOCAL, "Review web hub PR", "done", 12, now),
+    session("p-vibest", LOCAL, "Review web hub PR", "unseen_turn", 12, now),
     session("m-vibest", "mac-mini", "entry", "idle", 40, now, "m-vibest-entry"),
     session("m-vibest", "mac-mini", "Loopback WebSocket for Watch", "working", 2, now),
     session("p-fork", LOCAL, "entry", "idle", 300, now, "p-fork-entry"),

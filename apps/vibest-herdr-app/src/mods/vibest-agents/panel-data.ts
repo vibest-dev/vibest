@@ -1,5 +1,6 @@
 import type { Project } from "@vibest/schema/project"
 import { ProjectFolder } from "@vibest/schema/project-folder"
+import type { AgentStatus } from "@vibest/schema/session"
 
 import type { PanelFile } from "../../shared/panel-file.ts"
 import type { AgentRow, MachineMember, ProjectGroup } from "../../shared/project-groups.ts"
@@ -224,8 +225,15 @@ export interface AgentCards {
   readonly finished: readonly AgentCard[]
 }
 
-const urgency = (card: AgentCard): number =>
-  card.asks.length > 0 || card.session.status === "blocked" ? 2 : card.session.status === "working" ? 1 : 0
+const URGENCY = {
+  idle: 0,
+  working: 1,
+  blocked: 2,
+  unseen_turn: 0,
+  unknown: 0,
+} as const satisfies Record<AgentStatus, number>
+
+const urgency = (card: AgentCard): number => (card.asks.length > 0 ? 2 : URGENCY[card.session.status])
 
 const byUrgencyThenRecent = (a: AgentCard, b: AgentCard): number =>
   urgency(b) - urgency(a) || (b.session.session.activeAt ?? 0) - (a.session.session.activeAt ?? 0)
@@ -285,13 +293,23 @@ const agentItem = (card: AgentCard, title: string): FocusItem => ({
   session: card.session,
 })
 
+const focusOfStatus: Record<AgentStatus, "working" | "stuck" | "unseen" | null> = {
+  idle: null,
+  working: "working",
+  blocked: "stuck",
+  unseen_turn: "unseen",
+  unknown: null,
+}
+
 export const focusOf = (
   cards: AgentCards,
   issues: readonly VibestIssue[],
   attention: readonly VibestAttention[],
 ): Focus => {
   const all = [...cards.active, ...cards.finished]
-  const quiet = (card: AgentCard, status: string): boolean => card.session.status === status && card.asks.length === 0
+
+  const quiet = (card: AgentCard, kind: "working" | "stuck" | "unseen"): boolean =>
+    focusOfStatus[card.session.status] === kind && card.asks.length === 0
 
   const asked = attention.flatMap((ask): FocusItem[] => {
     const session = all.find((card) => card.session.session.sessionId === ask.sessionId)?.session ?? null
@@ -302,7 +320,7 @@ export const focusOf = (
   })
 
   const stuck = all.flatMap((card) =>
-    quiet(card, "blocked") ? [agentItem(card, `${card.session.session.title} is waiting for you`)] : [],
+    quiet(card, "stuck") ? [agentItem(card, `${card.session.session.title} is waiting for you`)] : [],
   )
 
   const inReview = issues.flatMap((issue): FocusItem[] =>
@@ -319,7 +337,7 @@ export const focusOf = (
   )
 
   const finished = all.flatMap((card) =>
-    quiet(card, "done") ? [agentItem(card, `${card.session.session.title} finished`)] : [],
+    quiet(card, "unseen") ? [agentItem(card, `${card.session.session.title} has an unseen turn`)] : [],
   )
 
   const working = all.flatMap((card) => (quiet(card, "working") ? [agentItem(card, card.session.session.title)] : []))

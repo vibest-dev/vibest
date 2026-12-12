@@ -14,12 +14,12 @@ test("an event that arrives while the list read is in flight is applied after th
   const read = view.arrive({ type: "server.connected" })
 
   expect(read).toBe(1)
-  expect(view.arrive(status("done", 1))).toBeNull()
+  expect(view.arrive(status("unseen_turn", 1))).toBeNull()
   expect(view.statuses.size).toBe(0)
 
   view.answer(read!, { sessions: [session], statuses: [{ sessionId: "s1", status: "working", finishedTurns: 0 }] })
 
-  expect(view.statuses.get("s1")).toEqual({ sessionId: "s1", status: "done", finishedTurns: 1 })
+  expect(view.statuses.get("s1")).toEqual({ sessionId: "s1", status: "unseen_turn", finishedTurns: 1 })
   expect(view.sessions.get("s1")).toEqual(session)
 })
 

@@ -1,3 +1,4 @@
+import type { AgentStatus } from "@vibest/schema/session"
 import { type AsyncContext, type Context, div, type Element } from "gpui-kit"
 import { hc, notify, openOverlay, type PaneInfo, panes, run, setShared, shared, type SpaceInfo, spaces } from "herdr"
 
@@ -36,7 +37,7 @@ import {
 } from "./project-tabs.ts"
 import { SMALL } from "./text-size.ts"
 import type { Theme } from "./theme-colors.ts"
-import { LOCAL, type VibestSession } from "./vibest-model.ts"
+import { AWAITS_SEEN, LOCAL, STATUS_TONE, type VibestSession } from "./vibest-model.ts"
 import { launch, markSeen } from "./vibest-source.ts"
 import { SIGNAL } from "./view-state-slots.ts"
 import { viewState } from "./view-state.ts"
@@ -55,32 +56,21 @@ export const relativeTime = (at: number | null, now: number): string => {
   return hours < 24 ? `${hours}h` : `${Math.floor(hours / 24)}d`
 }
 
-const labelOf = (status: string): string | null => {
-  switch (status) {
-    case "working":
-      return "Working"
-    case "blocked":
-      return "Needs you"
-    case "done":
-      return "Done"
-    default:
-      return null
-  }
+const LABEL: Record<AgentStatus, string | null> = {
+  idle: null,
+  working: "Working",
+  blocked: "Needs you",
+  unseen_turn: "Unseen",
+  unknown: null,
 }
 
-export const statusText = (t: Theme, status: string): Element | null => {
-  const label = labelOf(status)
+export const statusText = (t: Theme, status: AgentStatus): Element | null => {
+  const label = LABEL[status]
 
-  return label === null
-    ? null
-    : div()
-        .flex_none()
-        .text_size(SMALL())
-        .text_color(t[status] ?? t.foreground)
-        .child(label)
+  return label === null ? null : div().flex_none().text_size(SMALL()).text_color(t[STATUS_TONE[status]]).child(label)
 }
 
-export const statusLabel = (status: string): string => labelOf(status) ?? "Idle"
+export const statusLabel = (status: AgentStatus): string => LABEL[status] ?? "Idle"
 
 const RECENT_KEEP = 8
 const FOCUS_TRIES = 30
@@ -887,7 +877,7 @@ export const seeFinished = (sessions: readonly VibestSession[], seenSent: Set<st
   const drawn = drawnTerminals()
 
   for (const s of sessions) {
-    if (s.machine !== LOCAL || s.status !== "done" || s.finishedTurns === null) continue
+    if (s.machine !== LOCAL || !AWAITS_SEEN[s.status] || s.finishedTurns === null) continue
 
     const key = `${s.session.sessionId}:${s.finishedTurns}`
 

@@ -10,7 +10,7 @@ import { Text } from "./text.ts"
 
 export * as Session from "./session.ts"
 
-export const AgentStatus = Schema.Literals(["idle", "working", "blocked", "done", "unknown"])
+export const AgentStatus = Schema.Literals(["idle", "working", "blocked", "unseen_turn", "unknown"])
 
 export type AgentStatus = typeof AgentStatus.Type
 
