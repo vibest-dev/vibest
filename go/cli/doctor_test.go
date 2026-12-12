@@ -135,3 +135,13 @@ func TestDoctorQueriesServerFormatsAllSectionsAndEmitsUpdateNotice(t *testing.T)
 		t.Fatalf("%q", out.Stderr)
 	}
 }
+
+func TestDoctorNotesTestBuiltins(t *testing.T) {
+	if got := testBuiltinsFindings(""); got != nil {
+		t.Fatal(got)
+	}
+	got := testBuiltinsFindings("/tmp/w")
+	if len(got) != 1 || got[0].Mark != update.MarkNote || !strings.Contains(got[0].Text, "VIBEST_TEST_BUILTINS is set") {
+		t.Fatal(got)
+	}
+}

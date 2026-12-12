@@ -65,7 +65,7 @@ const ownPrompt = (system: string, mark: string) => system.includes(mark) && !sy
 
 const claudeAgentsPlugin = (folder: string) => `import fs from "node:fs"
 import path from "node:path"
-import { Plugin } from "@vibest/plugin/effect"
+import { Plugin } from "@vibest/plugin/builtin"
 import { Effect } from "effect"
 const folder = ${JSON.stringify(folder)}
 const parse = (text) => {
@@ -94,7 +94,7 @@ const shownDescription = async (w: World, id: string) =>
 
 const blockingObserver = (dir: string) => `import fs from "node:fs"
 import { Effect } from "effect"
-import { Plugin } from "@vibest/plugin/effect"
+import { Plugin } from "@vibest/plugin/builtin"
 const dir = ${JSON.stringify(dir)}
 export default Plugin.define({
   id: "slow-teardown",

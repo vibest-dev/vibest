@@ -139,7 +139,7 @@ const fileReadingModel = () => {
 }
 
 const filesPlugin = (out: string) => `import fs from "node:fs"
-import { Plugin } from "@vibest/plugin/effect"
+import { Plugin } from "@vibest/plugin/builtin"
 import { Effect } from "effect"
 export default Plugin.define({
   id: "see-files",

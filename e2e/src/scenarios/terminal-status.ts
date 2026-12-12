@@ -308,7 +308,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "G7",
     title:
-      "a user plugin adds a runtime (over an isolated herdr-core) and routes a Pi subagent to it: the subagent starts in that runtime's terminal and its result arrives",
+      "a built-in plugin adds a runtime (over an isolated herdr-core) and routes a Pi subagent to it: the subagent starts in that runtime's terminal and its result arrives",
     run: (w, evidence) =>
       statusCore(w, evidence, "G7", "pi", async ({ env, model, hc, terminal, worker }) => {
         const piConfig = await piShadow(path.join(w.root, "pi-status"), "first-run", {

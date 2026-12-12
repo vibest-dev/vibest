@@ -1,4 +1,4 @@
-import type { Harness as PluginHarness } from "@vibest/plugin/effect"
+import type { Harness as PluginHarness } from "@vibest/plugin/builtin"
 import type { HarnessListingReason } from "@vibest/schema/session"
 import { Cause, Config, Data, Effect, Predicate, Schema, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"

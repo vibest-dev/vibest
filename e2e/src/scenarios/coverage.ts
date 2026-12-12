@@ -80,7 +80,7 @@ const executed = async (w: World, code: string, args: ReadonlyArray<string> = []
   return { ...ran, text: `${ran.stdout}${ran.stderr}`, parsed }
 }
 
-const harnessPlugin = (dir: string) => `import { Plugin } from "@vibest/plugin/effect"
+const harnessPlugin = (dir: string) => `import { Plugin } from "@vibest/plugin/builtin"
 const base = {
   ownHarnessSessionId: false,
   systemPromptInPrompt: false,
@@ -748,7 +748,7 @@ const update: ReadonlyArray<Check> = [
         )
         await fs.writeFile(
           path.join(w.vibestHome, "plugins", "sleeper.ts"),
-          `import { Plugin } from "@vibest/plugin/effect"
+          `import { Plugin } from "@vibest/plugin/builtin"
 export default Plugin.define({
   id: "e2e.sleeper",
   effect: (ctx) =>

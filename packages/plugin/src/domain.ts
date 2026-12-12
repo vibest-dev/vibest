@@ -1,6 +1,6 @@
 import type { Machine } from "@vibest/schema/machine"
-import type { Session } from "@vibest/schema/session"
-import type { Subscription, SubscriptionLimit } from "@vibest/schema/subscription"
+import { PluginContext } from "@vibest/schema/plugin-context"
+import type { SubscriptionLimit } from "@vibest/schema/subscription"
 import { Schema } from "effect"
 
 export type { Machine } from "@vibest/schema/machine"
@@ -15,23 +15,15 @@ export class SessionSendFailed extends Schema.TaggedError<SessionSendFailed>()("
   message: Schema.String,
 }) {}
 
-export class SessionHandoffFailed extends Schema.TaggedError<SessionHandoffFailed>()("SessionHandoffFailed", {
-  message: Schema.String,
-}) {}
-
 export class SessionStopFailed extends Schema.TaggedError<SessionStopFailed>()("SessionStopFailed", {
   message: Schema.String,
 }) {}
 
-export interface SessionSend {
-  readonly to: string
-  readonly text: string
-  readonly request?: string
-}
+export const SendInput = PluginContext.SendInput
 
-export interface SessionStop {
-  readonly idleSinceAt?: number
-}
+export type SessionSend = PluginContext.SendInput
+
+export type SessionStop = PluginContext.StopInput
 
 export interface SubscriptionReport {
   readonly harness: string
@@ -44,76 +36,45 @@ export interface MachineNote {
   readonly fix?: string
 }
 
-interface SessionContext {
-  readonly directory: string
-  readonly parentSessionId: string | undefined
-  readonly harnesses: ReadonlyArray<Session.HarnessInfo>
-  readonly subscriptions: ReadonlyArray<Subscription>
-}
+export type Writable<T, K extends keyof T> = Omit<T, K> & { -readonly [P in K]: T[P] }
 
-export interface SessionAgent {
-  readonly directory: string
-  readonly parentSessionId: string | undefined
-  readonly prompt: string
-  readonly files: ReadonlyArray<string>
-  readonly issues?: ReadonlyArray<IssueRef> | undefined
-  agent: string | undefined
-}
+export const { IssueRef, SessionCarrier, AgentChoice, SessionStart, ToolExecution } = PluginContext
 
-export interface SessionStartBefore extends SessionContext {
-  readonly agent: string
-  prompt: string
-  readonly files: ReadonlyArray<string>
-  harness: string | undefined
-  provider: string | undefined
-  model: string | undefined
-  machine: string
-  runtime: string | undefined
-  readonly parentRuntime: string | undefined
-  readonly issues?: ReadonlyArray<IssueRef> | undefined
-  readonly handoff?: { readonly from: SessionCarrier } | undefined
-}
+export type IssueRef = PluginContext.IssueRef
 
-export interface IssueRef {
-  readonly ref: string
-  readonly title: string
-}
+export type SessionCarrier = PluginContext.SessionCarrier
 
-export interface SessionCarrier {
-  readonly harness: string
-  readonly provider?: string | undefined
-  readonly model?: string | undefined
-}
+export type AgentChooseBefore = Writable<typeof AgentChoice.Type, "agent">
 
-export interface SessionHandoff {
-  readonly harness?: string
-  readonly provider?: string
-  readonly model?: string
-}
+export type SessionStartBefore = Writable<
+  typeof SessionStart.Type,
+  "prompt" | "harness" | "provider" | "model" | "machine" | "runtime"
+>
 
-export interface SessionToolExecuteBefore {
-  readonly session: {
-    readonly sessionId: string
-    readonly agent: string
-    readonly projectId: string
-    readonly projectDir: string
-    readonly directory: string
-  }
-  readonly tool: string
-  readonly input: Schema.JsonObject
-  readonly cwd: string
-}
+export type ToolExecuteBefore = typeof ToolExecution.Type
 
 export interface SessionHooks {
-  readonly "agent.choose": SessionAgent
   readonly "start.before": SessionStartBefore
-  readonly "tool.execute.before": SessionToolExecuteBefore
 }
 
 export interface SessionFailures extends Record<keyof SessionHooks, unknown> {
-  readonly "agent.choose": SessionRefused
   readonly "start.before": SessionRefused
-  readonly "tool.execute.before": ToolRefused
+}
+
+export interface AgentHooks {
+  readonly "experimental.choose.before": AgentChooseBefore
+}
+
+export interface AgentFailures extends Record<keyof AgentHooks, unknown> {
+  readonly "experimental.choose.before": SessionRefused
+}
+
+export interface ToolHooks {
+  readonly "experimental.execute.before": ToolExecuteBefore
+}
+
+export interface ToolFailures extends Record<keyof ToolHooks, unknown> {
+  readonly "experimental.execute.before": ToolRefused
 }
 
 export interface AgentDefinition {
@@ -141,6 +102,18 @@ export interface AgentEditor {
 export interface MachineHooks {
   readonly "connect.after": Machine.Info
   readonly "remove.after": Machine.Info
+}
+
+export const HOOKS = {
+  session: ["start.before"],
+  agent: ["experimental.choose.before"],
+  tool: ["experimental.execute.before"],
+  machine: ["connect.after", "remove.after"],
+} as const satisfies {
+  readonly session: ReadonlyArray<keyof SessionHooks>
+  readonly agent: ReadonlyArray<keyof AgentHooks>
+  readonly tool: ReadonlyArray<keyof ToolHooks>
+  readonly machine: ReadonlyArray<keyof MachineHooks>
 }
 
 export interface MachineHookOptions {

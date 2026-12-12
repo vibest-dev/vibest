@@ -1,4 +1,4 @@
-import { Harness as PluginHarness } from "@vibest/plugin/effect"
+import { Harness as PluginHarness } from "@vibest/plugin/builtin"
 import { messageOf } from "@vibest/schema/error"
 import { randomId } from "@vibest/schema/id"
 import { Layout, VibestCommand } from "@vibest/schema/layout"

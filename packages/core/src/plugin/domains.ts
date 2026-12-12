@@ -6,7 +6,7 @@ import type {
   Runtime as PluginRuntime,
   SubscriptionReport,
   Transform,
-} from "@vibest/plugin/effect"
+} from "@vibest/plugin/builtin"
 import type { HarnessUnavailable, NoRuntime } from "@vibest/schema/session"
 import type { Subscription } from "@vibest/schema/subscription"
 import type { Effect, Stream } from "effect"

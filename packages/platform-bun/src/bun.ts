@@ -29,7 +29,7 @@ import * as HerdrBun from "@vibest/herdr-sdk/bun"
 import { Mcp } from "@vibest/mcp/index"
 import * as VibestPlugin from "@vibest/plugin"
 import { pre } from "@vibest/plugin-builtins"
-import * as VibestPluginEffect from "@vibest/plugin/effect"
+import * as VibestPluginBuiltin from "@vibest/plugin/builtin"
 import * as VibestPluginHost from "@vibest/plugin/host"
 import { diagnose, parseConfigText } from "@vibest/schema/config-file"
 import { messageOf } from "@vibest/schema/error"
@@ -45,7 +45,19 @@ import * as TcpListener from "@vibest/server/tcp-listener"
 import { UpdateCheck } from "@vibest/server/update-check"
 import { LayerNode } from "@vibest/util/layer-node"
 import * as effect from "effect"
-import { Cause, Duration, Effect, FileSystem, Layer, Predicate, Schedule, type Scope, Stdio, Stream } from "effect"
+import {
+  Cause,
+  Duration,
+  Effect,
+  FileSystem,
+  Layer,
+  Predicate,
+  Queue,
+  Schedule,
+  type Scope,
+  Stdio,
+  Stream,
+} from "effect"
 import { Digest, SecureRandom } from "effect/crypto"
 import { FetchHttpClient, type HttpClient } from "effect/http"
 import * as ChildProcess from "effect/process/ChildProcess"
@@ -189,19 +201,70 @@ export const runMain = BunRuntime.runMain
 
 type ModuleExports = Bun.OnLoadResultObject["exports"]
 
-const provided = new Map<string, ModuleExports>([
-  ["effect", effect],
+const publicModules = new Map<string, ModuleExports>([
   ["@vibest/plugin", VibestPlugin],
-  ["@vibest/plugin/effect", VibestPluginEffect],
-  ["@vibest/plugin/host", VibestPluginHost],
-  ["effect/process/ChildProcess", ChildProcess],
-  ["effect/process/ChildProcessSpawner", ChildProcessSpawner],
+  ["effect", effect],
   ...Object.entries(effect).flatMap(([name, value]): ReadonlyArray<readonly [string, ModuleExports]> =>
     /^[A-Z]/.test(name) && Predicate.isObject(value) ? [[`effect/${name}`, value]] : [],
   ),
 ])
 
-const providedPackages: ReadonlySet<string> = new Set(provided.keys().map(packageName))
+const builtinModules = new Map<string, ModuleExports>([
+  ...publicModules,
+  ["@vibest/plugin/builtin", VibestPluginBuiltin],
+  ["@vibest/plugin/host", VibestPluginHost],
+  ["effect/process/ChildProcess", ChildProcess],
+  ["effect/process/ChildProcessSpawner", ChildProcessSpawner],
+])
+
+const testBuiltins = (process.env.VIBEST_TEST_BUILTINS ?? "")
+  .split(path.delimiter)
+  .filter((dir) => dir !== "" && fs.existsSync(dir))
+  .map((dir) => fs.realpathSync(dir))
+
+const publicPackages: ReadonlySet<string> = new Set(publicModules.keys().map(packageName))
+
+const builtinPackages: ReadonlySet<string> = new Set(builtinModules.keys().map(packageName))
+
+const underTestBuiltins = (file: string) =>
+  testBuiltins.some((dir) => file.startsWith(dir.endsWith(path.sep) ? dir : dir + path.sep))
+
+const isTestBuiltin = (file: string) => underTestBuiltins(fs.realpathSync(file))
+
+const TEST_BUILTIN = "vibest-test-builtin:"
+
+const BUILTIN_IMPORT = /(\bfrom\s*|\bimport\s*\(?\s*)(["'])(effect(?:\/[A-Za-z/]+)?|@vibest\/plugin\/[a-z]+)\2/g
+
+const SOURCE = /\.([cm]?[jt]sx?)(\?.*)?$/
+
+const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+
+const loaderOf = (extension: string) =>
+  extension.includes("ts") ? (extension.endsWith("x") ? "tsx" : "ts") : extension.endsWith("x") ? "jsx" : "js"
+
+const withTestBuiltins = (build: Bun.PluginBuilder) => {
+  if (testBuiltins.length === 0) return
+
+  for (const [name, value] of builtinModules)
+    build.module(TEST_BUILTIN + name, () => ({ exports: value, loader: "object" }))
+
+  const filter = new RegExp(
+    `^(${testBuiltins.map((dir) => escaped(dir + path.sep)).join("|")})(?!.*/node_modules/).*${SOURCE.source}`,
+  )
+
+  build.onLoad({ filter }, (args) => {
+    const file = args.path.replace(/\?.*$/, "")
+
+    return {
+      contents: fs
+        .readFileSync(file, "utf8")
+        .replace(BUILTIN_IMPORT, (whole, before: string, quote: string, name: string) =>
+          builtinModules.has(name) ? before + quote + TEST_BUILTIN + name + quote : whole,
+        ),
+      loader: loaderOf(SOURCE.exec(file)?.[1] ?? "ts"),
+    }
+  })
+}
 
 export const parseJsonc = (text: string) => parseConfigText(text)
 
@@ -218,13 +281,27 @@ export const makePluginLoader = (): PluginLoader["Service"] => {
         setup(build) {
           const object = (exports: ModuleExports) => () => ({ exports, loader: "object" as const })
 
-          for (const [name, value] of provided) build.module(name, object(value))
+          for (const [name, value] of publicModules) build.module(name, object(value))
           keyLocalImports(build)
+          withTestBuiltins(build)
         },
       })
     }),
     parseJsonc,
-    graph: (entry) => graph(entry, providedPackages),
+    graph: (entry) => graph(entry, isTestBuiltin(entry) ? builtinPackages : publicPackages),
+    builtin: isTestBuiltin,
+    rejections: Stream.callback<unknown>((queue) =>
+      Effect.acquireRelease(
+        Effect.sync(() => {
+          const rejected: NodeJS.UnhandledRejectionListener = (reason) => void Queue.offerUnsafe(queue, reason)
+
+          process.on("unhandledRejection", rejected)
+
+          return rejected
+        }),
+        (rejected) => Effect.sync(() => void process.off("unhandledRejection", rejected)),
+      ),
+    ),
     load,
     watch,
   }

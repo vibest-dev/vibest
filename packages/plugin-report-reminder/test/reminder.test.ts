@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import type { Context } from "@vibest/plugin/effect"
+import type { Context } from "@vibest/plugin/builtin"
 import { Effect, Stream } from "effect"
 
 import reminder from "../src/index.ts"
@@ -42,7 +42,9 @@ describe("vibest.report-reminder", () => {
 
         const ctx: Context = {
           options: {},
-          agent: { transform: () => Effect.succeed(registration) },
+          failed: () => undefined,
+          agent: { hook: () => Effect.succeed(registration), transform: () => Effect.succeed(registration) },
+          tool: { hook: () => Effect.succeed(registration) },
           machine: { hook: () => Effect.succeed(registration) },
           runtime: { transform: () => Effect.succeed(registration) },
           harness: { transform: () => Effect.succeed(registration) },
@@ -75,9 +77,8 @@ describe("vibest.report-reminder", () => {
               }),
             status: () => Effect.succeed(undefined),
             sentIn: (_, execution) => Effect.succeed(stored.get(execution) ?? 0),
-            send: (input) => Effect.sync(() => void requests.push(input.request ?? "")),
+            send: (_, input) => Effect.sync(() => void requests.push(input.requestId ?? "")),
             stop: () => Effect.succeed(false),
-            handoff: () => Effect.succeed(""),
           },
         }
 

@@ -1,4 +1,4 @@
-import type * as VibestPlugin from "@vibest/plugin/effect"
+import type * as VibestPlugin from "@vibest/plugin/builtin"
 import type { SessionRefused, PluginInfo, PluginsNotActive, Routing } from "@vibest/schema/plugin"
 import type { AgentNotFound } from "@vibest/schema/session"
 import { Context, type Effect } from "effect"
@@ -27,13 +27,13 @@ export interface RunDecision extends Routing {
 
 export interface Interface {
   readonly agent: (
-    input: Omit<VibestPlugin.SessionAgent, "agent">,
+    input: Omit<VibestPlugin.AgentChooseBefore, "agent">,
   ) => Effect.Effect<string, SessionRefused | PluginsNotActive>
   readonly start: (
     input: StartInput,
     inherit?: LaunchChoice,
   ) => Effect.Effect<RunDecision, SessionRefused | PluginsNotActive | AgentNotFound>
-  readonly guard: (event: VibestPlugin.SessionToolExecuteBefore) => Effect.Effect<string | undefined>
+  readonly guard: (event: VibestPlugin.ToolExecuteBefore) => Effect.Effect<string | undefined>
   readonly list: Effect.Effect<ReadonlyArray<PluginInfo>>
   readonly configProblems: Effect.Effect<ReadonlyArray<string>>
   readonly settled: Effect.Effect<boolean>

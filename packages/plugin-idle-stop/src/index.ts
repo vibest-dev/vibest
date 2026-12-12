@@ -1,4 +1,4 @@
-import { Plugin, type PluginOptions, type Session } from "@vibest/plugin/effect"
+import { Plugin, type PluginOptions, type Session } from "@vibest/plugin/builtin"
 import { Clock, Duration, Effect, Predicate, Schedule } from "effect"
 
 const ID = "vibest.idle-stop"
@@ -18,10 +18,9 @@ export default Plugin.define({
     const idle = Duration.minutes(minutes)
 
     const tell = (session: Session.Info) =>
-      ctx.session.send({
-        to: session.parentSessionId!,
+      ctx.session.send(session.parentSessionId!, {
         text: `${session.title} (${session.sessionId}) was idle for ${minutes} minutes and was stopped. Send it a message with vibest send to resume it; archive it with vibest archive when you no longer need it.`,
-        request: `${ID}:${session.sessionId}:${session.activeAt}`,
+        requestId: `${ID}:${session.sessionId}:${session.activeAt}`,
       })
 
     const stop = (session: Session.Info) =>

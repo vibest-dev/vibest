@@ -25,7 +25,7 @@ const writePlugin = async (w: World, id: string, effect: string) => {
   await fs.mkdir(path.dirname(file), { recursive: true })
   await fs.writeFile(
     `${file}.tmp`,
-    `import { Plugin } from "@vibest/plugin/effect"
+    `import { Plugin } from "@vibest/plugin/builtin"
 import { Effect } from "effect"
 export default Plugin.define({ id: ${JSON.stringify(id)}, effect: (ctx) => ${effect} })
 `,
@@ -93,7 +93,7 @@ const factLines = (file: string): Promise<Array<string>> =>
     () => [],
   )
 
-const observer = (file: string, types: string) => `import { Plugin } from "@vibest/plugin/effect"
+const observer = (file: string, types: string) => `import { Plugin } from "@vibest/plugin/builtin"
 import { Effect, Stream } from "effect"
 import fs from "node:fs"
 export default Plugin.define({
@@ -156,7 +156,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "G6",
     title:
-      "a user plugin's harness.transform points Pi at another binary: `vibest harness ls` shows it, the next `vibest run --harness pi` starts it, and removing the plugin restores the builtin `pi`",
+      "a built-in plugin's harness.transform points Pi at another binary: `vibest harness ls` shows it, the next `vibest run --harness pi` starts it, and removing the plugin restores the builtin `pi`",
     run: async (w) => {
       needs("pi", "herdr")
       const { model, dir } = await fakePi(w, "wrap")
@@ -355,7 +355,7 @@ const checks: ReadonlyArray<Check> = [
         await fs.mkdir(folder, { recursive: true })
         await fs.writeFile(
           path.join(folder, "index.ts"),
-          `import { Plugin } from "@vibest/plugin/effect"
+          `import { Plugin } from "@vibest/plugin/builtin"
 import { Effect } from "effect"
 export default Plugin.define({ id: "user-${n + 1}", effect: () => Effect.void })
 `,

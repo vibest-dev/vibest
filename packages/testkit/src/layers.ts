@@ -9,7 +9,7 @@ import { Git } from "@vibest/core/worktree/git"
 import { FakeRuntime, type FakeRuntimeOptions } from "@vibest/plugin/fakes/fake-runtime"
 import { parseConfigText } from "@vibest/schema/config-file"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Effect, Layer } from "effect"
+import { Effect, Layer, Stream } from "effect"
 import { SqlClient } from "effect/sql"
 
 import { memorySqlite, services } from "./bun.ts"
@@ -70,6 +70,8 @@ export const base: LayerNode.Replacements = [
       parseJsonc: (text) => parseConfigText(text),
       graph: () => ({ files: [], unresolved: [] }),
       load: () => Promise.reject(new Error("the test plugin loader loads no module")),
+      builtin: () => false,
+      rejections: Stream.empty,
       watch: () => () => undefined,
     }),
   ),

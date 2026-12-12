@@ -1,4 +1,4 @@
-import type { Runtime } from "@vibest/plugin/effect"
+import type { Runtime } from "@vibest/plugin/builtin"
 import type { AgentStatus } from "@vibest/schema/session"
 
 export const unseenDone = (status: AgentStatus, seen: Runtime.Seen | undefined): AgentStatus =>

@@ -1,7 +1,7 @@
 import { NodeFileSystem, NodePath } from "@effect/platform-node-shared"
-import type * as VibestPlugin from "@vibest/plugin/effect"
-import { Runtime as RuntimeApi } from "@vibest/plugin/effect"
-import { launchLine, typedLine } from "@vibest/plugin/effect/launch"
+import type * as VibestPlugin from "@vibest/plugin/builtin"
+import { Runtime as RuntimeApi } from "@vibest/plugin/builtin"
+import { launchLine, typedLine } from "@vibest/plugin/builtin/launch"
 import { Host } from "@vibest/plugin/host"
 import { REX_CALLER_ENV as CALLER_ENV } from "@vibest/schema/caller-env"
 import {

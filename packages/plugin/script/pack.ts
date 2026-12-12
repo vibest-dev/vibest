@@ -72,7 +72,7 @@ fs.mkdirSync(packsDir, { recursive: true })
 
 try {
   const bundled = await Bun.build({
-    entrypoints: [path.join(pluginDir, "src/promise/index.ts"), path.join(pluginDir, "src/effect/index.ts")],
+    entrypoints: [path.join(pluginDir, "src/public/index.ts")],
     root: path.join(pluginDir, "src"),
     outdir: distDir,
     format: "esm",
@@ -126,16 +126,7 @@ try {
           types: [],
           customConditions: [],
         },
-        include: [path.join(pluginDir, "src/**/*.ts")],
-        exclude: [
-          path.join(pluginDir, "src/host.ts"),
-          path.join(pluginDir, "src/testing.ts"),
-          path.join(pluginDir, "src/effect/launch.ts"),
-          path.join(pluginDir, "src/effect/capture.ts"),
-          path.join(pluginDir, "src/effect/reconnect.ts"),
-          path.join(pluginDir, "src/limits.ts"),
-          path.join(pluginDir, "src/promise/adapter.ts"),
-        ],
+        include: [path.join(pluginDir, "src/public/index.ts")],
       },
       null,
       2,
@@ -143,8 +134,8 @@ try {
   )
   run([tscBin, "-p", pluginTsconfig], repoRoot)
 
-  if (fs.existsSync(path.join(distDir, "effect/launch.d.ts"))) {
-    console.error("@vibest/plugin pack: internal dist/effect/launch.d.ts must not be emitted")
+  if (fs.existsSync(path.join(distDir, "builtin")) || fs.existsSync(path.join(distDir, "public/adapter.d.ts"))) {
+    console.error("@vibest/plugin pack: the built-in context must not be emitted")
     process.exit(1)
   }
 
@@ -163,7 +154,9 @@ try {
     }
   }
 
-  const { "@vibest/schema": _, ...remainingDeps } = pkg.dependencies
+  const effectVersion: unknown = JSON.parse(
+    fs.readFileSync(path.join(pluginDir, "node_modules/effect/package.json"), "utf8"),
+  ).version
 
   const packed = {
     name: pkg.name,
@@ -174,17 +167,16 @@ try {
     files: ["dist", "README.md", "LICENSE", "NOTICE"],
     type: pkg.type,
     exports: {
-      ".": { types: "./dist/promise/index.d.ts", import: "./dist/promise/index.js" },
-      "./effect": { types: "./dist/effect/index.d.ts", import: "./dist/effect/index.js" },
-      "./effect/launch": null,
+      ".": { types: "./dist/public/index.d.ts", import: "./dist/public/index.js" },
+      "./builtin": null,
+      "./builtin/launch": null,
       "./host": null,
-      "./promise/adapter": null,
+      "./public/adapter": null,
       "./testing": null,
       "./fakes/*": null,
     },
     publishConfig: pkg.publishConfig,
-    ...(Object.keys(remainingDeps).length > 0 ? { dependencies: remainingDeps } : undefined),
-    peerDependencies: pkg.peerDependencies,
+    peerDependencies: { effect: effectVersion },
   }
 
   const staged = path.join(tmpConfigs, "package")

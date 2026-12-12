@@ -1,4 +1,4 @@
-import type { Harness } from "@vibest/plugin/effect"
+import type { Harness } from "@vibest/plugin/builtin"
 import type { SubscriptionAccount } from "@vibest/schema/subscription"
 import { Effect, Predicate, Schema } from "effect"
 
