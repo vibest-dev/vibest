@@ -1,4 +1,4 @@
-export type { PublicDurableEvent, PublicEventOf, PublicEventType } from "./durable-event-manifest.ts"
+export type { PublicEventOf, PublicEventType } from "./durable-event-manifest.ts"
 
 export * as PluginContext from "./plugin-public.ts"
 
