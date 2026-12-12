@@ -11,8 +11,8 @@ name: Release
 # stable yet, the base of the highest beta: 0.0.1-beta.20 with patch is 0.0.1). version overrides the bump with an exact
 # version. Either way it must be newer than every release: x.y.z-beta.n is a beta, x.y.z is stable. bumpp sets it in
 # every package.json of VERSIONED, in each job's own checkout only. A stable release needs notes (release_notes, or a
-# CHANGELOG.md section for the version); a beta's are optional. A stable release goes to npm's `latest` and is GitHub's
-# Latest release; a beta goes to npm's `beta` and is a GitHub prerelease, so Latest is always the newest stable
+# CHANGELOG.md section for the version); a beta's are optional. During Public Beta, a stable release goes to npm's
+# `latest` and `beta` and is GitHub's Latest; a beta goes only to npm's `beta` and is a GitHub prerelease
 # (.agents/rules/release.md section 4).
 # Started by hand, not by a push to main: the owner chooses when. The file name stays release.yml: npm trusted
 # publishing binds each package to it.
@@ -221,7 +221,9 @@ jobs:
             [ "$level" = warning ] || exit 1
           fi
           { echo "version=$version"; echo "dist_tag=$dist_tag"; echo "channel=$channel"; } >> "$GITHUB_OUTPUT"
-          echo "Release $version ($channel) of $(git rev-parse HEAD) under the npm dist-tag $dist_tag" >> "$GITHUB_STEP_SUMMARY"
+          npm_tags=$dist_tag
+          if [ "$channel" = stable ]; then npm_tags="latest and beta"; fi
+          echo "Release $version ($channel) of $(git rev-parse HEAD) on npm ($npm_tags)" >> "$GITHUB_STEP_SUMMARY"
       - name: The gate checks the e2e jobs leave out
         run: |
           {
@@ -627,16 +629,22 @@ jobs:
         with:
           ref: ${{ needs.plan.outputs.sha }}
 
-      # Trusted publishing (OIDC, no token) needs npm 11.5.1 or later.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: 26.13.0
-      - name: npm supports trusted publishing
+          node-version: 26.15.0
+      - name: Check npm for trusted publishing and dist-tags
         run: |
           v=$(npm --version)
-          node -e 'const [a, b, c] = process.argv[1].split(".").map(Number); process.exit(a > 11 || (a === 11 && (b > 5 || (b === 5 && c >= 1))) ? 0 : 1)' "$v" \
-            || { echo "::error::npm $v cannot publish with OIDC; it needs 11.5.1 or later"; exit 1; }
-          echo "npm $v"
+          if [ "$v" != 11.21.3 ]; then echo "::error::expected npm 11.21.3, got $v"; exit 1; fi
+
+      - name: Refuse to resume a superseded Public Beta release
+        if: env.CHANNEL == 'stable' && github.run_attempt != '1'
+        run: |
+          newest=$(git ls-remote --tags --refs origin 'v*' \
+            | sed -En 's#.*refs/tags/v([0-9]+\.[0-9]+\.[0-9]+)(-beta\.[0-9]+)?$#\1#p' | sort -V | tail -1)
+          if ! printf '%s\n' "$newest" "$VERSION" | sort -VC; then
+            echo "::error::a release on $newest supersedes $VERSION; refusing to move npm tags backwards"; exit 1
+          fi
 
       # The checked tarballs, not rebuilt or repacked, dependencies first (publish-order). Publishing is not atomic: a
       # failure can leave only some packages released. A re-run keeps each package already on npm with this exact
@@ -737,3 +745,20 @@ jobs:
           fi
           tag=$(tagged)
           if [ "$tag" != "$SHA" ]; then echo "::error::v$VERSION tags ${tag:-nothing}, not $SHA"; exit 1; fi
+
+      - name: Point npm beta at the Public Beta release
+        if: env.CHANNEL == 'stable'
+        run: |
+          while read -r name _; do
+            tags=$(npm dist-tag ls "$name" </dev/null)
+            latest=$(awk '$1 == "latest:" { print $2 }' <<<"$tags")
+            beta=$(awk '$1 == "beta:" { print $2 }' <<<"$tags")
+            if [ "$latest" != "$VERSION" ]; then
+              echo "::error::$name latest is ${latest:-missing}, expected $VERSION; leaving beta alone"; exit 1
+            fi
+            if [ "$beta" = "$VERSION" ]; then echo "$name beta already points to $VERSION; kept"; continue; fi
+            if [ -n "$beta" ] && ! printf '%s\n' "${beta%-beta.*}" "$VERSION" | sort -VC; then
+              echo "::error::$name beta is $beta; refusing to move it back to $VERSION"; exit 1
+            fi
+            npm dist-tag add "$name@$VERSION" beta </dev/null
+          done < "$RUNNER_TEMP/release/npm/publish-order"
