@@ -11,58 +11,62 @@ import { withTempDirAsync } from "./support.ts"
 
 const added: McpSchema.ServerConfig = { type: "remote", url: "https://example.com/mcp" }
 
+const migrated: McpSchema.ServerConfig = {
+  type: "local",
+  command: ["srv"],
+  directory: "/work",
+  timeout: { startupMs: 1000, catalogMs: 2000, executionMs: 3000 },
+}
+
 const run = <A, E>(effect: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path>) =>
   effect.pipe(Effect.provide(BunServices.layer), Effect.runPromise)
 
+const read = (fileSystem: FileSystem.FileSystem, configPath: string) => readConfigFile(fileSystem, configPath)
+
 describe("mcp.json", () => {
-  it("a file in the previous shape loads with its directory and timeouts, and the next write keeps them in the new shape", async () => {
+  it("loads a previous-shape entry in the new shape, and rewrites only that entry when it is the one written", async () => {
     await withTempDirAsync("vibest-mcp-config-", async (dir) => {
       const configPath = path.join(dir, "mcp.json")
-      fs.writeFileSync(
-        configPath,
-        JSON.stringify({
-          mcpServers: {
-            old: {
-              type: "local",
-              command: ["srv"],
-              cwd: "/work",
-              timeout: { startup: 1000, catalog: 2000, execution: 3000 },
-            },
-          },
-        }),
-      )
 
-      const written = await run(
+      const old = {
+        type: "local",
+        command: ["srv"],
+        cwd: "/work",
+        timeout: { startup: 1000, catalog: 2000, execution: 3000 },
+      }
+
+      fs.writeFileSync(configPath, JSON.stringify({ mcpServers: { old } }))
+
+      const afterAdd = await run(
         Effect.gen(function* () {
           const fileSystem = yield* FileSystem.FileSystem
-          const existing = yield* readConfigFile(fileSystem, configPath)
+          const existing = yield* read(fileSystem, configPath)
 
-          expect(existing.old).toEqual({
-            type: "local",
-            command: ["srv"],
-            directory: "/work",
-            timeout: { startupMs: 1000, catalogMs: 2000, executionMs: 3000 },
-          })
+          expect(existing.old).toEqual(migrated)
 
           yield* insertServer(fileSystem, yield* Path.Path, configPath, "added", added)
 
-          return yield* fileSystem.readFileString(configPath)
+          return JSON.parse(yield* fileSystem.readFileString(configPath))
         }),
       )
 
-      expect(JSON.parse(written).mcpServers).toEqual({
-        old: {
-          type: "local",
-          command: ["srv"],
-          directory: "/work",
-          timeout: { startupMs: 1000, catalogMs: 2000, executionMs: 3000 },
-        },
-        added: { type: "remote", url: "https://example.com/mcp" },
-      })
+      expect(afterAdd).toEqual({ mcpServers: { old, added } })
+
+      const afterReplace = await run(
+        Effect.gen(function* () {
+          const fileSystem = yield* FileSystem.FileSystem
+
+          yield* insertServer(fileSystem, yield* Path.Path, configPath, "old", migrated)
+
+          return JSON.parse(yield* fileSystem.readFileString(configPath))
+        }),
+      )
+
+      expect(afterReplace).toEqual({ mcpServers: { old: migrated, added } })
     })
   })
 
-  it("adding a server leaves a file that does not parse untouched and names the file", async () => {
+  it("leaves a file that is not JSON, or whose mcpServers is not an object, unchanged", async () => {
     await withTempDirAsync("vibest-mcp-config-", async (dir) => {
       const configPath = path.join(dir, "mcp.json")
 
@@ -86,111 +90,128 @@ describe("mcp.json", () => {
       expect(error).toBeInstanceOf(McpSchema.ConfigError)
       expect(error.message.startsWith(`${configPath}: `)).toBe(true)
       expect(fs.readFileSync(configPath, "utf8")).toBe(original)
+
+      const listed = `{ "$schema": "https://example.com/mcp.schema.json", "mcpServers": [] }`
+      fs.writeFileSync(configPath, listed)
+
+      const refused = await run(
+        Effect.gen(function* () {
+          const fileSystem = yield* FileSystem.FileSystem
+
+          return yield* insertServer(fileSystem, yield* Path.Path, configPath, "added", added).pipe(Effect.flip)
+        }),
+      )
+
+      expect(refused.message).toContain("mcpServers must be a JSON object")
+      expect(fs.readFileSync(configPath, "utf8")).toBe(listed)
     })
   })
 
-  it("adding a server keeps a valid server and an entry that does not decode, byte for byte", async () => {
+  it("reads servers beside $schema, and an add keeps the schema and a note on another server", async () => {
     await withTempDirAsync("vibest-mcp-config-", async (dir) => {
       const configPath = path.join(dir, "mcp.json")
-      const future = `{"type" : "later", "when":"soon"}`
-
-      const original = `{
-  "mcpServers": {
-    "kept": { "type": "local", "command": ["stay"] },
-    "future": ${future}
-  }
-}
-`
-
-      fs.writeFileSync(configPath, original)
+      const kept = { type: "local", command: ["stay"], note: "mine" }
+      fs.writeFileSync(
+        configPath,
+        JSON.stringify({ $schema: "https://example.com/mcp.schema.json", mcpServers: { kept } }),
+      )
 
       const written = await run(
         Effect.gen(function* () {
           const fileSystem = yield* FileSystem.FileSystem
-          const existing = yield* readConfigFile(fileSystem, configPath)
+          const existing = yield* read(fileSystem, configPath)
 
           expect(existing.kept).toEqual({ type: "local", command: ["stay"] })
+
+          yield* insertServer(fileSystem, yield* Path.Path, configPath, "added", added)
+
+          return JSON.parse(yield* fileSystem.readFileString(configPath))
+        }),
+      )
+
+      expect(written).toEqual({
+        $schema: "https://example.com/mcp.schema.json",
+        mcpServers: { kept, added },
+      })
+    })
+  })
+
+  it("adds a server named 1 beside an entry that does not decode, and still reads both decodable servers", async () => {
+    await withTempDirAsync("vibest-mcp-config-", async (dir) => {
+      const configPath = path.join(dir, "mcp.json")
+      const kept = { type: "local", command: ["stay"] }
+      const future = { type: "later", when: "soon" }
+      fs.writeFileSync(configPath, JSON.stringify({ mcpServers: { kept, future } }))
+
+      const written = await run(
+        Effect.gen(function* () {
+          const fileSystem = yield* FileSystem.FileSystem
+
+          yield* insertServer(fileSystem, yield* Path.Path, configPath, "1", added)
+
+          const existing = yield* read(fileSystem, configPath)
+
+          expect(existing.kept).toEqual(kept)
+          expect(existing["1"]).toEqual(added)
           expect(existing.future).toBeUndefined()
 
-          yield* insertServer(fileSystem, yield* Path.Path, configPath, "added", added)
-
-          return yield* fileSystem.readFileString(configPath)
+          return JSON.parse(yield* fileSystem.readFileString(configPath))
         }),
       )
 
-      expect(written).toContain(future)
-      expect(JSON.parse(written).mcpServers).toMatchObject({
-        kept: { type: "local", command: ["stay"] },
-        future: { type: "later", when: "soon" },
-        added: { type: "remote", url: "https://example.com/mcp" },
-      })
+      expect(written.mcpServers.kept).toEqual(kept)
+      expect(written.mcpServers.future).toEqual(future)
+      expect(written.mcpServers["1"]).toEqual(added)
     })
   })
 
-  it("adding the first server creates mcp.json", async () => {
+  it("treats {} and a file without mcpServers as an empty list", async () => {
     await withTempDirAsync("vibest-mcp-config-", async (dir) => {
       const configPath = path.join(dir, "mcp.json")
+      fs.writeFileSync(configPath, "{}\n")
 
       const written = await run(
         Effect.gen(function* () {
           const fileSystem = yield* FileSystem.FileSystem
+          const existing = yield* read(fileSystem, configPath)
+
+          expect(existing).toEqual({})
 
           yield* insertServer(fileSystem, yield* Path.Path, configPath, "added", added)
 
-          return yield* fileSystem.readFileString(configPath)
+          return JSON.parse(yield* fileSystem.readFileString(configPath))
         }),
       )
 
-      expect(JSON.parse(written).mcpServers).toEqual({
-        added: { type: "remote", url: "https://example.com/mcp" },
-      })
+      expect(written).toEqual({ mcpServers: { added } })
     })
   })
 
-  it("removing a server keeps an entry that does not decode, and does not rewrite a file that does not parse", async () => {
+  it("removing a server leaves every other entry as it was parsed", async () => {
     await withTempDirAsync("vibest-mcp-config-", async (dir) => {
       const configPath = path.join(dir, "mcp.json")
-      const future = `{"type" : "later", "when":"soon"}`
-
-      const original = `{
-  "mcpServers": {
-    "kept": { "type": "local", "command": ["stay"] },
-    "future": ${future}
-  }
-}
-`
-
-      fs.writeFileSync(configPath, original)
+      const kept = { type: "local", command: ["stay"], note: "mine" }
+      const future = { type: "later", when: "soon" }
+      fs.writeFileSync(
+        configPath,
+        JSON.stringify({ $schema: "https://example.com/mcp.schema.json", mcpServers: { kept, future } }),
+      )
 
       const written = await run(
         Effect.gen(function* () {
           const fileSystem = yield* FileSystem.FileSystem
-          const pathService = yield* Path.Path
-          const removed = yield* deleteServer(fileSystem, pathService, configPath, "kept")
+          const removed = yield* deleteServer(fileSystem, yield* Path.Path, configPath, "kept")
 
           expect(removed).toBe(true)
 
-          return yield* fileSystem.readFileString(configPath)
+          return JSON.parse(yield* fileSystem.readFileString(configPath))
         }),
       )
 
-      expect(written).toContain(future)
-      expect(JSON.parse(written).mcpServers.kept).toBeUndefined()
-      expect(JSON.parse(written).mcpServers.future).toEqual({ type: "later", when: "soon" })
-
-      const broken = `{ "mcpServers": { "kept": true, } }`
-      fs.writeFileSync(configPath, broken)
-
-      const error = await run(
-        Effect.gen(function* () {
-          const fileSystem = yield* FileSystem.FileSystem
-
-          return yield* deleteServer(fileSystem, yield* Path.Path, configPath, "kept").pipe(Effect.flip)
-        }),
-      )
-
-      expect(error.message.startsWith(`${configPath}: `)).toBe(true)
-      expect(fs.readFileSync(configPath, "utf8")).toBe(broken)
+      expect(written).toEqual({
+        $schema: "https://example.com/mcp.schema.json",
+        mcpServers: { future },
+      })
     })
   })
 })

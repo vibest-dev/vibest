@@ -24,7 +24,6 @@ const PreviousServer = Schema.Struct({
 const decodeServerConfig = Schema.decodeUnknownOption(McpSchema.ServerConfig)
 const decodePreviousServer = Schema.decodeUnknownOption(PreviousServer)
 const decodeJson = Schema.decodeUnknownSync(Schema.Json)
-const decodeString = Schema.decodeUnknownSync(Schema.String)
 
 const withPrevious = (
   config: McpSchema.ServerConfig,
@@ -54,363 +53,140 @@ const decodeServerEntry = (value: Schema.Json): McpSchema.ServerConfig | undefin
   return withPrevious(current, Option.getOrUndefined(decodePreviousServer(value)))
 }
 
-export interface ConfigDocument {
-  readonly known: Readonly<Record<string, McpSchema.ServerConfig>>
-  readonly preserved: ReadonlyMap<string, string>
-  readonly order: ReadonlyArray<string>
+interface JsonRecord {
+  [key: string]: Schema.Json
 }
 
-const emptyDocument = (): ConfigDocument => ({ known: {}, preserved: new Map(), order: [] })
+const isRecord = (value: Schema.Json): value is JsonRecord => isJsonObject(value)
 
-const unreadable = (filePath: string, detail: string): never => {
-  throw new McpSchema.ConfigError({ message: `${filePath}: ${detail}` })
-}
+const shallow = (value: Schema.JsonObject): JsonRecord => {
+  const record: JsonRecord = {}
 
-const skipWs = (raw: string, index: number): number => {
-  let i = index
+  for (const key of Object.keys(value)) {
+    const item = value[key]
 
-  while (raw[i] === " " || raw[i] === "\n" || raw[i] === "\r" || raw[i] === "\t") i++
-
-  return i
-}
-
-const isDigit = (char: string | undefined): char is string => char !== undefined && char >= "0" && char <= "9"
-
-const scanString = (raw: string, index: number, filePath: string): number => {
-  let i = index + 1
-
-  while (i < raw.length) {
-    const char = raw[i]
-
-    if (char === '"') return i + 1
-
-    if (char === "\\") {
-      i += 2
-      continue
-    }
-
-    i++
+    if (item !== undefined) record[key] = item
   }
 
-  return unreadable(filePath, "a string in mcp.json is not closed")
+  return record
 }
 
-const scanLiteral = (raw: string, index: number, filePath: string): number => {
-  if (raw.startsWith("true", index)) return index + 4
+const configError = (filePath: string, detail: string) =>
+  new McpSchema.ConfigError({ message: `${filePath}: ${detail}` })
 
-  if (raw.startsWith("false", index)) return index + 5
+const parsedFile = (raw: string, filePath: string): JsonRecord => {
+  let parsed: Schema.Json
 
-  if (raw.startsWith("null", index)) return index + 4
+  try {
+    parsed = decodeJson(JSON.parse(raw))
+  } catch (cause) {
+    const detail = cause instanceof Error ? cause.message : String(cause)
 
-  let i = index
-
-  if (raw[i] === "-") i++
-
-  if (raw[i] === "0") i++
-  else if (isDigit(raw[i])) while (isDigit(raw[i])) i++
-  else return unreadable(filePath, "expected a JSON value")
-
-  if (raw[i] === ".") {
-    i++
-
-    if (!isDigit(raw[i])) return unreadable(filePath, "expected a digit after the decimal point")
-
-    while (isDigit(raw[i])) i++
+    throw configError(filePath, detail)
   }
 
-  if (raw[i] === "e" || raw[i] === "E") {
-    i++
+  if (!isRecord(parsed)) throw configError(filePath, "mcp.json must be a JSON object")
 
-    if (raw[i] === "+" || raw[i] === "-") i++
-
-    if (!isDigit(raw[i])) return unreadable(filePath, "expected an exponent")
-
-    while (isDigit(raw[i])) i++
-  }
-
-  return i
+  return shallow(parsed)
 }
 
-const scanValue = (raw: string, index: number, filePath: string): number => {
-  const start = skipWs(raw, index)
-  const char = raw[start]
+const serverRecord = (file: JsonRecord, filePath: string): JsonRecord | undefined => {
+  if (!Object.hasOwn(file, "mcpServers")) return undefined
 
-  if (char === '"') return scanString(raw, start, filePath)
+  const servers = file.mcpServers
 
-  if (char === "{") return scanContainer(raw, start, "}", filePath)
+  if (servers === undefined || !isRecord(servers)) throw configError(filePath, "mcpServers must be a JSON object")
 
-  if (char === "[") return scanContainer(raw, start, "]", filePath)
-
-  if (char === undefined) return unreadable(filePath, "expected a JSON value")
-
-  return scanLiteral(raw, start, filePath)
+  return shallow(servers)
 }
 
-const scanContainer = (raw: string, index: number, close: "}" | "]", filePath: string): number => {
-  const object = close === "}"
-  let i = index + 1
-  let first = true
+const encodedServer = (config: McpSchema.ServerConfig): Schema.Json => decodeJson(JSON.parse(JSON.stringify(config)))
 
-  while (i < raw.length) {
-    i = skipWs(raw, i)
-
-    if (raw[i] === close) return i + 1
-
-    if (!first) {
-      if (raw[i] !== ",") return unreadable(filePath, `expected ',' or '${close}'`)
-
-      i = skipWs(raw, i + 1)
-
-      if (raw[i] === close) return unreadable(filePath, "JSON does not allow a trailing comma")
-    }
-
-    first = false
-
-    if (object) {
-      if (raw[i] !== '"') return unreadable(filePath, "expected a property name")
-
-      const keyEnd = scanString(raw, i, filePath)
-
-      i = skipWs(raw, keyEnd)
-
-      if (raw[i] !== ":") return unreadable(filePath, "expected ':'")
-
-      i = scanValue(raw, i + 1, filePath)
-    } else {
-      i = scanValue(raw, i, filePath)
-    }
-  }
-
-  return unreadable(filePath, "expected the end of a JSON value")
-}
-
-const jsonKey = (raw: string, start: number, end: number): string => decodeString(JSON.parse(raw.slice(start, end)))
-
-const scanServerObject = (raw: string, index: number, filePath: string) => {
-  const order: Array<string> = []
-  const spans = new Map<string, string>()
-  let i = index + 1
-  let first = true
-
-  while (i < raw.length) {
-    i = skipWs(raw, i)
-
-    if (raw[i] === "}") return { order, spans, end: i + 1 }
-
-    if (!first) {
-      if (raw[i] !== ",") return unreadable(filePath, "expected ',' or '}'")
-
-      i = skipWs(raw, i + 1)
-
-      if (raw[i] === "}") return unreadable(filePath, "JSON does not allow a trailing comma")
-    }
-
-    first = false
-
-    if (raw[i] !== '"') return unreadable(filePath, "expected a server name")
-
-    const keyEnd = scanString(raw, i, filePath)
-    const name = jsonKey(raw, i, keyEnd)
-
-    i = skipWs(raw, keyEnd)
-
-    if (raw[i] !== ":") return unreadable(filePath, "expected ':'")
-
-    const valueStart = skipWs(raw, i + 1)
-    const valueEnd = scanValue(raw, valueStart, filePath)
-
-    if (!spans.has(name)) order.push(name)
-
-    spans.set(name, raw.slice(valueStart, valueEnd))
-    i = valueEnd
-  }
-
-  return unreadable(filePath, "expected the end of mcpServers")
-}
-
-const locateServers = (raw: string, filePath: string) => {
-  let i = skipWs(raw, 0)
-
-  if (raw[i] !== "{") return unreadable(filePath, "mcp.json must be a JSON object")
-
-  i++
-
-  let first = true
-  let found: { readonly order: ReadonlyArray<string>; readonly spans: ReadonlyMap<string, string> } | undefined
-
-  while (i < raw.length) {
-    i = skipWs(raw, i)
-
-    if (raw[i] === "}") {
-      if (skipWs(raw, i + 1) !== raw.length) return unreadable(filePath, "mcp.json has trailing text")
-
-      return found ?? { order: [], spans: new Map() }
-    }
-
-    if (!first) {
-      if (raw[i] !== ",") return unreadable(filePath, "expected ',' or '}'")
-
-      i = skipWs(raw, i + 1)
-
-      if (raw[i] === "}") return unreadable(filePath, "JSON does not allow a trailing comma")
-    }
-
-    first = false
-
-    if (raw[i] !== '"') return unreadable(filePath, "expected a property name")
-
-    const keyEnd = scanString(raw, i, filePath)
-    const key = jsonKey(raw, i, keyEnd)
-
-    i = skipWs(raw, keyEnd)
-
-    if (raw[i] !== ":") return unreadable(filePath, "expected ':'")
-
-    const valueStart = skipWs(raw, i + 1)
-
-    if (key !== "mcpServers") {
-      return unreadable(filePath, `"${key}" is not part of the server list, so the file was not changed`)
-    }
-
-    if (raw[valueStart] !== "{") return unreadable(filePath, "mcpServers must be a JSON object")
-
-    const scanned = scanServerObject(raw, valueStart, filePath)
-
-    found = { order: scanned.order, spans: scanned.spans }
-    i = scanned.end
-  }
-
-  return unreadable(filePath, "expected the end of mcp.json")
-}
-
-const parseDocument = (raw: string, filePath: string): ConfigDocument => {
-  const parsed = decodeJson(JSON.parse(raw))
-
-  if (!isJsonObject(parsed)) return unreadable(filePath, "mcp.json must be a JSON object")
-
-  const located = locateServers(raw, filePath)
-  const servers = parsed.mcpServers
-
-  if (servers === undefined) {
-    if (located.order.length !== 0) {
-      return unreadable(filePath, "the server list could not be read in full, so the file was not changed")
-    }
-
-    return emptyDocument()
-  }
-
-  if (!isJsonObject(servers)) return unreadable(filePath, "mcpServers must be a JSON object")
-
-  const keys = Object.keys(servers)
-
-  if (keys.length !== located.order.length || keys.some((key, index) => key !== located.order[index])) {
-    return unreadable(filePath, "the server list could not be read in full, so the file was not changed")
-  }
-
+const listedServers = (servers: JsonRecord) => {
   const known: Record<string, McpSchema.ServerConfig> = {}
-  const preserved = new Map<string, string>()
+  const rejected: Array<string> = []
 
-  for (const name of located.order) {
+  for (const name of Object.keys(servers)) {
     const value = servers[name]
 
-    if (value === undefined) {
-      return unreadable(filePath, "the server list could not be read in full, so the file was not changed")
-    }
+    if (value === undefined) continue
 
     const decoded = decodeServerEntry(value)
 
-    if (decoded !== undefined) {
-      known[name] = decoded
-      continue
-    }
-
-    const slice = located.spans.get(name)
-
-    if (slice === undefined) {
-      return unreadable(filePath, "the server list could not be read in full, so the file was not changed")
-    }
-
-    preserved.set(name, slice)
+    if (decoded === undefined) rejected.push(name)
+    else known[name] = decoded
   }
 
-  return { known, preserved, order: located.order }
+  return { known, rejected }
 }
 
-export const readConfigDocument = (
-  fs: FileSystem.FileSystem,
-  filePath: string,
-): Effect.Effect<ConfigDocument, McpSchema.ConfigError> =>
-  fs.readFileString(filePath).pipe(
-    Effect.map(Option.some),
-    Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(Option.none<string>())),
-    Effect.mapError((error) => new McpSchema.ConfigError({ message: `${filePath}: ${error.message}` })),
-    Effect.flatMap((raw) =>
-      Option.match(raw, {
-        onNone: () => Effect.succeed(emptyDocument()),
-        onSome: (text) =>
-          Effect.try({
-            try: () => parseDocument(text, filePath),
-            catch: (cause) =>
-              cause instanceof McpSchema.ConfigError
-                ? cause
-                : new McpSchema.ConfigError({
-                    message: `${filePath}: ${cause instanceof Error ? cause.message : String(cause)}`,
-                  }),
-          }),
-      }),
-    ),
-  )
+const readParsed = (raw: string, filePath: string) => {
+  const file = parsedFile(raw, filePath)
+  const servers = serverRecord(file, filePath)
+
+  if (servers === undefined) return { known: {}, rejected: [] }
+
+  return listedServers(servers)
+}
 
 export const readConfigFile = (
   fs: FileSystem.FileSystem,
   filePath: string,
 ): Effect.Effect<Record<string, McpSchema.ServerConfig>> =>
-  readConfigDocument(fs, filePath).pipe(
-    Effect.map((doc) => ({ ...doc.known })),
+  fs.readFileString(filePath).pipe(
+    Effect.flatMap((raw) => {
+      try {
+        const listed = readParsed(raw, filePath)
+
+        if (listed.rejected.length === 0) return Effect.succeed(listed.known)
+
+        return Effect.logWarning("mcp.json server entry could not be read", {
+          path: filePath,
+          server: listed.rejected.join(", "),
+        }).pipe(Effect.as(listed.known))
+      } catch {
+        return Effect.succeed({})
+      }
+    }),
     Effect.orElseSucceed(() => ({})),
   )
 
-const indentContinuation = (value: string, spaces: number): string => {
-  const pad = " ".repeat(spaces)
-
-  return value
-    .split("\n")
-    .map((line, index) => (index === 0 ? line : `${pad}${line}`))
-    .join("\n")
-}
-
-const renderDocument = (doc: ConfigDocument): string => {
-  if (doc.preserved.size === 0) {
-    const mcpServers: Record<string, McpSchema.ServerConfig> = {}
-
-    for (const name of doc.order) {
-      const config = doc.known[name]
-
-      if (config !== undefined) mcpServers[name] = config
-    }
-
-    return JSON.stringify({ mcpServers }, null, 2)
-  }
-
-  const entries = doc.order.map((name) => {
-    const preserved = doc.preserved.get(name)
-
-    const value = preserved !== undefined ? preserved : indentContinuation(JSON.stringify(doc.known[name], null, 2), 4)
-
-    return `    ${JSON.stringify(name)}: ${value}`
-  })
-
-  return `{\n  "mcpServers": {\n${entries.join(",\n")}\n  }\n}`
-}
-
-export const writeConfigDocument = (
+const editConfig = (
   fs: FileSystem.FileSystem,
   path: Path.Path,
   configPath: string,
-  doc: ConfigDocument,
-): Effect.Effect<void, McpSchema.ConfigError> =>
-  PrivateFile.writeAtomic(fs, path, configPath, renderDocument(doc)).pipe(
-    Effect.mapError((error) => new McpSchema.ConfigError({ message: `${configPath}: ${error.message}` })),
+  edit: (file: JsonRecord) => boolean,
+): Effect.Effect<boolean, McpSchema.ConfigError> =>
+  fs.readFileString(configPath).pipe(
+    Effect.map(Option.some),
+    Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(Option.none<string>())),
+    Effect.mapError((error) => configError(configPath, error.message)),
+    Effect.flatMap((raw) =>
+      Effect.try({
+        try: () => {
+          const file = Option.match(raw, {
+            onNone: (): JsonRecord => ({}),
+            onSome: (text) => parsedFile(text, configPath),
+          })
+
+          const write = edit(file)
+
+          return { file, write }
+        },
+        catch: (cause) =>
+          cause instanceof McpSchema.ConfigError
+            ? cause
+            : configError(configPath, cause instanceof Error ? cause.message : String(cause)),
+      }),
+    ),
+    Effect.flatMap(({ file, write }) =>
+      write
+        ? PrivateFile.writeAtomic(fs, path, configPath, JSON.stringify(file, null, 2)).pipe(
+            Effect.mapError((error) => configError(configPath, error.message)),
+            Effect.as(true),
+          )
+        : Effect.succeed(false),
+    ),
   )
 
 export const insertServer = (
@@ -420,18 +196,14 @@ export const insertServer = (
   name: string,
   config: McpSchema.ServerConfig,
 ): Effect.Effect<void, McpSchema.ConfigError> =>
-  Effect.gen(function* () {
-    const existing = yield* readConfigDocument(fs, configPath)
-    const preserved = new Map(existing.preserved)
+  editConfig(fs, path, configPath, (file) => {
+    const servers = serverRecord(file, configPath) ?? {}
 
-    preserved.delete(name)
+    servers[name] = encodedServer(config)
+    file.mcpServers = servers
 
-    yield* writeConfigDocument(fs, path, configPath, {
-      known: { ...existing.known, [name]: config },
-      preserved,
-      order: existing.order.includes(name) ? existing.order : [...existing.order, name],
-    })
-  })
+    return true
+  }).pipe(Effect.asVoid)
 
 export const deleteServer = (
   fs: FileSystem.FileSystem,
@@ -439,22 +211,13 @@ export const deleteServer = (
   configPath: string,
   name: string,
 ): Effect.Effect<boolean, McpSchema.ConfigError> =>
-  Effect.gen(function* () {
-    const existing = yield* readConfigDocument(fs, configPath)
+  editConfig(fs, path, configPath, (file) => {
+    const servers = serverRecord(file, configPath)
 
-    if (!existing.order.includes(name)) return false
+    if (servers === undefined || !Object.hasOwn(servers, name)) return false
 
-    const known = { ...existing.known }
-    const preserved = new Map(existing.preserved)
-
-    delete known[name]
-    preserved.delete(name)
-
-    yield* writeConfigDocument(fs, path, configPath, {
-      known,
-      preserved,
-      order: existing.order.filter((key) => key !== name),
-    })
+    delete servers[name]
+    file.mcpServers = servers
 
     return true
   })

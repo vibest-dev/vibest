@@ -18,10 +18,11 @@ working.
 
 `vibest mcp search <query>` searches cached tools across configured servers; `vibest mcp read <server> <uri>` reads a
 `skill://` or standard MCP resource URI; `vibest mcp call` accepts both `<server> <tool> [json]` and `<server.tool> [json]`.
-`~/.vibest/mcp.json` is the only MCP configuration; a project `.mcp.json` is not read. Adding or removing a server
-rewrites that file only when it can be read: a file that is not JSON, or that is not a server list, is left unchanged and
-the command fails, naming the file and what is wrong. A server entry this vibest does not understand is kept byte for
-byte. One such entry does not hide the others: a read still returns every server that does decode. No call names a folder and
+`~/.vibest/mcp.json` is the only MCP configuration; a project `.mcp.json` is not read. Adding or removing a server changes only that one entry. Every other top-level key, and every other server with
+whatever fields it has, is written back as it was parsed. The file is left unchanged when it is not JSON, or when
+`mcpServers` is present and not an object; the command fails and names the file and what is wrong. A missing file, or one
+without `mcpServers`, is an empty list. A read decodes each server on its own and ignores other top-level keys, and an
+entry that does not decode does not hide the others. No call names a folder and
 MCP takes none from its caller: a local server runs in its configured `directory`, or in `~/.vibest` without one, whoever
 calls it, and `vibest mcp` works the same in any directory. It counts as working when a local server without `directory`
 reports `~/.vibest` as its working directory to a session, to a person in a project and to a call outside any project.
