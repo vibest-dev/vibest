@@ -1,5 +1,5 @@
 import type { api, HcFailure, HcClient } from "@vibest/herdr-core-sdk"
-import type * as VibestPlugin from "@vibest/plugin/effect"
+import type * as VibestPlugin from "@vibest/plugin/builtin"
 import { Duration, Effect, Predicate, type Scope, Stream } from "effect"
 
 import { type HcTerminal, KIND, LABEL } from "./terminal-runtime.ts"

@@ -1,4 +1,4 @@
-import type * as VibestPlugin from "@vibest/plugin/effect"
+import type * as VibestPlugin from "@vibest/plugin/builtin"
 import { messageOf } from "@vibest/schema/error"
 import type { Change, TraceEntry } from "@vibest/schema/plugin"
 import { Bounded } from "@vibest/util/bounded"

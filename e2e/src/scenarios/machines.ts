@@ -342,7 +342,7 @@ export const setup = async (
     await fs.writeFile(
       file,
       `import fs from "node:fs"
-import { Plugin } from "@vibest/plugin/effect"
+import { Plugin } from "@vibest/plugin/builtin"
 import { Effect } from "effect"
 export default Plugin.define({ id: ${JSON.stringify(id)}, effect: (ctx) => ${effect} })
 `,

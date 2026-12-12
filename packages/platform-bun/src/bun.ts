@@ -29,7 +29,7 @@ import * as HerdrBun from "@vibest/herdr-sdk/bun"
 import { Mcp } from "@vibest/mcp/index"
 import * as VibestPlugin from "@vibest/plugin"
 import { pre } from "@vibest/plugin-builtins"
-import * as VibestPluginEffect from "@vibest/plugin/effect"
+import * as VibestPluginEffect from "@vibest/plugin/builtin"
 import * as VibestPluginHost from "@vibest/plugin/host"
 import { messageOf } from "@vibest/schema/error"
 import { Layout, UserUid } from "@vibest/schema/layout"
@@ -203,7 +203,7 @@ type ModuleExports = Bun.OnLoadResultObject["exports"]
 const provided = new Map<string, ModuleExports>([
   ["effect", effect],
   ["@vibest/plugin", VibestPlugin],
-  ["@vibest/plugin/effect", VibestPluginEffect],
+  ["@vibest/plugin/builtin", VibestPluginEffect],
   ["@vibest/plugin/host", VibestPluginHost],
   ["effect/process/ChildProcess", ChildProcess],
   ["effect/process/ChildProcessSpawner", ChildProcessSpawner],

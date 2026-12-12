@@ -1,10 +1,10 @@
 export * from "../domain.ts"
 
-export * as Harness from "../effect/harness.ts"
+export * as Harness from "../builtin/harness.ts"
 
 export * as Plugin from "./plugin.ts"
 
-export * as Runtime from "../effect/runtime.ts"
+export * as Runtime from "../builtin/runtime.ts"
 
 export type { Context } from "./plugin.ts"
 

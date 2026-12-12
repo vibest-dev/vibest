@@ -1,3 +1,5 @@
+import type { HarnessEditor } from "../builtin/harness.ts"
+import type { RuntimeEditor } from "../builtin/runtime.ts"
 import type {
   AgentEditor,
   MachineHookOptions,
@@ -11,8 +13,6 @@ import type {
   SessionStop,
   SubscriptionReport,
 } from "../domain.ts"
-import type { HarnessEditor } from "../effect/harness.ts"
-import type { RuntimeEditor } from "../effect/runtime.ts"
 import type { EventDomain } from "./event.ts"
 import type { Definitions, Registration } from "./registration.ts"
 

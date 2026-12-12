@@ -1,7 +1,7 @@
 import { assert, describe } from "@effect/vitest"
 import { projectRoot } from "@vibest/core/project/create"
 import { SessionStore } from "@vibest/core/session/store"
-import { Plugin } from "@vibest/plugin/effect"
+import { Plugin } from "@vibest/plugin/builtin"
 import { FakeRuntime, makeRepository, until, projectOf } from "@vibest/testkit/fakes"
 import { test, client, asCli, asEntry } from "@vibest/testkit/rpc-helpers"
 import { Effect, Fiber, FileSystem, Predicate, Ref } from "effect"

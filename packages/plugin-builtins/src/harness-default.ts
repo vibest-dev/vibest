@@ -1,4 +1,4 @@
-import { Plugin } from "@vibest/plugin/effect"
+import { Plugin } from "@vibest/plugin/builtin"
 import { Effect } from "effect"
 
 export const DEFAULT_HARNESS = "claude"

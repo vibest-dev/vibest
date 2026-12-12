@@ -32,12 +32,12 @@ const list = (w: World) =>
 const plugin = (
   id: string,
   hook = "() => Effect.void",
-) => `import { SessionRefused, Plugin } from "@vibest/plugin/effect"
+) => `import { SessionRefused, Plugin } from "@vibest/plugin/builtin"
 import { Effect } from "effect"
 export default Plugin.define({ id: ${JSON.stringify(id)}, effect: (ctx) => ctx.session.hook("start.before", ${hook}) })
 `
 
-const transformThrows = (id: string, counter: string) => `import { Plugin } from "@vibest/plugin/effect"
+const transformThrows = (id: string, counter: string) => `import { Plugin } from "@vibest/plugin/builtin"
 import { Effect } from "effect"
 import fs from "node:fs"
 export default Plugin.define({
@@ -56,7 +56,7 @@ const lines = (file: string) =>
   )
 
 const counting = (id: string, file: string) => `import fs from "node:fs"
-import { Plugin } from "@vibest/plugin/effect"
+import { Plugin } from "@vibest/plugin/builtin"
 import { Effect } from "effect"
 export default Plugin.define({
   id: ${JSON.stringify(id)},
@@ -76,7 +76,7 @@ const write = async (file: string, text: string) => {
   await fs.rename(`${file}.tmp`, file)
 }
 
-const failingTeardown = (id: string) => `import { Plugin } from "@vibest/plugin/effect"
+const failingTeardown = (id: string) => `import { Plugin } from "@vibest/plugin/builtin"
 import { Effect } from "effect"
 export default Plugin.define({
   id: ${JSON.stringify(id)},
@@ -167,7 +167,7 @@ const checks: ReadonlyArray<Check> = [
       await write(path.join(w.vibestHome, "plugins", "broken.ts"), "export default 42\n")
       await write(
         path.join(w.vibestHome, "plugins", "a-throw.ts"),
-        `import { Plugin } from "@vibest/plugin/effect"
+        `import { Plugin } from "@vibest/plugin/builtin"
 export default Plugin.define({ id: "a-throw", effect: () => { throw new Error("e2e setup throw") } })
 `,
       )
@@ -398,7 +398,7 @@ export default Plugin.define({ id: "a-throw", effect: () => { throw new Error("e
       await write(
         effectFile,
         `import fs from "node:fs"
-import { Plugin, ToolRefused } from "@vibest/plugin/effect"
+import { Plugin, ToolRefused } from "@vibest/plugin/builtin"
 import { Effect } from "effect"
 
 export default Plugin.define({

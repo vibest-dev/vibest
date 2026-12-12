@@ -17,7 +17,7 @@ const pkg = path.join(import.meta.dirname, "../../cli")
 const vibestd = path.join(pkg, "dist", "vibestd")
 
 const plugins = {
-  "shared.ts": `import { SessionRefused, Plugin } from "@vibest/plugin/effect"
+  "shared.ts": `import { SessionRefused, Plugin } from "@vibest/plugin/builtin"
 import { Effect } from "effect"
 import * as S from "effect/Schema"
 export default Plugin.define({
@@ -27,7 +27,7 @@ export default Plugin.define({
     : Effect.die("effect/Schema or @vibest/plugin is not usable"),
 })
 `,
-  "bundled/index.ts": `import { Plugin } from "@vibest/plugin/effect"
+  "bundled/index.ts": `import { Plugin } from "@vibest/plugin/builtin"
 import * as E from "effect"
 export default Plugin.define({ id: "bundled", effect: (ctx) => ("ownCopy" in E ? E.Effect.die("own copy") : ctx.session.hook("start.before", () => E.Effect.void)) })
 `,
@@ -155,7 +155,7 @@ it(
     )
     await fsPromises.writeFile(
       path.join(home, "plugins", "lazy", "index.ts"),
-      `import { Plugin } from "@vibest/plugin/effect"
+      `import { Plugin } from "@vibest/plugin/builtin"
 import { Effect } from "effect"
 import fs from "node:fs"
 const home = process.env.VIBEST_HOME!
@@ -181,7 +181,7 @@ export default Plugin.define({
         await listUntil(list, (l) => l[0]?.status === "active")
         await fsPromises.writeFile(
           path.join(home, "plugins", "zz-other.ts"),
-          `import { Plugin } from "@vibest/plugin/effect"\nimport { Effect } from "effect"\nexport default Plugin.define({ id: "other", effect: () => Effect.void })\n`,
+          `import { Plugin } from "@vibest/plugin/builtin"\nimport { Effect } from "effect"\nexport default Plugin.define({ id: "other", effect: () => Effect.void })\n`,
         )
         await listUntil(list, (l) => l[1]?.status === "active")
         await fsPromises.writeFile(path.join(home, "trigger"), "")

@@ -2,7 +2,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { check } from "@vibest/core/agent/guard"
 import { Plugins } from "@vibest/core/plugin"
 import { Plugin as PromisePlugin, ToolRefused as PromiseToolRefused } from "@vibest/plugin"
-import { Plugin, ToolRefused } from "@vibest/plugin/effect"
+import { Plugin, ToolRefused } from "@vibest/plugin/builtin"
 import { testLayer } from "@vibest/testkit/fakes"
 import { ConfigProvider, Effect, Exit } from "effect"
 

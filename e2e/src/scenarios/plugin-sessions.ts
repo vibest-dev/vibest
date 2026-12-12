@@ -9,7 +9,7 @@ import { entryIdOf, inboxRows, lastExecution, piEntry, recordingModel, runSub, s
 import { dropHerdrSession } from "./inbox.ts"
 
 const sessionProbe = (log: string) => `import fs from "node:fs"
-import { Plugin } from "@vibest/plugin/effect"
+import { Plugin } from "@vibest/plugin/builtin"
 import { Effect, Stream } from "effect"
 const log = (line) => fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify(line) + "\\n")
 export default Plugin.define({

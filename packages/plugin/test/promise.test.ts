@@ -1,7 +1,7 @@
 import { Effect, Exit, Scope, Stream } from "effect"
 import { expect, test } from "vitest"
 
-import type { Context } from "../src/effect/index.ts"
+import type { Context } from "../src/builtin/index.ts"
 import { fromPromise } from "../src/promise/adapter.ts"
 
 const registration = { dispose: Effect.void }

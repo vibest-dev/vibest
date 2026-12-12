@@ -14,9 +14,9 @@ import {
   type Scope,
 } from "effect"
 
-import type { Machine, MachineHooks, MachineNote, PluginOptions } from "./effect/index.ts"
-import type { Plugin } from "./effect/plugin.ts"
-import type * as Runtime from "./effect/runtime.ts"
+import type { Machine, MachineHooks, MachineNote, PluginOptions } from "./builtin/index.ts"
+import type { Plugin } from "./builtin/plugin.ts"
+import type * as Runtime from "./builtin/runtime.ts"
 
 class ContractFailure extends Schema.TaggedError<ContractFailure>()("ContractFailure", {
   member: Schema.String,

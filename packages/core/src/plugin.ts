@@ -1,4 +1,4 @@
-import * as VibestPlugin from "@vibest/plugin/effect"
+import * as VibestPlugin from "@vibest/plugin/builtin"
 import { fromPromise } from "@vibest/plugin/promise/adapter"
 import { messageOf } from "@vibest/schema/error"
 import { SessionRefused, type Change, PluginInfo, PluginsNotActive, TraceEntry } from "@vibest/schema/plugin"

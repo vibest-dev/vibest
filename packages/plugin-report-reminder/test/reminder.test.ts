@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import type { Context } from "@vibest/plugin/effect"
+import type { Context } from "@vibest/plugin/builtin"
 import { Effect, Stream } from "effect"
 
 import reminder from "../src/index.ts"

@@ -3,7 +3,7 @@ import fs from "node:fs/promises"
 import path from "node:path"
 import util from "node:util"
 
-import { Plugin, Runtime } from "@vibest/plugin/effect"
+import { Plugin, Runtime } from "@vibest/plugin/builtin"
 import { Effect, Stream } from "effect"
 
 const execFile = util.promisify(childProcess.execFile)

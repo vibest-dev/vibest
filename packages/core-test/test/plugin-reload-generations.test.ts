@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { type Candidate, PluginLoader } from "@vibest/core/plugin"
-import { Plugin } from "@vibest/plugin/effect"
+import { Plugin } from "@vibest/plugin/builtin"
 import * as Platform from "@vibest/testkit/platform"
 import { Effect, Fiber, FileSystem, Layer, Path } from "effect"
 import { TestClock } from "effect/testing"
@@ -25,7 +25,7 @@ const builtin: Candidate = {
 }
 
 const plugin = (id: string) => `// gate:${id}
-import { Plugin } from "@vibest/plugin/effect"
+import { Plugin } from "@vibest/plugin/builtin"
 import { Effect } from "effect"
 export default Plugin.define({ id: "${id}", effect: () => Effect.void })
 `

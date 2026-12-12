@@ -1,4 +1,4 @@
-import * as VibestPlugin from "@vibest/plugin/effect"
+import * as VibestPlugin from "@vibest/plugin/builtin"
 import {
   isPublicEventType,
   type PublicDurableEvent,

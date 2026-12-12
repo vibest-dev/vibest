@@ -72,7 +72,7 @@ fs.mkdirSync(packsDir, { recursive: true })
 
 try {
   const bundled = await Bun.build({
-    entrypoints: [path.join(pluginDir, "src/promise/index.ts"), path.join(pluginDir, "src/effect/index.ts")],
+    entrypoints: [path.join(pluginDir, "src/promise/index.ts"), path.join(pluginDir, "src/builtin/index.ts")],
     root: path.join(pluginDir, "src"),
     outdir: distDir,
     format: "esm",
@@ -130,9 +130,9 @@ try {
         exclude: [
           path.join(pluginDir, "src/host.ts"),
           path.join(pluginDir, "src/testing.ts"),
-          path.join(pluginDir, "src/effect/launch.ts"),
-          path.join(pluginDir, "src/effect/capture.ts"),
-          path.join(pluginDir, "src/effect/reconnect.ts"),
+          path.join(pluginDir, "src/builtin/launch.ts"),
+          path.join(pluginDir, "src/builtin/capture.ts"),
+          path.join(pluginDir, "src/builtin/reconnect.ts"),
           path.join(pluginDir, "src/limits.ts"),
           path.join(pluginDir, "src/promise/adapter.ts"),
         ],
@@ -176,7 +176,8 @@ try {
     exports: {
       ".": { types: "./dist/promise/index.d.ts", import: "./dist/promise/index.js" },
       "./effect": { types: "./dist/effect/index.d.ts", import: "./dist/effect/index.js" },
-      "./effect/launch": null,
+      "./builtin": null,
+      "./builtin/launch": null,
       "./host": null,
       "./promise/adapter": null,
       "./testing": null,

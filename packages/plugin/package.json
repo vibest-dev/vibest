@@ -16,8 +16,8 @@
   "type": "module",
   "exports": {
     ".": "./src/promise/index.ts",
-    "./effect": "./src/effect/index.ts",
-    "./effect/launch": "./src/effect/launch.ts",
+    "./builtin": "./src/builtin/index.ts",
+    "./builtin/launch": "./src/builtin/launch.ts",
     "./host": "./src/host.ts",
     "./promise/adapter": "./src/promise/adapter.ts",
     "./testing": "./src/testing.ts",

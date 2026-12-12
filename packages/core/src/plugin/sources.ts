@@ -1,5 +1,5 @@
 import type { Plugin as PromisePlugin } from "@vibest/plugin"
-import type { Plugin as EffectPlugin } from "@vibest/plugin/effect"
+import type { Plugin as EffectPlugin } from "@vibest/plugin/builtin"
 import { ConfigFile } from "@vibest/schema/config-file"
 import { messageOf } from "@vibest/schema/error"
 import { Layout } from "@vibest/schema/layout"

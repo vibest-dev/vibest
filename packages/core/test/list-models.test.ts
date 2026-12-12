@@ -4,7 +4,7 @@ import path from "node:path"
 
 import { BunServices } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
-import type { Harness as HarnessPlugin } from "@vibest/plugin/effect"
+import type { Harness as HarnessPlugin } from "@vibest/plugin/builtin"
 import { Effect } from "effect"
 
 import { listModels, MODELS_OUTPUT_LIMIT } from "../src/harness/models.ts"

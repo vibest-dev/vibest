@@ -1,4 +1,4 @@
-import { Plugin, ToolRefused } from "@vibest/plugin/effect"
+import { Plugin, ToolRefused } from "@vibest/plugin/builtin"
 import { Effect, Predicate } from "effect"
 
 const SHELL_TOOLS = new Set(["bash", "powershell", "shell"])

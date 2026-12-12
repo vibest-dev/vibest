@@ -12,7 +12,7 @@ import {
   type SessionStartBefore,
   type SessionToolExecuteBefore,
   type Registration,
-} from "@vibest/plugin/effect"
+} from "@vibest/plugin/builtin"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { isPublicEventType, type PublicDurableEvent } from "@vibest/schema/durable-event-manifest"
 import { agentsLayer } from "@vibest/testkit/agents"
@@ -423,7 +423,7 @@ const packageHome = Effect.gen(function* () {
   return dir
 })
 
-const source = (id: string, model: string) => `import { Plugin } from "@vibest/plugin/effect"
+const source = (id: string, model: string) => `import { Plugin } from "@vibest/plugin/builtin"
 import { Effect } from "effect"
 export default Plugin.define({ id: ${JSON.stringify(id)}, effect: (ctx) => ctx.session.hook("start.before", (e) => Effect.sync(() => { e.model = ${JSON.stringify(model)} })) })
 `

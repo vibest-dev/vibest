@@ -1,4 +1,4 @@
-import { Plugin, type Session } from "@vibest/plugin/effect"
+import { Plugin, type Session } from "@vibest/plugin/builtin"
 import { Effect, Stream } from "effect"
 
 const ID = "vibest.report-reminder"

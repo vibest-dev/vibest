@@ -1,8 +1,8 @@
 import { Effect, Predicate, type Scope, Stream } from "effect"
 
+import type { Context as EffectContext } from "../builtin/index.ts"
+import type { Registration as EffectRegistration, Transform } from "../builtin/registration.ts"
 import type { SessionFailures, SessionHooks, SessionRefused, ToolRefused } from "../domain.ts"
-import type { Context as EffectContext } from "../effect/index.ts"
-import type { Registration as EffectRegistration, Transform } from "../effect/registration.ts"
 import type { Cleanup, Context, Plugin } from "./plugin.ts"
 import type { Definitions, Registration } from "./registration.ts"
 

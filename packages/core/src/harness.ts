@@ -1,4 +1,4 @@
-import type { Harness as PluginHarness } from "@vibest/plugin/effect"
+import type { Harness as PluginHarness } from "@vibest/plugin/builtin"
 import { InvalidRequest } from "@vibest/schema/error"
 import { EmbeddedAssets, Layout, VibestCommand } from "@vibest/schema/layout"
 import { firstVersion, isOutdated } from "@vibest/schema/semver"

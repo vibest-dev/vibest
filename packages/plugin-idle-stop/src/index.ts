@@ -1,4 +1,4 @@
-import { Plugin, type PluginOptions, type Session } from "@vibest/plugin/effect"
+import { Plugin, type PluginOptions, type Session } from "@vibest/plugin/builtin"
 import { Clock, Duration, Effect, Predicate, Schedule } from "effect"
 
 const ID = "vibest.idle-stop"

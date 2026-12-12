@@ -6,7 +6,7 @@ import {
   SystemPromptDirUnsafe,
   UserPlatform,
   writeSystemPrompt,
-} from "@vibest/plugin/effect/launch"
+} from "@vibest/plugin/builtin/launch"
 import { Mcp } from "@vibest/schema/mcp"
 import { ProjectFolder } from "@vibest/schema/project-folder"
 import { Effect, FileSystem, Hash, Option, Path, Random, Schema } from "effect"

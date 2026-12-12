@@ -1,4 +1,4 @@
-import type * as VibestPlugin from "@vibest/plugin/effect"
+import type * as VibestPlugin from "@vibest/plugin/builtin"
 import { Config, Effect, Option, Path, Predicate, Schema } from "effect"
 
 import { Plugins } from "../plugin.ts"

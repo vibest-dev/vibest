@@ -4,7 +4,7 @@ import path from "node:path"
 
 import { NodeFileSystem, NodePath } from "@effect/platform-node-shared"
 import { afterAll, assert, beforeAll, describe, it } from "@effect/vitest"
-import type * as VibestPlugin from "@vibest/plugin/effect"
+import type * as VibestPlugin from "@vibest/plugin/builtin"
 import { runtimeContract } from "@vibest/plugin/testing"
 import { Effect, Ref, Stream } from "effect"
 
