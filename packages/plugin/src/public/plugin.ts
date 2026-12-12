@@ -1,17 +1,8 @@
-import type { PublicEventOf as EventOf, PublicEventType as EventType } from "@vibest/schema/durable-event-manifest"
+import type { SendInput as SessionSend } from "@vibest/schema/plugin-public"
+import type { PublicEventOf as EventOf, PublicEventType as EventType } from "@vibest/schema/public-event"
 import type { Session } from "@vibest/schema/session"
 import type { Effect, Scope, Stream } from "effect"
 
-import type {
-  AgentFailures,
-  PluginOptions,
-  SessionFailures,
-  SessionSend,
-  SessionSendFailed,
-  SessionStopFailed,
-  ToolFailures,
-  Writable,
-} from "../domain.ts"
 import type {
   ChooseBefore as Choose,
   ChooseWrites,
@@ -20,6 +11,14 @@ import type {
   StartBefore as Start,
   StartWrites,
 } from "./events.ts"
+import type {
+  PluginOptions,
+  SessionRefused,
+  SessionSendFailed,
+  SessionStopFailed,
+  ToolRefused,
+  Writable,
+} from "./failures.ts"
 
 export type { EventOf, EventType }
 
@@ -41,6 +40,18 @@ export interface AgentHooks {
 
 export interface ToolHooks {
   readonly "experimental.execute.before": ExecuteBefore
+}
+
+export interface SessionFailures {
+  readonly "start.before": SessionRefused
+}
+
+export interface AgentFailures {
+  readonly "experimental.choose.before": SessionRefused
+}
+
+export interface ToolFailures {
+  readonly "experimental.execute.before": ToolRefused
 }
 
 export interface Registration {

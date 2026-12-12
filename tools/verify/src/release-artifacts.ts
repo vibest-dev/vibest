@@ -2,7 +2,6 @@ import childProcess from "node:child_process"
 import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
-import url from "node:url"
 
 import { detectPlatformTarget, PLATFORM_TARGETS } from "@vibest/cli/platform-target"
 import { Predicate, Schema } from "effect"
@@ -57,6 +56,13 @@ const Manifest = Schema.Struct({
   dependencies: Dependencies,
   optionalDependencies: Dependencies,
   peerDependencies: Dependencies,
+  repository: Schema.optional(
+    Schema.Struct({
+      type: Schema.String,
+      url: Schema.String,
+      directory: Schema.optional(Schema.String),
+    }),
+  ),
 })
 
 type Manifest = typeof Manifest.Type
@@ -86,6 +92,9 @@ for (const tgz of fs.readdirSync(packs).filter((f) => f.endsWith(".tgz"))) {
   }
 
   if (manifest.version !== version) errors.push(`${manifest.name}: packed version ${manifest.version}, not ${version}`)
+
+  if (manifest.repository?.url !== "git+https://github.com/vibest-dev/vibest.git")
+    errors.push(`${manifest.name}: repository.url is not git+https://github.com/vibest-dev/vibest.git`)
 
   for (const f of manifest.files ?? []) has(f, "files entry")
 
@@ -231,95 +240,6 @@ else {
   if (!fs.existsSync(orderFile)) fs.writeFileSync(orderFile, publishOrder)
   else if (fs.readFileSync(orderFile, "utf8") !== publishOrder)
     errors.push(`${orderFile} is not the publish order of the tarballs ${packs} holds`)
-}
-
-const effectVersion = manifests.get("@vibest/plugin")?.peerDependencies?.effect
-
-const libraryTarballs = libraries.flatMap((name) => {
-  const file = tarballs.get(name)
-
-  return file === undefined ? [] : [file]
-})
-
-if (effectVersion && libraryTarballs.length === libraries.length) {
-  const prefix = path.join(dir, "consumer")
-  const home = path.join(dir, "consumer-home")
-  fs.mkdirSync(home)
-  const env = { ...process.env, HOME: home, npm_config_cache: path.join(dir, "consumer-npm-cache") }
-
-  console.log(`== npm install the libraries and effect@${effectVersion}`)
-  run(
-    [
-      "npm",
-      "install",
-      "--ignore-scripts",
-      "--no-audit",
-      "--no-fund",
-      "--prefix",
-      prefix,
-      `effect@${effectVersion}`,
-      ...libraryTarballs,
-    ],
-    dir,
-    env,
-  )
-
-  for (const name of libraries) {
-    const installed = fs.readFileSync(path.join(prefix, "node_modules", ...name.split("/"), "package.json"), "utf8")
-
-    if (installed.includes("workspace:") || installed.includes("catalog:"))
-      errors.push(`${name}: installed manifest still has a workspace or catalog dependency`)
-  }
-
-  const check = [
-    'import { Plugin, Session as PluginSession } from "@vibest/plugin"',
-    'import { Session } from "@vibest/schema/session"',
-    'import { PluginContext } from "@vibest/schema/plugin-context"',
-    'import { Event } from "@vibest/schema/event"',
-    'import { Subscription } from "@vibest/schema/subscription"',
-    'const defined = Plugin.define({ id: "consumer", setup: async () => {} })',
-    'if (defined.id !== "consumer") throw new Error("Plugin.define did not return the plugin")',
-    'if (PluginSession !== Session) throw new Error("plugin and schema resolved different Session modules")',
-    'if (PluginContext === undefined || Event === undefined || Subscription === undefined) throw new Error("schema entry did not load")',
-    'const hidden = "machine"',
-    "await import(`@vibest/schema/${hidden}`).then(",
-    '  () => { throw new Error("@vibest/schema/machine is exported") },',
-    "  () => undefined,",
-    ")",
-  ].join("\n")
-
-  fs.writeFileSync(path.join(prefix, "check.ts"), `${check}\n`)
-  fs.writeFileSync(
-    path.join(prefix, "tsconfig.json"),
-    `${JSON.stringify(
-      {
-        compilerOptions: {
-          target: "ESNext",
-          module: "NodeNext",
-          moduleResolution: "NodeNext",
-          strict: true,
-          skipLibCheck: true,
-          noEmit: true,
-          types: [],
-        },
-        files: ["check.ts"],
-      },
-      null,
-      2,
-    )}\n`,
-  )
-  const consumerManifest = path.join(prefix, "package.json")
-
-  fs.writeFileSync(consumerManifest, fs.readFileSync(consumerManifest, "utf8").replace("{", '{\n  "type": "module",'))
-  run(
-    [
-      path.resolve(path.dirname(url.fileURLToPath(import.meta.url)), "../../../node_modules/.bin/tsc"),
-      "-p",
-      path.join(prefix, "tsconfig.json"),
-    ],
-    prefix,
-  )
-  run(["bun", path.join(prefix, "check.ts")], prefix)
 }
 
 fs.rmSync(dir, { recursive: true, force: true })

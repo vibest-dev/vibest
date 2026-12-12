@@ -1,6 +1,5 @@
-import { Schema, Struct } from "effect"
+import { Schema } from "effect"
 
-import { SessionEvent } from "./session-event.ts"
 import { Session } from "./session.ts"
 import { Subscription } from "./subscription.ts"
 
@@ -57,13 +56,6 @@ export const ToolExecution = Schema.Struct({
   input: Schema.JsonObject,
   cwd: Schema.String,
 })
-
-export const SendInput = Session.SendInput.mapFields((fields) => ({
-  ...Struct.pick(fields, ["text"]),
-  ...Struct.pick(SessionEvent.InboxEnqueued.data.fields, ["requestId"]),
-}))
-
-export type SendInput = typeof SendInput.Type
 
 export const StopInput = Schema.Struct({ idleSinceAt: Schema.optional(Schema.Number) })
 

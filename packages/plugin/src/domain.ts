@@ -1,27 +1,19 @@
 import type { Machine } from "@vibest/schema/machine"
 import { PluginContext } from "@vibest/schema/plugin-context"
+import { SendInput } from "@vibest/schema/plugin-public"
 import type { SubscriptionLimit } from "@vibest/schema/subscription"
-import { Schema } from "effect"
+
+import { SessionRefused, SessionSendFailed, SessionStopFailed, ToolRefused, type Writable } from "./public/failures.ts"
 
 export type { Machine } from "@vibest/schema/machine"
 
 export type { Session } from "@vibest/schema/session"
 
-export class SessionRefused extends Schema.TaggedError<SessionRefused>()("SessionRefused", { reason: Schema.String }) {}
+export { SessionRefused, SessionSendFailed, SessionStopFailed, ToolRefused, type Writable }
 
-export class ToolRefused extends Schema.TaggedError<ToolRefused>()("ToolRefused", { reason: Schema.String }) {}
+export { SendInput }
 
-export class SessionSendFailed extends Schema.TaggedError<SessionSendFailed>()("SessionSendFailed", {
-  message: Schema.String,
-}) {}
-
-export class SessionStopFailed extends Schema.TaggedError<SessionStopFailed>()("SessionStopFailed", {
-  message: Schema.String,
-}) {}
-
-export const SendInput = PluginContext.SendInput
-
-export type SessionSend = PluginContext.SendInput
+export type SessionSend = SendInput
 
 export type SessionStop = PluginContext.StopInput
 
@@ -35,8 +27,6 @@ export interface MachineNote {
   readonly message: string
   readonly fix?: string
 }
-
-export type Writable<T, K extends keyof T> = Omit<T, K> & { -readonly [P in K]: T[P] }
 
 export const { IssueRef, SessionCarrier, AgentChoice, SessionStart, ToolExecution } = PluginContext
 
@@ -120,4 +110,4 @@ export interface MachineHookOptions {
   readonly runtime?: string
 }
 
-export type PluginOptions = Schema.JsonObject
+export type { PluginOptions } from "./public/failures.ts"

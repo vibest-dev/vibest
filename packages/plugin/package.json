@@ -25,6 +25,18 @@
     "./fakes/*": "./fakes/*.ts"
   },
   "publishConfig": {
+    "exports": {
+      ".": {
+        "types": "./dist/public/index.d.ts",
+        "import": "./dist/public/index.js"
+      },
+      "./builtin": null,
+      "./builtin/launch": null,
+      "./host": null,
+      "./public/adapter": null,
+      "./testing": null,
+      "./fakes/*": null
+    },
     "access": "public"
   },
   "scripts": {

@@ -18,6 +18,24 @@
     "./*": "./src/*.ts"
   },
   "publishConfig": {
+    "exports": {
+      "./session": {
+        "types": "./dist/session.d.ts",
+        "import": "./dist/session.js"
+      },
+      "./plugin-public": {
+        "types": "./dist/plugin-public.d.ts",
+        "import": "./dist/plugin-public.js"
+      },
+      "./event": {
+        "types": "./dist/event.d.ts",
+        "import": "./dist/event.js"
+      },
+      "./public-event": {
+        "types": "./dist/public-event.d.ts",
+        "import": "./dist/public-event.js"
+      }
+    },
     "access": "public"
   },
   "scripts": {

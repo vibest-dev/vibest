@@ -1,15 +1,10 @@
-export { PluginContext } from "@vibest/schema/plugin-context"
+export { PluginPublic as PluginContext } from "@vibest/schema/plugin-public"
 
 export { Session } from "@vibest/schema/session"
 
-export {
-  SessionRefused,
-  SessionSendFailed,
-  SessionStopFailed,
-  ToolRefused,
-  type PluginOptions,
-  type SessionSend,
-} from "../domain.ts"
+export { SessionRefused, SessionSendFailed, SessionStopFailed, ToolRefused, type PluginOptions } from "./failures.ts"
+
+export type { SendInput as SessionSend } from "@vibest/schema/plugin-public"
 
 export * as Plugin from "./plugin.ts"
 
