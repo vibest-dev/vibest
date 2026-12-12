@@ -1,5 +1,5 @@
 name: E2E tools
-description: The pinned herdr, hc, Pi, Claude Code, OpenCode, grok and (on macOS) Rex, on PATH and in the login shell
+description: The pinned herdr, hc, Pi, Claude Code, OpenCode, grok and (on macOS) Rex, on PATH and in the login shell, with the runner's node and npm
 runs:
   using: composite
   steps:
@@ -84,6 +84,7 @@ runs:
         ln -sf "$tools/npm/node_modules/.bin/opencode" "$bin/opencode"
         ln -sf "$tools/grok/grok" "$bin/grok"
         ln -sf "$(command -v node)" "$bin/node"
+        ln -sf "$(command -v npm)" "$bin/npm"
         echo "$bin" >> "$GITHUB_PATH"
         # vibest lists the processes working in a worktree with lsof, which the Linux image lacks.
         command -v lsof >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq lsof; }
@@ -100,4 +101,4 @@ runs:
         done
         echo 'PATH="$HOME/.local/bin:$PATH"' >> "$profile"
         env -i HOME="$HOME" PATH=/usr/bin:/bin bash -l -i -c \
-          'for b in herdr hc pi claude opencode grok node; do printf "%s: " "$b"; "$b" --version 2>&1 | head -1 || exit 1; command -v "$b" >/dev/null || exit 1; done'
+          'for b in herdr hc pi claude opencode grok node npm; do printf "%s: " "$b"; "$b" --version 2>&1 | head -1 || exit 1; command -v "$b" >/dev/null || exit 1; done'
