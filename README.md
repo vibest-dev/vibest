@@ -2,6 +2,9 @@
 
 A CLI agent orchestrator: a coordinator directing Pi, Claude Code, agy and Grok Build sessions in herdr panes.
 
+vibest is a public beta: anyone can install it. Until 1.0, the HTTP API, the CLI and the plugin API may still change
+incompatibly, and the release notes list every breaking change. Operations under `/api/experimental` change most.
+
 ## Install
 
 The command below is pinned to v0.0.2-beta.17. It is the one place to change when the permanent install URL is chosen.

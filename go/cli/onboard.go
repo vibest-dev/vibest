@@ -71,7 +71,7 @@ func onboardEnvFromEnv() OnboardEnv {
 func chooseRuntime(client *api.Client, ui Ui, env OnboardEnv, reuse, saveWithoutAsking bool) (string, error) {
 	saved := ""
 	if reuse {
-		saved, _ = savedSettingIn(env.Home, "defaultRuntime")
+		saved, _ = setting(savedDefaults(env.Home).DefaultRuntime)
 	}
 	interactive := ui.IsInteractive()
 	if saved != "" && !interactive {
@@ -102,7 +102,7 @@ func chooseRuntime(client *api.Client, ui Ui, env OnboardEnv, reuse, saveWithout
 		if err != nil {
 			return "", err
 		}
-		if err := saveSettingIn(env.Home, "defaultRuntime", installed, ui); err != nil {
+		if err := saveDefaults(env.Home, api.ConfigDefaults{DefaultRuntime: &installed}, ui); err != nil {
 			return "", err
 		}
 		return installed, nil
@@ -123,7 +123,7 @@ func chooseRuntime(client *api.Client, ui Ui, env OnboardEnv, reuse, saveWithout
 		return "", err
 	}
 	if saveWithoutAsking || (len(found) > 1 && ui.AskConfirm("Save "+runtimeLabel(picked)+" as your default runtime for plain terminals?", true)) {
-		if err := saveSettingIn(env.Home, "defaultRuntime", picked, ui); err != nil {
+		if err := saveDefaults(env.Home, api.ConfigDefaults{DefaultRuntime: &picked}, ui); err != nil {
 			return "", err
 		}
 	}
@@ -143,7 +143,7 @@ func chooseHarness(client *api.Client, ui Ui, env OnboardEnv, saveWithoutAsking 
 	}
 	if len(usable) == 1 {
 		if saveWithoutAsking {
-			if err := saveSettingIn(env.Home, "defaultHarness", usable[0], ui); err != nil {
+			if err := saveDefaults(env.Home, api.ConfigDefaults{DefaultHarness: &usable[0]}, ui); err != nil {
 				return "", err
 			}
 		}
@@ -158,7 +158,7 @@ func chooseHarness(client *api.Client, ui Ui, env OnboardEnv, saveWithoutAsking 
 	}
 	picked := usable[index]
 	if saveWithoutAsking || ui.AskConfirm("Save "+picked+" as your default coding agent?", true) {
-		if err := saveSettingIn(env.Home, "defaultHarness", picked, ui); err != nil {
+		if err := saveDefaults(env.Home, api.ConfigDefaults{DefaultHarness: &picked}, ui); err != nil {
 			return "", err
 		}
 	}
@@ -166,7 +166,7 @@ func chooseHarness(client *api.Client, ui Ui, env OnboardEnv, saveWithoutAsking 
 }
 
 func runOnboardWith(client *api.Client, ui Ui, env OnboardEnv) error {
-	if current, ok := savedSettingIn(env.Home, "defaultRuntime"); ok {
+	if current, ok := setting(savedDefaults(env.Home).DefaultRuntime); ok {
 		ui.WriteStdout("Your default runtime is " + runtimeLabel(current) + ".")
 	}
 	runtime, err := chooseRuntime(client, ui, env, false, true)

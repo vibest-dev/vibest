@@ -115,7 +115,8 @@ func onboardEnvIn(dir, releasesURL string) OnboardEnv {
 
 func saved(t *testing.T, home, key string) string {
 	t.Helper()
-	value, _ := savedSettingIn(home, key)
+	defaults := savedDefaults(home)
+	value, _ := setting(map[string]*string{"defaultHarness": defaults.DefaultHarness, "defaultRuntime": defaults.DefaultRuntime}[key])
 	return value
 }
 
@@ -131,7 +132,7 @@ func TestSavedSettingReadsEachDefaultOnItsOwn(t *testing.T) {
 	if saved(t, home, "defaultRuntime") != "rex" {
 		t.Fatal("defaultRuntime")
 	}
-	if text, ok := savedSettingIn(home, "defaultHarness"); ok || text != "" {
+	if text, ok := setting(savedDefaults(home).DefaultHarness); ok || text != "" {
 		t.Fatalf("defaultHarness %q %v", text, ok)
 	}
 }
@@ -162,7 +163,7 @@ func TestJSONCReadsCommentsAndTrailingCommasAndSaveRefusesNonPlainJSON(t *testin
 		t.Fatal("saved settings not read")
 	}
 	ui := newOnboardUI(true, "")
-	if err := saveSettingIn(home, "defaultRuntime", "hc", ui); err != nil {
+	if err := saveDefaults(home, api.ConfigDefaults{DefaultRuntime: new("hc")}, ui); err != nil {
 		t.Fatal(err)
 	}
 	if data, _ := os.ReadFile(config); string(data) != jsonc {
@@ -178,7 +179,7 @@ func TestJSONCReadsCommentsAndTrailingCommasAndSaveRefusesNonPlainJSON(t *testin
 	if err := os.WriteFile(filepath.Join(plain, "vibest.json"), []byte(`{"plugins":["-vibest.idle-stop"],"logLevel":"debug"}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := saveSettingIn(plain, "defaultRuntime", "rex", ui); err != nil {
+	if err := saveDefaults(plain, api.ConfigDefaults{DefaultRuntime: new("rex")}, ui); err != nil {
 		t.Fatal(err)
 	}
 	data, _ := os.ReadFile(filepath.Join(plain, "vibest.json"))

@@ -1,11 +1,14 @@
 package cli
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"strconv"
+	"strings"
 	"unicode/utf8"
 
+	"github.com/vibest-dev/vibest/go/api"
 	"github.com/vibest-dev/vibest/go/sock"
 )
 
@@ -104,32 +107,38 @@ func stripJSONC(input string) (string, bool) {
 	return string(out), true
 }
 
-func savedSettingIn(home, key string) (string, bool) {
+func savedDefaults(home string) api.ConfigDefaults {
+	var defaults api.ConfigDefaults
 	data, err := os.ReadFile(pathJoin(home, "vibest.json"))
 	if err != nil || !utf8.Valid(data) {
-		return "", false
+		return defaults
 	}
 	stripped, ok := stripJSONC(string(data))
 	if !ok {
-		return "", false
+		return defaults
 	}
 	parsed, err := sock.ParseJSON([]byte(stripped))
 	if err != nil {
-		return "", false
+		return defaults
 	}
 	settings, ok := parsed.(*sock.Object)
 	if !ok {
+		return defaults
+	}
+	for _, key := range settings.Keys() {
+		value, _ := settings.Get(key)
+		if one, err := json.Marshal(sock.NewObject().Set(key, value)); err == nil {
+			_ = json.Unmarshal(one, &defaults)
+		}
+	}
+	return defaults
+}
+
+func setting(value *string) (string, bool) {
+	if value == nil || *value == "" {
 		return "", false
 	}
-	value, present := settings.Get(key)
-	if !present {
-		return "", false
-	}
-	text, ok := value.(string)
-	if !ok || text == "" {
-		return "", false
-	}
-	return text, true
+	return *value, true
 }
 
 func readPlainSettings(config string) (*sock.Object, bool) {
@@ -148,14 +157,26 @@ func readPlainSettings(config string) (*sock.Object, bool) {
 	return settings, ok
 }
 
-func saveSettingIn(home, key, value string, ui Ui) error {
+func saveDefaults(home string, set api.ConfigDefaults, ui Ui) error {
 	config := pathJoin(home, "vibest.json")
+	encoded, err := json.Marshal(set)
+	if err != nil {
+		return err
+	}
+	parsed, err := sock.ParseJSON(encoded)
+	if err != nil {
+		return err
+	}
+	fields := parsed.(*sock.Object)
 	settings, ok := readPlainSettings(config)
 	if !ok {
-		ui.WriteStderr(config + " is not plain JSON, so it was left as it is; add \"" + key + "\": \"" + value + "\" to it yourself")
+		ui.WriteStderr(config + " is not plain JSON, so it was left as it is; add " + strings.Trim(string(encoded), "{}") + " to it yourself")
 		return nil
 	}
-	settings.Set(key, value)
+	for _, key := range fields.Keys() {
+		value, _ := fields.Get(key)
+		settings.Set(key, value)
+	}
 	staged := pathJoin(home, "vibest.json."+strconv.Itoa(os.Getpid())+".tmp")
 	if err := os.MkdirAll(home, 0o777); err != nil {
 		return errors.New(launchFailed("failed to create " + home + ": " + sock.OSErrorText(err)))
