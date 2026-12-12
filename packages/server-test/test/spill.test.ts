@@ -47,6 +47,32 @@ const call = (socketPath: string, method: string, path: string, headers: Record<
       }),
   )
 
+const firstEvent = (socketPath: string, requestPath: string, headers: Record<string, string>) =>
+  Effect.promise(
+    () =>
+      new Promise<{ readonly status: number; readonly type: string | undefined; readonly text: string }>(
+        (resolve, reject) => {
+          const req = http.request({ socketPath, method: "GET", path: requestPath, headers }, (res) => {
+            let text = ""
+            res.setEncoding("utf8")
+            res.on("data", (chunk: string) => {
+              text += chunk
+
+              if (!text.includes("\n\n")) return
+              req.destroy()
+              resolve({ status: res.statusCode ?? 0, type: res.headers["content-type"], text })
+            })
+          })
+
+          req.on("error", (error: NodeJS.ErrnoException) => {
+            if (error.code === "ECONNRESET") return
+            reject(error)
+          })
+          req.end()
+        },
+      ),
+  )
+
 const GO_ENDPOINTS = fs.readFileSync(path.resolve(import.meta.dirname, "../../../go/cli/endpoints.gen.go"), "utf8")
 
 const declaredOutput = (operationId: string) => {
@@ -134,6 +160,23 @@ describe("an answer over SPILL_BYTES", () => {
       })
 
       assert.strictEqual(JSON.parse(one.text).data.length, 1)
+    }).pipe(Effect.scoped, Effect.provide(served())),
+  )
+
+  it.live("leaves an event stream and an error unchanged when the caller prefers return=minimal", () =>
+    Effect.gen(function* () {
+      const layout = yield* Layout
+      const headers = { [PROTOCOL_HEADER]: String(PROTOCOL), [PREFER_HEADER]: MINIMAL_ANSWER }
+      const stream = yield* firstEvent(layout.socket, "/api/event", headers)
+
+      assert.strictEqual(stream.status, 200)
+      assert.include(stream.type, "text/event-stream")
+      assert.include(stream.text, "server.connected")
+      assert.notInclude(stream.text, "truncated")
+
+      const missing = yield* call(layout.socket, "GET", "/api/no-such", headers)
+      assert.strictEqual(missing.status, 404)
+      assert.notInclude(missing.text, "truncated")
     }).pipe(Effect.scoped, Effect.provide(served())),
   )
 

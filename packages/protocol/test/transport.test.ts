@@ -1,0 +1,91 @@
+import { assert, describe, it } from "@effect/vitest"
+import { DIRECTORY_HEADER, PREFER_HEADER } from "@vibest/schema/headers"
+import { SPILL_BYTES } from "@vibest/schema/spill"
+import { OpenApi } from "effect/http-api"
+
+import { VibestApi } from "../src/api.ts"
+
+const METHODS = ["get", "post", "put", "patch", "delete"] as const
+
+const spec = OpenApi.fromApi(VibestApi)
+
+const operations = () =>
+  Object.values(spec.paths).flatMap((item) =>
+    METHODS.flatMap((method) => {
+      const operation = item[method]
+
+      return operation === undefined ? [] : [operation]
+    }),
+  )
+
+const operation = (id: string) => {
+  const found = operations().find((item) => item.operationId === id)
+
+  if (found === undefined) throw new Error(`missing ${id}`)
+
+  return found
+}
+
+const prefer = (id: string) => operation(id).parameters.find((parameter) => parameter.name === PREFER_HEADER)
+
+const success = (id: string) => JSON.stringify(operation(id).responses[200]?.content ?? {})
+
+describe("conditional HTTP transport", () => {
+  it("keeps bearer optional and names the TCP requirement without a listener script", () => {
+    assert.include(spec.components.securitySchemes?.bearer?.description, "401 Unauthorized")
+    assert.include(spec.components.securitySchemes?.bearer?.description, "WWW-Authenticate: Bearer")
+    assert.notInclude(spec.components.securitySchemes?.bearer?.description, "invalid bearer token")
+    assert.include(spec.info.description, "403 Forbidden")
+    assert.include(spec.info.description, "503 ServerStopping")
+    assert.include(spec.info.description, "MachineUnavailable")
+    assert.include(spec.info.description, "MachineIncompatible")
+    assert.notInclude(spec.info.description, "invalid bearer token")
+    assert.notInclude(spec.info.description, "browser page")
+
+    for (const item of operations()) assert.deepStrictEqual(item.security, [{}, { bearer: [] }])
+
+    assert.notInclude(JSON.stringify(operation("project.list").responses), "Unauthorized")
+  })
+
+  it("documents directory bytes on the header and prefer only on buffered JSON 200s", () => {
+    const directory = operation("project.list").parameters.find((parameter) => parameter.name === DIRECTORY_HEADER)
+
+    assert.include(directory?.description ?? "", "raw UTF-8")
+    assert.include(directory?.description ?? "", "not percent-encoded")
+    assert.strictEqual(SPILL_BYTES, 20 * 1024)
+
+    const listed = prefer("project.list")
+
+    assert.strictEqual(listed?.in, "header")
+    assert.isFalse(listed?.required)
+    assert.include(listed?.description ?? "", "20 KiB")
+    assert.include(listed?.description ?? "", "Spilled")
+
+    for (const id of ["server.ping", "server.stop", "event.subscribe", "session.seen", "mcp.remove"])
+      assert.isUndefined(prefer(id), id)
+
+    for (const item of operations()) {
+      const json = item.responses[200]?.content?.["application/json"]
+      const stream = item.responses[200]?.content?.["text/event-stream"]
+      const stable = item.operationId === "server.ping" || item.operationId === "server.stop"
+      const has = item.parameters.some((parameter) => parameter.name === PREFER_HEADER)
+
+      assert.strictEqual(has, json !== undefined && stream === undefined && !stable, item.operationId)
+    }
+  })
+
+  it("adds Spilled once and leaves ordinary and stable success schemas unchanged", () => {
+    const spilled = spec.components.schemas.Spilled
+
+    assert.isDefined(spilled)
+    assert.include(JSON.stringify(spilled), "truncated")
+    assert.include(JSON.stringify(spilled), "outputFile")
+    assert.notInclude(success("server.ping"), "Spilled")
+    assert.notInclude(success("server.ping"), "truncated")
+    assert.notInclude(success("server.stop"), "Spilled")
+    assert.notInclude(success("project.list"), "Spilled")
+    assert.notInclude(success("event.subscribe"), "Spilled")
+    assert.strictEqual(operation("server.ping").responses[200]?.description, "ServerInfo")
+    assert.strictEqual(operation("server.stop").responses[200]?.description, "ServerStopped")
+  })
+})

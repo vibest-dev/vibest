@@ -49,7 +49,11 @@ type RequestBody = Schema.JsonObject | { readonly spec: typeof EdgeMutual.Type }
 const httpReq = (port: number, method: string, path: string, headers: Record<string, string>, body?: RequestBody) =>
   Effect.promise(
     () =>
-      new Promise<{ readonly status: number; readonly body: string }>((resolve, reject) => {
+      new Promise<{
+        readonly status: number
+        readonly body: string
+        readonly headers: http.IncomingHttpHeaders
+      }>((resolve, reject) => {
         const text = body === undefined ? undefined : JSON.stringify(body)
 
         const req = http.request(
@@ -69,7 +73,7 @@ const httpReq = (port: number, method: string, path: string, headers: Record<str
             res.on("data", (chunk: string) => {
               out += chunk
             })
-            res.on("end", () => resolve({ status: res.statusCode ?? 0, body: out }))
+            res.on("end", () => resolve({ status: res.statusCode ?? 0, body: out, headers: res.headers }))
           },
         )
 
@@ -173,6 +177,8 @@ describe("the TCP listener", () => {
 
       const missingToken = yield* httpReq(info.port, "GET", "/api/machine", { [PROTOCOL_HEADER]: String(PROTOCOL) })
       assert.strictEqual(missingToken.status, 401)
+      assert.strictEqual(missingToken.headers["www-authenticate"], "Bearer")
+      assert.strictEqual(JSON.parse(missingToken.body)._tag, "Unauthorized")
 
       const wrongToken = yield* httpReq(info.port, "GET", "/api/machine", {
         [AUTHORIZATION_HEADER]: bearer("0".repeat(64)),
@@ -246,6 +252,7 @@ describe("the TCP listener", () => {
         const sse = yield* openSse(info.port, "/api/event", {
           [AUTHORIZATION_HEADER]: bearer(info.token),
           [PROTOCOL_HEADER]: String(PROTOCOL),
+          [PREFER_HEADER]: MINIMAL_ANSWER,
         })
 
         const first = yield* sse.nextEvent("server.connected")
