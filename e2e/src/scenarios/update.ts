@@ -483,7 +483,10 @@ const checks: ReadonlyArray<Check> = [
         const ownChannel = buildVersion.includes("-") ? onBeta : onStable
         expect(own.code === 0 && own.said.includes(ownChannel), `update on ${buildVersion}: ${own.said}`)
         const both = await update(["--beta", "--stable"])
-        expect(both.code !== 0 && both.said.includes("--beta and --stable"), `update --beta --stable: ${both.said}`)
+        expect(
+          both.code !== 0 && both.said.includes("--beta cannot be used with --stable"),
+          `update --beta --stable: ${both.said}`,
+        )
       } finally {
         await server.stop()
       }
