@@ -113,17 +113,14 @@ for (const tgz of fs.readdirSync(packs).filter((f) => f.endsWith(".tgz"))) {
   }
 
   if (manifest.name === "@vibest/plugin") {
-    for (const f of [
-      "README.md",
-      "dist/promise/index.js",
-      "dist/promise/index.d.ts",
-      "dist/effect/index.js",
-      "dist/effect/index.d.ts",
-    ])
-      has(f, "compiled plugin artifact")
+    if (targets(manifest.exports).length === 0) errors.push("@vibest/plugin: exports names no entry point")
 
-    if (files.includes("dist/effect/launch.d.ts"))
-      errors.push("@vibest/plugin: internal dist/effect/launch.d.ts must not be published")
+    for (const f of targets(manifest.exports))
+      if (!/^\.\/dist\/.+\.(js|d\.ts)$/.test(f))
+        errors.push(`@vibest/plugin: exports target ${f} is not a compiled file in dist/`)
+
+    if (files.some((f) => f.startsWith("dist/builtin/")))
+      errors.push("@vibest/plugin: the internal built-in context dist/builtin/ must not be published")
 
     if (manifest.dependencies && "@vibest/schema" in manifest.dependencies)
       errors.push("@vibest/plugin: packed dependencies must not include private @vibest/schema")
