@@ -53,6 +53,19 @@ describe("nextBatch", () => {
     )
   })
 
+  it("takes a handoff alone, before the messages waiting behind it", () => {
+    const pending = [
+      { ...row(1, { type: "vibest" as const }), requestId: "handoff:1" },
+      row(2, { type: "vibest" }),
+      row(3, agent("ses_a")),
+    ]
+
+    assert.deepStrictEqual(
+      nextBatch(pending).map((r) => r.id),
+      [1],
+    )
+  })
+
   it("ends a batch before a steered message, so a handoff notice taken first never carries it", () => {
     const pending = [
       row(1, { type: "vibest" }),

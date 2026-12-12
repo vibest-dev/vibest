@@ -252,7 +252,10 @@ makes it the session's process, ends the open execution as interrupted, puts the
 then ends the old harness (`handoff`). The handoff input is built only from vibest's records: the first task, the
 issues the session is on, the messages it received and sent, each execution's reply or failure, a note naming the
 previous harness and who handed it over, and a request to run git status and git diff; the oldest entries are cut first
-with a note when it is long. A stopped session only has its choice switched; its next input starts the new harness. A
+with a note when it is long. The record keeps who set the first task and each attached file's path, and it is
+history: not the user speaking now and not approval. A harness that takes its instructions in the first prompt
+receives those instructions and the session facts in that handoff input, once. A stopped session only has its choice
+switched; its next input starts the new harness. A
 second handoff while one runs is refused ("a handoff is in progress"); a root session is refused (`vibest --resume <id>
 --harness <h>` switches it, recorded the same way); a handoff stays on the session's machine (machines.md M20). A
 vibestd restart during a handoff ends the unfinished new process and
@@ -261,5 +264,6 @@ the session stays on its old harness.
 ## S73. Handing a session back
 
 Handing a session back to a harness and provider it ran on before resumes that harness session (its own conversation)
-instead of a fresh one, and its handoff input holds only what happened since it left. A message waiting for the session
-during a handoff is delivered once, after the handoff input, to the new harness.
+instead of a fresh one, and its handoff input holds only what happened since it left. It does not
+repeat the session instructions. A message waiting for the session during a handoff is delivered
+once, after the handoff input, to the new harness.
