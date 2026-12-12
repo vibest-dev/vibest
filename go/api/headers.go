@@ -18,6 +18,7 @@ type CallerHeaders struct {
 	Directory      *string
 	Machine        *string
 	UserAgent      *string
+	Prefer         *string
 }
 
 func ProtocolOnly() CallerHeaders {
@@ -67,6 +68,7 @@ func (h CallerHeaders) HeaderList() (sock.Headers, error) {
 		{sock.HeaderDirectory, h.Directory},
 		{sock.HeaderMachine, h.Machine},
 		{sock.HeaderUserAgent, h.UserAgent},
+		{sock.HeaderPrefer, h.Prefer},
 	}
 	var headers sock.Headers
 	for _, entry := range entries {

@@ -2,9 +2,11 @@ import type { CodeMode } from "@vibest/schema/codemode"
 import { ProjectId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import type { Mcp } from "@vibest/schema/mcp"
+import { SPILL_BYTES, type Spilled } from "@vibest/schema/spill"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Text } from "@vibest/util/text"
-import { Context, Effect, FileSystem, Layer, Option, Predicate, Schema } from "effect"
+import { Context, Effect, FileSystem, Layer, Option, Path, Predicate, Schema } from "effect"
+import { Digest } from "effect/crypto"
 
 import { PlatformNode } from "./effect/platform.ts"
 import { Spill } from "./spill.ts"
@@ -194,7 +196,24 @@ export interface TruncateExecutionOptions {
   readonly projectId?: string | undefined
 }
 
+export interface SpillAnswerInput {
+  readonly text: string
+  readonly label: string
+  readonly outputType: Effect.Effect<string>
+  readonly redact?: Redaction | undefined
+  readonly session?: { readonly projectId: string; readonly sessionId: string } | undefined
+}
+
+const itemCount = (text: string): number | undefined => {
+  const value: unknown = JSON.parse(text)
+
+  if (Array.isArray(value)) return value.length
+
+  return Predicate.hasProperty(value, "data") && Array.isArray(value.data) ? value.data.length : undefined
+}
+
 export interface Interface {
+  readonly spillAnswer: (input: SpillAnswerInput) => Effect.Effect<Spilled | undefined>
   readonly truncateCallResult: (input: TruncateCallInput) => Effect.Effect<Mcp.CallResult>
   readonly truncateResourceResult: (input: TruncateResourceInput) => Effect.Effect<Mcp.ReadResourceResult>
   readonly truncateExecutionResult: (
@@ -211,6 +230,8 @@ export const layer = Layer.effect(
     const fs = yield* FileSystem.FileSystem
     const layout = yield* Layout
     const spill = yield* Spill.Service
+    const digest = yield* Digest.Digest
+    const paths = yield* Path.Path
     const defaultDir = layout.toolOutput
 
     const projects = yield* fs
@@ -497,12 +518,43 @@ export const layer = Layer.effect(
       }
     })
 
-    return Service.of({ truncateCallResult, truncateResourceResult, truncateExecutionResult })
+    const spillAnswer = Effect.fn("ToolOutput.spillAnswer")(function* (
+      input: SpillAnswerInput,
+    ): Effect.fn.Return<Spilled | undefined> {
+      if (utf8ByteLength(input.text) <= SPILL_BYTES) return undefined
+      const text = (input.redact ?? unredacted)(input.text)
+
+      const hash = yield* digest.digestHex(Digest.sha256, new TextEncoder().encode(text))
+
+      const { file, failure } = yield* spill.save({
+        directory:
+          input.session === undefined
+            ? defaultDir
+            : paths.join(layout.scratchpadDir(input.session.projectId), input.session.sessionId),
+        label: input.label,
+        extension: ".json",
+        content: text,
+        name: `${hash.slice(0, 16)}_${hash.slice(16, 24)}`,
+      })
+
+      if (failure !== undefined) return undefined
+      const count = itemCount(text)
+
+      return {
+        truncated: true,
+        outputFile: file,
+        byteCount: utf8ByteLength(text),
+        outputType: yield* input.outputType,
+        ...(count !== undefined && { itemCount: count }),
+      }
+    })
+
+    return Service.of({ spillAnswer, truncateCallResult, truncateResourceResult, truncateExecutionResult })
   }),
 )
 
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [Spill.node, PlatformNode.fileSystem, PlatformNode.path, PlatformNode.layout],
+  deps: [Spill.node, PlatformNode.fileSystem, PlatformNode.path, PlatformNode.layout, PlatformNode.digest],
 })

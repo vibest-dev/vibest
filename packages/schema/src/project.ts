@@ -76,10 +76,9 @@ export const CloneInput = Schema.Struct({
   directory: Schema.optional(LocalPath),
 }).annotate({ identifier: "ProjectCloneInput" })
 
-export const CloneStep = Schema.Union([
-  Schema.Struct({ progress: Schema.String }),
-  Schema.Struct({ projectId: Schema.String, directory: Schema.String }),
-])
+export const Cloned = Schema.Struct({ projectId: Schema.String, directory: Schema.String })
+
+export const CloneStep = Schema.Union([Schema.Struct({ progress: Schema.String }), Cloned])
 
 export const CreateInput = Schema.Struct({ directory: LocalPath, repositories: Schema.Array(LocalPath) }).annotate({
   identifier: "ProjectCreateInput",

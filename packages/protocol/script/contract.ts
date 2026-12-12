@@ -4,11 +4,13 @@ import path from "node:path"
 import { OpenApi } from "effect/http-api"
 
 import { VibestApi } from "../src/api.ts"
+import { Output } from "../src/output.ts"
 import { GO_ERRORS, renderErrorSamples } from "./error-samples.ts"
 import { GO_ENDPOINTS, GO_PROTOCOL, GO_TYPES, renderGoEndpoints, renderGoProtocol, renderGoTypes } from "./gen-go.ts"
 
 const PACKAGE_DIR = path.join(import.meta.dirname, "..")
 export const OPENAPI_JSON = path.join(PACKAGE_DIR, "openapi.json")
+export const GO_OUTPUT_SCHEMAS = path.resolve(PACKAGE_DIR, "../../go/cli/testdata/output_schemas.json")
 
 export { GO_ENDPOINTS, GO_ERRORS, GO_PROTOCOL, GO_TYPES }
 
@@ -19,6 +21,7 @@ export const renderGo = () => ({
   endpoints: renderGoEndpoints(JSON.parse(render())),
   protocol: renderGoProtocol(),
   errors: renderErrorSamples(),
+  outputSchemas: `${JSON.stringify(Output.schemaDocument(JSON.parse(render())), null, 2)}\n`,
 })
 
 if (import.meta.main) {
@@ -30,4 +33,5 @@ if (import.meta.main) {
   fs.writeFileSync(GO_PROTOCOL, go.protocol)
   fs.mkdirSync(path.dirname(GO_ERRORS), { recursive: true })
   fs.writeFileSync(GO_ERRORS, go.errors)
+  fs.writeFileSync(GO_OUTPUT_SCHEMAS, go.outputSchemas)
 }

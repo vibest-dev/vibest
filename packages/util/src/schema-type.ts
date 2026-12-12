@@ -86,6 +86,16 @@ const resolveLocalRef = (root: Schema.JsonObject, ref: string): Schema.JsonObjec
   return isJsonObject(current) ? current : undefined
 }
 
+const NON_FINITE = ["Infinity", "-Infinity", "NaN"]
+
+const isNonFinite = (schema: Schema.Json): boolean => {
+  const values = isJsonObject(schema) ? schema.enum : undefined
+
+  return (
+    Array.isArray(values) && values.length === NON_FINITE.length && NON_FINITE.every((value) => values.includes(value))
+  )
+}
+
 const renderPrimitiveType = (type: string): string | undefined => {
   switch (type) {
     case "string":
@@ -116,6 +126,26 @@ interface RenderContext {
   readonly root: Schema.JsonObject
   readonly activeRefs: ReadonlySet<string>
   expansions: number
+  readonly named?: NamedRefs | undefined
+  readonly indent?: string | undefined
+}
+
+interface NamedRefs {
+  readonly prefix: string
+  readonly queue: Array<string>
+}
+
+const INDENT = "  "
+
+const docComment = (description: Schema.Json | undefined, indent: string): string => {
+  const text = Predicate.isString(description) ? description.trim() : ""
+
+  if (text === "") return ""
+  const lines = text.replaceAll("*/", "*\\/").split(/\r?\n/)
+
+  if (lines.length === 1) return `${indent}/** ${lines[0]} */\n`
+
+  return `${indent}/**\n${lines.map((line) => `${indent} *${line ? ` ${line}` : ""}`).join("\n")}\n${indent} */\n`
 }
 
 const renderSchema = (schema: Schema.Json | undefined, ctx: RenderContext): string => {
@@ -123,6 +153,14 @@ const renderSchema = (schema: Schema.Json | undefined, ctx: RenderContext): stri
 
   if (Predicate.isString(schema.$ref)) {
     const ref = schema.$ref
+
+    if (ctx.named !== undefined && ref.startsWith(ctx.named.prefix)) {
+      const name = ref.slice(ctx.named.prefix.length)
+
+      if (!ctx.named.queue.includes(name)) ctx.named.queue.push(name)
+
+      return toIdentifier(name)
+    }
 
     if (ctx.activeRefs.has(ref) || ctx.expansions >= MAX_REF_EXPANSIONS) return "unknown"
     const target = resolveLocalRef(ctx.root, ref)
@@ -144,7 +182,11 @@ const renderSchema = (schema: Schema.Json | undefined, ctx: RenderContext): stri
   }
 
   for (const union of [schema.oneOf, schema.anyOf]) {
-    if (Array.isArray(union) && union.length > 0) return union.map((entry) => renderSchema(entry, ctx)).join(" | ")
+    if (Array.isArray(union) && union.length > 0)
+      return union
+        .filter((entry) => !isNonFinite(entry))
+        .map((entry) => renderSchema(entry, ctx))
+        .join(" | ")
   }
 
   if (Array.isArray(schema.allOf) && schema.allOf.length > 0) {
@@ -181,7 +223,12 @@ const renderSchema = (schema: Schema.Json | undefined, ctx: RenderContext): stri
     return "unknown[]"
   }
 
-  if (schema.type === "object" || isJsonObject(schema.properties) || schema.additionalProperties !== undefined) {
+  if (
+    schema.type === "object" ||
+    isJsonObject(schema.properties) ||
+    isJsonObject(schema.patternProperties) ||
+    schema.additionalProperties !== undefined
+  ) {
     const props = isJsonObject(schema.properties) ? schema.properties : undefined
 
     const requiredSet = new Set(
@@ -192,19 +239,34 @@ const renderSchema = (schema: Schema.Json | undefined, ctx: RenderContext): stri
 
     const entries = props ? Object.entries(props) : []
     const lines: Array<string> = []
+    const inner = ctx.indent === undefined ? ctx : { ...ctx, indent: ctx.indent + INDENT }
+    const lead = inner.indent ?? ""
 
     for (const [key, value] of entries) {
       const optional = requiredSet.has(key) ? "" : "?"
-      lines.push(`${formatPropertyKey(key)}${optional}: ${renderSchema(value, ctx)};`)
+
+      const comment =
+        ctx.indent === undefined ? "" : docComment(isJsonObject(value) ? value.description : undefined, lead)
+
+      lines.push(`${comment}${lead}${formatPropertyKey(key)}${optional}: ${renderSchema(value, inner)};`)
     }
 
+    const patterns = isJsonObject(schema.patternProperties) ? Object.values(schema.patternProperties) : []
+
+    if (patterns.length > 0)
+      lines.push(
+        `${lead}[key: string]: ${[...new Set(patterns.map((value) => renderSchema(value, inner)))].join(" | ")};`,
+      )
+
     if (isJsonObject(schema.additionalProperties)) {
-      lines.push(`[key: string]: ${renderSchema(schema.additionalProperties, ctx)};`)
+      lines.push(`${lead}[key: string]: ${renderSchema(schema.additionalProperties, inner)};`)
     } else if (schema.additionalProperties === true && lines.length === 0) {
       return "Record<string, unknown>"
     }
 
     if (lines.length === 0) return "{}"
+
+    if (ctx.indent !== undefined) return `{\n${lines.join("\n")}\n${ctx.indent}}`
 
     return `{ ${lines.join(" ")} }`
   }
@@ -220,6 +282,29 @@ export const schemaToType = (schema: Schema.Json | undefined): string => {
   if (!isJsonObject(schema)) return "unknown"
 
   return renderSchema(schema, { root: schema, activeRefs: new Set(), expansions: 0 })
+}
+
+export interface Declared {
+  readonly type: string
+  readonly declarations: ReadonlyArray<string>
+}
+
+export const declare = (schema: Schema.Json | undefined, root: Schema.JsonObject, prefix: string): Declared => {
+  const named: NamedRefs = { prefix, queue: [] }
+
+  const render = (node: Schema.Json | undefined) =>
+    renderSchema(node, { root, activeRefs: new Set(), expansions: 0, named, indent: "" })
+
+  const type = render(schema)
+  const declarations: Array<string> = []
+
+  for (let index = 0; index < named.queue.length; index++) {
+    const name = named.queue[index]!
+    const target = resolveLocalRef(root, `${prefix}${name}`)
+    declarations.push(`${docComment(target?.description, "")}type ${toIdentifier(name)} = ${render(target)}`)
+  }
+
+  return { type, declarations }
 }
 
 export const renderToolSignature = (inputSchema: Schema.JsonObject | undefined): string => {

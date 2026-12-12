@@ -15,10 +15,11 @@ import (
 
 func connectCommand() *Command {
 	return &Command{
-		Name:  "connect",
-		About: "What another machine's vibestd runs over ssh. Joins stdin and stdout to this machine's vibestd, and starts it when it is not running. Not for direct use",
-		Hide:  true,
-		Run:   connectRun,
+		Name:   "connect",
+		About:  "What another machine's vibestd runs over ssh. Joins stdin and stdout to this machine's vibestd, and starts it when it is not running. Not for direct use",
+		Hide:   true,
+		Run:    connectRun,
+		Prints: "nothing of its own: it carries a vibestd connection over stdin and stdout for vibest on another machine",
 	}
 }
 

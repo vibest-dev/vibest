@@ -23,7 +23,8 @@ func projectCommand() *Command {
 					{ID: "directory", Help: "The project directory to create, or an empty directory to use", ValueName: "directory", Required: true},
 					{ID: "from", Long: "from", Help: "A git repository to copy in, as a folder named after it. Repeat for each repository", ValueName: "from", Action: Append, Required: true},
 				},
-				Run: projectCreate,
+				Run:     projectCreate,
+				Returns: []string{"project.create"},
 			},
 			{
 				Name:  "clone",
@@ -33,7 +34,8 @@ func projectCommand() *Command {
 					{ID: "machine", Long: "machine", Help: "Clone on this machine (vibest machine ls) instead of here", ValueName: "machine"},
 					{ID: "directory", Long: "directory", Help: "The folder to clone into; a relative folder is under ~/code of the machine that clones", ValueName: "directory"},
 				},
-				Run: projectClone,
+				Run:     projectClone,
+				Returns: []string{"ProjectCloned"},
 			},
 			{
 				Name:  "add",
@@ -41,7 +43,8 @@ func projectCommand() *Command {
 				Args: []*Arg{
 					{ID: "directory", ValueName: "directory", Defaults: []string{"."}},
 				},
-				Run: projectAdd,
+				Run:     projectAdd,
+				Returns: []string{"project.add"},
 			},
 			{
 				Name:  "move",
@@ -49,7 +52,8 @@ func projectCommand() *Command {
 				Args: []*Arg{
 					{ID: "old_directory", ValueName: "old-directory", Required: true},
 				},
-				Run: projectMove,
+				Run:     projectMove,
+				Returns: []string{"project.move"},
 			},
 			{
 				Name:  "archive",
@@ -58,17 +62,19 @@ func projectCommand() *Command {
 					{ID: "project", Help: "The project: its id (prj_…), a unique prefix of it, or a folder in it. Default: here", ValueName: "project", Defaults: []string{"."}},
 					{ID: "force", Long: "force", Help: "Archive the project's live sessions too", Action: SetTrue},
 				},
-				Run: projectArchive,
+				Run:     projectArchive,
+				Returns: []string{"project.archive"},
 			},
 			{
 				Name:  "ls",
-				About: "The projects on this machine as JSON, a page at a time; pass cursor.next as --cursor for the next page. --all includes archived projects. An agent session sees only its own project",
+				About: "The projects on this machine, a page at a time. --all includes archived projects. An agent session sees only its own project",
 				Args: []*Arg{
 					{ID: "all", Long: "all", Help: "Include archived projects", Action: SetTrue},
 					{ID: "limit", Long: "limit", Help: "At most this many projects (default 50, at most 500)", ValueName: "integer"},
 					{ID: "cursor", Long: "cursor", Help: "Continue after the previous page: its cursor.next", ValueName: "cursor"},
 				},
-				Run: projectLs,
+				Run:     projectLs,
+				Returns: []string{"project.list"},
 			},
 		},
 	}
@@ -78,7 +84,7 @@ const projectCreateTimeout = 300 * time.Second
 
 func projectLs(m *Matches) int {
 	route := buildQuery("/api/project", queryParam{"archived", new(strconv.FormatBool(m.Flag("all")))}, queryParam{"limit", m.Optional("limit")}, queryParam{"cursor", m.Optional("cursor")})
-	return executeAnswer("GET", route, nil)
+	return executeAnswerOn(m, nil, "GET", route, nil)
 }
 
 func projectCreate(m *Matches) int {
@@ -94,7 +100,7 @@ func projectCreate(m *Matches) int {
 		}
 	}
 	payload := api.ProjectCreateRequest{Directory: target, Repositories: from}
-	return runVibest(func(client *api.Client, _ api.PingResult) (int, error) {
+	return runVibest(m, func(client *api.Client, _ api.PingResult) (int, error) {
 		data, created, err := answerAs[api.ProjectCreateResponse](client.WithTimeout(projectCreateTimeout).Answer("POST", api.EndpointProjectCreate.Path, nil, payload))
 		if err != nil {
 			return 1, err
@@ -125,7 +131,7 @@ func projectClone(m *Matches) int {
 		}
 		directory = &resolved
 	}
-	caller, ok := callerFromEnv()
+	caller, ok := callerOf(m)
 	if !ok {
 		return exitText(noCurrentDir)
 	}
@@ -171,7 +177,13 @@ func projectAdd(m *Matches) int {
 	if !ok {
 		return exitText(noCurrentDir)
 	}
-	return runVibestWithHeaders(api.UserHeaders(nil), true, func(client *api.Client, _ api.PingResult) (int, error) {
+	caller, ok := callerOf(m)
+	if !ok {
+		return exitText(noCurrentDir)
+	}
+	headers := api.UserHeaders(nil)
+	headers.Prefer = optional(caller.prefer())
+	return runVibestWithHeaders(headers, true, func(client *api.Client, _ api.PingResult) (int, error) {
 		return printAnswered(client.Answer("POST", api.EndpointProjectAdd.Path, nil, api.ProjectAddRequest{Directory: root}))
 	})
 }
@@ -183,7 +195,7 @@ func projectMove(m *Matches) int {
 	if !ok || !okHere {
 		return exitText(noCurrentDir)
 	}
-	return runVibest(func(client *api.Client, _ api.PingResult) (int, error) {
+	return runVibest(m, func(client *api.Client, _ api.PingResult) (int, error) {
 		data, moved, err := answerAs[api.ProjectMoveResponse](client.Answer("PATCH", api.EndpointProjectMove.Path, nil, api.ProjectMoveRequest{From: from, To: here}))
 		if err != nil {
 			return 1, err
@@ -214,7 +226,7 @@ func projectArchive(m *Matches) int {
 	}
 	payload := api.ProjectArchiveRequest{Force: new(m.Flag("force"))}
 	route := strings.ReplaceAll(api.EndpointProjectArchive.Path, "{projectId}", sock.EncodeURIComponent(project))
-	return runVibest(func(client *api.Client, _ api.PingResult) (int, error) {
+	return runVibest(m, func(client *api.Client, _ api.PingResult) (int, error) {
 		data, archived, err := answerAs[api.ProjectArchiveResponse](client.Answer("POST", route, nil, payload))
 		if err != nil {
 			return 1, err

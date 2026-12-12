@@ -143,8 +143,8 @@ func probePing(socket string) (*sock.Object, bool) {
 	return object, true
 }
 
-func executeMutatingVoid(method, route string) int {
-	caller, ok := callerFromEnv()
+func executeMutatingVoid(m *Matches, method, route string) int {
+	caller, ok := callerOf(m)
 	err := errors.New(noCurrentDir)
 	if ok {
 		err = callIgnoringAnswer(caller, method, route, nil)

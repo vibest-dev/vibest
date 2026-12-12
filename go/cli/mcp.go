@@ -17,9 +17,10 @@ func mcpCommand() *Command {
 		LongAbout: "Manage MCP servers, tools, SEP-2640 skills, SEP-3415 events, and resources",
 		Subcommands: []*Command{
 			{
-				Name:  "ls",
-				About: "The configured MCP servers, as JSON",
-				Run:   mcpLs,
+				Name:    "ls",
+				About:   "The configured MCP servers",
+				Run:     mcpLs,
+				Returns: []string{"mcp.list"},
 			},
 			{
 				Name:  "get",
@@ -30,7 +31,8 @@ func mcpCommand() *Command {
 					{ID: "events", Long: "events", Help: "List only the server's SEP-3415 event types", Action: SetTrue, Conflicts: []string{"tool", "skills"}},
 					{ID: "skills", Long: "skills", Help: "List only the server's SEP-2640 skills", Action: SetTrue, Conflicts: []string{"tool"}},
 				},
-				Run: mcpGet,
+				Run:     mcpGet,
+				Returns: []string{"mcp.tools", "mcp.describe", "mcp.events", "mcp.skills"},
 			},
 			{
 				Name:  "types",
@@ -38,7 +40,8 @@ func mcpCommand() *Command {
 				Args: []*Arg{
 					{ID: "server", Help: "Only this server", ValueName: "server", Validate: nonEmpty},
 				},
-				Run: mcpTypes,
+				Run:    mcpTypes,
+				Prints: "plain text: TypeScript declarations of the CodeMode tools",
 			},
 			{
 				Name:  "add",
@@ -52,7 +55,8 @@ func mcpCommand() *Command {
 					{ID: "bearer_token", Long: "bearer-token", Help: "Bearer token or !command for a remote MCP server", ValueName: "bearer-token"},
 					{ID: "idle_timeout_ms", Long: "idle-timeout-ms", Help: "Idle timeout in milliseconds before scale-to-zero eviction", ValueName: "integer", Validate: integerValue},
 				},
-				Run: mcpAdd,
+				Run:     mcpAdd,
+				Returns: []string{"mcp.add"},
 			},
 			{
 				Name:    "remove",
@@ -61,7 +65,8 @@ func mcpCommand() *Command {
 				Args: []*Arg{
 					{ID: "server", Help: "Server name", ValueName: "server", Required: true, Validate: nonEmpty},
 				},
-				Run: mcpRemove,
+				Run:    mcpRemove,
+				Prints: "nothing; exit status 0 means it was removed",
 			},
 			{
 				Name:  "search",
@@ -69,7 +74,8 @@ func mcpCommand() *Command {
 				Args: []*Arg{
 					{ID: "query", Help: "Search text", ValueName: "query", Required: true},
 				},
-				Run: mcpSearch,
+				Run:     mcpSearch,
+				Returns: []string{"mcp.search"},
 			},
 			{
 				Name:  "read",
@@ -78,7 +84,8 @@ func mcpCommand() *Command {
 					{ID: "server", Help: "Server name", ValueName: "server", Required: true},
 					{ID: "uri", Help: "Resource or skill:// URI", ValueName: "uri", Required: true},
 				},
-				Run: mcpRead,
+				Run:     mcpRead,
+				Returns: []string{"mcp.read"},
 			},
 			{
 				Name:  "call",
@@ -88,7 +95,8 @@ func mcpCommand() *Command {
 					{ID: "tool", Help: "Tool name (or JSON object when using server.tool)", ValueName: "tool"},
 					{ID: "json", Help: "JSON object of tool arguments", ValueName: "json"},
 				},
-				Run: mcpCall,
+				Run:     mcpCall,
+				Returns: []string{"mcp.call"},
 			},
 			{
 				Name:  "exec",
@@ -100,7 +108,8 @@ func mcpCommand() *Command {
 					{ID: "servers", Long: "server", Help: "Restrict mounted MCP servers (repeat for multiple servers)", ValueName: "server", Action: Append},
 					{ID: "timeout_ms", Long: "timeout-ms", Help: "Execution timeout in milliseconds (default 30000)", ValueName: "integer", Validate: integerValue},
 				},
-				Run: mcpExec,
+				Run:     mcpExec,
+				Returns: []string{"codemode.execute"},
 			},
 		},
 	}
@@ -113,12 +122,12 @@ func invalidInput(message string) int {
 }
 
 func mcpLs(m *Matches) int {
-	return executeAnswer("GET", "/api/mcp", nil)
+	return executeAnswerOn(m, nil, "GET", "/api/mcp", nil)
 }
 
 func mcpTypes(m *Matches) int {
 	route := buildQuery("/api/codemode/declarations", queryParam{"server", m.Optional("server")})
-	value, err := requestJSON("GET", route, nil)
+	value, err := requestJSON(m, "GET", route, nil)
 	if err != nil {
 		return exitWith(err)
 	}
@@ -137,13 +146,13 @@ func mcpGet(m *Matches) int {
 	encoded := sock.EncodeURIComponent(server)
 	switch {
 	case tool != nil:
-		return executeAnswer("GET", "/api/mcp/server/"+encoded+"/tool/"+sock.EncodeURIComponent(*tool), nil)
+		return executeAnswerOn(m, nil, "GET", "/api/mcp/server/"+encoded+"/tool/"+sock.EncodeURIComponent(*tool), nil)
 	case events:
-		return executeAnswer("GET", "/api/mcp/server/"+encoded+"/event", nil)
+		return executeAnswerOn(m, nil, "GET", "/api/mcp/server/"+encoded+"/event", nil)
 	case skills:
-		return executeAnswer("GET", "/api/mcp/server/"+encoded+"/skill", nil)
+		return executeAnswerOn(m, nil, "GET", "/api/mcp/server/"+encoded+"/skill", nil)
 	}
-	return executeAnswer("GET", buildQuery("/api/mcp/tool", queryParam{"server", &server}), nil)
+	return executeAnswer(m, "GET", buildQuery("/api/mcp/tool", queryParam{"server", &server}), nil)
 }
 
 func mcpAddPayload(server mcpAddOptions) (api.McpServerConfig, string) {
@@ -186,20 +195,20 @@ func mcpAdd(m *Matches) int {
 		return invalidInput("Server name and URL must not be empty")
 	}
 	route := "/api/mcp/server/" + sock.EncodeURIComponent(server)
-	return runVibest(func(client *api.Client, _ api.PingResult) (int, error) {
+	return runVibest(m, func(client *api.Client, _ api.PingResult) (int, error) {
 		return printAnswered(client.Answer("PUT", route, nil, payload))
 	})
 }
 
 func mcpRemove(m *Matches) int {
 	server, _ := m.Value("server")
-	return executeMutatingVoid("DELETE", "/api/mcp/server/"+sock.EncodeURIComponent(server))
+	return executeMutatingVoid(m, "DELETE", "/api/mcp/server/"+sock.EncodeURIComponent(server))
 }
 
 func mcpSearch(m *Matches) int {
 	query, _ := m.Value("query")
 	params := api.McpSearchQuery{Query: query}
-	return runVibest(func(client *api.Client, _ api.PingResult) (int, error) {
+	return runVibest(m, func(client *api.Client, _ api.PingResult) (int, error) {
 		return printAnswered(client.Answer("GET", api.EndpointMcpSearch.Path, api.QueryPairs(params), nil))
 	})
 }
@@ -212,7 +221,7 @@ func mcpRead(m *Matches) int {
 	}
 	route := "/api/mcp/server/" + sock.EncodeURIComponent(server) + "/resource/read"
 	payload := api.McpReadRequest{Uri: uri}
-	return runVibest(func(client *api.Client, _ api.PingResult) (int, error) {
+	return runVibest(m, func(client *api.Client, _ api.PingResult) (int, error) {
 		return printAnswered(client.Answer("POST", route, nil, payload))
 	})
 }
@@ -268,7 +277,7 @@ func mcpCall(m *Matches) int {
 	}
 	route := "/api/mcp/server/" + sock.EncodeURIComponent(server) + "/tool/" + sock.EncodeURIComponent(tool) + "/call"
 	payload := api.McpCallRequest{Arguments: arguments}
-	return runVibest(func(client *api.Client, _ api.PingResult) (int, error) {
+	return runVibest(m, func(client *api.Client, _ api.PingResult) (int, error) {
 		return printAnswered(client.Answer("POST", route, nil, payload))
 	})
 }
@@ -307,9 +316,9 @@ func mcpExec(m *Matches) int {
 		return printAnswered(client.WithTimeout(httpTimeout).Answer("POST", api.EndpointCodemodeExecute.Path, nil, payload))
 	}
 	if codeFile == nil {
-		return runVibest(run)
+		return runVibest(m, run)
 	}
-	caller, ok := callerFromEnv()
+	caller, ok := callerOf(m)
 	if !ok {
 		return exitText(noCurrentDir)
 	}

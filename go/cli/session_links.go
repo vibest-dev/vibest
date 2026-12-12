@@ -18,7 +18,8 @@ func sessionCommand() *Command {
 					{ID: "to", Long: "to", Help: "Link or unlink directed edges from the positional sessions to each --to session", ValueName: "to", Action: Append},
 					{ID: "chain", Long: "chain", Help: "Link or unlink directed edges in sequence: id1 -> id2 -> id3", Action: SetTrue, Conflicts: []string{"to"}},
 				},
-				Run: sessionLink,
+				Run:     sessionLink,
+				Returns: []string{"session.link"},
 			},
 			{
 				Name:  "unlink",
@@ -28,7 +29,8 @@ func sessionCommand() *Command {
 					{ID: "to", Long: "to", Help: "Link or unlink directed edges from the positional sessions to each --to session", ValueName: "to", Action: Append},
 					{ID: "chain", Long: "chain", Help: "Link or unlink directed edges in sequence: id1 -> id2 -> id3", Action: SetTrue, Conflicts: []string{"to"}},
 				},
-				Run: sessionUnlink,
+				Run:     sessionUnlink,
+				Returns: []string{"session.unlink"},
 			},
 		},
 	}
@@ -80,7 +82,7 @@ func sessionLinks(route string, m *Matches) int {
 	if !ok {
 		return exitText("InvalidInput: session id must not be empty")
 	}
-	caller, ok := callerFromEnv()
+	caller, ok := callerOf(m)
 	if !ok {
 		return exitText(noCurrentDir)
 	}

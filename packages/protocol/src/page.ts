@@ -1,9 +1,9 @@
-import { InvalidCursor, MAX_LIMIT } from "@vibest/schema/page"
+import { InvalidCursor, MAX_LIMIT, PageCursor } from "@vibest/schema/page"
 import { Schema } from "effect"
 
 import type { CliField } from "./cli.ts"
 
-export { InvalidCursor }
+export { InvalidCursor, PageCursor }
 
 export const PageQuery = {
   limit: Schema.optional(
@@ -15,8 +15,6 @@ export const PageQuery = {
   ).annotateKey({ description: `At most this many items (default 50, at most ${MAX_LIMIT})` }),
   cursor: Schema.optional(Schema.String.annotate({ description: "Continue after the previous page: its cursor.next" })),
 }
-
-export const PageCursor = Schema.Struct({ next: Schema.optional(Schema.String) }).annotate({ identifier: "PageCursor" })
 
 const paged = <S extends Schema.Top, F extends Schema.Struct.Fields>(identifier: string, item: S, fields: F) =>
   Schema.Struct({ data: Schema.Array(item), cursor: PageCursor, ...fields }).annotate({ identifier })

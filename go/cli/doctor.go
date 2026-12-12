@@ -26,6 +26,7 @@ func doctorCommand() *Command {
 		About:     "Check that vibest can work here",
 		LongAbout: "Check that vibest can work here: the harnesses, vibestd, the runtimes agents run in, and plugins. Each problem says how to fix it. Starts vibestd when it is not running",
 		Run:       doctorRun,
+		Prints:    "plain text: a report of the client, vibestd, runtimes, harnesses, plugins and recent requests",
 	}
 }
 

@@ -26,6 +26,7 @@ import { Forward } from "./machine/forward.ts"
 import { Relay } from "./machine/relay.ts"
 import { frameworkResponseLayer } from "./middleware/framework-response.ts"
 import { schemaErrorLayer } from "./middleware/schema-error.ts"
+import * as AnswerSpill from "./middleware/spill.ts"
 import { Requests } from "./requests.ts"
 import { errorResponseLogger, handlerDeps, handlersCore } from "./server.ts"
 
@@ -168,6 +169,7 @@ const listener = Layer.unwrap(
       Layer.merge(authLayer),
       Layer.merge(frameworkResponseLayer),
       Layer.merge(Forward.tcpLayer),
+      Layer.merge(AnswerSpill.tcpLayer),
     )
 
     const endpoint = Layer.effect(

@@ -108,6 +108,7 @@ type VibestHeaders struct {
 	Directory      string
 	Machine        string
 	UserAgent      string
+	Prefer         string
 }
 
 func (v VibestHeaders) ToHeaders() Headers {
@@ -120,6 +121,7 @@ func (v VibestHeaders) ToHeaders() Headers {
 		{HeaderDirectory, v.Directory},
 		{HeaderMachine, v.Machine},
 		{HeaderUserAgent, v.UserAgent},
+		{HeaderPrefer, v.Prefer},
 	} {
 		if pair[1] != "" {
 			headers = append(headers, Header{pair[0], pair[1]})

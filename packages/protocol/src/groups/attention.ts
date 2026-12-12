@@ -93,7 +93,7 @@ const endpoints = HttpApiGroup.make("server.attention").add(
         command: "attention ls",
         output: "page",
         about:
-          "This project's open items, or every project's outside a project, the most recently changed first, a page at a time; pass cursor.next as --cursor for the next page",
+          "This project's open items, or every project's outside a project, the most recently changed first, a page at a time",
         fields: { resolved: { name: "all", help: "Resolved items too", default: false }, ...PAGE_FIELDS },
       },
     }),

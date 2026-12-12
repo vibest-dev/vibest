@@ -43,7 +43,8 @@ func upgradeCommand() *Command {
 			{ID: "restart_agents_after", Long: "restart-agents-after", ValueName: "restart-agents-after", Hide: true, Validate: integerValue},
 			{ID: "installed_version", Long: "installed-version", ValueName: "installed-version", Hide: true},
 		},
-		Run: upgradeRun,
+		Run:    upgradeRun,
+		Prints: "plain text: each step of the upgrade",
 	}
 }
 

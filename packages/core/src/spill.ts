@@ -18,6 +18,7 @@ export interface Input {
   readonly label: string
   readonly extension: string
   readonly content: string | Uint8Array
+  readonly name?: string | undefined
 }
 
 export interface Saved {
@@ -38,8 +39,8 @@ const sanitize = (value: string): string =>
     .slice(0, LABEL_LIMIT)
     .replace(/^-+|-+$/g, "") || "output"
 
-const fileName = (now: number, label: string, extension: string) =>
-  `spill_${now.toString(16)}_${Math.random().toString(36).slice(2, 10).padEnd(8, "0")}_${sanitize(label)}${extension}`
+const fileName = (now: number, input: Input) =>
+  `spill_${input.name ?? `${now.toString(16)}_${Math.random().toString(36).slice(2, 10).padEnd(8, "0")}`}_${sanitize(input.label)}${input.extension}`
 
 export const layer = Layer.effect(
   Service,
@@ -92,7 +93,7 @@ export const layer = Layer.effect(
     })
 
     const save = Effect.fn("Spill.save")(function* (input: Input): Effect.fn.Return<Saved> {
-      const file = path.join(input.directory, fileName(yield* Clock.currentTimeMillis, input.label, input.extension))
+      const file = path.join(input.directory, fileName(yield* Clock.currentTimeMillis, input))
 
       const failure = yield* PrivateFile.writePrivateAtomic(fs, path, file, input.content).pipe(
         Effect.as(undefined),

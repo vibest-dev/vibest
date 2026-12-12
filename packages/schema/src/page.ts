@@ -13,6 +13,8 @@ export class InvalidCursor extends GuidedError<InvalidCursor>()(
   }),
 ) {}
 
+export const PageCursor = Schema.Struct({ next: Schema.optional(Schema.String) }).annotate({ identifier: "PageCursor" })
+
 export const DEFAULT_LIMIT = 50
 
 export const MAX_LIMIT = 500

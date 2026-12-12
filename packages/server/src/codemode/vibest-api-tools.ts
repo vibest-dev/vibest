@@ -4,12 +4,14 @@ import type { CodeModeTool } from "@vibest/core/codemode/mcp-bridge"
 import { PlatformNode } from "@vibest/core/effect/platform"
 import { CODEMODE } from "@vibest/protocol/access"
 import { VibestApi } from "@vibest/protocol/api"
+import { Output } from "@vibest/protocol/output"
 import { diagnose, parseConfigText } from "@vibest/schema/config-file"
 import { PROTOCOL_HEADER } from "@vibest/schema/headers"
 import { Json } from "@vibest/schema/json"
 import { Layout } from "@vibest/schema/layout"
 import { PROTOCOL } from "@vibest/schema/version"
 import { LayerNode } from "@vibest/util/layer-node"
+import type { SchemaType } from "@vibest/util/schema-type"
 import { Effect, FileSystem, Layer, Option, Path, Predicate, Result, Schema } from "effect"
 import { HttpClientRequest } from "effect/http"
 import { OpenApi } from "effect/http-api"
@@ -49,6 +51,7 @@ interface OperationPlan {
   readonly hasJsonBody: boolean
   readonly description?: string | undefined
   readonly inputSchema: Schema.JsonObject
+  readonly output: SchemaType.Declared | undefined
 }
 
 const { isJsonObject, parseJsonOption } = Json
@@ -281,6 +284,7 @@ const compileAllReadOnlyPlans = (): ReadonlyArray<OperationPlan> => {
         hasJsonBody,
         ...(description !== undefined && { description }),
         inputSchema,
+        output: Output.stated(decodedSpec.value, op).output,
       })
     }
   }
@@ -345,6 +349,7 @@ export const make = Effect.fn("VibestApiTools.make")(function* (): Effect.fn.Ret
     name: plan.toolName,
     ...(plan.description !== undefined && { description: plan.description }),
     inputSchema: plan.inputSchema,
+    output: plan.output,
     execute: (args) => execute({ tool: plan.toolName, args }),
   })
 

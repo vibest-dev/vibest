@@ -117,7 +117,7 @@ func buildCreateInput(opts automationCreateOptions) (api.AutomationCreateInput, 
 }
 
 func automationCreate(m *Matches) int {
-	caller, ok := callerFromEnv()
+	caller, ok := callerOf(m)
 	if !ok {
 		return exitText(noCurrentDir)
 	}
@@ -199,7 +199,7 @@ func automationUpdate(m *Matches) int {
 	}
 	id, _ := m.Value("id")
 	route := "/api/automation/" + sock.EncodeURIComponent(id)
-	return runVibest(func(client *api.Client, _ api.PingResult) (int, error) {
+	return runVibest(m, func(client *api.Client, _ api.PingResult) (int, error) {
 		return printAnswered(client.Answer("PATCH", route, nil, payload))
 	})
 }

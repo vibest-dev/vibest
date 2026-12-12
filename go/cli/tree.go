@@ -8,20 +8,22 @@ func harnessCommand() *Command {
 		Subcommands: []*Command{
 			{
 				Name:  "ls",
-				About: "Each harness as JSON, with whether it can start (and why not) and how its model listing stands. Answers at once and never waits on model listing; vibest harness models <harness> lists the models. --machine lists another machine's. This is the whole machine",
+				About: "Each harness with whether it can start (and why not) and how its model listing stands. Answers at once and never waits on model listing; vibest harness models <harness> lists the models. --machine lists another machine's. This is the whole machine",
 				Args: []*Arg{
 					{ID: "machine", Long: "machine", Help: "List another machine's harnesses. Asked each time", ValueName: "machine", Validate: nonEmpty},
 				},
-				Run: harnessLs,
+				Run:     harnessLs,
+				Returns: []string{"harness.list"},
 			},
 			{
 				Name:  "models",
-				About: "The models a harness accepts, as the harness reports them, as JSON. It fails with HarnessListingFailed and the reason when the harness's listing failed, or HarnessUnavailable when it cannot start. Lists are kept for 5 minutes (30 seconds after a failure) and listed again in the background when older; a harness's first listing after vibestd starts can take up to 15 seconds. Start a session on one with vibest run --harness <harness> --model <modelId>, adding --provider <provider> when the model names one",
+				About: "The models a harness accepts, as the harness reports them. It fails with HarnessListingFailed and the reason when the harness's listing failed, or HarnessUnavailable when it cannot start. Lists are kept for 5 minutes (30 seconds after a failure) and listed again in the background when older; a harness's first listing after vibestd starts can take up to 15 seconds. Start a session on one with vibest run --harness <harness> --model <modelId>, adding --provider <provider> when the model names one",
 				Args: []*Arg{
 					{ID: "harness", Help: "The harness, as vibest harness ls names it", ValueName: "harness", Required: true},
 					{ID: "provider", Long: "provider", Help: "Only this provider's models. A harness with no provider option refuses it", ValueName: "provider"},
 				},
-				Run: harnessModels,
+				Run:     harnessModels,
+				Returns: []string{"harness.models"},
 			},
 			{
 				Name:  "setup",
@@ -29,7 +31,8 @@ func harnessCommand() *Command {
 				Args: []*Arg{
 					{ID: "harness", Help: "Only this harness", ValueName: "harness"},
 				},
-				Run: harnessSetup,
+				Run:    harnessSetup,
+				Prints: "plain text: the change each harness needs, asked in this terminal",
 			},
 		},
 	}
@@ -47,7 +50,8 @@ func agentCommand() *Command {
 				Args: []*Arg{
 					{ID: "machine", Long: "machine", Help: "Ask another machine, whose own definitions its sessions run as", ValueName: "machine", Validate: nonEmpty},
 				},
-				Run: agentLs,
+				Run:     agentLs,
+				Returns: []string{"agent.list"},
 			},
 		},
 	}
@@ -78,7 +82,8 @@ func automationCommand() *Command {
 					{ID: "code_args", Long: "code-args", Help: "JSON value the code reads as input.args", ValueName: "json"},
 					{ID: "prompt", Help: "The prompt each run sends, after --, as vibest send and vibest run take it; - reads stdin", ValueName: "prompt"},
 				},
-				Run: automationCreate,
+				Run:     automationCreate,
+				Returns: []string{"automation.create"},
 			},
 			{
 				Name:  "update",
@@ -95,7 +100,8 @@ func automationCommand() *Command {
 					{ID: "code_args", Long: "code-args", Help: "New JSON value the code reads as input.args", ValueName: "json"},
 					{ID: "prompt", Help: "The new prompt of a prompt automation, after --; - reads stdin", ValueName: "prompt"},
 				},
-				Run: automationUpdate,
+				Run:     automationUpdate,
+				Returns: []string{"automation.update"},
 			},
 		},
 	}
@@ -109,6 +115,7 @@ func completionCommand() *Command {
 		Args: []*Arg{
 			{ID: "shell", Help: "The shell to complete in", ValueName: "shell", Required: true, Choices: []string{"bash", "zsh", "fish"}},
 		},
-		Run: completionRun,
+		Run:    completionRun,
+		Prints: "plain text: the completion script for that shell",
 	}
 }

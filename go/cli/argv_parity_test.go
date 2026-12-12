@@ -122,6 +122,7 @@ var parityRoutes = []route{
 	answersAt(api.RouteMcpEvents, "/api/mcp/server/fs/event", api.McpEventPage{Data: []api.McpEventType{{Name: "e"}}}),
 	answersAt(api.RouteMcpDescribe, "/api/mcp/server/fs/tool/read", api.McpToolInfo{Server: "fs", Name: "read", Signature: "read(): unknown", InputSchema: map[string]json.RawMessage{}}),
 	answers(api.RouteSecretList, api.SecretPage{Data: []api.SecretInfo{{Name: "TOKEN", Description: new("d")}}}),
+	answers(api.RouteSecretGet, api.SecretInfo{Name: "TOKEN", Description: new("d")}),
 	answers(api.RouteSecretReadFile, api.SecretFileRead{Content: "A=<vibest-secret:TOKEN>"}),
 	answers(api.RouteSecretWriteFile, api.SecretFileWritten{Restored: 1}),
 	answers(api.RouteMcpAdd, api.McpServerInfo{Name: "fs", Type: api.McpServerInfoTypeLocal, Exposure: api.McpExposureModeSkill, Status: api.McpStatus{Connected: &api.McpStatusConnectedVariant{}}, ToolCount: 1}),
@@ -145,6 +146,7 @@ var parityRoutes = []route{
 	answers(api.RouteMachineRemove, api.MachineRemoved{Machine: "mini", Notes: []api.MachineRemovedNotesItem{}}),
 	answers(api.RouteHookReady, api.HookReady{}),
 	answers(api.RouteSessionLaunch, api.EntryLaunched{SessionId: "ses_new", ProjectId: "prj_1", Runtime: "hc", Terminal: map[string]string{"address": "t1"}, Location: "hc t1"}),
+	{endpoint: api.EndpointProjectClone, path: api.EndpointProjectClone.Path, body: `{"projectId":"prj_1","directory":"/repo"}`},
 	answers(api.RouteSessionAttach, api.EntryAttached{ProjectId: "prj_1", Directory: "/repo", Place: api.EntryAttachedPlace{Launch: &api.EntryAttachedPlaceLaunch{Runtime: "hc"}}}),
 }
 
@@ -206,6 +208,7 @@ func pingBody(version string) string {
 type parityAnswer struct {
 	status, body string
 	problem      string
+	sse          bool
 }
 
 func answer(method, target, version string, reply *string) parityAnswer {
@@ -213,12 +216,12 @@ func answer(method, target, version string, reply *string) parityAnswer {
 	endpoint, ok := endpointOf(method, path)
 	switch {
 	case !ok:
-		return parityAnswer{"404 Not Found", `{"_tag":"NotFound","message":"no endpoint"}`, "the CLI called " + method + " " + path + ", which no endpoint of the contract has"}
+		return parityAnswer{status: "404 Not Found", body: `{"_tag":"NotFound","message":"no endpoint"}`, problem: "the CLI called " + method + " " + path + ", which no endpoint of the contract has"}
 	case endpoint.ID == api.EndpointServerPing.ID:
 		return parityAnswer{status: "200 OK", body: pingBody(version)}
 	case endpoint.ID == api.EndpointProjectLocate.ID:
 		reply = nil
-	case !endpoint.JSON:
+	case !endpoint.JSON && !endpoint.SSE:
 		return parityAnswer{status: "204 No Content"}
 	}
 	var mock *route
@@ -231,13 +234,13 @@ func answer(method, target, version string, reply *string) parityAnswer {
 	switch {
 	case reply != nil:
 		if _, err := api.DecodeAnswer(endpoint.ID, []byte(*reply)); err != nil {
-			return parityAnswer{"200 OK", *reply, "the reply for " + endpoint.ID + " is not its contract type: " + err.Error()}
+			return parityAnswer{status: "200 OK", body: *reply, problem: "the reply for " + endpoint.ID + " is not its contract type: " + err.Error()}
 		}
 		return parityAnswer{status: "200 OK", body: *reply}
 	case mock == nil:
-		return parityAnswer{"200 OK", "{}", endpoint.ID + " has no mock in parityRoutes"}
+		return parityAnswer{status: "200 OK", body: "{}", problem: endpoint.ID + " has no mock in parityRoutes"}
 	}
-	return parityAnswer{status: "200 OK", body: mock.body}
+	return parityAnswer{status: "200 OK", body: mock.body, sse: endpoint.SSE}
 }
 
 type parityCase struct {
@@ -263,7 +266,7 @@ type parityPing struct {
 type fakeVibestd struct {
 	listener net.Listener
 	mu       sync.Mutex
-	seen     [][3]string
+	seen     [][4]string
 	problems []string
 	done     sync.WaitGroup
 }
@@ -301,7 +304,7 @@ func (s *fakeVibestd) respond(conn net.Conn, version string, reply *string, fail
 		return false
 	}
 	s.mu.Lock()
-	s.seen = append(s.seen, [3]string{request.Method, request.Route, request.Body})
+	s.seen = append(s.seen, [4]string{request.Method, request.Route, request.Body, request.Headers["prefer"]})
 	s.mu.Unlock()
 	if request.Route == "/api/server/ping" && *failures > 0 {
 		*failures--
@@ -318,11 +321,15 @@ func (s *fakeVibestd) respond(conn net.Conn, version string, reply *string, fail
 		_ = testkit.WriteHTTP(conn, got.status, "application/json", "")
 		return true
 	}
+	if got.sse {
+		_ = testkit.WriteHTTP(conn, got.status, "text/event-stream", "data: "+got.body+"\n\n")
+		return true
+	}
 	_ = testkit.WriteJSONResponse(conn, got.status, got.body)
 	return true
 }
 
-func (s *fakeVibestd) stop(t *testing.T) [][3]string {
+func (s *fakeVibestd) stop(t *testing.T) [][4]string {
 	defer s.listener.Close()
 	conn, err := net.Dial("unix", s.listener.Addr().String())
 	if err != nil {
@@ -397,10 +404,11 @@ func normalizeBody(body string) string {
 }
 
 type parityResult struct {
-	code     int
-	stdout   string
-	stderr   string
-	requests []any
+	code      int
+	stdout    string
+	stderr    string
+	requests  []any
+	preferred []string
 }
 
 func runParity(t *testing.T, version string, c *parityCase) parityResult {
@@ -431,6 +439,9 @@ func runParity(t *testing.T, version string, c *parityCase) parityResult {
 	result := parityResult{code: got.Code, stdout: n.apply(got.Stdout), stderr: n.apply(got.Stderr), requests: []any{}}
 	for _, request := range seen {
 		result.requests = append(result.requests, []any{n.apply(request[0]), n.apply(request[1]), normalizeBody(n.apply(request[2]))})
+		if request[3] != "" {
+			result.preferred = append(result.preferred, request[0]+" "+request[1]+" "+request[3])
+		}
 	}
 	return result
 }

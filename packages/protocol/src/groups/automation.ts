@@ -36,8 +36,7 @@ const endpoints = HttpApiGroup.make("server.automation").add(
       cli: {
         command: "automation ls",
         output: "page",
-        about:
-          "This project's automations, or every project's outside a project, oldest first, a page at a time; pass cursor.next as --cursor for the next page",
+        about: "This project's automations, or every project's outside a project, oldest first, a page at a time",
         fields: {
           status: "Filter by status: active, paused, or done",
           actorSessionId: { name: "session", help: "Only the automations this session created (ses_…)" },

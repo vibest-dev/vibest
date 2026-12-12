@@ -30,6 +30,7 @@ func apiCommand() *Command {
 		AfterHelp: apiFind + "\n\n" + apiExitCodes,
 		Args:      []*Arg{{ID: "search", Long: "search", Help: "List the operations whose id or description holds every one of these words", ValueName: "words", Validate: nonEmpty}},
 		Run:       apiList,
+		Prints:    "plain text: the operation groups, or the operations that match --search",
 	}
 	for _, group := range Groups {
 		cmd.Subcommands = append(cmd.Subcommands, groupCommand(group))
@@ -52,8 +53,9 @@ func groupOperations(group string) []*Operation {
 
 func groupCommand(group Group) *Command {
 	return &Command{
-		Name:  group.Name,
-		About: group.About,
+		Name:   group.Name,
+		About:  group.About,
+		Prints: "plain text: the group's operations, one per line",
 		Run: func(*Matches) int {
 			WriteStdout(operationLines(groupOperations(group.Name)))
 			return 0
@@ -123,6 +125,7 @@ func operationCommand(op *Operation) *Command {
 		Hide:      true,
 		LongAbout: operationHelp(op),
 		AfterHelp: "Example:\n  " + operationExample(op),
+		Returns:   []string{op.ID},
 		Run: func(m *Matches) int {
 			return apiRun(op, m)
 		},
@@ -416,7 +419,7 @@ func operationRequest(op *Operation, input *sock.Object) (string, any, error) {
 }
 
 func apiRun(op *Operation, m *Matches) int {
-	caller, ok := callerFromEnv()
+	caller, ok := callerOf(m)
 	if !ok {
 		return exitText(noCurrentDir)
 	}

@@ -2786,7 +2786,7 @@
         "x-cli": {
           "command": "result",
           "brief": "A session and its latest reply, as JSON",
-          "about": "A session and its latest reply, as JSON (the session.get operation; the command is named for what it is read for). For an id that exists the object is always returned; its reply is null until the first result, so test the reply, not the object",
+          "about": "A session and its latest reply (the session.get operation; the command is named for what it is read for). For an id that exists the object is always returned; its reply is null until the first result, so test the reply, not the object",
           "args": [
             "sessionId"
           ],
@@ -13816,7 +13816,7 @@
         "x-cli": {
           "command": "automation ls",
           "output": "page",
-          "about": "This project's automations, or every project's outside a project, oldest first, a page at a time; pass cursor.next as --cursor for the next page",
+          "about": "This project's automations, or every project's outside a project, oldest first, a page at a time",
           "fields": {
             "status": "Filter by status: active, paused, or done",
             "actorSessionId": {
@@ -18842,7 +18842,7 @@
         "x-cli": {
           "command": "issue ls",
           "output": "page",
-          "about": "This project's issues by number, or every project's outside a project, a page at a time; pass cursor.next as --cursor for the next page",
+          "about": "This project's issues by number, or every project's outside a project, a page at a time",
           "fields": {
             "status": "Only issues with this status",
             "limit": {
@@ -19842,7 +19842,7 @@
         "x-cli": {
           "command": "attention ls",
           "output": "page",
-          "about": "This project's open items, or every project's outside a project, the most recently changed first, a page at a time; pass cursor.next as --cursor for the next page",
+          "about": "This project's open items, or every project's outside a project, the most recently changed first, a page at a time",
           "fields": {
             "resolved": {
               "name": "all",
