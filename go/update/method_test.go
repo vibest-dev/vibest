@@ -9,10 +9,10 @@ func TestDetectsCurlNpmAndDevCheckoutInstallMethods(t *testing.T) {
 		want InstallMethod
 	}{
 		{[]string{"/Users/me/.local/bin/vibest"}, "/Users/me/.local/share/vibest/versions/0.1.0/bin/vibest", InstallMethod{Kind: InstallCurl, ShareDir: "/Users/me/.local/share/vibest"}},
-		{[]string{"/opt/homebrew/bin/vibest"}, "/opt/homebrew/lib/node_modules/@vibest/cli-darwin-arm64/bin/vibest", InstallMethod{Kind: InstallNpm, Manager: PackageManager{Kind: ManagerNpm, Prefix: "/opt/homebrew"}}},
-		{[]string{"/Users/me/.bun/bin/vibest"}, "/Users/me/.bun/install/global/node_modules/@vibest/cli/bin/vibest", InstallMethod{Kind: InstallNpm, Manager: PackageManager{Kind: ManagerBun, Home: "/Users/me/.bun"}}},
-		{[]string{"/Users/me/Library/pnpm/vibest"}, "/Users/me/Library/pnpm/global/5/.pnpm/@vibest+cli@0.1.0/node_modules/@vibest/cli/bin/vibest", InstallMethod{Kind: InstallNpm, Manager: PackageManager{Kind: ManagerPnpm}}},
-		{[]string{"/Users/me/Library/pnpm/bin/vibest"}, "/Users/me/Library/pnpm/store/v11/links/@vibest/cli-darwin-arm64/0.1.0/6a5f/node_modules/@vibest/cli-darwin-arm64/bin/vibest", InstallMethod{Kind: InstallNpm, Manager: PackageManager{Kind: ManagerPnpm}}},
+		{[]string{"/opt/homebrew/bin/vibest"}, "/opt/homebrew/lib/node_modules/@vibest/cli-darwin-arm64/bin/vibest", InstallMethod{Kind: InstallNpm, Manager: PackageManager{Kind: ManagerNpm, Prefix: "/opt/homebrew"}, Binary: "/opt/homebrew/lib/node_modules/@vibest/cli-darwin-arm64/bin/vibest"}},
+		{[]string{"/Users/me/.bun/bin/vibest"}, "/Users/me/.bun/install/global/node_modules/@vibest/cli/bin/vibest", InstallMethod{Kind: InstallNpm, Manager: PackageManager{Kind: ManagerBun, Home: "/Users/me/.bun"}, Binary: "/Users/me/.bun/install/global/node_modules/@vibest/cli/bin/vibest"}},
+		{[]string{"/Users/me/Library/pnpm/vibest"}, "/Users/me/Library/pnpm/global/5/.pnpm/@vibest+cli@0.1.0/node_modules/@vibest/cli/bin/vibest", InstallMethod{Kind: InstallNpm, Manager: PackageManager{Kind: ManagerPnpm}, Binary: "/Users/me/Library/pnpm/global/5/.pnpm/@vibest+cli@0.1.0/node_modules/@vibest/cli/bin/vibest"}},
+		{[]string{"/Users/me/Library/pnpm/bin/vibest"}, "/Users/me/Library/pnpm/store/v11/links/@vibest/cli-darwin-arm64/0.1.0/6a5f/node_modules/@vibest/cli-darwin-arm64/bin/vibest", InstallMethod{Kind: InstallNpm, Manager: PackageManager{Kind: ManagerPnpm}, Binary: "/Users/me/Library/pnpm/store/v11/links/@vibest/cli-darwin-arm64/0.1.0/6a5f/node_modules/@vibest/cli-darwin-arm64/bin/vibest"}},
 		{[]string{"bun", "packages/cli/src/main.ts"}, "", InstallMethod{Kind: InstallDevCheckout}},
 		{[]string{"/tmp/repo/packages/cli/dist/vibest"}, "", InstallMethod{Kind: InstallDevCheckout}},
 	}
@@ -31,6 +31,9 @@ func TestBuildsPackageManagerInstallAndRemoveCommands(t *testing.T) {
 	checks := []struct{ got, want string }{
 		{InstallCommand(bunReal, "0.2.0", target).Shown(), "BUN_INSTALL=/u/.bun bun add -g @vibest/cli@0.2.0 @vibest/cli-darwin-arm64@0.2.0"},
 		{InstallCommand(pnpmReal, "0.2.0", target).Shown(), "PNPM_HOME=/u/Library/pnpm pnpm add -g @vibest/cli@0.2.0"},
+		{DistTagsCommand(bunReal, "beta").Shown(), "BUN_INSTALL=/u/.bun bun pm view @vibest/cli@beta version --json"},
+		{DistTagsCommand(pnpmReal, "latest").Shown(), "PNPM_HOME=/u/Library/pnpm pnpm view @vibest/cli@latest version --json"},
+		{DistTagsCommand(npmReal, "beta").Shown(), "npm view @vibest/cli@beta version --json --prefix '/opt/my node'"},
 		{RemoveCommand("/u/.bun/bin/vibest", bunReal), "bun remove -g @vibest/cli"},
 		{InstallCommand(npmReal, "0.2.0", target).Shown(), "npm install -g --prefix '/opt/my node' @vibest/cli@0.2.0"},
 		{RemoveCommand("/opt/my node/bin/vibest", npmReal), "npm uninstall -g --prefix '/opt/my node' @vibest/cli"},

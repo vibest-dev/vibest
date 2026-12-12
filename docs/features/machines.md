@@ -74,7 +74,7 @@ even when B keeps that checkout inside a project folder.
 
 Machines connect when their vibest has the same generation, whatever their releases. A B of another generation is
 `needs_upgrade` in `vibest machine ls`, with a `why` naming B's release and the side to update: `run vibest machine
-upgrade <B>` when B is older, `update this machine` when B is newer, `install one release on both machines` when the
+upgrade <B>` when B is older, `update this machine` (`vibest upgrade`) when B is newer, `install one release on both machines` when the
 releases are equal. A connected B whose release lacks an operation A asks for refuses that one call the same way and
 keeps the others. A `vibest run --machine` to an incompatible B fails with that note and B starts nothing. A keeps
 trying such a B, and once B runs a release of the same generation A connects again by itself.
