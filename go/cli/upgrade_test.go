@@ -340,14 +340,10 @@ func TestUpgradeRestartAgentsAfterPassesThePid(t *testing.T) {
 	}
 	got, _ := restartBody.Load().(string)
 	var sent struct {
-		SessionIds []string    `json:"sessionIds"`
-		AfterPid   json.Number `json:"afterPid"`
+		SessionIds []string `json:"sessionIds"`
+		AfterPid   uint32   `json:"afterPid"`
 	}
-	pid, err := int64(0), json.Unmarshal([]byte(got), &sent)
-	if err == nil {
-		pid, err = sent.AfterPid.Int64()
-	}
-	if err != nil || pid != 4242 || !slices.Equal(sent.SessionIds, []string{"ses_old1"}) {
+	if json.Unmarshal([]byte(got), &sent) != nil || sent.AfterPid != 4242 || !slices.Equal(sent.SessionIds, []string{"ses_old1"}) {
 		t.Fatalf("restart body: %q", got)
 	}
 }
