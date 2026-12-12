@@ -408,7 +408,10 @@ const checks: ReadonlyArray<Check> = [
         const added = await s.okA(["machine", "add", "mb", "b-host"])
         const b = await s.identity(s.bEnv.VIBEST_HOME)
         const a = await s.identity(w.vibestHome)
-        expect(added.includes(`(${b.id.slice(0, 8)})`), `machine add: ${added}`)
+        expect(
+          (JSON.parse(added) as { machine: { machineId: string } }).machine.machineId === b.id,
+          `machine add: ${added}`,
+        )
         const ssh = await fs.readFile(s.log, "utf8")
         expect(ssh.includes("BatchMode=yes") && ssh.includes("b-host") && ssh.includes("connect"), `ssh argv: ${ssh}`)
         let m: Machine | undefined

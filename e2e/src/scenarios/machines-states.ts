@@ -80,7 +80,7 @@ const checks: ReadonlyArray<Check> = [
         )
         const loggedIn = await s.onA(["machine", "login", "mb"])
         expect(
-          loggedIn.code === 0 && loggedIn.stdout.includes("logged in to mb: connected"),
+          loggedIn.code === 0 && loggedIn.stdout.includes('"status":"connected"'),
           `machine login: ${loggedIn.code} ${loggedIn.stderr}${loggedIn.stdout}`,
         )
         expect((await s.machineState()) === "connected", "machine ls after machine login")

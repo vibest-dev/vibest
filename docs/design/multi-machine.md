@@ -143,7 +143,7 @@ login <m>`, `<m> is unreachable: <why>; vibest machine ls shows when it comes ba
 
 `vibest machine login <name>` (user only, `go/cli/machine_update.go`) runs `ssh -S <the shared login> -o
 ControlMaster=auto -o ControlPersist=600 -o BatchMode=no [-p <port>] -- <target> exit` in the person's terminal with
-`SSH_ASKPASS` removed, so ssh asks there, then `machine.connect`, and prints `logged in to <m>: <state>` (herdr-core's
+`SSH_ASKPASS` removed, so ssh asks there, then `machine.connect`, and prints vibestd's answer (herdr-core's
 `login`, machines.rs:221-235, and cli/machine.rs:111-136). vibestd's own ssh calls then ride that login for the next
 10 minutes of disuse. `machine add` to a target that wants a login fails saying to set up a key or an agent; the line
 of a saved machine that wants one is `needs_login`.

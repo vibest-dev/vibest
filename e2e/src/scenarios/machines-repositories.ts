@@ -292,7 +292,7 @@ const checks: ReadonlyArray<Check> = [
 
         const added = await onA(["machine", "add", "mb", "b-host", "--install"])
         expect(
-          added.code === 0 && added.stdout.includes(`vibest ${buildVersion}; connected`),
+          added.code === 0 && added.stdout.includes(`"version":"${buildVersion}"`),
           `machine add --install: ${added.code} ${added.stderr}${added.stdout}`,
         )
         expect((await fs.readlink(link)) === thisOnB, `${link} links ${await fs.readlink(link)}`)
@@ -319,7 +319,7 @@ const checks: ReadonlyArray<Check> = [
 
         const updated = await onA(["machine", "upgrade", "mb"])
         expect(
-          updated.code === 0 && updated.stdout.includes(`mb now runs vibest ${buildVersion}; connected`),
+          updated.code === 0 && updated.stdout.includes(`"version":"${buildVersion}"`),
           `machine upgrade: ${updated.code} ${updated.stderr}${updated.stdout}`,
         )
         const now = (await listed())[0]
@@ -441,7 +441,7 @@ const checks: ReadonlyArray<Check> = [
 
         expect(
           added.code === 0 &&
-            added.stdout.includes(`vibest ${buildVersion}; connected`) &&
+            added.stdout.includes(`"version":"${buildVersion}"`) &&
             added.stderr.includes("is a package-manager install") &&
             added.stderr.includes(`bun add -g @vibest/cli@${buildVersion}`),
           `machine add --install to a bun install: ${added.code} ${added.stderr}${added.stdout}`,

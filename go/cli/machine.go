@@ -89,31 +89,6 @@ func machineRemove(m *Matches) int {
 	return executeAnswer("DELETE", "/api/machine/"+sock.EncodeURIComponent(name), nil)
 }
 
-func machineAddedLine(added api.MachineAddResponse) string {
-	machine := added.Machine
-	prefix := []rune(machine.MachineId)
-	if len(prefix) > 8 {
-		prefix = prefix[:8]
-	}
-	version := ""
-	if machine.Version != nil {
-		version = ", vibest " + *machine.Version
-	}
-	return "added " + machine.Name + " (" + string(prefix) + ")" + version + "; connected"
-}
-
-func machineNoteLine(note api.MachineAddedNotesItem) string {
-	line := "note"
-	if note.Plugin != nil {
-		line += " (" + *note.Plugin + ")"
-	}
-	line += ": " + note.Message
-	if note.Fix != nil {
-		line += "; fix: " + *note.Fix
-	}
-	return line
-}
-
 func machineAdd(m *Matches) int {
 	if refusedToAgent("machine add") {
 		return 1
@@ -130,8 +105,8 @@ func machineAdd(m *Matches) int {
 				return 1, err
 			}
 		}
-		var added api.MachineAddResponse
-		if err := client.PostJSON(api.EndpointMachineAdd.Path, payload, &added); err != nil {
+		added, err := client.Answer("POST", api.EndpointMachineAdd.Path, nil, payload)
+		if err != nil {
 			if m.Flag("install") {
 				return 1, err
 			}
@@ -155,15 +130,9 @@ func machineAdd(m *Matches) int {
 			if err := installOn(target, at, url, releases); err != nil {
 				return 1, bridgeError(err.Error())
 			}
-			if err := client.PostJSON(api.EndpointMachineAdd.Path, payload, &added); err != nil {
-				return 1, err
-			}
+			return printAnswered(client.Answer("POST", api.EndpointMachineAdd.Path, nil, payload))
 		}
-		WriteStdoutLine(machineAddedLine(added))
-		for _, note := range added.Notes {
-			WriteStdoutLine(machineNoteLine(note))
-		}
-		return 0, nil
+		return printAnswer(added)
 	})
 }
 

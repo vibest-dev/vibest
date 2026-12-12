@@ -293,9 +293,8 @@ type savedMachine struct {
 }
 
 type connectedMachine struct {
-	Status  string  `json:"status"`
-	Why     *string `json:"why"`
-	Version *string `json:"version"`
+	Status string  `json:"status"`
+	Why    *string `json:"why"`
 }
 
 func machineUpgrade(m *Matches) int {
@@ -325,15 +324,14 @@ func machineUpgrade(m *Matches) int {
 		if err := installOn(target, at, url, releases); err != nil {
 			return 1, bridgeError(err.Error())
 		}
-		var now connectedMachine
-		if err := client.PostEmptyJSON("/api/machine/"+sock.EncodeURIComponent(name)+"/connect", &now); err != nil {
+		data, now, err := answerAs[connectedMachine](client.Answer("POST", "/api/machine/"+sock.EncodeURIComponent(name)+"/connect", nil, nil))
+		if err != nil {
 			return 1, err
 		}
 		if now.Status != "connected" {
 			return 1, bridgeError("MachineUpgradeFailed: vibest " + Version + " is installed on " + name + ", which is " + now.Status + ": " + valueOr(now.Why, "no reason given"))
 		}
-		WriteStdoutLine(name + " now runs vibest " + valueOr(now.Version, Version) + "; connected")
-		return 0, nil
+		return printAnswer(data)
 	})
 }
 
@@ -358,19 +356,14 @@ func machineLogin(m *Matches) int {
 		if err := login.Run(); err != nil {
 			return 1, bridgeError("MachineLoginFailed: logging in to " + target + " failed; ssh said why, above")
 		}
-		var now connectedMachine
-		if err := client.PostEmptyJSON("/api/machine/"+sock.EncodeURIComponent(name)+"/connect", &now); err != nil {
+		data, now, err := answerAs[connectedMachine](client.Answer("POST", "/api/machine/"+sock.EncodeURIComponent(name)+"/connect", nil, nil))
+		if err != nil {
 			return 1, err
 		}
-		line := "logged in to " + name + ": " + now.Status
 		if now.Status != "connected" {
-			line += " (" + valueOr(now.Why, "no reason given") + ")"
+			return 1, bridgeError("MachineLoginFailed: logged in to " + name + ", which is " + now.Status + ": " + valueOr(now.Why, "no reason given"))
 		}
-		WriteStdoutLine(line)
-		if now.Status != "connected" {
-			return 1, nil
-		}
-		return 0, nil
+		return printAnswer(data)
 	})
 }
 
