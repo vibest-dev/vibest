@@ -34,13 +34,13 @@ const checks: ReadonlyArray<Check> = [
         const scratchpad = `/${project!.projectId}/scratchpad`
 
         for (const args of [
-          ["mcp", "call", "echo", "big", "{}"],
-          ["mcp", "exec", "return await tools.echo.big({})"],
+          ["mcp", "call", "echo", "big", "{}", "--full"],
+          ["mcp", "exec", "return await tools.echo.big({})", "--full"],
         ]) {
           const out = await w.okViaEntry(args)
           const file = outputFile(out)
           expect(
-            file !== undefined && file.includes(`${scratchpad}/`) && !file.startsWith(w.vibestHome),
+            file !== undefined && path.dirname(file).endsWith(scratchpad) && !file.startsWith(w.vibestHome),
             `vibest ${args.join(" ")} from a session: ${out}`,
           )
           expect((await fs.readFile(file!, "utf8")).includes("spill me"), `${file} holds the full output`)
