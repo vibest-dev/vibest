@@ -3,12 +3,14 @@ package cli
 import (
 	"archive/tar"
 	"compress/gzip"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -336,7 +338,16 @@ func TestUpgradeRestartAgentsAfterPassesThePid(t *testing.T) {
 	if out.Code != 0 || h.sentinelRan() || !strings.Contains(out.Stdout, "Restarting ses_old1 in place once this command exits") {
 		t.Fatalf("restart: %+v", out)
 	}
-	if got, _ := restartBody.Load().(string); !strings.Contains(got, `"sessionIds":["ses_old1"]`) || !strings.Contains(got, `"afterPid":4242`) {
+	got, _ := restartBody.Load().(string)
+	var sent struct {
+		SessionIds []string    `json:"sessionIds"`
+		AfterPid   json.Number `json:"afterPid"`
+	}
+	pid, err := int64(0), json.Unmarshal([]byte(got), &sent)
+	if err == nil {
+		pid, err = sent.AfterPid.Int64()
+	}
+	if err != nil || pid != 4242 || !slices.Equal(sent.SessionIds, []string{"ses_old1"}) {
 		t.Fatalf("restart body: %q", got)
 	}
 }
@@ -351,7 +362,7 @@ func TestUpgradeHandsRestartToTheInstalledBinary(t *testing.T) {
 			if strings.ContainsAny(record, " \t\n'\"\\") {
 				t.Fatal(record)
 			}
-			script := "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo 'vibest v999.0.0'; exit 0; fi\nprintf '%s\\n' \"$@\" > " + record + "\nexit 0\n"
+			script := "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo 'vibest v999.0.0'; exit 0; fi\n{ printf '%s\\n' \"$PPID\"; printf '%s\\n' \"$@\"; } > " + record + "\nexit 0\n"
 			archiveName, archive, digest := releaseArchiveBinary(t, h.dir, "999-"+fmt.Sprintf("%t", yes), script)
 			url := spawnFileServer(t, releaseSource("999.0.0", map[string][]byte{
 				archiveName:  archive,
@@ -388,11 +399,20 @@ func TestUpgradeHandsRestartToTheInstalledBinary(t *testing.T) {
 			if err != nil {
 				t.Fatalf("no handover argv (%v); output: %+v", err, out)
 			}
-			text := string(recorded)
-			pid, rest, found := strings.Cut(strings.TrimPrefix(text, "upgrade\n--restart-agents-after\n"), "\n")
-			parsed, err := strconv.ParseUint(pid, 10, 32)
-			if !found || err != nil || parsed == 0 || (yes && rest != "--yes\n") || (!yes && rest != "") {
-				t.Fatalf("argv:\n%s", text)
+			lines := strings.Split(strings.TrimSuffix(string(recorded), "\n"), "\n")
+			if len(lines) < 2 {
+				t.Fatalf("argv:\n%s", recorded)
+			}
+			parent := lines[0]
+			if _, err := strconv.ParseUint(parent, 10, 32); err != nil || parent == "0" {
+				t.Fatalf("parent pid %q\n%s", parent, recorded)
+			}
+			want := []string{"upgrade", "--restart-agents-after", parent}
+			if yes {
+				want = append(want, "--yes")
+			}
+			if !slices.Equal(lines[1:], want) {
+				t.Fatalf("argv %q, want %q", lines[1:], want)
 			}
 		})
 	}
