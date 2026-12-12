@@ -1,6 +1,4 @@
-import type { SendInput as SessionSend } from "@vibest/schema/plugin-public"
-import type { PublicEventOf as EventOf, PublicEventType as EventType } from "@vibest/schema/public-event"
-import type { Session } from "@vibest/schema/session"
+import type { PublicEventOf as EventOf, PublicEventType as EventType, Session } from "@vibest/schema"
 import type { Effect, Scope, Stream } from "effect"
 
 import type {
@@ -21,6 +19,8 @@ import type {
 } from "./failures.ts"
 
 export type { EventOf, EventType }
+
+type SessionSend = Session.SendInput
 
 export type StartBefore = Writable<typeof Start.Type, keyof typeof StartWrites.fields>
 

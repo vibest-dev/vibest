@@ -88,8 +88,9 @@ Settings the workflow needs and cannot set itself. Check them before the first r
       is off by default. Publish permission or permission on a different workflow does not grant it. A dry run skips
       publishing and cannot confirm either permission.
 
-      Check all eight: `@vibest/cli`, `@vibest/plugin`, `@vibest/cli-darwin-arm64`, `@vibest/cli-darwin-x64`,
-      `@vibest/cli-linux-arm64`, `@vibest/cli-linux-arm64-musl`, `@vibest/cli-linux-x64` and `@vibest/cli-linux-x64-musl`.
+      Check all nine, for both npm publish and dist-tag: `@vibest/cli`, `@vibest/plugin`, `@vibest/schema`,
+      `@vibest/cli-darwin-arm64`, `@vibest/cli-darwin-x64`, `@vibest/cli-linux-arm64`,
+      `@vibest/cli-linux-arm64-musl`, `@vibest/cli-linux-x64` and `@vibest/cli-linux-x64-musl`.
       Create new package names before configuring trust. Each package.json `repository.url` is
       `git+https://github.com/vibest-dev/vibest.git`, which provenance requires.
 

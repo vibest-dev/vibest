@@ -1,5 +1,4 @@
 import { SessionId } from "@vibest/schema/id"
-import { SendInput } from "@vibest/schema/plugin-public"
 import {
   Cause,
   Context as Services,
@@ -16,7 +15,15 @@ import {
 } from "effect"
 
 import type { Context as BuiltinContext } from "../builtin/index.ts"
-import { ChooseBefore, ChooseWrites, ExecuteBefore, SessionInfo, StartBefore, StartWrites } from "./events.ts"
+import {
+  ChooseBefore,
+  ChooseWrites,
+  ExecuteBefore,
+  SendInput,
+  SessionInfo,
+  StartBefore,
+  StartWrites,
+} from "./events.ts"
 import type { SessionRefused, ToolRefused } from "./failures.ts"
 import type {
   Cleanup,

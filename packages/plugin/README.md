@@ -274,8 +274,7 @@ type HarnessEntry = {
 }
 ```
 
-Picked from `Session.HarnessInfo` (`harnessId`, `status`; `binary`, `version`, `minVersion` and `listing` are left
-out). A harness can start only when its `status.type` is `"available"`.
+`Session.HarnessInfo` is `harnessId` and `status`. A harness can start only when its `status.type` is `"available"`.
 
 ### `session.list` and `session.get`
 
@@ -316,8 +315,7 @@ type SessionInfo = {
 | `execution`                             | its open or latest execution: `outcome` is `null` while it runs; `summary` is the start of its reply; `endedAt` in ms                            |
 | `createdAt`, `activeAt`                 | when it was created and when it last did anything, in ms since the epoch                                                                         |
 
-Picked from `Session.Info` (the shape `vibest ls` prints). Left out: `runtime`, `terminal`, `machine`, `routing`,
-`to`, `task`.
+`Session.Info` is this shape, the one `vibest ls` prints.
 
 ### `session.send`
 
@@ -338,8 +336,7 @@ twice. An input that does not decode is a defect naming the field (a rejection i
 `SessionSendFailed` when the
 session does not exist.
 
-Picked from `Session.SendInput` (`text`, `requestId`; the HTTP API's `actor` and `delivery` are left out: the
-plugin is always the sender, and a plugin's message is always queued).
+`Session.SendInput` is `text` and `requestId`. The plugin is always the sender, and a plugin's message is always queued.
 
 ### `session.stop`
 
@@ -535,9 +532,8 @@ throw new ToolRefused({ reason: "writes outside the project are not allowed" })
 - There is no plugin API version number. `@vibest/plugin` is released with vibest, at the same version. A plugin that
   writes a field that no longer exists, or a value of the wrong type, fails loudly as described above; a read of a field
   that no longer exists is not caught.
-- The fields on this page are picked from vibest's schema package (`Session.Info`, `Session.HarnessInfo`,
-  `Session.SendInput`, `Session.Status`, the start, agent and tool hook events, and the public event set). The HTTP API,
-  the CLI output and the plugin API take each shape from that one definition.
+- The fields on this page are `@vibest/schema`'s `Session` and `PluginContext` (`Session.Info`, `Session.HarnessInfo`,
+  `Session.SendInput`, `Session.Status`, and `PluginContext.SessionStart`, `AgentChoice` and `ToolExecution`) plus the public event types. Each is a projection of the canonical schema, and the plugin API uses that same value.
 
 ## Examples
 

@@ -13,7 +13,6 @@ const { values } = util.parseArgs({
 })
 
 const packsDir = path.resolve(packageDir, values.packs)
-const publishedSchema = ["session", "plugin-public", "event", "public-event"]
 
 const fail = (message: string): never => {
   console.error(`pack: ${message}`)
@@ -87,27 +86,13 @@ const distDir = path.join(packageDir, "dist")
 
 fs.rmSync(distDir, { recursive: true, force: true })
 
-compile(packageDir, distDir, kind === "plugin" ? "src/public/index.ts" : undefined)
+compile(packageDir, distDir, kind === "plugin" ? "src/public/index.ts" : "src/index.ts")
 
 rewriteDeclarationExtensions(distDir)
-
-const allowed = new Set(publishedSchema)
-
-for (const file of walk(distDir)) {
-  if (!file.endsWith(".js") && !file.endsWith(".d.ts")) continue
-  const source = fs.readFileSync(file, "utf8")
-
-  for (const match of source.matchAll(/@vibest\/schema\/([A-Za-z0-9-]+)/g))
-    if (!allowed.has(match[1] ?? ""))
-      fail(`${path.relative(packageDir, file)} imports unpublished @vibest/schema/${match[1]}`)
-}
 
 if (kind === "plugin")
   for (const leaked of ["builtin", "host.js", "host.d.ts", "testing.js", "testing.d.ts", "public/adapter.js", "schema"])
     if (fs.existsSync(path.join(distDir, leaked))) fail(`@vibest/plugin published ${leaked}`)
-
-for (const name of publishedSchema)
-  if (kind === "schema" && !fs.existsSync(path.join(distDir, `${name}.js`))) fail(`@vibest/schema did not emit ${name}`)
 
 const staging = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-pack-npm-"))
 const notice = path.join(packageDir, "NOTICE")

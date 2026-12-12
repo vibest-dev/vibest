@@ -1,6 +1,6 @@
+import { Session } from "@vibest/schema"
 import type { Machine } from "@vibest/schema/machine"
 import { PluginContext } from "@vibest/schema/plugin-context"
-import { SendInput } from "@vibest/schema/plugin-public"
 import type { SubscriptionLimit } from "@vibest/schema/subscription"
 
 import { SessionRefused, SessionSendFailed, SessionStopFailed, ToolRefused, type Writable } from "./public/failures.ts"
@@ -11,9 +11,9 @@ export type { Session } from "@vibest/schema/session"
 
 export { SessionRefused, SessionSendFailed, SessionStopFailed, ToolRefused, type Writable }
 
-export { SendInput }
+export const SendInput = Session.SendInput
 
-export type SessionSend = SendInput
+export type SessionSend = typeof SendInput.Type
 
 export type SessionStop = PluginContext.StopInput
 
