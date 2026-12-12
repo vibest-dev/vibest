@@ -341,6 +341,14 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
 
       await w.entry({ processEnv: { VIBEST_SECRETS_KEY: key } })
       await w.ok(["secret", "set", "sealed-with-env"], { stdin: `${VALUE}\n` })
+
+      expect(
+        !(await fs.stat(path.join(w.vibestHome, "secrets.key")).then(
+          () => true,
+          () => false,
+        )),
+        "vibestd wrote secrets.key: it did not receive VIBEST_SECRETS_KEY",
+      )
       await w.ok(["mcp", "get", "env"])
 
       const sessionSeen = path.join(w.root, "session-key.txt")

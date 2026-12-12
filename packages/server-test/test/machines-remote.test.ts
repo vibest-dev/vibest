@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
+import { cliHeaders } from "@vibest/client/client"
 import { withHeaders } from "@vibest/client/unix-http"
 import { Identity } from "@vibest/core/identity"
 import { type InboxStore } from "@vibest/core/inbox/store"
@@ -705,26 +706,37 @@ describe("vibest run --machine and remote sessions", () => {
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
-  it.effect("project archive with vibest-machine mb from an A session archives B's project", () =>
-    Effect.gen(function* () {
-      const { a, b, entryId } = yield* twoMachines()
-      const onMb = { [MACHINE_HEADER]: "mb" }
+  it.effect(
+    "project archive with vibest-machine mb archives B's project for the user on A; an A session's archive is refused there",
+    () =>
+      Effect.gen(function* () {
+        const { a, b, entryId } = yield* twoMachines()
+        const onMb = { [MACHINE_HEADER]: "mb" }
 
-      const archived = yield* withHeaders(
-        a.raw["server.project"]["project.archive"]({ params: { projectId: b.project }, payload: {} }),
-        { ...sessionHeaders({ sessionId: entryId, projectId: a.project }), ...onMb },
-      )
+        const refused = yield* Effect.flip(
+          withHeaders(a.raw["server.project"]["project.archive"]({ params: { projectId: b.project }, payload: {} }), {
+            ...sessionHeaders({ sessionId: entryId, projectId: a.project }),
+            ...onMb,
+          }),
+        )
 
-      assert.strictEqual(archived.projectId, b.project)
+        assert.strictEqual(refused._tag, "Forbidden")
 
-      const [row] = yield* b.run(
-        Effect.flatMap(
-          SqlClient.SqlClient,
-          (sql) => sql<{ archivedAt: number | null }>`SELECT archived_at FROM project WHERE id = ${b.project}`,
-        ),
-      )
+        const archived = yield* withHeaders(
+          a.raw["server.project"]["project.archive"]({ params: { projectId: b.project }, payload: {} }),
+          { ...cliHeaders(), ...onMb },
+        )
 
-      assert.isNotNull(row!.archivedAt)
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+        assert.strictEqual(archived.projectId, b.project)
+
+        const [row] = yield* b.run(
+          Effect.flatMap(
+            SqlClient.SqlClient,
+            (sql) => sql<{ archivedAt: number | null }>`SELECT archived_at FROM project WHERE id = ${b.project}`,
+          ),
+        )
+
+        assert.isNotNull(row!.archivedAt)
+      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 })
