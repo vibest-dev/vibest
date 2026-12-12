@@ -15,8 +15,8 @@
    or a CHANGELOG.md section `## <version>`). The workflow's jobs are the procedure: they run the whole of
    `pnpm verify --no-cache` on that commit (its E2E suites name every area exactly once, `e2e/test/suites.test.ts`), wait
    for the owner's approval (environment `release`), and only then tag that commit and publish exactly the files verify
-   checked. Nothing is rebuilt or repacked after verify, and nothing reads npm back after publishing (its reads lag
-   behind a publish).
+   checked. Nothing is rebuilt or repacked after verify. Registry reads can lag a publish: never verify a new tarball
+   by reading it back. Only the Public Beta alias step reads dist-tags after publishing, before it moves `beta`.
 
    There is no local release or publish path: nobody tags or publishes from a machine.
 
@@ -34,10 +34,17 @@
    else (a tag on another commit, a different tarball, a different or extra asset) fails the job. Never start a new run
    to finish a release: it builds new bytes, and it refuses a version that is already tagged or on npm. Changed code
    needs a new version.
+
+   During Public Beta, a failed alias step leaves the GitHub Release and npm packages available. If npm has not yet
+   caught up or a permission is missing, wait for propagation or correct the permission and re-run the failed job of
+   the same run. It keeps matching aliases. Never resume a superseded release: the job checks for newer release tags
+   on retry, and refuses to alias a package if `latest` is not this version or `beta` is newer.
+
 4. The version decides the channel: `x.y.z-beta.n` is a beta, a plain `x.y.z` is
-   stable, and the workflow refuses any other shape. A stable release is published under npm's `latest` and is a
-   regular GitHub Release marked Latest; a beta is published under npm's `beta` (never moving `latest`) and is a GitHub
-   prerelease. `install.sh` installs the newest stable (Latest)
+   stable, and the workflow refuses any other shape. During **Public Beta**, a plain version uses the stable channel:
+   publish each checked tarball once under npm's `latest`, publish the regular GitHub Release marked Latest, then point
+   npm's `beta` at the same version for every package in `publish-order`. A prerelease goes only to npm's `beta`
+   (never moving `latest`) and is a GitHub prerelease. `install.sh` installs the newest stable (Latest)
    and fails, naming `--beta`, when there is none; `install.sh --beta` installs the newest release of either channel,
    read from the release list (`releases.atom`). `vibest upgrade` follows the channel of the installed version: a stable
    updates to the newest stable only, a beta (and a build from `main`, `0.0.2-dev`) to the newest release of either
@@ -67,22 +74,20 @@ Settings the workflow needs and cannot set itself. Check them before the first r
       the run); deployment branches: selected, `main` only; "Allow administrators to bypass" off.
 - [ ] Immutable releases on (Settings, General, Releases): a published release's tag and assets cannot change, and the
       release gets an attestation. Drafts stay editable, which recovery relies on.
-- [ ] npm trusted publisher on each published package (8 packages total: `@vibest/cli`, `@vibest/plugin`, and all 6 platform packages `@vibest/cli-darwin-arm64`, `@vibest/cli-darwin-x64`, `@vibest/cli-linux-arm64`, `@vibest/cli-linux-arm64-musl`, `@vibest/cli-linux-x64`, `@vibest/cli-linux-x64-musl`; `@vibest/schema` and `@vibest/herdr-sdk` are `"private": true` and not published): GitHub Actions, repository `vibest-dev/vibest`, workflow `release.yml`, environment `release`, "Allow npm publish" on (a new configuration otherwise only allows staged publishing). npm OIDC cannot create brand-new package names, so before the first release with the 4 new platform targets, pre-create and trust each one:
+- [ ] In each package's npm settings, check the GitHub Actions trusted publisher for repository `vibest-dev/vibest`,
+      workflow `release.yml`, environment `release`. Enable **Allow npm publish** and **Allow npm dist-tag** on that
+      same configuration. [Dist-tag access](https://docs.npmjs.com/trusted-publishers/#managing-dist-tags-with-trusted-publishing)
+      is off by default. Publish permission or permission on a different workflow does not grant it. A dry run skips
+      publishing and cannot confirm either permission.
 
-      ```sh
-      for pkg in \
-        @vibest/cli @vibest/plugin \
-        @vibest/cli-darwin-arm64 @vibest/cli-darwin-x64 \
-        @vibest/cli-linux-arm64 @vibest/cli-linux-arm64-musl \
-        @vibest/cli-linux-x64 @vibest/cli-linux-x64-musl; do
-        npm trust github "$pkg" --file release.yml --repo vibest-dev/vibest --env release --allow-publish
-      done
-      ```
-
-      Each package.json `repository.url` is `git+https://github.com/vibest-dev/vibest.git`, which provenance requires.
+      Check all eight: `@vibest/cli`, `@vibest/plugin`, `@vibest/cli-darwin-arm64`, `@vibest/cli-darwin-x64`,
+      `@vibest/cli-linux-arm64`, `@vibest/cli-linux-arm64-musl`, `@vibest/cli-linux-x64` and `@vibest/cli-linux-x64-musl`.
+      Create new package names before configuring trust. Each package.json `repository.url` is
+      `git+https://github.com/vibest-dev/vibest.git`, which provenance requires.
 
 - [ ] Once a release has published with OIDC: revoke any npm token that could publish these packages.
-- [ ] npm 11.5.1 or later in the publish job (Node 26.13.0 ships 11.20.0; the job checks it), Node 22.14.0 or later.
+- [ ] The publish job pins Node 26.15.0 and checks its bundled npm 11.21.3. OIDC dist-tags require npm 11.21.0 or
+      later on npm 11, or 12.2.0 or later on npm 12.
 - [ ] No deploy key, no `RELEASE_PUSH_KEY` secret and no DeployKey bypass on "CI required on main": the workflow never
       pushes to `main`.
 
