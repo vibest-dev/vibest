@@ -418,7 +418,10 @@ describe("vibest.sock", () => {
       assert.deepStrictEqual(yield* c["server.session"]["session.read"]({ params: { sessionId: id }, query: {} }), {
         text: "pane tail",
       })
-      yield* c["server.session"]["session.read"]({ params: { sessionId: id }, query: { lines: 100_000 } })
+      assert.deepStrictEqual(
+        yield* c["server.session"]["session.read"]({ params: { sessionId: id }, query: { lines: 100_000 } }),
+        { text: "[the last 500 lines; a read returns at most 500]\npane tail" },
+      )
       assert.deepInclude((yield* herdr.callsTo("read")).at(-1), { lines: 500 })
       yield* sessionStore.endProcess(id, "exited")
       assert.strictEqual(
