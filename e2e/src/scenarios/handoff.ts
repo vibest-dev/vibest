@@ -71,7 +71,11 @@ const world = async (w: World, name: string, claudeUrl: string, piUrl: string) =
   await w.entry({ cwd: repo, session, processEnv: env })
 
   const run = async (task: string) =>
-    await runId(w, ["claude", "--runtime-session", session, "--", task], { cwd: repo, timeoutMs: 120_000 })
+    await runId(
+      w,
+      { harness: "claude", flags: ["--runtime-session", session], prompt: task },
+      { cwd: repo, timeoutMs: 120_000 },
+    )
 
   const handoff = (id: string, ...flags: Array<string>) =>
     w.vibest(["handoff", id, ...flags], { cwd: repo, timeoutMs: 180_000 })

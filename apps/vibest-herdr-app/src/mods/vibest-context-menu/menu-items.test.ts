@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import type { ProjectGroup } from "../../shared/project-groups.ts"
+import { projectOf } from "../../shared/vibest-mock.ts"
 import {
   type ContextMenuItem,
   contextMenuHeight,
@@ -20,23 +21,25 @@ const group: ProjectGroup = {
   members: [
     {
       machine: "local",
-      project: {
-        id: "prj_local",
+      project: projectOf({
+        projectId: "prj_local",
         machine: "local",
         directory: "/Users/me/vibest",
         repositories: [],
+        archivedAt: null,
         changedAt: 0,
-      },
+      }),
     },
     {
       machine: "mac-mini",
-      project: {
-        id: "prj_remote",
+      project: projectOf({
+        projectId: "prj_remote",
         machine: "mac-mini",
         directory: "/remote/vibest",
         repositories: [],
+        archivedAt: null,
         changedAt: 0,
-      },
+      }),
     },
   ],
   tops: [],

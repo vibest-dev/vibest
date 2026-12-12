@@ -2,7 +2,7 @@ import fs from "node:fs/promises"
 import path from "node:path"
 
 import type { Check } from "../check.ts"
-import { type HarnessInfo, type HarnessModels, usable, whyNot } from "../harness-info.ts"
+import { type HarnessInfo, type HarnessModel, usable, whyNot } from "../harness-info.ts"
 import { compiled, expect, harnesses, herdr, row, rows, runId, SESSIONS, Skip, until, type World } from "../world.ts"
 import { useAgyBinary } from "../world/plugins.ts"
 import { isolatedCore } from "./hc.ts"
@@ -151,13 +151,13 @@ const checks: ReadonlyArray<Check> = [
       expect(usable(found) && found?.binary === binary, `harness ls: ${JSON.stringify(list)}`)
 
       const models = (
-        await w.json<{ data: HarnessModels }>(["harness", "models"], {
+        await w.json<{ data: Array<HarnessModel> }>(["harness", "models", "agy"], {
           timeoutMs: 120_000,
         })
       ).data
 
       expect(
-        models.some((m) => m.harness === "agy" && m.data?.some((model) => model.modelId !== "") === true),
+        models.some((model) => model.modelId !== ""),
         `models: ${JSON.stringify(models).slice(0, 500)}`,
       )
 
@@ -169,7 +169,7 @@ const checks: ReadonlyArray<Check> = [
     id: "H10",
     tier: "agent",
     title:
-      "agy (real): vibest run agy completes its execution at agy's Stop hook, with the reply taken from agy's transcript and the conversation id recorded from its SessionStart; a send is the next execution; after its pane closes a send resumes the same conversation (it still knows the word it was given)",
+      "agy (real): vibest run --harness agy completes its execution at agy's Stop hook, with the reply taken from agy's transcript and the conversation id recorded from its SessionStart; a send is the next execution; after its pane closes a send resumes the same conversation (it still knows the word it was given)",
     run: async (w, evidence) => {
       const binary = await signedIn(w)
       await w.stopServer()
@@ -242,7 +242,11 @@ const checks: ReadonlyArray<Check> = [
       const a = await agyWorld(w, "hc", "agy-h11", "pi")
 
       try {
-        const id = await runId(w, ["agy", "--runtime", "hc", "--", PONG(1)], { cwd: a.repo, timeoutMs: 120_000 })
+        const id = await runId(
+          w,
+          { harness: "agy", flags: ["--runtime", "hc"], prompt: PONG(1) },
+          { cwd: a.repo, timeoutMs: 120_000 },
+        )
 
         await untilShown(w, id, evidence, "the first execution completed", () => completed(w, id) === 1)
         expect((await a.argv(id)).includes("--prompt-interactive"), `argv: ${await a.argv(id)}`)

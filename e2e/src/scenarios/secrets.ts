@@ -94,7 +94,10 @@ const checks: ReadonlyArray<Check> = [
         )
 
         const has = await w.vibest(["secret", "has", "stripe-key", "missing-one"])
-        expect(has.code !== 0 && has.stdout.includes('"missing-one":false'), `secret has: ${has.stdout}`)
+        expect(
+          has.code === 1 && has.stdout === "" && has.stderr.startsWith("SecretNotFound: no secret named missing-one"),
+          `secret has: ${has.stdout}${has.stderr}`,
+        )
 
         await w.entry()
 
@@ -152,10 +155,7 @@ const checks: ReadonlyArray<Check> = [
 
         const content = "STRIPE=<vibest-secret:stripe-key>\nJUDGE=<vibest-secret:auth/local>\nPORT=3000\n"
         const wrote = await w.viaEntry(["secret", "write", ".env", "--content", content])
-        expect(
-          wrote.code === 0 && wrote.stdout.includes("Wrote .env (2 secrets restored)"),
-          `agent write: ${wrote.stdout}`,
-        )
+        expect(wrote.code === 0 && JSON.parse(wrote.stdout).restored === 2, `agent write: ${wrote.stdout}`)
 
         const env = path.join(w.repository, ".env")
         const written = await fs.readFile(env, "utf8")

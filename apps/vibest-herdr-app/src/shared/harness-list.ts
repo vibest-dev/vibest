@@ -40,7 +40,7 @@ export const harnessChanged = (state: WatchedState, machine: string, info: Harne
 })
 
 const reachable = (state: VibestState, machine: string): boolean =>
-  machine === LOCAL || state.machines.some((m) => m.name === machine && m.state === "connected")
+  machine === LOCAL || state.machines.some((m) => m.name === machine && m.status === "connected")
 
 export interface HarnessView {
   readonly harnesses: readonly VibestHarness[]

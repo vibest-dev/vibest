@@ -94,11 +94,11 @@ it("does not apply the lists a read of a dropped connection answers after the ne
   retries.shift()!(cx)
   await expect.poll(() => answers.length).toBe(2)
   answers[1]!(lists("new"))
-  await expect.poll(() => feed.state.sessions.map((s) => s.name)).toEqual(["new"])
+  await expect.poll(() => feed.state.sessions.map((s) => s.session.title)).toEqual(["new"])
   answers[0]!(lists("old"))
 
   for (let tick = 0; tick < 5; tick += 1) await Promise.resolve()
   feed.stop()
 
-  expect(feed.state.sessions.map((s) => s.name)).toEqual(["new"])
+  expect(feed.state.sessions.map((s) => s.session.title)).toEqual(["new"])
 })

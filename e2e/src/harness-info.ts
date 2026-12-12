@@ -14,8 +14,6 @@ export type HarnessInfo = {
 
 export type HarnessModel = { modelId: string; name: string; default: boolean; provider?: string }
 
-export type HarnessModels = Array<{ harness: string; data?: Array<HarnessModel>; error?: string }>
-
 export const usable = (info: HarnessInfo | undefined) => info?.status.type === "available"
 
 export const whyNot = (info: HarnessInfo | undefined) =>

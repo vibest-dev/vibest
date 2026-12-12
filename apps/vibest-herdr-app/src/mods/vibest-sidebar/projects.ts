@@ -66,7 +66,7 @@ const connectToVibest = async (name: string): Promise<void> => {
 const herdrMachineNames = (): (string | null)[] => machines().map((m) => m.name)
 
 const localDirectory = (g: ProjectGroup): string | null =>
-  g.members.find((m) => m.machine === LOCAL)?.project.directory ?? null
+  g.members.find((m) => m.machine === LOCAL)?.project.project.directory ?? null
 
 export class Projects implements ProjectsUi {
   hovered: string | null
@@ -141,7 +141,7 @@ export class Projects implements ProjectsUi {
   }
 
   startAdded(groups: readonly ProjectGroup[]): void {
-    const group = groups.find((g) => g.members.some((m) => m.project.id === this.addedProjectId))
+    const group = groups.find((g) => g.members.some((m) => m.project.project.projectId === this.addedProjectId))
 
     if (!group) return
 
@@ -154,7 +154,7 @@ export class Projects implements ProjectsUi {
   archiveGroup(group: ProjectGroup, force = false): void {
     this.cx.spawn(async (task) => {
       for (const member of group.members) {
-        const refused = await archiveProject(member.project.id, member.machine, force).then(
+        const refused = await archiveProject(member.project.project.projectId, member.machine, force).then(
           (): null => null,
           (err: Error) => err,
         )
@@ -209,7 +209,7 @@ export class Projects implements ProjectsUi {
     if (name === "close-pane") {
       const terminal = focused()?.terminal ?? null
 
-      if (viewMode() === "space" || !state.sessions.some((s) => s.terminal === terminal)) run("pane.close")
+      if (viewMode() === "space" || !state.sessions.some((s) => s.address === terminal)) run("pane.close")
 
       return
     }

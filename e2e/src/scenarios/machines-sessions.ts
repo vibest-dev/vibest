@@ -36,7 +36,12 @@ const checks: ReadonlyArray<Check> = [
         const held = path.join(w.root, "slow-start.log")
         await s.bPlugin("slow-start", slowStart(held))
         await s.okA(["machine", "add", "mb", "b-host"])
-        const running = w.viaEntry(["run", "--machine", "mb", "pi", "--", ask("slowlink")], { env: s.aEnv, asIs: true })
+
+        const running = w.viaEntry(["run", "--machine", "mb", "--harness", "pi", "--", ask("slowlink")], {
+          env: s.aEnv,
+          asIs: true,
+        })
+
         await until("B's plugin holds the start", () => exists(held), 120_000)
         await s.cut()
         const ran = await running
@@ -82,7 +87,7 @@ const checks: ReadonlyArray<Check> = [
         const sessionsOnB = s.bDb<{ n: number }>("SELECT count(*) AS n FROM session")?.n
         await s.cut()
 
-        const ran = await w.viaEntry(["run", "--machine", "mb", "pi", "--", ask("awayrun")], {
+        const ran = await w.viaEntry(["run", "--machine", "mb", "--harness", "pi", "--", ask("awayrun")], {
           env: s.aEnv,
           asIs: true,
         })
@@ -137,7 +142,7 @@ const checks: ReadonlyArray<Check> = [
         await s.okA(["issue", "create", "work on mb"])
 
         const printed = JSON.parse(
-          await w.okViaEntry(["run", "--machine", "mb", "--issue", "1", "pi", "--", ask("issuerun")], {
+          await w.okViaEntry(["run", "--machine", "mb", "--issue", "1", "--harness", "pi", "--", ask("issuerun")], {
             env: s.aEnv,
             asIs: true,
           }),

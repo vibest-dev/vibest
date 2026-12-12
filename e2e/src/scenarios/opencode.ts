@@ -196,7 +196,11 @@ const openCodeWorld = async (w: World, runtime: Runtime, name: string, provider?
   const at = await placed()
 
   const start = (task: string, flags: ReadonlyArray<string> = []) =>
-    runId(w, ["opencode", ...at.runFlags, ...flags, "--", task], { cwd: repo, asIs: at.asIs, timeoutMs: 120_000 })
+    runId(
+      w,
+      { harness: "opencode", flags: [...at.runFlags, ...flags], prompt: task },
+      { cwd: repo, asIs: at.asIs, timeoutMs: 120_000 },
+    )
 
   const executions = (id: string) =>
     rows<Execution>(w, "SELECT id, outcome, reply, failure FROM execution WHERE session_id = ? ORDER BY id", id)

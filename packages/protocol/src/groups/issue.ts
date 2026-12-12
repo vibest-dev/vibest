@@ -87,7 +87,7 @@ const endpoints = HttpApiGroup.make("server.issue").add(
         command: "issue ls",
         output: "page",
         about:
-          "This project's issues by number, or every project's outside a project, a page at a time: {data, cursor}; pass cursor.next as --cursor for the next page",
+          "This project's issues by number, or every project's outside a project, a page at a time; pass cursor.next as --cursor for the next page",
         fields: { status: "Only issues with this status", ...PAGE_FIELDS },
       },
     }),

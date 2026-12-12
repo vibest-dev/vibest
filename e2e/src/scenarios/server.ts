@@ -104,8 +104,8 @@ const checks: ReadonlyArray<Check> = [
           stopped.status === "stopped" && stopped.socket.endsWith("vibest.sock") && stopped.log.endsWith("vibestd.log"),
           `server status before any start: ${JSON.stringify(stopped)}`,
         )
-        const overall = await w.json<{ server: { status: string } }>(["status"])
-        expect(overall.server.status === "stopped", `status before any start: ${JSON.stringify(overall)}`)
+        const overall = await w.json<{ server: object | null }>(["status"])
+        expect(overall.server === null, `status before any start: ${JSON.stringify(overall)}`)
         expect((await w.serverPid()) === undefined, "a vibestd.json appeared")
       }
 

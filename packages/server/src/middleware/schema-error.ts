@@ -1,5 +1,6 @@
 import { InvalidRequest, Unknown } from "@vibest/protocol/errors"
 import { InvalidRequestError, SchemaErrorMiddleware, StableSchemaErrorMiddleware } from "@vibest/protocol/middleware"
+import { Text } from "@vibest/util/text"
 import { Effect, Layer } from "effect"
 import { HttpServerResponse } from "effect/http"
 import type { HttpApiEndpoint, HttpApiError, HttpApiGroup } from "effect/http-api"
@@ -10,7 +11,7 @@ const REASON_LIMIT = 1024
 const truncateReason = (reason: string) =>
   reason.length <= REASON_LIMIT
     ? reason
-    : `${reason.slice(0, REASON_LIMIT)}... (${reason.length - REASON_LIMIT} more chars)`
+    : `${Text.cut(reason, REASON_LIMIT)}... (${reason.length - REASON_LIMIT} more chars)`
 
 const randomRef = () => `err_${Math.random().toString(16).slice(2, 10)}`
 

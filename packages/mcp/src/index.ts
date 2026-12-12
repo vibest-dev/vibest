@@ -30,6 +30,7 @@ import {
   cachedToolsFor,
   emitStatus,
   loadConfiguredServers,
+  loadConfigProblems,
   createServerEntry,
   serverTools,
   toServerInfo,
@@ -602,6 +603,7 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
   return CoreMcp.Service.of({
     awaitStartup,
     list,
+    configProblems: loadConfigProblems(ctx),
     add,
     remove,
     connect,

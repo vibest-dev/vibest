@@ -510,7 +510,9 @@ describe("pi-vibest", () => {
         [undefined],
       )
       const bash = (command: string) => s.emit("tool_call", { toolName: "bash", input: { command } }, { cwd: "/" })
-      assert.deepStrictEqual(yield* bash("/opt/vibest/bin/vibest run pi 'Fix it.\nKeep $HOME as text.'"), [undefined])
+      assert.deepStrictEqual(yield* bash("/opt/vibest/bin/vibest run --harness pi 'Fix it.\nKeep $HOME as text.'"), [
+        undefined,
+      ])
       assert.deepStrictEqual(yield* bash("vibest send abcd1234-abcd-4abc-8abc-abcd1234abcd 'more'"), [undefined])
       assert.deepStrictEqual(yield* bash("/opt/vibest/bin/vibest server start"), [undefined])
       assert.deepStrictEqual(yield* bash("jq . a.json > /tmp/b"), [undefined])
