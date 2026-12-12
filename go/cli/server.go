@@ -88,9 +88,6 @@ func exitWith(err error) int {
 }
 
 func serverStart(m *Matches) int {
-	if refusedToAgent("server start") {
-		return 1
-	}
 	options, err := api.ServerOptionsFromEnv()
 	if err == nil {
 		_, err = api.EnsureServer(options)
@@ -103,9 +100,6 @@ func serverStart(m *Matches) int {
 }
 
 func serverStop(m *Matches) int {
-	if refusedToAgent("server stop") {
-		return 1
-	}
 	return exitWith(stopServer())
 }
 
@@ -146,9 +140,6 @@ func serverStatus(m *Matches) int {
 }
 
 func serverRestart(m *Matches) int {
-	if refusedToAgent("server restart") {
-		return 1
-	}
 	command, err := selfCommand()
 	if err != nil {
 		return exitWith(err)
@@ -500,7 +491,7 @@ func connectedCLIClient(home string) (*api.Client, error) {
 	client := api.UnixWithHeaders(socket, api.UserHeaders(nil))
 	ping, err := client.Ping()
 	if err != nil {
-		return nil, errors.New(serverUnreachableForAgent(socket))
+		return nil, errors.New(requestErrorLine(err, socket))
 	}
 	if !pingMatchesProtocol(ping) {
 		return nil, errors.New(formatIncompatibleServer(socket, ping))

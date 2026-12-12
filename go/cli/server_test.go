@@ -136,15 +136,8 @@ func TestServerPlanAndYesNoParserMatchTypescript(t *testing.T) {
 	}
 }
 
-func TestServerStartAndRestartEnforceUserOnlyAndHandleRunningAndStoppedStates(t *testing.T) {
+func TestServerStartAndRestartHandleRunningAndStoppedStates(t *testing.T) {
 	h := harnessWithHomeAndWorkdir(t)
-
-	for _, command := range []string{"start", "restart"} {
-		out := h.run(t, []string{"server", command}, "VIBEST_SESSION_ID=ses_agent")
-		if out.Code != 1 || h.sentinelRan() || !strings.Contains(out.Stderr, "Forbidden: an agent may not run vibest server "+command) {
-			t.Fatalf("agent %s: %+v", command, out)
-		}
-	}
 
 	stopped := h.run(t, []string{"server", "restart"})
 	if stopped.Code != 1 || h.sentinelRan() || !strings.Contains(stopped.Stderr, "ReplaceFailed: no vibestd answers on") {

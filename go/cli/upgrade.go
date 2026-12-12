@@ -86,9 +86,6 @@ func serverPlan(ping *api.PingResult, targetVersion string, targetCommand []stri
 }
 
 func runUpgrade(request upgradeRequest) error {
-	if err := checkUserOnly("upgrade"); err != nil {
-		return err
-	}
 	if request.beta && request.stable {
 		return errors.New("InvalidInput: --beta and --stable choose opposite channels; pass one")
 	}

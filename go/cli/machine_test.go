@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/vibest-dev/vibest/go/api"
@@ -26,13 +25,6 @@ func TestMachineAddedAndNoteLinesMatchTypeScript(t *testing.T) {
 
 func TestMachineLsAndRemovePrintTheBody(t *testing.T) {
 	h := newHarness(t, false)
-	for args, command := range map[string]string{"ls": "machine ls", "rm mini": "machine remove"} {
-		out := h.run(t, append([]string{"machine"}, strings.Fields(args)...), "VIBEST_SESSION_ID=ses_agent1")
-		if out.Code != 1 || !strings.HasPrefix(out.Stderr, "Forbidden: an agent may not run vibest "+command+".") {
-			t.Fatalf("%s: %+v", args, out)
-		}
-	}
-
 	machines := `{"data":[{"name":"mini","target":{"type":"ssh","destination":"u@mini"},"machineId":"m1","status":"connected","version":"0.1","runtimes":[{"runtime":"hc","status":"online"}],"here":[{"runtime":"hc","visible":true,"as":"mini"}],"notes":[]}],"cursor":{}}`
 	done := configServe(t, h.sock, 2, func(request testkit.Request) (string, string, string) {
 		switch request.Route {
@@ -60,10 +52,6 @@ func TestMachineLsAndRemovePrintTheBody(t *testing.T) {
 
 func TestMachineAddPrintsTheMachineAndItsNotes(t *testing.T) {
 	h := newHarness(t, false)
-	forbidden := h.run(t, []string{"machine", "add", "mini", "user@host"}, "VIBEST_SESSION_ID=ses_agent1")
-	if forbidden.Code != 1 || !strings.HasPrefix(forbidden.Stderr, "Forbidden: an agent may not run vibest machine add.") {
-		t.Fatalf("%+v", forbidden)
-	}
 	out, req := h.configCall(t, []string{"machine", "add", "mini", "user@host"}, "200 OK",
 		`{"machine":{"name":"mini","machineId":"abcdef1234567890","target":{"type":"ssh","destination":"user@host"},"status":"connected","version":"0.2.0"},"notes":[{"plugin":null,"message":"ok","fix":null},{"plugin":"vibest.hc","message":"warn","fix":"run hc"}]}`)
 	configWant(t, out, 0, "added mini (abcdef12), vibest 0.2.0; connected\nnote: ok\nnote (vibest.hc): warn; fix: run hc\n", "")

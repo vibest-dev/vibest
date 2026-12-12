@@ -68,10 +68,6 @@ func expectArray(value any) (any, bool) {
 	return value, ok
 }
 
-func serverUnreachableForAgent(socket string) string {
-	return guidance("ServerUnavailable", "vibestd is unreachable on "+socket+" (not running, or this process may not connect to its socket)", "Ask the user to check it (`vibest server status`) or to start it (`vibest server start`).", "user")
-}
-
 func pingMatchesProtocol(ping api.PingResult) bool {
 	return ping.Protocol != nil && float64(*ping.Protocol) == float64(sock.ProtocolNumber())
 }
@@ -214,15 +210,12 @@ func socketPath() string {
 	return sock.SocketPathIn(sock.VibestHome())
 }
 
-func ensureServer(socket string, isAgent bool) (api.PingResult, error) {
+func ensureServer(socket string) (api.PingResult, error) {
 	if ping, err := api.Unix(socket).Ping(); err == nil {
 		if pingMatchesProtocol(ping) {
 			return ping, nil
 		}
 		return api.PingResult{}, errors.New(formatIncompatibleServer(socket, ping))
-	}
-	if isAgent {
-		return api.PingResult{}, errors.New(serverUnreachableForAgent(socket))
 	}
 	options, err := api.ServerOptionsFromEnv()
 	if err != nil {
@@ -240,7 +233,7 @@ func ensureServer(socket string, isAgent bool) (api.PingResult, error) {
 
 func connectAPI(caller CallerContext) (*api.Client, api.PingResult, error) {
 	socket := socketPath()
-	ping, err := ensureServer(socket, caller.isSession())
+	ping, err := ensureServer(socket)
 	if err != nil {
 		return nil, api.PingResult{}, err
 	}
@@ -453,7 +446,7 @@ func answerAutostart(caller CallerContext, method, route string, body any) ([]by
 	socket := socketPath()
 	response, err := sendSocketRequest(socket, caller, method, route, payload)
 	if isUnreachable(err) {
-		if _, startErr := ensureServer(socket, caller.isSession()); startErr != nil {
+		if _, startErr := ensureServer(socket); startErr != nil {
 			return nil, startErr
 		}
 		response, err = sendSocketRequest(socket, caller, method, route, payload)

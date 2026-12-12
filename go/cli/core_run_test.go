@@ -69,10 +69,6 @@ func TestRunValidationAttachmentsCapabilityGatesAndHarnessGuard(t *testing.T) {
 	if folder.Code != 1 || folder.Stderr != "InvalidInput: --file folder is not a regular file\n" {
 		t.Errorf("%+v", folder)
 	}
-	stopped := h.run(t, []string{"run", "do work"}, "VIBEST_SESSION_ID=ses_parent")
-	if stopped.Code != 1 || !strings.HasPrefix(stopped.Stderr, "ServerUnavailable: vibestd is unreachable on ") || h.sentinelRan() {
-		t.Errorf("%+v", stopped)
-	}
 	list := `{"data":[{"harnessId":"claude","binary":"claude","status":{"type":"available"},"listing":{"type":"listed","listedAt":1}}],"cursor":{}}`
 	server := spawnScriptedServer(t, h.sock, ok200(fullPing()), ok200(list))
 	guard := h.run(t, []string{"run", "claude"}, "VIBEST_SESSION_ID=ses_parent")
@@ -497,13 +493,5 @@ func TestConnectAutostartsServerOnUnavailableAndReportsFailureWithCleanStdout(t 
 	recorded, err := os.ReadFile(record)
 	if out.Code != 1 || out.Stdout != "" || err != nil || strings.TrimSpace(string(recorded)) != "" || !strings.Contains(out.Stderr, "BootFailed: mock server declined to bind") {
 		t.Errorf("%+v %v", out, err)
-	}
-}
-
-func TestConnectRefusesAgentSessionWithoutExecingCLI(t *testing.T) {
-	h := newHarness(t, false)
-	out := h.run(t, []string{"connect"}, "VIBEST_SESSION_ID=ses_blocked")
-	if out.Code != 1 || h.sentinelRan() || out.Stdout != "" || !strings.Contains(out.Stderr, "Forbidden") {
-		t.Errorf("%+v", out)
 	}
 }

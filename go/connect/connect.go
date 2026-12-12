@@ -10,7 +10,6 @@ import (
 	"sync/atomic"
 	"syscall"
 
-	"github.com/vibest-dev/vibest/go/api"
 	"github.com/vibest-dev/vibest/go/sock"
 )
 
@@ -21,22 +20,18 @@ var malformedReqHead = []byte("malformed request head")
 type ErrorKind int
 
 const (
-	AgentForbidden ErrorKind = iota
-	ServerUnavailable
+	ServerUnavailable ErrorKind = iota
 	IncompatiblePeerMagic
 	IOError
 )
 
 type Error struct {
-	Kind      ErrorKind
-	SessionID string
-	Err       error
+	Kind ErrorKind
+	Err  error
 }
 
 func (e *Error) Error() string {
 	switch e.Kind {
-	case AgentForbidden:
-		return (&api.TaggedError{Tag: "Forbidden", Message: "an agent may not run vibest connect. This shell carries agent session " + e.SessionID, Action: "Ask the user to run `vibest connect`. If you are the user, run it as `env -u VIBEST_SESSION_ID vibest connect`, or open a terminal that was not started from an agent.", ActionBy: "user"}).Error()
 	case ServerUnavailable:
 		return "vibestd unavailable: " + sock.OSErrorText(e.Err)
 	case IncompatiblePeerMagic:
@@ -50,9 +45,6 @@ func (e *Error) Unwrap() error {
 }
 
 func Run(stdin io.Reader, stdout io.Writer) error {
-	if sessionID, ok := sock.AgentSessionFromEnv(); ok {
-		return &Error{Kind: AgentForbidden, SessionID: sessionID}
-	}
 	signal.Notify(make(chan os.Signal, 1), syscall.SIGPIPE)
 	return ServePipe(sock.SocketPathIn(sock.VibestHome()), stdin, stdout)
 }

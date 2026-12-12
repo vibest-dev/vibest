@@ -127,27 +127,17 @@ func TestHarnessHookFastPathHitsUnixSocketWithoutExecingCLI(t *testing.T) {
 func TestLocalChecksFailNativelyWithoutExecingCLI(t *testing.T) {
 	cases := []struct {
 		argv   []string
-		agent  bool
 		prefix string
 	}{
-		{[]string{"project", "create", "/tmp/c", "--from", "/a"}, true, "Forbidden: an agent may not run vibest project create."},
-		{[]string{"project", "add"}, true, "Forbidden: an agent may not run vibest project add."},
-		{[]string{"project", "move", "/old"}, true, "Forbidden: an agent may not run vibest project move."},
-		{[]string{"project", "archive"}, true, "Forbidden: an agent may not run vibest project archive."},
-		{[]string{"machine", "add", "mini", "user@host"}, true, "Forbidden: an agent may not run vibest machine add."},
-		{[]string{"mcp", "add", "srv"}, false, "InvalidInput: Provide either --url or a local command"},
-		{[]string{"mcp", "call", "srv"}, false, "InvalidInput: Specify <server> <tool> [json] or <server.tool> [json]"},
-		{[]string{"mcp", "exec"}, false, "InvalidInput: Provide JavaScript code or --code-file <file name>, not both"},
-		{[]string{"automation", "create", "job"}, false, "InvalidAutomation: Specify exactly one trigger:"},
+		{[]string{"mcp", "add", "srv"}, "InvalidInput: Provide either --url or a local command"},
+		{[]string{"mcp", "call", "srv"}, "InvalidInput: Specify <server> <tool> [json] or <server.tool> [json]"},
+		{[]string{"mcp", "exec"}, "InvalidInput: Provide JavaScript code or --code-file <file name>, not both"},
+		{[]string{"automation", "create", "job"}, "InvalidAutomation: Specify exactly one trigger:"},
 	}
 	env := hostEnv()
 	for _, c := range cases {
 		t.Run(strings.Join(c.argv, " "), func(t *testing.T) {
-			call := invocation{bin: vibestBin, args: c.argv, env: env}
-			if c.agent {
-				call = call.with("VIBEST_SESSION_ID=ses_agent1")
-			}
-			got := call.run(t)
+			got := invocation{bin: vibestBin, args: c.argv, env: env}.run(t)
 			if got.Code != 1 || !strings.HasPrefix(got.Stderr, c.prefix) {
 				t.Fatalf("%+v", got)
 			}

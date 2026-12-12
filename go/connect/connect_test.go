@@ -299,17 +299,6 @@ func TestStaleSocketReturnsServerUnavailableWithoutStdout(t *testing.T) {
 	expectUnavailable(t, syscall.ECONNREFUSED, fmt.Sprintf("vibestd unavailable: Connection refused (os error %d)", int(syscall.ECONNREFUSED)))
 }
 
-func TestAgentSessionEnvIsRefusedWithoutStdout(t *testing.T) {
-	useHome(t)
-	t.Setenv("VIBEST_SESSION_ID", "ses_agent_123")
-	var stdout bytes.Buffer
-	err := Run(strings.NewReader(""), &stdout)
-	want := "Forbidden: an agent may not run vibest connect. This shell carries agent session ses_agent_123\nNext (the user): Ask the user to run `vibest connect`. If you are the user, run it as `env -u VIBEST_SESSION_ID vibest connect`, or open a terminal that was not started from an agent."
-	if err == nil || err.Error() != want || stdout.Len() != 0 {
-		t.Fatalf("err %v stdout %q", err, stdout.Bytes())
-	}
-}
-
 func TestHandshakePingPongAndIncompatibleMagic(t *testing.T) {
 	p := startPipe(t, func(*net.UnixConn, <-chan struct{}) {})
 	p.pingPong()

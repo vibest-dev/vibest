@@ -299,9 +299,6 @@ type connectedMachine struct {
 }
 
 func machineUpgrade(m *Matches) int {
-	if refusedToAgent("machine upgrade") {
-		return 1
-	}
 	name, _ := m.Value("name")
 	return runVibest(func(client *api.Client, _ api.PingResult) (int, error) {
 		target, err := savedTarget(client, name)
@@ -338,9 +335,6 @@ func machineUpgrade(m *Matches) int {
 }
 
 func machineLogin(m *Matches) int {
-	if refusedToAgent("machine login") {
-		return 1
-	}
 	name, _ := m.Value("name")
 	return runVibest(func(client *api.Client, _ api.PingResult) (int, error) {
 		target, err := savedTarget(client, name)

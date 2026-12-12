@@ -121,7 +121,7 @@ func locateProject(directory string) (string, error) {
 	route := api.EndpointProjectLocate.Path + "?directory=" + url.QueryEscape(directory)
 	response, err := sendSocketRequest(socket, user, "GET", route, nil)
 	if isUnreachable(err) {
-		if _, startErr := ensureServer(socket, false); startErr != nil {
+		if _, startErr := ensureServer(socket); startErr != nil {
 			return "", startErr
 		}
 		response, err = sendSocketRequest(socket, user, "GET", route, nil)
@@ -149,36 +149,6 @@ func currentDirectory() (string, bool) {
 		return "", false
 	}
 	return cwd, true
-}
-
-func userOnlyRefusal(command, sessionID string) string {
-	run := "vibest"
-	if command != "" {
-		run = "vibest " + command
-	}
-	return guidance("Forbidden", "an agent may not run "+run+". This shell carries agent session "+sessionID, "Ask the user to run `"+run+"`. If you are the user, run it as `env -u VIBEST_SESSION_ID "+run+"`, or open a terminal that was not started from an agent.", "user")
-}
-
-func checkUserOnly(command string) error {
-	if sessionID, ok := sock.AgentSessionFromEnv(); ok {
-		return errors.New(userOnlyRefusal(command, sessionID))
-	}
-	return nil
-}
-
-func refusedToAgent(command string) bool {
-	if err := checkUserOnly(command); err != nil {
-		WriteStderrLine(err.Error())
-		return true
-	}
-	return false
-}
-
-func refuseToAgent(command, run string) error {
-	if _, ok := sock.AgentSessionFromEnv(); !ok {
-		return nil
-	}
-	return errors.New(guidance("Forbidden", command+" is for the user, and agents never handle secret values", "Ask the user to run `"+run+"` in a terminal of their own.", "user"))
 }
 
 func commandLine(command string, args ...*string) string {

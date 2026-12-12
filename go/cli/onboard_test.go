@@ -338,14 +338,6 @@ func TestOnboardRefusesNonInteractiveAndSavesRuntimeAndHarness(t *testing.T) {
 	}
 }
 
-func TestOnboardRefusesAgents(t *testing.T) {
-	dir := testkit.TempDir(t)
-	out := baseCommand(dir, vibestBin, dir, "onboard").with("VIBEST_SESSION_ID=ses_blocked").run(t)
-	if out.Code != 1 || out.Stdout != "" || !strings.Contains(out.Stderr, "Forbidden: an agent may not run") {
-		t.Fatalf("%+v", out)
-	}
-}
-
 func TestConnectServerPingsWithoutCallerHeadersAndDoesNotSwallowHTTPErrors(t *testing.T) {
 	dir := testkit.TempDir(t)
 	socket := filepath.Join(dir, "vibest.sock")

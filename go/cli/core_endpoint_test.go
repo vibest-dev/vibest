@@ -123,12 +123,8 @@ func TestReadHandlesQueryParamsAndStderrTerminalAndViewNotices(t *testing.T) {
 	}
 }
 
-func TestUnreachableServerReportsServerUnavailableForAgentAndFailedAutostartForCLI(t *testing.T) {
+func TestFailedAutostartReportsServerUnavailable(t *testing.T) {
 	h := newHarness(t, false)
-	agent := h.run(t, []string{"ls"}, "VIBEST_SESSION_ID=ses_caller")
-	if agent.Code != 1 || h.sentinelRan() || agent.Stdout != "" || !strings.HasPrefix(agent.Stderr, "ServerUnavailable: vibestd is unreachable on ") {
-		t.Errorf("%+v", agent)
-	}
 	failing := filepath.Join(h.dir, "failing-server")
 	testkit.WriteExecutable(t, failing, "#!/bin/sh\necho 'MigrationFailed: schema mismatch' >&2\nexit 1\n")
 	cli := baseCommand(h.dir, installedWith(t, failing), h.dir, "ls").run(t)
@@ -252,15 +248,11 @@ func TestMutatingCommandsFormat4xx5xxDisconnectAndProtocolMismatchNatively(t *te
 	}
 }
 
-func TestResourceUsageErrorsAndUnreachableAgentAreHandledNatively(t *testing.T) {
+func TestResourceUsageErrorsAreHandledNatively(t *testing.T) {
 	h := newHarness(t, false)
 	for _, cmd := range []string{"issue ls --status bogus", "issue create --bogus title", "attention ls -a", "attention resolve -a", "harness ls -m mini", "agent ls -m mini"} {
 		args := strings.Split(cmd, " ")
 		expectUsageError(t, h.run(t, args), args)
-	}
-	agent := h.run(t, []string{"issue", "ls"}, "VIBEST_SESSION_ID=ses_agent1")
-	if agent.Code != 1 || !strings.HasPrefix(agent.Stderr, "ServerUnavailable: vibestd is unreachable on ") || h.sentinelRan() {
-		t.Errorf("%+v", agent)
 	}
 }
 

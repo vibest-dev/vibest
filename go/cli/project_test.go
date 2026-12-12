@@ -5,7 +5,6 @@ import (
 	"net"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -84,18 +83,6 @@ func TestProjectCreateAddMoveAndArchiveMatchContract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, args := range [][]string{
-		{"project", "create", "/tmp/c", "--from", "/a"},
-		{"project", "add"},
-		{"project", "move", "/old"},
-		{"project", "archive"},
-	} {
-		out := h.run(t, args, "VIBEST_SESSION_ID=ses_agent1")
-		if out.Code != 1 || !strings.HasPrefix(out.Stderr, "Forbidden: an agent may not run vibest project "+args[1]+".") {
-			t.Fatalf("%v: %+v", args, out)
-		}
-	}
-
 	out, req := h.configCall(t, []string{"project", "create", "/tmp/combo", "--from", "/src/app"}, "200 OK",
 		`{"directory":"/tmp/combo","folders":[{"name":"app","source":"/src/app","path":"/tmp/combo/app","branch":"main","url":null,"uncommitted":[" M a.ts","?? b.ts"]}]}`)
 	configWant(t, out, 0,
@@ -165,11 +152,8 @@ func TestProjectCloneStreamsSSEProgressAndHandlesFailures(t *testing.T) {
 	}
 }
 
-func TestProjectLsEnforcesUserOnlyAndPrintsTheList(t *testing.T) {
+func TestProjectLsPrintsTheList(t *testing.T) {
 	h := newHarness(t, false)
-	refused := h.run(t, []string{"project", "ls"}, "VIBEST_SESSION_ID=ses_blocked")
-	configWant(t, refused, 1, "", userOnlyRefusal("project ls", "ses_blocked")+"\n")
-
 	list := `{"data":[{"projectId":"prj_1","directory":"/tmp/repo","archivedAt":null,"repositories":[]}],"cursor":{}}`
 	out, req := h.mockOne(t, []string{"project", "ls", "--all"}, "200 OK", list)
 	configWant(t, out, 0, list+"\n", "")
