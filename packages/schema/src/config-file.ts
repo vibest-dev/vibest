@@ -1,6 +1,6 @@
 import { Predicate, Result, Schema, Struct } from "effect"
 
-import { ConfigProvider } from "./provider.ts"
+import { ConfigProvider, Model } from "./provider.ts"
 
 const KNOWN = new Set(["plugins", "concurrency", "defaultHarness", "defaultRuntime", "providers", "codemode"])
 
@@ -145,9 +145,176 @@ export const CodemodeConfig = Schema.Struct({
 
 export type CodemodeConfig = typeof CodemodeConfig.Type
 
-export const ProvidersConfig = Schema.Record(Schema.String, ConfigProvider.Info)
+const namedSettings = new Set(Object.keys(ConfigProvider.Settings.schema.fields))
+
+const appliedSettings = Schema.StructWithRest(Schema.Struct({}), ConfigProvider.Settings.records)
+
+const appliedCompatibility = Model.Compatibility.mapFields(Struct.pick(["mediaInput"]))
+
+const appliedModel = Schema.Struct({
+  // oxlint-disable-next-line vibest/id-suffix -- OpenCode's config field is modelID
+  modelID: Schema.optional(Model.ID),
+  type: Schema.optional(Model.Type),
+  package: Schema.optional(Schema.String),
+  settings: Schema.optional(Schema.StructWithRest(Schema.Struct({}), ConfigProvider.ModelSettings.records)),
+  headers: ConfigProvider.Overlays.headers,
+  body: ConfigProvider.Overlays.body,
+  compatibility: Schema.optional(appliedCompatibility),
+  disabled: Schema.optional(Schema.Boolean),
+})
+
+const appliedProvider = ConfigProvider.Info.mapFields((fields) => ({
+  ...Struct.pick(fields, ["canonical", "name", "env", "package", "headers", "body"]),
+  settings: Schema.optional(appliedSettings),
+  models: Schema.optional(Schema.Record(Schema.String, appliedModel)),
+}))
+
+export const ProvidersConfig = Schema.Record(Schema.String, appliedProvider)
 
 export type ProvidersConfig = typeof ProvidersConfig.Type
+
+const supportedProvider = new Set(["canonical", "name", "env", "package", "settings", "headers", "body", "models"])
+
+const supportedModel = new Set([
+  "modelID",
+  "type",
+  "package",
+  "settings",
+  "headers",
+  "body",
+  "compatibility",
+  "disabled",
+])
+
+const providerFields = new Set(Object.keys(ConfigProvider.Info.fields))
+
+const modelFields = new Set([
+  "modelID",
+  "type",
+  "family",
+  "name",
+  "releaseDate",
+  "compatibility",
+  "package",
+  "settings",
+  "headers",
+  "body",
+  "capabilities",
+  "variants",
+  "cost",
+  "disabled",
+  "limit",
+])
+
+const compatibilityFields = new Set(Object.keys(Model.Compatibility.fields))
+
+const defined = (fields: ReadonlySet<string>, key: string) => (fields.has(key) ? "ignored" : "unknown and ignored")
+
+const fieldProblem = (label: string, key: string, fields: ReadonlySet<string>) =>
+  `vibest.json ${label} key "${key}" is ${defined(fields, key)}`
+
+const keep = (source: Schema.JsonObject, key: string, target: Record<string, Schema.Json>) => {
+  const entry = source[key]
+
+  if (entry !== undefined) target[key] = entry
+}
+
+const projectSettings = (value: Schema.Json, label: string, problems: Array<string>): Schema.Json => {
+  if (!isRecord(value)) return value
+
+  const kept: Record<string, Schema.Json> = {}
+
+  for (const key of Object.keys(value)) {
+    if (namedSettings.has(key)) problems.push(fieldProblem(label, key, namedSettings))
+    else keep(value, key, kept)
+  }
+
+  return kept
+}
+
+const projectCompatibility = (value: Schema.Json, label: string, problems: Array<string>): Schema.Json => {
+  if (!isRecord(value)) return value
+
+  const kept: Record<string, Schema.Json> = {}
+
+  for (const key of Object.keys(value)) {
+    if (key === "mediaInput") keep(value, key, kept)
+    else problems.push(fieldProblem(label, key, compatibilityFields))
+  }
+
+  return kept
+}
+
+const projectModel = (value: Schema.Json, label: string, problems: Array<string>): Schema.Json => {
+  if (!isRecord(value)) return value
+
+  const kept: Record<string, Schema.Json> = {}
+
+  for (const key of Object.keys(value)) {
+    if (!supportedModel.has(key)) {
+      problems.push(fieldProblem(label, key, modelFields))
+      continue
+    }
+
+    if (key === "settings") kept.settings = projectSettings(value.settings ?? null, `${label}.settings`, problems)
+    else if (key === "compatibility")
+      kept.compatibility = projectCompatibility(value.compatibility ?? null, `${label}.compatibility`, problems)
+    else keep(value, key, kept)
+  }
+
+  return kept
+}
+
+const projectProviders = (value: Schema.JsonObject, problems: Array<string>): Schema.JsonObject => {
+  const projected: Record<string, Schema.Json> = {}
+
+  for (const [id, provider] of Object.entries(value)) {
+    if (!isRecord(provider)) {
+      projected[id] = provider
+      continue
+    }
+
+    const label = `providers.${id}`
+    const kept: Record<string, Schema.Json> = {}
+
+    for (const key of Object.keys(provider)) {
+      if (!supportedProvider.has(key)) {
+        problems.push(fieldProblem(label, key, providerFields))
+        continue
+      }
+
+      if (key === "settings") kept.settings = projectSettings(provider.settings ?? null, `${label}.settings`, problems)
+      else if (key === "models") {
+        const modelsValue = provider.models
+
+        if (modelsValue === undefined || !isRecord(modelsValue)) keep(provider, key, kept)
+        else {
+          const models: Record<string, Schema.Json> = {}
+
+          for (const [modelId, model] of Object.entries(modelsValue)) {
+            if (model === undefined) continue
+
+            models[modelId] = projectModel(model, `${label}.models.${modelId}`, problems)
+          }
+
+          kept.models = models
+        }
+      } else keep(provider, key, kept)
+    }
+
+    projected[id] = kept
+  }
+
+  return projected
+}
+
+if (
+  namedSettings.size === 0 ||
+  !compatibilityFields.has("mediaInput") ||
+  [...supportedModel].some((key) => !modelFields.has(key)) ||
+  [...supportedProvider].some((key) => !providerFields.has(key))
+)
+  throw new Error("pinned OpenCode provider config no longer has the fields vibest reads")
 
 const Setting = Schema.NonEmptyString
 
@@ -328,22 +495,11 @@ export const diagnose = (raw: Schema.Json): DiagnosedConfig => {
 
   let providers: ProvidersConfig | undefined
   let providersProblem: string | undefined
-  const providerKeys = new Set(Object.keys(ConfigProvider.Info.fields))
 
   if (raw.providers !== undefined) {
     if (!isRecord(raw.providers)) providersProblem = "vibest.json providers: expected an object; it is not applied"
     else {
-      for (const [id, provider] of Object.entries(raw.providers)) {
-        if (!isRecord(provider)) continue
-
-        for (const key of Object.keys(provider)) {
-          if (providerKeys.has(key)) continue
-
-          problems.push(`vibest.json providers.${id} key "${key}" is unknown and ignored`)
-        }
-      }
-
-      const decoded = Schema.decodeUnknownResult(ProvidersConfig)(raw.providers)
+      const decoded = Schema.decodeUnknownResult(ProvidersConfig)(projectProviders(raw.providers, problems))
 
       if (Result.isFailure(decoded)) providersProblem = `vibest.json providers: ${oneLine(decoded.failure.message)}`
       else providers = decoded.success

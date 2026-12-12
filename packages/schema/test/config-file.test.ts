@@ -92,6 +92,96 @@ describe("ConfigFile", () => {
     )
   })
 
+  it("keeps applied provider options and names unread OpenCode fields without their values", () => {
+    const secret = "sekret-value"
+
+    const found = diagnose({
+      plugins: ["./plugin.ts"],
+      providers: {
+        local: {
+          name: "Local",
+          header: "x",
+          compatibility: { mediaInput: "assets" },
+          settings: {
+            timeout: 5,
+            headerTimeout: false,
+            chunkTimeout: 1,
+            compaction: { type: "native" },
+            cache: { ttl: "5m" },
+            transport: "http",
+            encoding: "gzip",
+            tls: { cert: secret, key: secret },
+            baseURL: "https://example.test",
+            apiKey: secret,
+          },
+          models: {
+            m: {
+              type: "decision",
+              modelID: "judge-1",
+              family: "chat",
+              name: "M",
+              releaseDate: "2026-01",
+              capabilities: { tools: true },
+              variants: [{ id: "high" }],
+              cost: { input: 1, output: 2 },
+              limit: { context: 8 },
+              package: "@opencode/ai/providers/openai-compatible/decisions",
+              disabled: false,
+              compatibility: { mediaInput: "state", reasoningField: "reasoning", madeUp: true },
+              settings: { cache: { ttl: "5m" }, temperature: 0 },
+            },
+          },
+        },
+      },
+    })
+
+    assert.strictEqual(found.providersProblem, undefined)
+    assert.deepStrictEqual(found.plugins, ["./plugin.ts"])
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(found.providers?.local)), {
+      name: "Local",
+      settings: { baseURL: "https://example.test", apiKey: secret },
+      models: {
+        m: {
+          type: "decision",
+          modelID: "judge-1",
+          package: "@opencode/ai/providers/openai-compatible/decisions",
+          disabled: false,
+          compatibility: { mediaInput: "state" },
+          settings: { temperature: 0 },
+        },
+      },
+    })
+
+    const problems = found.problems.join("\n")
+
+    assert.equal(problems.includes(secret), false)
+    assert.equal(problems.includes("https://example.test"), false)
+    assert.equal(problems.includes("assets"), false)
+
+    for (const key of [
+      "timeout",
+      "headerTimeout",
+      "chunkTimeout",
+      "compaction",
+      "cache",
+      "transport",
+      "encoding",
+      "tls",
+    ])
+      assert.ok(problems.includes(`providers.local.settings key "${key}" is ignored`), key)
+
+    for (const key of ["family", "name", "releaseDate", "capabilities", "variants", "cost", "limit"]) {
+      assert.ok(problems.includes(`providers.local.models.m key "${key}" is ignored`), key)
+      assert.equal(problems.includes(`providers.local.models.m key "${key}" is unknown`), false, key)
+    }
+
+    assert.ok(problems.includes('providers.local key "compatibility" is ignored'))
+    assert.ok(problems.includes('providers.local key "header" is unknown and ignored'))
+    assert.ok(problems.includes('providers.local.models.m.compatibility key "reasoningField" is ignored'))
+    assert.ok(problems.includes('providers.local.models.m.compatibility key "madeUp" is unknown and ignored'))
+    assert.ok(problems.includes('providers.local.models.m.settings key "cache" is ignored'))
+  })
+
   it("reports an unknown field inside a provider and keeps the fields it knows", () => {
     const found = diagnose({ providers: { test: { name: "Local", header: "x" } } })
 

@@ -954,7 +954,7 @@ export default Plugin.define({
 `vibest.json` is one JSON document, comments and trailing commas included. Its keys are `plugins`,
 `concurrency` (a list of `{ "max" }` rules), `defaultRuntime` (the CLI's runtime for a `vibest` from a plain terminal,
 runtime-port §4), `defaultHarness` (read by `vibest.harness-default`), `providers` and `codemode`. A key vibest does
-not know is named by `vibest doctor` and ignored. A section that does not decode is named from the file as it is now,
+not know is named by `vibest doctor` and ignored. A provider field OpenCode defines and vibest does not read is named the same way, without its value, and the rest of that provider still applies. A section that does not decode is named from the file as it is now,
 and the other sections still apply. `plugins` and `concurrency` keep the last value that decoded. `codemode` keeps the
 last allowlist that decoded. `providers` fails that call (`InvalidRequest`) and does not apply the bad value.
 `defaultHarness` is unset, so `vibest.harness-default` uses its builtin default. A missing file is an empty config,
