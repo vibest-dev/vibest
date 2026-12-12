@@ -71,10 +71,19 @@ describe("vibest.sock", () => {
       assert.deepStrictEqual(Object.keys(yield* status(cliHeaders(projectA))).sort(), [idA])
       assert.deepStrictEqual(Object.keys(yield* status(cliHeaders())).sort(), [idA, idB].sort())
 
-      const own = Object.keys(yield* (yield* asEntry(raw, a))["server.session"]["session.status"]({ headers: {} }))
+      const session = yield* asEntry(raw, a)
+      const own = Object.keys(yield* session["server.session"]["session.status"]({ headers: {} }))
 
       assert.include(own, idA)
       assert.notInclude(own, idB)
+
+      const widened = (yield* session["server.session"]["session.list"]({
+        headers: {},
+        query: { allProjects: true },
+      })).data.map((row) => row.sessionId)
+
+      assert.include(widened, idA)
+      assert.notInclude(widened, idB)
     }),
   )
 

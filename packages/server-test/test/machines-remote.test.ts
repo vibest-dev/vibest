@@ -709,20 +709,27 @@ describe("vibest run --machine and remote sessions", () => {
 
   it.effect("limit 1 does not repeat mb/ses_X, and an issue page does not take that remote row again", () =>
     Effect.gen(function* () {
-      const { a, b, asEntry } = yield* twoMachines()
+      const { net, a, b, asEntry, entryId } = yield* twoMachines()
       const remoteId = newSessionId()
       const localId = newSessionId()
       const qualified = `mb/${remoteId}`
-      const inserted = (id: string) => ({ ...peerSession, id, name: id, createdAt: 1, lastActiveAt: 1 })
-      const bare = (id: string) => id.slice(id.indexOf("/") + 1)
-      const byBare = (left: string, right: string) => (bare(left) < bare(right) ? -1 : bare(left) > bare(right) ? 1 : 0)
+
+      const inserted = (id: string, createdAt = 1) => ({
+        ...peerSession,
+        id,
+        name: id,
+        createdAt,
+        lastActiveAt: createdAt,
+      })
+
+      const byDisplayed = (left: string, right: string) => (left < right ? -1 : left > right ? 1 : 0)
 
       yield* b.db.session.insertSession(inserted(remoteId), b.project, {
-        origin: { machineId: a.id, projectId: a.project },
+        origin: { machineId: a.id, projectId: a.project, sessionId: entryId },
       })
       yield* a.db.session.insertSession(inserted(localId), a.project)
 
-      const pages = (query: { readonly issueId?: string }) =>
+      const pages = (limit: number, query: { readonly issueId?: string } = {}) =>
         Effect.gen(function* () {
           const seen: Array<string> = []
           let cursor: string | undefined
@@ -731,14 +738,11 @@ describe("vibest run --machine and remote sessions", () => {
             const listed = yield* asEntry(
               a.raw["server.session"]["session.list"]({
                 headers: {},
-                query: { limit: 1, ...query, ...(cursor !== undefined && { cursor }) },
+                query: { limit, ...query, ...(cursor !== undefined && { cursor }) },
               }),
             )
 
-            const id = listed.data[0]?.sessionId
-
-            if (id !== undefined) seen.push(id)
-
+            seen.push(...listed.data.map((session) => session.sessionId))
             cursor = listed.cursor.next
 
             if (cursor === undefined) break
@@ -747,11 +751,26 @@ describe("vibest run --machine and remote sessions", () => {
           return seen
         })
 
-      const listed = yield* pages({})
+      const ordered = [localId, qualified].sort(byDisplayed)
+      const listed = yield* pages(1)
       const ours = listed.filter((id) => id === localId || id === qualified)
 
       assert.strictEqual(new Set(listed).size, listed.length)
-      assert.deepStrictEqual(ours, [localId, qualified].sort(byBare))
+      assert.deepStrictEqual(ours, ordered)
+      assert.deepStrictEqual(
+        (yield* pages(2)).filter((id) => id === localId || id === qualified),
+        ordered,
+      )
+
+      const c = yield* repoStack(net)
+      net.route("c-host", c.layout.socket)
+      yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mc", target: ssh("c-host") } }))
+      yield* Effect.forEach(net.routes.get("c-host")!.pipes, (pipe) => pipe.hold, { discard: true })
+
+      for (let i = 0; i < 501; i++)
+        yield* b.db.session.insertSession(inserted(newSessionId(), 0), b.project, {
+          origin: { machineId: a.id, projectId: a.project, sessionId: entryId },
+        })
 
       yield* asEntry(
         a.raw["server.issue"]["issue.create"]({
@@ -760,7 +779,53 @@ describe("vibest run --machine and remote sessions", () => {
         }),
       )
 
-      assert.deepStrictEqual(yield* pages({ issueId: "I-1" }), [localId, qualified].sort(byBare))
+      const onIssue = yield* pages(1, { issueId: "I-1" })
+
+      assert.deepStrictEqual(onIssue, ordered)
+
+      const got = yield* asEntry(a.raw["server.issue"]["issue.get"]({ headers: {}, params: { issueId: "I-1" } }))
+
+      assert.deepStrictEqual(
+        got.sessions.map((session) => session.sessionId),
+        ordered,
+      )
+    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
+
+  it.effect("two sessions of one project each see only the remote sessions they started", () =>
+    Effect.gen(function* () {
+      const { a, b, entryId } = yield* twoMachines()
+      const other = newSessionId()
+      const own = newSessionId()
+      const theirs = newSessionId()
+      const row = (id: string) => ({ ...peerSession, id, name: id, createdAt: 1, lastActiveAt: 1 })
+
+      yield* a.db.session.insertSession(row(other), a.project)
+      yield* b.db.session.insertSession(row(own), b.project, {
+        origin: { machineId: a.id, projectId: a.project, sessionId: entryId },
+      })
+      yield* b.db.session.insertSession(row(theirs), b.project, {
+        origin: { machineId: a.id, projectId: a.project, sessionId: other },
+      })
+
+      const ids = (sessionId: string, allProjects?: boolean) =>
+        Effect.map(
+          withHeaders(
+            a.raw["server.session"]["session.list"]({ headers: {}, query: { ...(allProjects && { allProjects }) } }),
+            sessionHeaders({ sessionId, projectId: a.project }),
+          ),
+          (page) => page.data.map((session) => session.sessionId),
+        )
+
+      const entry = yield* ids(entryId)
+
+      assert.include(entry, `mb/${own}`)
+      assert.notInclude(entry, `mb/${theirs}`)
+
+      const widened = yield* ids(other, true)
+
+      assert.include(widened, `mb/${theirs}`)
+      assert.notInclude(widened, `mb/${own}`)
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 

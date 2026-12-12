@@ -10,52 +10,20 @@ import { ProjectStore } from "@vibest/core/project/store"
 import { Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import type { EventStream } from "@vibest/schema/event-stream"
-import { parseAddress } from "@vibest/schema/id"
-import { encodeCursor, pageOf, type PageRequest, type Paged } from "@vibest/schema/page"
+import { pageOf, sessionTie, type PageRequest, type Paged } from "@vibest/schema/page"
 import { canonicalTarget, type TerminalTarget } from "@vibest/schema/terminal"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Context, Effect, Layer, Option, Predicate, Schema } from "effect"
+import { Context, Effect, Layer, Predicate } from "effect"
 
 export const change = (event: EventStream.Change): EventStream.Change => event
 
 type Created = { readonly createdAt: number; readonly sessionId: string }
 
-const bareId = (sessionId: string) => parseAddress(sessionId).id
-
-const CreatedTie = Schema.Tuple([Schema.Number, Schema.String])
-
-const decodeTie = Schema.decodeUnknownOption(CreatedTie)
-
-const tieOf = (after: PageRequest["after"]) =>
-  after === undefined ? undefined : Option.getOrUndefined(decodeTie(after))
-
-const byCreation = (a: Created, b: Created) => {
-  const created = a.createdAt - b.createdAt
-
-  if (created !== 0) return created
-  const left = bareId(a.sessionId)
-  const right = bareId(b.sessionId)
-
-  return left < right ? -1 : left > right ? 1 : 0
-}
-
-export const sourcePage = (page: PageRequest): PageRequest => {
-  const tie = tieOf(page.after)
-
-  if (tie === undefined) return page
-  const id = bareId(tie[1])
-
-  return id === tie[1] ? page : { limit: page.limit, after: [tie[0], id] }
-}
-
-export const sourceCursor = (page: PageRequest) => {
-  const source = sourcePage(page)
-
-  return source.after === undefined ? undefined : encodeCursor(source.after)
-}
+const byCreation = (a: Created, b: Created) =>
+  a.createdAt - b.createdAt || (a.sessionId < b.sessionId ? -1 : a.sessionId > b.sessionId ? 1 : 0)
 
 export const afterAnchor = <A extends Created>(rows: ReadonlyArray<A>, after: PageRequest["after"]) => {
-  const tie = tieOf(after)
+  const tie = sessionTie(after)
 
   if (tie === undefined) return rows
   const bound = { createdAt: tie[0], sessionId: tie[1] }
