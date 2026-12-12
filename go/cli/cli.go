@@ -9,7 +9,6 @@ import (
 
 	"github.com/vibest-dev/vibest/go/api"
 	"github.com/vibest-dev/vibest/go/connect"
-	"github.com/vibest-dev/vibest/go/harnessdetect"
 	"github.com/vibest-dev/vibest/go/hook"
 	"github.com/vibest-dev/vibest/go/sock"
 )
@@ -60,7 +59,7 @@ func execVibestd() int {
 		exitText("ServerUnavailable: " + err.Error())
 		return 127
 	}
-	env := harnessdetect.Without(os.Environ())
+	env := api.ServerEnv(os.Environ())
 	if os.Getenv("VIBEST_CLI_PATH") == "" {
 		env = append(env, "VIBEST_CLI_PATH="+selfExe)
 	}
@@ -73,9 +72,6 @@ func execVibestd() int {
 }
 
 func runConnect() int {
-	if refusedToAgent("connect") {
-		return 1
-	}
 	err := connect.Run(os.Stdin, os.Stdout)
 	var connectErr *connect.Error
 	if errors.As(err, &connectErr) && connectErr.Kind == connect.ServerUnavailable {

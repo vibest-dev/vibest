@@ -9,7 +9,7 @@ func machineCommand() *Command {
 	return &Command{
 		Name:      "machine",
 		About:     "Machines vibestd reaches over ssh",
-		LongAbout: "Machines this vibestd connects to over ssh, so vibest run --machine can run agents there. Only the user runs these",
+		LongAbout: "Machines this vibestd connects to over ssh, so vibest run --machine can run agents there",
 		Subcommands: []*Command{
 			{
 				Name:  "add",
@@ -63,14 +63,11 @@ func machineCommand() *Command {
 }
 
 func machineLs(m *Matches) int {
-	if refusedToAgent("machine ls") {
-		return 1
-	}
 	caller, ok := callerOf(m)
 	if !ok {
 		return exitText(noCurrentDir)
 	}
-	if _, err := ensureServer(socketPath(), false); err != nil {
+	if _, err := ensureServer(socketPath()); err != nil {
 		return exitWith(err)
 	}
 	body, err := requestAt(caller, "GET", "/api/machine")
@@ -84,9 +81,6 @@ func machineLs(m *Matches) int {
 }
 
 func machineRemove(m *Matches) int {
-	if refusedToAgent("machine remove") {
-		return 1
-	}
 	name, _ := m.Value("name")
 	if name == "" {
 		return exitText("InvalidInput: machine name must not be empty")
@@ -95,9 +89,6 @@ func machineRemove(m *Matches) int {
 }
 
 func machineAdd(m *Matches) int {
-	if refusedToAgent("machine add") {
-		return 1
-	}
 	name, _ := m.Value("name")
 	if name == "" {
 		return exitText("InvalidInput: machine name must not be empty")

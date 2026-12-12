@@ -10,7 +10,7 @@ import { runtimeContract } from "@vibest/plugin/testing"
 import { Effect, Predicate, Ref, Stream } from "effect"
 
 import { commandOf, note } from "../../../tools/reap.ts"
-import { KIND, LABEL, make, PRESENT_SESSION, PRESENT_PROJECT_ID } from "../src/terminal-runtime.ts"
+import { KIND, LABEL, make, PRESENT_SESSION, PRESENT_PROJECT_ID, sessionPlace } from "../src/terminal-runtime.ts"
 
 const hcOnPath = childProcess.spawnSync("hc", ["--version"], { stdio: "ignore" }).status === 0
 
@@ -140,6 +140,40 @@ describe.skipIf(!hcOnPath)("runtime-herdr-core against an isolated herdr-core", 
   )
 
   it.live(
+    "a session terminal vibest opens lands in its project's herdr space, in its own tab, and present keeps it there",
+    () =>
+      withRuntime((runtime, hc) =>
+        Effect.gen(function* () {
+          const cwd = fs.realpathSync(root)
+          const sessionId = "ses_0000000000000000000000b17e"
+
+          const opened = yield* runtime.open({
+            projectId: "prj_0000000000000000000000c0de",
+            directory: cwd,
+            cwd,
+            launch: { argv: [], env: { VIBEST_SESSION_ID: sessionId } },
+            label: "main",
+          })
+
+          const address = opened["address"]!
+          const place = sessionPlace("prj_0000000000000000000000c0de", sessionId)
+          assert.deepInclude((yield* hc.call("terminal.get", { terminal: address })).labels, place)
+          yield* runtime.present!(opened, {
+            [PRESENT_SESSION]: sessionId,
+            [PRESENT_PROJECT_ID]: "prj_0000000000000000000000c0de",
+          })
+          assert.deepInclude((yield* hc.call("terminal.get", { terminal: address })).labels, place)
+          assert.deepEqual(place, {
+            [LABEL.space]: "vibest-prj_0000000000000000000000c0de",
+            [LABEL.tab]: "vibest-ses_0000000000000000000000b17e",
+          })
+          yield* runtime.close(opened)
+        }),
+      ),
+    90_000,
+  )
+
+  it.live(
     "a text sent from vibestd reaches a subagent's program byte-identical, with no <hc> tag",
     () =>
       withRuntime((runtime, hc) =>
@@ -249,7 +283,7 @@ describe.skipIf(!hcOnPath)("runtime-herdr-core against an isolated herdr-core", 
   )
 
   it.live(
-    "labels a root session's terminal for herdr-app and reports the typed program's exit",
+    "labels a root session's terminal for herdr-app, leaves the person's own space and tab, and reports the typed program's exit",
     () =>
       withRuntime((runtime, hc) =>
         Effect.gen(function* () {
@@ -266,7 +300,7 @@ describe.skipIf(!hcOnPath)("runtime-herdr-core against an isolated herdr-core", 
           const mainAddress = main["address"]!
           yield* hc.call("terminal.label", {
             terminal: mainAddress,
-            labels: { "herdr.space": "stale-space", "herdr.tab": "stale-tab" },
+            labels: { [LABEL.space]: "own-space", [LABEL.tab]: "own-tab" },
           })
           yield* runtime.present!(main, { [PRESENT_SESSION]: "session-1", [PRESENT_PROJECT_ID]: "project-1" })
 
@@ -277,8 +311,8 @@ describe.skipIf(!hcOnPath)("runtime-herdr-core against an isolated herdr-core", 
             [LABEL.project]: "project-1",
             [LABEL.session]: "session-1",
           })
-          assert.isUndefined(labels["herdr.space"])
-          assert.isUndefined(labels["herdr.tab"])
+          assert.strictEqual(labels[LABEL.space], "own-space")
+          assert.strictEqual(labels[LABEL.tab], "own-tab")
           assert.isTrue((yield* runtime.process(main)).running)
           yield* runtime.run!(main, { argv: ["sleep", "1"], env: {} })
           yield* until(

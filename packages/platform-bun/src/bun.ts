@@ -68,7 +68,7 @@ import * as AttentionUiWorker from "./attention-ui.ts"
 import { removeEmptyDirectory } from "./empty-directory.ts"
 import { layer as hostKind } from "./host-kind.ts"
 import { layer as hostSample } from "./host-sample.ts"
-import { graph, pluginLoads, packageName, watch } from "./plugin-source.ts"
+import { evaluate, graph, packageName, watch } from "./plugin-source.ts"
 
 const readOnDemand = (handle: fsPromises.FileHandle) =>
   Effect.flatMap(
@@ -231,45 +231,9 @@ const underTestBuiltins = (file: string) =>
 
 const isTestBuiltin = (file: string) => underTestBuiltins(fs.realpathSync(file))
 
-const TEST_BUILTIN = "vibest-test-builtin:"
-
-const BUILTIN_IMPORT = /(\bfrom\s*|\bimport\s*\(?\s*)(["'])(effect(?:\/[A-Za-z/]+)?|@vibest\/plugin\/[a-z]+)\2/g
-
-const SOURCE = /\.([cm]?[jt]sx?)(\?.*)?$/
-
-const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-
-const loaderOf = (extension: string) =>
-  extension.includes("ts") ? (extension.endsWith("x") ? "tsx" : "ts") : extension.endsWith("x") ? "jsx" : "js"
-
-const withTestBuiltins = (build: Bun.PluginBuilder) => {
-  if (testBuiltins.length === 0) return
-
-  for (const [name, value] of builtinModules)
-    build.module(TEST_BUILTIN + name, () => ({ exports: value, loader: "object" }))
-
-  const filter = new RegExp(
-    `^(${testBuiltins.map((dir) => escaped(dir + path.sep)).join("|")})(?!.*/node_modules/).*${SOURCE.source}`,
-  )
-
-  build.onLoad({ filter }, (args) => {
-    const file = args.path.replace(/\?.*$/, "")
-
-    return {
-      contents: fs
-        .readFileSync(file, "utf8")
-        .replace(BUILTIN_IMPORT, (whole, before: string, quote: string, name: string) =>
-          builtinModules.has(name) ? before + quote + TEST_BUILTIN + name + quote : whole,
-        ),
-      loader: loaderOf(SOURCE.exec(file)?.[1] ?? "ts"),
-    }
-  })
-}
-
 export const parseJsonc = (text: string) => parseConfigText(text)
 
 export const makePluginLoader = (): PluginLoader["Service"] => {
-  const { keyLocalImports, load } = pluginLoads()
   let mapped = false
 
   return {
@@ -282,8 +246,6 @@ export const makePluginLoader = (): PluginLoader["Service"] => {
           const object = (exports: ModuleExports) => () => ({ exports, loader: "object" as const })
 
           for (const [name, value] of publicModules) build.module(name, object(value))
-          keyLocalImports(build)
-          withTestBuiltins(build)
         },
       })
     }),
@@ -302,7 +264,7 @@ export const makePluginLoader = (): PluginLoader["Service"] => {
         (rejected) => Effect.sync(() => void process.off("unhandledRejection", rejected)),
       ),
     ),
-    load,
+    load: (entry, builtin) => evaluate(entry, builtin ? builtinModules : publicModules),
     watch,
   }
 }

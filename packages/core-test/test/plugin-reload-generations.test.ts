@@ -62,7 +62,7 @@ describe("plugins: builtins follow the latest config", () => {
           ...platform,
           prepare: Effect.void,
           builtin: () => true,
-          load: async (entry, files) => {
+          load: async (entry, builtin) => {
             const name = /gate:(\w+)/.exec(await Bun.file(entry).text())?.[1]
 
             if (name !== undefined) {
@@ -70,7 +70,7 @@ describe("plugins: builtins follow the latest config", () => {
               await gate
             }
 
-            return platform.load(entry, files)
+            return platform.load(entry, builtin)
           },
         }
 

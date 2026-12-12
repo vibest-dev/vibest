@@ -312,7 +312,7 @@ const withVibest =
         if (options?.start === false)
           return yield* new ServerUnavailable({
             socket: layout.socket,
-            message: `vibestd is unreachable on ${layout.socket} (not running, or this process may not connect to its socket); ask the user to check it, or to run: vibest server start`,
+            message: `vibestd is unreachable on ${layout.socket} (not running, or this process may not connect to its socket); check it with vibest server status, or start it with vibest server start`,
           })
         yield* startServer
       }

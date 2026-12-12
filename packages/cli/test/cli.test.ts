@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { runVibest as vibest, tempDirectory } from "@vibest/testkit/fakes"
-import { Effect, FileSystem, Path, Schema } from "effect"
+import { Effect, Schema } from "effect"
 
 import * as Platform from "#platform"
 
@@ -11,28 +11,6 @@ const TIMEOUT = 30_000
 const decodeJson = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Unknown))
 
 describe("vibest CLI without vibestd", () => {
-  it.effect(
-    "an agent's vibest does not start vibestd: it fails ServerUnavailable and creates no home",
-    () =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem
-        const path = yield* Path.Path
-        const home = yield* tempDirectory("vibest-cli-")
-        const vibestHome = path.join(home, "vibest")
-        const agent = { VIBEST_SESSION_ID: "abcd1234-abcd-4abc-8abc-abcd1234abcd" }
-        const r = yield* vibest(home, { HOME: home, VIBEST_HOME: vibestHome, ...agent }, ["ls"])
-        assert.deepStrictEqual([r.code, r.stdout], [1, ""])
-        assert.match(
-          r.stderr,
-          /^ServerUnavailable: vibestd is unreachable on .*\nNext \(the user\): Ask the user to check it/,
-        )
-        assert.isFalse(yield* fs.exists(vibestHome))
-
-        for (const dir of [".claude", ".pi"]) assert.isFalse(yield* fs.exists(path.join(home, dir)), dir)
-      }).pipe(Effect.provide(Platform.services)),
-    TIMEOUT,
-  )
-
   const fakeServer = (
     capabilities: Record<string, boolean>,
     answer: (n: number) => Schema.JsonObject | undefined,

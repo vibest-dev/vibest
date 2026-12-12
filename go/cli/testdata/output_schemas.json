@@ -3816,11 +3816,11 @@
           },
           "all": {
             "type": "boolean",
-            "description": "Every open item of this project (the user only)"
+            "description": "Every open item of this project"
           },
           "message": {
             "type": "string",
-            "description": "The user's answer: it goes to the item's session as the user's message (one item, the user only)"
+            "description": "The answer: it goes to the item's session as the caller's message (one item)"
           }
         },
         "additionalProperties": false
@@ -4828,18 +4828,6 @@
           "_tag",
           "message",
           "secret"
-        ],
-        "additionalProperties": false
-      },
-      "SecretRevealed": {
-        "type": "object",
-        "properties": {
-          "value": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "value"
         ],
         "additionalProperties": false
       },
@@ -12474,9 +12462,6 @@
     },
     "secret.get": {
       "$ref": "#/components/schemas/SecretInfo"
-    },
-    "secret.reveal": {
-      "$ref": "#/components/schemas/SecretRevealed"
     },
     "secret.readFile": {
       "$ref": "#/components/schemas/SecretFileRead"

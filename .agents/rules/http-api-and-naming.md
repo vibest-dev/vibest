@@ -93,7 +93,8 @@
 5. **Errors and Middleware**:
    - An error's guide (`GuidedError` in `packages/schema/src/guided-error.ts`) says what happened and what is known
      about its side effects (nothing was done, it may have run, unknown); its action names the next safe step, and
-     `actionBy` is `user` when only the user can take it. Never advise a workaround of a guard (clearing the caller's
+     `actionBy` is `user` when only a person can take it (a sign-in in a browser, a typed password); no operation is
+     reserved to the person, so an action that names a vibest command is the caller's. Never advise a workaround of a guard (clearing the caller's
      identity, retrying a write whose outcome is unknown).
    - A definite cause is a typed field the guide branches on, not a sentence written at the failure site.
 6. **CLI Verb and Identifier Convention**:

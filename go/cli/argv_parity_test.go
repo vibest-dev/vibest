@@ -82,6 +82,7 @@ func edges() api.SessionEdges {
 }
 
 var parityRoutes = []route{
+	answers(api.RouteServerStop, api.ServerStopped{Instance: "inst"}),
 	answers(api.RouteProjectLocate, api.ProjectInfo{ProjectId: "prj_1", Directory: "/repo", Repositories: []api.ProjectRepository{}}),
 	answers(api.RouteSessionList, api.SessionPage{Data: []api.SessionInfo{session("ses_1")}, Machines: []api.MachineInfo{{Name: "mini", MachineId: "m1", Status: api.MachineInfoStatusConnected, Target: api.MachineTarget{Type: "ssh", Destination: "mini.local"}}}}),
 	answersAt(api.RouteSessionRead, "/api/session/ses_pane/read", api.SessionScreen{Text: "one", Terminal: &api.SessionScreenTerminal{Runtime: "herdr", Target: map[string]string{"pane": "%42"}}}),
@@ -122,7 +123,6 @@ var parityRoutes = []route{
 	answersAt(api.RouteMcpDescribe, "/api/mcp/server/fs/tool/read", api.McpToolInfo{Server: "fs", Name: "read", Signature: "read(): unknown", InputSchema: map[string]json.RawMessage{}}),
 	answers(api.RouteSecretList, api.SecretPage{Data: []api.SecretInfo{{Name: "TOKEN", Description: new("d")}}}),
 	answers(api.RouteSecretGet, api.SecretInfo{Name: "TOKEN", Description: new("d")}),
-	answers(api.RouteSecretReveal, api.SecretRevealed{Value: "v"}),
 	answers(api.RouteSecretReadFile, api.SecretFileRead{Content: "A=<vibest-secret:TOKEN>"}),
 	answers(api.RouteSecretWriteFile, api.SecretFileWritten{Restored: 1}),
 	answers(api.RouteMcpAdd, api.McpServerInfo{Name: "fs", Type: api.McpServerInfoTypeLocal, Exposure: api.McpExposureModeSkill, Status: api.McpStatus{Connected: &api.McpStatusConnectedVariant{}}, ToolCount: 1}),

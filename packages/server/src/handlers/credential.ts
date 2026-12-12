@@ -4,22 +4,15 @@ import { pageReply } from "@vibest/schema/page"
 import { Effect, Struct } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 
-import * as CallerChecks from "./caller.ts"
-
 export const CredentialHandler = HttpApiBuilder.group(VibestApi, "server.credential", (handlers) =>
   Effect.gen(function* () {
-    const { userOnly } = yield* CallerChecks.Service
     const credentials = yield* Credential.Service
 
     return handlers
       .handle("credential.list", () =>
         Effect.map(credentials.list, (entries) => pageReply({ data: entries.map(Struct.omit(["value"])) })),
       )
-      .handle("credential.activate", ({ params }) =>
-        userOnly("credential.activate").pipe(Effect.andThen(credentials.activate(params.credentialId))),
-      )
-      .handle("credential.remove", ({ params }) =>
-        userOnly("credential.remove").pipe(Effect.andThen(credentials.remove(params.credentialId))),
-      )
+      .handle("credential.activate", ({ params }) => credentials.activate(params.credentialId))
+      .handle("credential.remove", ({ params }) => credentials.remove(params.credentialId))
   }),
 )

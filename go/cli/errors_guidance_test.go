@@ -145,7 +145,7 @@ func routeAccess(routes []contractRoute, method, target string) ([]string, bool)
 func agentMayCall(levels []string) bool {
 	for _, level := range levels {
 		switch level {
-		case "open", "agent", "owner", "session":
+		case "open", "agent", "owner", "session", "cli":
 			return true
 		}
 	}
@@ -177,7 +177,7 @@ func agentRefusal(t *testing.T, routes []contractRoute, version, line string) st
 func TestEveryCommandAnActionNamesMayBeRunByWhoTakesIt(t *testing.T) {
 	version := binaryVersion(t)
 	routes := contractRoutes(t)
-	if agentRefusal(t, routes, version, "vibest project ls") == "" || agentRefusal(t, routes, version, "vibest ls --stopped") != "" {
+	if agentRefusal(t, routes, version, "vibest ls --stopped") != "" {
 		t.Fatal("agentRefusal does not tell agent commands from user commands")
 	}
 	checked := map[string]string{}

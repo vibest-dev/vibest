@@ -150,8 +150,8 @@ func TestOnlyAnAgentSessionAsksForAFile(t *testing.T) {
 			continue
 		}
 		asked[path] = true
-		if len(got.preferred) != len(got.requests)-countPings(got.requests) {
-			t.Errorf("vibest %s run by an agent session did not ask for a file on every request: %v of %v", strings.Join(c.Argv, " "), got.preferred, got.requests)
+		if stated := statedRequests(leaf, got.requests); len(stated) == 0 || !askedOn(stated, got.preferred) {
+			t.Errorf("vibest %s run by an agent session did not ask for a file on %v: %v", strings.Join(c.Argv, " "), stated, got.preferred)
 		}
 		full := agent
 		full.Argv = withFull(c.Argv)
@@ -174,6 +174,38 @@ func countPings(requests []any) int {
 		}
 	}
 	return pings
+}
+
+func statedRequests(leaf *Command, requests []any) []string {
+	var stated []string
+	for _, request := range requests {
+		fields := request.([]any)
+		method, target := fields[0].(string), fields[1].(string)
+		path, _, _ := strings.Cut(target, "?")
+		endpoint, ok := endpointOf(method, path)
+		if !ok {
+			continue
+		}
+		for _, name := range leaf.Returns {
+			if name == endpoint.ID {
+				stated = append(stated, method+" "+target)
+			}
+		}
+	}
+	return stated
+}
+
+func askedOn(stated, preferred []string) bool {
+	for _, request := range stated {
+		found := false
+		for _, asked := range preferred {
+			found = found || strings.HasPrefix(asked, request+" ")
+		}
+		if !found {
+			return false
+		}
+	}
+	return true
 }
 
 func withFull(argv []string) []string {

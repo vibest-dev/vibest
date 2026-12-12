@@ -1,5 +1,6 @@
 import { Harness as PluginHarness, type Launch } from "@vibest/plugin/builtin"
 import { launchLine, SHELL_HANDOFF } from "@vibest/plugin/builtin/launch"
+import { SESSION_ID_ENV, PROCESS_ID_ENV, SECRETS_KEY_ENV } from "@vibest/schema/caller-env"
 import { Layout, VibestCommand } from "@vibest/schema/layout"
 import { SessionLaunchFailed, HarnessUnavailable, type HarnessId } from "@vibest/schema/session"
 import { Effect, FileSystem } from "effect"
@@ -9,7 +10,6 @@ import { Harnesses } from "../harness/registry.ts"
 import type { AgentDefinition, AgentsDomain } from "../plugin/domains.ts"
 import { type Runtime, type Terminal } from "../runtime/registry.ts"
 import { Secret } from "../secret/secret.ts"
-import { KEY_ENV } from "../secret/store.ts"
 import {
   configuredMcpServers,
   projectText,
@@ -63,7 +63,7 @@ const unsafeOnly = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   effect.pipe(Effect.catch((e) => (e instanceof SystemPromptDirUnsafe ? Effect.fail(e) : Effect.die(e))))
 
 export const withProcess = (launch: Launch, process: number | undefined): Launch =>
-  process === undefined ? launch : { ...launch, env: { ...launch.env, VIBEST_PROCESS_ID: String(process) } }
+  process === undefined ? launch : { ...launch, env: { ...launch.env, [PROCESS_ID_ENV]: String(process) } }
 
 export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input: {
   readonly harness: HarnessId
@@ -140,9 +140,9 @@ export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input
 
   const commandEnv = {
     ...env,
-    [KEY_ENV]: "",
-    VIBEST_SESSION_ID: saved.sessionId,
-    ...(saved.process !== undefined && { VIBEST_PROCESS_ID: String(saved.process) }),
+    [SECRETS_KEY_ENV]: "",
+    [SESSION_ID_ENV]: saved.sessionId,
+    ...(saved.process !== undefined && { [PROCESS_ID_ENV]: String(saved.process) }),
   }
 
   const message = input.message ?? (saved.firstInput === undefined ? undefined : withTask(promptText, saved.firstInput))

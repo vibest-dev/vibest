@@ -189,9 +189,6 @@ func resolveIntegration(integrations []any, target string) (any, error) {
 }
 
 func login(m *Matches, target, method *string, answers []string) error {
-	if err := refuseToAgent("vibest auth login", commandLine("vibest auth login", target)); err != nil {
-		return err
-	}
 	if target == nil {
 		if err := requireInteractive("Pass an integration id or name when running without an interactive terminal"); err != nil {
 			return err
@@ -440,9 +437,6 @@ func (kind accountKind) texts() accountTexts {
 
 func account(m *Matches, kind accountKind, target, credential *string) error {
 	texts := kind.texts()
-	if err := refuseToAgent(texts.command, commandLine(texts.command, target, credential)); err != nil {
-		return err
-	}
 	if target == nil {
 		if err := requireInteractive("Pass an integration id or name when running without an interactive terminal"); err != nil {
 			return err

@@ -37,7 +37,7 @@ import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/ht
 import { SESSION_ID_HELP, TEXT_HELP } from "../cli.ts"
 import { described } from "../endpoint.ts"
 import { Forbidden, InvalidCaller } from "../errors.ts"
-import { AdmissionMiddleware, CallerMiddleware, ProtocolMiddleware, UserMiddleware } from "../middleware.ts"
+import { AdmissionMiddleware, CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
 import { InvalidCursor, Page, PAGE_FIELDS, PageQuery } from "../page.ts"
 import { ProjectHeaders } from "../protocol.ts"
 import { BooleanFromQuery, IntFromQuery, NonNegativeIntFromQuery } from "../schemas.ts"
@@ -197,7 +197,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
   })
     .middleware(AdmissionMiddleware)
     .pipe(
-      described("Start a new root session of a project, or reopen one, in a new terminal pane (bare vibest)", "user"),
+      described("Start a new root session of a project, or reopen one, in a new terminal pane (bare vibest)", "agent"),
     ),
   HttpApiEndpoint.post("session.attach", "/api/session/attach", {
     headers: ProjectHeaders,
@@ -213,14 +213,12 @@ const endpoints = HttpApiGroup.make("server.session").add(
       RuntimeUnreachable,
       RuntimeIncompatible,
     ],
-  })
-    .middleware(UserMiddleware)
-    .pipe(
-      described(
-        "Find where bare vibest opens a session for this terminal, and whether the session it reopens runs elsewhere",
-        "cli",
-      ),
+  }).pipe(
+    described(
+      "Find where bare vibest opens a session for this terminal, and whether the session it reopens runs elsewhere",
+      "agent",
     ),
+  ),
   HttpApiEndpoint.post("session.claim", "/api/session/claim", {
     headers: ProjectHeaders,
     payload: Entry.ClaimInput,
@@ -241,9 +239,8 @@ const endpoints = HttpApiGroup.make("server.session").add(
       AgentNotFound,
     ],
   })
-    .middleware(UserMiddleware)
     .middleware(AdmissionMiddleware)
-    .pipe(described("Start a new root session, or reopen one, in the calling terminal (bare vibest)", "cli")),
+    .pipe(described("Start a new root session, or reopen one, in the calling terminal (bare vibest)", "agent")),
   HttpApiEndpoint.post("session.send", "/api/session/:sessionId/send", {
     params: Schema.Struct({ sessionId: Schema.String }),
     payload: Session.SendInput,
@@ -385,9 +382,8 @@ const endpoints = HttpApiGroup.make("server.session").add(
     success: HttpApiSchema.NoContent,
     error: [Forbidden, SessionNotFound, RuntimeUnreachable],
   })
-    .middleware(UserMiddleware)
     .middleware(AdmissionMiddleware)
-    .pipe(described("Mark session seen", "user")),
+    .pipe(described("Mark session seen", "agent")),
   HttpApiEndpoint.get("experimental.session.log", "/api/experimental/session/:sessionId/log", {
     params: Schema.Struct({ sessionId: Schema.String }),
     query: Schema.Struct({
@@ -398,14 +394,12 @@ const endpoints = HttpApiGroup.make("server.session").add(
     }),
     success: Page("SessionLog", Event.Stored),
     error: [Forbidden, SessionNotFound, ...LINE_ERRORS],
-  })
-    .middleware(UserMiddleware)
-    .pipe(
-      described("Read the session log", "user", {
-        description:
-          "Read one session's stored facts in order, internal ones included, a page at a time: cursor.next is the after of the next page. A read, not a subscription: live facts are on event.subscribe.",
-      }),
-    ),
+  }).pipe(
+    described("Read the session log", "agent", {
+      description:
+        "Read one session's stored facts in order, internal ones included, a page at a time: cursor.next is the after of the next page. A read, not a subscription: live facts are on event.subscribe.",
+    }),
+  ),
 )
 
 export type SessionEndpoint = HttpApiGroup.Endpoints<typeof endpoints>

@@ -35,11 +35,6 @@ new one did not come up, `vibest upgrade` says so; for an `install.sh` install i
 `vibest server start` to start one.
 Database schema changes are applied atomically in one SQLite transaction when the new vibestd starts.
 
-## U4. A session does not update vibest
-
-`vibest upgrade` run by a session, the root session included, is refused as the user's command; nothing is installed or
-restarted and the session keeps running.
-
 ## U5. A usage limit fails the execution
 
 When a harness hits its usage limit, that execution ends failed with failure kind `limit` and, when the harness's

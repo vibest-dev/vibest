@@ -177,8 +177,7 @@ export class ProjectNotFound extends GuidedError<
     e.directory !== undefined
       ? {
           message: `${e.directory} is a repository no project of this machine holds`,
-          action: `Ask the user to add it (\`vibest project add ${e.directory}\`) or work in a project's folder; reading never adds a project.`,
-          actionBy: "user",
+          action: `Add it (\`vibest project add ${e.directory}\`) or work in a project's folder; reading never adds a project.`,
         }
       : {
           message: `no project ${e.projectId} on this machine`,

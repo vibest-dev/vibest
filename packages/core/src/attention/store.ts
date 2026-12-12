@@ -51,13 +51,6 @@ export const make = Effect.gen(function* () {
     input: Attention.ResolveInput,
     actor: Actor,
   ) {
-    const agent = actor.type === "session" ? actor.sessionId : undefined
-
-    if (agent !== undefined && input.all === true)
-      return yield* invalid("--all is only for the user; pass your attention id")
-
-    if (agent !== undefined && input.attentionId === undefined) return yield* invalid("pass your attention id")
-
     if ((input.all === true) === (input.attentionId !== undefined))
       return yield* invalid("name one attention id, or pass --all")
     const ref = input.attentionId
@@ -72,14 +65,12 @@ export const make = Effect.gen(function* () {
 
         const item = yield* items.resolve(projectId, ref)
 
-        if (agent !== undefined && item.sessionId !== agent)
-          return yield* invalid(`${item.attentionId} belongs to another session`)
-
+        const own = actor.type === "session" && actor.sessionId === item.sessionId
         const where = sql`id = ${item.attentionId}`
 
         if (input.message !== undefined) yield* resolveOpenAttention(sql, publish, where, "replied", actor)
-        else if (agent === undefined) yield* endUnanswered(sql, publish, where, "dismissed", actor)
-        else yield* resolveOpenAttention(sql, publish, where, "withdrawn", actor)
+        else if (own) yield* resolveOpenAttention(sql, publish, where, "withdrawn", actor)
+        else yield* endUnanswered(sql, publish, where, "dismissed", actor)
 
         return [yield* items.byId(item.attentionId)]
       }),

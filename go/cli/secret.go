@@ -35,14 +35,12 @@ func secretCommand() *Command {
 			},
 			{
 				Name:  "get",
-				About: "Show a secret's description; --reveal prints the value",
+				About: "Show a secret's name and description; a stored value never comes back out",
 				Args: []*Arg{
 					{ID: "name", Help: "Secret name (lowercase letters, digits and -; auth/<integration> for an integration key)", ValueName: "name", Required: true},
-					{ID: "reveal", Long: "reveal", Help: "Print the value (the user only; refused in agent sessions)", Action: SetTrue},
 				},
 				Run:     secretGet,
 				Returns: []string{"secret.get"},
-				Prints:  "with --reveal, the value alone as plain text",
 			},
 			{
 				Name:  "set",
@@ -108,7 +106,7 @@ func secretHas(m *Matches) int {
 
 func secretGet(m *Matches) int {
 	name, _ := m.Value("name")
-	return exitWith(secretGetRun(m, name, m.Flag("reveal")))
+	return exitWith(secretGetRun(m, name))
 }
 
 func secretSet(m *Matches) int {
@@ -174,20 +172,9 @@ func secretHasRun(m *Matches, names []string) int {
 	return exitWith(failure("SecretNotFound", "no secret named "+strings.Join(missing, ", ")))
 }
 
-func secretGetRun(m *Matches, name string, reveal bool) error {
-	if !reveal {
-		_, err := printAnswered(answerOn(m, nil, "GET", secretRoute(name), nil))
-		return err
-	}
-	if err := refuseToAgent("vibest secret get --reveal", "vibest secret get "+name+" --reveal"); err != nil {
-		return err
-	}
-	revealed, err := requestJSON(m, "GET", secretRoute(name)+"/value", nil)
-	if err != nil {
-		return err
-	}
-	WriteStdoutLine(stringAt(revealed, "value"))
-	return nil
+func secretGetRun(m *Matches, name string) error {
+	_, err := printAnswered(answerOn(m, nil, "GET", secretRoute(name), nil))
+	return err
 }
 
 func readStdinText() (string, error) {
@@ -230,9 +217,6 @@ func storeSecret(m *Matches, name, value string, description *string) error {
 }
 
 func secretSetRun(m *Matches, name string, description *string) error {
-	if err := refuseToAgent("vibest secret set", commandLine("vibest secret set", &name)); err != nil {
-		return err
-	}
 	secrets, err := loadSecrets(m)
 	if err != nil {
 		return err
@@ -252,9 +236,6 @@ func secretSetRun(m *Matches, name string, description *string) error {
 }
 
 func secretRemove(m *Matches, name string) error {
-	if err := refuseToAgent("vibest secret remove", "vibest secret remove "+name); err != nil {
-		return err
-	}
 	if !confirmed("Remove " + name + "?") {
 		return errCancelled
 	}
@@ -311,9 +292,6 @@ func readTextFile(path string) (string, error) {
 }
 
 func secretImportRun(m *Matches, path string) error {
-	if err := refuseToAgent("vibest secret import", "vibest secret import "+path); err != nil {
-		return err
-	}
 	content, err := readTextFile(path)
 	if err != nil {
 		return failure("FileReadFailed", "cannot read "+path+": "+err.Error())
