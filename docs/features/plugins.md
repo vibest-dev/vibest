@@ -134,6 +134,6 @@ execution open or a message waiting, keeps running and its creator hears nothing
 open execution, and a session started from another machine (its creator is not on this machine) keep running. The
 plugin keeps no state of its own: it reads each session's last activity, so a vibestd restart changes nothing.
 
-## G21. A plugin guards tool calls with `session.tool.execute.before`
+## G21. A plugin guards tool calls with `tool.hook("experimental.execute.before")`
 
 Both an Effect plugin and a Promise plugin can register `ctx.session.hook("tool.execute.before", ...)`. Each receives `{ session, tool, input, cwd }`, can refuse a tool call with `ToolRefused({ reason })` (surfacing that exact reason to the harness pre-tool hook), and increments `calls` and `refused` in vibestd's plugin list (`GET /api/plugin`). The builtin `vibest.guard` enforces only `VIBEST_SESSION_ID` tampering and direct `vibest.sock` requests; other commands are allowed by default unless a plugin refuses them.

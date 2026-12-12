@@ -16,5 +16,9 @@ on) or a reaction (`event.subscribe` with `session.list`, `session.get`, `sessio
 6. Core never awaits a plugin reaction while holding a session lock.
 7. The plugin API stays small: a new context method, hook or event for plugins (`PublicEvents` in
    `@vibest/schema/durable-event-manifest`) comes only with a real use.
+8. A hook is `<domain>.hook("<action>.<phase>")`: the domain is the product noun the hook belongs to (`session`,
+   `agent`, `tool`, `machine`), the action is the verb the CLI and HTTP operation use for it (`start`, `choose`,
+   `execute`, `connect`, `remove`), and the phase is `before` (may change the event or refuse) or `after` (observes).
+   An experimental hook's name starts with `experimental.`. An unknown hook name fails the plugin's registration.
 
 Status: in force.

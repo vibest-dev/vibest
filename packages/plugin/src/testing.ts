@@ -277,7 +277,8 @@ export const machineHooks = (
     const registration = { dispose: Effect.void }
     yield* plugin.effect({
       options,
-      agent: { transform: () => Effect.succeed(registration) },
+      agent: { hook: () => Effect.succeed(registration), transform: () => Effect.succeed(registration) },
+      tool: { hook: () => Effect.succeed(registration) },
       machine: {
         hook: (name, callback, hookOptions) =>
           name === "connect.after" || name === "remove.after"

@@ -32,7 +32,7 @@ const decodePreToolUse = Schema.decodeUnknownEffect(
 )
 
 export const check = Effect.fn("Guard.check")(function* (
-  session: VibestPlugin.SessionToolExecuteBefore["session"],
+  session: VibestPlugin.ToolExecuteBefore["session"],
   raw: string,
 ) {
   const input = yield* decodePreToolUse(raw)

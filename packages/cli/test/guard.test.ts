@@ -200,7 +200,7 @@ describe("Guard.check and tool.execute.before hooks", () => {
       const effectGuard = Plugin.define({
         id: "effect-guard",
         effect: (ctx) =>
-          ctx.session.hook("tool.execute.before", (event) =>
+          ctx.tool.hook("experimental.execute.before", (event) =>
             Effect.gen(function* () {
               seenEffect.push(event)
 
@@ -213,7 +213,7 @@ describe("Guard.check and tool.execute.before hooks", () => {
       const promiseGuard = PromisePlugin.define({
         id: "promise-guard",
         setup: async (ctx) => {
-          await ctx.session.hook("tool.execute.before", async (event) => {
+          await ctx.tool.hook("experimental.execute.before", async (event) => {
             seenPromise.push(event)
 
             if (event.tool === "Bash" && event.input.command === "rm -rf /")

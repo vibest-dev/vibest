@@ -8,25 +8,25 @@ import { Cause, Clock, Context, Duration, Effect, Exit, Layer, Option, Predicate
 export * as Hooks from "./hooks.ts"
 
 export interface Events {
-  readonly "session.agent.choose": VibestPlugin.SessionAgent
+  readonly "agent.experimental.choose.before": VibestPlugin.AgentChooseBefore
   readonly "session.start.before": VibestPlugin.SessionStartBefore
-  readonly "session.tool.execute.before": VibestPlugin.SessionToolExecuteBefore
+  readonly "tool.experimental.execute.before": VibestPlugin.ToolExecuteBefore
   readonly "machine.connect.after": VibestPlugin.Machine.Info
   readonly "machine.remove.after": VibestPlugin.Machine.Info
 }
 
 export interface Results extends Record<keyof Events, unknown> {
-  readonly "session.agent.choose": void
+  readonly "agent.experimental.choose.before": void
   readonly "session.start.before": void
-  readonly "session.tool.execute.before": void
+  readonly "tool.experimental.execute.before": void
   readonly "machine.connect.after": ReadonlyArray<VibestPlugin.MachineNote>
   readonly "machine.remove.after": ReadonlyArray<VibestPlugin.MachineNote>
 }
 
 interface Failures extends Record<keyof Events, unknown> {
-  readonly "session.agent.choose": VibestPlugin.SessionRefused
+  readonly "agent.experimental.choose.before": VibestPlugin.SessionRefused
   readonly "session.start.before": VibestPlugin.SessionRefused
-  readonly "session.tool.execute.before": VibestPlugin.ToolRefused
+  readonly "tool.experimental.execute.before": VibestPlugin.ToolRefused
   readonly "machine.connect.after": never
   readonly "machine.remove.after": never
 }
@@ -66,9 +66,9 @@ export type Outcome<N extends Name> = { readonly ms: number } & (
 export const errorMessage = (cause: Cause.Cause<unknown>) => messageOf(Cause.squash(cause))
 
 const REFUSAL_TAG: Partial<Record<Name, "SessionRefused" | "ToolRefused">> = {
-  "session.agent.choose": "SessionRefused",
+  "agent.experimental.choose.before": "SessionRefused",
   "session.start.before": "SessionRefused",
-  "session.tool.execute.before": "ToolRefused",
+  "tool.experimental.execute.before": "ToolRefused",
 }
 
 const isRefusal =
@@ -94,9 +94,9 @@ export class Service extends Context.Service<Service, Interface>()("vibest/Plugi
 
 export const layer = Layer.sync(Service, () => {
   let table: Table = {
-    "session.agent.choose": [],
+    "agent.experimental.choose.before": [],
     "session.start.before": [],
-    "session.tool.execute.before": [],
+    "tool.experimental.execute.before": [],
     "machine.connect.after": [],
     "machine.remove.after": [],
   }
@@ -173,7 +173,7 @@ export const run = Effect.fnUntraced(function* <N extends Name>(
 
 export type Stopped = { readonly plugin: string; readonly reason: string }
 
-type SessionName = "session.agent.choose" | "session.start.before"
+type SessionName = "agent.experimental.choose.before" | "session.start.before"
 
 export const dispatch = Effect.fnUntraced(function* <N extends SessionName>(
   name: N,

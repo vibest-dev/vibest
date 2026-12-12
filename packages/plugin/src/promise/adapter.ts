@@ -2,7 +2,16 @@ import { Effect, Predicate, type Scope, Stream } from "effect"
 
 import type { Context as EffectContext } from "../builtin/index.ts"
 import type { Registration as EffectRegistration, Transform } from "../builtin/registration.ts"
-import type { SessionFailures, SessionHooks, SessionRefused, ToolRefused } from "../domain.ts"
+import type {
+  AgentFailures,
+  AgentHooks,
+  SessionFailures,
+  SessionHooks,
+  SessionRefused,
+  ToolFailures,
+  ToolHooks,
+  ToolRefused,
+} from "../domain.ts"
 import type { Cleanup, Context, Plugin } from "./plugin.ts"
 import type { Definitions, Registration } from "./registration.ts"
 
@@ -13,20 +22,22 @@ const isToolRefused = (cause: unknown): cause is ToolRefused => Predicate.isTagg
 
 const settle = <A>(callback: () => Awaitable<A>) => Effect.promise(() => Promise.resolve().then(callback))
 
-type FailureHandlers = {
-  readonly [N in keyof SessionHooks]: (cause: unknown) => Effect.Effect<never, SessionFailures[N]>
+type FailureHandlers<Spec, Failures extends Record<keyof Spec, unknown>> = {
+  readonly [N in keyof Spec]: (cause: unknown) => Effect.Effect<never, Failures[N]>
 }
 
-const handleFailure: FailureHandlers = {
-  "agent.choose": (cause) => (isSessionRefused(cause) ? Effect.fail(cause) : Effect.die(cause)),
-  "start.before": (cause) => (isSessionRefused(cause) ? Effect.fail(cause) : Effect.die(cause)),
-  "tool.execute.before": (cause) => (isToolRefused(cause) ? Effect.fail(cause) : Effect.die(cause)),
-}
+const refuseSession = (cause: unknown) => (isSessionRefused(cause) ? Effect.fail(cause) : Effect.die(cause))
 
-const refusable = <N extends keyof SessionHooks, A>(name: N, callback: () => Awaitable<A>) =>
-  Effect.tryPromise({ try: () => Promise.resolve().then(callback), catch: (e) => e }).pipe(
-    Effect.catch(handleFailure[name]),
-  )
+const refuseTool = (cause: unknown) => (isToolRefused(cause) ? Effect.fail(cause) : Effect.die(cause))
+
+const sessionFailures: FailureHandlers<SessionHooks, SessionFailures> = { "start.before": refuseSession }
+
+const agentFailures: FailureHandlers<AgentHooks, AgentFailures> = { "experimental.choose.before": refuseSession }
+
+const toolFailures: FailureHandlers<ToolHooks, ToolFailures> = { "experimental.execute.before": refuseTool }
+
+const refusable = <E, A>(failure: (cause: unknown) => Effect.Effect<never, E>, callback: () => Awaitable<A>) =>
+  Effect.tryPromise({ try: () => Promise.resolve().then(callback), catch: (e) => e }).pipe(Effect.catch(failure))
 
 export const fromPromise =
   (plugin: Plugin) =>
@@ -75,7 +86,13 @@ export const fromPromise =
       const context: Context = {
         options: host.options,
         agent: {
+          hook: (name, callback) =>
+            register(host.agent.hook(name, (event) => refusable(agentFailures[name], () => callback(event)))),
           transform: (callback) => register(host.agent.transform(callback)),
+        },
+        tool: {
+          hook: (name, callback) =>
+            register(host.tool.hook(name, (event) => refusable(toolFailures[name], () => callback(event)))),
         },
         machine: {
           hook: (name, callback, options) =>
@@ -87,7 +104,7 @@ export const fromPromise =
         event: { subscribe: (input) => iterable(host.event.subscribe(input)) },
         session: {
           hook: (name, callback) =>
-            register(host.session.hook(name, (event) => refusable(name, () => callback(event)))),
+            register(host.session.hook(name, (event) => refusable(sessionFailures[name], () => callback(event)))),
           list: () => run(host.session.list()),
           get: (id) => run(host.session.get(id)),
           status: (id) => run(host.session.status(id)),

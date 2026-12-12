@@ -2,6 +2,8 @@ import type { Effect, Scope } from "effect"
 
 import type {
   AgentEditor,
+  AgentFailures,
+  AgentHooks,
   MachineHookOptions,
   MachineHooks,
   MachineNote,
@@ -16,6 +18,8 @@ import type {
   SessionStop,
   SessionStopFailed,
   SubscriptionReport,
+  ToolFailures,
+  ToolHooks,
 } from "../domain.ts"
 import type { EventDomain } from "./event.ts"
 import type { HarnessDomain } from "./harness.ts"
@@ -23,7 +27,12 @@ import type { Hooks, Registration, Transform } from "./registration.ts"
 import type { RuntimeDomain } from "./runtime.ts"
 
 export interface AgentDomain {
+  readonly hook: Hooks<AgentHooks, AgentFailures>
   readonly transform: Transform<AgentEditor>
+}
+
+export interface ToolDomain {
+  readonly hook: Hooks<ToolHooks, ToolFailures>
 }
 
 export interface MachineDomain {
@@ -58,6 +67,7 @@ export interface Context {
   readonly subscription: SubscriptionDomain
   readonly event: EventDomain
   readonly session: SessionDomain
+  readonly tool: ToolDomain
 }
 
 export interface Plugin {

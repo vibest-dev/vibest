@@ -388,7 +388,7 @@ export default Plugin.define({ id: "a-throw", effect: () => { throw new Error("e
   {
     id: "G21",
     title:
-      "Effect and Promise tool.execute.before plugins receive session/tool/input/cwd, refuse tool calls with ToolRefused, count calls and refusals, and vibest.guard blocks only protocol invariants while allowing hc and ~/.vibest paths",
+      "Effect and Promise tool.hook(experimental.execute.before) plugins receive session/tool/input/cwd, refuse tool calls with ToolRefused, count calls and refusals, and vibest.guard blocks only protocol invariants while allowing hc and ~/.vibest paths",
     entry: true,
     run: async (w) => {
       const seenLog = path.join(w.root, "tool-before-seen.jsonl")
@@ -404,7 +404,7 @@ import { Effect } from "effect"
 export default Plugin.define({
   id: "tool-effect",
   effect: (ctx) =>
-    ctx.session.hook("tool.execute.before", (event) =>
+    ctx.tool.hook("experimental.execute.before", (event) =>
       Effect.gen(function* () {
         fs.appendFileSync(${JSON.stringify(seenLog)}, JSON.stringify({ by: "effect", ...event }) + "\\n")
         if (event.tool === "Write" && event.input.file_path === "/forbidden-by-effect")
@@ -423,7 +423,7 @@ import { Plugin, ToolRefused } from "@vibest/plugin"
 export default Plugin.define({
   id: "tool-promise",
   setup: async (ctx) => {
-    await ctx.session.hook("tool.execute.before", async (event) => {
+    await ctx.tool.hook("experimental.execute.before", async (event) => {
       fs.appendFileSync(${JSON.stringify(seenLog)}, JSON.stringify({ by: "promise", ...event }) + "\\n")
       if (event.tool === "Shell" && event.input.command === "blocked-by-promise")
         throw new ToolRefused({ reason: "e2e promise refused shell" })
@@ -433,7 +433,7 @@ export default Plugin.define({
 `,
       )
 
-      await until("both tool.execute.before plugins active", async () => {
+      await until("both tool.hook(experimental.execute.before) plugins active", async () => {
         const all = await list(w)
 
         return ["vibest.guard", "tool-effect", "tool-promise"].every((id) =>

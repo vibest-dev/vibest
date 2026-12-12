@@ -2,7 +2,7 @@
 
 The agent runtime is where Agents' terminals live: herdr, herdr-core (`hc`) and rex today, tern and other products later. vibest owns the
 flow (who runs, where, what came back); a runtime owns the terminals of its own machine. The API is
-[`packages/plugin/src/effect/runtime.ts`](../../packages/plugin/src/effect/runtime.ts); `packages/runtime-herdr` is a runtime plugin
+[`packages/plugin/src/builtin/runtime.ts`](../../packages/plugin/src/builtin/runtime.ts); `packages/runtime-herdr` is a runtime plugin
 built on it. This replaces the herdr-shaped `RuntimeClient` (architecture §10) and answers open
 question 3 (§12, §17).
 
@@ -49,7 +49,7 @@ before a session row or worktree exists. A refusal from `open` would come after 
 
 `name` is optional: the word a place uses for this runtime. A place reads `<name> <address>`, or `<name> (not placed)` when the address is empty, and a remote address keeps its `@machine`. With no `name`, the place uses `id`. herdr leaves `name` unset, so a place says `herdr`. herdr-core sets `herdr-core` and keeps id `hc` (`--runtime hc`, and the id stored on a row, do not change).
 
-What core does when a runtime leaves an optional member out (`RuntimeDefinition` in `packages/plugin/src/effect/runtime.ts`
+What core does when a runtime leaves an optional member out (`RuntimeDefinition` in `packages/plugin/src/builtin/runtime.ts`
 is the shape; each `packages/runtime-*` shows how it implements one):
 
 - `state(terminal)`: harness integration only.
@@ -273,7 +273,7 @@ machine, and vibest never installs, prepares or reaches another machine through 
   `HEAD`, and a runtime kind: `--runtime`, else the runtime of the caller's terminal, else that of A's entry session.
   The caller's environment is not sent; it names a terminal on A.
 - B creates the session and starts it as a local start in its own runtime of that kind (`NoRuntime` when it
-  has none), as the agent A chose with its `session.agent.choose` hooks, with its own `session.start.before` hooks. B finds its checkout of the project by repository identity,
+  has none), as the agent A chose with its `agent.hook("experimental.choose.before")` hooks, with its own `session.start.before` hooks. B finds its checkout of the project by repository identity,
   needs the `HEAD` commit there ("push first"), and makes the worktree as for a local agent; work comes back by the
   agent pushing its branch. herdr opens an agent another machine started in its default session `default` (`open`'s
   `remote`). A refusal from B is the run's own error.

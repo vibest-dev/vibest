@@ -51,7 +51,7 @@ interface SessionContext {
   readonly subscriptions: ReadonlyArray<Subscription>
 }
 
-export interface SessionAgent {
+export interface AgentChooseBefore {
   readonly directory: string
   readonly parentSessionId: string | undefined
   readonly prompt: string
@@ -91,7 +91,7 @@ export interface SessionHandoff {
   readonly model?: string
 }
 
-export interface SessionToolExecuteBefore {
+export interface ToolExecuteBefore {
   readonly session: {
     readonly sessionId: string
     readonly agent: string
@@ -105,15 +105,27 @@ export interface SessionToolExecuteBefore {
 }
 
 export interface SessionHooks {
-  readonly "agent.choose": SessionAgent
   readonly "start.before": SessionStartBefore
-  readonly "tool.execute.before": SessionToolExecuteBefore
 }
 
 export interface SessionFailures extends Record<keyof SessionHooks, unknown> {
-  readonly "agent.choose": SessionRefused
   readonly "start.before": SessionRefused
-  readonly "tool.execute.before": ToolRefused
+}
+
+export interface AgentHooks {
+  readonly "experimental.choose.before": AgentChooseBefore
+}
+
+export interface AgentFailures extends Record<keyof AgentHooks, unknown> {
+  readonly "experimental.choose.before": SessionRefused
+}
+
+export interface ToolHooks {
+  readonly "experimental.execute.before": ToolExecuteBefore
+}
+
+export interface ToolFailures extends Record<keyof ToolHooks, unknown> {
+  readonly "experimental.execute.before": ToolRefused
 }
 
 export interface AgentDefinition {
@@ -141,6 +153,18 @@ export interface AgentEditor {
 export interface MachineHooks {
   readonly "connect.after": Machine.Info
   readonly "remove.after": Machine.Info
+}
+
+export const HOOKS = {
+  session: ["start.before"],
+  agent: ["experimental.choose.before"],
+  tool: ["experimental.execute.before"],
+  machine: ["connect.after", "remove.after"],
+} as const satisfies {
+  readonly session: ReadonlyArray<keyof SessionHooks>
+  readonly agent: ReadonlyArray<keyof AgentHooks>
+  readonly tool: ReadonlyArray<keyof ToolHooks>
+  readonly machine: ReadonlyArray<keyof MachineHooks>
 }
 
 export interface MachineHookOptions {

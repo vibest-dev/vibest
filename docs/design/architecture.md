@@ -753,7 +753,7 @@ Copied from omac `db.ts`, on the four tables of `schema.md`:
 ## 7. Plugin architecture
 
 **Definition**: a plugin is an id and either an effect or a Promise setup, one per entry point as in OpenCode:
-`@vibest/plugin/builtin` (`packages/plugin/src/effect/plugin.ts`) defines `{ id, effect }` and `@vibest/plugin`
+`@vibest/plugin/builtin` (`packages/plugin/src/builtin/plugin.ts`) defines `{ id, effect }` and `@vibest/plugin`
 (`packages/plugin/src/promise/plugin.ts`) defines `{ id, setup }`; `Plugin.define` takes one shape each. The domain types
 both use (`domain.ts`) are exported from both.
 
@@ -787,12 +787,15 @@ again until its own revision or options change), and an activation runs in one
 definitions it changed or removed. Editor callbacks are synchronous: load effectful data before registering a
 transform.
 
-**Context domains** (`packages/plugin/src/effect/index.ts`):
+**Context domains** (`packages/plugin/src/builtin/index.ts`):
 
 | Domain         | Members              | Edits                                                               |
 | -------------- | -------------------- | ------------------------------------------------------------------- |
 | `options`      | the plugin's options | —                                                                   |
-| `agent`        | `hook`               | `agent`, `start.before`, `tool.execute.before`                      |
+| `session`      | `hook`               | `start.before`                                                      |
+| `agent`        | `hook`, `transform`  | `experimental.choose.before`; `AgentDefinition`s                    |
+| `tool`         | `hook`               | `experimental.execute.before`                                       |
+| `machine`      | `hook`               | `connect.after`, `remove.after`                                     |
 | `runtime`      | `transform`          | `RuntimeDefinition`s by `id`, each with its optional `caller` (§10) |
 | `harness`      | `transform`          | `HarnessDefinition`s by `id` (§8)                                   |
 | `subscription` | `report`             | one `(harness, provider)` row's limits                              |
@@ -813,15 +816,15 @@ and facts committed between that and the next revision's subscription are not de
 its own copy of a fact. A plugin runs its consumer in its own scope (`Effect.forkScoped`); the 5 s setup bound covers
 starting it, not its life.
 
-**Agent hooks** (OpenCode V2 semantics, one hook domain: `context.session.hook("agent.choose" | "start.before" | "tool.execute.before", ...)`):
+**Hooks** (OpenCode V2 semantics: `<domain>.hook("<action>.<phase>")`, the domain the product noun, the action the verb the CLI and HTTP use, the phase `before` (may change the event or refuse) or `after` (observes); an experimental hook starts with `experimental.`):
 
-| Hook                          | Changes / Refusal                                                                                    | Runs                                                      |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
-| `session.agent.choose`        | `agent`; refuses with `SessionRefused`                                                               | once per new session with no agent named, where it starts |
-| `session.start.before`        | any of `prompt`, `harness`, `provider`, `model`, `machine`, `runtime`; refuses with `SessionRefused` | before every Agent starts, the entry session included     |
-| `session.tool.execute.before` | read-only event `{ session, tool, input, cwd }`; refuses with `ToolRefused`                          | before a harness runs a tool call (`Integration.guard`)   |
+| Hook                                       | Changes / Refusal                                                                                    | Runs                                                      |
+| ------------------------------------------ | ---------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| `agent.hook("experimental.choose.before")` | `agent`; refuses with `SessionRefused`                                                               | once per new session with no agent named, where it starts |
+| `session.start.before`                     | any of `prompt`, `harness`, `provider`, `model`, `machine`, `runtime`; refuses with `SessionRefused` | before every Agent starts, the entry session included     |
+| `tool.hook("experimental.execute.before")` | read-only event `{ session, tool, input, cwd }`; refuses with `ToolRefused`                          | before a harness runs a tool call (`Integration.guard`)   |
 
-`session.agent.choose` carries only what every machine knows when it starts a session: `directory`, `parentSessionId`, `prompt`,
+`agent.hook("experimental.choose.before")` carries only what every machine knows when it starts a session: `directory`, `parentSessionId`, `prompt`,
 `files` and `issues`; it is not asked when the caller named an agent, which is final. When no callback leaves an `agent`, the start fails with "no plugin chose an agent; name one with
 --agent". The chosen agent's definition then sets the harness, provider and model the caller did not name, and
 `session.start.before` reads `agent` without changing it. Every `session.start.before` event carries the Project, the caller and the current Subscriptions. `session.start.before` also carries `files`, the absolute paths of the copies of the files attached with `vibest run --file`; it is read only. A callback returns
@@ -834,7 +837,7 @@ run sequentially in plugin order, so a later plugin sees (and may override) what
 The trace attributes each field to the plugin that changed it
 last. On `session.start.before`, `Effect.fail(new SessionRefused({ reason }))` stops the chain at
 once, nothing is inserted and nothing starts; a defect or a timeout there is also a refusal (`plugin <id>
-crashed: ...`, `plugin <id> timed out after 5s`), and the caller sees the plugin id and the reason. On `session.tool.execute.before`,
+crashed: ...`, `plugin <id> timed out after 5s`), and the caller sees the plugin id and the reason. On `tool.hook("experimental.execute.before")`,
 each callback gets a frozen deep clone of `{ session, tool, input, cwd }` and runs sequentially in load order; `Effect.fail(new ToolRefused({ reason }))` (or throwing `new ToolRefused({ reason })` in a Promise plugin) stops immediately and returns `reason` to the harness pre-tool hook, while a crash or timeout is logged, counted, and skipped so a broken plugin does not brick tool calls. The builtin `vibest.guard` enforces only protocol self-protection (`VIBEST_SESSION_ID` tampering and direct `vibest.sock` requests).
 
 **Default harness.** No builtin chooses or refuses a harness by quota. A new agent without a harness inherits its
@@ -867,9 +870,9 @@ running one as it is (not torn down or set up again, and neither are the plugins
 both revisions, while with changed options it is failed and the old one is not restored; one whose setup fails falls
 back to the previous one; neither is retried until it changes; a plugin file found in the plugins
 directory and named in `vibest.json`, or named there twice, is one plugin, at its first place with the options of its
-last mention; an activation latch gates `session.start.before` and `session.tool.execute.before`. It waits up to 10 s
+last mention; an activation latch gates `session.start.before` and `tool.hook("experimental.execute.before")`. It waits up to 10 s
 for the pending generation; if it is still not active `session.start.before` fails with `PluginsNotActive`, naming the
-plugins still loading, and `session.tool.execute.before` refuses the tool call, naming the plugins still loading, rather than running on the plugins already active. The hooks for that call are the ones
+plugins still loading, and `tool.hook("experimental.execute.before")` refuses the tool call, naming the plugins still loading, rather than running on the plugins already active. The hooks for that call are the ones
 active at the gate, so a reload during the reads that follow does not change them. Vibestd's plugin list (`GET /api/plugin`) reads the plugins
 already active and does not wait. Machine hooks keep their current reads. Builtin plugins activate while vibestd's layers are built, before it listens, so a request
 that routes to a builtin runtime never finds it unregistered. User plugins activate afterwards, in the background,
@@ -965,7 +968,7 @@ configure (skills are builtin, §4.2).
 
 herdr runs the process; the adapter knows how this CLI wants to be started and told things (launch side) and
 loads vibest's plugin into the CLI so its work comes back as events (integration side). The contract is
-`HarnessDefinition` in `@vibest/plugin` (`packages/plugin/src/effect/harness.ts`); `packages/plugin-harnesses` implements
+`HarnessDefinition` in `@vibest/plugin` (`packages/plugin/src/builtin/harness.ts`); `packages/plugin-harnesses` implements
 Claude Code, Pi, agy, Grok Build and OpenCode as the builtin plugins `vibest.harness-claude`, `vibest.harness-pi`, `vibest.harness-agy`, `vibest.harness-grok` and `vibest.harness-opencode`, each adding its
 definition with `context.harness.transform`. Core and the CLI hold no adapter: vibestd answers `Harnesses.List` (each
 row with its `binary`) and `Integration.Guard` from the registered definitions. A user plugin may add a harness or
@@ -1421,19 +1424,19 @@ Paths are in `anomalyco/opencode` at `f0944f0`. These are sources to read when i
 | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Domain in core, implementation in plugins (D2) | schema contracts with internal plugins implementing them                                                        | `packages/schema/src/goal.ts` with `packages/core/src/plugin/goal.ts`; `packages/schema/src/provider.ts` with `packages/core/src/plugin/provider/` |
 | Package layering (§2)                          | one-way runtime dependencies; client never imports core or server                                               | `AGENTS.md:2`, `packages/schema/AGENTS.md`                                                                                                         |
-| Result to parent (§3.1)                        | a subagent result wakes its parent                                                                              | `SessionIdleBackground` in `packages/plugin/src/effect/session.ts`                                                                                 |
+| Result to parent (§3.1)                        | a subagent result wakes its parent                                                                              | `SessionIdleBackground` in `packages/plugin/src/builtin/session.ts`                                                                                |
 | Service graph and scopes (§5)                  | typed dependency graph over Layers, scope tags, replacement-based configuration                                 | `packages/util/src/effect/layer-node.ts`, `app-node.ts`, `packages/server/src/routes.ts:118-150`                                                   |
 | Per-Project graph (§5)                         | one compiled graph per key in a `LayerMap`, evicted on failure                                                  | `packages/core/src/instance.ts`, `location-service-map.ts`, `instance/service.ts`                                                                  |
-| Plugin API (§7)                                | `Plugin.define`, `Registration`, `transform` / `reload`, `hook`, domains as `Pick`s of client APIs              | `packages/plugin/src/effect/plugin.ts`, `registration.ts`, `packages/plugin/AGENTS.md`                                                             |
-| Catalog state (§7)                             | synchronous editors replayed in registration order, batched change notification                                 | `packages/core/src/state.ts`, `packages/plugin/src/effect/provider.ts`                                                                             |
+| Plugin API (§7)                                | `Plugin.define`, `Registration`, `transform` / `reload`, `hook`, domains as `Pick`s of client APIs              | `packages/plugin/src/builtin/plugin.ts`, `registration.ts`, `packages/plugin/AGENTS.md`                                                            |
+| Catalog state (§7)                             | synchronous editors replayed in registration order, batched change notification                                 | `packages/core/src/state.ts`, `packages/plugin/src/builtin/provider.ts`                                                                            |
 | Hook dispatch (§7)                             | sequential, single mutable event, decision fields, no timeout (transform, refuse, decision)                     | `packages/core/src/plugin/hooks.ts`                                                                                                                |
-| `agent.prompt` (§7)                            | retry decision, prompt rewrite                                                                                  | `retry`, `prompt` in `packages/plugin/src/effect/session.ts`                                                                                       |
+| `agent.prompt` (§7)                            | retry decision, prompt rewrite                                                                                  | `retry`, `prompt` in `packages/plugin/src/builtin/session.ts`                                                                                      |
 | Registry, supervisor, order (§7)               | `(id, revision)`, prefix reactivation, fallback, latch, builtin / user / configuration order                    | `packages/core/src/plugin.ts`, `plugin/supervisor.ts:152-162`, `plugin/internal.ts`                                                                |
 | AgentDefinition (§3)                           | definition with `mode`                                                                                          | `packages/schema/src/agent.ts`                                                                                                                     |
 | Subscription limits (§3)                       | per-window meter (V2: `{ percent, limited, resetsAt }`)                                                         | `packages/schema/src/usage-limits.ts`                                                                                                              |
 | IDs (§3)                                       | prefixed branded IDs with sortable bodies and `create()`                                                        | `packages/schema/src/identifier.ts`, `session-id.ts`                                                                                               |
 | Global configuration (§7)                      | global directory only (vibest has no project tier)                                                              | `packages/core/src/config/discovery.ts`                                                                                                            |
-| Plugin entries (§7)                            | ordered `plugins` directives: name, path, `{ package, options }`, `-id` to remove; options on `context.options` | `packages/schema/src/config/plugin.ts`, `packages/core/src/config/plugin/source.ts`, `packages/plugin/src/effect/plugin.ts`                        |
+| Plugin entries (§7)                            | ordered `plugins` directives: name, path, `{ package, options }`, `-id` to remove; options on `context.options` | `packages/schema/src/config/plugin.ts`, `packages/core/src/config/plugin/source.ts`, `packages/plugin/src/builtin/plugin.ts`                       |
 | Configuration through plugins (§7)             | configuration files projected into catalogs by builtin plugins                                                  | `packages/core/src/config/plugin/agent.ts`                                                                                                         |
 
 Where vibest differs: protocol, persistence, delivery, and the server come from omac (§15), not from OpenCode;

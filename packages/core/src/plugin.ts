@@ -429,17 +429,25 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
         return yield* f(trace)
       })
 
-    const agent = Effect.fn("Plugins.agent")(function* (input: Omit<VibestPlugin.SessionAgent, "agent">) {
-      const entries = yield* admit("session.agent.choose")
-      const event: VibestPlugin.SessionAgent = { ...input, agent: undefined }
+    const agent = Effect.fn("Plugins.agent")(function* (input: Omit<VibestPlugin.AgentChooseBefore, "agent">) {
+      const entries = yield* admit("agent.experimental.choose.before")
+      const event: VibestPlugin.AgentChooseBefore = { ...input, agent: undefined }
 
-      const choose = (draft: VibestPlugin.SessionAgent) => {
+      const choose = (draft: VibestPlugin.AgentChooseBefore) => {
         event.agent = draft.agent
 
         return []
       }
 
-      const stopped = yield* Hooks.dispatch("session.agent.choose", entries, event, choose, [], root, timeout)
+      const stopped = yield* Hooks.dispatch(
+        "agent.experimental.choose.before",
+        entries,
+        event,
+        choose,
+        [],
+        root,
+        timeout,
+      )
 
       if (stopped !== undefined) return yield* refusal(stopped)
 
@@ -534,29 +542,29 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
       )
     })
 
-    const guard = Effect.fn("Plugins.guard")(function* (event: VibestPlugin.SessionToolExecuteBefore) {
+    const guard = Effect.fn("Plugins.guard")(function* (event: VibestPlugin.ToolExecuteBefore) {
       if (!(yield* settled)) {
         const waiting = stillLoading()
 
         return `plugins are still activating${waiting.length === 0 ? "" : ` (${waiting.join(", ")})`}; tool call refused.`
       }
 
-      for (const hook of hooksOf("session.tool.execute.before")) {
-        const ran = yield* Hooks.run("session.tool.execute.before", hook, readOnly(event), root, timeout)
+      for (const hook of hooksOf("tool.experimental.execute.before")) {
+        const ran = yield* Hooks.run("tool.experimental.execute.before", hook, readOnly(event), root, timeout)
 
         if (ran.outcome === "refused") {
-          yield* Effect.log(`plugin ${hook.plugin} session.tool.execute.before: refused (${ran.reason})`)
+          yield* Effect.log(`plugin ${hook.plugin} tool.experimental.execute.before: refused (${ran.reason})`)
 
           return ran.reason
         }
 
         if (ran.outcome === "timeout") {
-          yield* Effect.logWarning(`plugin ${hook.plugin} session.tool.execute.before: ${ran.error}`)
+          yield* Effect.logWarning(`plugin ${hook.plugin} tool.experimental.execute.before: ${ran.error}`)
           continue
         }
 
         if (ran.outcome === "crashed") {
-          yield* Effect.logWarning(`plugin ${hook.plugin} session.tool.execute.before crashed`, ran.cause)
+          yield* Effect.logWarning(`plugin ${hook.plugin} tool.experimental.execute.before crashed`, ran.cause)
           continue
         }
       }

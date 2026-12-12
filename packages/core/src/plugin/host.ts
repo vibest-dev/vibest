@@ -8,7 +8,7 @@ import {
 } from "@vibest/schema/durable-event-manifest"
 import { messageOf } from "@vibest/schema/error"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Effect, Layer, Predicate, type Scope, Stream } from "effect"
+import { Effect, Layer, type Scope, Stream } from "effect"
 
 import { Agents } from "../agent/registry.ts"
 import { Bus } from "../bus.ts"
@@ -28,13 +28,26 @@ import type { Candidate } from "./sources.ts"
 import { openSources, PluginLoader, pluginLoaderNode } from "./sources.ts"
 import { supervise } from "./supervisor.ts"
 
-type Short = keyof VibestPlugin.SessionHooks
-
-type SessionRegistrations = {
-  readonly [S in Short]: (
-    callback: (event: VibestPlugin.SessionHooks[S]) => Effect.Effect<void, VibestPlugin.SessionFailures[S]>,
+type Registrations<Spec, Failures extends Record<keyof Spec, unknown>> = {
+  readonly [S in keyof Spec]: (
+    callback: (event: Spec[S]) => Effect.Effect<void, Failures[S]>,
   ) => Effect.Effect<VibestPlugin.Registration, never, Scope.Scope>
 }
+
+const SUPPORTED = Object.entries(VibestPlugin.HOOKS)
+  .flatMap(([domain, names]) => names.map((name) => `${domain}.hook("${name}")`))
+  .join(", ")
+
+const unsupported = (domain: string, name: PropertyKey) =>
+  Effect.die(new Error(`unsupported hook ${domain}.hook(${JSON.stringify(String(name))}); supported: ${SUPPORTED}`))
+
+const hooksIn =
+  <Spec, Failures extends Record<keyof Spec, unknown>>(
+    domain: string,
+    table: Registrations<Spec, Failures>,
+  ): VibestPlugin.Hooks<Spec, Failures> =>
+  (name, callback) =>
+    Object.hasOwn(table, name) ? table[name](callback) : unsupported(domain, name)
 
 export const factsFor = (bus: Bus.Interface, plugin: string): VibestPlugin.EventDomain["subscribe"] => {
   function subscribe<T extends PublicEventType = PublicEventType>(input?: {
@@ -115,42 +128,28 @@ export const make = Effect.gen(function* () {
       runtime: string | undefined = undefined,
     ) => hooks.register(name, { plugin, activation, stats, runtime, callback })
 
-    const sessionRegistrations: SessionRegistrations = {
-      "agent.choose": (callback) => register("session.agent.choose", callback),
+    const hook = hooksIn<VibestPlugin.SessionHooks, VibestPlugin.SessionFailures>("session", {
       "start.before": (callback) => register("session.start.before", callback),
-      "tool.execute.before": (callback) => register("session.tool.execute.before", callback),
-    }
+    })
 
-    const hook: VibestPlugin.SessionDomain["hook"] = (short, callback) => {
-      if (!Predicate.isString(short) || !Object.hasOwn(sessionRegistrations, short)) {
-        return Effect.die(
-          new Error(
-            `unsupported hook ${JSON.stringify(`session.${String(short)}`)}; supported: ${Object.keys(
-              sessionRegistrations,
-            )
-              .map((s) => `session.${s}`)
-              .join(", ")}`,
-          ),
-        )
-      }
+    const agentHook = hooksIn<VibestPlugin.AgentHooks, VibestPlugin.AgentFailures>("agent", {
+      "experimental.choose.before": (callback) => register("agent.experimental.choose.before", callback),
+    })
 
-      return sessionRegistrations[short](callback)
-    }
+    const toolHook = hooksIn<VibestPlugin.ToolHooks, VibestPlugin.ToolFailures>("tool", {
+      "experimental.execute.before": (callback) => register("tool.experimental.execute.before", callback),
+    })
 
     const machine: VibestPlugin.MachineDomain["hook"] = (name, callback, options) => {
-      if (name !== "connect.after" && name !== "remove.after")
-        return Effect.die(
-          new Error(
-            `unsupported hook ${JSON.stringify(`machine.${String(name)}`)}; supported: machine.connect.after, machine.remove.after`,
-          ),
-        )
+      if (name !== "connect.after" && name !== "remove.after") return unsupported("machine", name)
 
       return register(`machine.${name}`, callback, options?.runtime)
     }
 
     return {
       options,
-      agent: { transform: agents.transformFor(plugin) },
+      agent: { hook: agentHook, transform: agents.transformFor(plugin) },
+      tool: { hook: toolHook },
       machine: { hook: machine },
       runtime: { transform: runtimes.transform },
       harness: { transform: harnesses.transform },

@@ -142,7 +142,7 @@ export const agentPlugin = Plugin.define({
       })
       .pipe(
         Effect.andThen(
-          ctx.session.hook("agent.choose", (event) =>
+          ctx.agent.hook("experimental.choose.before", (event) =>
             Effect.sync(() => {
               event.agent = event.parentSessionId === undefined ? coordinator.id : general.id
             }),

@@ -239,8 +239,8 @@ export const shellRefusal = (command: string): string | undefined => {
 export const guardPlugin = Plugin.define({
   id: "vibest.guard",
   effect: (ctx) =>
-    ctx.session
-      .hook("tool.execute.before", (event) => {
+    ctx.tool
+      .hook("experimental.execute.before", (event) => {
         if (!SHELL_TOOLS.has(event.tool.toLowerCase())) return Effect.void
         const command = Predicate.isString(event.input.command) ? event.input.command : undefined
 
