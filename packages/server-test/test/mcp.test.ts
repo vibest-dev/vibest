@@ -380,8 +380,8 @@ describe("vibestd /api/mcp endpoints", () => {
           assert.deepStrictEqual(saved(projectId, "other_error"), [], "a server the session may not see is not saved")
 
           for (const failed of [
-            yield* Effect.flip(agent["server.mcp"]["mcp.events"]({ params: { server: "events" } })),
-            yield* Effect.flip(agent["server.mcp"]["mcp.skills"]({ params: { server: "skills" } })),
+            yield* Effect.flip(agent["server.mcp"]["experimental.mcp.events"]({ params: { server: "events" } })),
+            yield* Effect.flip(agent["server.mcp"]["experimental.mcp.skills"]({ params: { server: "skills" } })),
           ])
             assertKept(Predicate.isTagged(failed, "McpToolCallFailed") ? failed.message : "", projectId)
 
@@ -453,7 +453,7 @@ describe("vibestd /api/mcp endpoints", () => {
           })
 
           const read = (uri: string) =>
-            person["server.mcp"]["mcp.read"]({ params: { server: "blob" }, payload: { uri } })
+            person["server.mcp"]["experimental.mcp.read"]({ params: { server: "blob" }, payload: { uri } })
 
           const textFile = savedFile(yield* read("file:///text"))
           assert.isTrue(textFile.startsWith(layout.scratchpadDir(projectId)))

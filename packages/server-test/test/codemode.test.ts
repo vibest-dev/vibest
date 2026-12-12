@@ -45,7 +45,7 @@ const FAKE_NOTIFY_MCP = fakeMcpScript({
   ],
 })
 
-describe("vibestd /api/codemode endpoints", () => {
+describe("vibestd /api/experimental/codemode endpoints", () => {
   it.effect(
     "chains tools across two fake MCP servers with Promise.all, respects codemode:false, and serves declarations",
     () =>

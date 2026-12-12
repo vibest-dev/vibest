@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "vibest HttpApi",
-    "version": "58",
-    "x-vibest-generation": 28
+    "version": "59",
+    "x-vibest-generation": 29
   },
   "paths": {
     "/api/project/location": {
