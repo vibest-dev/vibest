@@ -722,11 +722,17 @@ describe("cross-machine directed session graph", () => {
 
       const assertMapped = (row: {
         readonly parentSessionId: string | null
-        readonly to: ReadonlyArray<{ readonly sessionId: string; readonly machine?: string | undefined }>
+        readonly to: ReadonlyArray<{
+          readonly sessionId: string
+          readonly machine?: string | undefined
+          readonly machineId?: string | undefined
+        }>
       }) => {
         assert.isNull(row.parentSessionId)
         assert.deepStrictEqual([...row.to].sort(byId), expectedTo)
-        assert.isUndefined(row.to.find((ref) => ref.machine === "worker" || ref.machine === "origin"))
+        assert.isUndefined(
+          row.to.find((ref) => ref.machine === "worker" || ref.machine === "origin" || ref.machineId !== undefined),
+        )
       }
 
       yield* b.cli(b.raw["server.machine"]["machine.add"]({ payload: { name: "worker", target: ssh("c-host") } }))
@@ -761,6 +767,20 @@ describe("cross-machine directed session graph", () => {
         Effect.sync(() => seen.flatMap((event) => (event.type === "server.connected" ? [event.machine] : []))),
         (machines) => machines.includes(undefined) && machines.includes("mb"),
       )
+
+      const direct: Array<EventStream.Item> = []
+      yield* withHeaders(a.raw["server.event"]["event.subscribe"]({ query: {} }), {
+        ...cliHeaders(),
+        [MACHINE_HEADER]: "mb",
+      }).pipe(
+        Effect.flatMap((stream) => stream.pipe(Stream.runForEach((event) => Effect.sync(() => direct.push(event))))),
+        Effect.forkScoped,
+      )
+      yield* until(
+        Effect.sync(() => direct.some((event) => event.type === "server.connected")),
+        (ready) => ready,
+      )
+
       yield* b.run(Effect.flatMap(Bus.Service, (bus) => bus.publish(SessionChanged, { sessionId: child })))
 
       const updated = yield* until(
@@ -769,6 +789,13 @@ describe("cross-machine directed session graph", () => {
             (event) =>
               event.type === "session.updated" && event.machine === "mb" && event.data.session.sessionId === qualified,
           ),
+        ),
+        (event) => event !== undefined,
+      )
+
+      const forwarded = yield* until(
+        Effect.sync(() =>
+          direct.find((event) => event.type === "session.updated" && event.data.session.sessionId === qualified),
         ),
         (event) => event !== undefined,
       )
@@ -792,11 +819,14 @@ describe("cross-machine directed session graph", () => {
       assert.isDefined(listedRow)
       assert.isDefined(issueRow)
       assert.isDefined(updated)
+      assert.isDefined(forwarded)
       assertMapped(got.session)
       assertMapped(listedRow)
       assertMapped(issueRow)
 
       if (updated.type === "session.updated") assertMapped(updated.data.session)
+
+      if (forwarded.type === "session.updated") assertMapped(forwarded.data.session)
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 

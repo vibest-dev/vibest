@@ -488,6 +488,24 @@ describe("the event stream with remote machines", () => {
         )
 
         assert.include(mismatched.data.machine.why ?? "", `this machine ${GENERATION}`)
+
+        const gen31 = yield* fakeRemoteSocket({ generation: 31, version: "0.0.2-gen31", events: true })
+        net.route("old-host", gen31.socket)
+        yield* net.cutAll("old-host")
+        yield* untilVirtual(
+          a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
+          (rows) => rows[0]?.status === "needs_upgrade" && (rows[0]?.why ?? "").includes("generation 31"),
+        )
+
+        const refused31 = yield* events.next(
+          (e): e is Of<"machine.updated"> =>
+            e.type === "machine.updated" &&
+            e.data.machine.name === "old-box" &&
+            e.data.machine.status === "needs_upgrade" &&
+            (e.data.machine.why ?? "").includes("generation 31"),
+        )
+
+        assert.include(refused31.data.machine.why ?? "", `this machine ${GENERATION}`)
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
