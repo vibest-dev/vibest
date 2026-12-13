@@ -10,6 +10,7 @@ import { ProjectStore } from "@vibest/core/project/store"
 import { Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import type { EventStream } from "@vibest/schema/event-stream"
+import { ProjectId, SessionId } from "@vibest/schema/id"
 import { type Paged, type PageRequest, pageOf } from "@vibest/schema/page"
 import { canonicalTarget, type TerminalTarget } from "@vibest/schema/terminal"
 import { LayerNode } from "@vibest/util/layer-node"
@@ -68,7 +69,12 @@ export const sessionListing = (deps: {
       const identity = yield* sessionStore.sessionIdentity(id)
 
       if (identity === undefined) return []
-      const removed = change({ type: "session.removed", data: { sessionId: id, projectId: identity.projectId } })
+
+      const removed = change({
+        type: "session.removed",
+        data: { sessionId: SessionId.make(id), projectId: ProjectId.make(identity.projectId) },
+      })
+
       const row = yield* sessionStore.getSession(id)
 
       if (row === undefined || archived(row)) return [removed]
@@ -83,9 +89,9 @@ export const sessionListing = (deps: {
 
   const watchProject = (id: string) =>
     Effect.gen(function* () {
-      const [project] = yield* Effect.flatMap(projectStore.activeProjects(id), infos)
+      const [project] = yield* Effect.flatMap(projectStore.activeProjects(ProjectId.make(id)), infos)
 
-      if (project === undefined) return [change({ type: "project.removed", data: { projectId: id } })]
+      if (project === undefined) return [change({ type: "project.removed", data: { projectId: ProjectId.make(id) } })]
 
       return [change({ type: "project.updated", data: { project } })]
     })

@@ -1,3 +1,4 @@
+import { SessionId } from "@vibest/schema/id"
 import { sessionLabel } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import { LayerNode } from "@vibest/util/layer-node"
@@ -122,7 +123,7 @@ const make = Effect.gen(function* () {
     if (prompt === undefined) return
 
     if ("messageIds" in prompt) {
-      if (prompt.refused) return yield* sessions.typeTaken(who.id, prompt.messageIds)
+      if (prompt.refused) return yield* sessions.typeTaken(SessionId.make(who.id), prompt.messageIds)
       const execution = yield* sessionStore.acceptClaim(who.id, prompt.messageIds)
 
       if (execution === undefined) return

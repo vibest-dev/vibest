@@ -1,5 +1,7 @@
 import type { Actor } from "@vibest/schema/event"
 import { SessionPrefix } from "@vibest/schema/id"
+import { Machine } from "@vibest/schema/machine"
+import { Session } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
 import type { SessionRef } from "@vibest/schema/terminal"
 import { Effect } from "effect"
@@ -28,11 +30,12 @@ export const resolveEdgeRefs = (
   edges: ReadonlyArray<{ readonly id: string; readonly remote?: string }>,
   machineByRemote: ReadonlyMap<string, string>,
 ): ReadonlyArray<SessionRef> =>
-  edges.map((edge) =>
-    edge.remote === undefined
-      ? { sessionId: edge.id }
-      : { sessionId: edge.id, machine: machineByRemote.get(edge.remote) ?? edge.remote },
-  )
+  edges.map((edge) => {
+    const sessionId = Session.Id.make(edge.id)
+    const machine = edge.remote === undefined ? undefined : (machineByRemote.get(edge.remote) ?? edge.remote)
+
+    return machine === undefined ? { sessionId } : { sessionId, machine: Machine.Name.make(machine) }
+  })
 
 export const dedupePairs = <T>(
   items: ReadonlyArray<readonly [T, T]>,

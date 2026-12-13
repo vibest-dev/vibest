@@ -1,4 +1,4 @@
-import { ProjectArchiveRefused } from "@vibest/schema/project"
+import { Project, ProjectArchiveRefused } from "@vibest/schema/project"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, FileSystem, Layer, Path } from "effect"
 
@@ -67,7 +67,12 @@ export const make = Effect.gen(function* () {
     const pausedAutomations = yield* pauseAutomations(projectId)
     yield* projectStore.setArchived(projectId, true)
 
-    return { projectId, archivedSessionIds: archivedSessions, keptWorktrees, pausedAutomationIds: pausedAutomations }
+    return {
+      projectId: Project.Id.make(projectId),
+      archivedSessionIds: archivedSessions,
+      keptWorktrees,
+      pausedAutomationIds: pausedAutomations,
+    }
   })
 
   const gone = (directory: string) =>

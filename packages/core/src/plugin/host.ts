@@ -7,6 +7,7 @@ import {
   type PublicEventType,
   toPublic,
 } from "@vibest/schema/durable-event-manifest"
+import { SessionId } from "@vibest/schema/id"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Cause, Effect, FileSystem, Layer, Predicate, type PubSub, type Scope, Stream } from "effect"
 
@@ -99,7 +100,7 @@ const sessionsFor = (
       Effect.mapError((e) => new VibestPlugin.SessionSendFailed({ message: e.message })),
     ),
   stop: (id, options) =>
-    archive.stop(id, { type: "plugin", plugin }, options?.idleSinceAt).pipe(
+    archive.stop(SessionId.make(id), { type: "plugin", plugin }, options?.idleSinceAt).pipe(
       Effect.map((out) => out.stopped),
       Effect.mapError((e) => new VibestPlugin.SessionStopFailed({ message: e.message })),
     ),

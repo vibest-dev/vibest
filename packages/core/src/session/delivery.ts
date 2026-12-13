@@ -1,5 +1,5 @@
 import type { Actor } from "@vibest/schema/event"
-import { SessionNotFound, RuntimeUnreachable, SessionBusy } from "@vibest/schema/session"
+import { Session, SessionNotFound, RuntimeUnreachable, SessionBusy } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Cause, Clock, Context, Duration, Effect, Layer, Option, Predicate, Ref } from "effect"
@@ -95,7 +95,7 @@ export const make = Effect.gen(function* () {
     yield* typed.hand(session, into)
   })
 
-  const deliver = Effect.fn("Delivery.deliver")(function* (id: string) {
+  const deliver = Effect.fn("Delivery.deliver")(function* (id: Session.Id) {
     const session = yield* requireSession(sessionStore, id)
 
     if (archived(session))
@@ -128,7 +128,7 @@ export const make = Effect.gen(function* () {
     if (freshTerminal !== undefined) yield* deliverQueued(h, fresh, freshTerminal)
   })
 
-  const undeliverable = (id: string, rows: ReadonlySet<number>) => (cause: Cause.Cause<unknown>) =>
+  const undeliverable = (id: Session.Id, rows: ReadonlySet<number>) => (cause: Cause.Cause<unknown>) =>
     Effect.gen(function* () {
       if (rows.size === 0) return yield* Effect.failCause(cause)
 
@@ -149,14 +149,14 @@ export const make = Effect.gen(function* () {
 
   type Wake = { readonly rows: ReadonlySet<number>; readonly ended: boolean }
 
-  const due = (id: string, wake: Wake) =>
+  const due = (id: Session.Id, wake: Wake) =>
     Effect.gen(function* () {
       if (wake.ended && (yield* inboxStore.hasQueued(id))) return true
 
       return wake.rows.size > 0 && (yield* inboxStore.pendingInbox(id)).some((r) => wake.rows.has(r.id))
     })
 
-  const deliverWoken = (id: string, wake: Wake) =>
+  const deliverWoken = (id: Session.Id, wake: Wake) =>
     locked(id)(
       due(id, wake).pipe(
         Effect.flatMap((ready) => (ready ? deliver(id) : Effect.void)),
@@ -165,11 +165,11 @@ export const make = Effect.gen(function* () {
     ).pipe(Reactor.logFailure(`deliver ${id}`))
 
   const wakes = yield* RunCoordinator.make<string, Wake>({
-    drain: deliverWoken,
+    drain: (id, wake) => deliverWoken(Session.Id.make(id), wake),
     merge: (pending, next) => ({ rows: new Set([...pending.rows, ...next.rows]), ended: pending.ended || next.ended }),
   })
 
-  const interrupt = Effect.fn("Delivery.interrupt")(function* (id: string, only?: number, actor?: Actor) {
+  const interrupt = Effect.fn("Delivery.interrupt")(function* (id: Session.Id, only?: number, actor?: Actor) {
     const known = yield* requireSession(sessionStore, id)
 
     return yield* locked(id)(
@@ -258,7 +258,7 @@ export const make = Effect.gen(function* () {
       .pipe(Effect.orDie)
   })
 
-  const typeTaken = Effect.fn("Delivery.typeTaken")(function* (id: string, ids: ReadonlyArray<number>) {
+  const typeTaken = Effect.fn("Delivery.typeTaken")(function* (id: Session.Id, ids: ReadonlyArray<number>) {
     yield* locks.withLock(id)(
       Effect.gen(function* () {
         const session = yield* sessionStore.getSession(id)

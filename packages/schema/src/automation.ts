@@ -3,7 +3,8 @@ import { Duration, Option, Schema } from "effect"
 import { CodeMode } from "./codemode.ts"
 import { GuidedError } from "./error.ts"
 import { SessionActor, UserActor } from "./event.ts"
-import { generatedId, SessionReference } from "./id.ts"
+import { generatedId } from "./id.ts"
+import { Reference as SessionReference } from "./session-id.ts"
 
 export * as Automation from "./automation.ts"
 

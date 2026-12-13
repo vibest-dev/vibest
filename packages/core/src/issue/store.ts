@@ -4,6 +4,7 @@ import { Identifier } from "@vibest/schema/identifier"
 import { Issue } from "@vibest/schema/issue"
 import type { PageRequest } from "@vibest/schema/page"
 import { ProjectEvent } from "@vibest/schema/project-event"
+import { Session } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Clock, Context, Effect, Layer } from "effect"
 
@@ -95,7 +96,7 @@ export const make = Effect.gen(function* () {
             number: yield* issues.nextNumber(projectId),
             title: yield* titleOf(input.title),
             status: input.status ?? "todo",
-            sessions: yield* sessionsOf(projectId, input.sessions ?? []),
+            sessions: (yield* sessionsOf(projectId, input.sessions ?? [])).map((id) => Session.Id.make(id)),
             artifacts: yield* artifactsOf(input.artifacts ?? []),
             actor,
           },
@@ -123,7 +124,9 @@ export const make = Effect.gen(function* () {
           const changes = {
             ...(title !== current.title && { title }),
             ...(status !== current.status && { status }),
-            ...(!same(sessions, current.sessions) && { sessions }),
+            ...(!same(sessions, current.sessions) && {
+              sessions: sessions.map((id) => Session.Id.make(id)),
+            }),
             ...(!same(artifacts, current.artifacts) && { artifacts }),
           }
 

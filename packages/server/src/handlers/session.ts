@@ -12,6 +12,7 @@ import { SessionStore } from "@vibest/core/session/store"
 import { VibestApi } from "@vibest/protocol/api"
 import { Forbidden } from "@vibest/protocol/errors"
 import { Caller } from "@vibest/protocol/middleware"
+import { ProjectId, SessionId } from "@vibest/schema/id"
 import { DEFAULT_LIMIT, pageReply, pageRequest } from "@vibest/schema/page"
 import {
   AmbiguousSession,
@@ -217,11 +218,13 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
 
           const project = yield* scope("session.run")
 
-          return yield* route.run(
+          const ran = yield* route.run(
             input,
             { sessionId: c.sessionId, projectId: project.id, directory: project.directory },
             yield* actor,
           )
+
+          return { ...ran, sessionId: SessionId.make(ran.sessionId) }
         }),
       )
       .handle("session.launch", ({ payload: input }) =>
@@ -238,7 +241,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
                 })
               : { id: "local" }
 
-          return yield* sessionLaunch.launch({
+          const launched = yield* sessionLaunch.launch({
             projectId: project.id,
             root: project.directory,
             at,
@@ -251,6 +254,12 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
             runtime: input.runtime,
             agent: input.agent,
           })
+
+          return {
+            ...launched,
+            sessionId: SessionId.make(launched.sessionId),
+            projectId: ProjectId.make(launched.projectId),
+          }
         }).pipe(
           Effect.catchTag("SessionRunning", (e) =>
             Effect.fail(
@@ -292,7 +301,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
               harnessSession,
             )
 
-            return { projectId: project.id, directory: project.directory, place, running }
+            return { projectId: ProjectId.make(project.id), directory: project.directory, place, running }
           }),
       )
       .handle(
@@ -301,7 +310,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           Effect.gen(function* () {
             const { id, directory } = yield* scope("session.claim")
 
-            return yield* sessionLaunch.claim({
+            const claimed = yield* sessionLaunch.claim({
               projectId: id,
               directory,
               sessionId,
@@ -314,6 +323,12 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
               model,
               pid,
             })
+
+            return {
+              ...claimed,
+              sessionId: SessionId.make(claimed.sessionId),
+              projectId: ProjectId.make(claimed.projectId),
+            }
           }).pipe(
             Effect.catchTag("SessionRunning", (e) =>
               Effect.fail(
@@ -368,7 +383,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
               })
             const queued = yield* sessions.send(target, p.text, yield* actorOf(caller, p.actor), p.requestId, delivery)
 
-            return { sessionId: target, queued }
+            return { sessionId: SessionId.make(target), queued }
           })
 
         return p.delivery === "steer"
@@ -380,9 +395,9 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
               if (sent.queued === true && sent.sessionId === steered && running !== undefined)
                 yield* sessions.interrupt(steered, running, yield* actor)
 
-              return { sessionId: sent.sessionId }
+              return { sessionId: SessionId.make(sent.sessionId) }
             })
-          : deliver(id, "queue").pipe(Effect.map((sent) => ({ sessionId: sent.sessionId })))
+          : deliver(id, "queue").pipe(Effect.map((sent) => ({ sessionId: SessionId.make(sent.sessionId) })))
       })
       .handle("session.interrupt", ({ params: { sessionId: id } }) =>
         managed("session.interrupt", id).pipe(
@@ -407,7 +422,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
       .handle("session.handoff", ({ params: { sessionId: id }, payload }) =>
         managed("session.handoff", id).pipe(
           Effect.flatMap((resolved) => Effect.flatMap(actor, (acting) => sessions.handoff(resolved, payload, acting))),
-          Effect.map(({ sessionId, message }) => ({ sessionId, message })),
+          Effect.map(({ sessionId, message }) => ({ sessionId: SessionId.make(sessionId), message })),
         ),
       )
       .handle("session.archive", ({ params: { sessionId: id }, payload: { keepWorktree } }) =>

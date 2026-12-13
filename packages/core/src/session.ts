@@ -113,16 +113,16 @@ export interface Interface {
     SessionNotFound | AmbiguousSession | SendRefused
   >
   readonly interrupt: (
-    id: string,
+    id: SessionSchema.Id,
     only?: number,
     actor?: Actor,
   ) => Effect.Effect<{ message: string }, NoRuntime | SessionNotFound | SessionBusy | RuntimeUnreachable>
   readonly archive: (
-    id: string,
+    id: SessionSchema.Id,
     options?: Archive.ArchiveOptions,
   ) => Effect.Effect<ArchiveOutcome, NoRuntime | SessionNotFound | SessionBusy | RuntimeUnreachable | RuntimeError>
   readonly stop: (
-    id: string,
+    id: SessionSchema.Id,
     actor: Actor,
     idleSince?: number,
   ) => Effect.Effect<
@@ -138,7 +138,7 @@ export interface Interface {
   readonly list: (filter?: SessionFilter) => Effect.Effect<ReadonlyArray<SessionSchema.Info>>
   readonly check: (id: string, bound?: number) => Effect.Effect<void>
   readonly userPrompt: (id: string, text: string, at?: number, process?: number) => Effect.Effect<number | undefined>
-  readonly typeTaken: (id: string, ids: ReadonlyArray<number>) => Effect.Effect<void>
+  readonly typeTaken: (id: SessionSchema.Id, ids: ReadonlyArray<number>) => Effect.Effect<void>
   readonly inMemory: Effect.Effect<{
     readonly tracked: number
     readonly locks: number

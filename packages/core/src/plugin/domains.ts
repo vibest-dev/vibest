@@ -7,6 +7,8 @@ import type {
   SubscriptionReport,
   Transform,
 } from "@vibest/plugin/builtin"
+import type { Name as AgentName } from "@vibest/schema/agent"
+import type { Id as HarnessId } from "@vibest/schema/harness"
 import type { HarnessUnavailable, NoRuntime } from "@vibest/schema/session"
 import type { Subscription } from "@vibest/schema/subscription"
 import type { Effect, Stream } from "effect"
@@ -31,13 +33,15 @@ export interface RuntimesDomain extends PluginRuntime.RuntimeDomain {
   readonly added: Stream.Stream<ReadonlyArray<string>>
 }
 
+export type LoadedHarness = Omit<HarnessDefinition, "id"> & { readonly id: HarnessId }
+
 export interface HarnessesDomain extends PluginHarness.HarnessDomain {
-  readonly all: ReadonlyArray<HarnessDefinition>
-  readonly get: (id: string) => Effect.Effect<HarnessDefinition, HarnessUnavailable>
-  readonly find: (id: string | null | undefined) => HarnessDefinition | undefined
+  readonly all: ReadonlyArray<LoadedHarness>
+  readonly get: (id: string) => Effect.Effect<LoadedHarness, HarnessUnavailable>
+  readonly find: (id: string | null | undefined) => LoadedHarness | undefined
 }
 
-export type RegisteredAgent = AgentDefinition & { readonly plugin: string }
+export type RegisteredAgent = Omit<AgentDefinition, "id"> & { readonly id: AgentName; readonly plugin: string }
 
 export type RejectedAgent = InvalidAgent & { readonly plugin: string }
 

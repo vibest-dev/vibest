@@ -4,7 +4,7 @@ import { Machines } from "@vibest/core/machine/machines"
 import { SessionStore } from "@vibest/core/session/store"
 import { Host } from "@vibest/plugin/host"
 import { EventStream } from "@vibest/schema/event-stream"
-import type { Machine } from "@vibest/schema/machine"
+import { Name as MachineName, type Machine } from "@vibest/schema/machine"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Cause, Context, Duration, Effect, FiberMap, Layer, Match, Queue, type Scope, Stream } from "effect"
 
@@ -32,9 +32,9 @@ const make = Effect.gen(function* () {
   const viewed = (name: string, item: EventStream.Item) =>
     item.type === "session.updated"
       ? Effect.map(machines.viewSessions(name, [item.data.session]), ([session]) =>
-          EventStream.onMachine(item, name, session),
+          EventStream.onMachine(item, MachineName.make(name), session),
         )
-      : Effect.succeed(EventStream.onMachine(item, name))
+      : Effect.succeed(EventStream.onMachine(item, MachineName.make(name)))
 
   const relayed = (name: string, item: EventStream.Item): Effect.Effect<EventStream.Item | undefined> =>
     item.type.startsWith("machine.")

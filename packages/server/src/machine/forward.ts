@@ -13,7 +13,7 @@ import type { CallerIdentity } from "@vibest/protocol/middleware"
 import { peerHeaders } from "@vibest/protocol/protocol"
 import { HEADERS, MACHINE_HEADER, VIA_HEADER } from "@vibest/schema/headers"
 import { address } from "@vibest/schema/id"
-import { MachineIncompatible, MachineUnavailable, MachineNotFound } from "@vibest/schema/machine"
+import { Machine, MachineIncompatible, MachineUnavailable, MachineNotFound } from "@vibest/schema/machine"
 import { Project } from "@vibest/schema/project"
 import { HandoffRefused, Session, SessionNotFound } from "@vibest/schema/session"
 import { Data, Effect, Option, Predicate, Schema, SchemaAST, Stream } from "effect"
@@ -205,7 +205,10 @@ const make = (callerOf: CallerOf) =>
       const listedProjects = (name: string, text: string) =>
         Effect.gen(function* () {
           const page = JSON.parse(text)
-          const data = (yield* decodeProjects(page.data).pipe(Effect.orDie)).map((info) => onMachine(info, name))
+
+          const data = (yield* decodeProjects(page.data).pipe(Effect.orDie)).map((info) =>
+            onMachine(info, Machine.Name.make(name)),
+          )
 
           return JSON.stringify({ ...page, data })
         })

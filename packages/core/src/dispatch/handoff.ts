@@ -131,7 +131,7 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
           runtime: from.runtime || undefined,
           parentRuntime: undefined,
           issues: (yield* issueStore.list(session.projectId))
-            .filter((issue) => issue.sessions.includes(id))
+            .filter((issue) => issue.sessions.some((sessionId) => sessionId === id))
             .map((issue) => ({ ref: `I-${issue.number}`, title: issue.title })),
           handoff: {
             from: {
@@ -225,7 +225,10 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
           Effect.gen(function* () {
             const before = yield* sessionStore.getSession(id)
             const record = yield* sessionStore.sessionRecord(id, resumed ? earlier.lastExecution : 0)
-            const issues = (yield* issueStore.list(session.projectId)).filter((issue) => issue.sessions.includes(id))
+
+            const issues = (yield* issueStore.list(session.projectId)).filter((issue) =>
+              issue.sessions.some((sessionId) => sessionId === id),
+            )
 
             const text = handoffInput({
               id,

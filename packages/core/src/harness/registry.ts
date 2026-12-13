@@ -1,3 +1,4 @@
+import { Id as HarnessId } from "@vibest/schema/harness"
 import { addPluginHint, HarnessUnavailable } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, Layer } from "effect"
@@ -18,12 +19,20 @@ export const unprovided = (id: string, loaded: ReadonlyArray<HarnessDefinition>)
 export const make: Effect.Effect<HarnessesDomain> = Effect.sync(() => {
   const registry = Registry.definitions<HarnessDefinition>("harness")
 
-  const find = (id: string | null | undefined) =>
-    id ? registry.get().find((definition) => definition.id === id) : undefined
+  const loaded = <A extends { readonly id: string }>(definition: A) => ({
+    ...definition,
+    id: HarnessId.make(definition.id),
+  })
+
+  const find = (id: string | null | undefined) => {
+    const found = id ? registry.get().find((definition) => definition.id === id) : undefined
+
+    return found === undefined ? undefined : loaded(found)
+  }
 
   return {
     get all() {
-      return registry.get()
+      return registry.get().map(loaded)
     },
     get: Effect.fn("Harnesses.get")((id) =>
       Effect.suspend(() => {

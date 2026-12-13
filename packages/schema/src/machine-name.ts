@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 
-import { MachineName } from "./id.ts"
+import { MachineNamePattern } from "./id-form.ts"
 
-export const Name = MachineName.pipe(Schema.brand("Machine.Name"))
+export const Name = Schema.String.check(Schema.isPattern(MachineNamePattern)).pipe(Schema.brand("Machine.Name"))
 
 export type Name = typeof Name.Type

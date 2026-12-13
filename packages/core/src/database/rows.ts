@@ -1,4 +1,5 @@
 import { ExecutionOutcome, ProcessEndReason, type SessionActor, type Actor } from "@vibest/schema/event"
+import { ProjectId, SessionId } from "@vibest/schema/id"
 import { Routing } from "@vibest/schema/plugin"
 import { AgentStatus, ExecutionState } from "@vibest/schema/session"
 import { type Terminal, TerminalTarget } from "@vibest/schema/terminal"
@@ -73,15 +74,15 @@ export const SessionChoice = Schema.Struct({
 })
 
 export const SessionRow = Schema.Struct({
-  id: Schema.String,
-  projectId: Schema.String,
+  id: SessionId,
+  projectId: ProjectId,
   agent: Schema.String,
   title: Schema.String,
   status: AgentStatus,
   createdAt: Schema.Number,
   lastActiveAt: Schema.Number,
   endedAt: Schema.NullOr(Schema.Number),
-  parentSessionId: Schema.NullOr(Schema.String),
+  parentSessionId: Schema.NullOr(SessionId),
   choice: SessionChoice,
   process: Schema.NullOr(SessionProcess),
   openExecution: Schema.NullOr(OpenExecution),

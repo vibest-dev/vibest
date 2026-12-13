@@ -1,7 +1,13 @@
 import type { Actor } from "@vibest/schema/event"
 import { parseAddress, SessionPrefix } from "@vibest/schema/id"
-import { MachineNotFound } from "@vibest/schema/machine"
-import { AmbiguousSession, type EdgeSpec, type Session as SessionSchema, SessionNotFound } from "@vibest/schema/session"
+import { Machine, MachineNotFound } from "@vibest/schema/machine"
+import {
+  AmbiguousSession,
+  type EdgeSpec,
+  Session,
+  type Session as SessionSchema,
+  SessionNotFound,
+} from "@vibest/schema/session"
 import type { SessionRef } from "@vibest/schema/terminal"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, Layer, Predicate, Result } from "effect"
@@ -22,7 +28,9 @@ export type Endpoint =
 const keyOf = (ep: Endpoint) => (ep.local ? ep.id : `${ep.machine}\0${ep.id}`)
 
 const refOf = (ep: Endpoint): SessionRef =>
-  ep.local ? { sessionId: ep.id } : { sessionId: ep.id, machine: ep.machine }
+  ep.local
+    ? { sessionId: Session.Id.make(ep.id) }
+    : { sessionId: Session.Id.make(ep.id), machine: Machine.Name.make(ep.machine) }
 
 const localMatches = <E>(lookup: Result.Result<string, E | AmbiguousSession>): ReadonlyArray<string> =>
   Predicate.isTagged(lookup, "Success")

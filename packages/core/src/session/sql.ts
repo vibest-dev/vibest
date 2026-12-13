@@ -376,7 +376,9 @@ export const sessionSql = (
       WHERE s.project_id = ${project} AND s.parent_session_id IS NULL AND s.origin_machine_id IS NULL
         AND s.ended_at IS NULL AND p.placed_at = p.started_at
       ORDER BY p.started_at DESC, p.rowid DESC LIMIT 1`.pipe(
-      Effect.flatMap((rows) => (rows[0] === undefined ? Effect.succeed(undefined) : findSession(rows[0].id))),
+      Effect.flatMap((rows) =>
+        rows[0] === undefined ? Effect.succeed(undefined) : findSession(Session.Id.make(rows[0].id)),
+      ),
     )
 
   const workingExecutions = sql<{
@@ -684,7 +686,7 @@ export const sessionSql = (
 
   const setStatus = (id: string, status: AgentStatus) =>
     Effect.gen(function* () {
-      const current = yield* findSession(id)
+      const current = yield* findSession(Session.Id.make(id))
 
       if (current === undefined) return
       yield* afterCommitLive(remember({ ...current, status }))

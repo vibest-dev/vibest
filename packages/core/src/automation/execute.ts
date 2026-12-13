@@ -1,5 +1,6 @@
 import { Automation } from "@vibest/schema/automation"
 import { messageOf } from "@vibest/schema/error"
+import { Session as SessionSchema } from "@vibest/schema/session"
 import { Clock, Effect, Option, Result } from "effect"
 
 import type { AgentMcpScope } from "../agent/mcp-scope.ts"
@@ -98,7 +99,9 @@ export const createExecutor = ({
   const resolveTarget = (info: Automation.Info, target: Automation.Target | undefined): Automation.Target | undefined =>
     target ??
     info.target ??
-    (info.actor.type === "session" ? { type: "send", sessionId: info.actor.sessionId } : undefined)
+    (info.actor.type === "session"
+      ? { type: "send", sessionId: SessionSchema.Reference.make(info.actor.sessionId) }
+      : undefined)
 
   const deliverPrompt = Effect.fn("Automation.deliverPrompt")(function* (
     info: Automation.Info,
