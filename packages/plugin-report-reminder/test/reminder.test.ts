@@ -1,19 +1,14 @@
 import { assert, describe, it } from "@effect/vitest"
 import type { Context } from "@vibest/plugin/builtin"
-import { Brand, Effect, Stream } from "effect"
+import { Project } from "@vibest/schema/project"
+import { Session } from "@vibest/schema/session"
+import { Effect, Stream } from "effect"
 
 import reminder from "../src/index.ts"
 
-type SessionId = string & Brand.Brand<"Session.Id">
-
-type ProjectId = string & Brand.Brand<"Project.Id">
-
-const sessionId = Brand.nominal<SessionId>()
-const projectId = Brand.nominal<ProjectId>()
-
-const S = "ses_333333333333SessionUnder001"
-const E = "ses_222222222222EntrySess000001"
-const PROJECT = "prj_111111111111ProjectUnder001"
+const S = Session.Id.make("ses_333333333333SessionUnder01")
+const E = Session.Id.make("ses_222222222222EntrySess00001")
+const PROJECT = Project.Id.make("prj_111111111111ProjectUnder01")
 
 const succeeded = (execution: number) => ({
   aggregate: S,
@@ -65,9 +60,9 @@ describe("vibest.report-reminder", () => {
             list: () => Effect.succeed([]),
             get: () =>
               Effect.succeed({
-                sessionId: sessionId(S),
-                projectId: projectId(PROJECT),
-                parentSessionId: sessionId(E),
+                sessionId: S,
+                projectId: PROJECT,
+                parentSessionId: E,
                 title: "sub",
                 agent: "general",
                 harness: "pi",
@@ -82,7 +77,7 @@ describe("vibest.report-reminder", () => {
                 state: "idle",
                 createdAt: 0,
                 activeAt: 0,
-              }),
+              } satisfies Session.Info),
             status: () => Effect.succeed(undefined),
             sentIn: (_, execution) => Effect.succeed(stored.get(execution) ?? 0),
             send: (_, input) => Effect.sync(() => void requests.push(input.requestId ?? "")),

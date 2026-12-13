@@ -2,12 +2,12 @@ import type { Id as HarnessId } from "@vibest/schema/harness"
 import { Project } from "@vibest/schema/project"
 import { Session } from "@vibest/schema/session"
 
-import type { NewSession } from "./database/rows.ts"
-import type { HarnessesDomain } from "./plugin/domains.ts"
-import { onMachine } from "./project/info.ts"
-import type { ProjectStore } from "./project/store.ts"
-import type { Interface as Sessions } from "./session.ts"
-import type { SessionStore } from "./session/store.ts"
+import type { NewSession } from "../src/database/rows.ts"
+import type { HarnessesDomain } from "../src/plugin/domains.ts"
+import { onMachine } from "../src/project/info.ts"
+import type { ProjectStore } from "../src/project/store.ts"
+import type { Interface as Sessions } from "../src/session.ts"
+import type { SessionStore } from "../src/session/store.ts"
 
 declare const sessions: Sessions
 declare const projectStore: ProjectStore.Interface
