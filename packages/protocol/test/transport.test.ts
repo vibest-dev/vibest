@@ -38,7 +38,11 @@ describe("conditional HTTP transport", () => {
     assert.include(spec.info.description, "403 Forbidden")
     assert.include(spec.info.description, "503 ServerStopping")
     assert.include(spec.info.description, "MachineUnavailable")
+    assert.include(spec.info.description, "MachineNotFound")
     assert.include(spec.info.description, "MachineIncompatible")
+    assert.include(spec.info.description, "ProtocolRejected")
+    assert.include(spec.info.description, "localization")
+    assert.include(spec.info.description, "prefer is not forwarded")
     assert.notInclude(spec.info.description, "invalid bearer token")
     assert.notInclude(spec.info.description, "browser page")
 

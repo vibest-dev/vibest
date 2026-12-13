@@ -117,8 +117,10 @@ of a file holding the whole answer, its size, the TypeScript type of what it hol
 holds. The CLI sends it only from an agent session (`VIBEST_SESSION_ID` set) on a command that prints a server answer;
 a person running a command always gets the whole answer. This is a buffered JSON 200 only: an event stream, an empty
 answer, an error and a smaller JSON answer stay as they are. It holds on the Unix socket and the TCP listener, and for
-a call sent to another machine with `--machine`, whose file is written on the caller's machine (`prefer` is not
-forwarded). A session's file goes to its own folder in the
+a call sent to another machine with `--machine`: ids in the peer body are localized on the caller first, then the spill
+file is written on the caller's machine (`prefer` is not forwarded). An unknown target is `404 MachineNotFound`. A
+local generation preflight that refuses the peer is `MachineIncompatible`; a peer that refuses the protocol answers
+`409 ProtocolRejected`. A session's file goes to its own folder in the
 project scratchpad (`<scratchpad>/<sessionId>/`); another client that asks without a session gets its file in
 `~/.vibest/tool-output`. The file is named by
 the hash of its content, so asking again for the same answer reuses it, and it is kept 7 days; an agent's file has its

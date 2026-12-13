@@ -168,8 +168,8 @@ const listener = Layer.unwrap(
       Layer.provide(schemaErrorLayer),
       Layer.merge(authLayer),
       Layer.merge(frameworkResponseLayer),
-      Layer.merge(Forward.tcpLayer),
       Layer.merge(AnswerSpill.tcpLayer),
+      Layer.merge(Forward.tcpLayer),
     )
 
     const endpoint = Layer.effect(

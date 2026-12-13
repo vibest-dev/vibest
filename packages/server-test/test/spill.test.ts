@@ -2,22 +2,33 @@ import fs from "node:fs"
 import http from "node:http"
 import path from "node:path"
 
+import { BunHttpServer } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
+import { PluginLoader } from "@vibest/core/plugin"
 import { Project } from "@vibest/core/project"
 import { SessionStore } from "@vibest/core/session/store"
 import { Output } from "@vibest/protocol/output"
 import { sessionHeaders } from "@vibest/protocol/protocol"
-import { MACHINE_HEADER, MINIMAL_ANSWER, PREFER_HEADER, PROJECT_HEADER, PROTOCOL_HEADER } from "@vibest/schema/headers"
+import {
+  AUTHORIZATION_HEADER,
+  bearer,
+  MACHINE_HEADER,
+  MINIMAL_ANSWER,
+  PREFER_HEADER,
+  PROJECT_HEADER,
+  PROTOCOL_HEADER,
+} from "@vibest/schema/headers"
 import { ProjectId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import { SPILL_BYTES } from "@vibest/schema/spill"
 import { PROTOCOL } from "@vibest/schema/version"
 import * as Server from "@vibest/server/server"
+import * as TcpListener from "@vibest/server/tcp-listener"
 import { CLAUDE, makeRepository, newSessionId, projectOf, testLayer } from "@vibest/testkit/fakes"
-import { peerSession, twoMachines } from "@vibest/testkit/machines-fakes"
+import { peerSession, served as unixServed, twoMachines } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
 import { SchemaType } from "@vibest/util/schema-type"
-import { Effect, Layer } from "effect"
+import { Duration, Effect, Layer } from "effect"
 
 const served = () =>
   Server.layer.pipe(
@@ -26,12 +37,57 @@ const served = () =>
     Layer.provideMerge(testLayer({ harnesses: [CLAUDE] })),
   )
 
+const listenerDeps = Layer.merge(
+  Layer.succeed(
+    TcpListener.ListenerLayer,
+    BunHttpServer.layerServer({
+      hostname: "127.0.0.1",
+      port: 0,
+      gracefulShutdownTimeout: Duration.millis(100),
+    }),
+  ),
+  Layer.succeed(PluginLoader, Platform.makePluginLoader()),
+)
+
+const servedWithTcp = (options?: Parameters<typeof unixServed>[0]) => {
+  const base = unixServed(options)
+
+  return Layer.merge(TcpListener.layer.pipe(Layer.provide(listenerDeps), Layer.provide(base)), base)
+}
+
 const call = (socketPath: string, method: string, path: string, headers: Record<string, string>, body?: string) =>
   Effect.promise(
     () =>
       new Promise<{ readonly status: number; readonly text: string }>((resolve, reject) => {
         const req = http.request(
           { socketPath, method, path, headers: { "content-type": "application/json", ...headers } },
+          (res) => {
+            let text = ""
+            res.setEncoding("utf8")
+            res.on("data", (chunk: string) => {
+              text += chunk
+            })
+            res.on("end", () => resolve({ status: res.statusCode ?? 0, text }))
+          },
+        )
+
+        req.on("error", reject)
+        req.end(body)
+      }),
+  )
+
+const tcpCall = (port: number, method: string, path: string, headers: Record<string, string>, body?: string) =>
+  Effect.promise(
+    () =>
+      new Promise<{ readonly status: number; readonly text: string }>((resolve, reject) => {
+        const req = http.request(
+          {
+            hostname: "127.0.0.1",
+            port,
+            method,
+            path,
+            headers: { "content-type": "application/json", ...headers },
+          },
           (res) => {
             let text = ""
             res.setEncoding("utf8")
@@ -199,6 +255,35 @@ describe("an answer over SPILL_BYTES", () => {
       })
 
       const spilled = JSON.parse(small.text)
+      assert.strictEqual(spilled.truncated, true)
+      assert.strictEqual(spilled.itemCount, 15)
+      assert.isTrue(spilled.outputFile.startsWith(a.layout.toolOutput))
+      assert.strictEqual(JSON.parse(fs.readFileSync(spilled.outputFile, "utf8")).data.length, 15)
+    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
+
+  it.live("from another machine over TCP is written on the caller's machine, as on the Unix socket", () =>
+    Effect.gen(function* () {
+      const { a, b } = yield* twoMachines({ servedA: servedWithTcp })
+      const tcp = yield* a.run(TcpListener.Service)
+      const onB = { [PROTOCOL_HEADER]: String(PROTOCOL), [PROJECT_HEADER]: b.project }
+      const title = "t".repeat(2_000)
+
+      for (let index = 0; index < 15; index++)
+        assert.strictEqual(
+          (yield* call(b.layout.socket, "POST", "/api/issue", onB, JSON.stringify({ title }))).status,
+          200,
+        )
+
+      const small = yield* tcpCall(tcp.port, "GET", "/api/issue?limit=500", {
+        [AUTHORIZATION_HEADER]: bearer(tcp.token),
+        [PROTOCOL_HEADER]: String(PROTOCOL),
+        [MACHINE_HEADER]: "mb",
+        [PREFER_HEADER]: MINIMAL_ANSWER,
+      })
+
+      const spilled = JSON.parse(small.text)
+      assert.strictEqual(small.status, 200, small.text.slice(0, 200))
       assert.strictEqual(spilled.truncated, true)
       assert.strictEqual(spilled.itemCount, 15)
       assert.isTrue(spilled.outputFile.startsWith(a.layout.toolOutput))

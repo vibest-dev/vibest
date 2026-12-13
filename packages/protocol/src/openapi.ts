@@ -136,7 +136,7 @@ export const withContract =
     const info = {
       ...spec.info,
       description:
-        "On TCP, an Origin header is refused with 403 Forbidden, and a closing listener answers 503 ServerStopping. A forwarded call returns the peer's status and body; no HTTP answer is MachineUnavailable, and a refused generation is MachineIncompatible.",
+        "On TCP, an Origin header is refused with 403 Forbidden, and a closing listener answers 503 ServerStopping. An unknown machine is 404 MachineNotFound. A local generation preflight that refuses the peer is MachineIncompatible; a peer that refuses the protocol answers 409 ProtocolRejected. A forwarded call returns the peer's status and body after caller-local id localization; prefer is not forwarded, and a Prefer: return=minimal spill is written on the caller. No HTTP answer is MachineUnavailable.",
       "x-vibest-generation": GENERATION,
     }
 
