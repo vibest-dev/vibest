@@ -93,18 +93,29 @@ describe("the remote caller", () => {
       )
       assert.deepStrictEqual(yield* remotes, [{ id: remote, name: "mac-mini-2" }])
 
-      const answered: Array<string | undefined> = []
-
-      for (const call of [
-        client["server.session"]["session.run"]({ payload: { agent: "general", prompt: "x", callerEnv: {} } }),
-        client["server.session"]["session.claim"]({
-          headers: {},
-          payload: { agent: "coordinator", terminal: { id: "t1" } },
-        }),
-        client["server.machine"]["machine.add"]({ payload: { name: "mc", target: ssh("c-host") } }),
-      ] as ReadonlyArray<Effect.Effect<unknown, unknown>>)
-        answered.push(failureTag(yield* Effect.exit(as(call))))
-      assert.deepStrictEqual(answered, ["NoCallingSession", "Forbidden", "InvalidCaller"])
+      for (const [method, call] of [
+        [
+          "session.run",
+          client["server.session"]["session.run"]({ payload: { agent: "general", prompt: "x", callerEnv: {} } }),
+        ],
+        [
+          "session.claim",
+          client["server.session"]["session.claim"]({
+            headers: {},
+            payload: { agent: "coordinator", terminal: { id: "t1" } },
+          }),
+        ],
+        ["session.attach", client["server.session"]["session.attach"]({ headers: {}, payload: { callerEnv: {} } })],
+        ["debug.heapDump", client["server.debug"]["debug.heapDump"]({ payload: {} })],
+        [
+          "experimental.agent.restart",
+          client["server.agent"]["experimental.agent.restart"]({ payload: { sessionIds: ["ses_x"] } }),
+        ],
+        ["hook.ready", client["server.hook"]["hook.ready"]({ params: { harness: "pi" }, payload: {} })],
+        ["inbox.take", client["server.inbox"]["inbox.take"]({})],
+        ["machine.add", client["server.machine"]["machine.add"]({ payload: { name: "mc", target: ssh("c-host") } })],
+      ] as ReadonlyArray<readonly [string, Effect.Effect<unknown, unknown>]>)
+        assert.strictEqual(failureTag(yield* Effect.exit(as(call))), "InvalidCaller", method)
       assert.strictEqual(
         failureTag(yield* Effect.exit(as(client["server.server"]["server.stop"]({ payload: { instance: "x" } })))),
         "Forbidden",
