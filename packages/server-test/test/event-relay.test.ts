@@ -32,9 +32,9 @@ import type { HarnessInfo } from "@vibest/schema/session"
 import { PROTOCOL } from "@vibest/schema/version"
 import { CallerGuardsLive } from "@vibest/server/gates"
 import { makeRepository, newSessionId, projectOf, tempDirectory, until, untilVirtual } from "@vibest/testkit/fakes"
-import { failureTag, Net, served, ssh } from "@vibest/testkit/machines-fakes"
+import { Net, served, ssh } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
-import { Deferred, Effect, Layer, Queue, Schema, Stream } from "effect"
+import { Deferred, Effect, FileSystem, Layer, Queue, Schema, Stream } from "effect"
 import { Etag, HttpPlatform, HttpRouter } from "effect/http"
 import { HttpApi, HttpApiBuilder } from "effect/http-api"
 
@@ -367,17 +367,27 @@ describe("the event stream with remote machines", () => {
 
         assert.strictEqual(archived.durable.aggregateId, `box2/${bSub}`)
 
-        const searched = yield* Effect.exit(
-          withHeaders(
-            a.raw["server.project"]["project.search"]({
-              headers: {},
-              query: { query: `missingbox/${bSub}` },
+        const aRepo = yield* a.run(makeRepository)
+        const aProject = yield* a.run(projectOf(aRepo))
+        const memoryDir = `${a.layout.project(aProject)}/memory`
+        yield* a.run(
+          Effect.flatMap(FileSystem.FileSystem, (fs) =>
+            Effect.gen(function* () {
+              yield* fs.makeDirectory(memoryDir, { recursive: true })
+              yield* fs.writeFileString(`${memoryDir}/note.md`, "scoped-hit-marker for project search\n")
             }),
-            cliHeaders(),
           ),
         )
 
-        assert.notStrictEqual(failureTag(searched), "MachineNotFound")
+        const searched = yield* withHeaders(
+          a.raw["server.project"]["project.search"]({
+            headers: {},
+            query: { query: "scoped-hit-marker" },
+          }),
+          cliHeaders(aProject),
+        )
+
+        assert.isTrue(searched.data.some((hit) => hit.includes("scoped-hit-marker")))
 
         yield* a.cli(a.raw["server.machine"]["machine.remove"]({ params: { machine: "box2" } }))
 

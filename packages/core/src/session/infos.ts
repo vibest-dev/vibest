@@ -7,6 +7,7 @@ import { ChildProcessSpawner } from "effect/process"
 
 import { archived, exitedAt, type SessionRow, terminalOf } from "../database/rows.ts"
 import { PlatformNode } from "../effect/platform.ts"
+import { Identity } from "../identity.ts"
 import { InboxStore } from "../inbox/store.ts"
 import { unseenTurn } from "../project/activity.ts"
 import { workspaceGit } from "../project/create.ts"
@@ -15,7 +16,7 @@ import { RemoteStore } from "../remote/store.ts"
 import { Runtimes } from "../runtime/registry.ts"
 import { gitState } from "../worktree.ts"
 import { Git } from "../worktree/git.ts"
-import { resolveEdgeRefs } from "./sql-edges.ts"
+import { projectSessionRefs, resolveEdgeRefs } from "./sql-edges.ts"
 import { SessionStore, type SessionFilter, requireSession } from "./store.ts"
 
 export * as Infos from "./infos.ts"
@@ -64,6 +65,7 @@ export const make = Effect.gen(function* () {
   const runtimes = yield* Runtimes.Service
   const projectStore = yield* ProjectStore.Service
   const remoteStore = yield* RemoteStore.Service
+  const self = yield* Identity.Service
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
@@ -132,12 +134,18 @@ export const make = Effect.gen(function* () {
       })),
     )
 
+  const present = (rows: ReadonlyArray<SessionSchema.Info>): Effect.Effect<ReadonlyArray<SessionSchema.Info>> =>
+    Effect.gen(function* () {
+      const names = new Map((yield* remoteStore.machines).map((row) => [row.machineId, row.name]))
+
+      return rows.map((row) => ({ ...row, to: projectSessionRefs(row.to, names, self) }))
+    })
+
   const infos = (rows: ReadonlyArray<SessionRow>, waiting: ReadonlySet<string>) =>
     Effect.gen(function* () {
       const ids = rows.map((row) => row.id)
       const briefs = yield* sessionStore.sessionBriefs(ids)
       const edges = yield* sessionStore.sessionEdges(ids)
-      const machineNames = new Map((yield* remoteStore.machines).map((row) => [row.machineId, row.name]))
 
       return yield* Effect.forEach(
         rows,
@@ -159,7 +167,7 @@ export const make = Effect.gen(function* () {
                 ...(row.process?.routing && { routing: row.process.routing }),
                 directory,
                 terminal: terminalOf(row),
-                to: resolveEdgeRefs(edges.get(row.id) ?? [], machineNames),
+                to: resolveEdgeRefs(edges.get(row.id) ?? []),
                 task: taskOf(briefs.get(row.id)?.task ?? null),
                 execution: executionOf(row),
                 state: stateOf(row, waiting.has(row.id)),
@@ -208,7 +216,7 @@ export const make = Effect.gen(function* () {
     ),
   )
 
-  return { get, result, status, list, statuses, sentIn: inboxStore.sentIn }
+  return { get, result, status, list, statuses, present, sentIn: inboxStore.sentIn }
 })
 
 export type Interface = Effect.Success<typeof make>
@@ -225,6 +233,7 @@ export const node = LayerNode.make({
     InboxStore.node,
     ProjectStore.node,
     RemoteStore.node,
+    Identity.node,
     Runtimes.node,
     Git.node,
     PlatformNode.childProcessSpawner,

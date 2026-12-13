@@ -1,8 +1,9 @@
 import { IssueStore } from "@vibest/core/issue/store"
 import { Remote } from "@vibest/core/machine/remote"
 import { VibestApi } from "@vibest/protocol/api"
+import { Caller } from "@vibest/protocol/middleware"
 import { pageOf, pageReply, pageRequest } from "@vibest/schema/page"
-import { Effect } from "effect"
+import { Effect, Predicate } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 
 import * as Listing from "../listing.ts"
@@ -61,7 +62,12 @@ export const IssueHandler = HttpApiBuilder.group(VibestApi, "server.issue", (han
           )
 
           const rows = [
-            ...(yield* listing.onIssue(issue.projectId, issue.sessions)),
+            ...(yield* listing.onIssue(
+              issue.projectId,
+              issue.sessions,
+              undefined,
+              Predicate.isTagged(yield* Caller, "Remote"),
+            )),
             ...away.sessions.filter((session) => named.has(session.sessionId)),
           ]
 

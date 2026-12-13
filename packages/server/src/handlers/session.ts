@@ -176,7 +176,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
               ...pageReply(
                 Listing.mergedPage(
                   [
-                    ...(yield* listing.onIssue(projectId, sessions, page)),
+                    ...(yield* listing.onIssue(projectId, sessions, page, Predicate.isTagged(reached, "Remote"))),
                     ...Listing.afterAnchor(
                       away.sessions.filter((session) => named.has(session.sessionId)),
                       page.after,
@@ -202,9 +202,14 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
       )
       .handle("session.get", ({ params: { sessionId: id } }) =>
         Effect.gen(function* () {
-          const resolved = yield* sessionStore.resolveSession(id, (yield* reach("session.get")).scope)
+          const { scope } = yield* reach("session.get")
+          const resolved = yield* sessionStore.resolveSession(id, scope)
+          const result = yield* sessions.result(resolved)
 
-          return yield* sessions.result(resolved)
+          if (scope !== undefined) return result
+          const presented = yield* sessions.present([result.session])
+
+          return { ...result, session: presented[0] ?? result.session }
         }),
       )
       .handle("session.status", () => Effect.flatMap(listScope(undefined), listing.statuses))

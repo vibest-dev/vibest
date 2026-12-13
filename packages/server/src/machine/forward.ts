@@ -14,6 +14,7 @@ import { peerHeaders } from "@vibest/protocol/protocol"
 import { EventStream } from "@vibest/schema/event-stream"
 import { HEADERS, MACHINE_HEADER, VIA_HEADER } from "@vibest/schema/headers"
 import { address, isSessionReference, parseAddress, SessionReference } from "@vibest/schema/id"
+import { Issue } from "@vibest/schema/issue"
 import { MachineIncompatible, MachineUnavailable, MachineNotFound, OutboxItem } from "@vibest/schema/machine"
 import { CloneStep, Project } from "@vibest/schema/project"
 import { HandoffRefused, Session, SessionNotFound } from "@vibest/schema/session"
@@ -63,6 +64,8 @@ const parsed = (text: string) => {
 const decodeResult = Schema.decodeUnknownEffect(Session.Result)
 
 const decodeSessions = Schema.decodeUnknownEffect(Schema.Array(Session.Info))
+
+const decodeIssueResult = Schema.decodeUnknownEffect(Issue.Result)
 
 const decodeProjects = Schema.decodeUnknownEffect(Schema.Array(Project.Info))
 
@@ -258,20 +261,22 @@ const make = (callerOf: CallerOf) =>
                 ? yield* got(name, text)
                 : method === "session.list"
                   ? yield* listedSessions(name, text)
-                  : method === "project.list"
-                    ? yield* listedProjects(name, text)
-                    : method === "session.status"
-                      ? JSON.stringify(
-                          Object.fromEntries(
-                            Object.entries(JSON.parse(text)).map(([id, status]) => [
-                              id,
-                              { ...Object(status), machine: name },
-                            ]),
-                          ),
-                        )
-                      : method === "session.read"
-                        ? yield* withTerminal(name, text, yield* get)
-                        : text
+                  : method === "issue.get"
+                    ? yield* gotIssue(name, text)
+                    : method === "project.list"
+                      ? yield* listedProjects(name, text)
+                      : method === "session.status"
+                        ? JSON.stringify(
+                            Object.fromEntries(
+                              Object.entries(JSON.parse(text)).map(([id, status]) => [
+                                id,
+                                { ...Object(status), machine: name },
+                              ]),
+                            ),
+                          )
+                        : method === "session.read"
+                          ? yield* withTerminal(name, text, yield* get)
+                          : text
 
           return HttpServerResponse.text(yield* localizeText(name, schemas, shown), {
             status: response.status,
@@ -293,6 +298,14 @@ const make = (callerOf: CallerOf) =>
           const data = yield* machines.viewSessions(name, yield* decodeSessions(page.data).pipe(Effect.orDie))
 
           return JSON.stringify({ ...page, data })
+        })
+
+      const gotIssue = (name: string, text: string) =>
+        Effect.gen(function* () {
+          const result = yield* decodeIssueResult(JSON.parse(text)).pipe(Effect.orDie)
+          const sessions = yield* machines.viewSessions(name, result.sessions)
+
+          return JSON.stringify({ ...result, sessions })
         })
 
       const listedProjects = (name: string, text: string) =>

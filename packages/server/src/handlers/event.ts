@@ -31,10 +31,10 @@ export const EventHandler = HttpApiBuilder.group(VibestApi, "server.event", (han
             if (Predicate.isTagged(caller, "Session"))
               return yield* feed.subscribe({ types, project: caller.projectId })
 
-            if (Predicate.isTagged(caller, "Remote")) return yield* feed.subscribe({ types })
+            if (Predicate.isTagged(caller, "Remote")) return yield* feed.subscribe({ types, present: false })
 
             const relayed = yield* relay.open(feed.item, types)
-            const local = yield* feed.subscribe({ types })
+            const local = yield* feed.subscribe({ types, present: true })
             const connected = yield* Deferred.make<void>()
 
             return Stream.merge(

@@ -41,6 +41,7 @@ import { MachineInfo } from "../remote/machine-info.ts"
 import type { MachineRow } from "../remote/sql.ts"
 import { RemoteStore } from "../remote/store.ts"
 import { Runtimes } from "../runtime/registry.ts"
+import { projectSessionRefs } from "../session/sql-edges.ts"
 import { SessionStore } from "../session/store.ts"
 import { EXIT_WAIT, Link, MachineDown, type MachineRejected, unrejected } from "./link.ts"
 
@@ -545,19 +546,16 @@ const make = Effect.gen(function* () {
         ...row,
         machine: name,
         terminal: placed[i]!.terminal,
-        to: row.to.map((ref) => {
-          const known = ref.machine === undefined ? undefined : (names.get(ref.machine) ?? ref.machine)
-
-          if (known === undefined) {
+        to: projectSessionRefs(
+          row.to.map((ref) => {
+            if (ref.machine !== undefined) return ref
             const parsed = parseAddress(ref.sessionId)
 
             return { sessionId: parsed.machine === undefined ? address(name, ref.sessionId) : ref.sessionId }
-          }
-
-          if (known === self.id || known === self.name) return { sessionId: ref.sessionId }
-
-          return { sessionId: ref.sessionId, machine: known }
-        }),
+          }),
+          names,
+          self,
+        ),
       }))
     })
 

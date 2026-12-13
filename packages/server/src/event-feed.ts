@@ -9,6 +9,7 @@ import {
   TerminalSeen,
   TerminalState,
 } from "@vibest/core/bus"
+import { Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import { EventDeliveryFailed } from "@vibest/protocol/errors"
 import { type PublicDurableEvent, PublicEvents, toPublic } from "@vibest/schema/durable-event-manifest"
@@ -65,6 +66,7 @@ interface Subscriber {
   readonly queue: Queue.Queue<string, EventDeliveryFailed>
   readonly types: ReadonlySet<string> | undefined
   readonly project: string | undefined
+  readonly present: boolean
   queued: number
 }
 
@@ -73,6 +75,7 @@ const selected = (subscriber: Subscriber, type: string) => subscriber.types === 
 export interface SubscribeInput {
   readonly types?: ReadonlyArray<string> | undefined
   readonly project?: string | undefined
+  readonly present?: boolean | undefined
 }
 
 export interface Interface {
@@ -89,6 +92,7 @@ export const layer = Layer.effect(
   Effect.gen(function* () {
     const bus = yield* Bus.Service
     const listing = yield* Listing.Service
+    const sessions = yield* Session.Service
     const sessionStore = yield* SessionStore.Service
     const subscribers = new Set<Subscriber>()
     const ids = Identifier.make()
@@ -112,19 +116,19 @@ export const layer = Layer.effect(
 
     const ofSession = (sessionId: string) => Effect.map(sessionStore.projectOfSession(sessionId), (p) => p ?? "")
 
-    const projectOfItem = (item: EventStream.Item): Effect.Effect<string | null> => {
-      switch (item.type) {
+    const projectOfItem = (row: EventStream.Item): Effect.Effect<string | null> => {
+      switch (row.type) {
         case "project.updated":
-          return Effect.succeed(item.data.project.projectId)
+          return Effect.succeed(row.data.project.projectId)
         case "project.removed":
         case "session.removed":
-          return Effect.succeed(item.data.projectId)
+          return Effect.succeed(row.data.projectId)
         case "session.updated":
-          return Effect.succeed(item.data.session.projectId)
+          return Effect.succeed(row.data.session.projectId)
         case "session.status":
-          return ofSession(item.data.status.sessionId)
+          return ofSession(row.data.status.sessionId)
         case "issue.updated":
-          return Effect.succeed(item.data.issue.projectId)
+          return Effect.succeed(row.data.issue.projectId)
         default:
           return Effect.succeed(null)
       }
@@ -141,19 +145,40 @@ export const layer = Layer.effect(
       }
     }
 
-    const deliver = (type: string, text: string, project: Effect.Effect<string | null>) =>
+    const presented = (row: EventStream.Item) =>
+      row.type !== "session.updated"
+        ? Effect.succeed(row)
+        : sessions
+            .present([row.data.session])
+            .pipe(Effect.map((shown) => EventStream.withSession(row, shown[0] ?? row.data.session)))
+
+    const deliver = (type: string, row: EventStream.Item, project: Effect.Effect<string | null>) =>
       Effect.gen(function* () {
         const receivers = Array.from(subscribers).filter((subscriber) => selected(subscriber, type))
         const owner = receivers.some((subscriber) => subscriber.project !== undefined) ? yield* project : null
+        const named = receivers.some((subscriber) => subscriber.present) ? yield* presented(row) : row
+
+        for (const subscriber of receivers)
+          if (subscriber.project === undefined || owner === null || owner === subscriber.project)
+            offer(subscriber, frame(subscriber.present ? named : row))
+      })
+
+    const publish = (row: EventStream.Item) => deliver(row.type, row, projectOfItem(row))
+
+    const publishFact = (event: PublicDurableEvent) =>
+      Effect.gen(function* () {
+        const receivers = Array.from(subscribers).filter((subscriber) => selected(subscriber, event.type))
+
+        const owner = receivers.some((subscriber) => subscriber.project !== undefined)
+          ? yield* projectOfFact(event)
+          : null
+
+        const text = factFrame(event)
 
         for (const subscriber of receivers)
           if (subscriber.project === undefined || owner === null || owner === subscriber.project)
             offer(subscriber, text)
       })
-
-    const publish = (event: EventStream.Item) => deliver(event.type, frame(event), projectOfItem(event))
-
-    const publishFact = (event: PublicDurableEvent) => deliver(event.type, factFrame(event), projectOfFact(event))
 
     const failAll = (message: string) =>
       Effect.sync(() => {
@@ -198,6 +223,7 @@ export const layer = Layer.effect(
             queue,
             types: input.types === undefined || input.types.length === 0 ? undefined : new Set(input.types),
             project: input.project,
+            present: input.present !== false,
             queued: 0,
           })),
           (subscriber) =>
@@ -224,5 +250,5 @@ export const layer = Layer.effect(
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [Bus.node, Listing.node, SessionStore.node],
+  deps: [Bus.node, Listing.node, Session.node, SessionStore.node],
 })

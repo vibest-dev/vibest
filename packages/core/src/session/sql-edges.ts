@@ -26,13 +26,26 @@ export type EdgeSpec<R = SessionRef> =
 
 export const resolveEdgeRefs = (
   edges: ReadonlyArray<{ readonly id: string; readonly remote?: string }>,
-  machineByRemote: ReadonlyMap<string, string>,
 ): ReadonlyArray<SessionRef> =>
   edges.map((edge) =>
-    edge.remote === undefined
-      ? { sessionId: edge.id }
-      : { sessionId: edge.id, machine: machineByRemote.get(edge.remote) ?? edge.remote },
+    edge.remote === undefined ? { sessionId: edge.id } : { sessionId: edge.id, machine: edge.remote },
   )
+
+export const projectSessionRefs = (
+  refs: ReadonlyArray<SessionRef>,
+  names: ReadonlyMap<string, string>,
+  self: { readonly id: string; readonly name: string },
+): ReadonlyArray<SessionRef> =>
+  refs.map((ref) => {
+    if (ref.machine === undefined) return ref
+
+    if (ref.machine === self.id) return { sessionId: ref.sessionId }
+    const name = names.get(ref.machine)
+
+    if (name === undefined) return ref
+
+    return name === self.name ? { sessionId: ref.sessionId } : { sessionId: ref.sessionId, machine: name }
+  })
 
 export const dedupePairs = <T>(
   items: ReadonlyArray<readonly [T, T]>,
