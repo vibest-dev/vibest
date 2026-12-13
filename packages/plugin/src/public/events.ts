@@ -11,6 +11,4 @@ export const ChooseWrites = ChooseBefore.mapFields(Struct.pick(["agent"]))
 
 export const ExecuteBefore = PluginContext.ToolExecution
 
-export const SessionInfo = Session.Info
-
 export const SendInput = Session.SendInput
