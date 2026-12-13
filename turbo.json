@@ -10,9 +10,6 @@
   "globalPassThroughEnv": ["VITEST_MAX_WORKERS"],
   "globalDependencies": [
     "mise.toml",
-    "tools/tsconfig/base.json",
-    "tools/tsconfig/neutral.json",
-    "tools/tsconfig/web-globals.d.ts",
     "packages/testkit/src/**",
     "vitest.config.ts",
     "vitest.globalSetup.ts",
@@ -52,16 +49,19 @@
       ],
       "outputs": ["dist/npm/**", "dist/github/**"]
     },
+    "@vibest/schema#build": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist/library/**"]
+    },
+    "@vibest/plugin#build": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist/library/**"]
+    },
     "pack:npm": {
-      "dependsOn": ["^pack:npm"],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/pnpm-workspace.yaml",
-        "$TURBO_ROOT$/tools/pack-library.ts",
-        "$TURBO_ROOT$/NOTICE",
-        "$TURBO_ROOT$/LICENSE"
-      ],
-      "outputs": ["dist/**"]
+      "dependsOn": ["build"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/NOTICE", "$TURBO_ROOT$/pnpm-workspace.yaml"],
+      "cache": false,
+      "outputs": ["dist/npm/**"]
     },
     "@vibest/a2ui#codegen": {
       "inputs": ["src/**", "cards/**", "script/**", "package.json"],
@@ -90,7 +90,7 @@
     },
     "@vibest/harness-claude#build": {
       "dependsOn": ["^build"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/cli/package.json"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/cli/package.json", "$TURBO_ROOT$/NOTICE"],
       "outputs": ["dist/**"]
     },
     "@vibest/harness-pi#build": {
@@ -104,15 +104,39 @@
       "outputs": ["dist/**"]
     },
     "lint": {
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/.oxlintrc.json", "$TURBO_ROOT$/tools/oxlint/**"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/.oxlintrc.json",
+        "$TURBO_ROOT$/tools/oxlint/**",
+        "!$TURBO_ROOT$/tools/oxlint/{.turbo,node_modules}/**"
+      ],
       "outputs": []
     },
     "//#lint:root": {
-      "inputs": ["$TURBO_DEFAULT$", "!docs/**", "!**/*.md"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!docs/**",
+        "!**/*.md",
+        "$TURBO_ROOT$/.oxlintrc.json",
+        "$TURBO_ROOT$/tools/oxlint/**",
+        "!$TURBO_ROOT$/tools/oxlint/{.turbo,node_modules}/**"
+      ],
       "outputs": []
     },
     "typecheck": {
       "dependsOn": ["^typecheck"]
+    },
+    "@vibest/harness-agy#typecheck": {
+      "dependsOn": ["^typecheck"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/cli/package.json"]
+    },
+    "@vibest/harness-grok#typecheck": {
+      "dependsOn": ["^typecheck"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/cli/package.json"]
+    },
+    "@vibest/harness-claude#typecheck": {
+      "dependsOn": ["^typecheck"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/cli/package.json"]
     },
     "test": {
       "dependsOn": ["^typecheck"],
@@ -158,8 +182,9 @@
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/cli/package.json"],
       "outputs": []
     },
-    "//#test:oxlint": {
-      "inputs": ["tools/oxlint/**", ".oxlintrc.json"],
+    "@vibest/oxlint#test": {
+      "dependsOn": ["^typecheck"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/.oxlintrc.json"],
       "outputs": []
     },
     "@vibest/e2e#test": {

@@ -8,7 +8,7 @@
     "./fakes/*": "./fakes/*.ts"
   },
   "scripts": {
-    "typecheck": "tsrs --noEmit --fast && tsrs --noEmit --fast -p test/tsconfig.json && tsrs --noEmit --fast -p fakes/tsconfig.json",
+    "typecheck": "tsrs --noEmit --fast && tsrs --noEmit --fast -p tsconfig.check.json",
     "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/core/",
     "lint": "cd ../.. && oxlint packages/core"
   },
@@ -23,8 +23,10 @@
     "@effect/platform-bun": "catalog:",
     "@effect/platform-node-shared": "catalog:",
     "@effect/sql-sqlite-bun": "catalog:",
+    "@types/bun": "catalog:",
     "@vibest/client": "workspace:*",
     "@vibest/protocol": "workspace:*",
-    "@vibest/runtime-herdr": "workspace:*"
+    "@vibest/runtime-herdr": "workspace:*",
+    "@vibest/typescript": "workspace:*"
   }
 }

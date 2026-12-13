@@ -1,0 +1,17 @@
+{
+  "name": "@vibest/library",
+  "private": true,
+  "bin": {
+    "vibest-library-build": "./src/build.ts",
+    "vibest-library-pack": "./src/pack.ts"
+  },
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsrs --noEmit --fast",
+    "lint": "oxlint ."
+  },
+  "devDependencies": {
+    "@types/bun": "catalog:",
+    "@vibest/typescript": "workspace:*"
+  }
+}

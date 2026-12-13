@@ -8,7 +8,7 @@
   },
   "scripts": {
     "codegen": "bun script/skill.ts",
-    "typecheck": "tsrs --noEmit --fast && tsrs --noEmit --fast -p tsconfig.script.json && tsrs --noEmit --fast -p test/tsconfig.json",
+    "typecheck": "tsrs --noEmit --fast && tsrs --noEmit --fast -p tsconfig.check.json",
     "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/a2ui",
     "lint": "cd ../.. && oxlint packages/a2ui"
   },
@@ -16,5 +16,9 @@
     "@a2ui/agent": "0.3.0",
     "@a2ui/web_core": "0.17.0",
     "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@types/bun": "catalog:",
+    "@vibest/typescript": "workspace:*"
   }
 }

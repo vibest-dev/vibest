@@ -4,17 +4,19 @@
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {
-    "typecheck": "tsrs --noEmit --fast -p test/tsconfig.json",
+    "typecheck": "tsrs --noEmit --fast",
     "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/runtime-herdr-test/",
     "lint": "cd ../.. && oxlint packages/runtime-herdr-test"
   },
   "devDependencies": {
     "@effect/platform-node-shared": "catalog:",
+    "@types/bun": "catalog:",
     "@vibest/herdr-sdk": "workspace:*",
     "@vibest/plugin": "workspace:*",
     "@vibest/runtime-herdr": "workspace:*",
     "@vibest/schema": "workspace:*",
     "@vibest/testkit": "workspace:*",
+    "@vibest/typescript": "workspace:*",
     "effect": "catalog:"
   }
 }

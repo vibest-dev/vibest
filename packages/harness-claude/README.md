@@ -102,7 +102,7 @@ does not read or change either. The AbovePrompt drain needs an interactive UI: u
 ## API source
 
 `src/plugin.ts` imports types from `claude-code`. Those declarations are not in this repository. `bun scripts/prepare-claude-types.ts`,
-which `pnpm run typecheck` runs before the plugin project (`tsconfig.plugin.json`), writes an ignored cache at
+which `pnpm run typecheck` runs before the plugin project (`tsconfig.check.json`), writes an ignored cache at
 `packages/harness-claude/.cache/claude-code.d.ts`. A cold cache needs network access to GitHub.
 It reuses that file only when its SHA-256 is `e51e637fbbebb2a6a49c4bdc3860a251c2ca2295884822dff0f4c3e3ec802163`, including a copy placed there by hand for offline use. Otherwise it fetches
 `https://raw.githubusercontent.com/anthropics/claude-code/2eff7a8d21c80be48904f62ebdea36d945d7b504/mods/types/claude-code.d.ts` and keeps the result only when that checksum matches.

@@ -28,5 +28,9 @@
     "@vibest/server": "workspace:*",
     "@vibest/util": "workspace:*",
     "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@types/bun": "catalog:",
+    "@vibest/typescript": "workspace:*"
   }
 }

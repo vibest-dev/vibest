@@ -5,12 +5,13 @@
   "type": "module",
   "scripts": {
     "verify": "bun src/verify.ts",
-    "typecheck": "tsrs --noEmit --fast -p tsconfig.json",
+    "typecheck": "tsrs --noEmit --fast",
     "lint": "cd ../.. && oxlint tools/verify"
   },
   "devDependencies": {
     "@types/node": "26.6.11",
     "@vibest/cli": "workspace:*",
+    "@vibest/typescript": "workspace:*",
     "effect": "catalog:"
   }
 }

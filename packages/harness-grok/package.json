@@ -27,8 +27,10 @@
     "lint": "cd ../.. && oxlint packages/harness-grok"
   },
   "devDependencies": {
+    "@types/bun": "catalog:",
     "@vibest/schema": "workspace:*",
     "@vibest/testkit": "workspace:*",
+    "@vibest/typescript": "workspace:*",
     "@vibest/util": "workspace:*"
   }
 }

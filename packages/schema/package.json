@@ -28,7 +28,8 @@
     "access": "public"
   },
   "scripts": {
-    "pack:npm": "bun ../../tools/pack-library.ts",
+    "build": "vibest-library-build",
+    "pack:npm": "vibest-library-pack",
     "typecheck": "tsrs --noEmit --fast",
     "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/schema",
     "lint": "cd ../.. && oxlint packages/schema"
@@ -37,6 +38,8 @@
     "effect": "catalog:"
   },
   "devDependencies": {
-    "@opencode/schema": "catalog:"
+    "@opencode/schema": "catalog:",
+    "@vibest/library": "workspace:*",
+    "@vibest/typescript": "workspace:*"
   }
 }

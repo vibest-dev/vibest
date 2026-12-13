@@ -1,0 +1,4 @@
+{
+  "extends": "@vibest/typescript/neutral.json",
+  "include": ["src"]
+}

@@ -8,7 +8,7 @@
     "./fakes/*": "./fakes/*.ts"
   },
   "scripts": {
-    "typecheck": "tsrs --noEmit --fast && tsrs --noEmit --fast -p fakes/tsconfig.json",
+    "typecheck": "tsrs --noEmit --fast && tsrs --noEmit --fast -p tsconfig.check.json",
     "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/util",
     "lint": "cd ../.. && oxlint packages/util"
   },
@@ -16,6 +16,8 @@
     "effect": "catalog:"
   },
   "devDependencies": {
-    "@effect/vitest": "catalog:"
+    "@effect/vitest": "catalog:",
+    "@types/bun": "catalog:",
+    "@vibest/typescript": "workspace:*"
   }
 }

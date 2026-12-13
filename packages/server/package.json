@@ -7,7 +7,7 @@
     "./*": "./src/*.ts"
   },
   "scripts": {
-    "typecheck": "tsrs --noEmit --fast && tsrs --noEmit --fast -p test/tsconfig.json",
+    "typecheck": "tsrs --noEmit --fast && tsrs --noEmit --fast -p tsconfig.check.json",
     "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/server/",
     "lint": "cd ../.. && oxlint packages/server"
   },
@@ -22,7 +22,9 @@
   },
   "devDependencies": {
     "@effect/platform-bun": "catalog:",
+    "@types/bun": "catalog:",
     "@vibest/plugin-harnesses": "workspace:*",
-    "@vibest/runtime-herdr": "workspace:*"
+    "@vibest/runtime-herdr": "workspace:*",
+    "@vibest/typescript": "workspace:*"
   }
 }

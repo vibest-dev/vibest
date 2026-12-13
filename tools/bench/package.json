@@ -3,11 +3,16 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "typecheck": "tsrs --noEmit --fast",
     "lint": "cd ../.. && oxlint tools/bench"
   },
   "dependencies": {
     "@effect/sql-sqlite-bun": "catalog:",
     "@vibest/core": "workspace:*",
     "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@types/bun": "catalog:",
+    "@vibest/typescript": "workspace:*"
   }
 }
