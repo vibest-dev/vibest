@@ -182,12 +182,7 @@ const make = (callerOf: CallerOf) =>
       const schemasOf = (endpoint: NonNullable<ReturnType<typeof Requests.endpointOf>>, status: number) =>
         [...(status >= 200 && status < 300 ? endpoint.success : endpoint.error)].filter((schema) => !isStream(schema))
 
-      const localizeValue = (name: string, schemas: ReadonlyArray<Schema.Top>, value: Schema.Json) => {
-        if (schemas.length === 0) return Effect.succeed(value)
-        const schema = schemas.length === 1 ? schemas[0]! : Schema.Union(schemas)
-
-        return Address.localized(sessionStore, name, schema, value)
-      }
+      const isCodec = (schema: Schema.Top): schema is Schema.Codec<unknown> => Predicate.hasProperty(schema, "Encoded")
 
       const localizeText = (name: string, schemas: ReadonlyArray<Schema.Top>, text: string) =>
         Effect.gen(function* () {
@@ -195,9 +190,15 @@ const make = (callerOf: CallerOf) =>
           const value = parsed(text)
 
           if (value === undefined) return text
-          const next = yield* localizeValue(name, schemas, value)
+          const schema = schemas.length === 1 ? schemas[0]! : Schema.Union(schemas)
 
-          return next === value ? text : JSON.stringify(next)
+          if (!isCodec(schema)) return text
+
+          const decoded = yield* Schema.decodeUnknownEffect(Schema.toCodecJson(schema))(value).pipe(Effect.orDie)
+          const next = yield* Address.localized(sessionStore, name, schema, decoded)
+          const encoded = yield* Schema.encodeEffect(Schema.toCodecJson(schema))(next).pipe(Effect.orDie)
+
+          return encoded === value ? text : JSON.stringify(encoded)
         })
 
       const localizeEventLine = (name: string, line: string) =>
@@ -249,29 +250,41 @@ const make = (callerOf: CallerOf) =>
 
           const text = yield* response.text
 
+          if (response.status === 200 && method === "session.get")
+            return HttpServerResponse.text(yield* got(name, text), {
+              status: response.status,
+              ...(contentType !== undefined && { contentType }),
+            })
+
+          if (response.status === 200 && method === "session.list")
+            return HttpServerResponse.text(yield* listedSessions(name, text), {
+              status: response.status,
+              ...(contentType !== undefined && { contentType }),
+            })
+
+          if (response.status === 200 && method === "issue.get")
+            return HttpServerResponse.text(yield* gotIssue(name, text), {
+              status: response.status,
+              ...(contentType !== undefined && { contentType }),
+            })
+
           const shown =
             response.status !== 200
               ? text
-              : method === "session.get"
-                ? yield* got(name, text)
-                : method === "session.list"
-                  ? yield* listedSessions(name, text)
-                  : method === "issue.get"
-                    ? yield* gotIssue(name, text)
-                    : method === "project.list"
-                      ? yield* listedProjects(name, text)
-                      : method === "session.status"
-                        ? JSON.stringify(
-                            Object.fromEntries(
-                              Object.entries(JSON.parse(text)).map(([id, status]) => [
-                                id,
-                                { ...Object(status), machine: name },
-                              ]),
-                            ),
-                          )
-                        : method === "session.read"
-                          ? yield* withTerminal(name, text, yield* get)
-                          : text
+              : method === "project.list"
+                ? yield* listedProjects(name, text)
+                : method === "session.status"
+                  ? JSON.stringify(
+                      Object.fromEntries(
+                        Object.entries(JSON.parse(text)).map(([id, status]) => [
+                          id,
+                          { ...Object(status), machine: name },
+                        ]),
+                      ),
+                    )
+                  : method === "session.read"
+                    ? yield* withTerminal(name, text, yield* get)
+                    : text
 
           return HttpServerResponse.text(yield* localizeText(name, schemas, shown), {
             status: response.status,
@@ -282,15 +295,18 @@ const make = (callerOf: CallerOf) =>
       const got = (name: string, text: string) =>
         Effect.gen(function* () {
           const result = yield* decodeResult(JSON.parse(text)).pipe(Effect.orDie)
-          const [session] = yield* machines.viewSessions(name, [result.session])
+          const localized = yield* Address.localized(sessionStore, name, Session.Result, result)
+          const [session] = yield* machines.viewSessions(name, [localized.session])
 
-          return JSON.stringify({ ...result, session })
+          return JSON.stringify({ ...localized, session })
         })
 
       const listedSessions = (name: string, text: string) =>
         Effect.gen(function* () {
           const page = JSON.parse(text)
-          const data = yield* machines.viewSessions(name, yield* decodeSessions(page.data).pipe(Effect.orDie))
+          const rows = yield* decodeSessions(page.data).pipe(Effect.orDie)
+          const localized = yield* Address.localized(sessionStore, name, Schema.Array(Session.Info), rows)
+          const data = yield* machines.viewSessions(name, localized)
 
           return JSON.stringify({ ...page, data })
         })
@@ -298,9 +314,10 @@ const make = (callerOf: CallerOf) =>
       const gotIssue = (name: string, text: string) =>
         Effect.gen(function* () {
           const result = yield* decodeIssueResult(JSON.parse(text)).pipe(Effect.orDie)
-          const sessions = yield* machines.viewSessions(name, result.sessions)
+          const localized = yield* Address.localized(sessionStore, name, Issue.Result, result)
+          const sessions = yield* machines.viewSessions(name, localized.sessions)
 
-          return JSON.stringify({ ...result, sessions })
+          return JSON.stringify({ ...localized, sessions })
         })
 
       const listedProjects = (name: string, text: string) =>

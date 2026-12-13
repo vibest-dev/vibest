@@ -57,7 +57,7 @@ func answersAt[T any](r api.Route[T], path string, body T) route {
 }
 
 func session(id string) api.SessionInfo {
-	return api.SessionInfo{SessionId: id, ProjectId: "prj_1", Title: "Build", Agent: "general", Harness: "pi", Runtime: "herdr", Directory: "/repo", Task: new("do it"), State: api.SessionStateIdle, To: []api.SessionInfoToItem{}}
+	return api.SessionInfo{SessionId: id, ProjectId: "prj_1", Title: "Build", Agent: "general", Harness: "pi", Runtime: "herdr", Directory: "/repo", Task: new("do it"), State: api.SessionStateIdle, To: []api.SessionEdgeEnd{}}
 }
 
 func issue() api.IssueInfo {

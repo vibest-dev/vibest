@@ -49,8 +49,6 @@ export const projectSessionRefs = (
 
     if (name === undefined) return { sessionId: ref.sessionId, machineId: ref.machineId }
 
-    if (name === self.name) return { sessionId: ref.sessionId }
-
     return { sessionId: ref.sessionId, machine: name }
   })
 

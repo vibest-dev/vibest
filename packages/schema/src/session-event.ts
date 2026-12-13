@@ -1,7 +1,7 @@
 import { Schema, SchemaTransformation } from "effect"
 
 import { Event, ExecutionFailure, ExecutionObservation, PositiveInt, Actor, StoredActor } from "./event.ts"
-import { boundSession, RequestId, sessionSlot } from "./id.ts"
+import { boundSession, RequestId, sessionSlot, whenUnbound } from "./id.ts"
 import { Routing, StoredRouting } from "./plugin.ts"
 import { Attachments, Delivery } from "./session.ts"
 
@@ -45,11 +45,13 @@ const next = { durable: { aggregate: "sessionId", version: 2 } } as const
 
 const third = { durable: { aggregate: "sessionId", version: 3 } } as const
 
-const Origin = Schema.Struct({
+const OriginFields = Schema.Struct({
   machineId: Text,
   projectId: Text,
-  sessionId: optional(boundSession("machineId")(sessionSlot(Text))),
+  sessionId: optional(boundSession("machineId")(Text)),
 })
+
+const Origin = OriginFields.pipe(whenUnbound("sessionId", "machineId"))
 
 const created = {
   ...Base,
@@ -77,7 +79,7 @@ export const Created = Event.durable({
       schema: Schema.Struct({
         ...created,
         origin: optional(
-          Origin.pipe(Schema.encodeKeys({ machineId: "remote", projectId: "project", sessionId: "session" })),
+          OriginFields.pipe(Schema.encodeKeys({ machineId: "remote", projectId: "project", sessionId: "session" })),
         ),
         routing: optional(StoredRouting),
       }).pipe(Schema.encodeKeys({ projectId: "project", title: "name", parentSessionId: "parent" })),
@@ -86,7 +88,7 @@ export const Created = Event.durable({
       version: 2,
       schema: Schema.Struct({
         ...created,
-        origin: optional(Origin.pipe(Schema.encodeKeys({ machineId: "remoteId" }))),
+        origin: optional(OriginFields.pipe(Schema.encodeKeys({ machineId: "remoteId" }))),
         routing: optional(StoredRouting),
       }).pipe(Schema.encodeKeys({ projectId: "project", title: "name", parentSessionId: "parent" })),
     },
@@ -133,7 +135,7 @@ export type Archived = Event.Payload<typeof Archived>
 
 const linked = {
   ...Base,
-  toSessionId: boundSession("toMachineId")(sessionSlot(Text)),
+  toSessionId: boundSession("toMachineId")(Text),
   toMachineId: optional(Text),
   actor: optional(Actor),
 }
@@ -142,6 +144,7 @@ export const Linked = Event.durable({
   type: "session.linked",
   ...third,
   schema: linked,
+  data: Schema.Struct(linked).pipe(whenUnbound("toSessionId", "toMachineId")),
   previous: [
     {
       version: 1,
@@ -157,7 +160,7 @@ export type Linked = Event.Payload<typeof Linked>
 
 const unlinked = {
   ...Base,
-  toSessionId: boundSession("toMachineId")(sessionSlot(Text)),
+  toSessionId: boundSession("toMachineId")(Text),
   toMachineId: optional(Text),
   actor: optional(Actor),
 }
@@ -166,6 +169,7 @@ export const Unlinked = Event.durable({
   type: "session.unlinked",
   ...third,
   schema: unlinked,
+  data: Schema.Struct(unlinked).pipe(whenUnbound("toSessionId", "toMachineId")),
   previous: [
     {
       version: 1,

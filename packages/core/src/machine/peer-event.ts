@@ -14,12 +14,11 @@ export const project = (
   item: EventStream.Item,
 ): Effect.Effect<EventStream.Item> =>
   Effect.gen(function* () {
-    const viewed =
-      item.type === "session.updated"
-        ? yield* Effect.map(machines.viewSessions(name, [item.data.session]), ([session]) =>
-            EventStream.onMachine(item, name, session),
-          )
-        : EventStream.onMachine(item, name)
+    const input = EventStream.onMachine(item, name)
+    const localized: EventStream.Item = yield* Address.localized(sessionStore, name, EventStream.Item, input)
 
-    return yield* Address.localized(sessionStore, name, EventStream.Item, viewed)
+    if (localized.type !== "session.updated") return localized
+    const [session] = yield* machines.viewSessions(name, [localized.data.session])
+
+    return EventStream.onMachine(localized, name, session)
   })

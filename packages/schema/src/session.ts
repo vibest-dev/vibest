@@ -2,7 +2,7 @@ import { Schema } from "effect"
 
 import { GuidedError } from "./error.ts"
 import { Actor, ephemeral, ExecutionOutcome, SessionActor } from "./event.ts"
-import { address, MachineName, ProjectId, RequestId, SessionId, sessionSlot } from "./id.ts"
+import { address, boundSession, MachineName, ProjectId, RequestId, SessionId, sessionSlot, whenUnbound } from "./id.ts"
 import { MachineNote } from "./machine.ts"
 import { Routing } from "./plugin.ts"
 import { SessionRef, Terminal } from "./terminal.ts"
@@ -30,13 +30,16 @@ export const Execution = Schema.Struct({
 export type Execution = typeof Execution.Type
 
 export const EdgeEnd = Schema.Struct({
-  ...SessionRef.fields,
+  sessionId: boundSession("machine")(Schema.NonEmptyString),
+  machine: Schema.optional(MachineName),
   machineId: Schema.optional(
     Schema.String.annotate({
       description: "Between machines: the id of the machine the session runs on, when it is not the machine called",
     }),
   ),
-}).annotate({ identifier: "SessionEdgeEnd" })
+})
+  .pipe(whenUnbound("sessionId", "machine", "machineId"))
+  .annotate({ identifier: "SessionEdgeEnd" })
 
 export type EdgeEnd = typeof EdgeEnd.Type
 
