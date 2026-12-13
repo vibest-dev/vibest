@@ -338,7 +338,7 @@ describe("the event stream with remote machines", () => {
           )
 
         yield* insert(aStarted, { origin: { machineId: a.id, projectId: "prj_000000000001AStartedThere0" } })
-        yield* insert(aChild, { parentSessionId: aStarted })
+        yield* insert(aChild, { parentSessionId: Session.Id.make(aStarted) })
 
         const forwarded = yield* withHeaders(
           a.raw["server.session"]["session.list"]({ query: { allProjects: true }, headers: {} }),

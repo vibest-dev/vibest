@@ -9,9 +9,9 @@ import { memorySqlite } from "@vibest/testkit/bun"
 import { Effect, Layer } from "effect"
 import { SqlClient } from "effect/sql"
 
-const P = "11111111-1111-4111-8111-111111111111"
-const MAIN = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
-const SUB = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+const P = "prj_1111111111110000000000000P"
+const MAIN = "ses_aaaaaaaaaaaa0000000000000A"
+const SUB = "ses_bbbbbbbbbbbb0000000000000B"
 
 const memory = () => Layer.fresh(Projectors.replay.pipe(Layer.provideMerge(memorySqlite)))
 

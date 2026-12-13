@@ -4,6 +4,7 @@ import { ProjectStore } from "@vibest/core/project/store"
 import { RemoteStore } from "@vibest/core/remote/store"
 import { SessionStore } from "@vibest/core/session/store"
 import { systemPrompt } from "@vibest/core/session/system-prompt"
+import { Session } from "@vibest/schema/session"
 import { rootPending, projectOf } from "@vibest/testkit/fakes"
 import { databaseWithSql, place, session } from "@vibest/testkit/unit-helpers"
 import { Effect } from "effect"
@@ -17,9 +18,9 @@ const memory = <A, E>(
   >,
 ) => program.pipe(Effect.provide(databaseWithSql(":memory:")))
 
-const A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
-const B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
-const X = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+const A = Session.Id.make("ses_aaaaaaaaaaaa0000000000000A")
+const B = Session.Id.make("ses_bbbbbbbbbbbb0000000000000B")
+const X = Session.Id.make("ses_cccccccccccc0000000000000C")
 
 const setup = Effect.gen(function* () {
   const db = {
@@ -42,7 +43,7 @@ describe("sends from sessions", () => {
         const sql = yield* SqlClient.SqlClient
         const { db, project, entryId } = yield* setup
         const remoteId = "11111111-1111-4111-8111-111111111111"
-        const remote = "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
+        const remote = "ses_dddddddddddd0000000000000D"
         const id = "11111111-1111-4111-8111-111111111112"
 
         yield* db.remote.noteRemote({ id: remoteId, name: "remote-b", callsMe: "" })

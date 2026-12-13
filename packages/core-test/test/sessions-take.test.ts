@@ -364,7 +364,7 @@ describe.concurrent("an idle session takes its next batch", () => {
       yield* herdr.seedAgent("test/coord")
       const remoteId = "11111111-1111-4111-8111-111111111111"
       yield* sessionStore.linkSessions([
-        { from: entry.sessionId, to: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", machineId: remoteId },
+        { from: entry.sessionId, to: "ses_aaaaaaaaaaaa0000000000000A", machineId: remoteId },
       ])
 
       assert.strictEqual(
@@ -377,7 +377,7 @@ describe.concurrent("an idle session takes its next batch", () => {
           machine: "mb",
           actor: {
             type: "session",
-            sessionId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            sessionId: "ses_aaaaaaaaaaaa0000000000000A",
             agent: "general",
             title: "Ask me",
           },
@@ -390,7 +390,7 @@ describe.concurrent("an idle session takes its next batch", () => {
         {
           sender: {
             type: "session",
-            sessionId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            sessionId: "ses_aaaaaaaaaaaa0000000000000A",
             agent: "general",
             title: "Ask me",
             machine: "mb",

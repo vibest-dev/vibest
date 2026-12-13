@@ -9,7 +9,7 @@ import { databaseWithBusAndSql, session } from "@vibest/testkit/unit-helpers"
 import { Effect } from "effect"
 import { SqlClient } from "effect/sql"
 
-const S = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+const S = "ses_aaaaaaaaaaaa0000000000000A"
 
 const withSession = Effect.gen(function* () {
   const db = { session: yield* SessionStore.Service, inbox: yield* InboxStore.Service }

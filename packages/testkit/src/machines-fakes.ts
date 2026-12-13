@@ -271,7 +271,8 @@ export const fakeRuns =
                 {
                   cwd: input.root,
                   task: input.prompt,
-                  parentSessionId: input.parentSessionId,
+                  parentSessionId:
+                    input.parentSessionId === undefined ? undefined : DomainSession.Id.make(input.parentSessionId),
                   request: input.request,
                   origin: input.origin,
                 },
@@ -328,7 +329,7 @@ export const repoStack = (net?: Net, options: TestOptions = {}, remote = REMOTE,
     const directory = yield* tempDirectory("vibest-b-checkout-")
     yield* (yield* run(FakeGit)).repository(directory, { ...REPOSITORY, origin: remote })
 
-    const project = Project.Id.make(yield* db.project.createProject(directory, [{ path: directory, url: remote }]))
+    const project = yield* db.project.createProject(directory, [{ path: directory, url: remote }])
 
     const raw = yield* connect(layout.socket)
     const cli = <A, E>(effect: Effect.Effect<A, E>) => withHeaders(effect, cliHeaders())

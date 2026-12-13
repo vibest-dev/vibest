@@ -7,7 +7,6 @@ import { RepositoryUrl } from "@vibest/core/project/repository-url"
 import { ProjectStore } from "@vibest/core/project/store"
 import { type RunInput, Session as CoreSession } from "@vibest/core/session"
 import { randomId } from "@vibest/schema/id"
-import { Project } from "@vibest/schema/project"
 import { Session } from "@vibest/schema/session"
 import type { SessionStart } from "@vibest/schema/session-event"
 import { newSessionId, tempDirectory } from "@vibest/testkit/fakes"
@@ -274,7 +273,7 @@ describe("A sends the project's repositories", () => {
             return { path, url: origin }
           })
 
-        const project = Project.Id.make(yield* a.db.project.createProject(root, [yield* add("r", REMOTE)]))
+        const project = yield* a.db.project.createProject(root, [yield* add("r", REMOTE)])
         const { asEntry } = yield* entryOn({ ...a, project, directory: root })
         yield* add("s", "https://host/o/s")
 
@@ -303,7 +302,7 @@ describe("A sends the project's repositories", () => {
         yield* fs.makeDirectory(child)
         yield* (yield* a.run(FakeGit)).repository(child, { ...REPOSITORY, origin: REMOTE })
 
-        const project = Project.Id.make(yield* a.db.project.createProject(root, [{ path: child, url: REMOTE }]))
+        const project = yield* a.db.project.createProject(root, [{ path: child, url: REMOTE }])
 
         const { asEntry } = yield* entryOn({ ...a, project, directory: root })
         yield* asEntry(

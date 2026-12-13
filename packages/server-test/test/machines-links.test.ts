@@ -5,7 +5,7 @@ import { Identity } from "@vibest/core/identity"
 import { RemoteStore } from "@vibest/core/remote/store"
 import { sessionHeaders } from "@vibest/protocol/protocol"
 import type { EventStream } from "@vibest/schema/event-stream"
-import { EdgeDirected, EdgeMutual } from "@vibest/schema/session"
+import { EdgeDirected, EdgeMutual, Session } from "@vibest/schema/session"
 import { FakeRuntime, newSessionId, until } from "@vibest/testkit/fakes"
 import { inboxOf, MB, MC, onB, outboxRows, peerRow, repoStack, twoMachines, ssh } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
@@ -79,7 +79,8 @@ describe("cross-machine directed session graph", () => {
         )
 
         const remoteId = onB(remote.sessionId)
-        const remoteRef = { sessionId: remote.sessionId, machine: MB }
+        const remoteRef = { sessionId: remoteId, machine: MB }
+        const remoteSel = `${MB}/${remoteId}`
         const localRef = { sessionId: local.sessionId }
         const asLocal = asSession(local.sessionId, a.project)
         const asRemote = asSession(remoteId, b.project)
@@ -87,7 +88,7 @@ describe("cross-machine directed session graph", () => {
         const blockedForward = yield* Effect.flip(
           asLocal(
             a.raw["server.session"]["session.send"]({
-              params: { sessionId: remoteRef.sessionId },
+              params: { sessionId: remoteSel },
               payload: { text: "blocked" },
             }),
           ),
@@ -115,7 +116,7 @@ describe("cross-machine directed session graph", () => {
 
         yield* asLocal(
           a.raw["server.session"]["session.send"]({
-            params: { sessionId: remoteRef.sessionId },
+            params: { sessionId: remoteSel },
             payload: { text: "local to remote" },
           }),
         )
@@ -196,7 +197,7 @@ describe("cross-machine directed session graph", () => {
         const afterUnlink = yield* Effect.flip(
           asLocal(
             a.raw["server.session"]["session.send"]({
-              params: { sessionId: remoteRef.sessionId },
+              params: { sessionId: remoteSel },
               payload: { text: "after unlink" },
             }),
           ),
@@ -234,7 +235,7 @@ describe("cross-machine directed session graph", () => {
 
       yield* asLocal(
         a.raw["server.session"]["session.send"]({
-          params: { sessionId: remote.sessionId },
+          params: { sessionId: `${MB}/${remoteId}` },
           payload: { text: "ping via --with" },
         }),
       )
@@ -346,7 +347,7 @@ describe("cross-machine directed session graph", () => {
       yield* b.db.session.insertSession(
         peerRow(child, { name: "local child", createdAt: at, lastActiveAt: at }),
         b.project,
-        { parentSessionId: rbId },
+        { parentSessionId: Session.Id.make(rbId) },
       )
       yield* b.db.session.linkSessions([{ from: child, to: rcId, machineId: cId }])
 

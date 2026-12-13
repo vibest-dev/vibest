@@ -2,7 +2,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { detailOf, noticeEnvelope, sessionEnvelope } from "@vibest/core/session/replies"
 import type { Actor } from "@vibest/schema/event"
 
-const A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+const A = "ses_aaaaaaaaaaaa0000000000000A"
 const alpha: Actor = { type: "session", sessionId: A, agent: "general", title: "Alpha" }
 
 const row = (text: string, sender: Actor) => ({ sender, text })

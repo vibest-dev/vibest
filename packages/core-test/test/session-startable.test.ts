@@ -51,14 +51,14 @@ describe("SessionStore.waitQueue", () => {
       yield* inbox.insertSend(archived, "hi")
       assert.isFalse(yield* queued(archived), "an archived session")
 
-      const unstarted = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+      const unstarted = "ses_aaaaaaaaaaaa0000000000000A"
       yield* store.insertSession(session(unstarted, { terminal: null }), yield* projectOf("unstarted"), {
         cwd: "/w",
         task: "do it",
       })
       assert.isTrue(yield* queued(unstarted), "a session never started, with its task")
 
-      const child = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+      const child = "ses_bbbbbbbbbbbb0000000000000B"
       yield* store.insertSession(session(child, { terminal: null }), yield* projectOf("exited"), {
         cwd: "/w",
         parentSessionId: exited,

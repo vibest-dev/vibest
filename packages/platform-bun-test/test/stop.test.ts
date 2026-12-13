@@ -9,6 +9,7 @@ import { Drain } from "@vibest/core/runtime/drain"
 import { Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import { sessionHeaders } from "@vibest/protocol/protocol"
+import { SessionId } from "@vibest/schema/id"
 import { ServerHandlers } from "@vibest/server/handlers/server"
 import {
   authed,
@@ -358,7 +359,7 @@ describe("server.stop over a real unix socket: only vibestd's own operations blo
       yield* herdr.endExecution(id)
       yield* sessions.check(id)
       const held = yield* (yield* FakeProcesses).holdCwd()
-      const removing = yield* Effect.forkScoped(sessions.archive(id))
+      const removing = yield* Effect.forkScoped(sessions.archive(SessionId.make(id)))
       yield* held.reached
       const stopping = yield* Effect.forkScoped(stopFromCli(repo))
       yield* draining

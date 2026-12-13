@@ -15,6 +15,7 @@ import { SessionStore } from "@vibest/core/session/store"
 import { sessionHeaders } from "@vibest/protocol/protocol"
 import { KIND as RUNTIME } from "@vibest/runtime-herdr/terminal-runtime"
 import { Layout } from "@vibest/schema/layout"
+import { Session as SessionSchema } from "@vibest/schema/session"
 import {
   authed,
   FakeGit,
@@ -285,7 +286,7 @@ describe("multi-repository isolated workspace", () => {
       )
 
       assert.strictEqual(ran.code, 0, ran.stderr)
-      const { sessionId: id } = JSON.parse(ran.stdout) as { sessionId: string }
+      const id = SessionSchema.Id.make((JSON.parse(ran.stdout) as { sessionId: string }).sessionId)
       yield* until(
         sessionStore.getSession(id),
         (w) => !!w && ((w.process?.placedAt ?? null) !== null || exitedAt(w) !== null),

@@ -18,12 +18,12 @@ import { Projectors } from "@vibest/core/reactor"
 import { RemoteStore } from "@vibest/core/remote/store"
 import { SessionLive } from "@vibest/core/session/live"
 import { SessionStore } from "@vibest/core/session/store"
-import { ID } from "@vibest/schema/id"
 import { Identifier } from "@vibest/schema/identifier"
+import { Session } from "@vibest/schema/session"
 import { tempDirectory, projectOf } from "@vibest/testkit/fakes"
 import * as Platform from "@vibest/testkit/platform"
 import { database, session, place } from "@vibest/testkit/unit-helpers"
-import { Cause, Effect, Exit, FileSystem, Layer, Path } from "effect"
+import { Cause, Effect, Exit, FileSystem, Layer, Path, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 
 const ENTRY = { agent: "coordinator" } as const
@@ -96,15 +96,15 @@ describe("Db", () => {
         assert.deepStrictEqual(yield* header(file), { applicationId: 0, userVersion: 0, objects: 0 })
         yield* Effect.gen(function* () {
           const db = { session: yield* SessionStore.Service }
+          const known = Session.Id.make("ses_aaaaaaaaaaaa0000000000000A")
+          assert.isTrue(yield* db.session.insertSession(session(known), yield* projectOf("r")))
           assert.isTrue(
-            yield* db.session.insertSession(session("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"), yield* projectOf("r")),
-          )
-          assert.match(
-            (yield* db.session.startRoot(yield* projectOf("r"), "pi", place, {
-              ...ENTRY,
-              targetSessionId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-            })).sessionId,
-            ID,
+            Schema.is(Session.Id)(
+              (yield* db.session.startRoot(yield* projectOf("r"), "pi", place, {
+                ...ENTRY,
+                targetSessionId: known,
+              })).sessionId,
+            ),
           )
         }).pipe(Effect.provide(database(file)))
         assert.strictEqual((yield* header(file)).applicationId, APPLICATION_ID)
@@ -239,7 +239,7 @@ describe("Db", () => {
   it.effect("an event whose projector fails during replay is named by its aggregate and seq", () =>
     Effect.gen(function* () {
       const file = yield* fileAt(yield* tempDirectory("vibest-replay-projector-"), "vibest.db")
-      const twice = "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
+      const twice = "ses_dddddddddddd0000000000000D"
       yield* Effect.void.pipe(Effect.provide(database(file)))
       yield* writeSql(file, [
         `INSERT INTO event_sequence (aggregate_id, seq) VALUES ('${twice}', 2)`,

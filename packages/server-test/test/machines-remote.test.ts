@@ -250,17 +250,18 @@ describe("vibest run --machine and remote sessions", () => {
           a.raw["server.session"]["session.run"]({ payload: { machine: MB, prompt: "do it there", callerEnv: {} } }),
         )
 
-        assert.match(ran.sessionId, /^mb\/ses_[0-9a-f]{12}[0-9A-Za-z]{14}$/, "the address on mb")
-        assert.strictEqual(ran.machine, "mb", "remote machine name")
-        assert.isUndefined(yield* a.db.session.getSession(onB(ran.sessionId)), "A keeps no row")
-        assert.isDefined(yield* b.db.session.getSession(onB(ran.sessionId)), "B has the session")
+        assert.match(ran.sessionId, /^mb\/ses_[0-9a-f]{12}[0-9A-Za-z]{14}$/, "qualified wire id")
+        assert.strictEqual(ran.machine, MB, "remote machine name")
+        const bare = onB(ran.sessionId)
+        assert.isUndefined(yield* a.db.session.getSession(bare), "A keeps no row")
+        assert.isDefined(yield* b.db.session.getSession(bare), "B has the session")
         assert.strictEqual(b.runs[0]!.commit, COMMIT)
         assert.strictEqual(
           b.runs[0]!.agent,
           "general",
           "A's session.agent.choose hooks choose the agent of a session another session starts",
         )
-        yield* finish(b.db, onB(ran.sessionId), "General Agent completed")
+        yield* finish(b.db, bare, "General Agent completed")
         const [notice] = yield* until(a.run(inboxOf(entryId)), (rows) => rows.length === 1)
         assert.strictEqual(notice!.senderType, "vibest")
         assert.strictEqual(unwrapped(notice!.content), `${ran.sessionId}: General Agent completed`)
@@ -270,7 +271,7 @@ describe("vibest run --machine and remote sessions", () => {
         const got = yield* asEntry(a.raw["server.session"]["session.get"]({ params: { sessionId: prefix } }))
 
         assert.strictEqual(got.session.sessionId, ran.sessionId)
-        assert.strictEqual(got.session.machine, "mb")
+        assert.strictEqual(got.session.machine, MB)
         assert.strictEqual(got.reply, null, "the forwarded get keeps B's reply field")
         assert.deepStrictEqual(
           yield* asEntry(
@@ -282,7 +283,7 @@ describe("vibest run --machine and remote sessions", () => {
           { sessionId: ran.sessionId },
         )
         const entry = (yield* a.db.session.getSession(entryId))!
-        assert.deepStrictEqual(yield* b.run(sendersTo(onB(ran.sessionId))), [
+        assert.deepStrictEqual(yield* b.run(sendersTo(bare)), [
           {
             type: "session",
             sessionId: entryId,
@@ -527,10 +528,9 @@ describe("vibest run --machine and remote sessions", () => {
           }),
         )
 
-        const onBoth = Effect.flatMap(
-          SqlClient.SqlClient,
-          (sql) => sql`SELECT id FROM session WHERE id = ${onB(ran.sessionId)}`,
-        )
+        const bare = onB(ran.sessionId)
+
+        const onBoth = Effect.flatMap(SqlClient.SqlClient, (sql) => sql`SELECT id FROM session WHERE id = ${bare}`)
 
         yield* until(b.run(onBoth), (rows) => rows.length === 1)
         cutOnce.net = net
@@ -559,7 +559,7 @@ describe("vibest run --machine and remote sessions", () => {
           (rows) => rows[0]?.status === "connected",
         )
         yield* send
-        const again = (yield* b.run(inboxOf(onB(ran.sessionId)))).filter((row) => row.content.includes("again"))
+        const again = (yield* b.run(inboxOf(bare))).filter((row) => row.content.includes("again"))
         assert.lengthOf(again, 1, "B admitted the resent send once")
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )

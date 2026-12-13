@@ -10,6 +10,7 @@ import { noticeEnvelope } from "@vibest/core/session/replies"
 import { SessionStore } from "@vibest/core/session/store"
 import * as Platform from "@vibest/platform-bun/bun"
 import { Layout } from "@vibest/schema/layout"
+import { Session } from "@vibest/schema/session"
 import * as Server from "@vibest/server/server"
 import {
   FakeRuntime,
@@ -214,7 +215,10 @@ describe("pi-vibest", () => {
         const runtime = yield* FakeRuntime
         yield* runtime.addPane("w1:p8", "ws", "/")
         const row = idleRow("pi")
-        yield* sessionStore.insertSession({ id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", ...row }, yield* projectOf("r"))
+        yield* sessionStore.insertSession(
+          { id: Session.Id.make("ses_aaaaaaaaaaaa0000000000000A"), ...row },
+          yield* projectOf("r"),
+        )
 
         const coord = yield* sessionStore.startRoot(
           yield* projectOf("r"),
@@ -272,7 +276,7 @@ describe("pi-vibest", () => {
         const sessionStore = yield* SessionStore.Service
         const inbox = yield* Inbox.Service
         const layout = yield* Layout
-        const id = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+        const id = Session.Id.make("ses_cccccccccccc0000000000000C")
         const project = yield* projectOf("r")
         yield* sessionStore.insertSession({ id, ...idleRow("pi") }, project)
         const launch = (yield* sessionStore.startExecution(id, 1)).execution
@@ -314,7 +318,7 @@ describe("pi-vibest", () => {
       Effect.gen(function* () {
         const sessionStore = yield* SessionStore.Service
         const layout = yield* Layout
-        const id = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+        const id = Session.Id.make("ses_bbbbbbbbbbbb0000000000000B")
         const project = yield* projectOf("r")
         yield* sessionStore.insertSession({ id, ...idleRow("pi") }, project)
 
@@ -341,7 +345,7 @@ describe("pi-vibest", () => {
         const sessionStore = yield* SessionStore.Service
         const sql = yield* SqlClient.SqlClient
         const layout = yield* Layout
-        const id = "abababab-abab-4bab-8bab-abababababab"
+        const id = Session.Id.make("ses_abababababab0000000000000A")
         const project = yield* projectOf("r")
         yield* sessionStore.insertSession({ id, ...idleRow("pi") }, project)
         const launch = (yield* sessionStore.startExecution(id, 1)).execution
@@ -388,7 +392,10 @@ describe("pi-vibest", () => {
         const runtime = yield* FakeRuntime
         yield* runtime.addPane("w1:p8", "ws", "/")
         const row = idleRow("claude")
-        yield* sessionStore.insertSession({ id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", ...row }, yield* projectOf("r"))
+        yield* sessionStore.insertSession(
+          { id: Session.Id.make("ses_aaaaaaaaaaaa0000000000000A"), ...row },
+          yield* projectOf("r"),
+        )
 
         const coord = yield* sessionStore.startRoot(
           yield* projectOf("r"),
@@ -448,7 +455,7 @@ describe("pi-vibest", () => {
     "with VIBEST_SESSION_ID, resources_discover returns the vibest skills",
     Effect.gen(function* () {
       const s = yield* session({
-        VIBEST_SESSION_ID: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        VIBEST_SESSION_ID: "ses_cccccccccccc0000000000000C",
         VIBEST_CLI_PATH: "vibest",
       })
 
@@ -485,8 +492,14 @@ describe("pi-vibest", () => {
       const inboxStore = yield* InboxStore.Service
       yield* runtime.addPane("w1:p7", "ws", "/")
       const row = idleRow("pi")
-      yield* sessionStore.insertSession({ id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", ...row }, yield* projectOf("r"))
-      yield* sessionStore.insertSession({ id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", ...row }, yield* projectOf("r"))
+      yield* sessionStore.insertSession(
+        { id: Session.Id.make("ses_aaaaaaaaaaaa0000000000000A"), ...row },
+        yield* projectOf("r"),
+      )
+      yield* sessionStore.insertSession(
+        { id: Session.Id.make("ses_bbbbbbbbbbbb0000000000000B"), ...row },
+        yield* projectOf("r"),
+      )
 
       const coord = yield* sessionStore.startRoot(
         yield* projectOf("r"),
@@ -571,7 +584,8 @@ describe("pi-vibest", () => {
       const sessionStore = yield* SessionStore.Service
       const sql = yield* SqlClient.SqlClient
       const row = idleRow("pi")
-      yield* sessionStore.insertSession({ id: "abcd1234-abcd-4abc-8abc-abcd1234abcd", ...row }, yield* projectOf("r"))
+      const typed = Session.Id.make("ses_abcd1234abcd0000000000000A")
+      yield* sessionStore.insertSession({ id: typed, ...row }, yield* projectOf("r"))
 
       const coord = yield* sessionStore.startRoot(
         yield* projectOf("r"),
@@ -587,12 +601,12 @@ describe("pi-vibest", () => {
         sql<{
           input: string
           inbox: number | null
-        }>`SELECT input, inbox_id AS inbox FROM ${sql.literal(EXECUTIONS)} m WHERE session_id = 'abcd1234-abcd-4abc-8abc-abcd1234abcd' ORDER BY id`.pipe(
+        }>`SELECT input, inbox_id AS inbox FROM ${sql.literal(EXECUTIONS)} m WHERE session_id = ${typed} ORDER BY id`.pipe(
           Effect.orDie,
         )
 
       const s = yield* session({
-        VIBEST_SESSION_ID: "abcd1234-abcd-4abc-8abc-abcd1234abcd",
+        VIBEST_SESSION_ID: typed,
         VIBEST_CLI_PATH: "vibest",
       })
 
@@ -627,7 +641,7 @@ describe("pi-vibest", () => {
       const sessionStore = yield* SessionStore.Service
       const sql = yield* SqlClient.SqlClient
       const project = yield* projectOf("r")
-      const id = "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
+      const id = Session.Id.make("ses_dddddddddddd0000000000000D")
       yield* sessionStore.insertSession({ id, ...idleRow("pi"), exitedAt: null }, project)
       const first = (yield* sessionStore.startExecution(id, 1)).execution
       const processId = (yield* sessionStore.currentProcessId(id))!
@@ -699,7 +713,7 @@ describe("pi-vibest", () => {
         null,
       )
 
-      const id2 = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
+      const id2 = Session.Id.make("ses_eeeeeeeeeeee0000000000000E")
       yield* sessionStore.insertSession({ id: id2, ...idleRow("pi"), exitedAt: null }, project)
       const initial = (yield* sessionStore.startExecution(id2, 1)).execution
       yield* sessionStore.closeExecution(id2, initial, "lost", { failure: { message: "gone" } })

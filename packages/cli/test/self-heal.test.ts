@@ -16,6 +16,7 @@ import { SessionStore } from "@vibest/core/session/store"
 import { sessionHeaders } from "@vibest/protocol/protocol"
 import { KIND as RUNTIME } from "@vibest/runtime-herdr/terminal-runtime"
 import { Layout } from "@vibest/schema/layout"
+import { Session } from "@vibest/schema/session"
 import { PROTOCOL } from "@vibest/schema/version"
 import { pingOf, projectOf, runVibest, runVibestd, stopRecorded, tempDirectory } from "@vibest/testkit/fakes"
 import { Effect, Exit, Fiber, Layer, Option, Predicate, Schedule, type Schema } from "effect"
@@ -108,12 +109,13 @@ layer(Platform.services)("server stop and ping socket handling", (it) => {
       Effect.gen(function* () {
         const layout = yield* Layout.make(yield* tempDirectory("vibest-home-"))
         const seededProject = yield* tempDirectory("seeded-project-")
+        const seeded = Session.Id.make("ses_b0050001b005SeededStop0001")
 
         const pending = yield* Effect.gen(function* () {
           const db = { session: yield* SessionStore.Service, inbox: yield* InboxStore.Service }
           yield* db.session.insertSession(
             {
-              id: "b0050001-b005-4b00-8b00-b0050001b005",
+              id: seeded,
               agent: "general",
               harnessId: "pi",
               harnessSessionId: null,
@@ -133,8 +135,8 @@ layer(Platform.services)("server stop and ping socket handling", (it) => {
             yield* projectOf(seededProject),
           )
 
-          const queued = (yield* db.inbox.insertSend("b0050001-b005-4b00-8b00-b0050001b005", "queued"))!
-          yield* db.session.stopProcess("b0050001-b005-4b00-8b00-b0050001b005", { type: "user" })
+          const queued = (yield* db.inbox.insertSend(seeded, "queued"))!
+          yield* db.session.stopProcess(seeded, { type: "user" })
 
           return queued
         }).pipe(
@@ -183,9 +185,7 @@ layer(Platform.services)("server stop and ping socket handling", (it) => {
           assert.strictEqual((yield* Fiber.join(server).pipe(Effect.timeout("10 seconds"))).code, 0)
           assert.isFalse(yield* probe(layout.socket))
 
-          const rows = yield* Effect.flatMap(InboxStore.Service, (inboxStore) =>
-            inboxStore.pendingInbox("b0050001-b005-4b00-8b00-b0050001b005"),
-          ).pipe(
+          const rows = yield* Effect.flatMap(InboxStore.Service, (inboxStore) => inboxStore.pendingInbox(seeded)).pipe(
             Effect.provide(
               Layer.mergeAll(ProjectStore.layer, SessionStore.layer, InboxStore.layer, RemoteStore.layer).pipe(
                 Layer.provideMerge(Database.layer),
