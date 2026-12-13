@@ -188,13 +188,13 @@ func TestApiOpenReadsForwardWithoutALocalProjectOrAWidenedSession(t *testing.T) 
 	issue := `{"issueId":"iss_1","projectId":"prj_1","number":1,"title":"Ship","status":"todo","sessions":[],"artifacts":[],"createdAt":1,"updatedAt":2}`
 	page := `{"data":[],"cursor":{}}`
 	bodies := map[string]string{
-		"issue.get":        `{"issue":` + issue + `,"sessions":[]}`,
-		"issue.list":       page,
-		"attention.list":   page,
-		"automation.list":  page,
-		"worktree.list":    page,
-		"session.list":     `{"data":[],"cursor":{},"machines":[]}`,
-		"session.status":   `{}`,
+		"issue.get":       `{"issue":` + issue + `,"sessions":[]}`,
+		"issue.list":      page,
+		"attention.list":  page,
+		"automation.list": page,
+		"worktree.list":   page,
+		"session.list":    `{"data":[],"cursor":{},"machines":[]}`,
+		"session.status":  `{}`,
 	}
 	run := func(env, id string) map[string]string {
 		_ = os.Remove(h.sock)
