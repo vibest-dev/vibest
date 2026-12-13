@@ -299,11 +299,11 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
         yield* launcher.recount(rt.id, session.projectId).pipe(Effect.ignore)
 
         return {
-          sessionId: Session.Id.make(id),
+          sessionId: session.id,
           ...carrier,
           message: live
-            ? `${id} now runs on ${carrierLabel(choice)}${resumed ? ", resuming its earlier conversation there" : ""}${switched.failed === undefined ? "" : `; the old carrier could not be closed (${switched.failed}) and still runs`}`
-            : `${id} will run on ${carrierLabel(choice)} when its next input starts it`,
+            ? `${session.id} now runs on ${carrierLabel(choice)}${resumed ? ", resuming its earlier conversation there" : ""}${switched.failed === undefined ? "" : `; the old carrier could not be closed (${switched.failed}) and still runs`}`
+            : `${session.id} will run on ${carrierLabel(choice)} when its next input starts it`,
         }
       }).pipe(
         Effect.catchTag("AgentNotFound", (e) => new SessionLaunchFailed({ message: e.message })),

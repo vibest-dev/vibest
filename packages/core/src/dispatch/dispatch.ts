@@ -311,16 +311,15 @@ export const make = Effect.gen(function* () {
         if (archived(splitFrom)) return yield* refuseSplit("it was archived")
       }
 
-      const boundIssue = input.issue === undefined ? undefined : yield* issueStore.get(input.projectId, input.issue)
-      const resolveLink = resolveLiveTarget(sessionStore, input.projectId)
+      const projectId = Project.Id.make(input.projectId)
+      const boundIssue = input.issue === undefined ? undefined : yield* issueStore.get(projectId, input.issue)
+      const resolveLink = resolveLiveTarget(sessionStore, projectId)
 
       const fromLinks = yield* Effect.forEach(input.from ?? [], resolveLink)
       const toLinks = yield* Effect.forEach(input.to ?? [], resolveLink)
       const withLinks = yield* Effect.forEach(input.with ?? [], resolveLink)
 
       const id = input.id === undefined ? yield* sessionStore.newSessionId : Session.Id.make(input.id)
-
-      const projectId = Project.Id.make(input.projectId)
       const { files, owned: attachmentsOwned } = yield* attach(projectId, id, input.files ?? [])
 
       const issues = boundIssue && [{ ref: `I-${boundIssue.number}`, title: boundIssue.title }]
@@ -464,7 +463,7 @@ export const make = Effect.gen(function* () {
                       const inserted = yield* sessionStore.insertSession(draft, projectId, {
                         cwd,
                         task,
-                        parentSessionId: input.parentSessionId,
+                        parentSessionId: parent?.id,
                         request: input.request,
                         origin: input.origin,
                         links: { from: fromLinks, to: toLinks, with: withLinks },

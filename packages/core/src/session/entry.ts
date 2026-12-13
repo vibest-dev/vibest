@@ -2,6 +2,7 @@ import { SESSION_ID_ENV, SECRETS_KEY_ENV } from "@vibest/schema/caller-env"
 import type { Entry } from "@vibest/schema/entry"
 import { entryLabel } from "@vibest/schema/id"
 import { Layout, VibestCommand } from "@vibest/schema/layout"
+import { Project } from "@vibest/schema/project"
 import {
   addPluginHint,
   describeRun,
@@ -311,7 +312,8 @@ const make = Effect.gen(function* () {
     readonly runtime: string | undefined
     readonly agent: string | undefined
   }) {
-    const { projectId: id, root, at } = input
+    const id = Project.Id.make(input.projectId)
+    const { root, at } = input
     const current = yield* targetSession(id, input.sessionId, input.harnessSession)
     const chosenAgent = yield* rootAgent(current, input.agent)
 
@@ -483,7 +485,8 @@ const make = Effect.gen(function* () {
     readonly pid: number | undefined
     readonly agent: string | undefined
   }) {
-    const { projectId, directory, terminal } = input
+    const projectId = Project.Id.make(input.projectId)
+    const { directory, terminal } = input
     const initial = yield* targetSession(projectId, input.sessionId, input.harnessSession)
     const chosenAgent = yield* rootAgent(initial, input.agent)
 

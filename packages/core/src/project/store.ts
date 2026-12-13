@@ -55,7 +55,7 @@ export const make = Effect.gen(function* () {
 
               const [row] = yield* sql<{ id: string }>`SELECT id FROM project WHERE directory = ${directory}`
 
-              return row!.id
+              return Project.Id.make(row!.id)
             }),
           )
         }).pipe(Effect.orDie),

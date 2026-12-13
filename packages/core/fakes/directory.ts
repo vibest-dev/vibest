@@ -10,10 +10,9 @@ import { SessionStore } from "../src/session/store.ts"
 export const projectOf = (directory: string) =>
   Effect.gen(function* () {
     const projectStore = yield* ProjectStore.Service
+    const at = yield* projectStore.projectAt(directory)
 
-    const id = (yield* projectStore.projectAt(directory))?.id ?? (yield* projectStore.createProject(directory, []))
-
-    return Project.Id.make(id)
+    return at === undefined ? yield* projectStore.createProject(directory, []) : Project.Id.make(at.id)
   })
 
 export const tempDirectory = (prefix: string) =>

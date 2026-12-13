@@ -146,7 +146,7 @@ export const make = Effect.gen(function* () {
         }: {
           readonly cwd?: string
           readonly task?: string
-          readonly parentSessionId?: string | undefined
+          readonly parentSessionId?: Session.Id | undefined
           readonly request?: string | undefined
           readonly origin?: RemoteStart | undefined
           readonly links?: RunLinks | undefined
@@ -324,7 +324,7 @@ export const make = Effect.gen(function* () {
 
     startRoot: Effect.fn("SessionStore.startRoot")(
       (
-        project: string,
+        project: Project.Id,
         harness: HarnessId,
         location: { readonly runtime: string; readonly target: TerminalTarget },
         start: {
@@ -333,14 +333,14 @@ export const make = Effect.gen(function* () {
           readonly routing?: Routing | undefined
           readonly projectDirectory?: string | undefined
           readonly pid?: number | undefined
-          readonly sessionId?: string | undefined
-          readonly targetSessionId?: string | undefined
+          readonly sessionId?: Session.Id | undefined
+          readonly targetSessionId?: Session.Id | undefined
           readonly agent: string
           readonly firstInput?: string | undefined
         },
       ) =>
         Effect.gen(function* () {
-          const allocated = start.sessionId === undefined ? yield* unusedId : Session.Id.make(start.sessionId)
+          const allocated = start.sessionId === undefined ? yield* unusedId : start.sessionId
 
           return yield* tx(
             Effect.gen(function* () {
@@ -457,6 +457,13 @@ export const make = Effect.gen(function* () {
                 process,
                 ...(execution !== undefined && { execution }),
                 firstInput: resume === undefined ? start.firstInput : undefined,
+              } as const satisfies {
+                readonly sessionId: Session.Id
+                readonly harnessSessionId: string | null
+                readonly projectId: Project.Id
+                readonly process: number
+                readonly execution?: number
+                readonly firstInput: string | undefined
               }
             }),
           )
