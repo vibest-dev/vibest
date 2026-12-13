@@ -9,8 +9,9 @@ import { onMachine } from "@vibest/core/project/info"
 import { RemoteStore } from "@vibest/core/remote/store"
 import { SessionStore } from "@vibest/core/session/store"
 import { forwarded } from "@vibest/protocol/access"
-import { VibestApi } from "@vibest/protocol/api"
 import { Forbidden, InvalidCaller, ProtocolRejected } from "@vibest/protocol/errors"
+import { ProjectPage } from "@vibest/protocol/groups/project"
+import { SessionLog, SessionPage } from "@vibest/protocol/groups/session"
 import type { CallerIdentity } from "@vibest/protocol/middleware"
 import { peerHeaders } from "@vibest/protocol/protocol"
 import { EventStream } from "@vibest/schema/event-stream"
@@ -18,9 +19,8 @@ import { HEADERS, MACHINE_HEADER, VIA_HEADER } from "@vibest/schema/headers"
 import { address, isSessionReference, parseAddress, SessionReference } from "@vibest/schema/id"
 import { Issue } from "@vibest/schema/issue"
 import { MachineIncompatible, MachineUnavailable, MachineNotFound } from "@vibest/schema/machine"
-import { Project } from "@vibest/schema/project"
 import { HandoffRefused, Session, SessionNotFound } from "@vibest/schema/session"
-import { Data, Effect, Option, Predicate, Schema, SchemaAST, Stream } from "effect"
+import { Data, Effect, Option, Predicate, Record, Schema, SchemaAST, Stream } from "effect"
 import { HttpBody, HttpClientRequest, HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import * as Headers from "effect/http/Headers"
 
@@ -55,25 +55,13 @@ const refused = (e: Refusal) =>
 
 const decoded = Option.liftThrowable(decodeURIComponent)
 
-const parsed = (text: string) => {
-  try {
-    return Option.getOrUndefined(Schema.decodeUnknownOption(Schema.Json)(JSON.parse(text)))
-  } catch {
-    return undefined
-  }
-}
+const parsed = Schema.decodeOption(Schema.fromJsonString(Schema.Json))
 
 const decodeResult = Schema.decodeUnknownEffect(Session.Result)
 
-const decodeSessions = Schema.decodeUnknownEffect(Schema.Array(Session.Info))
-
-const decodeIssueResult = Schema.decodeUnknownEffect(Issue.Result)
-
-const decodeProjects = Schema.decodeUnknownEffect(Schema.Array(Project.Info))
-
 const decodeEventItem = Schema.decodeUnknownOption(Schema.toCodecJson(EventStream.Item))
 
-const encodeEventItem = Schema.encodeUnknownSync(Schema.toCodecJson(EventStream.Item))
+const encodeEventItem = Schema.encodeSync(Schema.toCodecJson(EventStream.Item))
 
 const isAddress = Schema.is(SessionReference)
 
@@ -86,15 +74,7 @@ const referenceFields = (schema: Schema.Top | undefined) => {
     : new Set<string>()
 }
 
-const STREAM_TAGS = new Set(["StreamSse", "StreamUint8Array", "StreamNdjson"])
-
-const isStream = (schema: Schema.Top) =>
-  Predicate.hasProperty(schema, "_tag") && Predicate.isString(schema._tag) && STREAM_TAGS.has(schema._tag)
-
-const eventSubscribeSuccess = VibestApi.groups["server.event"].endpoints["event.subscribe"].success
-
-const isEventSse = (endpoint: NonNullable<ReturnType<typeof Requests.endpointOf>>) =>
-  endpoint.success === eventSubscribeSuccess
+type Endpoint = NonNullable<ReturnType<typeof Requests.endpointOf>>
 
 export const target = (method: string, url: string, header: string | undefined) => {
   const endpoint = Requests.endpointOf(method, url)
@@ -168,37 +148,75 @@ const make = (callerOf: CallerOf) =>
       const remoteStore = yield* RemoteStore.Service
       const { version } = yield* App.Service
 
-      const withTerminal = (name: string, text: string, row: Session.Info | undefined) =>
+      const localized = <A>(name: string, codec: Schema.Codec<A, unknown>, wire: Schema.Json) =>
+        Address.project(sessionStore, name, Schema.decodeUnknownEffect(codec)(wire))
+
+      const projectResponse = (
+        name: string,
+        endpoint: Endpoint,
+        status: number,
+        wire: Schema.Json,
+        get: Effect.Effect<Session.Info | undefined>,
+      ) =>
         Effect.gen(function* () {
-          const shown = row === undefined ? undefined : (yield* machines.viewTerminals(name, [row]))[0]
+          if (status === 200) {
+            switch (endpoint.identifier) {
+              case "session.get": {
+                const result = yield* localized(name, Session.Result, wire)
+                const [session] = yield* machines.viewSessions(name, [result.session])
 
-          return JSON.stringify({
-            ...JSON.parse(text),
-            ...(shown?.terminal !== null && shown?.terminal !== undefined && { terminal: shown.terminal }),
-            ...(shown?.view !== undefined && { view: shown.view }),
-          })
-        })
+                return { ...result, session }
+              }
 
-      const schemasOf = (endpoint: NonNullable<ReturnType<typeof Requests.endpointOf>>, status: number) =>
-        [...(status >= 200 && status < 300 ? endpoint.success : endpoint.error)].filter((schema) => !isStream(schema))
+              case "session.list": {
+                const page = yield* localized(name, SessionPage, wire)
 
-      const isCodec = (schema: Schema.Top): schema is Schema.Codec<unknown> => Predicate.hasProperty(schema, "Encoded")
+                return { ...page, data: yield* machines.viewSessions(name, page.data) }
+              }
 
-      const localizeText = (name: string, schemas: ReadonlyArray<Schema.Top>, text: string) =>
-        Effect.gen(function* () {
-          if (schemas.length === 0 || text === "") return text
-          const value = parsed(text)
+              case "issue.get": {
+                const result = yield* localized(name, Issue.Result, wire)
 
-          if (value === undefined) return text
-          const schema = schemas.length === 1 ? schemas[0]! : Schema.Union(schemas)
+                return { ...result, sessions: yield* machines.viewSessions(name, result.sessions) }
+              }
 
-          if (!isCodec(schema)) return text
+              case "experimental.session.log": {
+                const page = yield* Schema.decodeUnknownEffect(SessionLog)(wire)
 
-          const decoded = yield* Schema.decodeUnknownEffect(Schema.toCodecJson(schema))(value).pipe(Effect.orDie)
-          const next = yield* Address.localized(sessionStore, name, schema, decoded)
-          const encoded = yield* Schema.encodeEffect(Schema.toCodecJson(schema))(next).pipe(Effect.orDie)
+                return { ...page, data: yield* Address.localizedStored(sessionStore, name, page.data) }
+              }
 
-          return encoded === value ? text : JSON.stringify(encoded)
+              case "project.list": {
+                const page = yield* localized(name, ProjectPage, wire)
+
+                return { ...page, data: page.data.map((info) => onMachine(info, name)) }
+              }
+
+              case "session.status": {
+                const statuses = yield* localized(name, Session.Statuses, wire)
+
+                return Record.map(statuses, (status) => ({ ...status, machine: name }))
+              }
+
+              case "session.read": {
+                const screen = yield* Schema.decodeUnknownEffect(Session.Screen)(wire)
+                const row = yield* get
+                const shown = row === undefined ? undefined : (yield* machines.viewTerminals(name, [row]))[0]
+
+                return {
+                  ...screen,
+                  ...(shown?.terminal != null && { terminal: shown.terminal }),
+                  ...(shown?.view !== undefined && { view: shown.view }),
+                }
+              }
+            }
+          }
+
+          const codec = endpoint.responses.get(status)
+
+          if (codec === undefined) return wire
+
+          return yield* Schema.encodeEffect(codec)(yield* localized(name, codec, wire))
         })
 
       const localizeEventLine = (name: string, line: string) =>
@@ -211,10 +229,7 @@ const make = (callerOf: CallerOf) =>
           const trimmed = rest.trim()
 
           if (trimmed === "") return line
-          const value = parsed(trimmed)
-
-          if (value === undefined) return line
-          const item = Option.getOrUndefined(decodeEventItem(value))
+          const item = Option.getOrUndefined(Option.flatMap(parsed(trimmed), decodeEventItem))
 
           if (item === undefined) return line
           const next = yield* PeerEvent.project(machines, sessionStore, name, item)
@@ -225,14 +240,12 @@ const make = (callerOf: CallerOf) =>
 
       const answer = (
         name: string,
-        method: string,
-        endpoint: NonNullable<ReturnType<typeof Requests.endpointOf>>,
+        endpoint: Endpoint,
         response: Link.Answer,
         get: Effect.Effect<Session.Info | undefined>,
       ) =>
         Effect.gen(function* () {
           const contentType = Option.getOrUndefined(Headers.get(response.headers, "content-type"))
-          const schemas = schemasOf(endpoint, response.status)
 
           if (contentType !== undefined && STREAMED.test(contentType))
             return HttpServerResponse.stream(
@@ -240,7 +253,7 @@ const make = (callerOf: CallerOf) =>
                 Stream.decodeText,
                 Stream.splitLines,
                 Stream.mapEffect((line) =>
-                  isEventSse(endpoint) ? localizeEventLine(name, line) : Effect.succeed(line),
+                  endpoint.identifier === "event.subscribe" ? localizeEventLine(name, line) : Effect.succeed(line),
                 ),
                 Stream.map((line) => `${line}\n`),
                 Stream.encodeText,
@@ -249,83 +262,19 @@ const make = (callerOf: CallerOf) =>
             )
 
           const text = yield* response.text
+          const value = parsed(text)
 
-          if (response.status === 200 && method === "session.get")
-            return HttpServerResponse.text(yield* got(name, text), {
-              status: response.status,
-              ...(contentType !== undefined && { contentType }),
-            })
+          const shown = Option.isSome(value)
+            ? yield* projectResponse(name, endpoint, response.status, value.value, get).pipe(
+                Effect.orDie,
+                Effect.map((result) => JSON.stringify(result)),
+              )
+            : text
 
-          if (response.status === 200 && method === "session.list")
-            return HttpServerResponse.text(yield* listedSessions(name, text), {
-              status: response.status,
-              ...(contentType !== undefined && { contentType }),
-            })
-
-          if (response.status === 200 && method === "issue.get")
-            return HttpServerResponse.text(yield* gotIssue(name, text), {
-              status: response.status,
-              ...(contentType !== undefined && { contentType }),
-            })
-
-          const shown =
-            response.status !== 200
-              ? text
-              : method === "project.list"
-                ? yield* listedProjects(name, text)
-                : method === "session.status"
-                  ? JSON.stringify(
-                      Object.fromEntries(
-                        Object.entries(JSON.parse(text)).map(([id, status]) => [
-                          id,
-                          { ...Object(status), machine: name },
-                        ]),
-                      ),
-                    )
-                  : method === "session.read"
-                    ? yield* withTerminal(name, text, yield* get)
-                    : text
-
-          return HttpServerResponse.text(yield* localizeText(name, schemas, shown), {
+          return HttpServerResponse.text(shown, {
             status: response.status,
             ...(contentType !== undefined && { contentType }),
           })
-        })
-
-      const got = (name: string, text: string) =>
-        Effect.gen(function* () {
-          const result = yield* decodeResult(JSON.parse(text)).pipe(Effect.orDie)
-          const localized = yield* Address.localized(sessionStore, name, Session.Result, result)
-          const [session] = yield* machines.viewSessions(name, [localized.session])
-
-          return JSON.stringify({ ...localized, session })
-        })
-
-      const listedSessions = (name: string, text: string) =>
-        Effect.gen(function* () {
-          const page = JSON.parse(text)
-          const rows = yield* decodeSessions(page.data).pipe(Effect.orDie)
-          const localized = yield* Address.localized(sessionStore, name, Schema.Array(Session.Info), rows)
-          const data = yield* machines.viewSessions(name, localized)
-
-          return JSON.stringify({ ...page, data })
-        })
-
-      const gotIssue = (name: string, text: string) =>
-        Effect.gen(function* () {
-          const result = yield* decodeIssueResult(JSON.parse(text)).pipe(Effect.orDie)
-          const localized = yield* Address.localized(sessionStore, name, Issue.Result, result)
-          const sessions = yield* machines.viewSessions(name, localized.sessions)
-
-          return JSON.stringify({ ...localized, sessions })
-        })
-
-      const listedProjects = (name: string, text: string) =>
-        Effect.gen(function* () {
-          const page = JSON.parse(text)
-          const data = (yield* decodeProjects(page.data).pipe(Effect.orDie)).map((info) => onMachine(info, name))
-
-          return JSON.stringify({ ...page, data })
         })
 
       const named = (id: string, raw: Uint8Array) =>
@@ -350,7 +299,7 @@ const make = (callerOf: CallerOf) =>
 
       const forward = (
         request: HttpServerRequest.HttpServerRequest,
-        endpoint: NonNullable<ReturnType<typeof Requests.endpointOf>>,
+        endpoint: Endpoint,
         at: { machine: string; url: string },
       ) =>
         Effect.gen(function* () {
@@ -419,7 +368,7 @@ const make = (callerOf: CallerOf) =>
               Effect.orElseSucceed(() => undefined),
             )
 
-          return yield* answer(at.machine, method, endpoint, response, get)
+          return yield* answer(at.machine, endpoint, response, get)
         })
 
       return (effect) =>

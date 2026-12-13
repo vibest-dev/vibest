@@ -61,6 +61,12 @@ const PROCESS_ERRORS = [
 
 const SESSION_ID = { name: "id", help: SESSION_ID_HELP }
 
+const SessionPage = Page("SessionPage", Session.Info, { machines: Schema.Array(Machine.Info) })
+
+const SessionLog = Page("SessionLog", Event.Stored)
+
+export { SessionLog, SessionPage }
+
 const endpoints = HttpApiGroup.make("server.session").add(
   HttpApiEndpoint.get("session.list", "/api/session", {
     headers: ProjectHeaders,
@@ -70,7 +76,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
       issueId: Schema.optional(Schema.String),
       ...PageQuery,
     }),
-    success: Page("SessionPage", Session.Info, { machines: Schema.Array(Machine.Info) }),
+    success: SessionPage,
     error: [Forbidden, ProjectNotFound, Issue.IssueNotFound, Issue.AmbiguousIssue, Issue.InvalidIssue, InvalidCursor],
   }).pipe(
     described("List sessions", "agent", {
@@ -412,7 +418,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
       }),
       limit: PageQuery.limit,
     }),
-    success: Page("SessionLog", Event.Stored),
+    success: SessionLog,
     error: [Forbidden, SessionNotFound, ...LINE_ERRORS],
   }).pipe(
     described("Read the session log", "agent", {

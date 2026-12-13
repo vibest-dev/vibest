@@ -1,6 +1,7 @@
 import { VibestApi } from "@vibest/protocol/api"
-import { Effect, Exit, Metric } from "effect"
+import { Effect, Exit, Metric, Schema } from "effect"
 import { HttpMiddleware, HttpServerError, HttpServerRequest } from "effect/http"
+import { HttpApi, type HttpApiEndpoint, type HttpApiGroup } from "effect/http-api"
 
 export * as Requests from "./requests.ts"
 
@@ -10,20 +11,49 @@ const answered = Metric.frequency("vibest_http_requests", {
 
 const UNMATCHED = "(unmatched)"
 
-const templates = Object.values(VibestApi.groups)
-  .flatMap((group) =>
-    Object.values(group.endpoints).map((endpoint) => ({
-      identifier: endpoint.identifier,
-      method: endpoint.method,
-      path: endpoint.path,
-      params: endpoint.params,
-      query: endpoint.query,
-      success: endpoint.success,
-      error: endpoint.error,
-      pattern: new RegExp(`^${endpoint.path.replace(/:[^/]+/g, "[^/]+")}$`),
-    })),
-  )
-  .toSorted((a, b) => a.path.split(":").length - b.path.split(":").length)
+type ResponseServices<E> =
+  | HttpApiEndpoint.Success<E>["DecodingServices" | "EncodingServices"]
+  | HttpApiEndpoint.ErrorServicesDecode<E>
+  | HttpApiEndpoint.ErrorServicesEncode<E>
+
+type Template<R> = Pick<HttpApiEndpoint.Top, "identifier" | "method" | "path" | "params" | "query"> & {
+  readonly pattern: RegExp
+  readonly responses: ReadonlyMap<number, Schema.Codec<unknown, unknown, R, R>>
+}
+
+function routes<Id extends string, G extends HttpApiGroup.Constraint>(
+  api: HttpApi.HttpApi<Id, G>,
+): ReadonlyArray<Template<ResponseServices<HttpApiGroup.Endpoints<G>>>>
+function routes<Id extends string, G extends HttpApiGroup.Constraint>(
+  api: HttpApi.HttpApi<Id, G>,
+): ReadonlyArray<Template<unknown>> {
+  const all: Array<Template<unknown>> = []
+
+  HttpApi.reflect(api, {
+    onGroup: () => undefined,
+    onEndpoint: ({ endpoint, successes, errors }) => {
+      const { identifier, method, path, params, query } = endpoint
+      const responses = new Map<number, Schema.Top>()
+
+      for (const [status, schemas] of [...successes, ...errors])
+        responses.set(status, schemas.length === 1 ? schemas[0] : Schema.Union(schemas))
+
+      all.push({
+        identifier,
+        method,
+        path,
+        params,
+        query,
+        responses,
+        pattern: new RegExp(`^${path.replace(/:[^/]+/g, "[^/]+")}$`),
+      })
+    },
+  })
+
+  return all.sort((a, b) => a.path.split(":").length - b.path.split(":").length)
+}
+
+const templates: ReadonlyArray<Template<never>> = routes(VibestApi)
 
 export const endpointOf = (method: string, url: string) => {
   const path = url.split(/[?#]/, 1)[0]!
