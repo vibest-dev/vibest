@@ -13,7 +13,7 @@ import type { CallerIdentity } from "@vibest/protocol/middleware"
 import { peerHeaders } from "@vibest/protocol/protocol"
 import { EventStream } from "@vibest/schema/event-stream"
 import { HEADERS, MACHINE_HEADER, VIA_HEADER } from "@vibest/schema/headers"
-import { address, isSessionReference } from "@vibest/schema/id"
+import { address, isSessionReference, parseAddress, SessionReference } from "@vibest/schema/id"
 import { MachineIncompatible, MachineUnavailable, MachineNotFound, OutboxItem } from "@vibest/schema/machine"
 import { CloneStep, Project } from "@vibest/schema/project"
 import { HandoffRefused, Session, SessionNotFound } from "@vibest/schema/session"
@@ -25,8 +25,6 @@ import { checkProtocol, protocolRejected, reader, resolveCaller, userProject } f
 import { Requests } from "../requests.ts"
 
 export * as Forward from "./forward.ts"
-
-const ADDRESS = /^([^/\s]+)\/(ses_[0-9A-Za-z]{1,26})$/
 
 const STREAMED = /text\/event-stream|ndjson/
 
@@ -68,11 +66,7 @@ const decodeSessions = Schema.decodeUnknownEffect(Schema.Array(Session.Info))
 
 const decodeProjects = Schema.decodeUnknownEffect(Schema.Array(Project.Info))
 
-const addressed = (value: string) => {
-  const found = ADDRESS.exec(value)
-
-  return found === null ? undefined : { machine: found[1]!, id: found[2]! }
-}
+const isAddress = Schema.is(SessionReference)
 
 const referenceFields = (schema: Schema.Top | undefined) => {
   if (schema === undefined) return new Set<string>()
@@ -114,12 +108,15 @@ export const target = (method: string, url: string, header: string | undefined) 
   const template = endpoint?.path.split("/") ?? []
 
   const plain = (value: string) => {
-    const found = addressed(Option.getOrElse(decoded(value), () => value))
+    const text = Option.getOrElse(decoded(value), () => value)
 
-    if (found === undefined) return value
-    named.add(found.machine)
+    if (!isAddress(text)) return value
+    const parsedAddress = parseAddress(text)
 
-    return encodeURIComponent(found.id)
+    if (parsedAddress.machine === undefined) return value
+    named.add(parsedAddress.machine)
+
+    return encodeURIComponent(parsedAddress.id)
   }
 
   const segments = path.split("/").map((segment, index) => {
@@ -190,7 +187,7 @@ const make = (callerOf: CallerOf) =>
         if (schemas.length === 0) return Effect.succeed(value)
         const schema = schemas.length === 1 ? schemas[0]! : Schema.Union(schemas)
 
-        return Address.localized(name, schema, value)
+        return Address.localized(sessionStore, name, schema, value)
       }
 
       const localizeText = (name: string, schemas: ReadonlyArray<Schema.Top>, text: string) =>

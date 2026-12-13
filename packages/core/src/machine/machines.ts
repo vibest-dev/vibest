@@ -1,5 +1,5 @@
 import { type Runtime } from "@vibest/plugin/builtin"
-import { address, MachineNamePattern } from "@vibest/schema/id"
+import { address, MachineNamePattern, parseAddress } from "@vibest/schema/id"
 import {
   type Machine,
   MachineAlreadyAdded,
@@ -548,8 +548,11 @@ const make = Effect.gen(function* () {
         to: row.to.map((ref) => {
           const known = ref.machine === undefined ? undefined : (names.get(ref.machine) ?? ref.machine)
 
-          if (known === undefined)
-            return { sessionId: ref.sessionId.includes("/") ? ref.sessionId : address(name, ref.sessionId) }
+          if (known === undefined) {
+            const parsed = parseAddress(ref.sessionId)
+
+            return { sessionId: parsed.machine === undefined ? address(name, ref.sessionId) : ref.sessionId }
+          }
 
           if (known === self.id || known === self.name) return { sessionId: ref.sessionId }
 

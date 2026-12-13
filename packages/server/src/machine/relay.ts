@@ -1,6 +1,7 @@
 import { Address } from "@vibest/core/machine/address"
 import type { Link } from "@vibest/core/machine/link"
 import { Machines } from "@vibest/core/machine/machines"
+import { SessionStore } from "@vibest/core/session/store"
 import { Host } from "@vibest/plugin/host"
 import { EventStream } from "@vibest/schema/event-stream"
 import type { Machine } from "@vibest/schema/machine"
@@ -26,6 +27,7 @@ export class Service extends Context.Service<Service, Interface>()("vibest/Relay
 
 const make = Effect.gen(function* () {
   const machines = yield* Machines.Service
+  const sessionStore = yield* SessionStore.Service
 
   const viewed = (name: string, item: EventStream.Item) =>
     item.type === "session.updated"
@@ -37,7 +39,7 @@ const make = Effect.gen(function* () {
   const relayed = (name: string, item: EventStream.Item): Effect.Effect<EventStream.Item | undefined> =>
     item.type.startsWith("machine.")
       ? Effect.succeed(undefined)
-      : Effect.flatMap(viewed(name, item), (shown) => Address.localized(name, EventStream.Item, shown))
+      : Effect.flatMap(viewed(name, item), (shown) => Address.localized(sessionStore, name, EventStream.Item, shown))
 
   const open = (
     item: (change: EventStream.Change) => Effect.Effect<EventStream.Item>,
@@ -124,5 +126,5 @@ export const layer = Layer.effect(Service, make)
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [Machines.node],
+  deps: [Machines.node, SessionStore.node],
 })

@@ -10,12 +10,28 @@ const ID = "ses_0123456789abABCDEFGHIJ0123"
 const OTHER = "ses_0123456789abABCDEFGHIJ0124"
 const QUALIFIED = `kept/${ID}`
 
+const LOCAL = "ses_0123456789abABCDEFGHIJ0125"
+
+const parents = (local: ReadonlyArray<string> = []) => ({
+  sessionParents: (ids: ReadonlyArray<string>) => {
+    const rows: Array<[string, null]> = []
+
+    for (const id of ids) {
+      if (local.includes(id)) rows.push([id, null])
+    }
+
+    return Effect.succeed(new Map(rows))
+  },
+})
+
+const local = parents()
+
 const at = (machine: string, id: string) => `${machine}/${id}`
 
 describe("localization rewrites declared session references only", () => {
   it.effect("a relayed fact qualifies references and aggregate ids, and leaves the same id in text", () =>
     Effect.gen(function* () {
-      const shown = yield* Address.localized("box2", EventStream.Item, {
+      const shown = yield* Address.localized(local, "box2", EventStream.Item, {
         eventId: "evt_00000000000aAddress00000000",
         createdAt: 1,
         type: "session.execution.succeeded",
@@ -39,7 +55,7 @@ describe("localization rewrites declared session references only", () => {
 
   it.effect("nested actors, links and already-qualified ids are checked once", () =>
     Effect.gen(function* () {
-      const shown = yield* Address.localized("box2", EventStream.Item, {
+      const shown = yield* Address.localized(local, "box2", EventStream.Item, {
         eventId: "evt_00000000000aAddress00000001",
         createdAt: 1,
         type: "session.linked",
@@ -60,7 +76,7 @@ describe("localization rewrites declared session references only", () => {
       assert.strictEqual(shown.data.actor?.type === "session" ? shown.data.actor.sessionId : "", at("box2", OTHER))
       assert.strictEqual(shown.data.actor?.type === "session" ? shown.data.actor.title : "", OTHER)
 
-      const linked = yield* Address.localized("box2", EventStream.Item, {
+      const linked = yield* Address.localized(local, "box2", EventStream.Item, {
         eventId: "evt_00000000000aAddress00000003",
         createdAt: 1,
         type: "session.linked",
@@ -91,19 +107,19 @@ describe("localization rewrites declared session references only", () => {
         input: Schema.Json,
       })
 
-      const statuses = yield* Address.localized("box2", Session.Statuses, {
+      const statuses = yield* Address.localized(local, "box2", Session.Statuses, {
         [ID]: { sessionId: ID, status: "idle", finishedTurns: null, git: null },
         [QUALIFIED]: { sessionId: QUALIFIED, status: "working", finishedTurns: 1, git: null },
       })
 
-      const row = yield* Address.localized("box2", Row, {
+      const row = yield* Address.localized(local, "box2", Row, {
         sessionId: ID,
         title: ID,
         metadata: { sessionId: ID, note: `see "${ID}"` },
         input: { sessionId: ID, text: ID },
       })
 
-      const stored = yield* Address.localized("box2", Event.Stored, {
+      const stored = yield* Address.localized(local, "box2", Event.Stored, {
         eventId: "evt_00000000000aAddress00000002",
         type: "session.execution.succeeded",
         createdAt: 1,
@@ -133,6 +149,7 @@ describe("localization rewrites declared session references only", () => {
   it.effect("an error qualifies its session matches and leaves the same id in the message", () =>
     Effect.gen(function* () {
       const error = yield* Address.localized(
+        local,
         "mb",
         Session.AmbiguousSession,
         new Session.AmbiguousSession({
@@ -143,6 +160,40 @@ describe("localization rewrites declared session references only", () => {
 
       assert.deepStrictEqual(error.matches, [at("mb", ID), at("mb", OTHER)])
       assert.strictEqual(error.message, `ses_756c38b6 matches ${ID}, ${OTHER}`)
+    }),
+  )
+
+  it.effect("a remote child keeps its local parent and a third machine's bare id", () =>
+    Effect.gen(function* () {
+      const calls: Array<ReadonlyArray<string>> = []
+
+      const store = {
+        sessionParents: (ids: ReadonlyArray<string>) => {
+          calls.push([...ids])
+          const rows: Array<[string, null]> = []
+
+          for (const id of ids) {
+            if (id === LOCAL) rows.push([id, null])
+          }
+
+          return Effect.succeed(new Map(rows))
+        },
+      }
+
+      const shown = yield* Address.localized(store, "mb", Session.Info, {
+        sessionId: ID,
+        parentSessionId: LOCAL,
+        title: ID,
+        task: ID,
+        to: [{ sessionId: OTHER, machine: "mc" }],
+      })
+
+      assert.strictEqual(shown.sessionId, at("mb", ID))
+      assert.strictEqual(shown.parentSessionId, LOCAL)
+      assert.strictEqual(shown.title, ID)
+      assert.strictEqual(shown.task, ID)
+      assert.deepStrictEqual(shown.to, [{ sessionId: OTHER, machine: "mc" }])
+      assert.strictEqual(calls.length, 1)
     }),
   )
 })

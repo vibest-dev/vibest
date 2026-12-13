@@ -660,6 +660,51 @@ describe("cross-machine directed session graph", () => {
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
+  it.effect("a remote child keeps its parent on A and its link to C", () =>
+    Effect.gen(function* () {
+      const { a, b, c, asEntry, entryId, rcId } = yield* threeMachinesLinked()
+      const child = newSessionId()
+      const cId = (yield* c.run(Identity.Service)).id
+      const at = Date.now()
+
+      yield* b.db.session.insertSession(
+        { ...peerSession, id: child, name: "child of A", createdAt: at, lastActiveAt: at },
+        b.project,
+        {
+          parentSessionId: entryId,
+          origin: { machineId: a.id, projectId: a.project, sessionId: entryId },
+        },
+      )
+      yield* b.db.session.linkSessions([{ from: child, to: rcId, machineId: cId }])
+
+      const got = yield* a.cli(a.raw["server.session"]["session.get"]({ params: { sessionId: `mb/${child}` } }))
+
+      const toC = got.session.to.find((ref) => ref.sessionId === rcId)
+
+      assert.strictEqual(got.session.sessionId, `mb/${child}`)
+      assert.strictEqual(got.session.parentSessionId, entryId)
+      assert.deepStrictEqual(toC, { sessionId: rcId, machine: "mc" })
+
+      if (toC === undefined) return
+
+      const round = yield* asEntry(
+        a.raw["server.session"]["session.link"]({
+          headers: {},
+          payload: {
+            spec: EdgeDirected.make({
+              from: [{ sessionId: child, machine: "mb" }],
+              to: [toC],
+            }),
+          },
+        }),
+      )
+
+      assert.deepStrictEqual(round.edges, [
+        { from: { sessionId: child, machine: "mb" }, to: { sessionId: rcId, machine: "mc" } },
+      ])
+    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
+
   it.effect("a session on mb sending to a session on mc is refused on mb: nothing goes through A to mc", () =>
     Effect.gen(function* () {
       const { a, b, c, rbId, rcId } = yield* threeMachinesLinked()

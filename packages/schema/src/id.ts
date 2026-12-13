@@ -21,7 +21,14 @@ export type ProjectId = typeof ProjectId.Type
 
 export const SESSION_REFERENCE = "sessionReference"
 
+export const SESSION_BOUND_BY = "sessionBoundBy"
+
 export const sessionSlot = <S extends Schema.Top>(schema: S) => schema.annotate({ [SESSION_REFERENCE]: true })
+
+export const boundSession =
+  (machineField: string) =>
+  <S extends Schema.Top>(schema: S) =>
+    schema.annotate({ [SESSION_BOUND_BY]: machineField })
 
 export const SessionId = sessionSlot(
   Schema.String.check(Schema.isPattern(new RegExp(`^(?:${MACHINE_NAME}/)?ses${GENERATED}$`, "u"))),

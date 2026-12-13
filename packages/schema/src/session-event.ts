@@ -1,7 +1,7 @@
 import { Schema, SchemaTransformation } from "effect"
 
 import { Event, ExecutionFailure, ExecutionObservation, PositiveInt, Actor, StoredActor } from "./event.ts"
-import { RequestId, sessionSlot } from "./id.ts"
+import { boundSession, RequestId, sessionSlot } from "./id.ts"
 import { Routing, StoredRouting } from "./plugin.ts"
 import { Attachments, Delivery } from "./session.ts"
 
@@ -45,7 +45,11 @@ const next = { durable: { aggregate: "sessionId", version: 2 } } as const
 
 const third = { durable: { aggregate: "sessionId", version: 3 } } as const
 
-const Origin = Schema.Struct({ machineId: Text, projectId: Text, sessionId: optional(sessionSlot(Text)) })
+const Origin = Schema.Struct({
+  machineId: Text,
+  projectId: Text,
+  sessionId: optional(boundSession("machineId")(sessionSlot(Text))),
+})
 
 const created = {
   ...Base,
@@ -129,7 +133,7 @@ export type Archived = Event.Payload<typeof Archived>
 
 const linked = {
   ...Base,
-  toSessionId: sessionSlot(Text),
+  toSessionId: boundSession("toMachineId")(sessionSlot(Text)),
   toMachineId: optional(Text),
   actor: optional(Actor),
 }
@@ -153,7 +157,7 @@ export type Linked = Event.Payload<typeof Linked>
 
 const unlinked = {
   ...Base,
-  toSessionId: sessionSlot(Text),
+  toSessionId: boundSession("toMachineId")(sessionSlot(Text)),
   toMachineId: optional(Text),
   actor: optional(Actor),
 }

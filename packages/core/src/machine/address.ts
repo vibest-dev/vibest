@@ -1,14 +1,19 @@
 import { AllDurableDefinitions } from "@vibest/schema/durable-event-manifest"
-import { address, isSessionReference, SESSION_REFERENCE } from "@vibest/schema/id"
+import { address, SESSION_BOUND_BY, SESSION_REFERENCE, SessionPrefix } from "@vibest/schema/id"
 import { Effect, Option, Predicate, Schema, SchemaAST } from "effect"
+
+import type { SessionStore } from "../session/store.ts"
 
 export * as Address from "./address.ts"
 
-const BARE = /^ses_[0-9A-Za-z]{1,26}$/
-
-const durableData = new Map<string, { readonly ast: SchemaAST.AST }>(
-  AllDurableDefinitions.map((definition) => [definition.type, definition.data]),
+const durableFacts = new Map<string, { readonly ast: SchemaAST.AST; readonly aggregate: string }>(
+  AllDurableDefinitions.map((definition) => [
+    definition.type,
+    { ast: definition.data.ast, aggregate: definition.durable.aggregate },
+  ]),
 )
+
+type Parents = Pick<SessionStore.Interface, "sessionParents">
 
 type Edit = (id: string) => string
 
@@ -24,88 +29,108 @@ const typeOf = (ast: SchemaAST.AST, expanding = new Set<SchemaAST.AST>()): Schem
   return typeOf(type.thunk(), expanding)
 }
 
-const isSlot = (ast: SchemaAST.AST) => SchemaAST.resolveAt<boolean>(SESSION_REFERENCE)(typeOf(ast)) === true
+const declared = (ast: SchemaAST.AST) => (SchemaAST.isDeclaration(ast) ? ast.typeParameters[0] : undefined)
 
-const isJsonObject = (value: Json): value is Schema.JsonObject => Predicate.isObject(value) && !Array.isArray(value)
+const nodeOf = (ast: SchemaAST.AST): SchemaAST.AST => {
+  const node = typeOf(ast)
+  const inner = declared(node)
+
+  return inner === undefined ? node : nodeOf(inner)
+}
+
+const isJsonObject = (value: Json | undefined): value is Schema.JsonObject =>
+  value !== undefined && Predicate.isObject(value) && !Array.isArray(value)
 
 const textOf = (value: Json | undefined) => (Predicate.isString(value) ? value : undefined)
 
-const dataOf = (value: Json | undefined) =>
-  value !== undefined && isJsonObject(value) ? textOf(value.sessionId) : undefined
+const literal = (ast: SchemaAST.AST) => {
+  const node = nodeOf(ast)
 
-const literal = (ast: SchemaAST.AST) => (SchemaAST.isLiteral(ast) ? ast.literal : undefined)
+  return SchemaAST.isLiteral(node) ? node.literal : undefined
+}
 
-const declared = (ast: SchemaAST.AST) => (SchemaAST.isDeclaration(ast) ? ast.typeParameters[0] : undefined)
+const opaque = (ast: SchemaAST.AST) => {
+  const node = nodeOf(ast)
 
-const score = (ast: SchemaAST.AST, value: Json, seen: Set<SchemaAST.AST>): number | undefined => {
+  return SchemaAST.isUnknown(node) || SchemaAST.isAny(node)
+}
+
+const annotation = (ast: SchemaAST.AST, key: string): string | boolean | undefined => {
   const node = typeOf(ast)
+  const direct = SchemaAST.resolveAt<string | boolean>(key)(node)
 
-  if (seen.has(node)) return undefined
+  if (direct !== undefined) return direct
 
   if (SchemaAST.isUnion(node)) {
-    seen.add(node)
-    const chosen = choose(node, value, seen)
+    for (const type of node.types) {
+      const found = annotation(type, key)
 
-    return chosen === undefined ? undefined : score(chosen, value, seen)
+      if (found !== undefined) return found
+    }
   }
 
   const inner = declared(node)
 
-  if (inner !== undefined) return score(inner, value, seen)
+  return inner === undefined ? undefined : annotation(inner, key)
+}
 
-  if (SchemaAST.isUnknown(node) || SchemaAST.isAny(node)) return 0
+const isSlot = (ast: SchemaAST.AST) => annotation(ast, SESSION_REFERENCE) === true
 
-  if (SchemaAST.isString(node)) return Predicate.isString(value) ? 0 : undefined
+const accepts = (ast: SchemaAST.AST, value: Json): boolean => {
+  const node = nodeOf(ast)
 
-  if (SchemaAST.isNumber(node)) return Predicate.isNumber(value) ? 0 : undefined
+  if (SchemaAST.isUnion(node)) return select(node, value) !== undefined
 
-  if (SchemaAST.isBoolean(node)) return Predicate.isBoolean(value) ? 0 : undefined
+  if (opaque(node)) return true
 
-  if (SchemaAST.isNull(node) || literal(node) === null) return value === null ? 1 : undefined
+  if (SchemaAST.isString(node)) return Predicate.isString(value)
+
+  if (SchemaAST.isNumber(node)) return Predicate.isNumber(value)
+
+  if (SchemaAST.isBoolean(node)) return Predicate.isBoolean(value)
+
+  if (SchemaAST.isNull(node) || literal(node) === null) return value === null
 
   const exact = literal(node)
 
-  if (exact !== undefined) return value === exact ? 2 : undefined
+  if (exact !== undefined) return value === exact
 
-  if (SchemaAST.isArrays(node)) return Array.isArray(value) ? 0 : undefined
+  if (SchemaAST.isArrays(node)) return Array.isArray(value)
 
-  if (SchemaAST.isObjects(node)) {
-    if (!isJsonObject(value)) return undefined
-    let matched = 0
+  if (!SchemaAST.isObjects(node) || !isJsonObject(value)) return false
 
-    for (const prop of node.propertySignatures) {
-      const propLiteral = literal(typeOf(prop.type))
+  for (const prop of node.propertySignatures) {
+    const propLiteral = literal(prop.type)
 
-      if (propLiteral === undefined) continue
-
-      if (value[String(prop.name)] !== propLiteral) return undefined
-      matched += 2
-    }
-
-    return matched
+    if (propLiteral !== undefined && value[String(prop.name)] !== propLiteral) return false
   }
 
-  return undefined
+  return true
 }
 
-const choose = (ast: SchemaAST.Union, value: Json, seen: Set<SchemaAST.AST>): SchemaAST.AST | undefined => {
-  let best: { readonly ast: SchemaAST.AST; readonly score: number } | undefined
+const select = (ast: SchemaAST.Union, value: Json): SchemaAST.AST | undefined => {
+  const concrete = ast.types.filter((type) => !opaque(type))
+  const pool = concrete.length === 0 ? ast.types : concrete
+  const matched = pool.filter((type) => accepts(nodeOf(type), value))
 
-  for (const type of ast.types) {
-    const ranked = score(type, value, seen)
+  const [only] = matched
 
-    if (ranked === undefined) continue
-
-    if (best === undefined || ranked > best.score) best = { ast: typeOf(type), score: ranked }
-  }
-
-  return best?.ast
+  return matched.length === 1 && only !== undefined ? nodeOf(only) : undefined
 }
 
 const elementAt = (ast: SchemaAST.Arrays, index: number) =>
   index < ast.elements.length ? ast.elements[index] : ast.rest[0]
 
-const walkArray = (ast: SchemaAST.Arrays, value: Json, edit: Edit, machine: string): Json => {
+const paired = (ast: SchemaAST.AST, parent: Schema.JsonObject) => {
+  const field = annotation(ast, SESSION_BOUND_BY)
+
+  if (!Predicate.isString(field)) return false
+  const text = textOf(parent[field])
+
+  return text !== undefined && text !== ""
+}
+
+const walkArray = (ast: SchemaAST.Arrays, value: Json, edit: Edit): Json => {
   if (!Array.isArray(value)) return value
   let changed = false
 
@@ -113,7 +138,7 @@ const walkArray = (ast: SchemaAST.Arrays, value: Json, edit: Edit, machine: stri
     const element = elementAt(ast, index)
 
     if (element === undefined) return item
-    const next = walk(element, item, edit, machine)
+    const next = walk(element, item, edit)
 
     if (next !== item) changed = true
 
@@ -123,10 +148,9 @@ const walkArray = (ast: SchemaAST.Arrays, value: Json, edit: Edit, machine: stri
   return changed ? out : value
 }
 
-const walkObject = (ast: SchemaAST.Objects, value: Json, edit: Edit, machine: string): Json => {
-  if (!isJsonObject(value)) return value
+const walkObject = (ast: SchemaAST.Objects, value: Schema.JsonObject, edit: Edit): Json => {
   const props = new Map(ast.propertySignatures.map((prop) => [String(prop.name), prop.type]))
-  const index = ast.indexSignatures.find((sig) => isSessionReference(sig.parameter)) ?? ast.indexSignatures[0]
+  const index = ast.indexSignatures[0]
   const entries: Array<readonly [string, Json]> = []
   let changed = false
 
@@ -135,13 +159,14 @@ const walkObject = (ast: SchemaAST.Objects, value: Json, edit: Edit, machine: st
     let nextKey = key
     let nextChild = child
 
-    const slot = ownedElsewhere(key, value, machine) ? unchanged : edit
+    if (prop !== undefined) {
+      const fact = opaque(prop) ? durableFacts.get(textOf(value.type) ?? "") : undefined
 
-    if (prop !== undefined) nextChild = walkChild(prop, key, child, value, slot, machine)
-    else if (index !== undefined) {
-      if (isSessionReference(index.parameter)) nextKey = slot(key)
-      nextChild = walk(index.type, child, slot, machine)
-    }
+      nextChild =
+        fact !== undefined ? walk(fact.ast, child, edit) : walk(prop, child, paired(prop, value) ? keep : edit)
+    } else if (index !== undefined && isSlot(index.parameter)) nextKey = edit(key)
+
+    if (index !== undefined && prop === undefined) nextChild = walk(index.type, child, edit)
 
     if (nextKey !== key || nextChild !== child) changed = true
     entries.push([nextKey, nextChild])
@@ -151,95 +176,86 @@ const walkObject = (ast: SchemaAST.Objects, value: Json, edit: Edit, machine: st
   const listed = Object.fromEntries(entries)
 
   if (!isJsonObject(listed)) return value
-  const data = listed.data
-  const durable = value.durable
-  const nextDurable = listed.durable
-  const previous = dataOf(value.data)
-  const updated = dataOf(data)
+
+  return mirror(value, listed)
+}
+
+const mirror = (before: Schema.JsonObject, after: Schema.JsonObject) => {
+  const type = textOf(before.type)
+  const fact = type === undefined ? undefined : durableFacts.get(type)
+
+  if (fact === undefined || !isJsonObject(before.data) || !isJsonObject(after.data)) return after
+  const previous = textOf(before.data[fact.aggregate])
+  const updated = textOf(after.data[fact.aggregate])
 
   if (
     previous === undefined ||
     updated === undefined ||
     previous === updated ||
-    durable === undefined ||
-    !isJsonObject(durable) ||
-    durable.aggregateId !== previous ||
-    nextDurable === undefined ||
-    !isJsonObject(nextDurable)
+    !isJsonObject(before.durable) ||
+    before.durable.aggregateId !== previous ||
+    !isJsonObject(after.durable)
   )
-    return listed
+    return after
 
-  return { ...listed, durable: { ...nextDurable, aggregateId: updated } }
+  return { ...after, durable: { ...after.durable, aggregateId: updated } }
 }
 
-const walkChild = (
-  ast: SchemaAST.AST,
-  key: string,
-  value: Json,
-  parent: Schema.JsonObject,
-  edit: Edit,
-  machine: string,
-): Json => {
-  const node = typeOf(ast)
+const keep = (id: string) => id
 
-  if ((SchemaAST.isUnknown(node) || SchemaAST.isAny(node)) && key === "data" && Predicate.isString(parent.type)) {
-    const found = durableData.get(parent.type)
-
-    if (found !== undefined) return walk(found.ast, value, edit, machine)
-  }
-
-  return walk(ast, value, edit, machine)
-}
-
-const walk = (ast: SchemaAST.AST, value: Json, edit: Edit, machine: string): Json => {
-  const node = typeOf(ast)
+const walk = (ast: SchemaAST.AST, value: Json, edit: Edit): Json => {
+  const node = nodeOf(ast)
 
   if (isSlot(node)) return Predicate.isString(value) ? edit(value) : value
-  const inner = declared(node)
 
-  if (inner !== undefined) return walk(inner, value, edit, machine)
-
-  if (SchemaAST.isUnknown(node) || SchemaAST.isAny(node)) return value
+  if (opaque(node)) return value
 
   if (SchemaAST.isUnion(node)) {
-    const chosen = choose(node, value, new Set())
+    const chosen = select(node, value)
 
-    return chosen === undefined ? value : walk(chosen, value, edit, machine)
+    return chosen === undefined ? value : walk(chosen, value, edit)
   }
 
-  if (SchemaAST.isArrays(node)) return walkArray(node, value, edit, machine)
+  if (SchemaAST.isArrays(node)) return walkArray(node, value, edit)
 
-  if (SchemaAST.isObjects(node)) return walkObject(node, value, edit, machine)
+  if (SchemaAST.isObjects(node) && isJsonObject(value)) return walkObject(node, value, edit)
 
   return value
 }
 
-const unchanged = (id: string) => id
+const rewritten = (sessionStore: Parents, machine: string, schema: { readonly ast: SchemaAST.AST }, value: Json) =>
+  Effect.gen(function* () {
+    const ids: Array<string> = []
+    const seen = new Set<string>()
 
-const ownedElsewhere = (key: string, value: Schema.JsonObject, machine: string) => {
-  if (key === "toSessionId") return textOf(value.toMachineId) !== undefined
+    const collect = (id: string) => {
+      if (SessionPrefix.test(id) && !seen.has(id)) {
+        seen.add(id)
+        ids.push(id)
+      }
 
-  if (key !== "sessionId") return false
-  const named = textOf(value.machine)
+      return id
+    }
 
-  if (named !== undefined && named !== machine) return true
+    walk(schema.ast, value, collect)
+    const own = ids.length === 0 ? new Set<string>() : new Set((yield* sessionStore.sessionParents(ids)).keys())
+    const qualify = (id: string) => (SessionPrefix.test(id) && !own.has(id) ? address(machine, id) : id)
 
-  return textOf(value.machineId) !== undefined && value.projectId !== undefined
-}
+    return walk(schema.ast, value, qualify)
+  })
 
-const rewritten = (machine: string, schema: { readonly ast: SchemaAST.AST }, value: Json) => {
-  const qualify = (id: string) => (BARE.test(id) ? address(machine, id) : id)
-
-  return walk(schema.ast, value, qualify, machine)
-}
-
-export const localized = <A>(machine: string, schema: { readonly ast: SchemaAST.AST }, value: A) =>
-  Effect.sync(() => {
+export const localized = <A>(
+  sessionStore: Parents,
+  machine: string,
+  schema: { readonly ast: SchemaAST.AST },
+  value: A,
+) =>
+  Effect.gen(function* () {
     const encoded = JSON.stringify(value)
     const json = Option.getOrUndefined(Schema.decodeUnknownOption(Schema.Json)(JSON.parse(encoded)))
 
     if (json === undefined) return value
-    const next = rewritten(machine, schema, json)
+    const next = yield* rewritten(sessionStore, machine, schema, json)
 
     if (next === json) return value
     const restored: A = JSON.parse(JSON.stringify(next))
