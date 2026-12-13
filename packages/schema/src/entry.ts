@@ -1,6 +1,7 @@
 import { Schema } from "effect"
 
-import { ProjectId, SessionId } from "./id.ts"
+import { ProjectId } from "./id.ts"
+import { Id as SessionId } from "./session-id.ts"
 import { TerminalTarget } from "./terminal.ts"
 
 export * as Entry from "./entry.ts"

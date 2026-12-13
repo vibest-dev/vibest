@@ -102,7 +102,13 @@ test(
     const inboxStore = yield* InboxStore.Service
     const inbox = yield* Inbox.Service
     const { id, entryId } = yield* idleSession(yield* makeRepository)
-    const item = yield* inboxStore.insertSend(entryId, "from child", { type: "session", sessionId: id })
+
+    const item = yield* inboxStore.insertSend(entryId, "from child", {
+      type: "session",
+      environmentId: sessionStore.environmentId,
+      sessionId: id,
+    })
+
     yield* inbox.undelivered((yield* sessionStore.getSession(entryId))!, [item!], "definite refusal")
     assert.deepStrictEqual(
       yield* sql<{ sessionId: string }>`SELECT recipient_session_id AS sessionId FROM inbox
@@ -291,8 +297,8 @@ test(
     const [stopped] = yield* sql<{ at: number }>`SELECT ended_at AS at FROM process WHERE session_id = ${id}
       AND end_reason = 'stopped'`
 
-    yield* sql`INSERT INTO inbox (recipient_session_id, id, sender_type, sender_key, text, status, enqueued_at)
-      VALUES (${id}, 99, 'user', 'user', 'before the stop', 'pending', ${stopped!.at - 1})`
+    yield* sql`INSERT INTO inbox (recipient_session_id, id, sender_type, source_environment_id, text, status, enqueued_at)
+      VALUES (${id}, 99, 'user', ${sessionStore.environmentId}, 'before the stop', 'pending', ${stopped!.at - 1})`
     assert.deepStrictEqual(yield* sessionStore.waitQueue(id), [])
     yield* sql`DELETE FROM inbox WHERE recipient_session_id = ${id} AND id = 99`
     yield* TestClock.adjust("1 millis")

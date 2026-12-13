@@ -4,6 +4,7 @@ import path from "node:path"
 import { SqliteClient } from "@effect/sql-sqlite-bun"
 import { Bus } from "@vibest/core/bus"
 import { Database, SQL_NAMES } from "@vibest/core/database/database"
+import { Identity } from "@vibest/core/identity"
 import { ProjectStore } from "@vibest/core/project/store"
 import { Projectors } from "@vibest/core/reactor"
 import { SessionLive } from "@vibest/core/session/live"
@@ -17,6 +18,12 @@ const runs = 20
 const idleMs = 15_000
 const cpuMs = 60_000
 const BENCH_RUNTIME = "bench"
+
+const identity = Schema.decodeUnknownSync(Identity.IdentityFile)({
+  id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+  name: "bench",
+  machine_id: null,
+})
 
 const quantile = (xs: ReadonlyArray<number>, p: number) => {
   const s = [...xs].sort((a, b) => a - b)
@@ -111,7 +118,7 @@ const seed = (file: string, directory: string, n: number) =>
     for (let i = 0; i < n; i++) {
       const inserted = yield* sessionStore.insertSession(
         {
-          id: `${i.toString(16).padStart(8, "0")}-0000-4000-8000-000000000000`,
+          id: yield* sessionStore.newSessionId,
           agent: "general",
           name: `n${i}`,
           harnessId: "pi",
@@ -119,22 +126,20 @@ const seed = (file: string, directory: string, n: number) =>
           model: null,
           harnessSessionId: null,
           runtime: BENCH_RUNTIME,
-          address: { machine: "bench", id: `b${i}` },
+          terminal: { id: `b${i}` },
           status: "unknown",
           startedAt: now,
           exitedAt: null,
           executionState: "none",
           executionPromptedAt: 0,
           createdAt: now,
-          lastActive: now,
+          lastActiveAt: now,
         },
         project,
-        undefined,
-        "",
-        "seed",
+        { task: "seed" },
       )
 
-      if (!inserted) return yield* Effect.die(`session ${i} was not inserted`)
+      if (inserted !== true) return yield* Effect.die(`session ${i} was not inserted`)
     }
   }).pipe(
     Effect.provide(
@@ -143,6 +148,7 @@ const seed = (file: string, directory: string, n: number) =>
         Layer.provide(Projectors.layer),
         Layer.provide(Bus.layer),
         Layer.provide(SessionLive.layer),
+        Layer.provide(Layer.succeed(Identity.Service, identity)),
         Layer.provide(SqliteClient.layer({ filename: file, disableWAL: true, ...SQL_NAMES })),
       ),
     ),
@@ -195,6 +201,7 @@ const one = async (n: number) => {
     }
 
     const directory = await fs.realpath(repo)
+    await fs.writeFile(path.join(home, "identity.json"), `${JSON.stringify(identity)}\n`, { flag: "wx", mode: 0o600 })
     await Effect.runPromise(seed(path.join(home, "vibest.db"), directory, n))
     const started = await run(directory, [binary, "server", "start"], env)
 

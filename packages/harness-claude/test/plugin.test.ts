@@ -4,6 +4,7 @@ import os from "node:os"
 import path from "node:path"
 
 import { afterAll, assert, describe, it } from "@effect/vitest"
+import type { Taken } from "@vibest/schema/session"
 
 type Json = null | boolean | number | string | ReadonlyArray<Json> | { readonly [key: string]: Json }
 
@@ -171,11 +172,7 @@ const host = (env: Record<string, string> = SESSION, launch?: number) => {
   }
 }
 
-const batch = (
-  execution: number,
-  detail: ReadonlyArray<{ readonly sender: unknown; readonly text: string }>,
-  content: string,
-) => ({
+const batch = (execution: number, detail: (typeof Taken.Encoded)["detail"], content: string) => ({
   status: 200,
   body: { messageIds: [execution], content, detail },
 })
@@ -449,6 +446,7 @@ describe("Claude plugin launch execution", () => {
 describe("Claude plugin inbox", () => {
   it("takes only while idle; each draw submits one batch's line; its own submit reports the accepted execution and gets the full text as context, unless the line already ends with it", async () => {
     const h = host()
+    const environmentId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
 
     const takes = [
       batch(
@@ -459,6 +457,7 @@ describe("Claude plugin inbox", () => {
               type: "session",
               agent: "general",
               title: "Upgrade",
+              environmentId,
               sessionId: "ses_6b8b00e4111141118111111111",
             },
             text: "hello",
@@ -484,7 +483,7 @@ describe("Claude plugin inbox", () => {
     assert.strictEqual(await h.draw(), "drawn", "draws nothing of its own")
 
     const first = [
-      "Message from @General · Upgrade (ses_6b8b00e4111141118111111111)",
+      `Message from @General · Upgrade (ses_6b8b00e4111141118111111111 on ${environmentId})`,
       "hello",
       "",
       "Message from Vibest",

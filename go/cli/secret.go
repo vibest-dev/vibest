@@ -173,7 +173,7 @@ func secretHasRun(m *Matches, names []string) int {
 }
 
 func secretGetRun(m *Matches, name string) error {
-	_, err := printAnswered(answerOn(m, nil, "GET", secretRoute(name), nil))
+	_, err := printAnswered(answerOn(m, "GET", secretRoute(name), nil))
 	return err
 }
 
@@ -398,6 +398,6 @@ func secretWriteRun(m *Matches, path string, given *string) error {
 	if err != nil {
 		return err
 	}
-	_, err = printAnswered(answerOn(m, nil, "POST", "/api/secret/file/write", sock.NewObject().Set("path", resolved).Set("content", content)))
+	_, err = printAnswered(answerOn(m, "POST", "/api/secret/file/write", sock.NewObject().Set("path", resolved).Set("content", content)))
 	return err
 }

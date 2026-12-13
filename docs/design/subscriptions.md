@@ -12,13 +12,13 @@ and not seen.
 ## Adapter contract
 
 ```ts
-subscription(): Effect<Subscription, never>            // one per (harness, provider, machine)
+subscription(): Effect<Subscription, never>            // one per (harness, provider) in this environment
 interface Subscription { account: Account; limits: ReadonlyArray<Limit> }
 interface Account { type: "subscription" | "api_key" | "none"; plan?: string; provider?: string }
 interface Limit { window: string; percent: number /* 0–100 */; status: "available" | "limited"; resetAt: number | null /* epoch ms */ }
 ```
 
-- A Subscription is per `(harness, provider, machine)`. `provider` is empty for a single-login harness (Claude
+- A Subscription is per `(harness, provider)` in one environment. `provider` is empty for a single-login harness (Claude
   Code) and set for Pi (one login per provider).
 - The adapter reads the source; the pure parsers (`claudeAccount`, `piAccount`, …) turn it into this shape.
   A failed read never fails the Effect: it keeps the last Subscription and the core records its age in
@@ -26,9 +26,9 @@ interface Limit { window: string; percent: number /* 0–100 */; status: "availa
 - Usage limits come only from official or CLI-provided sources. `limits: []` means unknown, not unlimited, and
   that is fine when a harness offers none. An API-key login has none; such an Agent only learns of a limit when
   its execution fails (failure kind `limit`, no reset time).
-- Two refresh paths per harness: a **poll** (no Agent needed, D10 asks for every harness on every machine) and
+- Two refresh paths per harness: a **poll** (no Agent needed, D10 asks for every harness on every environment) and
   **push** from a running Agent's integration plugin, which is fresher and free. Push overrides poll until the next poll.
-- vibestd keeps the rows in memory, one per `(harness, provider, machine "local")`. It polls once as it starts; after
+- vibestd keeps the rows in memory, one per `(harness, provider)`. It polls once as it starts; after
   that a `list` whose rows are a minute old or more polls first: one poll at a time, shared by every reader, and a
   reader waits at most the CLI timeout for it before it gets the stored rows. Nothing polls while nobody reads. A CLI
   read runs with stdin closed and stderr discarded, for at most 10 s. A defect in a poll is not a failed read either:
@@ -75,7 +75,7 @@ does not load (an extension's provider).
 | Pi          | `pi --list-models`, then `pi auth check --json --no-refresh` per provider: verified (API-key providers), OAuth `authType` value assumed | none from the adapter (`[]` unknown); a plugin may report limits |
 
 Limits come only from official or CLI-provided sources; a harness with none keeps `limits: []` (unknown). One
-Subscription per `(harness, provider, machine)`: `provider` empty for Claude Code, set for Pi. vibest
+Subscription per `(harness, provider)` in this environment: `provider` empty for Claude Code, set for Pi. vibest
 does not read a harness token. Claude keeps `limits: []`.
 
 Blockers before wiring in:

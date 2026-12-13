@@ -1,7 +1,7 @@
 import type { Actor } from "@vibest/schema/event"
 import { sessionLabel } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
-import { SessionNotFound, RuntimeUnreachable, SessionBusy } from "@vibest/schema/session"
+import { Session, SessionNotFound, RuntimeUnreachable, SessionBusy } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Duration, Effect, FileSystem, Layer } from "effect"
 
@@ -46,10 +46,10 @@ export const make = Effect.gen(function* () {
   const live = (session: SessionRow) => runtimes.route(runtimeOf(session))
   const dropQueue = inbox.dropQueue
 
-  const release = (id: string) =>
+  const release = (id: Session.Id) =>
     sessionStore.getSession(id).pipe(Effect.flatMap((row) => sessionLive.release(id, sessionEnded(row))))
 
-  const archiveOwned = (id: string, options: ArchiveOptions) =>
+  const archiveOwned = (id: Session.Id, options: ArchiveOptions) =>
     Effect.gen(function* () {
       let session = yield* requireSession(sessionStore, id)
       const h = session.process === null ? undefined : yield* live(session)
@@ -103,11 +103,11 @@ export const make = Effect.gen(function* () {
       return out
     })
 
-  const archiveLocked = (id: string, options: ArchiveOptions) =>
+  const archiveLocked = (id: Session.Id, options: ArchiveOptions) =>
     Effect.flatMap(requireSession(sessionStore, id), (session) => terminalLocked(session)(archiveOwned(id, options)))
 
   const archive = Effect.fn("Archive.archive")(
-    function* (id: string, options: ArchiveOptions = {}) {
+    function* (id: Session.Id, options: ArchiveOptions = {}) {
       yield* requireSession(sessionStore, id)
 
       return yield* Effect.acquireUseRelease(
@@ -124,7 +124,7 @@ export const make = Effect.gen(function* () {
     Effect.catchTag("PlatformError", () => Effect.die(new Error("a platform error blocked an archive"))),
   )
 
-  const stop = Effect.fn("Archive.stop")(function* (id: string, actor: Actor, idleSince?: number) {
+  const stop = Effect.fn("Archive.stop")(function* (id: Session.Id, actor: Actor, idleSince?: number) {
     const known = yield* requireSession(sessionStore, id)
 
     return yield* locked(id)(
@@ -197,7 +197,7 @@ export const make = Effect.gen(function* () {
     )
   })
 
-  const finishArchive = Effect.fn("Archive.finishArchive")((id: string) =>
+  const finishArchive = Effect.fn("Archive.finishArchive")((id: Session.Id) =>
     locked(id)(
       Effect.gen(function* () {
         const session = yield* requireSession(sessionStore, id)

@@ -1,10 +1,22 @@
 import { assert, describe, it } from "@effect/vitest"
 import { open } from "@vibest/core/database/migration"
 import { memorySqlite } from "@vibest/testkit/bun"
+import { testIdentity } from "@vibest/testkit/unit-helpers"
 import { Effect } from "effect"
 import { SqlClient } from "effect/sql"
 
-const entities = ["session", "project", "process", "execution", "parent", "recipient", "issue", "attention", "message"]
+const entities = [
+  "session",
+  "project",
+  "process",
+  "execution",
+  "parent",
+  "recipient",
+  "issue",
+  "attention",
+  "message",
+  "environment",
+]
 
 const kept = new Set([
   "event.created",
@@ -15,10 +27,10 @@ const kept = new Set([
 
 describe("stored column names", () => {
   it.effect(
-    "follow the naming rules: no remote for a machine, entity references end in _id, instants in _at, durations in _ms",
+    "follow the naming rules: no remote for an environment, entity references end in _id, instants in _at, durations in _ms",
     () =>
       Effect.gen(function* () {
-        yield* open()
+        yield* open(testIdentity.id)
         const sql = yield* SqlClient.SqlClient
 
         const columns = yield* sql<{ table: string; column: string; type: string }>`SELECT m.name AS "table",

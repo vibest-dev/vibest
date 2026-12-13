@@ -8,7 +8,7 @@ import { SessionEvent } from "@vibest/schema/session-event"
 import { Duration, Effect } from "effect"
 import { TestClock } from "effect/testing"
 
-import { makeHarness, PROJECT_ID, SESSION_ID } from "./automation-harness.ts"
+import { creator, makeHarness, PROJECT_ID, SESSION_ID, sendTarget } from "./automation-harness.ts"
 
 const OTHER = "ses_000000000002SessionOtherAA"
 const FOREIGN = "ses_000000000006SessionForeign"
@@ -51,6 +51,37 @@ const retarget = (id: string, sessionId: string) =>
   )
 
 describe("Automation targets", () => {
+  it.effect("keeps a qualified saved target inspectable but never delivers to the creator in its place", () =>
+    Effect.gen(function* () {
+      const harness = makeHarness()
+      yield* Effect.gen(function* () {
+        const automation = yield* Automation.Service
+        yield* twoProjects
+
+        const job = yield* automation.create({
+          name: "local",
+          projectId: PROJECT_ID,
+          actor: creator,
+          trigger: { type: "every", every: "1 minute" },
+          action: { type: "prompt", prompt: "never fall back" },
+          target: sendTarget(OTHER),
+        })
+
+        const qualified = "same/" + OTHER
+        yield* retarget(job.automationId, qualified)
+        const paused = yield* automation.runNow(job.automationId)
+        assert.strictEqual(paused.status, "paused")
+        assert.include(paused.invalidTarget ?? "", qualified)
+        assert.isUndefined(paused.target)
+        assert.strictEqual((yield* Effect.flip(automation.resume(job.automationId)))._tag, "InvalidAutomation")
+        assert.isFalse(harness.sent.some((s) => s.message === "never fall back"))
+        const repaired = yield* automation.update(job.automationId, { target: sendTarget(OTHER_PREFIX) })
+        assert.isUndefined(repaired.invalidTarget)
+        yield* automation.runNow(job.automationId)
+        assert.strictEqual(harness.sent.at(-1)?.id, OTHER)
+      }).pipe(Effect.provide(harness.layer))
+    }),
+  )
   it.effect(
     "a paused code automation tells its live creator only, its target when the creator is gone, and never a target in another project",
     () =>
@@ -77,7 +108,7 @@ describe("Automation targets", () => {
               const created = yield* automation.create({
                 name: "gate",
                 projectId: PROJECT_ID,
-                actor: { type: "session", sessionId: SESSION_ID },
+                actor: creator,
                 trigger: { type: "every", every: "1 hour" },
                 action: { type: "code", code: "return 42" },
                 target: to,
@@ -100,14 +131,14 @@ describe("Automation targets", () => {
         assert.strictEqual(creatorLive.ran.length, 0)
         assert.include(creatorLive.sent[0]!.message, `vibest automation update ${creatorLive.id}`)
 
-        const toSession = yield* pauseOnce([SESSION_ID], { type: "send", sessionId: OTHER })
+        const toSession = yield* pauseOnce([SESSION_ID], sendTarget(OTHER))
         assert.deepStrictEqual(
           toSession.sent.map((s) => s.id),
           [OTHER],
         )
         assert.include(toSession.sent[0]!.message, "its target repairs it")
 
-        const toForeign = yield* pauseOnce([SESSION_ID], { type: "send", sessionId: OTHER }, FOREIGN)
+        const toForeign = yield* pauseOnce([SESSION_ID], sendTarget(OTHER), FOREIGN)
         assert.deepStrictEqual(toForeign.sent, [])
       }),
   )
@@ -131,9 +162,9 @@ describe("Automation targets", () => {
             .create({
               name: "r",
               projectId: PROJECT_ID,
-              actor: { type: "session", sessionId: SESSION_ID },
+              actor: creator,
               trigger,
-              ...prompt({ type: "send", sessionId: FOREIGN }),
+              ...prompt(sendTarget(FOREIGN)),
             })
             .pipe(Effect.flip)
 
@@ -143,13 +174,13 @@ describe("Automation targets", () => {
           const created = yield* automation.create({
             name: "a",
             projectId: PROJECT_ID,
-            actor: { type: "session", sessionId: SESSION_ID },
+            actor: creator,
             trigger,
-            ...prompt({ type: "send", sessionId: OTHER }),
+            ...prompt(sendTarget(OTHER)),
           })
 
           const refusedAtUpdate = yield* automation
-            .update(created.automationId, { target: { type: "send", sessionId: FOREIGN } })
+            .update(created.automationId, { target: sendTarget(FOREIGN) })
             .pipe(Effect.flip)
 
           assert.strictEqual(refusedAtUpdate._tag, "InvalidAutomation")
@@ -159,7 +190,7 @@ describe("Automation targets", () => {
             id: OTHER,
             message: "go",
             request: `aut:${created.automationId}:1`,
-            sender: { type: "session", sessionId: SESSION_ID },
+            sender: creator,
           })
 
           yield* retarget(created.automationId, FOREIGN)
@@ -178,7 +209,7 @@ describe("Automation targets", () => {
             projectId: PROJECT_ID,
             actor: { type: "user" },
             trigger,
-            ...prompt({ type: "send", sessionId: OTHER }),
+            ...prompt(sendTarget(OTHER)),
           })
 
           yield* automation.runNow(byUser.automationId)
@@ -211,7 +242,7 @@ describe("Automation targets", () => {
         const created = yield* automation.create({
           name: "a",
           projectId: PROJECT_ID,
-          actor: { type: "session", sessionId: SESSION_ID },
+          actor: creator,
           trigger: { type: "every", every: "1 hour" },
           action: { type: "prompt", prompt: "go" },
           target: { type: "run", agent: "general" },
@@ -254,7 +285,7 @@ describe("Automation targets", () => {
           const created = yield* automation.create({
             name: "s",
             projectId: PROJECT_ID,
-            actor: { type: "session", sessionId: SESSION_ID },
+            actor: creator,
             trigger: { type: "every", every: "1 hour" },
             action: { type: "prompt", prompt: "go" },
             target: { type: "run", agent: "general" },
@@ -301,7 +332,7 @@ describe("Automation targets", () => {
           const created = yield* automation.create({
             name: "gate",
             projectId: PROJECT_ID,
-            actor: { type: "session", sessionId: SESSION_ID },
+            actor: creator,
             trigger: { type: "every", every: "1 hour" },
             action: { type: "code", code: "return { send: { prompt: 'from the gate' } }" },
             target: { type: "run", agent: "general" },
@@ -322,7 +353,7 @@ describe("Automation targets", () => {
           assert.include(notice, `vibest automation resume ${created.automationId}`)
           assert.notInclude(notice, "--code-file")
 
-          yield* automation.update(created.automationId, { target: { type: "send", sessionId: OTHER } })
+          yield* automation.update(created.automationId, { target: sendTarget(OTHER) })
           yield* automation.resume(created.automationId)
           const ran = yield* automation.runNow(created.automationId)
 
@@ -332,7 +363,7 @@ describe("Automation targets", () => {
             id: OTHER,
             message: "from the gate",
             request: `aut:${created.automationId}:1:send`,
-            sender: { type: "session", sessionId: SESSION_ID },
+            sender: creator,
           })
         }).pipe(Effect.provide(harness.layer))
       }),
@@ -352,10 +383,10 @@ describe("Automation targets", () => {
             ({
               name: "p",
               projectId: PROJECT_ID,
-              actor: { type: "session", sessionId: SESSION_ID },
+              actor: creator,
               trigger,
               action: { type: "prompt", prompt: "go" },
-              target: { type: "send", sessionId },
+              target: sendTarget(sessionId),
             }) as const
 
           yield* twoProjects
@@ -373,46 +404,40 @@ describe("Automation targets", () => {
           assert.include(foreign.message, `${FOREIGN} belongs to another project`)
 
           const created = yield* automation.create(prompt(OTHER_PREFIX))
-          assert.deepStrictEqual(created.target, { type: "send", sessionId: OTHER_PREFIX })
+          assert.deepStrictEqual(created.target, sendTarget(OTHER_PREFIX))
 
           yield* automation.runNow(created.automationId)
           assert.deepStrictEqual(harness.sent[0], {
             id: OTHER,
             message: "go",
             request: `aut:${created.automationId}:1`,
-            sender: { type: "session", sessionId: SESSION_ID },
+            sender: creator,
           })
 
           const updated = yield* automation.update(created.automationId, {
-            target: { type: "send", sessionId: LEAD_PREFIX },
+            target: sendTarget(LEAD_PREFIX),
           })
 
-          assert.deepStrictEqual(updated.target, { type: "send", sessionId: LEAD_PREFIX })
+          assert.deepStrictEqual(updated.target, sendTarget(LEAD_PREFIX))
           yield* automation.runNow(created.automationId)
           assert.strictEqual(harness.sent[1]!.id, SESSION_ID)
           assert.strictEqual(harness.sent[1]!.request, `aut:${created.automationId}:2`)
 
           const exact = yield* automation.update(created.automationId, {
-            target: { type: "send", sessionId: OTHER },
+            target: sendTarget(OTHER),
           })
 
-          assert.deepStrictEqual(exact.target, { type: "send", sessionId: OTHER })
+          assert.deepStrictEqual(exact.target, sendTarget(OTHER))
           yield* automation.runNow(created.automationId)
           assert.strictEqual(harness.sent[2]!.id, OTHER)
           assert.strictEqual(harness.sent[2]!.request, `aut:${created.automationId}:3`)
 
           yield* retarget(created.automationId, OTHER_PREFIX)
-          assert.deepStrictEqual((yield* automation.get(created.automationId)).target, {
-            type: "send",
-            sessionId: OTHER_PREFIX,
-          })
+          assert.deepStrictEqual((yield* automation.get(created.automationId)).target, sendTarget(OTHER_PREFIX))
           yield* automation.runNow(created.automationId)
           assert.strictEqual(harness.sent[3]!.id, OTHER)
           assert.strictEqual(harness.sent[3]!.request, `aut:${created.automationId}:4`)
-          assert.deepStrictEqual((yield* automation.get(created.automationId)).target, {
-            type: "send",
-            sessionId: OTHER_PREFIX,
-          })
+          assert.deepStrictEqual((yield* automation.get(created.automationId)).target, sendTarget(OTHER_PREFIX))
 
           yield* retarget(created.automationId, AMBIGUOUS)
           const paused = yield* automation.runNow(created.automationId)
@@ -420,15 +445,12 @@ describe("Automation targets", () => {
           assert.include(paused.lastOutput ?? "", `${AMBIGUOUS} matches ${SESSION_ID}, ${OTHER}, ${FOREIGN}`)
 
           const refusedUpdate = yield* automation
-            .update(created.automationId, { target: { type: "send", sessionId: FOREIGN_PREFIX } })
+            .update(created.automationId, { target: sendTarget(FOREIGN_PREFIX) })
             .pipe(Effect.flip)
 
           assert.strictEqual(refusedUpdate._tag, "InvalidAutomation")
           assert.include(refusedUpdate.message, `${FOREIGN} belongs to another project`)
-          assert.deepStrictEqual((yield* automation.get(created.automationId)).target, {
-            type: "send",
-            sessionId: AMBIGUOUS,
-          })
+          assert.deepStrictEqual((yield* automation.get(created.automationId)).target, sendTarget(AMBIGUOUS))
 
           const second = yield* automation.create(prompt(OTHER))
           yield* retarget(second.automationId, UNKNOWN)
@@ -456,10 +478,10 @@ describe("Automation targets", () => {
         const created = yield* automation.create({
           name: "unread",
           projectId: PROJECT_ID,
-          actor: { type: "session", sessionId: SESSION_ID },
+          actor: creator,
           trigger: { type: "every", every: "1 minute" },
           action: { type: "prompt", prompt: "go" },
-          target: { type: "send", sessionId: OTHER_PREFIX },
+          target: sendTarget(OTHER_PREFIX),
         })
 
         yield* TestClock.adjust(Duration.minutes(1))
@@ -470,19 +492,19 @@ describe("Automation targets", () => {
           id: OTHER,
           message: "go",
           request: `aut:${created.automationId}:1`,
-          sender: { type: "session", sessionId: SESSION_ID },
+          sender: creator,
         })
 
         yield* sql`INSERT INTO inbox (
-          recipient_session_id, id, sender_type, sender_key, text, request_id, status
-        ) VALUES (${OTHER}, 1, 'session', ${SESSION_ID}, 'go', ${harness.sent[0]!.request!}, 'pending')`
+          recipient_session_id, id, sender_type,sender_session_id,source_environment_id,text, request_id, status
+        ) VALUES (${OTHER}, 1, 'session', ${SESSION_ID},${creator.environmentId}, 'go', ${harness.sent[0]!.request!}, 'pending')`
 
         yield* TestClock.adjust(Duration.minutes(1))
         const after2 = yield* automation.get(created.automationId)
         assert.strictEqual(after2.runCount, 1)
         assert.strictEqual(after2.lastOutcome, "skipped")
         assert.strictEqual(harness.sent.length, 1)
-        assert.deepStrictEqual(after2.target, { type: "send", sessionId: OTHER_PREFIX })
+        assert.deepStrictEqual(after2.target, sendTarget(OTHER_PREFIX))
       }).pipe(Effect.provide(harness.layer))
     }),
   )
@@ -509,10 +531,10 @@ describe("Automation targets", () => {
         const created = yield* automation.create({
           name: "gate",
           projectId: PROJECT_ID,
-          actor: { type: "session", sessionId: SESSION_ID },
+          actor: creator,
           trigger: { type: "every", every: "1 hour" },
           action: { type: "code", code: "return 42" },
-          target: { type: "send", sessionId: OTHER_PREFIX },
+          target: sendTarget(OTHER_PREFIX),
         })
 
         const paused = yield* automation.runNow(created.automationId)
@@ -523,7 +545,7 @@ describe("Automation targets", () => {
           [OTHER],
         )
         assert.include(harness.sent[0]!.message, "its target repairs it")
-        assert.deepStrictEqual(created.target, { type: "send", sessionId: OTHER_PREFIX })
+        assert.deepStrictEqual(created.target, sendTarget(OTHER_PREFIX))
       }).pipe(Effect.provide(harness.layer))
     }),
   )

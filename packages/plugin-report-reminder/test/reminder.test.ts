@@ -1,36 +1,45 @@
 import { assert, describe, it } from "@effect/vitest"
 import type { Context } from "@vibest/plugin/builtin"
+import type { PublicEventOf, PublicEventType } from "@vibest/schema"
+import { Environment } from "@vibest/schema/environment"
+import { Project } from "@vibest/schema/project"
+import { Session } from "@vibest/schema/session"
 import { Effect, Stream } from "effect"
 
 import reminder from "../src/index.ts"
 
-const S = "33333333-3333-4333-8333-333333333333"
-const E = "22222222-2222-4222-8222-222222222222"
+const S = Session.Id.make("ses_333333333333SessionUnder01")
+const E = Session.Id.make("ses_222222222222EntrySess00001")
+const environmentId = Environment.Id.make("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
+const PROJECT = Project.Id.make("prj_111111111111ProjectUnder01")
 
-const succeeded = (execution: number) => ({
-  aggregate: S,
-  seq: execution + 1,
-  at: 0,
-  sessionId: S,
-  type: "session.execution.succeeded" as const,
-  data: { executionId: execution },
+const end = (executionId: number) => ({
+  eventId: `evt_00000000000a0000000000000${executionId}`,
+  createdAt: 0,
+  durable: { aggregateId: S, seq: executionId + 1, version: 1 },
+  data: { sessionId: S, executionId },
 })
 
-const failed = (execution: number) => ({
-  aggregate: S,
-  seq: execution + 1,
-  at: 0,
-  sessionId: S,
-  type: "session.execution.failed" as const,
-  data: { executionId: execution, failure: { message: "failed" } },
-})
+const events: Array<PublicEventOf<PublicEventType>> = [
+  { ...end(4), type: "session.execution.succeeded" },
+  { ...end(6), type: "session.execution.succeeded" },
+  { ...end(8), type: "session.execution.failed", data: { ...end(8).data, failure: { message: "failed" } } },
+]
+
+const subscribe = <T extends PublicEventType>(input?: { readonly types?: ReadonlyArray<T> }) =>
+  Stream.fromIterable(
+    events.filter(
+      (event): event is PublicEventOf<T> =>
+        input?.types === undefined || input.types.some((type) => type === event.type),
+    ),
+  )
 
 describe("vibest.report-reminder", () => {
   it.live(
     "activated while execution 4 runs after it sent, then given the ends of 4, 6 and 8 with the session already at 8: reminds only for 6, which completed and sent nothing",
     () =>
       Effect.gen(function* () {
-        const requests: Array<string> = []
+        const requests: Array<readonly [string, string]> = []
 
         const stored = new Map([
           [4, 1],
@@ -45,39 +54,40 @@ describe("vibest.report-reminder", () => {
           failed: () => undefined,
           agent: { hook: () => Effect.succeed(registration), transform: () => Effect.succeed(registration) },
           tool: { hook: () => Effect.succeed(registration) },
-          machine: { hook: () => Effect.succeed(registration) },
+          environment: { hook: () => Effect.succeed(registration) },
           runtime: { transform: () => Effect.succeed(registration) },
           harness: { transform: () => Effect.succeed(registration) },
           subscription: { report: () => Effect.void },
-          event: {
-            subscribe: () => Stream.fromIterable([succeeded(4), succeeded(6), failed(8)]) as never,
-          },
+          event: { subscribe },
           session: {
             hook: () => Effect.succeed(registration),
             list: () => Effect.succeed([]),
-            get: () =>
-              Effect.succeed({
-                sessionId: S,
-                projectId: "p1",
-                parentSessionId: E,
-                title: "sub",
-                agent: "general",
-                harness: "pi",
-                provider: null,
-                model: null,
-                runtime: "herdr",
-                directory: "/r",
-                terminal: null,
-                to: [{ sessionId: E }],
-                task: null,
-                execution: { executionId: 8, outcome: "failed", summary: "", endedAt: 0 },
-                state: "idle",
-                createdAt: 0,
-                activeAt: 0,
-              }),
+            get: (id) =>
+              id !== S
+                ? Effect.succeed(undefined)
+                : Effect.succeed({
+                    environmentId,
+                    sessionId: S,
+                    projectId: PROJECT,
+                    parentSessionId: E,
+                    title: "sub",
+                    agent: "general",
+                    harness: "pi",
+                    provider: null,
+                    model: null,
+                    runtime: "herdr",
+                    directory: "/r",
+                    terminal: null,
+                    to: [{ environmentId, sessionId: E }],
+                    task: null,
+                    execution: { executionId: 8, outcome: "failed", summary: "", endedAt: 0 },
+                    state: "idle",
+                    createdAt: 0,
+                    activeAt: 0,
+                  } satisfies Session.Info),
             status: () => Effect.succeed(undefined),
             sentIn: (_, execution) => Effect.succeed(stored.get(execution) ?? 0),
-            send: (_, input) => Effect.sync(() => void requests.push(input.requestId ?? "")),
+            send: (id, input) => Effect.sync(() => void requests.push([id, input.requestId ?? ""])),
             stop: () => Effect.succeed(false),
           },
         }
@@ -85,7 +95,7 @@ describe("vibest.report-reminder", () => {
         yield* reminder.effect(ctx)
         yield* Effect.sleep("50 millis")
 
-        assert.deepStrictEqual(requests, [`vibest.report-reminder:${S}:6`])
+        assert.deepStrictEqual(requests, [[E, `vibest.report-reminder:${S}:6`]])
       }).pipe(Effect.scoped),
   )
 })

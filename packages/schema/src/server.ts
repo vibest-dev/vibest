@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 
+import { EnvironmentKind } from "./environment.ts"
 import { ephemeral } from "./event.ts"
-import { MachineKind } from "./machine.ts"
 
 export * as Server from "./server.ts"
 
@@ -35,7 +35,7 @@ export type RuntimeRow = typeof RuntimeRow.Type
 export const Info = Schema.Struct({
   protocol: Schema.optional(Schema.Number),
   version: Schema.String,
-  machineKind: Schema.optional(MachineKind),
+  machineKind: Schema.optional(EnvironmentKind),
   runtimes: Schema.optional(Schema.Array(RuntimeRow)),
   update: Schema.optional(Update),
   ...Identity.fields,

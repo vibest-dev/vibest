@@ -1,10 +1,11 @@
 import { assert, describe, it } from "@effect/vitest"
 import type { HerdrClient } from "@vibest/herdr-sdk"
-import type { Machine, MachineNote } from "@vibest/plugin/builtin"
+import type { EnvironmentNote } from "@vibest/plugin/builtin"
 import { type Cli, link, locate, type Profile } from "@vibest/runtime-herdr/machines"
 import * as Mirror from "@vibest/runtime-herdr/mirror"
 import { HerdrPool } from "@vibest/runtime-herdr/pool"
 import { agentName, fromPool, type HerdrTerminal } from "@vibest/runtime-herdr/terminal-runtime"
+import { Environment } from "@vibest/schema/environment"
 import { RuntimeUnreachable } from "@vibest/schema/session"
 import * as Platform from "@vibest/testkit/platform"
 import { Effect, Fiber, Stream } from "effect"
@@ -67,7 +68,7 @@ const profile = (extra: Partial<Profile> = {}): Profile => ({
   ...extra,
 })
 
-type Noted = Machine.Info & { readonly noted: Array<MachineNote> }
+type Noted = Environment.Info & { readonly noted: Array<EnvironmentNote> }
 
 const noting = (hook: typeof Mirror.connect) => (cli: Cli, event: Noted) =>
   hook(cli, event).pipe(Effect.map((notes) => void event.noted.push(...notes)))
@@ -76,9 +77,9 @@ const connect = noting(Mirror.connect)
 const remove = noting(Mirror.remove)
 
 const event = (link?: Record<string, string>, extra: Partial<Noted> = {}): Noted => ({
-  name: "racknerd",
+  name: Environment.Name.make("racknerd"),
   target: { type: "ssh", destination: "b-host" },
-  machineId: "v",
+  environmentId: Environment.Id.make("00000000-0000-4000-8000-000000000002"),
   runtimes: [{ runtime: "herdr", status: "online", ...(link !== undefined && { link }) }],
   status: "connected",
   noted: [],
@@ -120,7 +121,7 @@ const pinging = (version: string, detached?: boolean) => {
 
 describe("runtime-herdr machines: link", () => {
   it.effect(
-    "herdr's default session, where agents of other machines open, with its server's version over the socket",
+    "herdr's default session, where agents from other environments open, with its server's version over the socket",
     () =>
       Effect.gen(function* () {
         const herdr = pinging("0.9.6")
@@ -171,7 +172,7 @@ describe("runtime-herdr machines: connect", () => {
       yield* connect(herdr.cli, e)
       assert.strictEqual(adds(herdr.calls).length, 0)
       assert.include(e.noted[0]!.message, "a machine racknerd/vibest that is another one")
-      assert.strictEqual(e.noted[0]!.fix, "herdr machine rename p9 --label <another label>, then vibest machine ls")
+      assert.strictEqual(e.noted[0]!.fix, "herdr machine rename p9 --label <another label>, then vibest environment ls")
     }),
   )
 
@@ -270,7 +271,7 @@ describe("runtime-herdr machines: remove", () => {
 })
 
 describe("runtime-herdr machines: locate", () => {
-  const peer = { machine: "racknerd", target: "b-host", link: { session: "vibest" } }
+  const peer = { environmentName: "racknerd", target: "b-host", link: { session: "vibest" } }
   const there: HerdrTerminal = { session: "vibest", pane: "w1:p3", name: agentName(SESSION) }
 
   it.effect(

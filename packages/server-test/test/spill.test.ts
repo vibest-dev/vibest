@@ -2,9 +2,7 @@ import fs from "node:fs"
 import http from "node:http"
 import path from "node:path"
 
-import { BunHttpServer } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
-import { PluginLoader } from "@vibest/core/plugin"
 import { Project } from "@vibest/core/project"
 import { SessionStore } from "@vibest/core/session/store"
 import { Output } from "@vibest/protocol/output"
@@ -12,7 +10,7 @@ import { sessionHeaders } from "@vibest/protocol/protocol"
 import {
   AUTHORIZATION_HEADER,
   bearer,
-  MACHINE_HEADER,
+  ENVIRONMENT_ID_HEADER,
   MINIMAL_ANSWER,
   PREFER_HEADER,
   PROJECT_HEADER,
@@ -25,90 +23,18 @@ import { PROTOCOL } from "@vibest/schema/version"
 import * as Server from "@vibest/server/server"
 import * as TcpListener from "@vibest/server/tcp-listener"
 import { CLAUDE, makeRepository, newSessionId, projectOf, testLayer } from "@vibest/testkit/fakes"
-import { peerSession, served as unixServed, twoMachines } from "@vibest/testkit/machines-fakes"
+import { peerRow, twoMachines } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
 import { SchemaType } from "@vibest/util/schema-type"
-import { Context, Deferred, Duration, Effect, Layer } from "effect"
+import { Deferred, Effect, Layer } from "effect"
+
+import { httpRequest as call, servedWithTcp } from "./http-fixture.ts"
 
 const served = () =>
   Server.layer.pipe(
     Layer.provide(Layer.unwrap(Effect.map(Layout, (layout) => Platform.httpServer(layout.socket)))),
     Layer.provideMerge(Project.layer),
     Layer.provideMerge(testLayer({ harnesses: [CLAUDE] })),
-  )
-
-const listenerDeps = Layer.merge(
-  Layer.succeed(
-    TcpListener.ListenerLayer,
-    BunHttpServer.layerServer({
-      hostname: "127.0.0.1",
-      port: 0,
-      gracefulShutdownTimeout: Duration.millis(100),
-    }),
-  ),
-  Layer.succeed(PluginLoader, Platform.makePluginLoader()),
-)
-
-const servedWithTcp =
-  (ready: Deferred.Deferred<TcpListener.Endpoint>) => (options?: Parameters<typeof unixServed>[0]) => {
-    const base = unixServed(options)
-
-    return Layer.merge(
-      TcpListener.layer.pipe(
-        Layer.provide(listenerDeps),
-        Layer.provide(base),
-        Layer.tap((ctx) => Deferred.succeed(ready, Context.get(ctx, TcpListener.Service))),
-      ),
-      base,
-    )
-  }
-
-const call = (socketPath: string, method: string, path: string, headers: Record<string, string>, body?: string) =>
-  Effect.promise(
-    () =>
-      new Promise<{ readonly status: number; readonly text: string }>((resolve, reject) => {
-        const req = http.request(
-          { socketPath, method, path, headers: { "content-type": "application/json", ...headers } },
-          (res) => {
-            let text = ""
-            res.setEncoding("utf8")
-            res.on("data", (chunk: string) => {
-              text += chunk
-            })
-            res.on("end", () => resolve({ status: res.statusCode ?? 0, text }))
-          },
-        )
-
-        req.on("error", reject)
-        req.end(body)
-      }),
-  )
-
-const tcpCall = (port: number, method: string, path: string, headers: Record<string, string>, body?: string) =>
-  Effect.promise(
-    () =>
-      new Promise<{ readonly status: number; readonly text: string }>((resolve, reject) => {
-        const req = http.request(
-          {
-            hostname: "127.0.0.1",
-            port,
-            method,
-            path,
-            headers: { "content-type": "application/json", ...headers },
-          },
-          (res) => {
-            let text = ""
-            res.setEncoding("utf8")
-            res.on("data", (chunk: string) => {
-              text += chunk
-            })
-            res.on("end", () => resolve({ status: res.statusCode ?? 0, text }))
-          },
-        )
-
-        req.on("error", reject)
-        req.end(body)
-      }),
   )
 
 const firstEvent = (socketPath: string, requestPath: string, headers: Record<string, string>) =>
@@ -168,23 +94,23 @@ describe("an answer over SPILL_BYTES", () => {
         )
 
       const whole = yield* call(layout.socket, "GET", "/api/issue?limit=500", headers)
-      assert.isAbove(whole.text.length, SPILL_BYTES)
+      assert.isAbove(whole.body.length, SPILL_BYTES)
 
       const small = yield* call(layout.socket, "GET", "/api/issue?limit=500", {
         ...headers,
         [PREFER_HEADER]: MINIMAL_ANSWER,
       })
 
-      const spilled = JSON.parse(small.text)
+      const spilled = JSON.parse(small.body)
       assert.strictEqual(small.status, 200)
       assert.strictEqual(spilled.truncated, true)
       assert.strictEqual(spilled.itemCount, 40)
-      assert.strictEqual(spilled.byteCount, Buffer.byteLength(whole.text))
+      assert.strictEqual(spilled.byteCount, Buffer.byteLength(whole.body))
       assert.isTrue(spilled.outputFile.startsWith(layout.toolOutput))
 
       const again = JSON.parse(
         (yield* call(layout.socket, "GET", "/api/issue?limit=500", { ...headers, [PREFER_HEADER]: MINIMAL_ANSWER }))
-          .text,
+          .body,
       )
 
       assert.strictEqual(again.outputFile, spilled.outputFile)
@@ -193,37 +119,55 @@ describe("an answer over SPILL_BYTES", () => {
 
       yield* Effect.flatMap(SessionStore.Service, (sessionStore) =>
         sessionStore.insertSession(
-          {
-            ...peerSession,
-            id: sessionId,
-            name: "asker",
-            createdAt: 1000,
-            lastActiveAt: 1000,
-          },
+          peerRow(sessionId, { name: "asker", createdAt: 1000, lastActiveAt: 1000 }),
           ProjectId.make(projectId),
           {},
         ),
       )
 
+      const secret = "synthetic-registered-value"
+      const set = yield* call(layout.socket, "PUT", "/api/secret/test-key", headers, JSON.stringify({ value: secret }))
+      assert.strictEqual(set.status, 204, set.body)
+      const added = yield* call(layout.socket, "POST", "/api/issue", headers, JSON.stringify({ title: secret }))
+      assert.strictEqual(added.status, 200, added.body)
+      const registered = yield* call(layout.socket, "GET", "/api/issue?limit=500", headers)
+      assert.include(registered.body, secret)
+
+      const user = JSON.parse(
+        (yield* call(layout.socket, "GET", "/api/issue?limit=500", { ...headers, [PREFER_HEADER]: MINIMAL_ANSWER }))
+          .body,
+      )
+
+      assert.strictEqual(path.dirname(user.outputFile), layout.toolOutput)
+      assert.notStrictEqual(user.outputFile, spilled.outputFile)
+      const saved = fs.readFileSync(user.outputFile, "utf8")
+      assert.include(saved, "<vibest-secret:test-key>")
+      assert.notInclude(saved, secret)
+
       const asAgent = JSON.parse(
         (yield* call(layout.socket, "GET", "/api/issue?limit=500", {
           ...sessionHeaders({ sessionId, projectId }),
           [PREFER_HEADER]: MINIMAL_ANSWER,
-        })).text,
+        })).body,
       )
 
       assert.strictEqual(path.dirname(asAgent.outputFile), path.join(layout.scratchpadDir(projectId), sessionId))
+      assert.notStrictEqual(asAgent.outputFile, user.outputFile)
+      assert.strictEqual(fs.readFileSync(asAgent.outputFile, "utf8"), saved)
+      assert.strictEqual(fs.readFileSync(user.outputFile, "utf8"), saved)
       const issueList = declaredOutput("issue.list")
       assert.strictEqual(spilled.outputType, issueList === undefined ? undefined : SchemaType.text(issueList))
       assert.strictEqual(spilled.outputType, helpType("issue.list"))
-      assert.deepStrictEqual(JSON.parse(fs.readFileSync(spilled.outputFile, "utf8")), JSON.parse(whole.text))
+      const original = fs.readFileSync(spilled.outputFile, "utf8")
+      assert.deepStrictEqual(JSON.parse(original), JSON.parse(whole.body))
+      assert.strictEqual(original, whole.body)
 
       const one = yield* call(layout.socket, "GET", "/api/issue?limit=1", {
         ...headers,
         [PREFER_HEADER]: MINIMAL_ANSWER,
       })
 
-      assert.strictEqual(JSON.parse(one.text).data.length, 1)
+      assert.strictEqual(JSON.parse(one.body).data.length, 1)
     }).pipe(Effect.scoped, Effect.provide(served())),
   )
 
@@ -240,65 +184,58 @@ describe("an answer over SPILL_BYTES", () => {
 
       const missing = yield* call(layout.socket, "GET", "/api/no-such", headers)
       assert.strictEqual(missing.status, 404)
-      assert.notInclude(missing.text, "truncated")
+      assert.notInclude(missing.body, "truncated")
     }).pipe(Effect.scoped, Effect.provide(served())),
   )
 
-  it.live("from another machine is written on the caller's machine, where the caller can read it", () =>
-    Effect.gen(function* () {
-      const { a, b } = yield* twoMachines()
-      const onB = { [PROTOCOL_HEADER]: String(PROTOCOL), [PROJECT_HEADER]: b.project }
-      const title = "t".repeat(2_000)
+  for (const via of ["unix", "tcp"] as const)
+    it.live(`from a peer over ${via} spills only on the caller and preserves the peer's redacted bytes`, () =>
+      Effect.gen(function* () {
+        const ready = yield* Deferred.make<TcpListener.Endpoint>()
 
-      for (let index = 0; index < 15; index++)
-        assert.strictEqual(
-          (yield* call(b.layout.socket, "POST", "/api/issue", onB, JSON.stringify({ title }))).status,
-          200,
+        const { a, b } = yield* twoMachines(
+          via === "unix" ? {} : { servedA: (options) => servedWithTcp(options, ready) },
         )
 
-      const small = yield* call(a.layout.socket, "GET", "/api/issue?limit=500", {
-        [PROTOCOL_HEADER]: String(PROTOCOL),
-        [MACHINE_HEADER]: "mb",
-        [PREFER_HEADER]: MINIMAL_ANSWER,
-      })
-
-      const spilled = JSON.parse(small.text)
-      assert.strictEqual(spilled.truncated, true)
-      assert.strictEqual(spilled.itemCount, 15)
-      assert.isTrue(spilled.outputFile.startsWith(a.layout.toolOutput))
-      assert.strictEqual(JSON.parse(fs.readFileSync(spilled.outputFile, "utf8")).data.length, 15)
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
-  )
-
-  it.live("from another machine over TCP is written on the caller's machine, as on the Unix socket", () =>
-    Effect.gen(function* () {
-      const tcpReady = yield* Deferred.make<TcpListener.Endpoint>()
-      const { a, b } = yield* twoMachines({ servedA: servedWithTcp(tcpReady) })
-      const tcp = yield* Deferred.await(tcpReady)
-      const onB = { [PROTOCOL_HEADER]: String(PROTOCOL), [PROJECT_HEADER]: b.project }
-      const title = "t".repeat(2_000)
-
-      for (let index = 0; index < 15; index++)
-        assert.strictEqual(
-          (yield* call(b.layout.socket, "POST", "/api/issue", onB, JSON.stringify({ title }))).status,
-          200,
+        const tcp = via === "tcp" ? yield* Deferred.await(ready) : undefined
+        const onB = { [PROTOCOL_HEADER]: String(PROTOCOL), [PROJECT_HEADER]: b.project }
+        const secret = "test-value-known-only-on-the-peer"
+        const title = secret + "é".repeat(900)
+        yield* b.cli(
+          b.raw["server.secret"]["secret.set"]({ params: { secret: "peer-key" }, payload: { value: secret } }),
         )
 
-      const small = yield* tcpCall(tcp.port, "GET", "/api/issue?limit=500", {
-        [AUTHORIZATION_HEADER]: bearer(tcp.token),
-        [PROTOCOL_HEADER]: String(PROTOCOL),
-        [MACHINE_HEADER]: "mb",
-        [PREFER_HEADER]: MINIMAL_ANSWER,
-      })
+        for (let index = 0; index < 15; index++)
+          assert.strictEqual(
+            (yield* call(b.layout.socket, "POST", "/api/issue", onB, JSON.stringify({ title }))).status,
+            200,
+          )
 
-      const spilled = JSON.parse(small.text)
-      assert.strictEqual(small.status, 200, small.text.slice(0, 200))
-      assert.strictEqual(spilled.truncated, true)
-      assert.strictEqual(spilled.itemCount, 15)
-      assert.isTrue(spilled.outputFile.startsWith(a.layout.toolOutput))
-      assert.strictEqual(JSON.parse(fs.readFileSync(spilled.outputFile, "utf8")).data.length, 15)
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
-  )
+        const destination = tcp?.port ?? a.layout.socket
+
+        const headers = {
+          ...(tcp !== undefined && { [AUTHORIZATION_HEADER]: bearer(tcp.token) }),
+          [PROTOCOL_HEADER]: String(PROTOCOL),
+          [ENVIRONMENT_ID_HEADER]: b.id,
+        }
+
+        const url = "/api/issue/?limit=500"
+        const whole = yield* call(destination, "GET", url, headers)
+        assert.strictEqual(whole.status, 200)
+        assert.include(whole.body, "<vibest-secret:peer-key>")
+        assert.notInclude(whole.body, secret)
+        const small = yield* call(destination, "GET", url, { ...headers, [PREFER_HEADER]: MINIMAL_ANSWER })
+        const spilled = JSON.parse(small.body)
+        assert.strictEqual(small.status, 200, small.body.slice(0, 200))
+        assert.strictEqual(spilled.truncated, true)
+        assert.strictEqual(spilled.itemCount, 15)
+        assert.isTrue(spilled.outputFile.startsWith(a.layout.toolOutput))
+        assert.strictEqual(spilled.byteCount, Buffer.byteLength(whole.body))
+        assert.deepStrictEqual(fs.readFileSync(spilled.outputFile), Buffer.from(whole.body))
+        assert.strictEqual(JSON.parse(whole.body).data.length, 15)
+        assert.isFalse(fs.existsSync(b.layout.toolOutput))
+      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    )
 })
 
 describe("an operation's output type", () => {
@@ -319,18 +256,18 @@ describe("an operation's output type", () => {
         }
 
         const created = yield* call(layout.socket, "POST", "/api/automation", headers, JSON.stringify(automation))
-        assert.strictEqual(created.status, 200, created.text)
+        assert.strictEqual(created.status, 200, created.body)
       }
 
       const spilled = JSON.parse(
         (yield* call(layout.socket, "GET", "/api/automation?limit=500", {
           ...headers,
           [PREFER_HEADER]: MINIMAL_ANSWER,
-        })).text,
+        })).body,
       )
 
       const declarations: string = JSON.parse(
-        (yield* call(layout.socket, "GET", "/api/experimental/codemode/declarations", headers)).text,
+        (yield* call(layout.socket, "GET", "/api/experimental/codemode/declarations", headers)).body,
       ).declarations
 
       const stated = declaredOutput("automation.list")

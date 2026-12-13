@@ -1,11 +1,11 @@
 import { type Actor } from "@vibest/schema/event"
-import { type Delivery, type InboxStatus } from "@vibest/schema/session"
+import { type Delivery, type InboxStatus, Session } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Clock, Context, Effect, Layer } from "effect"
 
 import { Bus } from "../bus.ts"
 import { Database } from "../database/database.ts"
-import { type NewInboxRow } from "../database/rows.ts"
+import { type NewInboxRow, pinnedOwner } from "../database/rows.ts"
 import { Projectors } from "../reactor.ts"
 import { nextBatch } from "../runtime/batch.ts"
 import { fromOldProcess, isLiveSession, openExecution } from "../session/sql.ts"
@@ -31,6 +31,7 @@ export * as InboxStore from "./store.ts"
 
 export const make = Effect.gen(function* () {
   const { sql } = yield* Database.Service
+  const local = yield* pinnedOwner(sql)
   const bus = yield* Bus.Service
   const { publish, transaction: tx } = bus
   const now = Clock.currentTimeMillis
@@ -47,7 +48,7 @@ export const make = Effect.gen(function* () {
 
           return { row: yield* queueSend(sql, publish, recipient, sender, text, request, delivery), queued: true }
         }),
-      ).pipe(Effect.orDie),
+      ).pipe(Effect.catchTags({ SqlError: Effect.die, SchemaError: Effect.die })),
   )
 
   const takeable = (sessionId: string, process: number | undefined) =>
@@ -80,7 +81,7 @@ export const make = Effect.gen(function* () {
     sentIn: Effect.fn("InboxStore.sentIn")((sessionId: string, execution: number) =>
       sql<{ sent: number }>`SELECT
           (SELECT count(*) FROM inbox m
-            WHERE m.sender_type = 'session' AND m.sender_machine IS NULL
+            WHERE m.sender_type = 'session' AND m.source_environment_id = ${local}
               AND m.sender_session_id = ${sessionId} AND m.sender_execution_id = ${execution}
               AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = m.recipient_session_id AND s.message_id = m.id))
           + (SELECT count(*) FROM outbox
@@ -93,17 +94,13 @@ export const make = Effect.gen(function* () {
     queuedFrom: Effect.fn("InboxStore.queuedFrom")((sender: Actor, request: string) =>
       queuedFrom(sql, sender, request).pipe(
         Effect.map((row) => row !== undefined),
-        Effect.orDie,
+        Effect.catchTag("SqlError", Effect.die),
       ),
     ),
 
-    maySend: Effect.fn("InboxStore.maySend")((sender: string, recipient: string, remoteId = "") =>
-      (remoteId === ""
-        ? sql`SELECT 1 FROM session_edge e JOIN session b ON b.id = e.to_session_id
-            WHERE e.from_session_id = ${sender} AND e.to_machine_id = '' AND e.to_session_id = ${recipient}`
-        : sql`SELECT 1 FROM session_edge e
-            WHERE e.from_session_id = ${sender} AND e.to_machine_id = ${remoteId} AND e.to_session_id = ${recipient}`
-      ).pipe(
+    maySend: Effect.fn("InboxStore.maySend")((sender: string, recipient: string, environmentId = local) =>
+      sql`SELECT 1 FROM session_edge WHERE from_environment_id=${local} AND from_session_id=${sender}
+        AND to_environment_id=${environmentId} AND to_session_id=${recipient}`.pipe(
         Effect.map((rows) => rows.length > 0),
         Effect.orDie,
       ),
@@ -182,7 +179,7 @@ export const make = Effect.gen(function* () {
 
     claimants: sql<{ session: string }>`SELECT DISTINCT recipient_session_id AS session FROM inbox
       WHERE status = 'delivering' AND recipient_execution_id IS NULL`.pipe(
-      Effect.map((rows) => rows.map((r) => r.session)),
+      Effect.map((rows) => rows.map((r) => Session.Id.make(r.session))),
       Effect.orDie,
     ),
 

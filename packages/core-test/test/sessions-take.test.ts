@@ -5,6 +5,8 @@ import { RemoteStore } from "@vibest/core/remote/store"
 import { Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
+import { Environment } from "@vibest/schema/environment"
+import { SessionId } from "@vibest/schema/id"
 import { makeRepository, restartSessions } from "@vibest/testkit/session"
 import { runInput, test as plainTest } from "@vibest/testkit/sessions-helpers"
 import { Effect, Fiber, FileSystem } from "effect"
@@ -39,7 +41,11 @@ const entryAsked = Effect.gen(function* () {
   yield* herdr.seedAgent("test/coord")
   const { sessionId: id } = yield* sessions.run(yield* runInput(repo))
   yield* until(sessionStore.getSession(id), (row) => !!row && (row.process?.placedAt ?? null) !== null)
-  yield* inboxStore.insertSend(entry.sessionId, "a question", { type: "session", sessionId: id })
+  yield* inboxStore.insertSend(entry.sessionId, "a question", {
+    type: "session",
+    environmentId: sessionStore.environmentId,
+    sessionId: id,
+  })
 
   return { sessionStore, inboxStore, sessions, inbox: yield* Inbox.Service, entryId: entry.sessionId, sender: id }
 })
@@ -191,7 +197,11 @@ describe.concurrent("an idle session takes its next batch", () => {
       yield* restartSessions
       yield* TestClock.adjust("1 second")
       yield* sessionStore.closeExecution(entryId, typed, "succeeded", {})
-      yield* inboxStore.insertSend(entryId, "a second question", { type: "session", sessionId: sender })
+      yield* inboxStore.insertSend(entryId, "a second question", {
+        type: "session",
+        environmentId: sessionStore.environmentId,
+        sessionId: sender,
+      })
       yield* TestClock.adjust("9 seconds")
       yield* notStarted(sessionStore, entryId)
       assert.deepStrictEqual(yield* inboxStore.claimed(entryId), [])
@@ -264,7 +274,11 @@ describe.concurrent("an idle session takes its next batch", () => {
       const { messageIds: first } = (yield* inbox.take(entryId, undefined))!
       const execution = (yield* sessionStore.acceptClaim(entryId, first))!
       yield* sessionStore.closeExecution(entryId, execution, "succeeded", {})
-      yield* inboxStore.insertSend(entryId, "a second question", { type: "session", sessionId: sender })
+      yield* inboxStore.insertSend(entryId, "a second question", {
+        type: "session",
+        environmentId: sessionStore.environmentId,
+        sessionId: sender,
+      })
       const { messageIds: second } = (yield* inbox.take(entryId, undefined))!
 
       const typedSecond = Effect.map(herdr.callsTo("send"), (calls) =>
@@ -281,10 +295,18 @@ describe.concurrent("an idle session takes its next batch", () => {
   test(
     "the fallback types a spilled batch exactly as it was taken, so the harness can match it",
     Effect.gen(function* () {
-      const { inboxStore, sessions, inbox, entryId, sender } = yield* entryAsked
+      const { sessionStore, inboxStore, sessions, inbox, entryId, sender } = yield* entryAsked
       const herdr = yield* FakeRuntime
-      yield* inboxStore.insertSend(entryId, "a second question", { type: "session", sessionId: sender })
-      yield* inboxStore.insertSend(entryId, "a third question", { type: "session", sessionId: sender })
+      yield* inboxStore.insertSend(entryId, "a second question", {
+        type: "session",
+        environmentId: sessionStore.environmentId,
+        sessionId: sender,
+      })
+      yield* inboxStore.insertSend(entryId, "a third question", {
+        type: "session",
+        environmentId: sessionStore.environmentId,
+        sessionId: sender,
+      })
       const taken = (yield* inbox.take(entryId, undefined))!
       assert.lengthOf(taken.messageIds, 3)
       yield* sessions.typeTaken(entryId, taken.messageIds)
@@ -362,22 +384,23 @@ describe.concurrent("an idle session takes its next batch", () => {
       )
 
       yield* herdr.seedAgent("test/coord")
-      const remoteId = "11111111-1111-4111-8111-111111111111"
+      const remoteId = Environment.Id.make("11111111-1111-4111-8111-111111111111")
+      const remote = { environmentId: remoteId, sessionId: SessionId.make("ses_aaaaaaaaaaaa0000000000000A") }
       yield* sessionStore.linkSessions([
-        { from: entry.sessionId, to: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", machineId: remoteId },
+        { from: { environmentId: sessionStore.environmentId, sessionId: entry.sessionId }, to: remote },
       ])
 
       assert.strictEqual(
         yield* remoteStore.receiveRemoteItem({
           id: "7c1e2d3f-4a5b-4c6d-9e7f-8a9b0c1d2e3f",
-          machineId: remoteId,
+          environmentId: remoteId,
           recipient: entry.sessionId,
           type: "send",
-          sender: "aaaaaaaa",
-          machine: "mb",
+          sender: remote.sessionId,
+          environmentName: "mb",
           actor: {
             type: "session",
-            sessionId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            ...remote,
             agent: "general",
             title: "Ask me",
           },
@@ -390,10 +413,9 @@ describe.concurrent("an idle session takes its next batch", () => {
         {
           sender: {
             type: "session",
-            sessionId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            ...remote,
             agent: "general",
             title: "Ask me",
-            machine: "mb",
           },
           text: "report from afar",
         },
@@ -406,7 +428,7 @@ describe.concurrent("an idle session takes its next batch", () => {
   test(
     "a backlog of three non-user messages from different senders is one execution whose input points to one file",
     Effect.gen(function* () {
-      const { inboxStore, inbox, entryId, sender } = yield* entryAsked
+      const { sessionStore, inboxStore, inbox, entryId, sender } = yield* entryAsked
       const fs = yield* FileSystem.FileSystem
       const long = `plugin report\n${"x".repeat(200)}`
       yield* inboxStore.insertSend(entryId, "a vibest notice", { type: "vibest" })
@@ -416,7 +438,7 @@ describe.concurrent("an idle session takes its next batch", () => {
 
       assert.lengthOf(taken.messageIds, 3)
       assert.match(taken.content, /^<vibest-message>\n<message>\n3 queued messages/)
-      assert.include(taken.content, `- #1 [session ${sender}] a question`)
+      assert.include(taken.content, `- #1 [session ${sender} on ${sessionStore.environmentId}] a question`)
       assert.include(taken.content, "- #2 [the vibest] a vibest notice")
       assert.include(taken.content, "- #3 [plugin watcher] plugin report")
       assert.notInclude(taken.content, "x".repeat(200))

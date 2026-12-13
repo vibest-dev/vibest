@@ -1,7 +1,7 @@
-import type { HarnessId } from "@vibest/schema/session"
+import { type HarnessId, Session } from "@vibest/schema/session"
 import { PROTOCOL } from "@vibest/schema/version"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Context, Duration, Effect, Layer, Schedule } from "effect"
+import { Context, Duration, Effect, Layer, Schedule, Schema } from "effect"
 
 import { App } from "../app.ts"
 import { Bus } from "../bus.ts"
@@ -15,7 +15,7 @@ import { SessionStore } from "./store.ts"
 export * as Update from "./update.ts"
 
 export interface Outdated {
-  readonly sessionId: string
+  readonly sessionId: Session.Id
   readonly agent: string
   readonly harness: HarnessId
   readonly integration: string | null
@@ -89,6 +89,7 @@ export const make = Effect.gen(function* () {
   const stopOld = (id: string) =>
     locked(id)(
       Effect.gen(function* () {
+        if (!Schema.is(Session.Id)(id)) return false
         const session = yield* sessionStore.getSession(id)
 
         if (

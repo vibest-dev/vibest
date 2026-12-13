@@ -52,22 +52,22 @@ type Group struct {
 }
 
 type Operation struct {
-	ID      string
-	Group   string
-	Method  string
-	Path    string
-	Summary string
-	About   string
-	Stream  bool
-	HasBody bool
-	Project bool
-	Machine bool
-	Raw     bool
-	Example string
-	Fields  []Field
-	Returns string
-	Paged   bool
-	Errors  []string
+	ID          string
+	Group       string
+	Method      string
+	Path        string
+	Summary     string
+	About       string
+	Stream      bool
+	HasBody     bool
+	Project     bool
+	Environment bool
+	Raw         bool
+	Example     string
+	Fields      []Field
+	Returns     string
+	Paged       bool
+	Errors      []string
 }
 
 type Field struct {

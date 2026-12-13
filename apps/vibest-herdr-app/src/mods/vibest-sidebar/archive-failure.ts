@@ -1,8 +1,7 @@
 import type { RefusalReason } from "../../shared/refusal.ts"
-import { LOCAL } from "../../shared/vibest-model.ts"
 
-export const archiveFailure = (machine: string): string =>
-  `Couldn't archive the project on ${machine === LOCAL ? "this machine" : machine}`
+export const archiveFailure = (label: string | null): string =>
+  `Couldn't archive the project on ${label ?? "this machine"}`
 
 export const archiveOffer = (
   force: boolean,

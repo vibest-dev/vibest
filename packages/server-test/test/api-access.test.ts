@@ -1,14 +1,16 @@
 import { assert, describe } from "@effect/vitest"
 import { cliHeaders, protocolHeaders } from "@vibest/client/client"
 import { withHeaders } from "@vibest/client/unix-http"
+import { Identity } from "@vibest/core/identity"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { SessionStore } from "@vibest/core/session/store"
 import { ACCESS, REMOTE_CALLS, STABLE_CALLS } from "@vibest/protocol/access"
 import { VibestApi } from "@vibest/protocol/api"
 import { RemoteCallsMiddleware } from "@vibest/protocol/middleware"
 import { GENERATION, peerHeaders, sessionHeaders } from "@vibest/protocol/protocol"
+import { Environment } from "@vibest/schema/environment"
 import { GENERATION_HEADER, PROJECT_HEADER } from "@vibest/schema/headers"
-import { randomId } from "@vibest/schema/id"
+import { randomId, SessionId } from "@vibest/schema/id"
 import { Credential, Generate, Integration } from "@vibest/schema/provider"
 import { EdgeMutual } from "@vibest/schema/session"
 import { PROTOCOL } from "@vibest/schema/version"
@@ -71,9 +73,14 @@ describe("vibest.sock access and endpoint coverage", () => {
 
       const a = yield* asClaimedEntry(repo, "p1")
 
-      const { sessionId: id } = yield* a["server.session"]["session.run"]({
+      const ran = yield* a["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it" },
       })
+
+      const id = SessionId.make(ran.sessionId)
+      const environmentId = (yield* Identity.Service).id
+      const remoteId = Environment.Id.make(randomId())
+      const ref = { environmentId, sessionId: id }
 
       yield* until(
         sessionStore.getSession(id),
@@ -109,14 +116,14 @@ describe("vibest.sock access and endpoint coverage", () => {
           "session.link",
           c["server.session"]["session.link"]({
             headers: {},
-            payload: { spec: EdgeMutual.make({ sessions: [{ sessionId: id }, { sessionId: id }] }) },
+            payload: { spec: EdgeMutual.make({ sessions: [ref, ref] }) },
           }),
         ],
         [
           "session.unlink",
           c["server.session"]["session.unlink"]({
             headers: {},
-            payload: { spec: EdgeMutual.make({ sessions: [{ sessionId: id }, { sessionId: id }] }) },
+            payload: { spec: EdgeMutual.make({ sessions: [ref, ref] }) },
           }),
         ],
         ["session.get", c["server.session"]["session.get"]({ params: { sessionId: id } })],
@@ -127,11 +134,11 @@ describe("vibest.sock access and endpoint coverage", () => {
         ["event.subscribe", c["server.event"]["event.subscribe"]({ query: {} }).pipe(Effect.flatMap(Stream.runDrain))],
         [
           "experimental.session.log",
-          c["server.session"]["experimental.session.log"]({ params: { sessionId: "x" }, query: {} }),
+          c["server.session"]["experimental.session.log"]({ params: { sessionId: id }, query: {} }),
         ],
         [
           "session.seen",
-          c["server.session"]["session.seen"]({ params: { sessionId: "x" }, payload: { finishedTurns: 0 } }),
+          c["server.session"]["session.seen"]({ params: { sessionId: id }, payload: { finishedTurns: 0 } }),
         ],
         [
           "session.claim",
@@ -143,7 +150,10 @@ describe("vibest.sock access and endpoint coverage", () => {
         ["project.create", c["server.project"]["project.create"]({ payload: { directory: "x", repositories: ["y"] } })],
         ["project.current", c["server.project"]["project.current"]({ headers: {} })],
         ["project.search", c["server.project"]["project.search"]({ headers: {}, query: { query: "x" } })],
-        ["session.send", c["server.session"]["session.send"]({ params: { sessionId: id }, payload: { text: "x" } })],
+        [
+          "session.send",
+          c["server.session"]["session.send"]({ headers: {}, params: { sessionId: id }, payload: { text: "x" } }),
+        ],
         ["session.interrupt", c["server.session"]["session.interrupt"]({ params: { sessionId: id } })],
         ["session.stop", c["server.session"]["session.stop"]({ params: { sessionId: id } })],
         ["session.handoff", c["server.session"]["session.handoff"]({ params: { sessionId: id }, payload: {} })],
@@ -158,15 +168,25 @@ describe("vibest.sock access and endpoint coverage", () => {
           c["server.agent"]["experimental.agent.restart"]({ payload: { sessionIds: [id] } }),
         ],
         ["hook.guard", c["server.hook"]["hook.guard"]({ params: { harness: "pi" }, payload: "{}" })],
-        ["remote.hello", c["server.remote"]["remote.hello"]({ payload: { machineId: id, name: "x", callsMe: "y" } })],
         [
-          "machine.add",
-          c["server.machine"]["machine.add"]({ payload: { name: "m", target: { type: "ssh", destination: "h" } } }),
+          "remote.hello",
+          c["server.remote"]["remote.hello"]({
+            payload: { environmentId: remoteId, name: "x", callsMe: Environment.Name.make("y") },
+          }),
         ],
-        ["experimental.machine.load", c["server.machine"]["experimental.machine.load"]({ query: {} })],
-        ["machine.list", c["server.machine"]["machine.list"]({})],
-        ["machine.connect", c["server.machine"]["machine.connect"]({ params: { machine: "m" } })],
-        ["machine.remove", c["server.machine"]["machine.remove"]({ params: { machine: "m" } })],
+        [
+          "environment.add",
+          c["server.environment"]["environment.add"]({
+            payload: { name: Environment.Name.make("m"), target: { type: "ssh", destination: "h" } },
+          }),
+        ],
+        ["experimental.environment.load", c["server.environment"]["experimental.environment.load"]({})],
+        ["environment.list", c["server.environment"]["environment.list"]({})],
+        [
+          "environment.connect",
+          c["server.environment"]["environment.connect"]({ params: { environmentId: remoteId } }),
+        ],
+        ["environment.remove", c["server.environment"]["environment.remove"]({ params: { environmentId: remoteId } })],
         [
           "remote.run",
           c["server.remote"]["remote.run"]({
@@ -363,9 +383,10 @@ describe("vibest.sock access and endpoint coverage", () => {
 
       for (const [method, call] of protectedCalls(misplaced))
         assert.match(yield* refusal(call), new RegExp(`^InvalidCaller: ${method} claims project ${elsewhere}`), method)
-      const remoteId = randomId()
       const remote = authed(bare, peerHeaders(remoteId))
-      yield* remote["server.remote"]["remote.hello"]({ payload: { machineId: remoteId, name: "r", callsMe: "a" } })
+      yield* remote["server.remote"]["remote.hello"]({
+        payload: { environmentId: remoteId, name: "r", callsMe: Environment.Name.make("a") },
+      })
 
       for (const [method, call] of [...protectedCalls(remote), ...openCalls(remote)].filter(
         ([m]) => !REMOTE_CALLS.has(m) && !STABLE_CALLS.has(m),
@@ -458,10 +479,12 @@ describe("vibest.sock access and endpoint coverage", () => {
       const cli = yield* asCli(raw, repo)
       const spawner = yield* asEntry(raw, repo)
 
-      const { sessionId: id } = yield* spawner["server.session"]["session.run"]({
+      const ran = yield* spawner["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it" },
       })
 
+      const id = SessionId.make(ran.sessionId)
+      const environmentId = (yield* Identity.Service).id
       yield* until(
         sessionStore.getSession(id),
         (row) => (row?.process?.placedAt ?? null) !== null && row?.status === "working",
@@ -479,7 +502,11 @@ describe("vibest.sock access and endpoint coverage", () => {
         },
       })).sessionId
 
-      yield* session["server.session"]["session.send"]({ params: { sessionId: entry }, payload: { text: "first" } })
+      yield* session["server.session"]["session.send"]({
+        headers: {},
+        params: { sessionId: entry },
+        payload: { text: "first" },
+      })
       assert.match((yield* inboxStore.latestInbox(entry, "send"))!.text, /first/)
       const listed = (yield* cli["server.session"]["session.list"]({ headers: {}, query: {} })).data
       assert.include(
@@ -489,18 +516,26 @@ describe("vibest.sock access and endpoint coverage", () => {
 
       const [sent, got, stranger] = yield* Effect.all(
         [
-          session["server.session"]["session.send"]({ params: { sessionId: entry }, payload: { text: "second" } }),
+          session["server.session"]["session.send"]({
+            headers: {},
+            params: { sessionId: entry },
+            payload: { text: "second" },
+          }),
           cli["server.session"]["session.get"]({ params: { sessionId: id } }),
           Effect.exit(
             Effect.flatMap(asSession(raw, "nope"), (s) =>
-              s["server.session"]["session.send"]({ params: { sessionId: entry }, payload: { text: "x" } }),
+              s["server.session"]["session.send"]({
+                headers: {},
+                params: { sessionId: entry },
+                payload: { text: "x" },
+              }),
             ),
           ),
         ],
         { concurrency: "unbounded" },
       )
 
-      assert.deepStrictEqual(sent, { sessionId: entry })
+      assert.deepStrictEqual(sent, { environmentId, sessionId: entry })
       assert.strictEqual(got.session.sessionId, id)
       assert.strictEqual(failureTag(stranger), "SessionNotFound")
       assert.match((yield* inboxStore.latestInbox(entry, "send"))!.text, /second/)

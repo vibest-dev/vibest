@@ -4,21 +4,23 @@ import { open } from "@vibest/core/database/migration"
 import { inspectSchema } from "@vibest/core/database/schema.sql"
 import { Projectors } from "@vibest/core/reactor"
 import { ProjectEvent } from "@vibest/schema/project-event"
+import { Session } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
 import { memorySqlite } from "@vibest/testkit/bun"
+import { testIdentity } from "@vibest/testkit/unit-helpers"
 import { Effect, Layer } from "effect"
 import { SqlClient } from "effect/sql"
 
-const P = "11111111-1111-4111-8111-111111111111"
-const MAIN = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
-const SUB = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+const P = "prj_1111111111110000000000000P"
+const MAIN = Session.Id.make("ses_aaaaaaaaaaaa0000000000000A")
+const SUB = "ses_bbbbbbbbbbbb0000000000000B"
 
 const memory = () => Layer.fresh(Projectors.replay.pipe(Layer.provideMerge(memorySqlite)))
 
 const rowsOf = (sql: SqlClient.SqlClient, query: string) => sql.unsafe<Record<string, string | number | null>>(query)
 
 const seed = Effect.gen(function* () {
-  yield* open()
+  yield* open(testIdentity.id)
   const bus = yield* Bus.Service
   const sql = yield* SqlClient.SqlClient
   yield* bus.transaction(
@@ -53,7 +55,14 @@ const seed = Effect.gen(function* () {
       )
       yield* bus.publish(
         SessionEvent.InboxEnqueued,
-        { sessionId: SUB, messageId: 1, sender: { type: "session", sessionId: MAIN }, delivery: "queue", text: "hi" },
+        {
+          sessionId: SUB,
+          messageId: 1,
+          sourceEnvironmentId: testIdentity.id,
+          sender: { type: "session", environmentId: testIdentity.id, sessionId: MAIN },
+          delivery: "queue",
+          text: "hi",
+        },
         { at: 130 },
       )
     }),
@@ -67,7 +76,7 @@ describe("rebuild and open", () => {
     Effect.gen(function* () {
       const { sql } = yield* seed
       yield* sql`UPDATE session SET title = 'kept-without-replay' WHERE id = ${SUB}`
-      yield* open()
+      yield* open(testIdentity.id)
       assert.deepStrictEqual(yield* rowsOf(sql, `SELECT title FROM session WHERE id = '${SUB}'`), [
         { title: "kept-without-replay" },
       ])

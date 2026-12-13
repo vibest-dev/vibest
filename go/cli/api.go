@@ -158,8 +158,8 @@ func operationCommand(op *Operation) *Command {
 		}
 		cmd.Args = append(cmd.Args, arg)
 	}
-	if op.Machine {
-		cmd.Args = append(cmd.Args, &Arg{ID: "machine", Long: "machine", Help: "Send the call to another machine (vibest api machine.list); its paths stay as given", ValueName: "machine", Validate: nonEmpty})
+	if op.Environment {
+		cmd.Args = append(cmd.Args, environmentFlag())
 	}
 	cmd.Args = append(cmd.Args, &Arg{ID: "data", Long: "data", Help: "A JSON object of fields, for nested values; the flags override its keys. @path reads a file, - reads stdin", ValueName: "json"})
 	return cmd
@@ -325,7 +325,17 @@ func operationInput(op *Operation, m *Matches, caller CallerContext) (*sock.Obje
 		}
 	}
 	for _, field := range op.Fields {
-		if value, ok := data.Get(field.Name); ok && field.LocalPath && caller.Machine == "" {
+		value, ok := data.Get(field.Name)
+		if !ok {
+			continue
+		}
+		if field.Name == "environmentId" {
+			id, _ := value.(string)
+			if err := environmentIDValue(id); err != nil {
+				return nil, usageError("InvalidInput: --environment-id: " + err.Error())
+			}
+		}
+		if field.LocalPath && caller.EnvironmentID == "" {
 			data.Set(field.Name, localValue(value, caller.Cwd))
 		}
 	}
@@ -389,9 +399,6 @@ func apiRun(op *Operation, m *Matches) int {
 	if !ok {
 		return exitText(noCurrentDir)
 	}
-	if op.Machine {
-		caller.Machine, _ = m.Value("machine")
-	}
 	input, err := operationInput(op, m, caller)
 	var target string
 	var body any
@@ -405,7 +412,7 @@ func apiRun(op *Operation, m *Matches) int {
 	case err != nil:
 		return exitWith(err)
 	}
-	if op.Project && caller.Machine == "" && !caller.locateProject() {
+	if op.Project && !caller.locateProject() {
 		return 1
 	}
 	client, _, err := connectAPI(caller)

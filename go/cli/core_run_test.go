@@ -79,14 +79,15 @@ func TestRunPostsFullPayloadBase64AttachmentsUUIDAndDropRetry(t *testing.T) {
 	h := newHarness(t, false)
 	_ = os.WriteFile(filepath.Join(h.dir, "spec.bin"), []byte("\x00abc\xff"), 0o644)
 	_ = os.WriteFile(filepath.Join(h.dir, "b.txt"), []byte("second"), 0o644)
-	server := spawnScriptedServer(t, h.sock, ok200(fullPing()), nil, ok200(fullPing()), ok200(`{"sessionId":"ses_child","machine":"mini","harness":"claude","routing":{"decisions":{},"trace":[]}}`))
-	args := strings.Split("run --harness claude - --title Fix --provider anthropic --model opus --env K=V --env=BAZ=a=b --worktree ses_dir --split ses_pane --runtime hc --machine mini --project prj_remote --agent reviewer --file spec.bin --file=b.txt --from ses_a --to ses_b --with ses_c --issue I-43 --runtime-session rt_1", " ")
+	server := spawnScriptedServer(t, h.sock, ok200(fullPing()), nil, ok200(fullPing()), ok200(`{"sessionId":"ses_child","environmentId":"`+peerEnvironmentID+`","harness":"claude","routing":{"decisions":{},"trace":[]}}`))
+	args := strings.Split("run --harness claude - --title Fix --provider anthropic --model opus --env K=V --env=BAZ=a=b --worktree ses_dir --split ses_pane --runtime hc --environment-id "+peerEnvironmentID+" --project prj_remote --agent reviewer --file spec.bin --file=b.txt --issue I-43 --runtime-session rt_1", " ")
+	args = append(args, "--from", firstRef, "--from", secondRef, "--to", secondRef, "--with", firstRef)
 	out := h.cmd(args...).with("VIBEST_SESSION_ID=ses_parent", "HC_TERMINAL_ID=t1", "AWS_SECRET_ACCESS_KEY=secret").input([]byte("prompt from stdin\n")).run(t)
 	reqs := server.wait(t)
-	if out.Code != 0 || h.sentinelRan() || out.Stderr != "" || out.Stdout != "{\"sessionId\":\"ses_child\",\"machine\":\"mini\",\"harness\":\"claude\",\"routing\":{\"decisions\":{},\"trace\":[]}}\n" || len(reqs) != 4 {
+	if out.Code != 0 || h.sentinelRan() || out.Stderr != "" || out.Stdout != "{\"sessionId\":\"ses_child\",\"environmentId\":\""+peerEnvironmentID+"\",\"harness\":\"claude\",\"routing\":{\"decisions\":{},\"trace\":[]}}\n" || len(reqs) != 4 {
 		t.Fatalf("%+v %d", out, len(reqs))
 	}
-	if reqs[1].Method != "POST" || reqs[1].Route != "/api/session/run" || reqs[3].Route != "/api/session/run" {
+	if reqs[1].Method != "POST" || reqs[1].Route != "/api/session/run" || reqs[3].Route != "/api/session/run" || reqs[1].Headers[sock.HeaderEnvironmentID] != "" || reqs[3].Headers[sock.HeaderEnvironmentID] != "" {
 		t.Errorf("%+v", reqs)
 	}
 	var first, second map[string]any
@@ -96,7 +97,7 @@ func TestRunPostsFullPayloadBase64AttachmentsUUIDAndDropRetry(t *testing.T) {
 	if !isUUIDv4(id) || second["requestId"] != id {
 		t.Errorf("%v %v", first["requestId"], second["requestId"])
 	}
-	for key, want := range map[string]string{"harness": "claude", "prompt": "prompt from stdin\n", "title": "Fix", "provider": "anthropic", "model": "opus", "worktreeSessionId": "ses_dir", "splitSessionId": "ses_pane", "runtime": "hc", "machine": "mini", "projectId": "prj_remote", "agent": "reviewer", "issueId": "I-43", "runtimeSessionId": "rt_1"} {
+	for key, want := range map[string]string{"harness": "claude", "prompt": "prompt from stdin\n", "title": "Fix", "provider": "anthropic", "model": "opus", "worktreeSessionId": "ses_dir", "splitSessionId": "ses_pane", "runtime": "hc", "environmentId": peerEnvironmentID, "projectId": "prj_remote", "agent": "reviewer", "issueId": "I-43", "runtimeSessionId": "rt_1"} {
 		if first[key] != want {
 			t.Errorf("%s: %v", key, first[key])
 		}
@@ -104,9 +105,9 @@ func TestRunPostsFullPayloadBase64AttachmentsUUIDAndDropRetry(t *testing.T) {
 	for key, want := range map[string]string{
 		"env":   `{"BAZ":"a=b","K":"V"}`,
 		"files": `[{"name":"spec.bin","content":"` + base64.StdEncoding.EncodeToString([]byte("\x00abc\xff")) + `"},{"name":"b.txt","content":"` + base64.StdEncoding.EncodeToString([]byte("second")) + `"}]`,
-		"from":  `[{"sessionId":"ses_a"}]`,
-		"to":    `[{"sessionId":"ses_b"}]`,
-		"with":  `[{"sessionId":"ses_c"}]`,
+		"from":  `[` + firstRef + `,` + secondRef + `]`,
+		"to":    `[` + secondRef + `]`,
+		"with":  `[` + firstRef + `]`,
 	} {
 		if got, _ := json.Marshal(first[key]); !sameJSON(t, string(got), want) {
 			t.Errorf("%s: %s", key, got)
@@ -154,7 +155,7 @@ srv.listen(8)
 srv.settimeout(5.0)
 
 ping_body = b'{"protocol":`+sock.Protocol+`,"version":"0.0.2-dev","capabilities":{"requests":true}}'
-ls_body = b'{"data":[],"cursor":{},"machines":[]}'
+ls_body = b'{"data":[],"cursor":{},"environments":[]}'
 locate_body = b'{"projectId":"prj_mock0000","directory":"/repo","archivedAt":null,"repositories":[]}'
 
 def respond(conn, body):
@@ -190,7 +191,7 @@ finally:
 		t.Fatal("status started a server")
 	}
 	ls := baseCommand(dir, installedWith(t, script), dir, "ls").run(t)
-	if ls.Code != 0 || ls.Stdout != "{\"data\":[],\"cursor\":{},\"machines\":[]}\n" {
+	if ls.Code != 0 || ls.Stdout != "{\"data\":[],\"cursor\":{},\"environments\":[]}\n" {
 		t.Errorf("%+v", ls)
 	}
 	if args, err := os.ReadFile(filepath.Join(dir, "mock-server.args")); err != nil || string(args) != "" {
@@ -318,7 +319,7 @@ func TestStatusPrintsPingAndLoadAndUpdateNotice(t *testing.T) {
 	server := spawnScriptedServer(t, h.sock, ok200(ping), ok200(load))
 	out := h.run(t, []string{"status"})
 	reqs := server.wait(t)
-	if out.Code != 0 || h.sentinelRan() || len(reqs) != 2 || reqs[0].Route != "/api/server/ping" || reqs[1].Route != "/api/experimental/machine/load" || reqs[1].Headers["vibest-caller"] != "" {
+	if out.Code != 0 || h.sentinelRan() || len(reqs) != 2 || reqs[0].Route != "/api/server/ping" || reqs[1].Route != "/api/experimental/environment/load" || reqs[1].Headers["vibest-caller"] != "" {
 		t.Fatalf("%+v %+v", out, reqs)
 	}
 	if out.Stderr != "vibest 99.0.0 is available (current: "+version+"); upgrade with: vibest upgrade\n" {

@@ -53,7 +53,7 @@ const make = (callerOf: CallerOf) =>
       const spill = (request: HttpServerRequest.HttpServerRequest, response: HttpServerResponse.HttpServerResponse) =>
         Effect.gen(function* () {
           const body = response.body
-          const endpoint = Requests.endpointOf(request.method, request.url)
+          const endpoint = yield* Requests.endpoint
 
           if (
             endpoint === undefined ||
@@ -91,13 +91,12 @@ const make = (callerOf: CallerOf) =>
           return yield* Effect.flatMap(effect, (response) => spill(request, response))
         })
     }),
-    { global: true },
   )
 
-export const layer = make((sessionStore, remoteStore, request, method) =>
+export const middleware = make((sessionStore, remoteStore, request, method) =>
   resolveCaller(sessionStore, remoteStore, request.headers, method),
 )
 
-export const tcpLayer = make((_sessionStore, _remoteStore, request) =>
+export const tcpMiddleware = make((_sessionStore, _remoteStore, request) =>
   Effect.succeed(Data.taggedEnum<CallerIdentity>().Tcp(userProject(reader(request.headers)))),
 )

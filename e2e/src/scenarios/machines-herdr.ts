@@ -6,24 +6,24 @@ import type { Check } from "../check.ts"
 import { ask, delegatingModel, piDir } from "../fake-model.ts"
 import { binary, dbAt, expect, herdrPane, needs, runId, until, type World } from "../world.ts"
 import { fakeSsh, sh } from "./fake-ssh.ts"
-import { cloneB, local, noticesOf, stopVibestd, subModel, vibestOn } from "./machines.ts"
+import { cloneB, environmentIdOn, noticesOf, stopVibestd, subModel, vibestOn } from "./machines.ts"
 
 type Listed = {
   sessionId: string
   state?: string
   agent?: string
-  machine?: string
+  environmentId: string
   runtime?: string
   terminal?: {
     runtime: string
-    machine?: string
+    environmentId?: string
     target: { session?: string; pane?: string; name?: string; machine?: string }
   } | null
 }
 
 type Profile = { id: string; label: string; target: string; session: string; enabled?: boolean }
 
-type MachineView = {
+type EnvironmentView = {
   here?: Array<{ runtime: string; visible: boolean; as?: string; note?: string }>
 }
 
@@ -156,7 +156,8 @@ const setup = async (w: World, evidence: string) => {
 
   const bDb = dbAt(bEnv.VIBEST_HOME)
 
-  const notices = noticesOf(w)
+  const bId = await environmentIdOn(okB)
+  const notices = noticesOf(w, bId)
 
   const stop = async () => {
     subs.stop()
@@ -189,7 +190,25 @@ const setup = async (w: World, evidence: string) => {
     await until("B's herdr session stopped", async () => !(await serverB("stopping")).running, 20_000)
   }
 
-  return { sessions, bEnv, aEnv, onA, okA, okB, herdrA, serve, serverB, stopB, profiles, bDb, notices, log, subs, stop }
+  return {
+    sessions,
+    bEnv,
+    aEnv,
+    onA,
+    okA,
+    okB,
+    herdrA,
+    serve,
+    serverB,
+    stopB,
+    profiles,
+    bDb,
+    bId,
+    notices,
+    log,
+    subs,
+    stop,
+  }
 }
 
 type Setup = Awaited<ReturnType<typeof setup>>
@@ -198,45 +217,46 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M7",
     title:
-      "herdr terminals on another machine: an agent run --machine starts opens in herdr's default session on B; a run with no --agent runs as general, chosen on A, in B's row and in A's; a run with an agent B does not know fails with B's reason and starts nothing there; machine add saves that session as a herdr machine on A (isolated XDG state, through herdr's own command); a plain herdr server on B is refused with a restart note and nothing saved; a run --machine row's address names B's pane under that machine; a prompt typed into that pane through herdr --machine starts a typed execution on B whose result arrives once; a profile removed in herdr is added back by the next ls; after B's session stops, B's vibestd starts it again for the next run --machine, whose notice arrives through the same saved machine; machine rm removes it",
+      "herdr terminals in another environment: an agent started by run --environment-id opens in herdr's default session on B; a run with no --agent runs as general, chosen on A, in B's row and in A's; a run with an agent B does not know fails with B's reason and starts nothing there; environment add saves that session as a herdr machine on A (isolated XDG state, through herdr's own command); a plain herdr server on B is refused with a restart note and nothing saved; a run --environment-id row's address names B's pane under that machine; a prompt typed into that pane through herdr --machine starts a typed execution on B whose result arrives once; a profile removed in herdr is added back by the next ls; after B's session stops, B's vibestd starts it again for the next run --environment-id, whose notice arrives through the same saved machine; environment rm removes it",
     run: async (w, evidence) => {
       let s: Setup | undefined
 
       try {
         s = await setup(w, evidence)
+        const { bId } = s
         const label = `mb/${s.sessions.b}`
         await s.serve("b")
-        const refused = await s.okA(["machine", "add", "mb", "b-host"])
-        await w.writeEvidence(path.join(evidence, "M7-machine-add-refused.txt"), refused)
+        const refused = await s.okA(["environment", "add", "mb", "b-host"])
+        await w.writeEvidence(path.join(evidence, "M7-environment-add-refused.txt"), refused)
         expect(
           refused.includes(`herdr here could not add ${label}`) &&
             refused.includes("restart that session on mb once no agent runs there"),
-          `machine add against B's plain herdr server: ${refused}`,
+          `environment add against B's plain herdr server: ${refused}`,
         )
         expect((await s.profiles()).length === 0, "herdr saved B's plain herdr server")
         await s.stopB()
 
-        const listed = (JSON.parse(await s.okA(["machine", "ls"])) as { data: Array<MachineView> }).data
-        await w.writeEvidence(path.join(evidence, "M7-machine-ls-added.json"), JSON.stringify(listed, null, 2))
+        const listed = (JSON.parse(await s.okA(["environment", "ls"])) as { data: Array<EnvironmentView> }).data
+        await w.writeEvidence(path.join(evidence, "M7-environment-ls-added.json"), JSON.stringify(listed, null, 2))
         const saved = await s.profiles()
         expect(
           saved.length === 1 && saved[0]!.label === label && saved[0]!.session === s.sessions.b,
           `A's herdr machines: ${JSON.stringify(saved)}`,
         )
-        const machines = (JSON.parse(await s.okA(["machine", "ls"])) as { data: Array<MachineView> }).data
-        const herdr = machines[0]?.here?.find((r) => r.runtime === "herdr")
-        expect(herdr?.visible === true && herdr.as === label, `machine ls: ${JSON.stringify(machines)}`)
+        const environments = (JSON.parse(await s.okA(["environment", "ls"])) as { data: Array<EnvironmentView> }).data
+        const herdr = environments[0]?.here?.find((r) => r.runtime === "herdr")
+        expect(herdr?.visible === true && herdr.as === label, `environment ls: ${JSON.stringify(environments)}`)
 
         const printed = await runId(
           w,
-          { harness: "pi", flags: ["--machine", "mb"], prompt: ask("hseven") },
+          { harness: "pi", flags: ["--environment-id", bId], prompt: ask("hseven") },
           { env: s.aEnv, asIs: true },
         )
 
         const id8 = printed
 
         const bRow = (JSON.parse(await s.okB(["ls"])) as { data: Array<Listed> }).data.find(
-          (r) => r.sessionId === local(printed),
+          (r) => r.sessionId === printed,
         )
 
         expect(bRow?.runtime === "herdr", `B's row: ${JSON.stringify(bRow)}`)
@@ -249,7 +269,7 @@ const checks: ReadonlyArray<Check> = [
         expect(aRow?.agent === "general", `A's row: ${JSON.stringify(aRow)}`)
 
         const unknown = await w.viaEntry(
-          ["run", "--machine", "mb", "--agent", "nosuch", "--harness", "pi", "--", ask("hnone")],
+          ["run", "--environment-id", bId, "--agent", "nosuch", "--harness", "pi", "--", ask("hnone")],
           {
             env: s.aEnv,
             asIs: true,
@@ -263,7 +283,7 @@ const checks: ReadonlyArray<Check> = [
 
         const coordinator = await runId(
           w,
-          { harness: "pi", flags: ["--machine", "mb", "--agent", "coordinator"], prompt: ask("hcoord") },
+          { harness: "pi", flags: ["--environment-id", bId, "--agent", "coordinator"], prompt: ask("hcoord") },
           {
             env: s.aEnv,
             asIs: true,
@@ -272,7 +292,7 @@ const checks: ReadonlyArray<Check> = [
 
         const onB = (JSON.parse(await s.okB(["ls"])) as { data: Array<Listed> }).data
         expect(
-          onB.find((r) => r.sessionId === local(coordinator))?.agent === "coordinator",
+          onB.find((r) => r.sessionId === coordinator)?.agent === "coordinator",
           `B's rows: ${JSON.stringify(onB.map((r) => [r.sessionId, r.agent]))}`,
         )
         expect(onB.length === 2, `the refused run left a session on B: ${onB.length}`)
@@ -290,7 +310,7 @@ const checks: ReadonlyArray<Check> = [
 
         const shown = async () =>
           (JSON.parse(await s!.okA(["ls"])) as { data: Array<Listed> }).data.find(
-            (r) => r.machine === "mb" && r.sessionId === printed,
+            (r) => r.environmentId === bId && r.sessionId === printed,
           )
 
         let first: Listed | undefined
@@ -340,7 +360,7 @@ const checks: ReadonlyArray<Check> = [
 
         const again = await runId(
           w,
-          { harness: "pi", flags: ["--machine", "mb"], prompt: ask("hnine") },
+          { harness: "pi", flags: ["--environment-id", bId], prompt: ask("hnine") },
           { env: s.aEnv, asIs: true },
         )
 
@@ -348,7 +368,7 @@ const checks: ReadonlyArray<Check> = [
           "A's row of the agent after B's herdr session restarted has its terminal",
           async () => {
             const row = (JSON.parse(await s!.okA(["ls"])) as { data: Array<Listed> }).data.find(
-              (r) => r.machine === "mb" && r.sessionId === again,
+              (r) => r.environmentId === bId && r.sessionId === again,
             )
 
             return (
@@ -366,12 +386,15 @@ const checks: ReadonlyArray<Check> = [
 
         await until("the notice after B's restart", () => s!.notices(again, "hnine") === 1, 120_000)
 
-        const removed = JSON.parse(await s.okA(["machine", "rm", "mb"])) as { notes: Array<{ plugin: string }> }
+        const removed = JSON.parse(await s.okA(["environment", "rm", bId])) as { notes: Array<{ plugin: string }> }
         expect(
           !removed.notes.some((note) => note.plugin === "vibest.runtime-herdr"),
-          `machine rm notes: ${JSON.stringify(removed)}`,
+          `environment rm notes: ${JSON.stringify(removed)}`,
         )
-        expect((await s.profiles()).length === 0, `A's herdr after machine rm: ${JSON.stringify(await s.profiles())}`)
+        expect(
+          (await s.profiles()).length === 0,
+          `A's herdr after environment rm: ${JSON.stringify(await s.profiles())}`,
+        )
         expect(s.notices(id8, "hseven") === 1, "the first notice repeated")
         await w.writeEvidence(path.join(evidence, "M7-ssh.log"), await fs.readFile(s.log, "utf8"))
       } finally {

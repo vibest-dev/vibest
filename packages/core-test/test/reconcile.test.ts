@@ -1,8 +1,9 @@
 import { assert, describe } from "@effect/vitest"
 import { exitedAt } from "@vibest/core/database/rows"
-import { Session, START_TIMEOUT } from "@vibest/core/session"
+import { Session as CoreSession, START_TIMEOUT } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
+import { Session } from "@vibest/schema/session"
 import { makeRepository, restartSessions, restartWithRuntimePlugin, sessionFrom } from "@vibest/testkit/session"
 import { testEffect } from "@vibest/util/fakes/effect"
 import { Deferred, Effect } from "effect"
@@ -17,7 +18,7 @@ const TEST_HERDR = "herdr"
 const test = <E, R>(name: string, program: Effect.Effect<void, E, R>) =>
   testEffect(sessionFrom({ hooked: ["pi"] }))(name, () => program)
 
-const startupSettled = (sessions: Session.Interface) => until(sessions.inMemory, (memory) => memory.reconciles >= 1)
+const startupSettled = (sessions: CoreSession.Interface) => until(sessions.inMemory, (memory) => memory.reconciles >= 1)
 
 describe("reconcile: a terminal whose agent has not started", () => {
   test(
@@ -27,9 +28,9 @@ describe("reconcile: a terminal whose agent has not started", () => {
       const herdr = yield* FakeRuntime
       const repo = yield* makeRepository
       const projectId = yield* projectOf(repo)
-      const id = "cccccccc-cccc-4ccc-8ccc-000000000001"
+      const id = Session.Id.make("ses_ccccccccccccReconcilePend0")
       yield* herdr.addPane("w8:pending", "w8", repo)
-      yield* startupSettled(yield* Session.Service)
+      yield* startupSettled(yield* CoreSession.Service)
       yield* sessionStore.insertSession(
         {
           id,
@@ -67,7 +68,7 @@ describe("reconcile: a terminal whose agent has not started", () => {
     "reconcile ends a claimed session whose recorded pid has exited even while its terminal still reports working",
     Effect.gen(function* () {
       const sessionStore = yield* SessionStore.Service
-      const sessions = yield* Session.Service
+      const sessions = yield* CoreSession.Service
       const herdr = yield* FakeRuntime
       const processes = yield* FakeProcesses
       const repo = yield* makeRepository
@@ -99,7 +100,7 @@ describe("reconcile: a terminal whose agent has not started", () => {
     "reconcile keeps a claimed session whose recorded pid is alive while its runtime still shows the shell, as hc does until its next foreground sample",
     Effect.gen(function* () {
       const sessionStore = yield* SessionStore.Service
-      const sessions = yield* Session.Service
+      const sessions = yield* CoreSession.Service
       const herdr = yield* FakeRuntime
       const processes = yield* FakeProcesses
       const repo = yield* makeRepository
@@ -134,8 +135,8 @@ describe("reconcile: the startup pass after a restart", () => {
       const sessionStore = yield* SessionStore.Service
       const repo = yield* makeRepository
       const projectId = yield* projectOf(repo)
-      const id = "cccccccc-cccc-4ccc-8ccc-000000000009"
-      yield* startupSettled(yield* Session.Service)
+      const id = Session.Id.make("ses_ccccccccccccReconcileGone0")
+      yield* startupSettled(yield* CoreSession.Service)
       yield* sessionStore.insertSession(
         {
           id,

@@ -1,6 +1,7 @@
 import { Schema } from "effect"
 
-import { MachineName, SessionId } from "./id.ts"
+import { Id as EnvironmentId } from "./environment-id.ts"
+import { Id as SessionId } from "./session-id.ts"
 
 export const ArchivedBranch = Schema.Struct({
   repository: Schema.NonEmptyString,
@@ -11,7 +12,7 @@ export type ArchivedBranch = typeof ArchivedBranch.Type
 
 export const ArchiveOutcome = Schema.Struct({
   sessionId: SessionId,
-  machine: Schema.optional(MachineName),
+  environmentId: Schema.optional(EnvironmentId),
   processes: Schema.Literals(["exited", "alive", "unknown"]),
   pane: Schema.Literals(["closed", "kept", "none"]),
   workspace: Schema.Literals(["closed", "kept", "none"]),

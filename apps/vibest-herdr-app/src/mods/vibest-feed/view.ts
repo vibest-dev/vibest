@@ -24,14 +24,8 @@ import {
   TAG_INSET_X,
   hoverFill,
 } from "../../shared/tokens.ts"
-import {
-  type FeedRow,
-  feedRows,
-  replyLine,
-  replyTime,
-  searchReplies,
-  type TurnReply,
-} from "../../shared/turn-replies.ts"
+import { type FeedRow, feedRows, replyLine, replyTime, searchReplies } from "../../shared/turn-replies.ts"
+import type { TurnReply } from "../../shared/vibest-model.ts"
 
 export interface FeedUi {
   readonly input: TextareaState

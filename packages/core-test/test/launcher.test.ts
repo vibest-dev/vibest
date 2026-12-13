@@ -5,6 +5,8 @@ import { SessionLaunch } from "@vibest/core/session/entry"
 import { Launcher } from "@vibest/core/session/launcher"
 import { SessionStore } from "@vibest/core/session/store"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
+import { Environment } from "@vibest/schema/environment"
+import { Project } from "@vibest/schema/project"
 import { makeRepository } from "@vibest/testkit/session"
 import { test } from "@vibest/testkit/sessions-helpers"
 import { database, session } from "@vibest/testkit/unit-helpers"
@@ -19,7 +21,7 @@ const insertTopLevel = (projectId: string, name: string, cwd: string) =>
 
     yield* sessionStore.insertSession(
       session(id, { name, terminal: null, createdAt: Date.now(), lastActiveAt: Date.now() }),
-      projectId,
+      Project.Id.make(projectId),
       { cwd },
     )
 
@@ -84,7 +86,13 @@ describe.concurrent("Launcher project near-terminal", () => {
             lastActiveAt: 300,
           }),
           projectId,
-          { cwd: repo, origin: { machineId: "remote-1", projectId: "remote-proj" } },
+          {
+            cwd: repo,
+            origin: {
+              environmentId: Environment.Id.make("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"),
+              projectId: "remote-proj",
+            },
+          },
         )
 
         const elsewhereId = yield* sessionStore.newSessionId
@@ -215,7 +223,6 @@ describe.concurrent("Launcher project near-terminal", () => {
       const launchInput: Parameters<SessionLaunch.Interface["launch"]>[0] = {
         projectId,
         root: repo,
-        at: { id: "local" },
         sessionId: undefined,
         harnessSession: "continue",
         harness: "pi",
@@ -242,7 +249,7 @@ describe.concurrent("Launcher project near-terminal", () => {
       const secondEntryRow = (yield* sessionStore.lastOpenedRoot(projectId))!
       yield* sessionStore.endProcess(secondEntryRow.id, "exited")
 
-      yield* entry.launch({ ...launchInput, at: { id: "local", target: "explicit-session" } })
+      yield* entry.launch({ ...launchInput, runtimeTarget: "explicit-session" })
 
       const thirdOpen = (yield* fake.callsTo("open")).at(-1)
       assert.isUndefined(thirdOpen?.near)

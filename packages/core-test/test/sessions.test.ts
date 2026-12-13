@@ -6,6 +6,8 @@ import { Session } from "@vibest/core/session"
 import { SessionLive } from "@vibest/core/session/live"
 import { SessionStore } from "@vibest/core/session/store"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
+import { Environment } from "@vibest/schema/environment"
+import { SessionId } from "@vibest/schema/id"
 import { makeRepository } from "@vibest/testkit/session"
 import {
   rootOfProject,
@@ -33,7 +35,7 @@ import {
 } from "../../core/fakes/observe.ts"
 import { KIND as RUNTIME } from "../../runtime-herdr/src/terminal-runtime.ts"
 
-const harnessExited = (id: string) =>
+const harnessExited = (id: SessionId) =>
   Effect.gen(function* () {
     yield* (yield* FakeRuntime).updateAgent(id, (a) => ({ ...a, alive: false }))
     const pid = (yield* (yield* SessionStore.Service).getSession(id))?.process?.pid
@@ -297,13 +299,17 @@ describe.concurrent("Session", () => {
         (yield* Session.Service).run({
           ...input,
           harness: undefined,
-          origin: { machineId: "a".repeat(32), projectId: "p", sessionId: "origin-session" },
+          origin: {
+            environmentId: Environment.Id.make("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
+            projectId: "p",
+            sessionId: SessionId.make("ses_aaaaaaaaaaaa0000000000000A"),
+          },
         }),
       )
 
       assert.strictEqual(error._tag, "NoHarnessChosen")
       assert.include(error.message, "no harness to inherit")
-      assert.include(error.message, "this machine can run: ")
+      assert.include(error.message, "this environment can run: ")
     }),
   )
 
@@ -317,7 +323,7 @@ describe.concurrent("Session", () => {
 
       assert.strictEqual(error._tag, "HarnessUnavailable")
       assert.include(error.message, `(inherited from ${parent})`)
-      assert.match(error.message, /this machine can run: .*claude/)
+      assert.match(error.message, /this environment can run: .*claude/)
       assert.notMatch(error.message, /can run: .*\bpi\b/)
     }),
     { missingBinary: ["pi"] },

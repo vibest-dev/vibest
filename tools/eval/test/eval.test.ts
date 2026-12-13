@@ -29,7 +29,7 @@ describe("@vibest/eval zero-hint real user stories", () => {
     assert.ok(success !== undefined && SchemaAST.isObjects(success.ast))
     assert.deepStrictEqual(
       success.ast.propertySignatures.map((property) => property.name),
-      ["data", "cursor", "machines"],
+      ["data", "cursor", "environments"],
     )
     assert.throws(() => parseSessionPage(JSON.stringify({ sessions: [] })))
   })

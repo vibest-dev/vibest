@@ -20,6 +20,7 @@ import {
   StableCallerMiddleware,
 } from "@vibest/protocol/middleware"
 import { GENERATION, protocolMismatch } from "@vibest/protocol/protocol"
+import { Environment } from "@vibest/schema/environment"
 import {
   APP_HEADER,
   GENERATION_HEADER,
@@ -33,7 +34,7 @@ import {
   VIA_HEADER,
   viaOrigin,
 } from "@vibest/schema/headers"
-import { ID } from "@vibest/schema/id"
+import { SessionId } from "@vibest/schema/id"
 import { PROTOCOL } from "@vibest/schema/version"
 import { Data, Effect, Layer, Option, Predicate, Schema } from "effect"
 import * as Headers from "effect/http/Headers"
@@ -198,7 +199,7 @@ const generationMismatch = (read: Read, version: string): Rejected | undefined =
   return {
     protocol: PROTOCOL,
     version,
-    message: `the calling machine speaks generation ${generation ?? "none"}, this vibestd ${version} speaks generation ${GENERATION}`,
+    message: `the calling environment speaks generation ${generation ?? "none"}, this vibestd ${version} speaks generation ${GENERATION}`,
     callerProtocol: read(PROTOCOL_HEADER) ?? null,
     generation: GENERATION,
     callerGeneration: generation ?? null,
@@ -207,11 +208,14 @@ const generationMismatch = (read: Read, version: string): Rejected | undefined =
 
 export const protocolRejected = (method: string, rejected: Rejected) => new ProtocolRejected({ ...rejected, method })
 
-export const checkProtocol = (sessionStore: SessionStore.Interface, read: Read, version: string) =>
+export const checkProtocol = (
+  sessionStore: Pick<SessionStore.Interface, "noteIntegration">,
+  read: Read,
+  version: string,
+) =>
   Effect.gen(function* () {
-    yield* noteIntegration(sessionStore, read)
-
     if (read(VIA_HEADER) !== undefined) return generationMismatch(read, version)
+    yield* noteIntegration(sessionStore, read)
 
     const sent = read(PROTOCOL_HEADER)
 
@@ -255,8 +259,11 @@ export const resolveCaller = (
     if (via !== undefined) {
       const remote = viaOrigin(via)
 
-      if (remote === undefined || !ID.test(remote))
-        return yield* bad(`${method} came through ${VIA_HEADER} without a valid machine id`)
+      if (remote === undefined || !Schema.is(Environment.Id)(remote))
+        return yield* bad(`${method} came through ${VIA_HEADER} without a valid environment id`)
+
+      if (session !== undefined && !Schema.is(SessionId)(session.id))
+        return yield* bad("A forwarded caller requires a full session ID")
 
       if (method !== "remote.hello" && !(yield* remoteStore.remoteKnown(remote)))
         return yield* bad(`remote ${remote} has not said remote.hello; call it first`)
@@ -295,7 +302,10 @@ export const integrationOf = (read: Read) => {
   return { version, protocol: Number.isFinite(protocol) ? protocol : 0 }
 }
 
-const noteIntegration = (sessionStore: SessionStore.Interface, read: Read): Effect.Effect<void> =>
+const noteIntegration = (
+  sessionStore: Pick<SessionStore.Interface, "noteIntegration">,
+  read: Read,
+): Effect.Effect<void> =>
   Effect.gen(function* () {
     const sessionId = sessionOf(read)?.id
     const integration = integrationOf(read)
@@ -386,7 +396,7 @@ export const CallerMiddlewareLive = Layer.mergeAll(
 export const askedHere = (method: string, things: string) =>
   Effect.flatMap(HttpServerRequest.HttpServerRequest, (request) =>
     reader(request.headers)(VIA_HEADER) !== undefined
-      ? Effect.fail(new Forbidden({ method, message: `a remote asks for this machine's ${things} only` }))
+      ? Effect.fail(new Forbidden({ method, message: `a remote asks for this environment's ${things} only` }))
       : Effect.void,
   )
 
@@ -403,7 +413,7 @@ export const CallerGuardsLive = Layer.mergeAll(
           method: endpoint.identifier,
           message:
             Predicate.isTagged(c, "Remote") && c.sessionId !== undefined
-              ? `${endpoint.identifier} is ${c.sessionId}'s own, on the machine it runs on`
+              ? `${endpoint.identifier} is ${c.sessionId}'s own, on the environment it runs in`
               : `${endpoint.identifier} is an agent's own`,
         })
       }),

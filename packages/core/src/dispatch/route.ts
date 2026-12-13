@@ -1,18 +1,16 @@
+import { type Environment, EnvironmentFailed } from "@vibest/schema/environment"
 import { Forbidden } from "@vibest/schema/error"
 import type { Actor } from "@vibest/schema/event"
-import { parseAddress } from "@vibest/schema/id"
-import { MachineFailed } from "@vibest/schema/machine"
 import type { Session as SessionSchema } from "@vibest/schema/session"
-import type { SessionRef } from "@vibest/schema/terminal"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, Layer } from "effect"
 
 import { callerTarget, filterCallerEnv } from "../caller.ts"
+import { Edges } from "../environment/edges.ts"
+import { Environments } from "../environment/environments.ts"
+import { Remote } from "../environment/remote.ts"
 import { Identity } from "../identity.ts"
 import { IssueStore } from "../issue/store.ts"
-import { Edges } from "../machine/edges.ts"
-import { Machines } from "../machine/machines.ts"
-import { Remote } from "../machine/remote.ts"
 import { Plugins } from "../plugin.ts"
 import { Runtimes } from "../runtime/registry.ts"
 import { Secret } from "../secret/secret.ts"
@@ -22,7 +20,7 @@ import { SessionStore } from "../session/store.ts"
 export * as Route from "./route.ts"
 
 export interface Parent {
-  readonly sessionId: string
+  readonly sessionId: SessionSchema.Id
   readonly projectId: string
   readonly directory: string
 }
@@ -35,7 +33,7 @@ const make = Effect.gen(function* () {
   const issueStore = yield* IssueStore.Service
   const plugins = yield* Plugins.Service
   const runtimes = yield* Runtimes.Service
-  const machines = yield* Machines.Service
+  const environments = yield* Environments.Service
   const remote = yield* Remote.Service
   const edges = yield* Edges.Service
   const secrets = yield* Secret.Service
@@ -43,7 +41,7 @@ const make = Effect.gen(function* () {
 
   const endpoints = (projectId: string, input: SessionSchema.RunInput) =>
     Effect.gen(function* () {
-      const resolve = (ref: SessionRef) => edges.resolve(projectId, ref)
+      const resolve = (ref: SessionSchema.Ref) => edges.resolve(projectId, ref)
 
       return {
         from: yield* Effect.forEach(input.from ?? [], resolve),
@@ -53,12 +51,12 @@ const make = Effect.gen(function* () {
     })
 
   const away = Effect.fn("Route.away")(function* (
-    machineName: string,
+    environmentId: Environment.Id,
     input: SessionSchema.RunInput,
     parent: Parent,
     actor: Actor,
   ) {
-    const machine = yield* machines.known(machineName)
+    yield* environments.known(environmentId)
     const ends = yield* endpoints(parent.projectId, input)
     const bound = input.issueId === undefined ? undefined : yield* issueStore.get(parent.projectId, input.issueId)
 
@@ -73,40 +71,37 @@ const make = Effect.gen(function* () {
       }))
 
     const ran = yield* remote.run(
-      machineName,
+      environmentId,
       { ...input, agent },
       { project: parent.projectId, session: parent.sessionId },
     )
 
-    const id = parseAddress(ran.sessionId).id
-
-    yield* sessionStore.linkSessions([{ from: parent.sessionId, to: id, machineId: machine.machineId }])
-    yield* edges.linkRun({ local: false, machine: machineName, id, remoteId: machine.machineId }, ends, actor)
+    const ref = { environmentId, sessionId: ran.sessionId }
+    yield* sessionStore.linkSessions([{ from: { environmentId: self.id, sessionId: parent.sessionId }, to: ref }])
+    yield* edges.linkRun(ref, ends, actor)
 
     if (bound !== undefined)
-      yield* issueStore
-        .update(parent.projectId, bound.issueId, { addSessions: [ran.sessionId] }, actor)
-        .pipe(Effect.orDie)
+      yield* issueStore.update(parent.projectId, bound.issueId, { addSessions: [ref] }, actor).pipe(Effect.orDie)
 
     return ran
   })
 
   const here = Effect.fn("Route.here")(function* (input: SessionSchema.RunInput, parent: Parent, actor: Actor) {
     if (input.projectId !== undefined)
-      return yield* new MachineFailed({
-        message: "--project names a project of another machine; give --machine too",
+      return yield* new EnvironmentFailed({
+        message: "--project names a project of another environment; give --environment-id too",
       })
 
     const ends = yield* endpoints(parent.projectId, input)
     const all = [...ends.from, ...ends.to, ...ends.with]
-    const anyRemoteLink = all.some((ep) => !ep.local)
+    const anyRemoteLink = all.some((ep) => ep.environmentId !== self.id)
     const specs = yield* runtimes.callers
     const at = callerTarget(specs, filterCallerEnv(specs, input.callerEnv), input.runtime, input.runtimeSessionId)
 
     if ("refused" in at) return yield* refused(at.refused)
 
     const ran = yield* sessions.run({
-      machine: { id: "local", ...at },
+      runtimeTarget: at.target,
       root: parent.directory,
       projectId: parent.projectId,
       name: input.title ?? defaultSessionName(input.prompt),
@@ -126,25 +121,25 @@ const make = Effect.gen(function* () {
       issue: input.issueId,
       ...(all.length > 0 &&
         !anyRemoteLink && {
-          from: ends.from.map((ep) => ep.id),
-          to: ends.to.map((ep) => ep.id),
-          with: ends.with.map((ep) => ep.id),
+          from: ends.from.map((ep) => ep.sessionId),
+          to: ends.to.map((ep) => ep.sessionId),
+          with: ends.with.map((ep) => ep.sessionId),
         }),
     })
 
-    if (anyRemoteLink) yield* edges.linkRun({ local: true, id: ran.sessionId, remoteId: self.id }, ends, actor)
+    if (anyRemoteLink) yield* edges.linkRun({ environmentId: self.id, sessionId: ran.sessionId }, ends, actor)
 
-    return { sessionId: ran.sessionId }
+    return { environmentId: self.id, sessionId: ran.sessionId }
   })
 
   return {
     run: Effect.fn("Route.run")(
-      function* (input: SessionSchema.RunInput, parent: Parent, actor: Actor) {
+      function* ({ environmentId, ...input }: SessionSchema.RunInput, parent: Parent, actor: Actor) {
         const redacted = { ...input, prompt: secrets.redact(input.prompt) }
 
-        return redacted.machine === undefined
+        return environmentId === undefined || environmentId === self.id
           ? yield* here(redacted, parent, actor)
-          : yield* away(redacted.machine, redacted, parent, actor)
+          : yield* away(environmentId, redacted, parent, actor)
       },
       Effect.catchTag("LinkRefused", (e) => Effect.fail(refused(e.message))),
     ),
@@ -166,7 +161,7 @@ export const node = LayerNode.make({
     IssueStore.node,
     Plugins.node,
     Runtimes.node,
-    Machines.node,
+    Environments.node,
     Remote.node,
     Edges.node,
     Secret.node,

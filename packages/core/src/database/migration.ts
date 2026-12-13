@@ -1,29 +1,31 @@
-import { randomId } from "@vibest/schema/id"
+import type { Environment } from "@vibest/schema/environment"
+import { ID, randomId } from "@vibest/schema/id"
 import { Clock, Effect } from "effect"
 import { SqlClient, type SqlError } from "effect/sql"
 
+import { environmentMigration } from "./migration/20261213000000-environment.ts"
 import {
-  APPEND_ONLY_TRIGGER,
   AUTOMATION_SCHEMA,
   BASELINE_MIGRATIONS,
+  DatabaseOpenFailed,
+  ENVIRONMENT_MIGRATION_ID,
   inspectSchema,
   LOG_SCHEMA,
-  objectCount,
   PROJECTION_SCHEMA,
 } from "./schema.sql.ts"
 
 export type Migration = {
   readonly id: string
-  readonly up: (tx: SqlClient.SqlClient) => Effect.Effect<void, SqlError.SqlError>
+  readonly up: (
+    tx: SqlClient.SqlClient,
+    environmentId: Environment.Id,
+  ) => Effect.Effect<void, SqlError.SqlError | DatabaseOpenFailed>
 }
 
-export const migrations: ReadonlyArray<Migration> = []
+export const migrations: ReadonlyArray<Migration> = [environmentMigration]
 
 export const knownMigrations = (input: ReadonlyArray<Migration> = migrations): ReadonlySet<string> =>
   new Set([...BASELINE_MIGRATIONS, ...input.map((migration) => migration.id)])
-
-const appliedIds = (sql: SqlClient.SqlClient) =>
-  sql<{ id: string }>`SELECT id FROM migration`.pipe(Effect.map((rows) => new Set(rows.map((row) => row.id))))
 
 const markApplied = (sql: SqlClient.SqlClient, id: string) =>
   Effect.gen(function* () {
@@ -37,44 +39,46 @@ export const installBaseline = Effect.gen(function* () {
   yield* sql`INSERT INTO kv (key, value) VALUES ('event_log', ${randomId()})`
 })
 
-const bootstrap = (sql: SqlClient.SqlClient, input: ReadonlyArray<Migration>) =>
-  sql.withTransaction(
+const identityMismatch = () =>
+  new DatabaseOpenFailed({
+    file: "vibest.db",
+    message:
+      "Cannot verify the environment owner. Restore the matching identity.json and database before starting vibest.",
+  })
+
+export const open = Effect.fn("Migration.open")(function* (
+  environmentId: Environment.Id,
+  input: ReadonlyArray<Migration> = migrations,
+  schema?: ReadonlyArray<string>,
+) {
+  if (!ID.test(environmentId)) return yield* identityMismatch()
+  const sql = yield* SqlClient.SqlClient
+  const known = knownMigrations(input)
+  yield* sql.withTransaction(
     Effect.gen(function* () {
-      if ((yield* objectCount) > 0) return
-      yield* installBaseline
+      if ((yield* inspectSchema(known, schema)) === "empty") {
+        yield* installBaseline
+        yield* sql`INSERT INTO kv (key, value) VALUES ('environment_id', ${environmentId})`
 
-      for (const id of knownMigrations(input)) yield* markApplied(sql, id)
-    }),
-  )
+        for (const id of known) yield* markApplied(sql, id)
+      } else {
+        const applied = new Set((yield* sql<{ id: string }>`SELECT id FROM migration`).map((row) => row.id))
+        const [owner] = yield* sql<{ value: string }>`SELECT value FROM kv WHERE key = 'environment_id'`
 
-const pendingIn = (sql: SqlClient.SqlClient, input: ReadonlyArray<Migration>) =>
-  appliedIds(sql).pipe(Effect.map((applied) => input.filter((migration) => !applied.has(migration.id))))
+        if (applied.has(ENVIRONMENT_MIGRATION_ID) ? owner?.value !== environmentId : owner !== undefined)
+          return yield* identityMismatch()
 
-export const open = (input: ReadonlyArray<Migration> = migrations, schema?: ReadonlyArray<string>) =>
-  Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient
-    const known = knownMigrations(input)
-
-    if ((yield* inspectSchema(known, schema)) === "empty") {
-      yield* bootstrap(sql, input)
-
-      return
-    }
-
-    yield* sql.withTransaction(
-      Effect.gen(function* () {
-        const pending = yield* pendingIn(sql, input)
+        const pending = input.filter((migration) => !applied.has(migration.id))
 
         if (pending.length === 0) return
-        yield* sql`DROP TRIGGER event_no_update`
 
         for (const migration of pending) {
-          yield* migration.up(sql)
+          yield* migration.up(sql, environmentId)
           yield* markApplied(sql, migration.id)
         }
+      }
 
-        yield* sql.unsafe(APPEND_ONLY_TRIGGER)
-        yield* inspectSchema(known, schema)
-      }),
-    )
-  })
+      yield* inspectSchema(known, schema)
+    }),
+  )
+})

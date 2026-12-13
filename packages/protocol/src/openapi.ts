@@ -5,12 +5,13 @@ import {
   GENERATION_HEADER,
   HARNESS_HEADER,
   HEADERS,
-  MACHINE_HEADER,
+  ENVIRONMENT_ID_HEADER,
   PREFER_HEADER,
   PROTOCOL_HEADER,
   SESSION_HEADER,
   VIA_HEADER,
 } from "@vibest/schema/headers"
+import { ID } from "@vibest/schema/id"
 import { Spilled } from "@vibest/schema/spill"
 import { Context, Option, Schema } from "effect"
 import { HttpApi, type HttpApiGroup, type HttpApiMiddleware, OpenApi } from "effect/http-api"
@@ -30,7 +31,7 @@ const parameter = (name: string, required: boolean): OpenApi.OpenAPISpecParamete
   in: "header",
   required,
   description: described(name),
-  schema: { type: "string" },
+  schema: { type: "string", ...(name === ENVIRONMENT_ID_HEADER && { pattern: ID.source }) },
 })
 
 interface Declared {
@@ -64,7 +65,7 @@ const declared = <Id extends string, Groups extends HttpApiGroup.Constraint>(api
         headers: [
           ...(protocol ? [parameter(PROTOCOL_HEADER, !either)] : []),
           ...(ping ? [] : CALLER_HEADERS.map((name) => parameter(name, agent && name === SESSION_HEADER))),
-          ...(here === undefined ? [parameter(MACHINE_HEADER, false)] : []),
+          ...(here === undefined ? [parameter(ENVIRONMENT_ID_HEADER, false)] : []),
           ...(remote && !ping ? PEER_HEADERS.map((name) => parameter(name, peer)) : []),
         ],
         extensions: {
@@ -136,7 +137,7 @@ export const withContract =
     const info = {
       ...spec.info,
       description:
-        "On TCP, an Origin header is refused with 403 Forbidden, and a closing listener answers 503 ServerStopping. An unknown machine is 404 MachineNotFound. A local generation preflight that refuses the peer is MachineIncompatible; a peer that refuses the protocol answers 409 ProtocolRejected. A forwarded call returns the peer's status and body after caller-local id localization; prefer is not forwarded, and a Prefer: return=minimal spill is written on the caller. No HTTP answer is MachineUnavailable.",
+        "On TCP, an Origin header is refused with 403 Forbidden, and a closing listener answers 503 ServerStopping. An unknown environment is 404 EnvironmentNotFound. A local generation preflight that refuses the peer is EnvironmentIncompatible; a peer that refuses the protocol answers 409 ProtocolRejected. A forwarded call returns the peer's status and body without rewriting session IDs; prefer is not forwarded, and a Prefer: return=minimal spill is written on the caller. No HTTP answer is EnvironmentUnavailable.",
       "x-vibest-generation": GENERATION,
     }
 

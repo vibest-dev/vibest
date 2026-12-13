@@ -1,14 +1,20 @@
 import { Schema } from "effect"
 
+import { Environment, EnvironmentIncompatible, EnvironmentUnavailable, EnvironmentNotFound } from "./environment.ts"
 import { GuidedError } from "./error.ts"
 import { ephemeral } from "./event.ts"
-import { MachineName, ProjectId, SessionId } from "./id.ts"
+import { ProjectId } from "./id.ts"
 import { LocalPath } from "./local-path.ts"
-import { MachineIncompatible, MachineUnavailable, MachineNotFound } from "./machine.ts"
 import { ProjectFolder } from "./project-folder.ts"
+import { Id as AcceptedProjectId } from "./project-id.ts"
+import { Id as SessionId } from "./session-id.ts"
 import { SessionNotFound } from "./session.ts"
 
 export * as Project from "./project.ts"
+
+export const Id = AcceptedProjectId
+
+export type Id = typeof Id.Type
 
 export const ProjectKind = Schema.Literals([ProjectFolder.memory, ProjectFolder.artifacts])
 
@@ -26,7 +32,7 @@ export const Info = Schema.Struct({
   directory: Schema.String,
   archivedAt: Schema.NullOr(Schema.Number),
   repositories: Schema.Array(Repository),
-  machine: Schema.optional(MachineName),
+  environmentId: Schema.optional(Environment.Id),
 }).annotate({ identifier: "ProjectInfo" })
 
 export type Info = typeof Info.Type
@@ -66,9 +72,9 @@ export class ProjectCloneFailed extends GuidedError<ProjectCloneFailed>()(
 export const CloneFailed = Schema.Union([
   ProjectCloneFailed,
   SessionNotFound,
-  MachineNotFound,
-  MachineUnavailable,
-  MachineIncompatible,
+  EnvironmentNotFound,
+  EnvironmentUnavailable,
+  EnvironmentIncompatible,
 ])
 
 export const CloneInput = Schema.Struct({
@@ -176,11 +182,11 @@ export class ProjectNotFound extends GuidedError<
   (e) =>
     e.directory !== undefined
       ? {
-          message: `${e.directory} is a repository no project of this machine holds`,
+          message: `${e.directory} is a repository no project of this environment holds`,
           action: `Add it (\`vibest project add ${e.directory}\`) or work in a project's folder; reading never adds a project.`,
         }
       : {
-          message: `no project ${e.projectId} on this machine`,
+          message: `no project ${e.projectId} on this environment`,
           action:
             "Use your session's project or ask the user which project is meant; do not create a project for a stale id.",
         },

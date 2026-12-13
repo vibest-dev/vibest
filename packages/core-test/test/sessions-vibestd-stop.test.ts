@@ -3,6 +3,7 @@ import { Admission } from "@vibest/core/dispatch/admission"
 import { Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import { FakeRuntime, type HoldMethod } from "@vibest/plugin/fakes/fake-runtime"
+import type { SessionId } from "@vibest/schema/id"
 import { makeRepository, restartSessions, type TestServices } from "@vibest/testkit/session"
 import { idleSession, sessionWorktree, runInput, sqlNotices, test } from "@vibest/testkit/sessions-helpers"
 import { Deferred, Effect, FileSystem } from "effect"
@@ -37,7 +38,7 @@ const heldAt = <A, E, R, R2>(
   })
 
 describe.concurrent("after a vibestd stop", () => {
-  const cutOffRun = <A, E, R>(body: (id: string) => Effect.Effect<A, E, R>) =>
+  const cutOffRun = <A, E, R>(body: (id: SessionId) => Effect.Effect<A, E, R>) =>
     Effect.gen(function* () {
       const sessionStore = yield* SessionStore.Service
       const repo = yield* makeRepository
@@ -50,7 +51,7 @@ describe.concurrent("after a vibestd stop", () => {
         },
         { agent: "coordinator" },
       )
-      const ran = yield* Deferred.make<string>()
+      const ran = yield* Deferred.make<SessionId>()
 
       return yield* heldAt(
         "open",

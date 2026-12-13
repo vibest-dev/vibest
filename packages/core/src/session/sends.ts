@@ -1,5 +1,6 @@
 import { type Actor } from "@vibest/schema/event"
-import { AmbiguousSession, type Delivery, SessionNotFound } from "@vibest/schema/session"
+import type { Project } from "@vibest/schema/project"
+import { type Delivery, type Session, SessionNotFound } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, FileSystem, Layer, Schema } from "effect"
 
@@ -24,7 +25,7 @@ export const make = Effect.gen(function* () {
   const secrets = yield* Secret.Service
 
   const send = Effect.fn("Sends.send")(function* (
-    id: string,
+    id: Session.Id,
     text: string,
     sender: Actor = { type: "user" },
     request?: string,
@@ -49,25 +50,13 @@ export const make = Effect.gen(function* () {
   })
 
   const admit = Effect.fn("Sends.admit")(function* (
-    sender: { readonly sessionId: string; readonly projectId: string },
+    sender: { readonly sessionId: Session.Id; readonly projectId: Project.Id },
     input: string,
     raw: string,
     request?: string,
     delivery?: Delivery,
   ) {
     const text = secrets.redact(raw)
-    const toRemote = yield* remoteStore.sendToLinkedRemote(sender.sessionId, input, text, request)
-
-    if (toRemote === "unknown")
-      return yield* new SessionNotFound({
-        sessionId: input,
-        message: `${input} is on another machine that vibestd does not know; nothing was sent`,
-      })
-
-    if (toRemote !== undefined && "ambiguous" in toRemote)
-      return yield* new AmbiguousSession({ prefix: input, matches: toRemote.ambiguous })
-
-    if (toRemote !== undefined && "sent" in toRemote) return { sessionId: toRemote.sent }
     const id = yield* sessionStore.resolveSession(input)
 
     if (id === sender.sessionId)
@@ -87,7 +76,7 @@ export const make = Effect.gen(function* () {
       })
     const session = yield* sessionStore.getSession(id)
     const stopped = !session || archived(session)
-    const from = { type: "session" as const, sessionId: sender.sessionId }
+    const from = { type: "session" as const, sessionId: sender.sessionId, environmentId: sessionStore.environmentId }
 
     if (!(stopped && mine === id)) {
       if (stopped) return yield* new SessionNotFound({ sessionId: id, message: `${id} was archived` })
@@ -107,10 +96,10 @@ export const make = Effect.gen(function* () {
       if (!(yield* remoteStore.sendToRemote(sender.sessionId, heir.remote, heir.session, text, request)))
         return yield* new SessionNotFound({
           sessionId: id,
-          message: `${id} has ended and the session above it is on another machine that vibestd does not know; nothing was sent`,
+          message: `${id} has ended and the session above it is in an environment unknown to this vibestd`,
         })
 
-      return { sessionId: heir.session }
+      return { sessionId: heir.session, environmentId: heir.remote }
     }
 
     yield* send(heir.local, text, from, request)
@@ -122,15 +111,15 @@ export const make = Effect.gen(function* () {
     const target = yield* sessionStore.sessionIdentity(to)
 
     if (target === undefined) return yield* new SessionNotFound({ sessionId: to, message: `no session ${to}` })
-    const session = yield* sessionStore.getSession(to)
+    const session = yield* sessionStore.getSession(target.id)
 
     if (session !== undefined && !archived(session)) {
-      yield* send(to, text, sender, request)
+      yield* send(target.id, text, sender, request)
 
-      return { sessionId: to }
+      return { sessionId: target.id }
     }
 
-    const heir = yield* sessionStore.nearestAlive(to)
+    const heir = yield* sessionStore.nearestAlive(target.id)
 
     if (heir === undefined)
       return yield* new SessionNotFound({
@@ -140,7 +129,7 @@ export const make = Effect.gen(function* () {
 
     if ("remote" in heir)
       return yield* new SendRefused({
-        message: `${to} has ended and the session above it is on another machine; this send goes only to sessions on this machine`,
+        message: `${to} has ended and the session above it is in another environment; this send is limited to local sessions`,
       })
     yield* send(heir.local, text, sender, request)
 

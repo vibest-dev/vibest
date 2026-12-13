@@ -9,7 +9,7 @@ import { EDGE } from "../../shared/metrics.ts"
 import { TEXT } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { cardTab, RADIUS, RADIUS_SMALL } from "../../shared/tokens.ts"
-import { isAgentStatus, LOCAL, SHOWS_MARK, STATUS_TONE } from "../../shared/vibest-model.ts"
+import { isAgentStatus, SHOWS_MARK, STATUS_TONE } from "../../shared/vibest-model.ts"
 import type { TopbarState, TopbarTab } from "./topbar-state.ts"
 
 export interface TopbarWindow {
@@ -95,8 +95,8 @@ const trailingSlot = (
 }
 
 const tabTooltip = (tab: TopbarTab): string => {
-  if (tab.kind === "session" && tab.machine !== LOCAL) {
-    return `${tab.title} (${tab.machine})`
+  if (tab.kind === "session" && tab.label !== null) {
+    return `${tab.title} (${tab.label})`
   }
 
   return tab.title
@@ -126,7 +126,7 @@ const tabElement = (t: Theme, tab: TopbarTab, index: number, ui: TopbarUi): Elem
   const closable = tab.kind === "session" ? tab.closable : true
   const dot = tab.kind === "start" ? null : statusDot(t, tab.status)
 
-  const remoteMachine = tab.kind === "session" && tab.machine !== LOCAL ? tab.machine : null
+  const remoteMachine = tab.kind === "session" && tab.label !== null ? tab.environmentId : null
 
   return h_flex()
     .id(`ws-tab-${index}`)

@@ -42,7 +42,9 @@ const JsonSchemaCodec: Schema.Codec<JsonSchemaNode> = Schema.Struct({
 
 export const decodeSchemaNode = Schema.decodeUnknownSync(JsonSchemaCodec)
 
-export const componentTypeName = (component: string): string => component.replaceAll(".", "")
+const goName = (name: string) => name.replace(/EnvironmentId$/, "EnvironmentID")
+
+export const componentTypeName = (component: string): string => goName(component.replaceAll(".", ""))
 
 export const asciiCompare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
 
@@ -64,7 +66,7 @@ export const toPascalCase = (input: string): string => {
   if (words.length === 0) return "Empty"
   const joined = words.map((word) => word.slice(0, 1).toUpperCase() + word.slice(1).toLowerCase()).join("")
 
-  return /^[0-9]/.test(joined) ? `V${joined}` : joined
+  return /^[0-9]/.test(joined) ? `V${joined}` : goName(joined)
 }
 
 const isNullSchema = (node: JsonSchemaNode): boolean => node.type === "null"

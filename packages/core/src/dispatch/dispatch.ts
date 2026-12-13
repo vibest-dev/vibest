@@ -1,14 +1,15 @@
 import { messageOf } from "@vibest/schema/error"
 import { sessionLabel } from "@vibest/schema/id"
 import { ProcessEvent } from "@vibest/schema/process-event"
+import { Project } from "@vibest/schema/project"
 import {
   ExecutionAllocationFailed,
   describeRun,
   NoCallingSession,
   NoHarnessChosen,
+  Session,
   SessionNotFound,
   runnableNote,
-  type RuntimeMachine,
   HarnessUnavailable,
   type HarnessId,
 } from "@vibest/schema/session"
@@ -40,7 +41,6 @@ import { listProjectRepositories, type PinnedFolder } from "../project/create.ts
 import { ProjectStore } from "../project/store.ts"
 import * as Reactor from "../reactor.ts"
 import type { RemoteStart } from "../remote/sql.ts"
-import { RemoteStore } from "../remote/store.ts"
 import { Drain } from "../runtime/drain.ts"
 import { Runtimes } from "../runtime/registry.ts"
 import { Secret } from "../secret/secret.ts"
@@ -62,6 +62,8 @@ export * as Dispatch from "./dispatch.ts"
 
 export class LinkRefused extends Schema.TaggedError<LinkRefused>()("LinkRefused", { message: Schema.String }) {}
 
+const isSessionId = Schema.is(Session.Id)
+
 export const defaultSessionName = (prompt: string) => Text.cut(prompt.trim().split("\n")[0] ?? "", 40, "") || "task"
 
 export const resolveLiveTarget = (sessionStore: SessionStore.Interface, projectId: string) => (ref: string) =>
@@ -79,7 +81,7 @@ export const resolveLiveTarget = (sessionStore: SessionStore.Interface, projectI
   })
 
 export interface RunInput {
-  readonly machine: RuntimeMachine
+  readonly runtimeTarget?: string | undefined
   readonly root: string
   readonly projectId: string
   readonly name: string
@@ -106,7 +108,7 @@ export interface RunInput {
 }
 
 export interface Accepted extends Routing {
-  readonly sessionId: string
+  readonly sessionId: Session.Id
   readonly harness: HarnessId
   readonly provider: string | undefined
   readonly model: string | undefined
@@ -130,7 +132,7 @@ export const make = Effect.gen(function* () {
   const admission = yield* Admission.Service
   const issueStore = yield* IssueStore.Service
   const { transaction } = yield* Bus.Service
-  const remoteStore = yield* RemoteStore.Service
+  const self = yield* Identity.Service
   const secrets = yield* Secret.Service
   const reactor = yield* Reactor.make
   const lock = yield* Semaphore.make(1)
@@ -139,7 +141,7 @@ export const make = Effect.gen(function* () {
   const start = yield* Start.make
   const { startOf, provided, chosenRuntime, attach, allocating, prepare } = start
 
-  const failStart = (id: string, process: number | undefined, cause: Cause.Cause<unknown>) =>
+  const failStart = (id: Session.Id, process: number | undefined, cause: Cause.Cause<unknown>) =>
     Effect.gen(function* () {
       const session = yield* sessionStore.getSession(id)
 
@@ -164,7 +166,7 @@ export const make = Effect.gen(function* () {
       if (process !== undefined) yield* sessionStore.endProcess(id, "launch_failed", process)
     })
 
-  const endUnplaced = (id: string, process: number) =>
+  const endUnplaced = (id: Session.Id, process: number) =>
     sessionStore
       .getSession(id)
       .pipe(
@@ -175,7 +177,7 @@ export const make = Effect.gen(function* () {
         ),
       )
 
-  const launch = (id: string, process: number, now: StartNow | undefined) =>
+  const launch = (id: Session.Id, process: number, now: StartNow | undefined) =>
     Effect.suspend(() => {
       const leave = drain.track(`start ${id}`)
 
@@ -207,7 +209,7 @@ export const make = Effect.gen(function* () {
     session.process.harness === session.choice.harness &&
     harnesses.find(session.choice.harness)?.ownHarnessSessionId !== true
 
-  const admitWaiting = (now?: { readonly id: string; readonly routing: Routing; readonly start: StartNow }) =>
+  const admitWaiting = (now?: { readonly id: Session.Id; readonly routing: Routing; readonly start: StartNow }) =>
     Effect.gen(function* () {
       const max = yield* admission.limit
 
@@ -251,7 +253,7 @@ export const make = Effect.gen(function* () {
   const directoryOf = (input: RunInput, id: string) =>
     Effect.gen(function* () {
       const refuse = (why: string) => new SessionNotFound({ sessionId: id, message: `--worktree ${id}: ${why}` })
-      const p = yield* sessionStore.getSession(id)
+      const p = isSessionId(id) ? yield* sessionStore.getSession(id) : undefined
 
       if (!p) return yield* refuse(`no session ${id}`)
 
@@ -280,8 +282,9 @@ export const make = Effect.gen(function* () {
       if (senderId === undefined) return yield* new NoCallingSession({})
       const root = input.root
 
-      const parent =
-        input.parentSessionId === undefined ? undefined : yield* sessionStore.getSession(input.parentSessionId)
+      const parent = isSessionId(input.parentSessionId)
+        ? yield* sessionStore.getSession(input.parentSessionId)
+        : undefined
 
       const parentRuntime = parent === undefined ? undefined : runtimeOf(parent) || undefined
 
@@ -299,7 +302,7 @@ export const make = Effect.gen(function* () {
       const refuseSplit = (why: string) =>
         new SessionNotFound({ sessionId: splitId ?? "", message: `--split ${splitId}: ${why}` })
 
-      const splitFrom = splitId === undefined ? undefined : yield* sessionStore.getSession(splitId)
+      const splitFrom = isSessionId(splitId) ? yield* sessionStore.getSession(splitId) : undefined
 
       if (splitId !== undefined) {
         if (splitFrom === undefined) return yield* refuseSplit(`no session ${splitId}`)
@@ -309,15 +312,16 @@ export const make = Effect.gen(function* () {
         if (archived(splitFrom)) return yield* refuseSplit("it was archived")
       }
 
-      const boundIssue = input.issue === undefined ? undefined : yield* issueStore.get(input.projectId, input.issue)
-      const resolveLink = resolveLiveTarget(sessionStore, input.projectId)
+      const projectId = Project.Id.make(input.projectId)
+      const boundIssue = input.issue === undefined ? undefined : yield* issueStore.get(projectId, input.issue)
+      const resolveLink = resolveLiveTarget(sessionStore, projectId)
 
       const fromLinks = yield* Effect.forEach(input.from ?? [], resolveLink)
       const toLinks = yield* Effect.forEach(input.to ?? [], resolveLink)
       const withLinks = yield* Effect.forEach(input.with ?? [], resolveLink)
 
-      const id = input.id ?? (yield* sessionStore.newSessionId)
-      const { files, owned: attachmentsOwned } = yield* attach(input.projectId, id, input.files ?? [])
+      const id = input.id === undefined ? yield* sessionStore.newSessionId : Session.Id.make(input.id)
+      const { files, owned: attachmentsOwned } = yield* attach(projectId, id, input.files ?? [])
 
       const issues = boundIssue && [{ ref: `I-${boundIssue.number}`, title: boundIssue.title }]
       const prompt = secrets.redact(input.prompt)
@@ -336,7 +340,7 @@ export const make = Effect.gen(function* () {
             Effect.provideService(Harness.Service, harness),
             Effect.provideService(Harnesses.Service, harnesses),
           ),
-          machine: input.machine.id,
+          environmentId: self.id,
           runtime: input.runtime ?? (splitFrom === undefined ? undefined : runtimeOf(splitFrom)),
           parentRuntime,
         },
@@ -353,7 +357,7 @@ export const make = Effect.gen(function* () {
 
       if (decision.harness === undefined) return yield* new NoHarnessChosen({ known: yield* runnableHere })
       const rt = yield* chosenRuntime(decision)
-      const target = input.machine.id === decision.machine ? input.machine.target : undefined
+      const target = self.id === decision.environmentId ? input.runtimeTarget : undefined
       const runtimeKind = rt.id
 
       if (splitFrom !== undefined) {
@@ -392,12 +396,10 @@ export const make = Effect.gen(function* () {
         Effect.catchTag("HarnessUnavailable", routed),
       )
 
-      const senderMachine =
-        input.parentSessionId === undefined && input.origin !== undefined
-          ? ((yield* remoteStore.nameForRemote(input.origin.machineId)) ?? input.origin.machineId)
-          : undefined
-
-      const task = sessionEnvelope(senderId, decision.prompt, { machine: senderMachine, attachments: files })
+      const task = sessionEnvelope(senderId, decision.prompt, {
+        environmentId: input.origin?.environmentId ?? self.id,
+        attachments: files,
+      })
 
       const routing: Routing = { decisions: decision.decisions, trace: decision.trace }
       const now = yield* Clock.currentTimeMillis
@@ -446,7 +448,12 @@ export const make = Effect.gen(function* () {
                   const retried =
                     input.request === undefined
                       ? undefined
-                      : yield* sessionStore.runByRequest(input.projectId, input.request)
+                      : yield* sessionStore.runByRequest(
+                          input.projectId,
+                          input.request,
+                          input.parentSessionId,
+                          input.origin,
+                        )
 
                   if (retried !== undefined) return { before: retried }
 
@@ -457,10 +464,10 @@ export const make = Effect.gen(function* () {
 
                   const inserted = yield* transaction(
                     Effect.gen(function* () {
-                      const inserted = yield* sessionStore.insertSession(draft, input.projectId, {
+                      const inserted = yield* sessionStore.insertSession(draft, projectId, {
                         cwd,
                         task,
-                        parentSessionId: input.parentSessionId,
+                        parentSessionId: parent?.id,
                         request: input.request,
                         origin: input.origin,
                         links: { from: fromLinks, to: toLinks, with: withLinks },
@@ -469,12 +476,16 @@ export const make = Effect.gen(function* () {
                       if (inserted === true && boundIssue !== undefined)
                         yield* issueStore
                           .update(
-                            input.projectId,
+                            projectId,
                             boundIssue.issueId,
-                            { addSessions: [id] },
+                            { addSessions: [{ environmentId: self.id, sessionId: id }] },
                             input.parentSessionId === undefined
                               ? { type: "vibest" }
-                              : { type: "session", sessionId: input.parentSessionId },
+                              : {
+                                  type: "session",
+                                  environmentId: self.id,
+                                  sessionId: Session.Id.make(input.parentSessionId),
+                                },
                           )
                           .pipe(Effect.orDie)
 
@@ -492,7 +503,7 @@ export const make = Effect.gen(function* () {
 
                   yield* Ref.set(handedOver, true)
                   yield* Ref.set(attachmentsOwned, true)
-                  yield* admitWaiting({ id, routing, start: { splitFrom: input.split, env: input.env, target } })
+                  yield* admitWaiting({ id, routing, start: { splitFrom: splitFrom?.id, env: input.env, target } })
 
                   return { before: undefined }
                 }),
@@ -543,9 +554,9 @@ export const make = Effect.gen(function* () {
       const queued = yield* inboxStore.pendingBefore(id, exited)
 
       const told = yield* Effect.filter(queued, (row) => {
-        const sender = localSessionOf(row.sender)
+        const sender = localSessionOf(row.sender, self.id)
 
-        return sender === undefined
+        return !isSessionId(sender)
           ? Effect.succeed(false)
           : Effect.map(sessionStore.getSession(sender), (s) => s?.process?.endedAt === null && !sessionEnded(s))
       })
@@ -610,7 +621,6 @@ export const node = LayerNode.make({
     SessionLocks.node,
     SessionLive.node,
     IssueStore.node,
-    RemoteStore.node,
     PlatformNode.secureRandom,
     PlatformNode.fileSystem,
     PlatformNode.layout,

@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { cliHeaders } from "@vibest/client/client"
 import { withHeaders } from "@vibest/client/unix-http"
+import { Environment } from "@vibest/schema/environment"
 import type { EventStream } from "@vibest/schema/event-stream"
 import { randomId } from "@vibest/schema/id"
 import {
@@ -8,10 +9,10 @@ import {
   classifyDarwinModel,
   classifyLinux,
   parseIoregProductName,
-  probeMachineKind,
-} from "@vibest/server/machine/kind"
+  probeEnvironmentKind,
+} from "@vibest/server/environment/kind"
 import { until, untilVirtual } from "@vibest/testkit/fakes"
-import { Net, repoStack, ssh } from "@vibest/testkit/machines-fakes"
+import { machineName, Net, repoStack, ssh } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
 import { fakeHandle } from "@vibest/util/fakes/fake-handle"
 import { Effect, FileSystem, Layer, Queue, Stream } from "effect"
@@ -115,12 +116,12 @@ describe("machine kind classification", () => {
   })
 })
 
-describe("probeMachineKind", () => {
+describe("probeEnvironmentKind", () => {
   it.effect("probes ioreg on darwin, falls back to sysctl when needed, and defaults to server", () =>
     Effect.gen(function* () {
       const calls: Array<string> = []
 
-      const kind = yield* probeMachineKind({ platform: "darwin", release: "24.0.0" }).pipe(
+      const kind = yield* probeEnvironmentKind({ platform: "darwin", release: "24.0.0" }).pipe(
         Effect.provide(
           Layer.merge(
             FileSystem.layerNoop({}),
@@ -138,7 +139,7 @@ describe("probeMachineKind", () => {
       assert.strictEqual(kind, "laptop")
       assert.deepStrictEqual(calls, ["/usr/sbin/ioreg -rd1 -n product", "/usr/sbin/sysctl -n hw.model"])
 
-      const unknown = yield* probeMachineKind({ platform: "darwin", release: "24.0.0" }).pipe(
+      const unknown = yield* probeEnvironmentKind({ platform: "darwin", release: "24.0.0" }).pipe(
         Effect.provide(
           Layer.merge(
             FileSystem.layerNoop({}),
@@ -149,7 +150,7 @@ describe("probeMachineKind", () => {
 
       assert.strictEqual(unknown, "server")
 
-      const other = yield* probeMachineKind({ platform: "freebsd", release: "14.0" }).pipe(
+      const other = yield* probeEnvironmentKind({ platform: "freebsd", release: "14.0" }).pipe(
         Effect.provide(Layer.merge(FileSystem.layerNoop({}), makeSpawner({}, []))),
       )
 
@@ -176,7 +177,7 @@ describe("probeMachineKind", () => {
         },
       })
 
-      const wslKind = yield* probeMachineKind({
+      const wslKind = yield* probeEnvironmentKind({
         platform: "linux",
         release: "5.15.153.1-microsoft-standard-WSL2",
       }).pipe(Effect.provide(Layer.merge(fs, spawner)))
@@ -184,7 +185,7 @@ describe("probeMachineKind", () => {
       assert.strictEqual(wslKind, "linux")
       assert.deepStrictEqual(reads, [])
 
-      const cloudKind = yield* probeMachineKind({
+      const cloudKind = yield* probeEnvironmentKind({
         platform: "linux",
         release: "6.8.0-45-generic",
       }).pipe(Effect.provide(Layer.merge(fs, spawner)))
@@ -195,7 +196,7 @@ describe("probeMachineKind", () => {
   )
 })
 
-describe("machine kind across server.ping, server.connected, machine.list, and peer handshake", () => {
+describe("environment kind across server.ping, server.connected, environment.list, and peer handshake", () => {
   it.effect("exposes local machineKind and propagates remote kind over remote.hello; omits when never connected", () =>
     Effect.gen(function* () {
       const net = new Net()
@@ -214,22 +215,24 @@ describe("machine kind across server.ping, server.connected, machine.list, and p
         Effect.flatMap((stream) => stream.pipe(Stream.runForEach((event) => Queue.offer(events, event)))),
         Effect.forkScoped,
       )
-      assert.strictEqual((yield* Queue.take(events)).type, "server.connected")
+      assert.include(yield* Queue.take(events), { type: "server.connected", environmentId: a.id })
 
       const added = yield* a.cli(
-        a.raw["server.machine"]["machine.add"]({ payload: { name: "racknerd", target: ssh("b-host") } }),
+        a.raw["server.environment"]["environment.add"]({
+          payload: { name: machineName("racknerd"), target: ssh("b-host") },
+        }),
       )
 
-      assert.strictEqual(added.machine.kind, "cloud")
+      assert.strictEqual(added.environment.kind, "cloud")
 
-      yield* a.db.remote.addMachine({
-        name: "offline-box",
+      yield* a.db.remote.addEnvironment({
+        name: Environment.Name.make("offline-box"),
         target: ssh("offline-host"),
-        machineId: randomId(),
+        environmentId: Environment.Id.make(randomId()),
       })
 
       const listed = yield* until(
-        a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
+        a.cli(a.raw["server.environment"]["environment.list"]({}).pipe(Effect.map((page) => page.data))),
         (rows) => rows.some((row) => row.name === "racknerd" && row.status === "connected"),
       )
 
@@ -239,15 +242,21 @@ describe("machine kind across server.ping, server.connected, machine.list, and p
       for (;;) {
         const event = yield* Queue.take(events)
 
-        if (event.type === "machine.updated" && event.data.machine.name === "racknerd" && event.data.machine.kind) {
-          assert.strictEqual(event.data.machine.kind, "cloud")
+        if (
+          event.type === "environment.updated" &&
+          event.data.environment.name === "racknerd" &&
+          event.data.environment.kind
+        ) {
+          assert.strictEqual(event.environmentId, a.id)
+          assert.strictEqual(event.data.environment.environmentId, b.id)
+          assert.strictEqual(event.data.environment.kind, "cloud")
           break
         }
       }
 
       const sessions = yield* a.cli(a.raw["server.session"]["session.list"]({ headers: {}, query: {} }))
-      assert.strictEqual(sessions.machines.find((m) => m.name === "racknerd")?.kind, "cloud")
-      assert.isUndefined(sessions.machines.find((m) => m.name === "offline-box")?.kind)
+      assert.strictEqual(sessions.environments.find((m) => m.name === "racknerd")?.kind, "cloud")
+      assert.isUndefined(sessions.environments.find((m) => m.name === "offline-box")?.kind)
 
       const ping = yield* a.cli(a.raw["server.server"]["server.ping"]({}))
       assert.strictEqual(ping.machineKind, "mac-mini")
@@ -256,7 +265,7 @@ describe("machine kind across server.ping, server.connected, machine.list, and p
       yield* net.cutAll("b-host")
 
       const unreachable = yield* until(
-        a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
+        a.cli(a.raw["server.environment"]["environment.list"]({}).pipe(Effect.map((page) => page.data))),
         (rows) => rows.find((row) => row.name === "racknerd")?.status === "unreachable",
       )
 
@@ -265,7 +274,7 @@ describe("machine kind across server.ping, server.connected, machine.list, and p
       net.route("b-host", c.layout.socket)
 
       const different = yield* untilVirtual(
-        a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
+        a.cli(a.raw["server.environment"]["environment.list"]({}).pipe(Effect.map((page) => page.data))),
         (rows) => rows.find((row) => row.name === "racknerd")?.why?.startsWith("a different vibestd") === true,
       )
 

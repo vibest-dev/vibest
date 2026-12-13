@@ -3,6 +3,8 @@ import fs from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 
+import type { World } from "../world.ts"
+
 const shellSessionState = /^(_|PWD|OLDPWD|SHLVL|HISTFILE|FNM_MULTISHELL_PATH|__MISE_.*|_P9K_.*|P9K_.*)$/
 const runnerOnly = /^(CLAUDECODE|CLAUDE_PID|CLAUDE_CODE_.*|VIBEST_.*|HERDR_.*|HC_.*|PI_PACKAGE_DIR)$/
 
@@ -13,6 +15,43 @@ export const secretName = /KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|AUTH|PROX
 
 export const keptForAModel = (name: string) =>
   !realModelAccess.test(name) && !(secretName.test(name) && !/PROXY/i.test(name))
+
+export const worldEnv = (
+  world: Pick<World, "login" | "root" | "vibestHome" | "config" | "shellDir" | "configHome" | "hcSocket">,
+  binary: string,
+  registryPort: number | undefined,
+  agyxProfile: string | undefined,
+  extra: Record<string, string | undefined> = {},
+): Record<string, string> => {
+  const env: NodeJS.ProcessEnv = Object.fromEntries(Object.entries(world.login).filter(([name]) => keptForAModel(name)))
+
+  Object.assign(
+    env,
+    {
+      VIBEST_HOME: world.vibestHome,
+      VIBEST_TEST_BUILTINS: world.root,
+      PI_CODING_AGENT_DIR: world.config.pi,
+      CLAUDE_CONFIG_DIR: world.config.claude,
+      AGYX_PROFILE: agyxProfile,
+      GROK_DISABLE_AUTOUPDATER: "1",
+      PATH: [path.dirname(binary), world.login.PATH].join(":"),
+      TMPDIR: path.join(world.root, "tmp"),
+      HISTFILE: path.join(world.shellDir, ".bash_history"),
+      ZDOTDIR: world.shellDir,
+      BASH_ENV: path.join(world.shellDir, ".bash_env"),
+      XDG_CONFIG_HOME: world.configHome,
+      HC_SOCKET: world.hcSocket,
+      GIT_AUTHOR_NAME: "vibest e2e",
+      GIT_AUTHOR_EMAIL: "e2e@vibest.invalid",
+      GIT_COMMITTER_NAME: "vibest e2e",
+      GIT_COMMITTER_EMAIL: "e2e@vibest.invalid",
+      npm_config_registry: `http://127.0.0.1:${registryPort}`,
+    },
+    extra,
+  )
+
+  return Object.fromEntries(Object.entries(env).filter((e): e is [string, string] => e[1] !== undefined))
+}
 
 export const capture = (home = os.homedir(), shell = process.env.SHELL || "/bin/zsh") => {
   const base = {

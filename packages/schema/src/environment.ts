@@ -1,0 +1,249 @@
+import { Schema } from "effect"
+
+import { Id, Name } from "./environment-id.ts"
+import { GuidedError } from "./error.ts"
+import { ephemeral, SessionActor } from "./event.ts"
+import { RequestId } from "./id.ts"
+import { Runtime } from "./runtime.ts"
+import { Id as SessionId } from "./session-id.ts"
+
+export * as Environment from "./environment.ts"
+
+export { Id, Name }
+
+export class EnvironmentFailed extends GuidedError<EnvironmentFailed>()(
+  "EnvironmentFailed",
+  { message: Schema.String },
+  502,
+  () => ({
+    action:
+      "The call may have run on the other environment: check its effect there before retrying a write; `vibest ls` shows each environment's status.",
+  }),
+) {}
+
+export class EnvironmentNotFound extends GuidedError<EnvironmentNotFound>()(
+  "EnvironmentNotFound",
+  {
+    environmentId: Id,
+    known: Schema.Array(Id),
+    message: Schema.String,
+  },
+  404,
+  (e) =>
+    e.known.length === 0
+      ? { action: "Add the environment (`vibest environment add <name> <target>`)." }
+      : { action: "Use one of the listed environment IDs." },
+) {
+  static of(environmentId: Id, known: ReadonlyArray<Id>) {
+    return new EnvironmentNotFound({
+      environmentId,
+      known,
+      message: `unknown environment ${environmentId}; ${known.length === 0 ? "none added" : "known: " + known.join(", ")}`,
+    })
+  }
+}
+
+export const EnvironmentStatus = Schema.Literals([
+  "connecting",
+  "connected",
+  "needs_login",
+  "needs_upgrade",
+  "unreachable",
+])
+
+export type EnvironmentStatus = typeof EnvironmentStatus.Type
+
+export class EnvironmentUnavailable extends GuidedError<EnvironmentUnavailable>()(
+  "EnvironmentUnavailable",
+  {
+    environmentId: Schema.optional(Id),
+    status: EnvironmentStatus,
+    message: Schema.String,
+  },
+  503,
+  (e) => {
+    if (e.environmentId === undefined)
+      return e.status === "needs_login"
+        ? { action: "Ask the user to set up SSH login, then add the environment again.", actionBy: "user" }
+        : { action: "Check the SSH destination and try adding the environment again." }
+
+    switch (e.status) {
+      case "needs_login":
+        return {
+          action: `Ask the user to sign in on ${e.environmentId} (\`vibest environment login ${e.environmentId}\`).`,
+          actionBy: "user",
+        }
+      case "needs_upgrade":
+        return { action: `Update ${e.environmentId} (\`vibest environment upgrade ${e.environmentId}\`).` }
+      case "connecting":
+        return {
+          action: `Retry in a few seconds; ${e.environmentId} is connecting. Check its effect there before retrying a write; \`vibest ls\` shows each environment's status.`,
+        }
+      case "unreachable":
+        return {
+          action: `Retry once ${e.environmentId} is reachable. Check its effect there before retrying a write; \`vibest ls\` shows each environment's status.`,
+        }
+      case "connected":
+        return {
+          action: `The call may already have reached ${e.environmentId}. Check its effect there before retrying a write; \`vibest ls\` shows each environment's status.`,
+        }
+    }
+  },
+) {}
+
+export class EnvironmentIncompatible extends GuidedError<EnvironmentIncompatible>()(
+  "EnvironmentIncompatible",
+  {
+    environmentId: Schema.optional(Id),
+    message: Schema.String,
+  },
+  409,
+  (e) => ({
+    action:
+      e.environmentId === undefined
+        ? "Install the same version on the SSH destination and add the environment again."
+        : `Update the side the message names (\`vibest upgrade\` here, \`vibest environment upgrade ${e.environmentId}\` there).`,
+  }),
+) {}
+
+export class EnvironmentAlreadyAdded extends GuidedError<EnvironmentAlreadyAdded>()(
+  "EnvironmentAlreadyAdded",
+  {
+    name: Name,
+    environmentId: Id,
+  },
+  409,
+  (e) => ({
+    message: `this is the vibestd already added as ${e.name} (${e.environmentId})`,
+    action: `Use environment ID ${e.environmentId}.`,
+  }),
+) {}
+
+export const ENVIRONMENT_KINDS = ["server", "cloud", "linux", "desktop", "laptop", "mac-mini", "mac-studio"] as const
+
+export const EnvironmentKind = Schema.Literals(ENVIRONMENT_KINDS)
+
+export type EnvironmentKind = typeof EnvironmentKind.Type
+
+export const EnvironmentNote = Schema.Struct({
+  plugin: Schema.optional(Schema.String),
+  message: Schema.String,
+  fix: Schema.optional(Schema.String),
+})
+
+export type EnvironmentNote = typeof EnvironmentNote.Type
+
+export const EnvironmentLoad = Schema.Struct({
+  sampledAt: Schema.Number,
+  cpu: Schema.Struct({ count: Schema.Number, utilization: Schema.NullOr(Schema.Number) }),
+  memory: Schema.Struct({ total: Schema.Number, available: Schema.Number }),
+  executions: Schema.Struct({ working: Schema.Number }),
+})
+
+export type EnvironmentLoad = typeof EnvironmentLoad.Type
+
+export const Shown = Schema.Struct({
+  runtime: Schema.String,
+  visible: Schema.Boolean,
+  as: Schema.optional(Schema.String),
+  note: Schema.optional(Schema.String),
+}).annotate({ identifier: "EnvironmentShown" })
+
+export type Shown = typeof Shown.Type
+
+export const Target = Schema.Struct({
+  type: Schema.Literal("ssh"),
+  destination: Schema.NonEmptyString.annotate({
+    description: "An ssh destination: user@host, user@host:port, or a Host from the ssh config",
+  }),
+}).annotate({ identifier: "EnvironmentTarget", description: "How this vibestd reaches the environment" })
+
+export type Target = typeof Target.Type
+
+export const Info = Schema.Struct({
+  name: Name,
+  environmentId: Id,
+  target: Target,
+  status: EnvironmentStatus,
+  why: Schema.optional(Schema.String),
+  kind: Schema.optional(EnvironmentKind),
+  version: Schema.optional(Schema.String),
+  runtimes: Schema.optional(Schema.Array(Runtime.Status)),
+  here: Schema.optional(Schema.Array(Shown)),
+  notes: Schema.optional(Schema.Array(Schema.Struct({ ...EnvironmentNote.fields, at: Schema.Number }))),
+}).annotate({ identifier: "EnvironmentInfo" })
+
+export type Info = typeof Info.Type
+
+export const Event = {
+  Updated: ephemeral({ type: "environment.updated", schema: { environment: Info } }),
+}
+
+export const Report = Schema.Struct({
+  environmentId: Id,
+  name: Schema.String,
+  version: Schema.String,
+  kind: Schema.optional(EnvironmentKind),
+  runtimes: Schema.optional(Schema.Array(Runtime.Status)),
+}).annotate({ identifier: "EnvironmentReport" })
+
+export type Report = typeof Report.Type
+
+export const Added = Schema.Struct({ environment: Info, notes: Schema.Array(EnvironmentNote) }).annotate({
+  identifier: "EnvironmentAdded",
+})
+
+export type Added = typeof Added.Type
+
+export const Removed = Schema.Struct({ environmentId: Id, name: Name, notes: Schema.Array(EnvironmentNote) }).annotate({
+  identifier: "EnvironmentRemoved",
+})
+
+export type Removed = typeof Removed.Type
+
+export const AddInput = Schema.Struct({ name: Name, target: Target }).annotate({
+  identifier: "EnvironmentAddInput",
+})
+
+export const HelloInput = Schema.Struct({
+  environmentId: Id,
+  name: Schema.String,
+  callsMe: Name,
+}).annotate({ identifier: "EnvironmentHelloInput" })
+
+export class NoProject extends GuidedError<NoProject>()("NoProject", { message: Schema.String }, 422, () => ({
+  action:
+    "Name the project or repositories the message asks for (`vibest run --project <id>` or `--with`), then run again; no session was started.",
+})) {}
+
+export class NoCommit extends GuidedError<NoCommit>()("NoCommit", { message: Schema.String }, 422, () => ({
+  action: "Commit in the repository the message names, then run again; no session was started.",
+})) {}
+
+export const PROMPT_MAX = 1024 * 1024
+
+export class PromptTooLarge extends GuidedError<PromptTooLarge>()(
+  "PromptTooLarge",
+  { bytes: Schema.Number },
+  422,
+  (e) => ({
+    message: `the prompt is ${e.bytes} bytes; another environment takes at most ${PROMPT_MAX} bytes (1 MiB)`,
+    action: "Shorten the prompt: put the long content in a file in the repository and name the file; nothing was sent.",
+  }),
+) {}
+
+export const OutboxItem = Schema.Struct({
+  itemId: Schema.String,
+  requestId: Schema.optional(RequestId),
+  sessionId: SessionId,
+  recipientSessionId: SessionId,
+  type: Schema.Literals(["send", "notice"]),
+  text: Schema.String,
+  actor: Schema.optional(SessionActor),
+})
+
+export type OutboxItem = typeof OutboxItem.Type
+
+export const OutboxAck = Schema.Struct({ itemIds: Schema.Array(Schema.String) }).annotate({ identifier: "OutboxAck" })
+
+export type OutboxAck = typeof OutboxAck.Type

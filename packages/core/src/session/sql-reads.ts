@@ -1,11 +1,12 @@
+import type { Environment } from "@vibest/schema/environment"
 import { SessionPrefix } from "@vibest/schema/id"
-import { AmbiguousSession, SessionNotFound } from "@vibest/schema/session"
-import { Effect, Match } from "effect"
+import { AmbiguousSession, Session, SessionNotFound, RequestConflict } from "@vibest/schema/session"
+import { Effect, Match, Schema } from "effect"
 import type { SqlClient } from "effect/sql"
 
-import { decodeRoutingJson, type RunBefore } from "../database/rows.ts"
-import { HANDOFF_REQUEST } from "../inbox/sql.ts"
-import { ofRemote, type RemoteScope } from "../remote/sql.ts"
+import { decodeRoutingJson, type RunBefore, SessionRow } from "../database/rows.ts"
+import { handoffNotice } from "../inbox/sql.ts"
+import { ofRemote, type RemoteStart, type RemoteScope } from "../remote/sql.ts"
 import { creatorOf, nearestAlive } from "./sql.ts"
 
 export type RecordEntry =
@@ -29,17 +30,31 @@ export const actorLabel = (sender: {
   readonly type: string
   readonly sessionId?: string | null
   readonly plugin?: string | null
-  readonly machine?: string | null
+  readonly environmentId?: string | null
+  readonly environmentName?: string | null
 }) =>
   Match.value(sender.type).pipe(
-    Match.when("session", () =>
-      sender.machine == null ? `session ${sender.sessionId ?? ""}` : `session ${sender.sessionId} on ${sender.machine}`,
+    Match.whenOr("session", "unresolved", () =>
+      sender.environmentId == null
+        ? `session ${sender.sessionId} on ${sender.environmentName ?? "an unknown environment"} (unresolved)`
+        : `session ${sender.sessionId} on ${sender.environmentId}`,
     ),
     Match.when("plugin", () => `plugin ${sender.plugin ?? ""}`),
     Match.orElse((type) => `the ${type}`),
   )
 
-export const sessionReads = (sql: SqlClient.SqlClient) => ({
+const Identity = Schema.Struct({
+  id: SessionRow.fields.id,
+  projectId: SessionRow.fields.projectId,
+  agent: SessionRow.fields.agent,
+  directory: Schema.String,
+  harness: Schema.String,
+  parentSessionId: SessionRow.fields.parentSessionId,
+})
+
+const decodeIdentity = Schema.decodeSync(Schema.UndefinedOr(Identity))
+
+export const sessionReads = (sql: SqlClient.SqlClient, local: Environment.Id) => ({
   resolveSession: Effect.fn("SessionStore.resolveSession")((input: string, scope?: RemoteScope) =>
     Effect.gen(function* () {
       if (!SessionPrefix.test(input))
@@ -62,7 +77,7 @@ export const sessionReads = (sql: SqlClient.SqlClient) => ({
 
       if (rows.length > 1) return yield* new AmbiguousSession({ prefix: input, matches: rows.map((r) => r.id) })
 
-      return rows[0]!.id
+      return Session.Id.make(rows[0]!.id)
     }),
   ),
 
@@ -87,36 +102,53 @@ export const sessionReads = (sql: SqlClient.SqlClient) => ({
     }).pipe(Effect.orDie),
   ),
 
-  runByRequest: Effect.fn("SessionStore.runByRequest")((project: string, request: string) =>
-    sql<{
-      id: string
-      harness: string | null
-      provider: string | null
-      model: string | null
-      runtime: string | null
-      routing: string | null
-    }>`SELECT s.id, s.harness, s.provider, s.model, s.runtime, p.routing FROM session s
+  runByRequest: Effect.fn("SessionStore.runByRequest")(
+    (project: string, request: string, parent?: string, origin?: RemoteStart) =>
+      sql<{
+        id: string
+        harness: string | null
+        provider: string | null
+        model: string | null
+        runtime: string | null
+        routing: string | null
+        creator: string | null
+        originProjectId: string | null
+        sourceEnvironmentId: string | null
+      }>`SELECT s.id, s.harness, s.provider, s.model, s.runtime,p.routing,coalesce(s.origin_session_id,s.parent_session_id) AS creator,s.origin_project_id,i.source_environment_id FROM session s
         JOIN inbox i ON i.recipient_session_id = s.id AND i.id = s.message_id
         LEFT JOIN process p ON p.session_id = s.id AND p.id = (SELECT min(id) FROM process WHERE session_id = s.id)
-      WHERE i.request_id = ${request} AND s.project_id = ${project}
-      ORDER BY s.created_at, s.id LIMIT 1`
-      .pipe(
-        Effect.map((rows): RunBefore | undefined => {
-          const found = rows[0]
+      WHERE i.request_id=${request} AND i.run_project_id=${project}
+        AND (i.source_environment_id=${origin?.environmentId ?? local} OR i.source_environment_id IS NULL)
+      ORDER BY i.source_environment_id IS NULL DESC LIMIT 1`
+        .pipe(
+          Effect.orDie,
+          Effect.map((rows): RunBefore | RequestConflict | undefined => {
+            const found = rows[0]
 
-          if (found === undefined) return undefined
+            if (found === undefined) return undefined
 
-          return {
-            id: found.id,
-            harness: found.harness ?? "",
-            provider: found.provider ?? undefined,
-            model: found.model ?? undefined,
-            runtime: found.runtime ?? "",
-            routing: found.routing === null ? undefined : decodeRoutingJson(found.routing),
-          }
-        }),
-      )
-      .pipe(Effect.orDie),
+            if (
+              found.sourceEnvironmentId === null ||
+              found.creator !== (origin?.sessionId ?? parent ?? null) ||
+              found.originProjectId !== (origin?.projectId ?? null)
+            )
+              return new RequestConflict({ message: "The run request belongs to another or unresolved creator" })
+
+            return {
+              id: Session.Id.make(found.id),
+              harness: found.harness ?? "",
+              provider: found.provider ?? undefined,
+              model: found.model ?? undefined,
+              runtime: found.runtime ?? "",
+              routing: found.routing === null ? undefined : decodeRoutingJson(found.routing),
+            }
+          }),
+        )
+        .pipe(
+          Effect.flatMap((result) =>
+            result instanceof RequestConflict ? Effect.fail(result) : Effect.succeed(result),
+          ),
+        ),
   ),
 
   sessionDirectory: Effect.fn("SessionStore.sessionDirectory")((id: string) =>
@@ -137,7 +169,7 @@ export const sessionReads = (sql: SqlClient.SqlClient) => ({
   ),
 
   startedByRemote: Effect.fn("SessionStore.startedByRemote")((id: string) =>
-    sql`SELECT 1 FROM session WHERE id = ${id} AND origin_machine_id IS NOT NULL`.pipe(
+    sql`SELECT 1 FROM session WHERE id = ${id} AND origin_environment_id IS NOT NULL`.pipe(
       Effect.map((rows) => rows.length > 0),
       Effect.orDie,
     ),
@@ -168,28 +200,30 @@ export const sessionReads = (sql: SqlClient.SqlClient) => ({
         text: string
         senderType: string
         senderSession: string | null
-        senderMachine: string | null
+        sourceEnvironmentId: string | null
+        senderEnvironmentName: string | null
         senderPlugin: string | null
-      }>`SELECT i.text, i.sender_type, i.sender_session_id AS sender_session, i.sender_machine, i.sender_plugin
+      }>`SELECT i.text, i.sender_type, i.sender_session_id AS sender_session, i.source_environment_id,i.sender_environment_name, i.sender_plugin
           FROM inbox i JOIN session s ON s.id = i.recipient_session_id AND s.message_id = i.id WHERE s.id = ${id}`
 
       const received = yield* sql<{
         at: number
         senderType: string
         senderSession: string | null
-        senderMachine: string | null
+        sourceEnvironmentId: string | null
+        senderEnvironmentName: string | null
         senderPlugin: string | null
         text: string
-      }>`SELECT m.enqueued_at AS at, m.sender_type, m.sender_session_id AS sender_session, m.sender_machine,
+      }>`SELECT m.enqueued_at AS at, m.sender_type, m.sender_session_id AS sender_session, m.source_environment_id,m.sender_environment_name,
           m.sender_plugin, m.text
           FROM inbox m WHERE m.recipient_session_id = ${id} AND m.status = 'delivered'
             AND m.recipient_execution_id > ${after}
             AND m.id IS NOT (SELECT message_id FROM session WHERE id = ${id})
-            AND coalesce(m.request_id, '') NOT LIKE ${`${HANDOFF_REQUEST}%`}`
+            AND NOT ${handoffNotice(sql)}`
 
       const sent = yield* sql<{ at: number; to: string; text: string }>`SELECT m.enqueued_at AS at,
           m.recipient_session_id AS "to", m.text FROM inbox m
-        WHERE m.sender_type = 'session' AND m.sender_machine IS NULL AND m.sender_session_id = ${id}
+        WHERE m.sender_type = 'session' AND m.source_environment_id = ${local} AND m.sender_session_id = ${id}
           AND coalesce(m.sender_execution_id, 1) > ${after}`
 
       const executions = yield* sql<{
@@ -208,7 +242,8 @@ export const sessionReads = (sql: SqlClient.SqlClient) => ({
           from: actorLabel({
             type: r.senderType,
             sessionId: r.senderSession,
-            machine: r.senderMachine,
+            environmentId: r.sourceEnvironmentId,
+            environmentName: r.senderEnvironmentName,
             plugin: r.senderPlugin,
           }),
           text: r.text,
@@ -226,7 +261,8 @@ export const sessionReads = (sql: SqlClient.SqlClient) => ({
                 from: actorLabel({
                   type: task.senderType,
                   sessionId: task.senderSession,
-                  machine: task.senderMachine,
+                  environmentId: task.sourceEnvironmentId,
+                  environmentName: task.senderEnvironmentName,
                   plugin: task.senderPlugin,
                 }),
               },
@@ -235,33 +271,29 @@ export const sessionReads = (sql: SqlClient.SqlClient) => ({
     }).pipe(Effect.orDie),
   ),
 
-  linksFrom: Effect.fn("SessionStore.linksFrom")((id: string) =>
-    sql<{ session: string; remote: string }>`SELECT to_session_id AS session, to_machine_id AS remote
-        FROM session_edge WHERE from_session_id = ${id}`.pipe(Effect.orDie),
+  linkedFromPeer: Effect.fn("SessionStore.linkedFromPeer")((peer: string, id: string) =>
+    sql<{ session: string }>`SELECT to_session_id AS session FROM session_edge
+      WHERE from_environment_id=${peer} AND from_session_id=${id} AND to_environment_id=${local}`.pipe(
+      Effect.map((rows) => rows.map((r) => r.session)),
+      Effect.orDie,
+    ),
   ),
 
   originRemote: Effect.fn("SessionStore.originRemote")((id: string) =>
-    sql<{ remote: string | null }>`SELECT origin_machine_id AS remote FROM session WHERE id = ${id}`.pipe(
+    sql<{ remote: string | null }>`SELECT origin_environment_id AS remote FROM session WHERE id = ${id}`.pipe(
       Effect.map((rows) => rows[0]?.remote ?? undefined),
       Effect.orDie,
     ),
   ),
 
   sessionIdentity: Effect.fn("SessionStore.sessionIdentity")((id: string) =>
-    sql<{
-      id: string
-      projectId: string
-      agent: string
-      directory: string
-      harness: string
-      parentSessionId: string | null
-    }>`SELECT a.id, a.project_id, a.agent, a.directory,
+    sql<typeof Identity.Encoded>`SELECT a.id, a.project_id, a.agent, a.directory,
           coalesce(p.harness, '') AS harness,
           a.parent_session_id
         FROM session a
         LEFT JOIN process p ON p.session_id = a.id AND p.id = a.process_id
         WHERE a.id = ${id}`.pipe(
-      Effect.map((rows) => rows[0]),
+      Effect.map(([row]) => decodeIdentity(row)),
       Effect.orDie,
     ),
   ),

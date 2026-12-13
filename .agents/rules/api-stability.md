@@ -15,7 +15,7 @@ and its endpoints, the CLI commands and their JSON output, the configuration fil
    `@deprecated` alias naming the replacement, removed in the next minor.
 
 5. An HttpApi endpoint whose access level does not admit the user caller (`session`: `hook.*` and `inbox.*` for
-   harness integrations; `remote`: `remote.*` for other machines) is internal: it stays in the one OpenAPI document,
+   harness integrations; `remote`: `remote.*` for other environments) is internal: it stays in the one OpenAPI document,
    which shows each operation's level as `x-vibest-access`, and it is never declared stable.
 
 Status: in force; no API is declared stable yet.

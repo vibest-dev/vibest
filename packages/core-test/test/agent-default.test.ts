@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { memoryPluginHost } from "@vibest/testkit/bun"
 import { makePlugins } from "@vibest/testkit/session"
+import { testIdentity } from "@vibest/testkit/unit-helpers"
 import { Effect } from "effect"
 
 import { harnessesLayer, runtimesLayer, subscriptionsLayer } from "../../core/fakes/harnesses.ts"
@@ -59,7 +60,7 @@ const started = (
           harness: undefined,
           provider: undefined,
           model: undefined,
-          machine: "local",
+          environmentId: testIdentity.id,
           runtime: undefined,
           parentRuntime: undefined,
           harnesses: [

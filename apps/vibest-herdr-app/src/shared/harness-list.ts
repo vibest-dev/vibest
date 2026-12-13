@@ -4,7 +4,6 @@ import {
   cannotWatch,
   type HarnessAvailability,
   type HarnessList,
-  LOCAL,
   type VibestHarness,
   type VibestState,
   type WatchedState,
@@ -15,32 +14,33 @@ const harnessOf = (info: HarnessInfo): VibestHarness => ({ id: info.harnessId, a
 const upsert = (harnesses: readonly VibestHarness[], next: VibestHarness): VibestHarness[] =>
   harnesses.some((h) => h.id === next.id) ? harnesses.map((h) => (h.id === next.id ? next : h)) : [...harnesses, next]
 
-export const withoutHarnessList = (state: WatchedState, machine: string): WatchedState => ({
+export const withoutHarnessList = (state: WatchedState, environmentId: string): WatchedState => ({
   ...state,
-  harnesses: state.harnesses.filter((list) => list.machine !== machine),
+  harnesses: state.harnesses.filter((list) => list.environmentId !== environmentId),
 })
 
 export const harnessesConnected = (
   state: WatchedState,
-  machine: string,
+  environmentId: string,
   infos: readonly HarnessInfo[],
 ): WatchedState => ({
   ...state,
   harnesses: [
-    ...state.harnesses.filter((list) => list.machine !== machine),
-    { machine, harnesses: infos.map(harnessOf) },
+    ...state.harnesses.filter((list) => list.environmentId !== environmentId),
+    { environmentId, harnesses: infos.map(harnessOf) },
   ],
 })
 
-export const harnessChanged = (state: WatchedState, machine: string, info: HarnessInfo): WatchedState => ({
+export const harnessChanged = (state: WatchedState, environmentId: string, info: HarnessInfo): WatchedState => ({
   ...state,
   harnesses: state.harnesses.map((list) =>
-    list.machine === machine ? { ...list, harnesses: upsert(list.harnesses, harnessOf(info)) } : list,
+    list.environmentId === environmentId ? { ...list, harnesses: upsert(list.harnesses, harnessOf(info)) } : list,
   ),
 })
 
-const reachable = (state: VibestState, machine: string): boolean =>
-  machine === LOCAL || state.machines.some((m) => m.name === machine && m.status === "connected")
+const reachable = (state: VibestState, environmentId: string): boolean =>
+  environmentId === state.localEnvironmentId ||
+  state.environments.some((m) => m.environmentId === environmentId && m.status === "connected")
 
 export interface HarnessView {
   readonly harnesses: readonly VibestHarness[]
@@ -48,12 +48,12 @@ export interface HarnessView {
   readonly failed: boolean
 }
 
-export const harnessView = (state: VibestState, lists: readonly HarnessList[], machine: string): HarnessView => {
-  const list = lists.find((each) => each.machine === machine)
+export const harnessView = (state: VibestState, lists: readonly HarnessList[], environmentId: string): HarnessView => {
+  const list = lists.find((each) => each.environmentId === environmentId)
 
   if (list !== undefined) return { harnesses: list.harnesses, loading: false, failed: false }
 
-  const failed = cannotWatch(state.note) || !reachable(state, machine)
+  const failed = cannotWatch(state.note) || !reachable(state, environmentId)
 
   return { harnesses: [], loading: !failed, failed }
 }

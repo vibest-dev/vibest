@@ -1,7 +1,7 @@
 import { Issue } from "@vibest/schema/issue"
 import { ProjectNotFound } from "@vibest/schema/project"
 import { Schema } from "effect"
-import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
+import { HttpApi, HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 
 import { described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
@@ -19,6 +19,8 @@ const ISSUE_ANYWHERE =
 const ISSUE_IN_PROJECT = "An issue in this project: its number (1 or I-1), its id (iss_…), or a unique prefix of the id"
 
 const ISSUE_REF = { name: "id", help: ISSUE_ANYWHERE }
+
+const SESSION_HELP = `One JSON object per flag, e.g. '{"environmentId":"00000000-0000-4000-8000-000000000001","sessionId":"ses_0123456789abABCDEFGHIJKLMN"}'`
 
 const ARTIFACT_HELP = "artifacts/<path> in the project folder, or an http(s) URL. Repeat for each"
 
@@ -39,7 +41,7 @@ const endpoints = HttpApiGroup.make("server.issue").add(
           status: "backlog, todo, in_progress, in_review, blocked, done or canceled",
           sessions: {
             name: "session",
-            help: "A session working on it (ses_… or a unique prefix). Repeat for each",
+            help: "A session working on it. " + SESSION_HELP,
             default: [],
           },
           artifacts: { name: "artifact", help: "An artifact of it: " + ARTIFACT_HELP, default: [] },
@@ -64,8 +66,8 @@ const endpoints = HttpApiGroup.make("server.issue").add(
           issueId: { name: "id", help: ISSUE_IN_PROJECT, nonEmpty: false },
           title: "Its new title",
           status: "Its new status",
-          addSessions: { name: "add-session", help: "Link a session to it. Repeat for each", default: [] },
-          removeSessions: { name: "remove-session", help: "Unlink a session from it. Repeat for each", default: [] },
+          addSessions: { name: "add-session", help: "Link a session to it. " + SESSION_HELP, default: [] },
+          removeSessions: { name: "remove-session", help: "Unlink a session from it. " + SESSION_HELP, default: [] },
           addArtifacts: { name: "add-artifact", help: "Add an artifact: " + ARTIFACT_HELP, default: [] },
           removeArtifacts: { name: "remove-artifact", help: "Remove an artifact. Repeat for each", default: [] },
         },
@@ -113,6 +115,7 @@ const endpoints = HttpApiGroup.make("server.issue").add(
 export type IssueEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
 
 export const IssueGroup = endpoints
+  .annotate(HttpApi.PayloadParseOptions, { onExcessProperty: "error" })
   .middleware(CallerMiddleware)
   .middleware(ProtocolMiddleware)
   .annotateMerge(

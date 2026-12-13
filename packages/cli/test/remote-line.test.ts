@@ -4,7 +4,7 @@ import os from "node:os"
 import path from "node:path"
 
 import { assert, describe, it } from "@effect/vitest"
-import { REMOTE_LINE } from "@vibest/server/machine/ssh"
+import { REMOTE_LINE } from "@vibest/server/environment/ssh"
 
 describe("remote line", () => {
   it("remote line: runs vibest from ~/.local/bin with the login shell PATH, and keeps the login banner off stdout", () => {
@@ -76,7 +76,7 @@ describe("remote line", () => {
         assert.match(ran.stdout, new RegExp(`^connect\\|${home}/\\.local/bin:${home}/\\.bun/bin:`), shell)
       }
 
-      fs.appendFileSync(path.join(home, ".bashrc"), "sleep 60\n")
+      fs.appendFileSync(path.join(home, ".bashrc"), "exec sleep 60\n")
       const started = Date.now()
       const hung = line("/bin/bash")
       assert.strictEqual(hung.status, 127, hung.stderr)

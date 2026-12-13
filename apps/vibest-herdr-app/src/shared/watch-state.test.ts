@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest"
 
+import { watchRoot } from "./focus-target.ts"
 import { harnessesConnected } from "./harness-list.ts"
 import { projectGroups } from "./project-groups.ts"
-import { sessionOf } from "./vibest-mock.ts"
-import { LOCAL, type WatchedState } from "./vibest-model.ts"
+import { DEVBOX, LOCAL, MINI, environmentOf, sessionOf } from "./vibest-mock.ts"
+import { environmentPlace, type WatchedState } from "./vibest-model.ts"
 import {
   applyEvent,
   emptyState,
@@ -22,30 +23,32 @@ import {
   RECENT_REPLIES,
   viewOf,
   watchState,
+  withInventory,
 } from "./watch-state.ts"
 
 const NOW = 7
 
-const envelope = (machine?: string) =>
-  `"eventId":"evt_1","createdAt":1${machine === undefined ? "" : `,"machine":"${machine}"`}`
+const envelope = (environmentId = LOCAL) => `"eventId":"evt_1","createdAt":1,"environmentId":"${environmentId}"`
 
-const event = (type: string, data: string, machine?: string): Item =>
-  JSON.parse(`{"type":"${type}",${envelope(machine)},"data":${data}}`)
+const event = (type: string, data: string, environmentId = LOCAL): Item =>
+  JSON.parse(`{"type":"${type}",${envelope(environmentId)},"data":${data}}`)
 
 const PROJECT = (id = "p1", directory = "/r") =>
   JSON.parse(`{"projectId":"${id}","directory":"${directory}","archivedAt":null,"repositories":[]}`)
 
-const SESSION = (title = "entry", machine?: string) =>
-  JSON.parse(
-    `{"sessionId":"${machine === undefined ? "s1" : `${machine}/s1`}","projectId":"p1","parentSessionId":null,"title":"${title}",` +
-      `"agent":"general","harness":"pi","provider":null,"model":null,"runtime":"hc","directory":"/r",` +
-      `"terminal":{"runtime":"hc","target":{"address":"t1r","socket":"/s"}},"to":[],"task":null,"execution":null,` +
-      `"state":"idle","createdAt":1,"activeAt":5${machine === undefined ? "" : `,"machine":"${machine}"`}}`,
-  )
+const SESSION = (title = "entry", environmentId = LOCAL) =>
+  sessionOf({
+    sessionId: "s1",
+    title,
+    environmentId,
+    projectId: "p1",
+    runtime: "hc",
+    terminal: { runtime: "hc", target: { address: environmentId === LOCAL ? "t1r" : "hc-mini/t1r", socket: "/s" } },
+  }).session
 
 const STATUS = (status: string, branch = "main", finished = 0) =>
   JSON.parse(
-    `{"sessionId":"s1","status":"${status}","finishedTurns":${finished},"git":{"type":"known","branch":"${branch}","pushed":true,"saved":true,"why":""}}`,
+    `{"environmentId":"${LOCAL}","sessionId":"s1","status":"${status}","finishedTurns":${finished},"git":{"type":"known","branch":"${branch}","pushed":true,"saved":true,"why":""}}`,
   )
 
 const HARNESS = (type: string) =>
@@ -58,18 +61,17 @@ const LISTS: Lists = {
   sessions: [SESSION()],
   statuses: [STATUS("working")],
   harnesses: [HARNESS("available")],
-  machines: [],
-  machineKind: "laptop",
+  localKind: "laptop",
 }
 
-const connected = (machine?: string) => event("server.connected", '{"stream":"s"}', machine)
+const connected = (environmentId = LOCAL) => event("server.connected", '{"stream":"s"}', environmentId)
 
 const status = (s: string) => event("session.status", `{"status":${JSON.stringify(STATUS(s))}}`)
 
 class Client {
   order = new ListOrder()
   reads: ListRead[] = []
-  state: WatchedState = emptyState("Connecting…")
+  state: WatchedState = withInventory(emptyState("Connecting…"), { environmentId: LOCAL, data: [] })
 
   deliver(...events: Item[]): this {
     for (const each of events) {
@@ -99,24 +101,31 @@ const ready = () => {
 }
 
 describe("the lists read after server.connected", () => {
+  it("does not read local lists for a connection with no source owner", () => {
+    const missing = JSON.parse('{"type":"server.connected","data":{"stream":"s"}}')
+    expect(() => new ListOrder().arrive(missing)).toThrow("Missing event source environment ID")
+  })
+
   it("asks for the lists on server.connected and shows them, with the note cleared, once they are answered", () => {
     const client = new Client().deliver(connected())
 
-    expect(client.reads).toEqual([{ machine: LOCAL, id: 1 }])
+    expect(client.reads).toEqual([{ environmentId: LOCAL, id: 1 }])
     expect(client.state.note).toBe("Connecting…")
 
     client.answer(client.reads[0]!, LISTS)
 
     expect(client.state.note).toBe("")
-    expect(client.state.projects).toEqual([{ project: PROJECT(), machine: LOCAL, changedAt: NOW }])
+    expect(client.state.projects).toEqual([{ project: PROJECT(), environmentId: LOCAL, changedAt: NOW }])
     expect(client.state.sessions[0]).toMatchObject({
       session: { sessionId: "s1" },
       status: "working",
       branch: "main",
       address: "t1r",
     })
-    expect(client.state.harnesses).toEqual([{ machine: LOCAL, harnesses: [{ id: "pi", availability: "available" }] }])
-    expect(client.state.machineKind).toBe("laptop")
+    expect(client.state.harnesses).toEqual([
+      { environmentId: LOCAL, harnesses: [{ id: "pi", availability: "available" }] },
+    ])
+    expect(client.state.localKind).toBe("laptop")
   })
 
   it("applies an event that arrives while the read is in flight after the read's answer, so the list's older row does not replace it", () => {
@@ -144,36 +153,73 @@ describe("the lists read after server.connected", () => {
     expect(client.state.sessions[0]).toMatchObject({ session: { title: "entry" }, status: "unseen_turn" })
   })
 
-  it("reads another machine's lists on its relayed server.connected and replaces only that machine's rows, holding only its events", () => {
+  it("reads and replays only the connecting peer’s rows when session ids overlap", () => {
     const client = ready().deliver(
-      connected("mini"),
-      event("session.updated", `{"session":${JSON.stringify(SESSION("late", "mini"))}}`, "mini"),
+      connected(MINI),
+      event("session.updated", `{"session":${JSON.stringify(SESSION("late", MINI))}}`, MINI),
+      event("session.status", JSON.stringify({ status: { ...STATUS("blocked"), environmentId: MINI } }), MINI),
       status("idle"),
     )
 
-    expect(client.reads[1]).toEqual({ machine: "mini", id: 2 })
+    expect(client.reads[1]).toEqual({ environmentId: MINI, id: 2 })
     expect(client.state.sessions.map((s) => [s.session.sessionId, s.status])).toEqual([["s1", "idle"]])
 
     client.answer(client.reads[1]!, {
-      projects: [{ ...PROJECT("p9", "/m"), machine: "mini" }],
-      sessions: [SESSION("listed", "mini")],
+      projects: [{ ...PROJECT("p9", "/m"), environmentId: MINI }],
+      sessions: [SESSION("listed", MINI)],
       statuses: [],
       harnesses: [],
     })
 
-    expect(client.state.sessions.map((s) => [s.session.sessionId, s.machine, s.session.title])).toEqual([
+    expect(client.state.sessions.map((s) => [s.session.sessionId, s.session.environmentId, s.session.title])).toEqual([
       ["s1", LOCAL, "entry"],
-      ["mini/s1", "mini", "late"],
+      ["s1", MINI, "late"],
     ])
-    expect(client.state.projects.map((p) => [p.project.projectId, p.machine])).toEqual([
+    expect(client.state.sessions.map((s) => s.status)).toEqual(["idle", "blocked"])
+    expect(client.state.projects.map((p) => [p.project.projectId, p.environmentId])).toEqual([
       ["p1", LOCAL],
-      ["p9", "mini"],
+      ["p9", MINI],
     ])
-    expect(client.state.machineKind).toBe("laptop")
+    expect(client.state.localKind).toBe("laptop")
   })
 })
 
 describe("events after the lists", () => {
+  it("only uses hc addresses projected for this computer and never guesses a machine from an owner", () => {
+    const peer = SESSION("remote", MINI)
+    const client = ready().deliver(event("session.updated", JSON.stringify({ session: peer }), MINI))
+    expect(client.state.sessions.map((s) => s.address)).toEqual(["t1r", "hc-mini/t1r"])
+    client.deliver(
+      event(
+        "session.updated",
+        JSON.stringify({
+          session: { ...peer, terminal: { runtime: "hc", environmentId: MINI, target: { address: "t1r" } } },
+        }),
+        MINI,
+      ),
+    )
+    expect(client.state.sessions.map((s) => s.address)).toEqual(["t1r", null])
+    client.deliver(event("project.updated", JSON.stringify({ project: PROJECT() }), MINI))
+    const remote = projectGroups(client.state).find((group) => group.members[0]?.environmentId === MINI)!
+    const watched = { projectKey: remote.key, environmentId: MINI, sessionId: peer.sessionId }
+
+    expect(remote.tops).toEqual([client.state.sessions[1]])
+    expect(watchRoot(watched, client.state.sessions, new Set(["t1r"]), null)).toEqual({ watched, exited: null })
+    client.deliver(event("session.removed", '{"sessionId":"s1","projectId":"p1"}', MINI))
+    expect(client.state.sessions.map((s) => s.session.environmentId)).toEqual([LOCAL])
+  })
+
+  it("discards cached local flags and native addresses if a different daemon serves the next stream", () => {
+    const state = withInventory(ready().state, {
+      environmentId: MINI,
+      data: [environmentOf(LOCAL, "old", "connected")],
+    })
+
+    expect(state.sessions).toEqual([])
+    expect(state.projects).toEqual([])
+    expect(state.localEnvironmentId).toBe(MINI)
+  })
+
   it("keeps only the checked-out branches of a multi-repository session", () => {
     const multi = { ...STATUS("idle"), git: { ...STATUS("idle").git, branch: "web=fix/a\napi=\nweb2=main" } }
 
@@ -187,7 +233,7 @@ describe("events after the lists", () => {
 
     expect(client.state.sessions.map((s) => [s.session.title, s.status])).toEqual([["renamed", "working"]])
     expect(
-      client.deliver(event("session.removed", '{"sessionId":"s1","projectId":"p1"}', "mini")).state.sessions,
+      client.deliver(event("session.removed", '{"sessionId":"s1","projectId":"p1"}', MINI)).state.sessions,
     ).toHaveLength(1)
     expect(client.deliver(event("session.removed", '{"sessionId":"s1","projectId":"p1"}')).state.sessions).toEqual([])
   })
@@ -199,49 +245,55 @@ describe("events after the lists", () => {
     expect(removed.sessions).toEqual([])
   })
 
-  it("tracks machines and drops a removed machine's rows", () => {
+  it("keeps equal labels separate and invalidates an in-flight list for a removed owner", () => {
+    const peer = { ...environmentOf(MINI, "box", "connected"), kind: "mac-mini" }
+    const other = environmentOf(DEVBOX, "box", "connected")
+
     const up = ready().deliver(
-      event(
-        "machine.updated",
-        '{"machine":{"name":"mini","machineId":"m","target":"t","status":"connected","kind":"mac-mini"}}',
-      ),
+      event("environment.updated", JSON.stringify({ environment: peer })),
+      event("environment.updated", JSON.stringify({ environment: other })),
+      connected(MINI),
     )
 
-    expect(up.state.machines).toEqual([
-      { name: "mini", machineId: "m", target: "t", status: "connected", kind: "mac-mini" },
-    ])
-    expect(kindsOf(up.state)).toEqual({ [LOCAL]: "laptop", mini: "mac-mini" })
-
+    expect(up.state.environments.map((e) => e.environmentId)).toEqual([MINI, DEVBOX])
+    expect(environmentPlace(up.state, MINI).label).not.toBe(environmentPlace(up.state, DEVBOX).label)
+    expect(kindsOf(up.state)).toEqual({ local: "laptop", [MINI]: "mac-mini" })
     up.deliver(
       JSON.parse(
-        `{"type":"machine.removed",${envelope()},"durable":{"aggregateId":"mini","seq":1,"version":1},"data":{"name":"mini"}}`,
+        `{"type":"environment.removed",${envelope()},"durable":{"aggregateId":"${MINI}","seq":1,"version":1},"data":{"environmentId":"${MINI}"}}`,
       ),
     )
-
-    expect(up.state.machines).toEqual([])
+    up.answer(up.reads[1]!, { ...LISTS, sessions: [SESSION("late", MINI)] })
+    expect(up.state.environments.map((e) => e.environmentId)).toEqual([DEVBOX])
+    expect(up.state.sessions.map((s) => s.session.environmentId)).toEqual([LOCAL])
   })
 
-  it("forgets a machine's harness list when it disconnects, not when it only reports again", () => {
-    const MINI = (state: string) =>
-      event("machine.updated", `{"machine":{"name":"mini","machineId":"m","target":"t","status":"${state}"}}`)
+  it("forgets a peer's harness list when it disconnects, not when it only reports again", () => {
+    const update = (status: "connected" | "unreachable") =>
+      event("environment.updated", JSON.stringify({ environment: environmentOf(MINI, "mini", status) }))
 
-    const client = ready().deliver(MINI("connected"))
+    const client = ready().deliver(update("connected"))
 
-    client.state = harnessesConnected(client.state, "mini", [HARNESS("available")])
-    client.deliver(event("harness.updated", `{"harness":${JSON.stringify(HARNESS("missing"))}}`, "mini"))
+    client.state = harnessesConnected(client.state, MINI, [HARNESS("available")])
+    client.deliver(event("harness.updated", `{"harness":${JSON.stringify(HARNESS("missing"))}}`, MINI))
 
-    expect(client.state.harnesses[1]).toEqual({ machine: "mini", harnesses: [{ id: "pi", availability: "missing" }] })
-    expect(client.deliver(MINI("connected")).state.harnesses).toHaveLength(2)
-    expect(client.deliver(MINI("unreachable")).state.harnesses).toHaveLength(1)
+    expect(client.state.harnesses[1]).toEqual({
+      environmentId: MINI,
+      harnesses: [{ id: "pi", availability: "missing" }],
+    })
+    expect(client.deliver(update("connected")).state.harnesses).toHaveLength(2)
+    client.deliver(connected(MINI), update("unreachable"))
+    client.answer(client.reads[1]!, LISTS)
+    expect(client.state.harnesses).toHaveLength(1)
   })
 
   it("keeps the latest of each issue and the recent turn replies, ignoring facts it does not fold", () => {
     const ISSUE = (title: string) =>
       `{"issue":{"issueId":"iss_1","projectId":"p1","number":1,"title":"${title}","status":"todo","sessions":[],"artifacts":[]}}`
 
-    const ended = (id: string, reply: string): Item =>
+    const ended = (id: string, reply: string, environmentId = LOCAL): Item =>
       JSON.parse(
-        `{"type":"session.execution.succeeded","eventId":"${id}","createdAt":3,"durable":{"aggregateId":"s1","seq":1,"version":1},"data":{"sessionId":"s1","executionId":1,"reply":"${reply}"}}`,
+        `{"type":"session.execution.succeeded","environmentId":"${environmentId}","eventId":"${id}","createdAt":3,"durable":{"aggregateId":"s1","seq":1,"version":1},"data":{"sessionId":"s1","executionId":1,"reply":"${reply}"}}`,
       )
 
     const client = ready()
@@ -250,14 +302,22 @@ describe("events after the lists", () => {
     client.deliver(
       event("issue.updated", ISSUE("one")),
       event("issue.updated", ISSUE("two")),
+      event("issue.updated", ISSUE("remote"), MINI),
       ended("evt_a", "Done."),
+      ended("evt_a", "Remote.", MINI),
       JSON.parse(
         `{"type":"session.renamed",${envelope()},"durable":{"aggregateId":"s1","seq":2,"version":1},"data":{"sessionId":"s1","title":"x"}}`,
       ),
     )
 
-    expect(client.state.issues.map((issue) => issue.title)).toEqual(["two"])
-    expect(client.state.replies).toEqual([{ sessionId: "s1", reply: { id: "evt_a", created: 3, reply: "Done." } }])
+    expect(client.state.issues.map((issue) => [issue.environmentId, issue.title])).toEqual([
+      [LOCAL, "two"],
+      [MINI, "remote"],
+    ])
+    expect(client.state.replies).toEqual([
+      { environmentId: LOCAL, sessionId: "s1", reply: { id: "evt_a", created: 3, reply: "Done." } },
+      { environmentId: MINI, sessionId: "s1", reply: { id: "evt_a", created: 3, reply: "Remote." } },
+    ])
     expect(client.state.sessions).toEqual(sessions)
     expect(
       client.deliver(...Array.from({ length: RECENT_REPLIES + 5 }, (_, i) => ended(`evt_${i}`, "r"))).state.replies,
@@ -302,7 +362,7 @@ describe("leading", () => {
   it("lets a session whose parent exited or was archived lead its own tree", () => {
     const root = sessionOf({ sessionId: "root", address: "t1r" })
     const child = sessionOf({ sessionId: "child", parentSessionId: "root", address: "t1r" })
-    const orphan = sessionOf({ sessionId: "orphan", parentSessionId: "gone", address: "t1r" })
+    const orphan = sessionOf({ sessionId: "orphan", parentSessionId: "root", environmentId: MINI, address: "mini/t1r" })
 
     expect(leading([root, child, orphan]).map((s) => [s.session.sessionId, s.parent])).toEqual([
       ["root", null],

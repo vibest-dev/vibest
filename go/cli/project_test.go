@@ -135,10 +135,10 @@ func TestProjectCloneStreamsSSEProgressAndHandlesFailures(t *testing.T) {
 	done := cloneServer("data: {\"progress\":\"Cloning into 'repo'...\"}\n\n" +
 		"data: {\"progress\":\"Receiving objects: 100%\"}\n\n" +
 		"data: {\"projectId\":\"prj_clone1234\",\"directory\":\"/code/repo\"}\n\n")
-	out := h.run(t, []string{"project", "clone", "https://example.com/repo.git", "--machine", "mini", "--directory", "custom"})
+	out := h.run(t, []string{"project", "clone", "https://example.com/repo.git", "--environment-id", peerEnvironmentID, "--directory", "custom"})
 	seen := <-done
 	configWant(t, out, 0, "{\"projectId\":\"prj_clone1234\",\"directory\":\"/code/repo\"}\n", "Cloning into 'repo'...\nReceiving objects: 100%\n")
-	if len(seen) != 2 || seen[1].Method != "POST" || seen[1].Route != "/api/project/clone" || seen[1].Body != `{"url":"https://example.com/repo.git","directory":"custom"}` || seen[1].Headers["vibest-machine"] != "mini" {
+	if len(seen) != 2 || seen[1].Method != "POST" || seen[1].Route != "/api/project/clone" || seen[1].Body != `{"url":"https://example.com/repo.git","directory":"custom"}` || seen[1].Headers[sock.HeaderEnvironmentID] != peerEnvironmentID {
 		t.Fatalf("clone requests %+v", seen)
 	}
 

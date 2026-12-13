@@ -183,7 +183,7 @@ const sendChecks: ReadonlyArray<Check> = [
         expect(
           countFacts(
             w,
-            "aggregate_id = ? AND type = 'session.inbox.enqueued.3' AND json_extract(data, '$.messageId') = ?",
+            "aggregate_id = ? AND type = 'session.inbox.enqueued.4' AND json_extract(data, '$.messageId') = ?",
             entryId,
             sent[0]!.id,
           ) === 1 &&
@@ -253,7 +253,7 @@ const sendChecks: ReadonlyArray<Check> = [
         expect(
           countFacts(
             w,
-            "aggregate_id = ? AND type = 'session.inbox.enqueued.3' AND json_extract(data, '$.sender.sessionId') = ?",
+            "aggregate_id = ? AND type = 'session.inbox.enqueued.4' AND json_extract(data, '$.sender.sessionId') = ?",
             siblingId,
             id,
           ) === 0,
@@ -316,7 +316,7 @@ const sendChecks: ReadonlyArray<Check> = [
           `missing a Forbidden refusal: ${written}`,
         )
         expect(
-          countFacts(w, "type = 'session.inbox.enqueued.3' AND json_extract(data, '$.sender.sessionId') = ?", id) === 0,
+          countFacts(w, "type = 'session.inbox.enqueued.4' AND json_extract(data, '$.sender.sessionId') = ?", id) === 0,
           `a session.inbox.enqueued names ${id} as sender`,
         )
       } finally {
@@ -617,7 +617,7 @@ const checks: ReadonlyArray<Check> = [
         )
         expect(inboxRows(w, "? IN (sender_session_id, about_session_id)", id) === 0, `rows sent by ${id}`)
         expect(
-          countFacts(w, "type = 'session.inbox.enqueued.3' AND json_extract(data, '$.sender.sessionId') = ?", id) === 0,
+          countFacts(w, "type = 'session.inbox.enqueued.4' AND json_extract(data, '$.sender.sessionId') = ?", id) === 0,
           `a session.inbox.enqueued names ${id} as sender`,
         )
       } finally {
@@ -769,7 +769,8 @@ const envelopeChecks: ReadonlyArray<Check> = [
         const creatorMessage = text(creatorRequest.at(-1))
         expect(
           creatorMessage.includes("<vibest-agent-message>") &&
-            creatorMessage.includes(`<session-id>${creatorShort}</session-id>`),
+            creatorMessage.includes(`<session-id>${creatorShort}</session-id>`) &&
+            creatorMessage.includes(`<environment-id>${w.environmentId}</environment-id>`),
           `the creator's message: ${creatorMessage}`,
         )
         const system = text(userRequest.find((x) => x.role === "system" || x.role === "developer"))

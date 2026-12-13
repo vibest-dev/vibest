@@ -1,4 +1,5 @@
-import { LOCAL } from "./vibest-model.ts"
+import type { ProjectGroup } from "./project-groups.ts"
+import type { SessionRef } from "./vibest-model.ts"
 
 export const TAB_PREFIX = "vibest-"
 export const LEGACY_SPACE = "vibest-projects"
@@ -89,9 +90,14 @@ export const spaceUpkeep = (
   return steps
 }
 
-export const tabSessionKey = (tab: string): string | null => {
+export const tabSessionRef = (tab: string, groups: readonly ProjectGroup[]): SessionRef | null => {
+  if (!isProjectTab(tab)) return null
   const name = local(tab)
-  const machine = name === tab ? LOCAL : tab.slice(0, tab.length - name.length - 1)
+  const machine = name === tab ? null : tab.slice(0, tab.length - name.length - 1)
 
-  return name.startsWith(TAB_PREFIX) ? `${machine}:${name.slice(TAB_PREFIX.length)}` : null
+  const owners = new Set(
+    groups.flatMap((g) => g.members.filter((m) => m.machine === machine).map((m) => m.environmentId)),
+  )
+
+  return owners.size === 1 ? { environmentId: [...owners][0]!, sessionId: name.slice(TAB_PREFIX.length) } : null
 }

@@ -2,9 +2,6 @@ import crypto from "node:crypto"
 import fs from "node:fs/promises"
 import path from "node:path"
 
-import { shared } from "./pool.ts"
-
-const dir = path.join(shared, "cache")
 const src = path.resolve(import.meta.dirname, "..")
 
 const TOOLS = [
@@ -111,7 +108,7 @@ export const cacheKeys = async (o: {
   }
 }
 
-export const cached = (key: string) =>
+export const cached = (key: string, dir: string) =>
   fs.stat(path.join(dir, key)).then(
     () => true,
     () => false,
@@ -120,7 +117,7 @@ export const cached = (key: string) =>
 export const rememberPasses = async (
   passes: ReadonlyArray<{ readonly key: string; readonly id: string }>,
   invariants: ReadonlyArray<string>,
-  into = dir,
+  into: string,
 ) => {
   if (invariants.length > 0) return
   await fs.mkdir(into, { recursive: true })

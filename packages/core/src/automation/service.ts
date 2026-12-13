@@ -2,6 +2,7 @@ import { Automation } from "@vibest/schema/automation"
 import { messageOf } from "@vibest/schema/error"
 import { Identifier } from "@vibest/schema/identifier"
 import { ProjectNotFound } from "@vibest/schema/project"
+import { Session as DomainSession } from "@vibest/schema/session"
 import { KeyedMutex } from "@vibest/util/keyed-mutex"
 import { LayerNode } from "@vibest/util/layer-node"
 import {
@@ -35,7 +36,7 @@ import { SessionStore } from "../session/store.ts"
 import { ToolOutput } from "../tool-output.ts"
 import { AutomationCode } from "./code.ts"
 import { AutomationEventStream } from "./event.ts"
-import { type CheckedTarget, DeliverySessionId, FAILED_RETRY, LATE_AFTER, createExecutor } from "./execute.ts"
+import { type CheckedTarget, FAILED_RETRY, LATE_AFTER, createExecutor } from "./execute.ts"
 import { AutomationNotice } from "./notice.ts"
 import {
   computeInitialDue,
@@ -71,9 +72,9 @@ const TIMER_KEY = "automation.next"
 
 const misfitReason = (problems: string) => `its script does not fit the current CodeMode API:\n${problems}`
 
-const checkedSend = (sessionId: DeliverySessionId): CheckedTarget => ({ type: "send", sessionId })
+const checkedSend = (sessionId: DomainSession.Id): CheckedTarget => ({ type: "send", sessionId })
 
-const acceptSession = (id: string) => Schema.decodeUnknownEffect(DeliverySessionId)(id).pipe(Effect.orDie)
+const acceptSession = (id: string) => Schema.decodeUnknownEffect(DomainSession.Id)(id).pipe(Effect.orDie)
 
 export interface Interface {
   readonly create: (input: CreateRequest) => Effect.Effect<Automation.Info, Automation.InvalidError | ProjectNotFound>
@@ -138,14 +139,14 @@ export const make = Effect.gen(function* () {
             "An agent target starts each run as a child of the session that created the automation, and a user-created automation has none; create it from a session, or give a session target",
         })
 
-      const owner = yield* sessionStore.getSession(creator)
+      const owner = Schema.is(DomainSession.Id)(creator) ? yield* sessionStore.getSession(creator) : undefined
 
       if (owner === undefined || archived(owner))
         return yield* new Automation.InvalidError({
           message: `The session that created this automation (${creator}) no longer exists; an agent target starts each run as its child`,
         })
 
-      if ((yield* sessionStore.sessionIdentity(creator))?.projectId !== projectId)
+      if (owner.projectId !== projectId)
         return yield* new Automation.InvalidError({
           message: `The session that created this automation (${creator}) moved to another project`,
         })
@@ -164,7 +165,7 @@ export const make = Effect.gen(function* () {
         message: `${id} belongs to another project; an automation sends only to a session of its own project (${projectId})`,
       })
 
-    return checkedSend(yield* acceptSession(id))
+    return checkedSend(id)
   })
 
   const notifyPaused = AutomationNotice.make({
@@ -173,14 +174,9 @@ export const make = Effect.gen(function* () {
     projectOf: (info) => projectOfAutomation(info),
     projectOfSession: (sessionId) =>
       sessionStore.resolveSession(sessionId).pipe(
-        Effect.flatMap((id) =>
-          Effect.all({
-            identity: sessionStore.sessionIdentity(id),
-            sessionId: acceptSession(id),
-          }),
-        ),
-        Effect.map(({ identity, sessionId: resolved }) =>
-          identity === undefined ? undefined : { projectId: identity.projectId, sessionId: resolved },
+        Effect.flatMap(sessionStore.sessionIdentity),
+        Effect.map((identity) =>
+          identity === undefined ? undefined : { projectId: identity.projectId, sessionId: identity.id },
         ),
         Effect.orElseSucceed(() => undefined),
       ),
@@ -198,7 +194,7 @@ export const make = Effect.gen(function* () {
     return directory
   })
 
-  const { pauseWith, executeRow, kept } = createExecutor({
+  const { pauseWith, executeRow, kept, checkSavedTarget } = createExecutor({
     store,
     notifyPaused,
     codemode,
@@ -311,6 +307,17 @@ export const make = Effect.gen(function* () {
   )
 
   const pauseMisfit = Effect.fn("Automation.pauseMisfit")(function* (info: Automation.Info) {
+    const target = yield* Effect.result(checkSavedTarget(info))
+
+    if (Result.isFailure(target)) {
+      const row = yield* store.getRow(info.automationId)
+
+      if (row !== undefined)
+        yield* pauseWith(row, yield* Clock.currentTimeMillis, target.failure.message, undefined, "target")
+
+      return
+    }
+
     if (info.action.type !== "code") return
     const checked = yield* AutomationCode.validateCode(codemode, info.action.code)
 
@@ -359,6 +366,8 @@ export const make = Effect.gen(function* () {
       }
     }
 
+    if (input.actor.type === "session" && input.actor.environmentId !== sessionStore.environmentId)
+      return yield* new Automation.InvalidError({ message: "An automation belongs to a local creator" })
     const creator = Automation.actorSessionId(input.actor)
 
     if (input.action.type === "prompt" && input.target === undefined && creator === undefined) {
@@ -443,6 +452,7 @@ export const make = Effect.gen(function* () {
     }
 
     if (info.status !== "paused") return info
+    yield* checkSavedTarget(info)
 
     if (info.action.type === "code") {
       const checked = yield* AutomationCode.validateCode(codemode, info.action.code)
@@ -520,6 +530,8 @@ export const make = Effect.gen(function* () {
       if (schedule?.nextDueAt != null && row.expiresAt !== null && schedule.nextDueAt > row.expiresAt)
         return yield* refuse("First trigger time is after expires time")
 
+      if (input.target === undefined && info.invalidTarget !== undefined)
+        return yield* refuse("Select a valid local target before editing this automation")
       const target = input.target ?? info.target
 
       if (target !== undefined) yield* checkTarget(Automation.actorSessionId(info.actor), info.projectId, target)

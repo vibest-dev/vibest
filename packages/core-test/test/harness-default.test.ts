@@ -2,6 +2,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { agentsLayer } from "@vibest/testkit/agents"
 import { memoryPluginHost } from "@vibest/testkit/bun"
 import { makePlugins } from "@vibest/testkit/session"
+import { testIdentity } from "@vibest/testkit/unit-helpers"
 import { Effect } from "effect"
 
 import { harnessesLayer, runtimesLayer, subscriptionsLayer } from "../../core/fakes/harnesses.ts"
@@ -15,7 +16,7 @@ const event = (harness: string | undefined, claude: boolean) => ({
   harness,
   provider: undefined,
   model: undefined,
-  machine: "local",
+  environmentId: testIdentity.id,
   runtime: undefined,
   parentRuntime: undefined,
   subscriptions: [],

@@ -3,7 +3,8 @@ import { Duration, Option, Schema } from "effect"
 import { CodeMode } from "./codemode.ts"
 import { GuidedError } from "./error.ts"
 import { SessionActor, UserActor } from "./event.ts"
-import { generatedId, SessionReference } from "./id.ts"
+import { generatedId } from "./id.ts"
+import { Selector as SessionSelector } from "./session-id.ts"
 
 export * as Automation from "./automation.ts"
 
@@ -98,7 +99,7 @@ export type Trigger = typeof Trigger.Type
 
 export const SendTarget = Schema.Struct({
   type: Schema.tag("send"),
-  sessionId: SessionReference,
+  sessionId: SessionSelector,
 }).annotate({
   identifier: "AutomationTargetSend",
   description: "Each run sends to this session of the automation's project, as vibest send does",
@@ -218,6 +219,7 @@ export const Info = Schema.Struct({
   timeZone: Schema.String,
   action: StoredAction,
   target: optional(Target),
+  invalidTarget: optional(Schema.String),
   expiresAt: optional(Schema.Number),
   status: Status,
   nextDueAt: optional(Schema.Number),

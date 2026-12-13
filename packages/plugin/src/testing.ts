@@ -14,7 +14,7 @@ import {
   type Scope,
 } from "effect"
 
-import type { Machine, MachineHooks, MachineNote, PluginOptions } from "./builtin/index.ts"
+import type { Environment, EnvironmentHooks, EnvironmentNote, PluginOptions } from "./builtin/index.ts"
 import type { Plugin } from "./builtin/plugin.ts"
 import type * as Runtime from "./builtin/runtime.ts"
 
@@ -241,17 +241,17 @@ export const runtimeContract = (
     )
   }).pipe(Effect.asVoid)
 
-export const machineHooks = (
+export const environmentHooks = (
   plugin: Plugin,
   options: PluginOptions = {},
 ): Effect.Effect<
   {
     readonly runtimes: ReadonlyArray<Runtime.RuntimeDefinition>
     readonly fire: (
-      hook: keyof MachineHooks,
-      event: Machine.Info,
+      hook: keyof EnvironmentHooks,
+      event: Environment.Info,
       runtime?: string,
-    ) => Effect.Effect<ReadonlyArray<MachineNote>>
+    ) => Effect.Effect<ReadonlyArray<EnvironmentNote>>
   },
   never,
   Scope.Scope
@@ -262,7 +262,7 @@ export const machineHooks = (
     const hooks: Array<{
       readonly name: string
       readonly runtime: string | undefined
-      readonly callback: (event: Machine.Info) => Effect.Effect<ReadonlyArray<MachineNote> | void>
+      readonly callback: (event: Environment.Info) => Effect.Effect<ReadonlyArray<EnvironmentNote> | void>
     }> = []
 
     const editor: Runtime.RuntimeEditor = {
@@ -280,7 +280,7 @@ export const machineHooks = (
       failed: () => undefined,
       agent: { hook: () => Effect.succeed(registration), transform: () => Effect.succeed(registration) },
       tool: { hook: () => Effect.succeed(registration) },
-      machine: {
+      environment: {
         hook: (name, callback, hookOptions) =>
           name === "connect.after" || name === "remove.after"
             ? Effect.sync(() => {
@@ -288,7 +288,7 @@ export const machineHooks = (
 
                 return registration
               })
-            : Effect.die(new Error(`unsupported hook machine.${String(name)}`)),
+            : Effect.die(new Error(`unsupported hook environment.${String(name)}`)),
       },
       runtime: { transform: (f) => Effect.sync(() => (f(editor), registration)) },
       harness: { transform: () => Effect.succeed(registration) },
@@ -309,7 +309,7 @@ export const machineHooks = (
       runtimes,
       fire: (hook, input, runtime) =>
         Effect.gen(function* () {
-          const notes: Array<MachineNote> = []
+          const notes: Array<EnvironmentNote> = []
 
           for (const entry of hooks)
             if (

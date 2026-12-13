@@ -1,25 +1,40 @@
 import { Effect, Schema } from "effect"
 
+import { EnvironmentEvent } from "./environment-event.ts"
 import { Event, InvalidDurableEvent } from "./event.ts"
-import { MachineEvent } from "./machine-event.ts"
 import { ProcessEvent } from "./process-event.ts"
 import { ProjectEvent } from "./project-event.ts"
 import { SessionEvent } from "./session-event.ts"
 
 export * as DurableEventManifest from "./durable-event-manifest.ts"
 
-export const PublicEvents = Event.inventory(...ProjectEvent.Public, ...SessionEvent.Public, ...MachineEvent.Public)
+export const PublicEvents = Event.inventory(...ProjectEvent.Public, ...SessionEvent.Public, ...EnvironmentEvent.Public)
 
 export const AllDurableDefinitions = Event.inventory(
   ...ProjectEvent.Public,
   ...ProjectEvent.Internal,
   ...SessionEvent.Durable,
   ...ProcessEvent.Internal,
-  ...MachineEvent.Durable,
-  ...MachineEvent.Internal,
+  ...EnvironmentEvent.Durable,
+  ...EnvironmentEvent.Internal,
 )
 
-export const DurableEvents = Event.durableMap(AllDurableDefinitions)
+const Historical = Event.inventory(
+  ...SessionEvent.Historical,
+  ...ProjectEvent.Historical,
+  ProcessEvent.HistoricalEnded,
+  ...EnvironmentEvent.Historical,
+)
+
+export const DurableEvents = Event.durableMap([...AllDurableDefinitions, ...Historical])
+const historical = Event.durableMap(Historical)
+
+export type ReadDefinition = AnyDurableDefinition | (typeof Historical)[number]
+
+export type ReadEvent = Event.Payload<ReadDefinition>
+
+export const isCurrent = (event: ReadEvent): event is DurableEvent =>
+  !historical.has(Event.versionedType(event.type, event.durable.version))
 
 export type PublicDurableDefinition = (typeof PublicEvents)[number]
 
@@ -56,8 +71,8 @@ export const isPublicEventType = (type: string): type is PublicEventType => Publ
 
 const decodePublic = Schema.decodeUnknownSync(Schema.toType(PublicFacts))
 
-export const toPublic = (event: DurableEvent): PublicDurableEvent | undefined =>
-  isPublicEventType(event.type)
+export const toPublic = (event: ReadEvent): PublicDurableEvent | undefined =>
+  isCurrent(event) && isPublicEventType(event.type)
     ? decodePublic({
         eventId: event.id,
         createdAt: event.created,
@@ -91,7 +106,7 @@ export const encodeData = <T>(definition: AnyDurableDefinition, data: T): Effect
     Effect.tap((json) => Schema.decodeUnknownEffect(definition.data)(JSON.parse(json), strict)),
   )
 
-export const decodeRow = (row: StoredRow): Effect.Effect<DurableEvent, InvalidDurableEvent> => {
+export const decodeRow = (row: StoredRow): Effect.Effect<ReadEvent, InvalidDurableEvent> => {
   const where = `event ${row.aggregateId} ${row.seq}`
 
   const refuse = (message: string) =>

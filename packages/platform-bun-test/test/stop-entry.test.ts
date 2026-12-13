@@ -7,6 +7,7 @@ import { HARNESS_EXIT_WAIT } from "@vibest/core/session/release"
 import { unwrapped } from "@vibest/core/session/replies"
 import { SessionStore } from "@vibest/core/session/store"
 import * as Platform from "@vibest/platform-bun/bun"
+import { Session } from "@vibest/schema/session"
 import {
   rootPending,
   FakeProcesses,
@@ -67,9 +68,10 @@ const workingPiRoot = Effect.gen(function* () {
   const projectId = yield* projectOf(repo)
   const root = (yield* sessionStore.lastOpenedRoot(projectId))!
   const origin = { runtime: runtimeOf(root), target: terminalOf(root)!.target }
+  const child = Session.Id.make("ses_aaaaaaaaaaaa0000000000000A")
   yield* sessionStore.insertSession(
     {
-      id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      id: child,
       agent: "general",
       name: "n",
       harnessId: "pi",
@@ -90,7 +92,7 @@ const workingPiRoot = Effect.gen(function* () {
     { parentSessionId: root.id },
   )
   yield* inboxStore.insertInbox({
-    sessionId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    sessionId: child,
     text: "waiting for the root session",
   })
 

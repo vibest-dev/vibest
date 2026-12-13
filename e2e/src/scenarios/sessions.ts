@@ -446,7 +446,7 @@ const checks: ReadonlyArray<Check> = [
           "vibest doctor to report the limit",
           async () =>
             (doctor = (await w.vibest(["doctor"], { cwd: p.repo, env: p.env })).stdout).includes(
-              "at most 2 live harness processes on this machine",
+              "at most 2 live harness processes in this environment",
             ),
           30_000,
         )
@@ -509,7 +509,7 @@ const checks: ReadonlyArray<Check> = [
           "vibest doctor to report the limit",
           async () =>
             (await w.vibest(["doctor"], { cwd: p.repo, env: p.env })).stdout.includes(
-              "at most 2 live harness processes on this machine",
+              "at most 2 live harness processes in this environment",
             ),
           30_000,
         )

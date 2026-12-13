@@ -9,7 +9,7 @@ const bytes = (s: string): Uint8Array => Buffer.from(s, "utf8")
 describe("SseResponse", () => {
   it("reads events split anywhere, including inside a multi-byte character", () => {
     const whole = bytes(
-      'HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n: keep-alive\n\ndata: {"type":"project.updated","name":"é"}\n\ndata: {"type":"machine.removed","machine":"m"}\n\n',
+      'HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n: keep-alive\n\ndata: {"type":"project.updated","environmentId":"a","name":"é"}\n\ndata: {"type":"environment.removed","environmentId":"a","data":{"environmentId":"m"}}\n\n',
     )
 
     const sse = new SseResponse()
@@ -18,7 +18,7 @@ describe("SseResponse", () => {
     expect(sse.status).toBe(200)
     expect(frames).toEqual(
       JSON.parse(
-        '[{"result":[{"type":"project.updated","name":"é"}]},{"result":[{"type":"machine.removed","machine":"m"}]}]',
+        '[{"result":[{"type":"project.updated","environmentId":"a","name":"é"}]},{"result":[{"type":"environment.removed","environmentId":"a","data":{"environmentId":"m"}}]}]',
       ),
     )
   })

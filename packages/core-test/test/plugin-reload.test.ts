@@ -12,6 +12,7 @@ import {
 import { Hooks } from "@vibest/core/plugin/hooks"
 import * as PluginHost from "@vibest/core/plugin/host"
 import { Plugin } from "@vibest/plugin/builtin"
+import { Environment } from "@vibest/schema/environment"
 import { agentsLayer } from "@vibest/testkit/agents"
 import { memoryPluginHost } from "@vibest/testkit/bun"
 import * as Platform from "@vibest/testkit/platform"
@@ -156,7 +157,7 @@ describe("plugins: activation", () => {
   )
 
   it.effect(
-    "a reload does not cut short a machine hook in flight either: agent and machine hooks share one scope rule",
+    "a reload does not cut short an environment hook in flight either: agent and environment hooks share one scope rule",
     () =>
       host((h) =>
         Effect.gen(function* () {
@@ -166,7 +167,7 @@ describe("plugins: activation", () => {
           const slow = Plugin.define({
             id: "slow",
             effect: (ctx) =>
-              ctx.machine.hook("connect.after", () =>
+              ctx.environment.hook("connect.after", () =>
                 Deferred.succeed(entered, undefined).pipe(
                   Effect.andThen(Deferred.await(gate)),
                   Effect.as([{ message: "finished" }]),
@@ -177,10 +178,10 @@ describe("plugins: activation", () => {
           yield* h.activate([candidate("slow", "1", slow)])
 
           const connecting = yield* Effect.forkChild(
-            h.service.machine("connect.after", {
-              name: "mb",
+            h.service.environment("connect.after", {
+              name: Environment.Name.make("mb"),
               target: { type: "ssh", destination: "b-host" },
-              machineId: "b-id",
+              environmentId: Environment.Id.make("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"),
               status: "connected",
               runtimes: [],
             }),

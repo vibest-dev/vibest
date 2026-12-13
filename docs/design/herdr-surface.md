@@ -22,11 +22,11 @@ default server, the empty `plugins/config/vibest` directory removed, no plugin c
 | Environment for the agent                                                            | `env` on `tab.create` reaches the root pane's shell                                                                                                                                                                                              | Verified: `VIBEST_SESSION_ID` echoed in the pane                                                                           |
 | Environment after a herdr server restart                                             | **Lost.** Restored panes start a new shell without the creation `env`                                                                                                                                                                            | Verified: `ENV=[]` after stop and start                                                                                    |
 | Pane ids after a server restart                                                      | Kept (`w1:p2`, `w1:p4`)                                                                                                                                                                                                                          | Verified                                                                                                                   |
-| Pane ids past `p9`                                                                   | Carry uppercase, which an agent name must not: agents are named after the vibest session (`s-<id>`), not the pane                                                                                                                                | Verified (runtime-herdr test)                                                                                              |
+| Pane ids past `p9`                                                                   | Carry uppercase, which an agent name must not: agents are named after the vibest session (`s-<id>`), not the pane                                                                                                                                | Verified (past live check)                                                                                                 |
 | Start the agent                                                                      | `agent.start { name, kind, pane_id, args }` into the tab's root pane                                                                                                                                                                             | Documented (schema); omac already uses it                                                                                  |
-| Prompt a just-started agent                                                          | `agent.prompt` fails `agent_not_ready` while the `agent.start` launch is pending; herdr marks the agent ready only when `agent.get` reads it after the settle delay, so each try reads it first                                                  | Verified (runtime-herdr test)                                                                                              |
+| Prompt a just-started agent                                                          | `agent.prompt` fails `agent_not_ready` while the `agent.start` launch is pending; herdr marks the agent ready only when `agent.get` reads it after the settle delay, so each try reads it first                                                  | Verified (past live check)                                                                                                 |
 | Worktree grouping                                                                    | herdr groups worktrees at **workspace** level only: `worktree.create/open` make a new workspace grouped under the source workspace. A tab whose cwd is a worktree is not linked: `worktree list` shows that worktree with no `open_workspace_id` | Verified                                                                                                                   |
-| Close the last pane of a main checkout's workspace                                   | Closes the whole worktree group, the linked worktrees' workspaces too, so vibest first moves that pane into a workspace of its own; a linked worktree's workspace, or one without a worktree, closes only itself                                 | Verified (runtime-herdr test)                                                                                              |
+| Close the last pane of a main checkout's workspace                                   | Closes the whole worktree group, the linked worktrees' workspaces too, so vibest first moves that pane into a workspace of its own; a linked worktree's workspace, or one without a worktree, closes only itself                                 | Verified (past live check)                                                                                                 |
 | What herdr shows for the tab                                                         | The tab label (any text, e.g. `reviewer · claude`) in the tab bar and the `tab` token of Agent rows; the Agent row shows the agent name, or `display_agent` when reported                                                                        | Verified (tab label, pane fields); rendering in a client not observed (headless)                                           |
 
 Pane metadata (`pane.report_metadata`, CLI `herdr pane report-metadata`):
@@ -141,21 +141,10 @@ Verified read-only against the user's saved machines (`herdr machine status --js
 - The UI combines agents of all connected machines, with a `machine` token in default Agent rows; the agent view
   filter applies across machines.
 
-So: **herdr reaches a remote runtime, but not a remote vibest.** A local vibestd can start, prompt, read, and
-watch agents on a saved machine through `herdr --machine` (or by spawning `ssh <target> herdr --session <s>
-remote-api-bridge` itself for subscriptions). vibest still needs:
-
-1. **A way back from the remote machine.** Harness integrations (hooks, `vibest send`, the guard) run on the
-   remote host and must reach vibestd: a remote `vibest` with a reverse SSH tunnel to vibestd's socket, or a
-   small machine agent. herdr gives nothing here.
-2. **Workspace types on the remote filesystem**: `worktree.create` is forwarded, but repository copies
-   (`project create --from`), the `isolated` type's cleanup, and git state in results need remote file and git
-   access (SSH commands or the machine agent).
-3. **Harness setup per machine**: CLIs, their logins (Subscriptions, D10), and the vibest harness plugins
-   (`harnesses/`, loaded at launch) installed on the remote host.
-4. **Offline detection**: `herdr machine status --json` (`reachable`) plus SSH failures map to Machine offline;
-   herdr never retries a failed request.
-5. **Minimum remote herdr**: one that supports API forwarding (0.9.5 does; the older one here does not).
+**What this means for Vibest.** A saved herdr machine reaches the remote runtime, not the remote vibestd.
+Each environment runs its own vibestd beside its harnesses, plugins, integrations and checkouts. Vibest uses its
+own SSH connection for HTTP requests and returns. The herdr profile only lets a person see and use remote
+terminals. Its reachability is separate from the Vibest environment's connection state.
 
 Proved by E2E M7 (isolated `XDG_STATE_HOME`, `XDG_CONFIG_HOME`, `XDG_RUNTIME_DIR` and sessions on both sides, a fake
 `ssh` that runs B's commands in B's environment): `herdr machine list --json` is an array of `{id, label, target,
@@ -163,13 +152,13 @@ session, enabled, selected}` with the target as typed (`b-host`); a non-interact
 exits 0 ("Saved SSH machine … Remote server is ready."), against a host without herdr exits non-zero and saves
 nothing, and against a session whose server is not its own session leader (`herdr server` started from a shell)
 exits 1 with "remote server is not ready for saved machines; machine was not saved" and stops nothing; a session that
-vibestd started with `herdr server --session default` spawned detached (`setsid`, for an agent `run --machine`
-opened there) reports `detached_server_daemon: true` in `herdr status server --json`, and the saved machine keeps
+vibestd started with `herdr server --session default` spawned detached (`setsid`, for a remote run) reports
+`detached_server_daemon: true` in `herdr status server --json`, and the saved machine keeps
 reaching it after it is stopped and vibestd starts it again; `herdr --machine
 <label-or-id> agent get <name>` reaches B's agent. herdr's ssh calls are `ssh -C -F <its config> -S
 <control path> -o ControlMaster=auto -o ControlPersist=600 -T <target> …`, with options after the target too, and
-scripts on stdin through `/bin/sh -s`. vibest mirrors its machines into these saved machines:
-[multi-machine.md](multi-machine.md#terminals-on-other-machines).
+scripts on stdin through `/bin/sh -s`. The runtime plugin mirrors environments into saved herdr machines:
+[terminal views](multi-environment.md#terminals-in-other-environments).
 
 ## 4. Recommendations
 
@@ -191,12 +180,8 @@ need its own cleanup. Because env is lost on restart, the agent's identity must 
 - agent view (open question 5): set only on an explicit user action (`plugin:vibest` source), clear with the
   source guard, never set automatically; it is a shared single slot.
 
-**Machines.** Use herdr saved machines as the **runtime** transport (`MachineTransport` for the Runtime port:
-one `remote-api-bridge` SSH process per request and per subscription, the same JSON as the local socket), and
-decide separately the **vibest-side** transport for hooks and Workspace types. Smallest option: install `vibest`
-on the remote host and give it vibestd's socket over an SSH reverse-forwarded socket, so hooks and `vibest send`
-work unchanged, and run Workspace type steps as SSH commands. A machine agent is only needed if that proves too
-fragile.
+**Machines.** Keep herdr labels, machine IDs and SSH profiles at the runtime boundary. Vibest routes by the
+environment UUID; a saved herdr machine is not a route for hooks or worktree operations.
 
 ## 5. Blockers and open items
 
@@ -214,13 +199,13 @@ fragile.
   taken for the earlier terminal's agent. A named terminal is only the agent `open` named while it still sits in that
   pane; an unnamed one (the entry session, whose harness a shell ran) is the agent herdr detected holding the pane, never
   a named one. A pane another agent holds is never closed or read as this terminal: `state` answers `not_found`,
-  which core reads as absent. `Machine.target` is the caller's herdr location as JSON, read only by runtime-herdr.
+  which core reads as absent. The runtime’s `open` target is the caller's herdr location as JSON, read only by runtime-herdr.
 - **Agent names.** A vibest session's agent is `s-` and the first 30 hex digits of its id (herdr allows
   `[a-z][a-z0-9_-]{0,31}`), so `herdr agent list` shows which session runs where; any other agent `open` starts is
   `vbt-` and random hex. Never the pane id: it is reused and carries uppercase (`w1:pC`). herdr's `done` is `idle`.
-- **open.** An agent another machine started (`remote`, from `remote.run`) opens in herdr's default session `default`
+- **open.** An agent another environment started (`remote`, from `remote.run`) opens in herdr's default session `default`
   (`DEFAULT_SESSION_NAME`, also what `herdr machine add` uses without `--remote-session`), never beside a pane, so the
-  machine that started it can save that session as a herdr machine. Otherwise the session is `near`'s, else the
+  environment that started it can save that session as a herdr machine. Otherwise the session is `near`'s, else the
   caller's location, else `HERDR_SOCKET_PATH`, else `vibest`. A missing session is started with `herdr server
   --session <s>` spawned detached, so the server is its own session leader, as herdr saved machines require. `near`
   places the terminal only while its pane exists; a stale one (closed while vibestd was down, or herdr restarted)

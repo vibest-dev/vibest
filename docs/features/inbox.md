@@ -26,7 +26,7 @@ with `vibest interrupt`, and the message is the next input delivered, alone in a
 message queued earlier. Several steered messages waiting together go newest first, each alone. Messages already queued
 stay in the queue and are delivered afterwards, batched as in S2 and S70 (a message from the user goes apart from
 messages from sessions, plugins and vibest, which can put one in a later execution). It needs the right to interrupt
-that session as well as to send to it, and reaches only sessions on this machine. On an idle session it is a plain
+that session as well as to send to it, so a routed steer must reach the owner live. A queued return to the sender’s origin cannot steer ([M2](environments.md#m2-messages-survive-a-lost-connection)). On an idle session it is a plain
 send, a session waiting for a free slot keeps its place, and on a session with no live process it is plain pending
 input, which starts or resumes the session.
 
@@ -72,7 +72,7 @@ earliest inbox row.
 ## S11. Claude root session inbox
 
 A Claude root session takes its messages from vibestd when it is idle, one batch at a time; the batch opens an execution when Claude starts it
-and is recorded as that execution's input; a message from a session still arrives as `Message from @General · <title> (<id>)` plus its first line, with its context after the
+and is recorded as that execution's input; a message from a session still arrives as `Message from @General · <title> (<id> on <uuid>)` plus its first line, with its context after the
 conversation is cleared, and after the root session is stopped and resumed in the same pane.
 
 ## S12. Pi root session inbox and its screen

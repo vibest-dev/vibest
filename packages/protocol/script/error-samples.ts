@@ -18,6 +18,13 @@ interface JsonObject {
 const literalJson = (literal: SchemaAST.LiteralValue): Json => (Predicate.isBigInt(literal) ? Number(literal) : literal)
 
 const sample = (ast: SchemaAST.AST, name: string): Json => {
+  if (SchemaAST.isString(ast) && ast.checks !== undefined) {
+    const valid = Schema.is(Schema.make(ast))
+    const value = [name, "00000000-0000-4000-8000-000000000001"].find(valid)
+
+    if (value !== undefined) return value
+  }
+
   if (SchemaAST.isNumber(ast)) return 1
 
   if (SchemaAST.isBoolean(ast)) return true

@@ -8,7 +8,7 @@ it counts as working.
 
 `vibest status` when no vibestd runs prints this client and says vibestd is not running; `vibest server status` says
 `"status": "stopped"` and names its socket and log file. Neither starts anything. Once vibestd runs, `vibest server status`
-says `"status": "running"` and gives its pid and version as well. `vibest status` prints vibestd's own `server.ping` answer as `server` (null when it is not running) and its `experimental.machine.load` answer as `load`.
+says `"status": "running"` and gives its pid and version as well. `vibest status` prints vibestd's own `server.ping` answer as `server` (null when it is not running) and its `experimental.environment.load` answer as `load`.
 
 ## D2. Starting the server
 
@@ -32,7 +32,7 @@ with `--yes`.
 A request without the vibest protocol header, or with an old value, is refused as a protocol mismatch, and vibestd
 keeps answering. `server.ping`, `server.stop` and `hook.executionEnd` are the exceptions: they are accepted without
 that header, so an older vibest can still inspect or stop this vibestd and an older integration can still deliver a
-turn's reply after an upgrade. A call from another machine (it sends `via`) is checked against this vibestd's
+turn's reply after an upgrade. A call from another environment (it sends `via`) is checked against this vibestd's
 generation (`vibest-generation`), not the protocol header. A different generation is refused as a generation mismatch.
 
 ## D6. Caller roles
@@ -68,7 +68,7 @@ than the deadline.
 
 ## D12. Log file
 
-vibestd writes `vibestd.log` in the vibest home itself, one logfmt line per entry, and a foreground vibestd prints that path. The file stays bounded while vibestd runs: a vibestd that starts over a log larger than 10 MiB leaves at most the last 5 MiB, from a line boundary, later lines follow that tail, and it trims the same way before the first lines it writes after each hour; no line vibestd writes is lost or cut by a trim. A normal response below 400 is not a line in the log. A normal response of 400 or more is `Sent HTTP response` (method, url and status), with no cause. A failed exit is a different line: its cause, not that response line. A typed endpoint failure of 500 or more also logs `request failed` with the endpoint (503 as a warning). A disconnected machine's 503, a response that will not encode, and a framework defect are logged on their own, not as that endpoint line. None of these lines is the text of a message, a prompt or a terminal.
+vibestd writes `vibestd.log` in the vibest home itself, one logfmt line per entry, and a foreground vibestd prints that path. The file stays bounded while vibestd runs: a vibestd that starts over a log larger than 10 MiB leaves at most the last 5 MiB, from a line boundary, later lines follow that tail, and it trims the same way before the first lines it writes after each hour; no line vibestd writes is lost or cut by a trim. A normal response below 400 is not a line in the log. A normal response of 400 or more is `Sent HTTP response` (method, url and status), with no cause. A failed exit is a different line: its cause, not that response line. A typed endpoint failure of 500 or more also logs `request failed` with the endpoint (503 as a warning). A disconnected environment's 503, a response that will not encode, and a framework defect are logged on their own, not as that endpoint line. None of these lines is the text of a message, a prompt or a terminal.
 
 ## D13. Stopping the server
 
@@ -117,9 +117,9 @@ of a file holding the whole answer, its size, the TypeScript type of what it hol
 holds. The CLI sends it only from an agent session (`VIBEST_SESSION_ID` set) on a command that prints a server answer;
 a person running a command always gets the whole answer. This is a buffered JSON 200 only: an event stream, an empty
 answer, an error and a smaller JSON answer stay as they are. It holds on the Unix socket and the TCP listener, and for
-a call sent to another machine with `--machine`: ids in the peer body are localized on the caller first, then the spill
-file is written on the caller's machine (`prefer` is not forwarded). An unknown target is `404 MachineNotFound`. A
-local generation preflight that refuses the peer is `MachineIncompatible`; a peer that refuses the protocol answers
+a call routed with `--environment-id <uuid>`: the caller projects declared views, leaving session IDs and ordinary
+text alone, then writes the file locally (`prefer` is not forwarded). An unknown UUID is `404 EnvironmentNotFound`.
+A generation mismatch detected here is `EnvironmentIncompatible`; a peer that refuses the protocol answers
 `409 ProtocolRejected`. A session's file goes to its own folder in the
 project scratchpad (`<scratchpad>/<sessionId>/`); another client that asks without a session gets its file in
 `~/.vibest/tool-output`. The file is named by

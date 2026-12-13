@@ -1,10 +1,13 @@
 import { assert, describe, it } from "@effect/vitest"
-import { REPAIR_PAUSE } from "@vibest/core/machine/machines"
-import { MACHINE_TIMEOUT } from "@vibest/core/plugin"
+import { cliHeaders, withHeaders } from "@vibest/client/client"
+import { REPAIR_PAUSE } from "@vibest/core/environment/environments"
+import { ENVIRONMENT_TIMEOUT } from "@vibest/core/plugin"
 import type { RunInput } from "@vibest/core/session"
-import { type Machine, Plugin } from "@vibest/plugin/builtin"
+import { type Environment, Plugin } from "@vibest/plugin/builtin"
+import { sessionHeaders } from "@vibest/protocol/protocol"
+import { ENVIRONMENT_ID_HEADER } from "@vibest/schema/headers"
 import { FakeRuntime, PluginHost, until, untilVirtual, yieldToIo } from "@vibest/testkit/fakes"
-import { entryOn, fakeRuns, Net, onB, repoStack, ssh } from "@vibest/testkit/machines-fakes"
+import { entryOn, fakeRuns, MB, Net, repoStack, ssh } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
 import { Duration, Effect, Fiber, PubSub, Stream } from "effect"
 import { TestClock } from "effect/testing"
@@ -13,8 +16,8 @@ type Side = {
   readonly id: string
   readonly link: Record<string, string>
   readonly mirror: Map<string, string>
-  readonly connects: Array<Machine.Info>
-  readonly removes: Array<Machine.Info>
+  readonly connects: Array<Environment.Info>
+  readonly removes: Array<Environment.Info>
   refuse: boolean
   hang: boolean
 }
@@ -31,7 +34,7 @@ const side = (id: string): Side => ({
 
 const unused = () => Effect.die(new Error("not used in this test"))
 
-const coreOf = (event: Machine.Info) => event.runtimes?.find((r) => r.runtime === "view")?.link?.core
+const coreOf = (event: Environment.Info) => event.runtimes?.find((r) => r.runtime === "view")?.link?.core
 
 const viewPlugin = (s: Side) =>
   Plugin.define({
@@ -49,9 +52,9 @@ const viewPlugin = (s: Side) =>
             close: unused,
             events: Stream.never,
             link: () => Effect.succeed(s.link),
-            locate: (machine, sessions) =>
+            locate: (peer, sessions) =>
               Effect.sync(() => {
-                const name = s.mirror.get(machine.link?.core ?? "")
+                const name = s.mirror.get(peer.link?.core ?? "")
 
                 return name === undefined
                   ? { missing: true, terminals: new Map() }
@@ -63,7 +66,7 @@ const viewPlugin = (s: Side) =>
               }),
           }),
         )
-        yield* ctx.machine.hook(
+        yield* ctx.environment.hook(
           "connect.after",
           (event) =>
             Effect.suspend(() => {
@@ -81,7 +84,7 @@ const viewPlugin = (s: Side) =>
             }),
           { runtime: "view" },
         )
-        yield* ctx.machine.hook(
+        yield* ctx.environment.hook(
           "remove.after",
           (event) =>
             Effect.sync(() => {
@@ -95,14 +98,16 @@ const viewPlugin = (s: Side) =>
 
 const crasher = Plugin.define({
   id: "crasher",
-  effect: (ctx) => ctx.machine.hook("remove.after", () => Effect.die(new Error("boom"))),
+  effect: (ctx) => ctx.environment.hook("remove.after", () => Effect.die(new Error("boom"))),
 })
 
 const counting = (seen: Array<string>) =>
   Plugin.define({
     id: "counting",
     effect: (ctx) =>
-      ctx.machine.hook("connect.after", (event) => Effect.sync(() => void seen.push(event.name)), { runtime: "other" }),
+      ctx.environment.hook("connect.after", (event) => Effect.sync(() => void seen.push(event.name)), {
+        runtime: "other",
+      }),
   })
 
 const pair = (extra: ReadonlyArray<Plugin.Plugin> = [], options: { readonly late?: boolean } = {}) =>
@@ -121,40 +126,46 @@ const pair = (extra: ReadonlyArray<Plugin.Plugin> = [], options: { readonly late
     net.route("b-host", b.layout.socket)
 
     const added = yield* a.cli(
-      a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: ssh("b-host") } }),
+      a.raw["server.environment"]["environment.add"]({ payload: { name: MB, target: ssh("b-host") } }),
     )
 
     yield* until(
-      a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
+      a.cli(a.raw["server.environment"]["environment.list"]({}).pipe(Effect.map((page) => page.data))),
       (rows) => rows[0]?.status === "connected",
     )
-    const { asEntry: here } = yield* entryOn(a)
+    const { asEntry: here, entryId } = yield* entryOn(a)
+
+    const onPeer = <A, E>(effect: Effect.Effect<A, E>) =>
+      withHeaders(effect, {
+        ...sessionHeaders({ sessionId: entryId, projectId: a.project }),
+        [ENVIRONMENT_ID_HEADER]: b.id,
+      })
 
     const runOnB = (runtime = "view") =>
       here(
         a.raw["server.session"]["session.run"]({
-          payload: { agent: "general", machine: "mb", prompt: "x", callerEnv: {}, runtime },
+          payload: { agent: "general", environmentId: b.id, prompt: "x", callerEnv: {}, runtime },
         }),
       )
 
     const listed = (id: string) =>
       Effect.map(here(a.raw["server.session"]["session.list"]({ headers: {}, query: {} })), (r) =>
-        r.data.find((row) => row.sessionId === id)!,
+        r.data.find((row) => row.sessionId === id && row.environmentId === b.id)!,
       )
 
-    return { net, A, B, a, b, added, here, runOnB, listed, ran }
+    return { net, A, B, a, b, added, onPeer, runOnB, listed, ran }
   })
 
 const runs = <A, E, R>(effect: Effect.Effect<A, E, R>) => effect.pipe(Effect.scoped, Effect.provide(Platform.services))
 
-describe("another machine's terminals here", () => {
-  it.effect("Machine.Add fires machine.connect.after once with B's runtimes and links; notes come back", () =>
+describe("another environment's terminals here", () => {
+  it.effect("Environment.Add fires environment.connect.after once with B's runtimes and links; notes come back", () =>
     runs(
       Effect.gen(function* () {
         const { A, b, a, added } = yield* pair()
         assert.lengthOf(A.connects, 1)
         const event = A.connects[0]!
-        assert.deepStrictEqual([event.name, event.target, event.machineId], ["mb", ssh("b-host"), b.id])
+        assert.deepStrictEqual([event.name, event.target, event.environmentId], ["mb", ssh("b-host"), b.id])
         assert.deepStrictEqual(
           event.runtimes?.map((r) => [r.runtime, r.status, r.link]),
           [
@@ -166,7 +177,11 @@ describe("another machine's terminals here", () => {
           { message: "mb's herdr agents cannot be shown here; vibest read <id> reads them" },
           { plugin: "view-a", message: "added mb" },
         ])
-        const [row] = yield* a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data)))
+
+        const [row] = yield* a.cli(
+          a.raw["server.environment"]["environment.list"]({}).pipe(Effect.map((page) => page.data)),
+        )
+
         assert.deepStrictEqual(row!.here, [
           {
             runtime: "herdr",
@@ -187,22 +202,23 @@ describe("another machine's terminals here", () => {
     ),
   )
 
-  it.effect("the runtime forgot B: List, Get and run --machine call connect on the owner first", () =>
+  it.effect("the runtime forgot B: List, Get and run --environment-id call connect on the owner first", () =>
     runs(
       Effect.gen(function* () {
-        const { A, a, here, runOnB, listed } = yield* pair()
+        const { A, a, b, onPeer, runOnB, listed } = yield* pair()
         const ran = yield* runOnB()
         const row = yield* listed(ran.sessionId)
-        assert.deepStrictEqual(row.terminal, { runtime: "view", target: { id: `mb/${onB(ran.sessionId)}` } })
+        assert.deepStrictEqual(row.terminal, { runtime: "view", target: { id: `mb/${ran.sessionId}` } })
         assert.lengthOf(A.connects, 1)
         const events = (yield* a.run(FakeRuntime)).events
         const foreign = { id: `${row.terminal!.target["id"]}@/a.sock` }
 
-        const status = here(a.raw["server.session"]["session.status"]({ headers: {} })).pipe(
+        const status = onPeer(a.raw["server.session"]["session.status"]({ headers: {} })).pipe(
           Effect.map((all) => all[ran.sessionId]),
         )
 
         const before = yield* status
+        assert.strictEqual(before?.environmentId, b.id)
         yield* PubSub.publish(events, { type: "status", terminal: foreign, status: "working" })
         yield* PubSub.publish(events, { type: "exited", terminal: foreign })
         yield* yieldToIo
@@ -212,9 +228,18 @@ describe("another machine's terminals here", () => {
         assert.lengthOf(A.connects, 2)
         A.mirror.clear()
 
-        const got = yield* here(a.raw["server.session"]["session.get"]({ params: { sessionId: ran.sessionId } }))
+        const got = yield* onPeer(a.raw["server.session"]["session.get"]({ params: { sessionId: ran.sessionId } }))
+
+        const direct = yield* withHeaders(
+          a.raw["server.session"]["session.list"]({ headers: {}, query: { allProjects: true } }),
+          { ...cliHeaders(), [ENVIRONMENT_ID_HEADER]: b.id },
+        )
 
         assert.deepStrictEqual(got.session.terminal, row.terminal)
+        assert.deepStrictEqual(
+          direct.data.find((session) => session.sessionId === ran.sessionId)?.terminal,
+          row.terminal,
+        )
         assert.lengthOf(A.connects, 3)
         A.mirror.clear()
         const again = yield* runOnB()
@@ -225,11 +250,11 @@ describe("another machine's terminals here", () => {
         const plain = yield* listed(other.sessionId)
         assert.deepStrictEqual(plain.terminal, {
           runtime: "herdr",
-          machine: "mb",
-          target: { id: `t-${onB(other.sessionId)}` },
+          environmentId: b.id,
+          target: { id: `t-${other.sessionId}` },
         })
 
-        const shown = yield* here(
+        const shown = yield* onPeer(
           a.raw["server.session"]["session.read"]({ params: { sessionId: ran.sessionId }, query: {} }),
         )
 
@@ -237,7 +262,7 @@ describe("another machine's terminals here", () => {
         A.refuse = true
         A.mirror.clear()
 
-        const unseen = yield* here(
+        const unseen = yield* onPeer(
           a.raw["server.session"]["session.read"]({ params: { sessionId: ran.sessionId }, query: {} }),
         )
 
@@ -262,7 +287,7 @@ describe("another machine's terminals here", () => {
           )
           const queued = yield* Effect.forkChild(listed(ran.sessionId))
           yield* yieldToIo
-          yield* TestClock.adjust(MACHINE_TIMEOUT)
+          yield* TestClock.adjust(ENVIRONMENT_TIMEOUT)
           yield* Fiber.join(first)
           yield* Fiber.join(queued)
           yield* TestClock.adjust(Duration.seconds(1))
@@ -273,7 +298,7 @@ describe("another machine's terminals here", () => {
   )
 
   it.effect(
-    "a runtime plugin loaded after machine add: connect reaches only hooks for its runtime, with no reconnect; ls then shows the address",
+    "a runtime plugin loaded after environment add: connect reaches only hooks for its runtime, with no reconnect; ls then shows the address",
     () =>
       runs(
         Effect.gen(function* () {
@@ -292,68 +317,76 @@ describe("another machine's terminals here", () => {
           assert.strictEqual(net.argv.length, dials, "no reconnect")
           assert.deepStrictEqual((yield* listed(ran.sessionId)).terminal, {
             runtime: "view",
-            target: { id: `mb/${onB(ran.sessionId)}` },
+            target: { id: `mb/${ran.sessionId}` },
           })
         }),
       ),
   )
 
-  it.effect("a repair that fails: the note and no address; paused 30 s for ls; run --machine tries and starts", () =>
-    runs(
-      Effect.gen(function* () {
-        const { A, ran: onBSide, runOnB, listed } = yield* pair()
-        const ran = yield* runOnB()
-        A.refuse = true
-        A.mirror.clear()
-        const row = yield* listed(ran.sessionId)
-        assert.deepStrictEqual(row.terminal, {
-          runtime: "view",
-          machine: "mb",
-          target: { id: `t-${onB(ran.sessionId)}` },
-        })
-        assert.lengthOf(A.connects, 2)
-        yield* listed(ran.sessionId)
-        assert.lengthOf(A.connects, 2, "within the pause")
-        yield* TestClock.adjust(REPAIR_PAUSE)
-        yield* listed(ran.sessionId)
-        assert.lengthOf(A.connects, 3, "after the pause")
-        const started = yield* runOnB()
-        assert.lengthOf(A.connects, 4, "run --machine does not wait for the pause")
-        assert.deepStrictEqual(started.notes, [{ message: "cannot add; fix: add by hand" }])
-        assert.lengthOf(onBSide, 2)
-      }),
-    ),
+  it.effect(
+    "a repair that fails: the note and no address; paused 30 s for ls; run --environment-id tries and starts",
+    () =>
+      runs(
+        Effect.gen(function* () {
+          const { A, b, ran: onBSide, runOnB, listed } = yield* pair()
+          const ran = yield* runOnB()
+          A.refuse = true
+          A.mirror.clear()
+          const row = yield* listed(ran.sessionId)
+          assert.deepStrictEqual(row.terminal, {
+            runtime: "view",
+            environmentId: b.id,
+            target: { id: `t-${ran.sessionId}` },
+          })
+          assert.lengthOf(A.connects, 2)
+          yield* listed(ran.sessionId)
+          assert.lengthOf(A.connects, 2, "within the pause")
+          yield* TestClock.adjust(REPAIR_PAUSE)
+          yield* listed(ran.sessionId)
+          assert.lengthOf(A.connects, 3, "after the pause")
+          const started = yield* runOnB()
+          assert.lengthOf(A.connects, 4, "run --environment-id does not wait for the pause")
+          assert.deepStrictEqual(started.notes, [{ message: "cannot add; fix: add by hand" }])
+          assert.lengthOf(onBSide, 2)
+        }),
+      ),
   )
 
-  it.effect("a reconnect fires connect again and adds nothing; machine rm fires remove; a crash is a note", () =>
-    runs(
-      Effect.gen(function* () {
-        const { net, A, a } = yield* pair([crasher])
-        yield* net.cutAll("b-host")
-        yield* untilVirtual(
-          Effect.sync(() => A.connects.length),
-          (n) => n === 2,
-        )
-        assert.strictEqual(A.mirror.size, 1)
+  it.effect(
+    "a reconnect fires connect again and adds nothing; environment remove fires remove; a crash is a note",
+    () =>
+      runs(
+        Effect.gen(function* () {
+          const { net, A, a, b } = yield* pair([crasher])
+          yield* net.cutAll("b-host")
+          yield* untilVirtual(
+            Effect.sync(() => A.connects.length),
+            (n) => n === 2,
+          )
+          assert.strictEqual(A.mirror.size, 1)
 
-        const [row] = yield* until(
-          a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
-          (rows) => rows[0]?.status === "connected",
-        )
+          const [row] = yield* until(
+            a.cli(a.raw["server.environment"]["environment.list"]({}).pipe(Effect.map((page) => page.data))),
+            (rows) => rows[0]?.status === "connected",
+          )
 
-        assert.deepStrictEqual(row!.notes, [], "the last connect left no note")
-        const removed = yield* a.cli(a.raw["server.machine"]["machine.remove"]({ params: { machine: "mb" } }))
-        assert.lengthOf(A.removes, 1)
-        assert.deepStrictEqual(A.removes[0]!.runtimes?.find((r) => r.runtime === "view")?.link, { core: "core-b" })
-        assert.strictEqual(A.mirror.size, 0)
-        assert.lengthOf(removed.notes, 1)
-        assert.strictEqual(removed.notes[0]!.plugin, "crasher")
-        assert.include(removed.notes[0]!.message, "plugin crasher crashed: boom")
-        assert.deepStrictEqual(
-          yield* a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
-          [],
-        )
-      }),
-    ),
+          assert.deepStrictEqual(row!.notes, [], "the last connect left no note")
+
+          const removed = yield* a.cli(
+            a.raw["server.environment"]["environment.remove"]({ params: { environmentId: b.id } }),
+          )
+
+          assert.lengthOf(A.removes, 1)
+          assert.deepStrictEqual(A.removes[0]!.runtimes?.find((r) => r.runtime === "view")?.link, { core: "core-b" })
+          assert.strictEqual(A.mirror.size, 0)
+          assert.lengthOf(removed.notes, 1)
+          assert.strictEqual(removed.notes[0]!.plugin, "crasher")
+          assert.include(removed.notes[0]!.message, "plugin crasher crashed: boom")
+          assert.deepStrictEqual(
+            yield* a.cli(a.raw["server.environment"]["environment.list"]({}).pipe(Effect.map((page) => page.data))),
+            [],
+          )
+        }),
+      ),
   )
 })

@@ -3,7 +3,6 @@ import { focused, panes, spaces, watchFolder } from "herdr"
 
 import { FILE_CHILD, panelShows } from "../../shared/panel-tabs.ts"
 import { startPlace, startRequest } from "../../shared/session-ui.ts"
-import { LOCAL } from "../../shared/vibest-model.ts"
 import { directory, type Entry, gitMarks, PER_FOLDER, repoFiles, TOTAL } from "./tree.ts"
 
 interface Where {
@@ -38,9 +37,13 @@ export class Folder {
     const place = start ? startPlace(start) : undefined
 
     if (place) {
-      const on = place.machine === LOCAL ? null : place.machine
+      const on = place.machine
 
-      return { key: JSON.stringify([place.directory, on, place.projectId]), cwd: place.directory || null, on }
+      return {
+        key: JSON.stringify([place.environmentId, place.directory, on, place.projectId]),
+        cwd: on === undefined ? null : place.directory || null,
+        on: on ?? null,
+      }
     }
 
     const f = focused()

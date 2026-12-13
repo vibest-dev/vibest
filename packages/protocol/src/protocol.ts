@@ -39,7 +39,7 @@ export const protocolMismatch = (
       : `this agent runs ${callerVersion ? `vibest ${callerVersion}` : "an older vibest"} (protocol ${caller ?? "none"}), vibestd runs ${version} (protocol ${server}); run ${MISMATCH_ACTION} to restart this agent on it`,
 })
 
-export const GENERATION = 31
+export const GENERATION = 32
 
 export const ProjectHeaders = Schema.Struct({ [PROJECT_HEADER]: Schema.optional(Schema.String) }).annotate({
   identifier: "ProjectHeaders",
@@ -50,9 +50,9 @@ export type PeerCaller = {
   readonly sessionId?: string | undefined
 }
 
-export const peerHeaders = (machineId: string, caller: PeerCaller = {}) => ({
+export const peerHeaders = (environmentId: string, caller: PeerCaller = {}) => ({
   [GENERATION_HEADER]: String(GENERATION),
-  [VIA_HEADER]: viaOf(machineId),
+  [VIA_HEADER]: viaOf(environmentId),
   ...(caller.sessionId !== undefined && { [SESSION_HEADER]: caller.sessionId }),
   ...(caller.projectId !== undefined && { [PROJECT_HEADER]: caller.projectId }),
 })

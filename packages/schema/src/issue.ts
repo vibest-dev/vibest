@@ -2,8 +2,9 @@ import { Schema } from "effect"
 
 import { GuidedError } from "./error.ts"
 import { ephemeral, PositiveInt } from "./event.ts"
-import { generatedId, ProjectId, SessionId } from "./id.ts"
+import { generatedId, ProjectId } from "./id.ts"
 import { ProjectFolder } from "./project-folder.ts"
+import { Ref as SessionRef } from "./session-id.ts"
 import { Info as SessionInfo } from "./session.ts"
 
 export * as Issue from "./issue.ts"
@@ -55,7 +56,7 @@ export const Info = Schema.Struct({
   number: PositiveInt,
   title: Schema.NonEmptyString,
   status: Status,
-  sessions: Schema.Array(SessionId),
+  sessions: Schema.Array(SessionRef),
   artifacts: Schema.Array(Schema.NonEmptyString),
   createdAt: Schema.Number,
   updatedAt: Schema.Number,
@@ -77,8 +78,8 @@ export const CreateInput = Schema.Struct({
   title: Schema.String.annotate({ description: "Its title" }),
   status: Schema.optionalKey(Status),
   sessions: Schema.optionalKey(
-    Schema.Array(Schema.String).annotate({
-      description: "A session working on it (ses_… or a unique prefix). Repeat for each",
+    Schema.Array(SessionRef).annotate({
+      description: "A session working on it (environment ID and full session ID). Repeat for each",
     }),
   ),
   artifacts: Schema.optionalKey(
@@ -94,12 +95,12 @@ export const UpdateInput = Schema.Struct({
   title: Schema.optionalKey(Schema.String.annotate({ description: "Its new title" })),
   status: Schema.optionalKey(Status),
   addSessions: Schema.optionalKey(
-    Schema.Array(Schema.String).annotate({
+    Schema.Array(SessionRef).annotate({
       description: "Link a session to it. Repeat for each",
     }),
   ),
   removeSessions: Schema.optionalKey(
-    Schema.Array(Schema.String).annotate({
+    Schema.Array(SessionRef).annotate({
       description: "Unlink a session from it. Repeat for each",
     }),
   ),

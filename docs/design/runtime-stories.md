@@ -1,6 +1,6 @@
-# Runtime plugins and machines: user stories
+# Runtime plugins and environments: user stories
 
-Stories for `runtime-port.md`. Each becomes an e2e check (e2e) or a contract-suite case. "You" is the user;
+Stories for `runtime-port.md`. Each becomes an e2e check (e2e) or a unit test. "You" is the user;
 "author" writes a plugin.
 
 ## Using a runtime
@@ -16,20 +16,19 @@ Stories for `runtime-port.md`. Each becomes an e2e check (e2e) or a contract-sui
 | R7  | Restart vibestd        | Stop vibestd while a subagent works; start it again                            | The subagent kept running in its terminal; vibestd finds it again and its result is delivered                                                        |
 | R8  | Two runtimes at once   | A terminal has both hc's and herdr's variables; `vibest`, no `--runtime`       | Without `--runtime`, the terminal it was started in. Both variable sets: hc wins because vibest.runtime-herdr-core loads before vibest.runtime-herdr |
 
-## Machines
+## Environments
 
-Machines are vibest's, not a runtime's: every machine runs its own vibestd, and `vibest machine add`, `ls` and `rm`
-and `vibest run --machine` work through vibest's own ssh pipe ([multi-machine.md](multi-machine.md)). The machine
-stories and when each counts as working are in [docs/features/machines.md](../features/machines.md) (M1 to M7); the
-part a runtime plays is showing another machine's terminals (P5 below).
+Vibest connects environments over SSH. Each environment has its own vibestd and UUID. A runtime may show
+another environment’s terminals (P5 below); it does not route Vibest requests. See the
+[design](multi-environment.md) and [capabilities](../features/environments.md).
 
 ## Writing a runtime plugin
 
-| ID  | Story                       | Steps                                                                                                                                                                       | Expect                                                                                                              |
-| --- | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| P1  | A new product               | The author writes `runtime-foo` with the eight required members, adds it with `context.runtime.transform((editor) => editor.add(definition))`, adds the plugin to `plugins` | `vibest` can run Agents in foo; status, events and presentation fall back as documented                             |
-| P2  | Prove it                    | The author runs `runtimeContract(runtime)` from `@vibest/plugin/testing` against a real local foo                                                                           | Every required member passes; each optional member it declares passes; one that is absent is reported as "fallback" |
-| P3  | Add a capability later      | The author adds `state` (the product learned to detect agents)                                                                                                              | Core uses it without any change in vibest; `vibest ls` shows the runtime's state                                    |
-| P4  | Two plugins, one kind       | Two plugins both add `id: "herdr"`                                                                                                                                          | Load fails naming both plugins                                                                                      |
-| P5  | Another machine's terminals | The author implements `link` and `locate`, and the `machine.connect.after`/`remove.after` hooks that keep foo's own record of the other machine                             | `vibest ls` on A shows the terminal of an agent `vibest run --machine b --runtime foo` started on B                 |
-| P6  | vibest upgrades the API     | A vibest release changes a required member                                                                                                                                  | The release notes name the change; foo fails to load with a clear message until updated                             |
+| ID  | Story                            | Steps                                                                                                                                                                       | Expect                                                                                                                |
+| --- | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| P1  | A new product                    | The author writes `runtime-foo` with the eight required members, adds it with `context.runtime.transform((editor) => editor.add(definition))`, adds the plugin to `plugins` | `vibest` can run Agents in foo; status, events and presentation fall back as documented                               |
+| P2  | Prove it                         | The author exercises the adapter against a fake foo client                                                                                                                  | Required and implemented optional members work; core falls back for absent ones                                       |
+| P3  | Add a capability later           | The author adds `state` (the product learned to detect agents)                                                                                                              | Core uses it without any change in vibest; `vibest ls` shows the runtime's state                                      |
+| P4  | Two plugins, one kind            | Two plugins both add `id: "herdr"`                                                                                                                                          | Load fails naming both plugins                                                                                        |
+| P5  | Terminals in another environment | The author implements `link`, `locate` and the `environment.connect.after` and `environment.remove.after` hooks for foo’s native mirror.                                    | `vibest ls` on A shows the terminal that `vibest run --environment-id <uuid> --runtime foo -- <prompt>` started on B. |
+| P6  | vibest upgrades the API          | A vibest release changes a required member                                                                                                                                  | The release notes name the change; foo fails to load with a clear message until updated                               |

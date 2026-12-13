@@ -10,7 +10,7 @@ const makeSession = (overrides: SessionFields = {}): VibestSession =>
   sessionOf({
     sessionId: "ses_1",
     projectId: "prj_1",
-    machine: "local",
+
     parentSessionId: null,
     title: "Vibest/abaopro",
     agent: "coordinator",
@@ -115,7 +115,7 @@ describe("resolveActiveFocus and resolveFocusedVibestSession", () => {
 describe("watchRoot", () => {
   const root = makeSession()
   const group = makeGroup(root)
-  const watched = { projectKey: "proj-abaopro", machine: "local", sessionId: "ses_1" }
+  const watched = { projectKey: "proj-abaopro", environmentId: root.session.environmentId, sessionId: "ses_1" }
   const other = makeSession({ sessionId: "ses_2", address: "t99" })
 
   it("holds the watched root while its pane is gone and herdr focuses another, then reports its exit", () => {
@@ -123,7 +123,7 @@ describe("watchRoot", () => {
 
     expect(closing).toEqual({ watched, exited: null })
 
-    const exited = watchRoot(closing.watched, [{ ...root, address: null }, other], new Set(["t99"]), null)
+    const exited = watchRoot(closing.watched, [makeSession({ address: null }), other], new Set(["t99"]), null)
 
     expect(exited.watched).toBeNull()
     expect(exited.exited?.session.session.sessionId).toBe("ses_1")

@@ -1,11 +1,11 @@
 import { Automation } from "@vibest/schema/automation"
 import type { ProjectNotFound } from "@vibest/schema/project"
+import { Session as DomainSession } from "@vibest/schema/session"
 import { Effect, Option, Schema } from "effect"
 
 import type { AttentionStore } from "../attention/store.ts"
 import { logFailure } from "../reactor.ts"
 import type { Session } from "../session.ts"
-import { DeliverySessionId } from "./execute.ts"
 
 export * as AutomationNotice from "./notice.ts"
 
@@ -57,7 +57,7 @@ export interface Deps {
   readonly projectOf: (info: Automation.Info) => Effect.Effect<Project, ProjectNotFound>
   readonly projectOfSession: (
     sessionId: string,
-  ) => Effect.Effect<{ readonly projectId: string; readonly sessionId: DeliverySessionId } | undefined>
+  ) => Effect.Effect<{ readonly projectId: string; readonly sessionId: DomainSession.Id } | undefined>
 }
 
 export interface Project {
@@ -87,7 +87,7 @@ export const make =
     const request = `aut:${info.automationId}:paused:${at}`
     const forTarget = `The session that created this automation can no longer be reached, so its target repairs it.\n${text}`
 
-    const tellSession = <E>(id: DeliverySessionId, message: string, otherwise: Effect.Effect<void, E>) =>
+    const tellSession = <E>(id: DomainSession.Id, message: string, otherwise: Effect.Effect<void, E>) =>
       sessions.send(id, message, { type: "vibest" }, request).pipe(
         Effect.asVoid,
         Effect.catchTag("SessionNotFound", () => otherwise),
@@ -97,7 +97,7 @@ export const make =
     const creator = Automation.actorSessionId(info.actor)
 
     const acceptedCreator =
-      creator === undefined ? undefined : Option.getOrUndefined(Schema.decodeUnknownOption(DeliverySessionId)(creator))
+      creator === undefined ? undefined : Option.getOrUndefined(Schema.decodeUnknownOption(DomainSession.Id)(creator))
 
     const activateTarget =
       target?.type === "send"

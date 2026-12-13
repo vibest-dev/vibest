@@ -1,6 +1,6 @@
 package sock
 
-const Protocol = "61"
+const Protocol = "62"
 
 const HeaderProtocol = "vibest-protocol"
 const HeaderGeneration = "vibest-generation"
@@ -9,7 +9,7 @@ const HeaderProjectId = "vibest-project-id"
 const HeaderHarness = "vibest-harness"
 const HeaderApp = "vibest-app"
 const HeaderDirectory = "vibest-directory"
-const HeaderMachine = "vibest-machine"
+const HeaderEnvironmentID = "vibest-environment-id"
 const HeaderAuthorization = "authorization"
 const HeaderUserAgent = "user-agent"
 const HeaderVia = "via"
@@ -22,3 +22,5 @@ var CallerEnvKeys = []string{"HC_TERMINAL_ID", "HC_TERMINAL_SOCKET", "HERDR_PANE
 var SessionEnvKeys = []string{"VIBEST_SESSION_ID", "VIBEST_PROCESS_ID"}
 
 const ProjectPrefix = "^prj_[0-9A-Za-z]{8,26}$"
+const EnvironmentIDPattern = "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+const SessionIDPattern = "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"

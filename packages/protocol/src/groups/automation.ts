@@ -1,6 +1,7 @@
 import { Automation } from "@vibest/schema/automation"
 import { CodeMode } from "@vibest/schema/codemode"
 import { ProjectNotFound } from "@vibest/schema/project"
+import { Session } from "@vibest/schema/session"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 
@@ -25,7 +26,9 @@ const endpoints = HttpApiGroup.make("server.automation").add(
     headers: ProjectHeaders,
     query: {
       status: Schema.optional(Automation.Status),
-      actorSessionId: Schema.optional(Schema.String.annotate({ description: "Only automations this session created" })),
+      actorSessionId: Schema.optional(
+        Session.Selector.annotate({ description: "Only automations this session created" }),
+      ),
       ...PageQuery,
     },
     success: Page("AutomationPage", Automation.Info),

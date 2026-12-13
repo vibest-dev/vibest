@@ -14,7 +14,7 @@ func statusCommand() *Command {
 	return &Command{
 		Name:      "status",
 		About:     "This vibest, vibestd and the terminal runtimes",
-		LongAbout: "This vibest, whether vibestd is running, this machine's load when vibestd is running, and the terminal runtimes it has. Does not start vibestd",
+		LongAbout: "This vibest, whether vibestd is running, this environment's load when vibestd is running, and the terminal runtimes it has. Does not start vibestd",
 		Run:       statusRun,
 		Returns:   []string{"Status"},
 	}
@@ -59,7 +59,7 @@ func readRecordedPid(home string) any {
 
 func fetchLoad(socket string) any {
 	headers := sock.VibestHeaders{}.ToHeaders()
-	response, err := sock.Get(socket, "/api/experimental/machine/load", headers, loadTimeout)
+	response, err := sock.Get(socket, api.EndpointExperimentalEnvironmentLoad.Path, headers, loadTimeout)
 	if err != nil || !response.IsSuccess() {
 		return nil
 	}

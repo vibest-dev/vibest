@@ -5,7 +5,7 @@ import { PROTOCOL } from "@vibest/schema/version"
 import type { AsyncContext } from "gpui-kit"
 
 import { SseResponse } from "./sse.ts"
-import { target } from "./vibest-api.ts"
+import { target, type Success } from "./vibest-api.ts"
 import { NOT_CONNECTED, refusalNote, type WatchedState } from "./vibest-model.ts"
 import { VIEW } from "./view-state-slots.ts"
 import {
@@ -22,17 +22,18 @@ import {
   RECONNECTING,
   repliesOf,
   viewOf,
+  withInventory,
 } from "./watch-state.ts"
 
 export const RETRY_MS = 3000
 
-export const STATE = "vibest.state"
+export const STATE = "vibest.environment.state"
 
-export const HARNESSES = "vibest.harnesses"
+export const HARNESSES = "vibest.environment.harnesses"
 
-export const ISSUES = "vibest.issues"
+export const ISSUES = "vibest.environment.issues"
 
-export const REPLIES = "vibest.replies"
+export const REPLIES = "vibest.environment.replies"
 
 export const CONNECTING = "Connecting…"
 
@@ -47,7 +48,8 @@ export interface FeedHost {
   readonly connect: (port: number) => Promise<Socket>
   readonly read: (key: string) => string
   readonly write: (key: string, value: string) => void
-  readonly lists: (machine: string) => Promise<Lists>
+  readonly inventory: () => Promise<Success<"environment.list">>
+  readonly lists: (environmentId: string, local: boolean) => Promise<Lists>
 }
 
 export const auth = (d: Server) => ({
@@ -122,8 +124,20 @@ export class VibestFeed {
   }
 
   read(cx: AsyncContext, run: number, order: ListOrder, read: ListRead): void {
+    if (run !== this.run || order !== this.order || !order.current(read)) return
+
     cx.spawn(async (task) => {
-      const lists = await this.host.lists(read.machine).catch((): null => null)
+      const id = read.environmentId
+      const local = id === this.state.localEnvironmentId
+      const peer = this.state.environments.find((e) => e.environmentId === id)
+
+      const lists = await Promise.all([
+        this.host.lists(id, local),
+        !local && (!peer?.here || peer.status !== "connected") ? this.host.inventory() : undefined,
+      ]).then(
+        ([rows, inventory]) => ({ ...rows, peer: inventory?.data.find((e) => e.environmentId === id) }),
+        (): null => null,
+      )
 
       if (run !== this.run || order !== this.order || !order.current(read)) return
 
@@ -155,6 +169,7 @@ export class VibestFeed {
     const order = new ListOrder()
 
     this.order = order
+    let initialized = false
 
     try {
       for (;;) {
@@ -168,10 +183,20 @@ export class VibestFeed {
           return this.set(cx, { ...this.state, note }, run)
         }
 
+        const frames = sse.push(bytes)
+
+        if (!initialized && sse.status === 200) {
+          const inventory = await this.host.inventory()
+
+          if (run !== this.run) return
+          this.set(cx, withInventory(this.state, inventory), run)
+          initialized = true
+        }
+
         const now = Date.now()
         let state = this.state
 
-        for (const frame of sse.push(bytes)) {
+        for (const frame of frames) {
           if (frame.error) return this.set(cx, { ...state, note: RECONNECTING }, run)
 
           for (const item of frame.result ?? []) {
@@ -186,6 +211,7 @@ export class VibestFeed {
         if (state !== this.state) this.set(cx, state, run)
       }
     } finally {
+      if (this.order === order) this.order = null
       socket.close()
     }
   }

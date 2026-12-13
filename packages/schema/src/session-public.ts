@@ -3,9 +3,12 @@ import { Struct } from "effect"
 import { SessionEvent } from "./session-event.ts"
 import { Session } from "./session.ts"
 
+export { Id } from "./session-id.ts"
+
 export const Info = Session.Info.mapFields(
   Struct.pick([
     "sessionId",
+    "environmentId",
     "projectId",
     "parentSessionId",
     "title",
@@ -34,6 +37,8 @@ export const SendInput = Session.SendInput.mapFields((fields) => ({
 
 export type SendInput = typeof SendInput.Type
 
-export const Status = Session.Status.mapFields(Struct.pick(["sessionId", "machine", "status", "finishedTurns", "git"]))
+export const Status = Session.Status.mapFields(
+  Struct.pick(["sessionId", "environmentId", "status", "finishedTurns", "git"]),
+)
 
 export type Status = typeof Status.Type

@@ -4,8 +4,10 @@ import { ProjectStore } from "@vibest/core/project/store"
 import { RemoteStore } from "@vibest/core/remote/store"
 import { SessionStore } from "@vibest/core/session/store"
 import { systemPrompt } from "@vibest/core/session/system-prompt"
+import { Environment } from "@vibest/schema/environment"
+import { Session } from "@vibest/schema/session"
 import { rootPending, projectOf } from "@vibest/testkit/fakes"
-import { databaseWithSql, place, session } from "@vibest/testkit/unit-helpers"
+import { databaseWithSql, place, session, testIdentity } from "@vibest/testkit/unit-helpers"
 import { Effect } from "effect"
 import { SqlClient } from "effect/sql"
 
@@ -17,9 +19,10 @@ const memory = <A, E>(
   >,
 ) => program.pipe(Effect.provide(databaseWithSql(":memory:")))
 
-const A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
-const B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
-const X = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+const local = (sessionId: Session.Id) => ({ sessionId, environmentId: testIdentity.id })
+const A = Session.Id.make("ses_aaaaaaaaaaaa0000000000000A")
+const B = Session.Id.make("ses_bbbbbbbbbbbb0000000000000B")
+const X = Session.Id.make("ses_cccccccccccc0000000000000C")
 
 const setup = Effect.gen(function* () {
   const db = {
@@ -41,25 +44,26 @@ describe("sends from sessions", () => {
       Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient
         const { db, project, entryId } = yield* setup
-        const remoteId = "11111111-1111-4111-8111-111111111111"
-        const remote = "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
-        const id = "11111111-1111-4111-8111-111111111112"
+        const remoteId = Environment.Id.make("11111111-1111-4111-8111-111111111111")
+        const remote = Session.Id.make("ses_dddddddddddd0000000000000D")
+        const request = "11111111-1111-4111-8111-111111111112"
 
         yield* db.remote.noteRemote({ id: remoteId, name: "remote-b", callsMe: "" })
         yield* db.session.insertSession(session(B), project, { cwd: "/w", task: "child" })
-        yield* db.remote.sendToRemote(B, remoteId, remote, "orig", id)
+        yield* db.remote.sendToRemote(B, remoteId, remote, "orig", request)
+        const id = (yield* db.remote.outboxOf(remoteId))[0]!.id
         yield* db.remote.ackOutbox(remoteId, [id])
 
-        yield* db.session.linkSessions([{ from: entryId, to: remote, machineId: remoteId }])
+        yield* db.session.linkSessions([{ from: local(entryId), to: { sessionId: remote, environmentId: remoteId } }])
 
         const back = {
           id,
-          machineId: remoteId,
+          environmentId: remoteId,
           recipient: entryId,
           type: "send" as const,
-          sender: "remote-b/dddddddd",
-          machine: "remote-b",
-          actor: { type: "session" as const, sessionId: remote },
+          sender: remote,
+          environmentName: "remote-b",
+          actor: { type: "session" as const, sessionId: remote, environmentId: remoteId },
           text: "orig",
         }
 
@@ -76,10 +80,10 @@ describe("sends from sessions", () => {
     memory(
       Effect.gen(function* () {
         const { db, project, entryId } = yield* setup
-        assert.isDefined(yield* db.inbox.insertSend(entryId, "hello", { type: "session", sessionId: A }))
+        assert.isDefined(yield* db.inbox.insertSend(entryId, "hello", { type: "session", ...local(A) }))
         assert.deepStrictEqual(
           (yield* rootPending(db.session, db.inbox, project)).map((r) => [r.sender, r.recipient]),
-          [[{ type: "session", sessionId: A, agent: session(A).agent, title: session(A).name }, entryId]],
+          [[{ type: "session", ...local(A), agent: session(A).agent, title: session(A).name }, entryId]],
         )
       }),
     ),
@@ -131,16 +135,16 @@ describe("sends from sessions", () => {
           assert.isTrue(yield* db.inbox.maySend(A, X))
           assert.isTrue(yield* db.inbox.maySend(X, A))
 
-          const targets = yield* db.session.linkedTargets(X, entryId)
+          const targets = yield* db.session.linkedTargets(X, { id: entryId })
           assert.deepStrictEqual(targets.map((t) => t.id).sort(), [A, B].sort())
 
           const edges = yield* db.session.sessionEdges([A, B, X])
-          assert.deepStrictEqual([...(edges.get(X) ?? [])].map((e) => e.id).sort(), [A, B, entryId].sort())
+          assert.deepStrictEqual([...(edges.get(X) ?? [])].map((e) => e.sessionId).sort(), [A, B, entryId].sort())
 
-          yield* db.session.linkSessions([{ from: B, to: X }])
+          yield* db.session.linkSessions([{ from: local(B), to: local(X) }])
           assert.isTrue(yield* db.inbox.maySend(B, X))
 
-          yield* db.session.unlinkSessions([{ from: A, to: X }])
+          yield* db.session.unlinkSessions([{ from: local(A), to: local(X) }])
           assert.isFalse(yield* db.inbox.maySend(A, X))
           assert.isTrue(yield* db.inbox.maySend(X, A))
         }),
@@ -200,13 +204,13 @@ describe("sends from sessions", () => {
       memory(
         Effect.gen(function* () {
           const { db, project } = yield* setup
-          const remote = "11111111-1111-4111-8111-111111111111"
-          const reportTo = "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
+          const remote = Environment.Id.make("11111111-1111-4111-8111-111111111111")
+          const reportTo = Session.Id.make("ses_dddddddddddd0000000000000D")
           yield* db.remote.noteRemote({ id: remote, name: "other", callsMe: "" })
           yield* db.session.insertSession(session(B), project, {
             cwd: "/w",
             task: "b",
-            origin: { machineId: remote, projectId: "p", sessionId: reportTo },
+            origin: { environmentId: remote, projectId: "p", sessionId: reportTo },
           })
           yield* db.session.insertSession(session(X), project, { cwd: "/w", task: "x", parentSessionId: B })
           yield* db.session.archive(B)
@@ -218,11 +222,18 @@ describe("sends from sessions", () => {
           assert.deepInclude(out[0]!, { type: "send", text: "report", recipientSessionId: reportTo })
           assert.deepStrictEqual(out[0]!.actor, {
             type: "session",
-            sessionId: X,
+            ...local(X),
             agent: session(X).agent,
             title: session(X).name,
           })
-          assert.isFalse(yield* db.remote.sendToRemote(X, "22222222-2222-4222-8222-222222222222", reportTo, "report"))
+          assert.isFalse(
+            yield* db.remote.sendToRemote(
+              X,
+              Environment.Id.make("22222222-2222-4222-8222-222222222222"),
+              reportTo,
+              "report",
+            ),
+          )
           assert.isTrue(
             yield* db.remote.sendToRemote(X, remote, reportTo, "again", "6f1c2a3e-8b7d-4c5a-9e10-2d3f4a5b6c7d"),
           )

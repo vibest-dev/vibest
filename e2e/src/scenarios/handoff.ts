@@ -41,10 +41,12 @@ const inboxOf = (w: World, id: string) =>
   rows<{ id: number; status: string }>(w, "SELECT id, status FROM inbox WHERE recipient_session_id = ? ORDER BY id", id)
 
 const edgesOf = (w: World, id: string) =>
-  rows<{ source: string; remote: string; target: string }>(
+  rows<{ from_environment_id: string; source: string; to_environment_id: string; target: string }>(
     w,
-    "SELECT from_session_id AS source, to_machine_id AS remote, to_session_id AS target FROM session_edge WHERE from_session_id = ? OR to_session_id = ? ORDER BY from_session_id, to_session_id",
-    id,
+    `SELECT from_environment_id, from_session_id AS source, to_environment_id, to_session_id AS target FROM session_edge
+      WHERE (from_environment_id = ?1 AND from_session_id = ?2) OR (to_environment_id = ?1 AND to_session_id = ?2)
+      ORDER BY from_environment_id, from_session_id, to_environment_id, to_session_id`,
+    w.environmentId,
     id,
   )
 

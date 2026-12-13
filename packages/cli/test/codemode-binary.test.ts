@@ -1,75 +1,24 @@
-import childProcess from "node:child_process"
-import fs from "node:fs"
-import os from "node:os"
-import path from "node:path"
-import url from "node:url"
+import { assert, it } from "@effect/vitest"
+import { tempDaemonLayout } from "@vibest/core/fakes/directory"
+import { runVibest, stopRecorded } from "@vibest/testkit/fakes"
+import { Effect } from "effect"
 
-import { describe, expect, it } from "vitest"
+import * as Platform from "#platform"
 
-const cliDir = path.resolve(path.dirname(url.fileURLToPath(import.meta.url)), "..")
-const binary = path.join(cliDir, "dist", "vibest")
+it.live(
+  "the compiled binary runs mcp exec without external wasm assets",
+  () =>
+    Effect.gen(function* () {
+      const layout = yield* tempDaemonLayout()
+      const env = { HOME: layout.home, VIBEST_HOME: layout.home, TMPDIR: layout.home }
 
-const isolatedEnv = (vibestHome: string): NodeJS.ProcessEnv =>
-  Object.fromEntries([
-    ...Object.entries(process.env).filter(([key, value]) => value !== undefined && !key.startsWith("VIBEST_")),
-    ["VIBEST_HOME", vibestHome],
-  ])
+      const result = yield* runVibest(layout.home, env, ["mcp", "exec", "return 40 + 2"]).pipe(
+        Effect.timeout("30 seconds"),
+        Effect.ensuring(stopRecorded(layout.serverInfo)),
+      )
 
-const sleepSync = (ms: number) => {
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
-}
-
-const stopIsolatedServer = (vibestHome: string) => {
-  const pidFile = path.join(vibestHome, "vibestd.json")
-
-  if (!fs.existsSync(pidFile)) return
-  const match = /"pid"\s*:\s*(\d+)/.exec(fs.readFileSync(pidFile, "utf8"))
-
-  if (!match) return
-  const pid = Number(match[1])
-
-  try {
-    process.kill(pid, "SIGTERM")
-  } catch {
-    return
-  }
-
-  for (let i = 0; i < 60; i++) {
-    try {
-      process.kill(pid, 0)
-      sleepSync(50)
-    } catch {
-      return
-    }
-  }
-
-  try {
-    process.kill(pid, "SIGKILL")
-  } catch {}
-}
-
-describe("compiled vibest binary CodeMode", () => {
-  it("executes vibest mcp exec directly from the compiled single binary without external wasm assets", () => {
-    expect(fs.existsSync(binary)).toBe(true)
-    const vibestHome = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-cm-bin-"))
-
-    try {
-      const env = isolatedEnv(vibestHome)
-
-      const execRun = childProcess.spawnSync(binary, ["mcp", "exec", "return 40 + 2"], {
-        cwd: vibestHome,
-        env,
-        encoding: "utf8",
-        timeout: 30_000,
-      })
-
-      expect(execRun.status, execRun.stderr).toBe(0)
-      const parsed = JSON.parse(execRun.stdout) as { readonly outcome: string; readonly value: number }
-      expect(parsed.outcome).toBe("succeeded")
-      expect(parsed.value).toBe(42)
-    } finally {
-      stopIsolatedServer(vibestHome)
-      fs.rmSync(vibestHome, { recursive: true, force: true })
-    }
-  }, 45_000)
-})
+      assert.strictEqual(result.code, 0, result.stderr)
+      assert.deepInclude(JSON.parse(result.stdout), { outcome: "succeeded", value: 42 })
+    }).pipe(Effect.provide(Platform.services)),
+  45_000,
+)

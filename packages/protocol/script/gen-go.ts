@@ -3,8 +3,9 @@ import path from "node:path"
 import { CALLER_ENV_KEYS, SESSION_ENV_KEYS } from "@vibest/schema/caller-env"
 import { CLI_OUTPUTS } from "@vibest/schema/cli-output"
 import { ConfigDefaults } from "@vibest/schema/config-file"
-import { MINIMAL_ANSWER, PROJECT_HEADER } from "@vibest/schema/headers"
+import { ENVIRONMENT_ID_HEADER, MINIMAL_ANSWER, PROJECT_HEADER } from "@vibest/schema/headers"
 import { ProjectPrefix } from "@vibest/schema/id"
+import { generatedId, UUID_V4 } from "@vibest/schema/id-form"
 import { LOCAL_PATH_FORMAT } from "@vibest/schema/local-path"
 import { SPILL_BYTES } from "@vibest/schema/spill"
 import { PROTOCOL } from "@vibest/schema/version"
@@ -42,7 +43,7 @@ export const GO_ENDPOINTS = path.resolve(PACKAGE_DIR, "../../go/cli/endpoints.ge
 export const GO_PROTOCOL = path.resolve(PACKAGE_DIR, "../../go/sock/protocol.gen.go")
 
 export const renderGoProtocol = (): string =>
-  `package sock\n\nconst Protocol = "${PROTOCOL}"\n\n${HEADER_CONSTANTS.map(([name, value]) => `const Header${toPascalCase(name)} = ${JSON.stringify(value)}\n`).join("")}\nconst MinimalAnswer = ${JSON.stringify(MINIMAL_ANSWER)}\n\nvar CallerEnvKeys = []string{${CALLER_ENV_KEYS.map((key) => JSON.stringify(key)).join(", ")}}\n\nvar SessionEnvKeys = []string{${SESSION_ENV_KEYS.map((key) => JSON.stringify(key)).join(", ")}}\n\nconst ProjectPrefix = ${JSON.stringify(ProjectPrefix.source)}\n`
+  `package sock\n\nconst Protocol = "${PROTOCOL}"\n\n${HEADER_CONSTANTS.map(([name, value]) => `const Header${toPascalCase(name)} = ${JSON.stringify(value)}\n`).join("")}\nconst MinimalAnswer = ${JSON.stringify(MINIMAL_ANSWER)}\n\nvar CallerEnvKeys = []string{${CALLER_ENV_KEYS.map((key) => JSON.stringify(key)).join(", ")}}\n\nvar SessionEnvKeys = []string{${SESSION_ENV_KEYS.map((key) => JSON.stringify(key)).join(", ")}}\n\nconst ProjectPrefix = ${JSON.stringify(ProjectPrefix.source)}\nconst EnvironmentIDPattern = ${JSON.stringify(UUID_V4.source)}\nconst SessionIDPattern = ${JSON.stringify(generatedId("ses").source)}\n`
 
 const RAW = "json.RawMessage"
 
@@ -588,7 +589,13 @@ const fieldKind = (root: Json, schema: Json | undefined): FieldKind => {
 
   if (type === "boolean") return { kind: "Bool", list: false, choices: [] }
 
-  if (type === "array") return { ...fieldKind(root, member(resolved, "items")), list: true }
+  if (type === "array") {
+    const item = member(resolved, "items")
+
+    if (member(resolveSchema(root, item), "type") === "object") return { kind: "JSON", list: true, choices: [] }
+
+    return { ...fieldKind(root, item), list: true }
+  }
 
   throw new Error(`x-cli cannot express a field of type ${String(type)}`)
 }
@@ -599,12 +606,6 @@ const goStrings = (values: ReadonlyArray<string>): string => `[]string{${quoteLi
 
 const goRune = (ch: string): string =>
   ch === "'" || ch === "\\" ? `'\\${ch}'` : /^[\x20-\x7e]$/.test(ch) ? `'${ch}'` : String(ch.codePointAt(0))
-
-const GO_KINDS = new Map([
-  ["Text", "KindText"],
-  ["Int", "KindInt"],
-  ["Bool", "KindBool"],
-])
 
 const GO_OUTPUTS = new Map([
   ["terminal", "OutputTerminal"],
@@ -661,7 +662,7 @@ const renderParam = (root: Json, cli: Json, args: ReadonlyArray<string>, input: 
     ...(short === undefined || short.length === 0 ? [] : [`Short: ${goRune([...short][0]!)}`]),
     `Help: ${JSON.stringify(help ?? "")}`,
     `Place: Place${input.place}`,
-    `Kind: ${GO_KINDS.get(kind)!}`,
+    `Kind: Kind${kind}`,
     ...(typed.list ? ["List: true"] : []),
     ...(input.required ? ["Required: true"] : []),
     `Index: ${index}`,
@@ -676,22 +677,20 @@ const renderParam = (root: Json, cli: Json, args: ReadonlyArray<string>, input: 
   return `{${parts.join(", ")}}`
 }
 
-const projectHeader = (parameters: ReadonlyArray<Json>): boolean =>
-  parameters.some(
-    (parameter) => member(parameter, "in") === "header" && text(member(parameter, "name")) === PROJECT_HEADER,
-  )
+const hasHeader = (parameters: ReadonlyArray<Json>, name: string): boolean =>
+  parameters.some((parameter) => member(parameter, "in") === "header" && member(parameter, "name") === name)
 
-const machineEligible = (operation: Json, parameters: ReadonlyArray<Json>, fields: ReadonlySet<string>): boolean =>
-  member(operation, "x-vibest-here") === undefined &&
-  !fields.has("machine") &&
-  !(projectHeader(parameters) && member(operation, "x-vibest-project") !== "open")
+const environmentEligible = (operation: Json, parameters: ReadonlyArray<Json>, fields: ReadonlySet<string>): boolean =>
+  hasHeader(parameters, ENVIRONMENT_ID_HEADER) &&
+  !fields.has("environmentId") &&
+  !(hasHeader(parameters, PROJECT_HEADER) && member(operation, "x-vibest-project") !== "open")
 
 const renderEndpoint = (root: Json, routePath: string, method: string, operation: Json): string => {
   const cli = member(operation, "x-cli")!
 
   const parameters = items(member(operation, "parameters"))
 
-  const scoped = projectHeader(parameters)
+  const scoped = hasHeader(parameters, PROJECT_HEADER)
 
   const fields: Array<CliField> = parameters
     .filter((parameter) => member(parameter, "in") !== "header")
@@ -924,8 +923,8 @@ const renderOperation = (root: Json, routePath: string, method: string, operatio
       : [`About: ${JSON.stringify(text(member(operation, "description")))}`]),
     ...(member(success, "text/event-stream") === undefined ? [] : ["Stream: true"]),
     ...(member(operation, "requestBody") === undefined ? [] : ["HasBody: true"]),
-    ...(projectHeader(parameters) ? ["Project: true"] : []),
-    ...(machineEligible(operation, parameters, names) ? ["Machine: true"] : []),
+    ...(hasHeader(parameters, PROJECT_HEADER) ? ["Project: true"] : []),
+    ...(environmentEligible(operation, parameters, names) ? ["Environment: true"] : []),
     ...(member(operation, "x-vibest-raw") === false ? [] : ["Raw: true"]),
     `Example: ${JSON.stringify(commandExample(root, id, shown, bodySchema))}`,
     ...(fields.length > 0 ? [`Fields: []Field{${fields.join(", ")}}`] : []),

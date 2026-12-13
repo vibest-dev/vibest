@@ -51,7 +51,7 @@ export const plugin: VibestPlugin.Plugin.Plugin = VibestPlugin.Plugin.define({
 
       yield* context.runtime.transform((editor) => editor.add(definition))
       yield* Machines.mirror(
-        context.machine,
+        context.environment,
         home,
         definition.events.pipe(Stream.filter((event) => event.type === "reset")),
       )

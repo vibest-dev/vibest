@@ -1,21 +1,21 @@
 import { assert, describe, it } from "@effect/vitest"
 import { SessionStore } from "@vibest/core/session/store"
-import { HostSample, Load } from "@vibest/server/machine/load"
+import { HostSample, Load } from "@vibest/server/environment/load"
 import { projectOf } from "@vibest/testkit/fakes"
 import { database, session } from "@vibest/testkit/unit-helpers"
 import { Effect, Layer } from "effect"
 import { TestClock } from "effect/testing"
 
-const live = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
-const archived = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
-const idle = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
-const second = "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
+const live = "ses_aaaaaaaaaaaa0000000000000A"
+const archived = "ses_bbbbbbbbbbbb0000000000000B"
+const idle = "ses_cccccccccccc0000000000000C"
+const second = "ses_dddddddddddd0000000000000D"
 
 const host = Layer.succeed(HostSample, {
   read: Effect.succeed({ cpu: { count: 1, utilization: null }, memory: { total: 1, available: 1 } }),
 })
 
-describe("Machine.Load", () => {
+describe("Environment.Load", () => {
   it.effect(
     "counts the open execution of each session that has not ended: not a finished one, and not one left by an archived session",
     () =>

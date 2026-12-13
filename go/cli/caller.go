@@ -15,13 +15,13 @@ import (
 )
 
 type CallerContext struct {
-	Cwd       string
-	SessionID string
-	ProjectID string
-	Process   string
-	Machine   string
-	Detected  harnessdetect.Result
-	Minimal   bool
+	Cwd           string
+	SessionID     string
+	ProjectID     string
+	Process       string
+	EnvironmentID string
+	Detected      harnessdetect.Result
+	Minimal       bool
 }
 
 func callerOf(m *Matches) (CallerContext, bool) {
@@ -32,6 +32,7 @@ func callerOf(m *Matches) (CallerContext, bool) {
 	sessionID, _ := sock.AgentSessionFromEnv()
 	process, _ := sock.NonEmptyEnv("VIBEST_PROCESS_ID")
 	caller := CallerContext{Cwd: cwd, SessionID: sessionID, Process: process, Minimal: minimalAnswer(m)}
+	caller.EnvironmentID, _ = m.Value("routeEnvironmentId")
 	if sessionID == "" {
 		caller.Detected = harnessdetect.Detect(environment())
 	}
@@ -60,18 +61,18 @@ func (c CallerContext) headers() sock.Headers {
 			HarnessSession: c.Detected.HarnessSessionID,
 			App:            c.Detected.Host,
 			AppSession:     c.Detected.HostSessionID,
-			Machine:        c.Machine,
+			EnvironmentID:  c.EnvironmentID,
 			UserAgent:      userAgent(),
 			Prefer:         c.prefer(),
 		}.ToHeaders()
 	}
 	return sock.VibestHeaders{
-		SessionID: c.SessionID,
-		Process:   c.Process,
-		Directory: c.Cwd,
-		Machine:   c.Machine,
-		UserAgent: userAgent(),
-		Prefer:    c.prefer(),
+		SessionID:     c.SessionID,
+		Process:       c.Process,
+		Directory:     c.Cwd,
+		EnvironmentID: c.EnvironmentID,
+		UserAgent:     userAgent(),
+		Prefer:        c.prefer(),
 	}.ToHeaders()
 }
 
@@ -96,7 +97,7 @@ func optional(value string) *string {
 func (c CallerContext) apiHeaders() api.CallerHeaders {
 	if !c.isSession() {
 		headers := api.UserHeaders(optional(c.ProjectID))
-		headers.Machine = optional(c.Machine)
+		headers.EnvironmentID = optional(c.EnvironmentID)
 		headers.Harness = optional(c.Detected.Harness)
 		headers.HarnessSession = optional(c.Detected.HarnessSessionID)
 		headers.App = optional(c.Detected.Host)
@@ -106,7 +107,7 @@ func (c CallerContext) apiHeaders() api.CallerHeaders {
 		return headers
 	}
 	headers := api.SessionHeaders(c.SessionID)
-	headers.Machine = optional(c.Machine)
+	headers.EnvironmentID = optional(c.EnvironmentID)
 	headers.Directory = new(c.Cwd)
 	headers.Process = optional(c.Process)
 	headers.UserAgent = new(userAgent())
@@ -115,7 +116,7 @@ func (c CallerContext) apiHeaders() api.CallerHeaders {
 }
 
 func (c *CallerContext) locateProject() bool {
-	if c.isSession() || c.ProjectID != "" {
+	if c.isSession() || c.ProjectID != "" || c.EnvironmentID != "" {
 		return true
 	}
 	found, err := locateProject(c.Cwd)

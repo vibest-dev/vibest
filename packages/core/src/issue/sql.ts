@@ -1,5 +1,6 @@
 import { Issue } from "@vibest/schema/issue"
 import type { PageRequest } from "@vibest/schema/page"
+import { Session } from "@vibest/schema/session"
 import { Effect, Schema } from "effect"
 import type { SqlClient } from "effect/sql"
 
@@ -21,10 +22,24 @@ const ID_REF = /^iss_[0-9A-Za-z]{1,26}$/
 
 const decodeInfo = Schema.decodeUnknownEffect(Issue.Info)
 
+const Member = Schema.Union([
+  Session.Ref,
+  Schema.Struct({ unresolved: Schema.Struct({ name: Schema.optionalKey(Schema.String), sessionId: Schema.String }) }),
+])
+
+export const readMembers = Schema.decodeSync(Schema.fromJsonString(Schema.Array(Member)))
+export const isRef = (member: typeof Member.Type): member is Session.Ref => "environmentId" in member
+
+export const contains = (refs: readonly Session.Ref[], ref: Session.Ref) =>
+  refs.some((r) => r.environmentId === ref.environmentId && r.sessionId === ref.sessionId)
+
 const toInfo = ({ id, ...row }: IssueRow) =>
-  decodeInfo({ issueId: id, ...row, sessions: JSON.parse(row.sessions), artifacts: JSON.parse(row.artifacts) }).pipe(
-    Effect.orDie,
-  )
+  decodeInfo({
+    issueId: id,
+    ...row,
+    sessions: readMembers(row.sessions).filter(isRef),
+    artifacts: JSON.parse(row.artifacts),
+  }).pipe(Effect.orDie)
 
 export const issueSql = (sql: SqlClient.SqlClient) => {
   const select = sql`SELECT id, project_id, number, title, status, sessions, artifacts, created_at, updated_at FROM issue`
@@ -77,8 +92,10 @@ export const issueSql = (sql: SqlClient.SqlClient) => {
         : sql<{
             session: string
             number: number
-          }>`SELECT j.value AS session, i.number FROM issue i, json_each(i.sessions) j
-            WHERE ${sql.in("j.value", sessionIds)} ORDER BY i.number`.pipe(Effect.orDie),
+          }>`SELECT j.value ->> 'sessionId' AS session, i.number FROM issue i, json_each(i.sessions) j
+            WHERE j.value ->> 'environmentId' = (SELECT value FROM kv WHERE key = 'environment_id') AND j.value ->> 'sessionId' IN (SELECT value FROM json_each(${JSON.stringify(sessionIds)})) ORDER BY i.number`.pipe(
+            Effect.orDie,
+          ),
 
     list: (projectId: string | undefined, status?: Issue.Status, page?: PageRequest) =>
       sql<IssueRow>`${select} WHERE ${sql.and([

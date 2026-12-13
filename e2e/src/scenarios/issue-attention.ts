@@ -3,9 +3,11 @@ import { creatorIn, entryRun, type Message, piDir, reply, sseHeaders, text, tool
 import { binary, expect, needs, rows, runId, until } from "../world.ts"
 import { dropHerdrSession, project as newRepository } from "./inbox.ts"
 
-type Issue = { issueId: string; number: number; status: string; sessions: Array<string>; artifacts: Array<string> }
+type Ref = { environmentId: string; sessionId: string }
 
-type Listed = { sessionId: string; state: string }
+type Issue = { issueId: string; number: number; status: string; sessions: Array<Ref>; artifacts: Array<string> }
+
+type Listed = Ref & { state: string }
 
 type IssueResult = { issue: Issue; sessions: Array<Listed> }
 
@@ -128,14 +130,26 @@ const checks: ReadonlyArray<Check> = [
           },
         )
 
+        const environmentId = w.environmentId
         const [listedIssue] = (await w.json<{ data: Array<Issue> }>(["issue", "ls"], cwd)).data
         expect(
-          listedIssue?.sessions.join() === worker,
+          listedIssue?.sessions.length === 1 &&
+            listedIssue.sessions[0]!.environmentId === environmentId &&
+            listedIssue.sessions[0]!.sessionId === worker,
           `I-1 after vibest run --issue 1: ${JSON.stringify(listedIssue)}`,
         )
         const entry = (await w.entryOf(repo))!
-        const linked = await w.json<Issue>(["issue", "update", "1", "--add-session", entry], cwd)
-        expect(linked.sessions.join() === [worker, entry].join(), `I-1 sessions: ${linked.sessions}`)
+
+        const linked = await w.json<Issue>(
+          ["issue", "update", "1", "--add-session", JSON.stringify({ environmentId, sessionId: entry })],
+          cwd,
+        )
+
+        expect(
+          linked.sessions.every((s) => s.environmentId === environmentId) &&
+            linked.sessions.map((s) => s.sessionId).join() === [worker, entry].join(),
+          `I-1 sessions: ${JSON.stringify(linked.sessions)}`,
+        )
 
         const open = () => w.json<{ data: Array<Item> }>(["attention", "ls"], cwd).then((l) => l.data)
         const issue = (n: string) => w.json<IssueResult>(["issue", "get", n], cwd)
@@ -147,7 +161,8 @@ const checks: ReadonlyArray<Check> = [
             .map((s) => s.sessionId)
             .sort()
             .join() === [worker, entry].sort().join() &&
-            onIssue.every((s) => s.state !== "") &&
+            onIssue.every((s) => s.state !== "" && s.environmentId === environmentId) &&
+            lsIssue.every((s) => s.environmentId === environmentId) &&
             lsIssue
               .map((s) => s.sessionId)
               .sort()

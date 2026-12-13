@@ -2,15 +2,16 @@ import {
   type AnyDurableDefinition,
   decodeRow,
   type DurableEvent,
-  type DurableEventOf,
+  type ReadDefinition,
+  type ReadEvent,
   encodeJson,
-  isDurableEventOf,
+  isCurrent,
   type StoredRow,
 } from "@vibest/schema/durable-event-manifest"
 import { Event, InvalidDurableEvent } from "@vibest/schema/event"
 import { Identifier } from "@vibest/schema/identifier"
 import { McpEvent } from "@vibest/schema/mcp-event"
-import { AgentStatus } from "@vibest/schema/session"
+import { AgentStatus, Session } from "@vibest/schema/session"
 import { TerminalTarget } from "@vibest/schema/terminal"
 import { LayerNode } from "@vibest/util/layer-node"
 import {
@@ -37,7 +38,7 @@ export * as Bus from "./bus.ts"
 const deliveredEvents = Metric.frequency("vibest_bus_events", { description: "Delivered Bus events" })
 
 export const BoundProcessSchema = Schema.Struct({
-  sessionId: Schema.String,
+  sessionId: Session.Id,
   process: Schema.Number,
 })
 
@@ -125,7 +126,7 @@ export type EphemeralEvent = {
 
 export type BusEvent = DurableEvent | EphemeralEvent
 
-export type Definition = AnyDurableDefinition
+export type Definition = ReadDefinition
 
 export type AnyBusDefinition = AnyDurableDefinition | AnyEphemeralDefinition
 
@@ -138,9 +139,7 @@ export interface Subscribe {
   ): Effect.Effect<PubSub.Subscription<EventOf<T>>, never, Scope.Scope>
 }
 
-export type Projector<D extends Definition> = (
-  event: DurableEventOf<D["type"]>,
-) => Effect.Effect<unknown, SqlError.SqlError>
+export type Projector<D extends Definition> = (event: Event.Payload<D>) => Effect.Effect<unknown, SqlError.SqlError>
 
 export interface PublishOptions {
   readonly at?: number
@@ -195,7 +194,7 @@ const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient
   const pubsub = yield* PubSub.unbounded<BusEvent>()
   const typed = new Map<string, Set<PubSub.PubSub<BusEvent>>>()
-  const projectors = new Map<string, (event: DurableEvent) => ReturnType<Projector<Definition>>>()
+  const projectors = new Map<string, (event: ReadEvent) => ReturnType<Projector<Definition>>>()
   const ids = Identifier.make()
   const eventId = (at: number) => `evt_${ids.ascending(at)}`
   const lastStamp = yield* Ref.make(Option.none<number>())
@@ -215,18 +214,21 @@ const make = Effect.gen(function* () {
     return stamp
   })
 
+  const matches = <D extends Definition>(definition: D, event: ReadEvent): event is Event.Payload<D> =>
+    definition.type === event.type && definition.durable.version === event.durable.version
+
   const project = Effect.fn("Bus.project")(<D extends Definition>(definition: D, projector: Projector<D>) =>
     Effect.sync(
       () =>
         void projectors.set(Event.versionedType(definition.type, definition.durable.version), (event) =>
-          isDurableEventOf<D["type"]>(definition.type, event)
+          matches(definition, event)
             ? projector(event)
             : Effect.die(new Error(`${event.type} reached the ${definition.type} projector`)),
         ),
     ),
   )
 
-  const projectEvent = (event: DurableEvent): Effect.Effect<unknown, SqlError.SqlError | InvalidDurableEvent> => {
+  const projectEvent = (event: ReadEvent): Effect.Effect<unknown, SqlError.SqlError | InvalidDurableEvent> => {
     const key = Event.versionedType(event.type, event.durable.version)
     const projector = projectors.get(key)
 
@@ -242,7 +244,7 @@ const make = Effect.gen(function* () {
       : projector(event)
   }
 
-  const replayEvent = (event: DurableEvent): Effect.Effect<void, InvalidDurableEvent> =>
+  const replayEvent = (event: ReadEvent): Effect.Effect<void, InvalidDurableEvent> =>
     Effect.asVoid(projectEvent(event)).pipe(
       Effect.mapError((error) =>
         error instanceof InvalidDurableEvent
@@ -352,6 +354,8 @@ const make = Effect.gen(function* () {
         VALUES (${id}, ${aggregateId}, ${seq}, ${created}, ${versionedType}, ${data})`
 
       const event = yield* decodeRow({ id, aggregateId, seq, created, type: versionedType, data })
+
+      if (!isCurrent(event)) return yield* Effect.die(new Error(`Cannot publish historical event ${versionedType}`))
       yield* projectEvent(event)
 
       return event

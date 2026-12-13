@@ -9,19 +9,20 @@ import { Projectors } from "@vibest/core/reactor"
 import { RemoteStore } from "@vibest/core/remote/store"
 import { SessionLive } from "@vibest/core/session/live"
 import { SessionStore } from "@vibest/core/session/store"
+import { Session } from "@vibest/schema/session"
 import { memorySqlite } from "@vibest/testkit/bun"
-import { session } from "@vibest/testkit/unit-helpers"
+import { session, testIdentity, testIdentityLayer } from "@vibest/testkit/unit-helpers"
 import { Effect, Layer } from "effect"
 import { SqlClient } from "effect/sql"
 
 import { projectOf } from "../../core/fakes/directory.ts"
 
-const LEAD = "ses_ffffffffffff0aaaaaaaaaaaaa"
-const ASKER = "ses_ffffffffffff0bbbbbbbbbbbbb"
-const BUILDER = "ses_ffffffffffff0ccccccccccccc"
-const LEAVER = "ses_ffffffffffff0ddddddddddddd"
-const ORPHAN = "ses_ffffffffffff0eeeeeeeeeeeee"
-const agent = (id: string) => ({ type: "session", sessionId: id }) as const
+const LEAD = Session.Id.make("ses_ffffffffffff0aaaaaaaaaaaaa")
+const ASKER = Session.Id.make("ses_ffffffffffff0bbbbbbbbbbbbb")
+const BUILDER = Session.Id.make("ses_ffffffffffff0ccccccccccccc")
+const LEAVER = Session.Id.make("ses_ffffffffffff0ddddddddddddd")
+const ORPHAN = Session.Id.make("ses_ffffffffffff0eeeeeeeeeeeee")
+const agent = (id: Session.Id) => ({ type: "session", environmentId: testIdentity.id, sessionId: id }) as const
 
 const memory = () =>
   Layer.mergeAll(IssueStore.layer, AttentionStore.layer).pipe(
@@ -30,6 +31,7 @@ const memory = () =>
     Layer.provide(Projectors.layer),
     Layer.provideMerge(Bus.layer),
     Layer.provide(SessionLive.layer),
+    Layer.provide(testIdentityLayer),
     Layer.provideMerge(memorySqlite),
   )
 

@@ -47,7 +47,7 @@ is a placeholder receives the stored value, and vibestd's listing shows only the
 
 ## SEC6. Values never reach an agent
 
-Everything vibestd returns to an agent session or to another machine (command output, MCP and CodeMode results,
+Everything vibestd returns to an agent session or to another environment (command output, MCP and CodeMode results,
 streamed events) has each stored value (user secrets, keys, OAuth tokens; 8 characters or longer) replaced by its
 placeholder; so do `vibestd.log` and the text of messages, run prompts, automation prompts and plugin sends before they
 are recorded. The user's own commands in a terminal see what they asked for. Working means an MCP server that echoes its

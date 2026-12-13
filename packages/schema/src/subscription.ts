@@ -20,7 +20,6 @@ export type SubscriptionLimit = typeof SubscriptionLimit.Type
 export const Subscription = Schema.Struct({
   harness: Schema.String,
   provider: Schema.String,
-  machine: Schema.Literal("local"),
   account: SubscriptionAccount,
   limits: Schema.Array(SubscriptionLimit),
   updatedAt: Schema.Number,

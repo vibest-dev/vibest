@@ -25,7 +25,7 @@ export const AttentionHandler = HttpApiBuilder.group(VibestApi, "server.attentio
           if (caller !== undefined && !caller.here)
             return yield* new Forbidden({
               method: "attention.open",
-              message: `session ${caller.sessionId} runs on another machine; it asks for attention there, where a reply reaches it`,
+              message: `session ${caller.sessionId} runs in another environment; it must ask for attention there`,
             })
 
           const project = yield* scope("attention.open")
@@ -50,7 +50,9 @@ export const AttentionHandler = HttpApiBuilder.group(VibestApi, "server.attentio
 
           if (payload.message !== undefined) {
             const item = yield* attention.answerable(project.id, payload)
-            yield* sessions.send(item.sessionId, payload.message, by)
+            yield* sessions
+              .send(item.sessionId, payload.message, by)
+              .pipe(Effect.catchTag("RequestConflict", Effect.die))
           }
 
           return pageReply({ data: yield* attention.resolve(project.id, payload, by) })

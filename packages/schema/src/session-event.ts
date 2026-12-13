@@ -1,8 +1,18 @@
 import { Schema, SchemaTransformation } from "effect"
 
-import { Event, ExecutionFailure, ExecutionObservation, PositiveInt, Actor, StoredActor } from "./event.ts"
+import { Id as EnvironmentId } from "./environment-id.ts"
+import {
+  Event,
+  ExecutionFailure,
+  ExecutionObservation,
+  PositiveInt,
+  Actor,
+  HistoricalActor,
+  StoredActor,
+} from "./event.ts"
 import { RequestId } from "./id.ts"
 import { Routing, StoredRouting } from "./plugin.ts"
+import { Id as SessionId, Ref } from "./session-id.ts"
 import { Attachments, Delivery } from "./session.ts"
 
 export * as SessionEvent from "./session-event.ts"
@@ -34,7 +44,7 @@ export const RemoteRunInput = Schema.Struct({
   start: SessionStart,
   prompt: Schema.String,
   files: Attachments,
-  requestId: Schema.String,
+  requestId: RequestId,
 }).annotate({ identifier: "SessionRemoteRunInput" })
 
 export type RemoteRunInput = typeof RemoteRunInput.Type
@@ -45,7 +55,14 @@ const next = { durable: { aggregate: "sessionId", version: 2 } } as const
 
 const third = { durable: { aggregate: "sessionId", version: 3 } } as const
 
-const Origin = Schema.Struct({ machineId: Text, projectId: Text, sessionId: optional(Text) })
+const fourth = { durable: { aggregate: "sessionId", version: 4 } } as const
+const edge = { sessionId: SessionId, from: Ref, to: Ref, actor: optional(Actor) }
+
+const OriginFields = Schema.Struct({
+  machineId: Text,
+  projectId: Text,
+  sessionId: optional(Text),
+})
 
 const created = {
   ...Base,
@@ -54,7 +71,7 @@ const created = {
   title: Text,
   directory: Schema.String,
   parentSessionId: optional(Text),
-  origin: optional(Origin),
+  origin: optional(OriginFields),
   messageId: optional(PositiveInt),
   harness: Schema.String,
   provider: optional(Text),
@@ -63,7 +80,7 @@ const created = {
   routing: optional(Routing),
 }
 
-export const Created = Event.durable({
+export const HistoricalCreated = Event.durable({
   type: "session.created",
   ...third,
   schema: created,
@@ -73,7 +90,7 @@ export const Created = Event.durable({
       schema: Schema.Struct({
         ...created,
         origin: optional(
-          Origin.pipe(Schema.encodeKeys({ machineId: "remote", projectId: "project", sessionId: "session" })),
+          OriginFields.pipe(Schema.encodeKeys({ machineId: "remote", projectId: "project", sessionId: "session" })),
         ),
         routing: optional(StoredRouting),
       }).pipe(Schema.encodeKeys({ projectId: "project", title: "name", parentSessionId: "parent" })),
@@ -82,11 +99,20 @@ export const Created = Event.durable({
       version: 2,
       schema: Schema.Struct({
         ...created,
-        origin: optional(Origin.pipe(Schema.encodeKeys({ machineId: "remoteId" }))),
+        origin: optional(OriginFields.pipe(Schema.encodeKeys({ machineId: "remoteId" }))),
         routing: optional(StoredRouting),
       }).pipe(Schema.encodeKeys({ projectId: "project", title: "name", parentSessionId: "parent" })),
     },
   ],
+})
+
+export const Created = Event.durable({
+  type: "session.created",
+  ...fourth,
+  schema: {
+    ...created,
+    origin: optional(Schema.Struct({ environmentId: EnvironmentId, projectId: Text, sessionId: optional(SessionId) })),
+  },
 })
 
 export type Created = Event.Payload<typeof Created>
@@ -115,14 +141,20 @@ export type DirectoryChanged = Event.Payload<typeof DirectoryChanged>
 
 const archived = {
   ...Base,
-  actor: optional(Actor),
+  actor: optional(HistoricalActor),
 }
 
-export const Archived = Event.durable({
+export const HistoricalArchived = Event.durable({
   type: "session.archived",
   ...next,
   schema: archived,
   previous: [{ version: 1, schema: Schema.Struct({ ...archived, actor: optional(StoredActor) }) }],
+})
+
+export const Archived = Event.durable({
+  type: "session.archived",
+  ...third,
+  schema: { ...Base, actor: optional(Actor) },
 })
 
 export type Archived = Event.Payload<typeof Archived>
@@ -131,13 +163,14 @@ const linked = {
   ...Base,
   toSessionId: Text,
   toMachineId: optional(Text),
-  actor: optional(Actor),
+  actor: optional(HistoricalActor),
 }
 
-export const Linked = Event.durable({
+export const HistoricalLinked = Event.durable({
   type: "session.linked",
   ...third,
   schema: linked,
+  data: Schema.Struct(linked),
   previous: [
     {
       version: 1,
@@ -149,19 +182,22 @@ export const Linked = Event.durable({
   ],
 })
 
+export const Linked = Event.durable({ type: "session.linked", ...fourth, schema: edge })
+
 export type Linked = Event.Payload<typeof Linked>
 
 const unlinked = {
   ...Base,
   toSessionId: Text,
   toMachineId: optional(Text),
-  actor: optional(Actor),
+  actor: optional(HistoricalActor),
 }
 
-export const Unlinked = Event.durable({
+export const HistoricalUnlinked = Event.durable({
   type: "session.unlinked",
   ...third,
   schema: unlinked,
+  data: Schema.Struct(unlinked),
   previous: [
     {
       version: 1,
@@ -175,6 +211,8 @@ export const Unlinked = Event.durable({
     },
   ],
 })
+
+export const Unlinked = Event.durable({ type: "session.unlinked", ...fourth, schema: edge })
 
 export type Unlinked = Event.Payload<typeof Unlinked>
 
@@ -233,14 +271,20 @@ const executionInterrupted = {
   executionId: PositiveInt,
   reason: optional(Text),
   reply: optional(Schema.String),
-  actor: optional(Actor),
+  actor: optional(HistoricalActor),
 }
 
-export const ExecutionInterrupted = Event.durable({
+export const HistoricalExecutionInterrupted = Event.durable({
   type: "session.execution.interrupted",
   ...next,
   schema: executionInterrupted,
   previous: [{ version: 1, schema: Schema.Struct({ ...executionInterrupted, actor: optional(StoredActor) }) }],
+})
+
+export const ExecutionInterrupted = Event.durable({
+  type: "session.execution.interrupted",
+  ...third,
+  schema: { ...executionInterrupted, actor: optional(Actor) },
 })
 
 export type ExecutionInterrupted = Event.Payload<typeof ExecutionInterrupted>
@@ -273,16 +317,16 @@ export type ExecutionInputTyped = Event.Payload<typeof ExecutionInputTyped>
 const enqueuedCommon = {
   ...Base,
   messageId: PositiveInt,
-  sender: Actor,
+  sender: HistoricalActor,
   senderExecutionId: optional(PositiveInt),
-  requestId: optional(RequestId),
+  requestId: optional(Text),
   transferId: optional(Text),
   aboutSessionId: optional(Text),
 }
 
 const inboxEnqueued = { ...enqueuedCommon, text: Schema.String, delivery: Delivery }
 
-const storedEnqueued = (sender: typeof Actor | typeof StoredActor) =>
+const storedEnqueued = (sender: typeof HistoricalActor | typeof StoredActor) =>
   Schema.Struct({ ...enqueuedCommon, sender, content: Schema.String, steer: optional(Schema.Literal(true)) }).pipe(
     Schema.decodeTo(
       Schema.Struct(inboxEnqueued),
@@ -301,14 +345,26 @@ const storedEnqueued = (sender: typeof Actor | typeof StoredActor) =>
     ),
   )
 
-export const InboxEnqueued = Event.durable({
+export const HistoricalInboxEnqueued = Event.durable({
   type: "session.inbox.enqueued",
   ...third,
   schema: inboxEnqueued,
   previous: [
     { version: 1, schema: storedEnqueued(StoredActor) },
-    { version: 2, schema: storedEnqueued(Actor) },
+    { version: 2, schema: storedEnqueued(HistoricalActor) },
   ],
+})
+
+export const InboxEnqueued = Event.durable({
+  type: "session.inbox.enqueued",
+  ...fourth,
+  schema: {
+    ...inboxEnqueued,
+    sourceEnvironmentId: EnvironmentId,
+    runProjectId: optional(Text),
+    sender: Actor,
+    requestId: optional(RequestId),
+  },
 })
 
 export type InboxEnqueued = Event.Payload<typeof InboxEnqueued>
@@ -374,10 +430,10 @@ const handedOff = {
   runtime: Schema.String,
   routing: optional(Routing),
   processId: optional(PositiveInt),
-  actor: Actor,
+  actor: HistoricalActor,
 }
 
-export const HandedOff = Event.durable({
+export const HistoricalHandedOff = Event.durable({
   type: "session.handoff.done",
   ...third,
   schema: handedOff,
@@ -399,7 +455,23 @@ export const HandedOff = Event.durable({
   ],
 })
 
+export const HandedOff = Event.durable({
+  type: "session.handoff.done",
+  ...fourth,
+  schema: { ...handedOff, actor: Actor },
+})
+
 export type HandedOff = Event.Payload<typeof HandedOff>
+
+export const Historical = Event.inventory(
+  HistoricalCreated,
+  HistoricalArchived,
+  HistoricalLinked,
+  HistoricalUnlinked,
+  HistoricalExecutionInterrupted,
+  HistoricalHandedOff,
+  HistoricalInboxEnqueued,
+)
 
 export const Public = Event.inventory(
   Event.omit(Created, ["origin", "messageId", "runtime", "routing"]),
@@ -414,7 +486,7 @@ export const Public = Event.inventory(
   ExecutionFailed,
   ExecutionInterrupted,
   ExecutionUnresolved,
-  Event.omit(InboxEnqueued, ["senderExecutionId", "transferId"]),
+  Event.omit(InboxEnqueued, ["senderExecutionId", "transferId", "runProjectId"]),
   InboxDelivered,
   InboxFailed,
   InboxDropped,

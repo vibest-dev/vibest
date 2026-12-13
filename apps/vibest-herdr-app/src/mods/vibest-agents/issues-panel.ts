@@ -3,7 +3,7 @@ import { div, type Element } from "gpui-kit"
 
 import { card, chevron } from "../../shared/card.ts"
 import { ICON, iconButton } from "../../shared/icon-button.ts"
-import type { MachineMember, ProjectGroup } from "../../shared/project-groups.ts"
+import type { ProjectMember, ProjectGroup } from "../../shared/project-groups.ts"
 import { relativeTime, showSession } from "../../shared/session-ui.ts"
 import { SMALL, TEXT } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
@@ -81,8 +81,8 @@ const issueCard = (t: Theme, issue: VibestIssue, group: ProjectGroup | undefined
           .flex_wrap()
           .items_center()
           .children(
-            issue.sessions.map((sessionId, idx) => {
-              const info = sessionChipInfo(sessionId, group?.sessions ?? [])
+            issue.sessions.map((ref, idx) => {
+              const info = sessionChipInfo(ref, group?.sessions ?? [])
 
               return chipButton(
                 t,
@@ -225,7 +225,7 @@ const issuesToolbar = (t: Theme, open: number, ui: InspectorUi): Element =>
 export const issuesBody = (
   t: Theme,
   group: ProjectGroup | undefined,
-  member: MachineMember | null,
+  member: ProjectMember | null,
   bundle: ProjectBundle | null,
   ui: InspectorUi,
 ): Element => {

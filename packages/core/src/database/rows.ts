@@ -1,12 +1,21 @@
-import { ExecutionOutcome, ProcessEndReason, type SessionActor, type Actor } from "@vibest/schema/event"
+import { Environment } from "@vibest/schema/environment"
+import {
+  ExecutionOutcome,
+  ProcessEndReason,
+  type SessionActor,
+  type Actor,
+  type HistoricalActor,
+} from "@vibest/schema/event"
+import { ProjectId, SessionId } from "@vibest/schema/id"
 import { Routing } from "@vibest/schema/plugin"
-import { AgentStatus, ExecutionState } from "@vibest/schema/session"
+import { AgentStatus, ExecutionState, type InboxRow } from "@vibest/schema/session"
 import { type Terminal, TerminalTarget } from "@vibest/schema/terminal"
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
+import type { SqlClient } from "effect/sql"
 
 const NewSessionFields = {
-  id: Schema.String,
-  projectId: Schema.String,
+  id: SessionId,
+  projectId: ProjectId,
   agent: Schema.String,
   harnessId: Schema.String,
   harnessSessionId: Schema.NullOr(Schema.String),
@@ -73,15 +82,15 @@ export const SessionChoice = Schema.Struct({
 })
 
 export const SessionRow = Schema.Struct({
-  id: Schema.String,
-  projectId: Schema.String,
+  id: SessionId,
+  projectId: ProjectId,
   agent: Schema.String,
   title: Schema.String,
   status: AgentStatus,
   createdAt: Schema.Number,
   lastActiveAt: Schema.Number,
   endedAt: Schema.NullOr(Schema.Number),
-  parentSessionId: Schema.NullOr(Schema.String),
+  parentSessionId: Schema.NullOr(SessionId),
   choice: SessionChoice,
   process: Schema.NullOr(SessionProcess),
   openExecution: Schema.NullOr(OpenExecution),
@@ -142,7 +151,7 @@ export type NewInboxRow = {
 }
 
 export type RunBefore = {
-  readonly id: string
+  readonly id: SessionId
   readonly harness: string
   readonly provider: string | undefined
   readonly model: string | undefined
@@ -165,39 +174,41 @@ export type ProcessStart = {
 
 export type Integration = { readonly version: string; readonly protocol: number }
 
-export const actorKey = (sender: Actor) => {
-  if (sender.type === "plugin") return `plugin:${sender.plugin}`
+export const pinnedOwner = (sql: SqlClient.SqlClient) =>
+  sql<{ value: string }>`SELECT value FROM kv WHERE key = 'environment_id'`.pipe(
+    Effect.map(([row]) => Environment.Id.make(row!.value)),
+    Effect.orDie,
+  )
 
-  return sender.type === "session" ? `${sender.machine ?? ""}/${sender.sessionId}` : sender.type
-}
-
-export const localSessionOf = (sender: Actor) =>
-  sender.type === "session" && sender.machine === undefined ? sender.sessionId : undefined
+export const localSessionOf = (sender: InboxRow["sender"], local: Environment.Id) =>
+  sender.type === "session" && sender.environmentId === local ? sender.sessionId : undefined
 
 export type ActorSql = {
   readonly senderType: string
   readonly senderSessionId: string | null
   readonly senderAgent: string | null
   readonly senderTitle: string | null
-  readonly senderMachine: string | null
+  readonly senderEnvironmentName: string | null
+  readonly sourceEnvironmentId: string | null
   readonly senderPlugin: string | null
 }
 
-export const actorColumns = (sender: Actor) => ({
+export const actorColumns = (sender: Actor | typeof HistoricalActor.Type) => ({
   type: sender.type,
   session: sender.type === "session" ? sender.sessionId : null,
   agent: sender.type === "session" ? (sender.agent ?? null) : null,
   title: sender.type === "session" ? (sender.title ?? null) : null,
-  machine: sender.type === "session" ? (sender.machine ?? null) : null,
+  environmentName: sender.type === "session" && "machine" in sender ? sender.machine : null,
   plugin: sender.type === "plugin" ? sender.plugin : null,
 })
 
 export const actorOfRow = (row: ActorSql) => ({
-  type: row.senderType,
+  type: row.senderType === "session" && row.sourceEnvironmentId === null ? "unresolved" : row.senderType,
   ...(row.senderSessionId !== null && { sessionId: row.senderSessionId }),
   ...(row.senderAgent !== null && { agent: row.senderAgent }),
   ...(row.senderTitle !== null && { title: row.senderTitle }),
-  ...(row.senderMachine !== null && { machine: row.senderMachine }),
+  ...(row.senderType === "session" && row.sourceEnvironmentId !== null && { environmentId: row.sourceEnvironmentId }),
+  ...(row.senderEnvironmentName !== null && { environmentName: row.senderEnvironmentName }),
   ...(row.senderPlugin !== null && { plugin: row.senderPlugin }),
 })
 
@@ -205,18 +216,18 @@ export type SessionActorSql = {
   readonly actorSessionId: string | null
   readonly actorAgent: string | null
   readonly actorTitle: string | null
-  readonly actorMachine: string | null
+  readonly actorEnvironmentName: string | null
 }
 
-export const sessionActorOfRow = (row: SessionActorSql): SessionActor | null =>
+export const sessionActorOfRow = (row: SessionActorSql, environmentId: Environment.Id): SessionActor | null =>
   row.actorSessionId === null
     ? null
     : {
         type: "session",
-        sessionId: row.actorSessionId,
+        sessionId: SessionId.make(row.actorSessionId),
+        environmentId,
         ...(row.actorAgent !== null && { agent: row.actorAgent }),
         ...(row.actorTitle !== null && { title: row.actorTitle }),
-        ...(row.actorMachine !== null && { machine: row.actorMachine }),
       }
 
 export type InboxSql = ActorSql & {

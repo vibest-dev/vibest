@@ -24,17 +24,17 @@ func runCommand() *Command {
 			{ID: "provider", Long: "provider", Help: "The provider. With --harness left out, leave this out to use the caller's provider. With --harness named, leave it out for that harness's default. A harness with no provider option refuses it", ValueName: "provider"},
 			{ID: "model", Long: "model", Help: "The model. With --harness left out, leave this out to use the caller's model. With --harness named, leave it out for that harness's default. See vibest harness models <harness>", ValueName: "model"},
 			{ID: "envs", Long: "env", Help: "KEY=VALUE for the harness, for a start that happens now. Never saved: a run that would wait for a free slot is refused, and a later resume starts without it", ValueName: "key=value", Action: Append, Validate: parseEnv},
-			{ID: "worktree", Long: "worktree", Help: "Use that session's directory instead of a new worktree; --runtime and --runtime-session still place the pane, and --machine is refused because the directory stays on this machine", ValueName: "session"},
-			{ID: "split", Long: "split", Help: "Open the pane as a split of that session's pane, in its runtime unless --runtime names the same one; --runtime-session, --machine, another runtime, and a runtime with no split are refused", ValueName: "session"},
+			{ID: "worktree", Long: "worktree", Help: "Use that session's directory instead of a new worktree; --runtime and --runtime-session still place the pane, and --environment-id is refused because the directory stays in this environment", ValueName: "session"},
+			{ID: "split", Long: "split", Help: "Open the pane as a split of that session's pane, in its runtime unless --runtime names the same one; --runtime-session, --environment-id, another runtime, and a runtime with no split are refused", ValueName: "session"},
 			{ID: "runtime", Long: "runtime", Help: "The terminal runtime for this session. Default: the --split session's, otherwise its parent's", ValueName: "runtime"},
-			{ID: "machine", Long: "machine", Help: "Run it on another machine (vibest machine ls), in that machine's checkout of this repository at this commit. Results come to this project's session, or stay for vibest result <id> when there is none", ValueName: "machine", Validate: nonEmpty},
-			{ID: "project", Long: "project", Help: "With --machine: the project of that machine to run in, by its id (or a unique prefix of at least 8 characters) or its folder name; it must still hold this project's repositories at these commits. Needed when that machine has several such projects", ValueName: "project"},
+			{ID: "environmentId", Long: "environment-id", Help: "Run it in another environment by UUID (vibest environment ls), in its checkout of this repository at this commit. Read its latest reply with vibest result --environment-id <uuid> <id>", ValueName: "uuid", Validate: environmentIDValue},
+			{ID: "project", Long: "project", Help: "With --environment-id: the project in that environment to run in, by its id (or a unique prefix of at least 8 characters) or its folder name; it must still hold this project's repositories at these commits. Needed when that environment has several such projects", ValueName: "project"},
 			{ID: "agent", Long: "agent", Help: "The agent definition: its system prompt and tool rules. An unknown id lists the registered ones. Leave it out for the default", ValueName: "agent"},
 			{ID: "files", Long: "file", Help: "Attach this file. It is copied into the project folder for the new session, and the task's message names the copy in an <attachment> tag, outside the task text. Repeat for each file. A file over 10 MiB, or one that cannot be read, refuses the run", ValueName: "file", Action: Append},
-			{ID: "from", Long: "from", Help: "Allow this session to send messages to the new session. Repeat for each session", ValueName: "session", Action: Append},
-			{ID: "to", Long: "to", Help: "Allow the new session to send messages to this session. Repeat for each session", ValueName: "session", Action: Append},
-			{ID: "with", Long: "with", Help: "Allow bidirectional messages between this session and the new session. Repeat for each session", ValueName: "session", Action: Append},
-			{ID: "issue", Long: "issue", Help: "A project issue (1, I-1 or an iss_ id prefix) to put the new session on: it sees the issue in its session facts. Without it the new session is on no issue", ValueName: "issue"},
+			{ID: "from", Long: "from", Help: "Allow this session to send messages to the new session. Repeat for each session. " + sessionRefHelp, ValueName: "json", Action: Append},
+			{ID: "to", Long: "to", Help: "Allow the new session to send messages to this session. Repeat for each session. " + sessionRefHelp, ValueName: "json", Action: Append},
+			{ID: "with", Long: "with", Help: "Allow bidirectional messages between this session and the new session. Repeat for each session. " + sessionRefHelp, ValueName: "json", Action: Append},
+			{ID: "issue", Long: "issue", Help: "Link the new session to a project issue here (1, I-1 or an iss_ id prefix). A local session sees the issue in its session facts. A session in another environment is linked here but does not receive the issue. Without this flag the new session is on no issue", ValueName: "issue"},
 			{ID: "runtime_session", Long: "runtime-session", Help: "The runtime's session to use, instead of the one this terminal is in. Bare vibest refuses it inside a runtime's terminal", ValueName: "runtime-session"},
 		},
 		Run:     runRun,
@@ -67,8 +67,19 @@ func runRun(m *Matches) int {
 	if !ok {
 		return exitText(noCurrentDir)
 	}
+	payload := buildRunRequest(m, prompt, attachments, callerEnvFrom(os.Environ()))
+	if payload.From, err = sessionRefs(m.Values("from")); err != nil {
+		return invalidInput(m, "--from: "+err.Error())
+	}
+	if payload.To, err = sessionRefs(m.Values("to")); err != nil {
+		return invalidInput(m, "--to: "+err.Error())
+	}
+	if payload.With, err = sessionRefs(m.Values("with")); err != nil {
+		return invalidInput(m, "--with: "+err.Error())
+	}
 	ran, ok := withRequested(caller, func(client *api.Client, _ api.PingResult, requestID string) ([]byte, error) {
-		return attemptRun(client, m, prompt, attachments, requestID, callerEnvFrom(os.Environ()))
+		payload.RequestId = optional(requestID)
+		return client.WithoutTimeout().Answer("POST", api.EndpointSessionRun.Path, nil, payload)
 	})
 	if !ok {
 		return 1
@@ -114,15 +125,7 @@ func runEnv(raws []string) map[string]string {
 	return env
 }
 
-func sessionRefs[T any](ids []string, item func(string) T) []T {
-	var out []T
-	for _, id := range ids {
-		out = append(out, item(id))
-	}
-	return out
-}
-
-func buildRunRequest(m *Matches, prompt string, files []api.SessionRunInputFilesItem, requestID string, callerEnv map[string]string) api.SessionRunInput {
+func buildRunRequest(m *Matches, prompt string, files []api.SessionRunInputFilesItem, callerEnv map[string]string) api.SessionRunInput {
 	request := api.SessionRunInput{
 		Title:             m.Optional("title"),
 		Prompt:            prompt,
@@ -136,29 +139,14 @@ func buildRunRequest(m *Matches, prompt string, files []api.SessionRunInputFiles
 		WorktreeSessionId: m.Optional("worktree"),
 		SplitSessionId:    m.Optional("split"),
 		Runtime:           m.Optional("runtime"),
-		RequestId:         optional(requestID),
-		Machine:           m.Optional("machine"),
+		EnvironmentID:     m.Optional("environmentId"),
 		ProjectId:         m.Optional("project"),
 		IssueId:           m.Optional("issue"),
-		From: sessionRefs(m.Values("from"), func(id string) api.SessionRunInputFromItem {
-			return api.SessionRunInputFromItem{SessionId: id}
-		}),
-		To: sessionRefs(m.Values("to"), func(id string) api.SessionRunInputToItem {
-			return api.SessionRunInputToItem{SessionId: id}
-		}),
-		With: sessionRefs(m.Values("with"), func(id string) api.SessionRunInputWithItem {
-			return api.SessionRunInputWithItem{SessionId: id}
-		}),
 	}
 	if len(files) > 0 {
 		request.Files = files
 	}
 	return request
-}
-
-func attemptRun(client *api.Client, m *Matches, prompt string, attachments []api.SessionRunInputFilesItem, requestID string, callerEnv map[string]string) ([]byte, error) {
-	payload := buildRunRequest(m, prompt, attachments, requestID, callerEnv)
-	return client.WithoutTimeout().Answer("POST", api.EndpointSessionRun.Path, nil, payload)
 }
 
 func parseEnv(raw string) error {

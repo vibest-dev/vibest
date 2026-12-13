@@ -113,7 +113,7 @@ describe.concurrent("Session", () => {
       yield* (yield* Subscriptions.Service).report({ harness: "pi", limits: [limited] })
 
       const fail = (
-        id: string,
+        id: typeof aborted.id,
         sessions: typeof aborted.sessions,
         sessionStore: typeof aborted.sessionStore,
         inboxStore: typeof aborted.inboxStore,

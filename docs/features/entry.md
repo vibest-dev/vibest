@@ -20,7 +20,7 @@ session that is not running is archived with `vibest archive <id>` like any othe
 ## S84. Reopening a session: `vibest --continue` and `vibest --resume <id>`
 
 `vibest --resume <id>` (a full id or a unique prefix, as `vibest ls --stopped` lists them) opens that session in this
-terminal: any unarchived session of this project on this machine, a root session or one another session started.
+terminal: any unarchived session of this project in this environment, a root session or one another session started.
 `vibest --continue` opens the root session of this project that a person most recently opened in a terminal (with
 `vibest`, `--continue` or `--resume`); a root session a message woke in a new terminal does not count. Both print the id
 they open. An exited or stopped session resumes its harness conversation; `--harness` naming another harness starts a
@@ -28,7 +28,7 @@ new conversation in the same session. One that runs in another terminal is offer
 on an interactive terminal, and moving it closes the other terminal; without an interactive terminal it is refused,
 naming where it runs. A reopened session keeps the agent it started with, and `--agent` naming another is refused.
 Refused, opening nothing, with a message that says what to type: `--continue` together with `--resume`, `--resume`
-without an id, an id that names no session of this project on this machine, an archived session, and `--continue` in a
+without an id, an id that names no session of this project in this environment, an archived session, and `--continue` in a
 project with no root session. It counts as working when a root session whose pane closed is reopened by an id prefix
 with its earlier conversation, `--continue` opens it after a newer root session was woken by a message, and each
 refusal above opens nothing.

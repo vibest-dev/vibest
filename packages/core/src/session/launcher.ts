@@ -1,7 +1,7 @@
 import { Harness as PluginHarness } from "@vibest/plugin/builtin"
 import { SESSION_ID_ENV, SECRETS_KEY_ENV } from "@vibest/schema/caller-env"
 import { messageOf } from "@vibest/schema/error"
-import { randomId } from "@vibest/schema/id"
+import { randomId, type SessionId } from "@vibest/schema/id"
 import { Layout, VibestCommand } from "@vibest/schema/layout"
 import { type ExecutionState, SessionNotFound } from "@vibest/schema/session"
 import { Text } from "@vibest/schema/text"
@@ -28,6 +28,7 @@ import { PlatformNode } from "../effect/platform.ts"
 import { cliEnv, Harness } from "../harness.ts"
 import { Harnesses } from "../harness/registry.ts"
 import { limitSeen, Subscriptions } from "../harness/subscriptions.ts"
+import { Identity } from "../identity.ts"
 import { Inbox } from "../inbox.ts"
 import { InboxStore } from "../inbox/store.ts"
 import { IssueStore } from "../issue/store.ts"
@@ -64,7 +65,7 @@ export interface FirstInput {
 }
 
 export type StartNow = {
-  readonly splitFrom?: string | undefined
+  readonly splitFrom?: SessionId | undefined
   readonly env?: Readonly<Record<string, string>> | undefined
   readonly target?: string | undefined
 }
@@ -90,6 +91,7 @@ export const make = Effect.gen(function* () {
   const { launched } = yield* Executions.Service
   const { openFirst } = yield* Typed.Service
   const locks = yield* SessionLocks.Service
+  const self = yield* Identity.Service
   const issueStore = yield* IssueStore.Service
   const secrets = yield* Secret.Service
   const attentionStore = yield* AttentionStore.Service
@@ -158,7 +160,7 @@ export const make = Effect.gen(function* () {
     const issues = yield* issueStore.list(session.projectId)
     const attention = yield* attentionStore.list(session.projectId, false)
 
-    return boardOf(session.id, issues, attention.length)
+    return boardOf({ environmentId: self.id, sessionId: session.id }, issues, attention.length)
   })
 
   const promptInputOf = Effect.fn("Launcher.promptInputOf")(function* (session: SessionRow) {
@@ -173,8 +175,7 @@ export const make = Effect.gen(function* () {
       directory === projectDirectory &&
       !directory.startsWith(`${layout.worktrees}/`)
 
-    const creatorLinked =
-      creator !== undefined && (yield* inboxStore.maySend(session.id, creator.id, creator.remote ?? ""))
+    const creatorLinked = creator !== undefined && (yield* inboxStore.maySend(session.id, creator.id, creator.remote))
 
     const definition = yield* definitionIn(agents, session.agent)
 
@@ -183,8 +184,11 @@ export const make = Effect.gen(function* () {
       id: session.id,
       checkout,
       earlier: yield* sessionStore.earlierInDirectory(session.id),
-      creator: creator === undefined ? undefined : { id: creator.id, label: creator.label, linked: creatorLinked },
-      linkedTo: yield* sessionStore.linkedTargets(session.id, creator?.id),
+      creator:
+        creator === undefined
+          ? undefined
+          : { id: creator.id, label: creator.label, linked: creatorLinked, environmentId: creator.remote },
+      linkedTo: yield* sessionStore.linkedTargets(session.id, creator),
       projectDir: layout.project(session.projectId),
       scratchpadDir: layout.scratchpadDir(session.projectId),
       codemodeDir: layout.codemodeFolder(session.projectId, session.id),
@@ -433,7 +437,7 @@ export const make = Effect.gen(function* () {
     return yield* Effect.tap(opening, (terminal) => sessionStore.placeProcess(session.id, terminal, input.candidate))
   }, provided)
 
-  const splitRow = (splitFrom: string) =>
+  const splitRow = (splitFrom: SessionId) =>
     Effect.gen(function* () {
       const beside = yield* sessionStore.getSession(splitFrom)
 
@@ -603,6 +607,7 @@ export const node = LayerNode.make({
     SessionLocks.node,
     Subscriptions.node,
     IssueStore.node,
+    Identity.node,
     PlatformNode.childProcessSpawner,
     PlatformNode.fileSystem,
     PlatformNode.layout,

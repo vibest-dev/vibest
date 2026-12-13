@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/vibest-dev/vibest/go/internal/testkit"
+	"github.com/vibest-dev/vibest/go/sock"
 )
 
 func apiCase(t *testing.T, argv ...string) parityResult {
@@ -35,13 +36,22 @@ func TestApiSendsFlagsAsTheFieldsTheyName(t *testing.T) {
 }
 
 func TestApiRepeatsArrayFlagsAndMergesDataUnderFlags(t *testing.T) {
-	got := apiCase(t, "api", "issue.create", "--title", "Ship", "--sessions", "ses_1", "--sessions", "ses_2", "--data", `{"title":"old","artifacts":["a"]}`)
+	got := apiCase(t, "api", "issue.create", "--title", "Ship", "--artifacts", "a", "--artifacts", "b", "--data", `{"title":"old","sessions":[`+firstRef+`,`+secondRef+`]}`)
 	if got.code != 0 {
 		t.Fatalf("exit %d: %s", got.code, got.stderr)
 	}
 	request := lastRequest(t, got)
-	if request[1] != "/api/issue" || request[2] != `{"title":"Ship","artifacts":["a"],"sessions":["ses_1","ses_2"]}` {
+	if request[1] != "/api/issue" || request[2] != `{"title":"Ship","sessions":[`+firstRef+`,`+secondRef+`],"artifacts":["a","b"]}` {
 		t.Fatalf("request %v", request)
+	}
+}
+
+func TestApiRunPlacesTheSessionInTheBodyWithoutRouting(t *testing.T) {
+	called := callEndpoint(t, []string{"api", "session.run", "--prompt", "task", "--environment-id", peerEnvironmentID, "--data", `{"callerEnv":{},"with":[` + firstRef + `]}`}, nil, ok200(fullPing()), ok200(sessionAckBody))
+	req := called.requests[1]
+	want := `{"environmentId":"` + peerEnvironmentID + `","prompt":"task","callerEnv":{},"with":[` + firstRef + `]}`
+	if called.out.Code != 0 || req.Route != "/api/session/run" || req.Headers[sock.HeaderEnvironmentID] != "" || !sameJSON(t, req.Body, want) {
+		t.Errorf("%+v %+v", called.out, req)
 	}
 }
 
@@ -120,9 +130,9 @@ func TestApiOperationHelpShowsTheDescriptionFieldsAndAnExample(t *testing.T) {
 	for _, want := range []string{
 		"Update an issue\n",
 		"PATCH /api/issue/{issueId}",
-		"--issue-id          string, required  An issue in this project: its number",
-		"--add-sessions      string[]  Link a session to it. Repeat for each",
-		"--status            string, one of: backlog,",
+		"--issue-id", "string, required  An issue in this project: its number",
+		"addSessions (in --data)", "object[]  Link a session to it. Repeat for each",
+		"--status", "string, one of: backlog,",
 		"Example:\n  vibest api issue.update --issue-id <issue-id>\n",
 	} {
 		if got.code != 0 || !strings.Contains(got.stdout, want) {
@@ -147,7 +157,7 @@ func TestApiSearchListsTheOperationsMatchingEveryWord(t *testing.T) {
 	}
 }
 
-func TestApiResolvesLocalPathsAgainstTheCallerDirectoryAndSendsMachine(t *testing.T) {
+func TestApiResolvesLocalPathsAgainstTheCallerDirectoryAndSendsEnvironment(t *testing.T) {
 	h := newHarness(t, false)
 	call := func(args ...string) []string {
 		_ = os.Remove(h.sock)
@@ -158,7 +168,7 @@ func TestApiResolvesLocalPathsAgainstTheCallerDirectoryAndSendsMachine(t *testin
 		if out.Code != 0 {
 			t.Fatalf("%q: %+v", args, out)
 		}
-		return []string{last.Route, last.Body, last.Headers["vibest-machine"]}
+		return []string{last.Route, last.Body, last.Headers[sock.HeaderEnvironmentID]}
 	}
 	here, err := filepath.EvalSymlinks(h.dir)
 	if err != nil {
@@ -169,16 +179,16 @@ func TestApiResolvesLocalPathsAgainstTheCallerDirectoryAndSendsMachine(t *testin
 	if !sameJSON(t, got[1], want) || got[2] != "" {
 		t.Errorf("local: %q", got)
 	}
-	got = call("api", "harness.list", "--machine", "mini")
-	if got[0] != "/api/harness" || got[2] != "mini" {
-		t.Errorf("machine: %q", got)
+	got = call("api", "harness.list", "--environment-id", peerEnvironmentID)
+	if got[0] != "/api/harness" || got[2] != peerEnvironmentID {
+		t.Errorf("environment: %q", got)
 	}
-	got = call("api", "experimental.machine.load", "--machine", "mini")
-	if got[0] != "/api/experimental/machine/load?machine=mini" || got[2] != "" {
-		t.Errorf("machine field: %q", got)
+	got = call("api", "experimental.environment.load", "--environment-id", peerEnvironmentID)
+	if got[0] != "/api/experimental/environment/load" || got[2] != peerEnvironmentID {
+		t.Errorf("environment load: %q", got)
 	}
-	got = call("api", "project.add", "--directory", "repo", "--machine", "mini")
-	if !sameJSON(t, got[1], `{"directory":"repo"}`) || got[2] != "mini" {
+	got = call("api", "project.add", "--directory", "repo", "--environment-id", peerEnvironmentID)
+	if !sameJSON(t, got[1], `{"directory":"repo"}`) || got[2] != peerEnvironmentID {
 		t.Errorf("remote path: %q", got)
 	}
 }
@@ -193,13 +203,13 @@ func TestApiOpenReadsForwardWithoutALocalProjectOrAWidenedSession(t *testing.T) 
 		"attention.list":  page,
 		"automation.list": page,
 		"worktree.list":   page,
-		"session.list":    `{"data":[],"cursor":{},"machines":[]}`,
+		"session.list":    `{"data":[],"cursor":{},"environments":[]}`,
 		"session.status":  `{}`,
 	}
 	run := func(env, id string) map[string]string {
 		_ = os.Remove(h.sock)
 		server := spawnScriptedServer(t, h.sock, ok200(pingReply(true)), ok200(bodies[id]))
-		args := []string{"api", id, "--machine", "mini"}
+		args := []string{"api", id, "--environment-id", peerEnvironmentID}
 		if id == "issue.get" {
 			args = append(args, "--issue-id", "iss_1")
 		}
@@ -217,17 +227,17 @@ func TestApiOpenReadsForwardWithoutALocalProjectOrAWidenedSession(t *testing.T) 
 	}
 	for id := range bodies {
 		headers := run("", id)
-		if headers["vibest-machine"] != "mini" || headers["vibest-project-id"] != "" || headers["vibest-session-id"] != "" {
+		if headers[sock.HeaderEnvironmentID] != peerEnvironmentID || headers["vibest-project-id"] != "" || headers["vibest-session-id"] != "" {
 			t.Fatalf("user %s %+v", id, headers)
 		}
 	}
 	session := run("VIBEST_SESSION_ID=ses_caller", "session.list")
-	if session["vibest-machine"] != "mini" || session["vibest-project-id"] != "" || !strings.Contains(session["vibest-session-id"], "ses_caller") {
+	if session[sock.HeaderEnvironmentID] != peerEnvironmentID || session["vibest-project-id"] != "" || !strings.Contains(session["vibest-session-id"], "ses_caller") {
 		t.Fatalf("session %+v", session)
 	}
 	for _, args := range [][]string{
-		{"api", "issue.update", "--machine", "mini", "--issue-id", "iss_1"},
-		{"api", "attention.open", "--machine", "mini", "--summary", "Help"},
+		{"api", "issue.update", "--environment-id", peerEnvironmentID, "--issue-id", "iss_1"},
+		{"api", "attention.open", "--environment-id", peerEnvironmentID, "--summary", "Help"},
 	} {
 		_ = os.Remove(h.sock)
 		if out := h.run(t, args); out.Code != 2 {
@@ -236,7 +246,7 @@ func TestApiOpenReadsForwardWithoutALocalProjectOrAWidenedSession(t *testing.T) 
 	}
 }
 
-func TestApiOffersMachineOnlyWhenTheCallForwardsWithoutALocalProject(t *testing.T) {
+func TestApiOffersEnvironmentOnlyWhenTheCallForwardsWithoutALocalProject(t *testing.T) {
 	c := readContract(t)
 	here := map[string]bool{}
 	scoped := map[string]bool{}
@@ -253,13 +263,13 @@ func TestApiOffersMachineOnlyWhenTheCallForwardsWithoutALocalProject(t *testing.
 	for _, op := range Operations {
 		own := false
 		for _, field := range op.Fields {
-			if field.Name == "machine" {
+			if field.Name == "environmentId" {
 				own = true
 			}
 		}
 		want := !here[op.ID] && !scoped[op.ID] && !own
-		if op.Machine != want {
-			t.Errorf("%s: Machine %v, want %v", op.ID, op.Machine, want)
+		if op.Environment != want {
+			t.Errorf("%s: Environment %v, want %v", op.ID, op.Environment, want)
 		}
 	}
 }

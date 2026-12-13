@@ -60,10 +60,14 @@ const sessions = (w: World, cwd = w.repository) =>
 const entry = async (w: World, id: string) => (await sessions(w)).find((e) => e.sessionId === id)
 
 const runId = async (w: World, run: Run) => {
-  const printed = JSON.parse(await w.okViaEntry(runArgs(run), { timeoutMs: 90_000 })) as { sessionId: string }
+  const printed = JSON.parse(await w.okViaEntry(runArgs(run), { timeoutMs: 90_000 })) as {
+    environmentId: string
+    sessionId: string
+  }
+
   expect(
-    Object.keys(printed).join() === "sessionId",
-    `vibest run prints only the session id: ${JSON.stringify(printed)}`,
+    Object.keys(printed).sort().join() === "environmentId,sessionId" && printed.environmentId === w.environmentId,
+    `vibest run prints only the local session reference: ${JSON.stringify(printed)}`,
   )
 
   return printed.sessionId
@@ -454,7 +458,7 @@ export default Plugin.define({ id: "user-${n + 1}", effect: () => Effect.void })
         const all = await factLines(second)
         expect(
           !all.some((line) =>
-            /^(process\.|session\.inbox\.delivery\.started|machine\.connected|remote\.|terminal\.|runtime\.reset|session\.changed|project\.changed|drain\.)/.test(
+            /^(process\.|session\.inbox\.delivery\.started|environment\.connected|remote\.|terminal\.|runtime\.reset|session\.changed|project\.changed|drain\.)/.test(
               line,
             ),
           ),

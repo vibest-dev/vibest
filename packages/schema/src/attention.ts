@@ -1,8 +1,9 @@
 import { Schema } from "effect"
 
 import { GuidedError } from "./error.ts"
-import { generatedId, ProjectId, SessionId } from "./id.ts"
+import { generatedId, ProjectId } from "./id.ts"
 import { Issue } from "./issue.ts"
+import { Id as SessionId } from "./session-id.ts"
 
 export * as Attention from "./attention.ts"
 

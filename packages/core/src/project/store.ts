@@ -1,5 +1,6 @@
 import { Identifier } from "@vibest/schema/identifier"
 import { type PageRequest, pageOf } from "@vibest/schema/page"
+import { Project } from "@vibest/schema/project"
 import { ProjectEvent } from "@vibest/schema/project-event"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Clock, Context, Effect, Layer } from "effect"
@@ -8,10 +9,14 @@ import { Bus, SessionChanged } from "../bus.ts"
 import { Database } from "../database/database.ts"
 import { type RepositoryRow } from "../database/rows.ts"
 import { Projectors } from "../reactor.ts"
-import type { ProjectRow } from "./info.ts"
+import { projectsFrom } from "./info.ts"
 import { projectSql, repositoriesOf, unarchive } from "./sql.ts"
 
 export * as ProjectStore from "./store.ts"
+
+type StoredProject = { readonly id: string; readonly directory: string; readonly archivedAt: number | null }
+
+const projectFrom = (row: StoredProject) => ({ ...row, id: Project.Id.make(row.id) })
 
 export const make = Effect.gen(function* () {
   const { sql } = yield* Database.Service
@@ -21,11 +26,11 @@ export const make = Effect.gen(function* () {
 
   return {
     projectAt: Effect.fn("ProjectStore.projectAt")((root: string) =>
-      sql<{ id: string; directory: string; archivedAt: number | null }>`SELECT id, directory, archived_at
+      sql<StoredProject>`SELECT id, directory, archived_at
         FROM project WHERE directory = ${root}
         UNION ALL SELECT p.id, p.directory, p.archived_at FROM project_repository r JOIN project p ON p.id = r.project_id
           WHERE r.path = ${root} LIMIT 1`.pipe(
-        Effect.map((rows) => rows[0]),
+        Effect.map(([row]) => (row === undefined ? undefined : projectFrom(row))),
         Effect.orDie,
       ),
     ),
@@ -33,7 +38,7 @@ export const make = Effect.gen(function* () {
     createProject: Effect.fn("ProjectStore.createProject")(
       (directory: string, repositories: ReadonlyArray<RepositoryRow>) =>
         Effect.gen(function* () {
-          const fresh = `prj_${ids.ascending(yield* Clock.currentTimeMillis)}`
+          const fresh = Project.Id.make(`prj_${ids.ascending(yield* Clock.currentTimeMillis)}`)
 
           return yield* tx(
             Effect.gen(function* () {
@@ -54,14 +59,14 @@ export const make = Effect.gen(function* () {
 
               const [row] = yield* sql<{ id: string }>`SELECT id FROM project WHERE directory = ${directory}`
 
-              return row!.id
+              return Project.Id.make(row!.id)
             }),
           )
         }).pipe(Effect.orDie),
     ),
 
     refreshRepositories: Effect.fn("ProjectStore.refreshRepositories")(
-      (id: string, repositories: ReadonlyArray<RepositoryRow>) =>
+      (id: Project.Id, repositories: ReadonlyArray<RepositoryRow>) =>
         tx(
           Effect.gen(function* () {
             const changed = yield* changedRepositories(id, repositories)
@@ -73,7 +78,7 @@ export const make = Effect.gen(function* () {
     ),
 
     moveProject: Effect.fn("ProjectStore.moveProject")(
-      (id: string, to: string, repositories: ReadonlyArray<RepositoryRow>) =>
+      (id: Project.Id, to: string, repositories: ReadonlyArray<RepositoryRow>) =>
         tx(
           Effect.gen(function* () {
             const [row] = yield* sql<{ directory: string }>`SELECT directory FROM project WHERE id = ${id}`
@@ -96,22 +101,29 @@ export const make = Effect.gen(function* () {
     ),
 
     listProjects: Effect.fn("ProjectStore.listProjects")((options: { readonly includeArchived?: boolean } = {}) =>
-      sql<{ id: string; directory: string; archivedAt: number | null }>`SELECT id, directory, archived_at
+      sql<StoredProject>`SELECT id, directory, archived_at
         FROM project WHERE directory IS NOT NULL ${options.includeArchived === true ? sql`` : sql`AND archived_at IS NULL`}
-        ORDER BY rowid`.pipe(Effect.orDie),
+        ORDER BY rowid`.pipe(
+        Effect.map((rows) => rows.map(projectFrom)),
+        Effect.orDie,
+      ),
     ),
 
     pageProjects: Effect.fn("ProjectStore.pageProjects")((includeArchived: boolean, page: PageRequest) =>
-      sql<ProjectRow>`SELECT id AS project_id, directory, archived_at
+      sql<{
+        projectId: string
+        directory: string
+        archivedAt: number | null
+      }>`SELECT id AS project_id, directory, archived_at
         FROM project WHERE directory IS NOT NULL ${includeArchived ? sql`` : sql`AND archived_at IS NULL`}
         ${page.after === undefined ? sql`` : sql`AND id > ${page.after[0]!}`}
         ORDER BY id LIMIT ${page.limit + 1}`.pipe(
         Effect.orDie,
-        Effect.map((rows) => pageOf(rows, page.limit, (row) => [row.projectId])),
+        Effect.map((rows) => pageOf(projectsFrom(rows), page.limit, (row) => [row.projectId])),
       ),
     ),
 
-    setArchived: Effect.fn("ProjectStore.setArchived")((projectId: string, archived: boolean) =>
+    setArchived: Effect.fn("ProjectStore.setArchived")((projectId: Project.Id, archived: boolean) =>
       tx(
         archived
           ? Effect.gen(function* () {
@@ -126,16 +138,24 @@ export const make = Effect.gen(function* () {
       ).pipe(Effect.orDie),
     ),
 
-    activeProjects: Effect.fn("ProjectStore.activeProjects")((id?: string) =>
-      sql<ProjectRow>`SELECT id AS project_id, directory, archived_at
+    activeProjects: Effect.fn("ProjectStore.activeProjects")((id?: Project.Id) =>
+      sql<{
+        projectId: string
+        directory: string
+        archivedAt: number | null
+      }>`SELECT id AS project_id, directory, archived_at
           FROM project WHERE directory IS NOT NULL AND archived_at IS NULL ${id === undefined ? sql`` : sql`AND id = ${id}`}
-          ORDER BY rowid`.pipe(Effect.orDie),
+          ORDER BY rowid`.pipe(Effect.map(projectsFrom), Effect.orDie),
     ),
 
-    projectRow: Effect.fn("ProjectStore.projectRow")((id: string) =>
-      sql<ProjectRow>`SELECT id AS project_id, directory, archived_at
+    projectRow: Effect.fn("ProjectStore.projectRow")((id: Project.Id) =>
+      sql<{
+        projectId: string
+        directory: string
+        archivedAt: number | null
+      }>`SELECT id AS project_id, directory, archived_at
           FROM project WHERE directory IS NOT NULL AND id = ${id}`.pipe(
-        Effect.map((rows) => rows[0]),
+        Effect.map((rows) => projectsFrom(rows)[0]),
         Effect.orDie,
       ),
     ),

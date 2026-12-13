@@ -42,17 +42,18 @@ export default class Switcher extends View implements SwitcherUi {
   init(_props: Record<string, never>, cx: AsyncContext): void {
     const feed = new SharedVibestState()
     const opened = given()
+    const groups = projectGroups(feed.state)
 
     this.handle = cx.focus_handle()
     this.cards = switcherCards(
-      projectGroups(feed.state),
+      groups,
       spaces().filter((s) => !isProjectSpace(s.id)),
       [...viewState.recentPlaces.get(), ...viewState.recentProjects.get()],
       feed.replies,
     )
     this.pick = firstPick(
       this.cards.map((card) => card.key),
-      currentPlace(),
+      currentPlace(groups),
       opened.back === true,
     )
     this.steps = switcherSteps()

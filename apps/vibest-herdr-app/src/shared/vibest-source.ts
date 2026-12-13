@@ -1,7 +1,6 @@
 import net from "net"
 
 import type { Attention } from "@vibest/schema/attention"
-import { MACHINE_HEADER, PROJECT_HEADER } from "@vibest/schema/headers"
 import type { Issue } from "@vibest/schema/issue"
 import type { Project } from "@vibest/schema/project"
 import { projectNotesPath } from "@vibest/schema/project-folder"
@@ -9,8 +8,8 @@ import type { AsyncContext } from "gpui-kit"
 import { appHome, home, readTextFile, setShared, shared } from "herdr"
 
 import { refusalFrom, VibestdError } from "./refusal.ts"
-import { addTurnReply, FollowedReplies, type ReplyRun, type TurnReply } from "./turn-replies.ts"
-import { type OperationId, type Payload, type RequestArgs, ROUTES, type Success, target } from "./vibest-api.ts"
+import { addTurnReply, FollowedReplies, type ReplyRun } from "./turn-replies.ts"
+import { type OperationId, type Payload, type RequestArgs, requestFor, type Success } from "./vibest-api.ts"
 import {
   auth,
   CONNECTING,
@@ -23,10 +22,26 @@ import {
   STATE,
   VibestFeed,
 } from "./vibest-feed.ts"
-import { type HarnessList, LOCAL, type SessionReply, type VibestState } from "./vibest-model.ts"
+import {
+  type HarnessList,
+  sameSession,
+  type SessionRef,
+  type IssueUpdate,
+  type SessionReply,
+  type TurnReply,
+  type VibestState,
+} from "./vibest-model.ts"
 import { SIGNAL } from "./view-state-slots.ts"
 import { LEASE_MS, leaseStep, parseLease, type WatchLease } from "./watch-lease.ts"
-import { harnessListsOf, issuesOf, type Lists, repliesOf, viewOf, watchState } from "./watch-state.ts"
+import {
+  harnessListsOf,
+  issuesOf,
+  type Lists,
+  pendingEnvironments,
+  repliesOf,
+  viewOf,
+  watchState,
+} from "./watch-state.ts"
 
 interface FeedConfig {
   readonly home?: string
@@ -50,40 +65,16 @@ export type VibestIssueStatus = Issue.Status
 
 export type VibestIssue = typeof Issue.Info.Encoded
 
-export type VibestAttention = typeof Attention.Info.Encoded
+export type VibestAttention = typeof Attention.Info.Encoded & { readonly environmentId: string }
 
 export { VibestdError }
 
-interface Target {
-  readonly machine?: string
-  readonly projectId?: string
-}
-
-const call = async <Id extends OperationId>(
-  id: Id,
-  ...[request]: RequestArgs<Id, Target>
-): Promise<Success<Id> | null> => {
+const call = async <Id extends OperationId>(id: Id, ...args: RequestArgs<Id>): Promise<Success<Id> | null> => {
   const d = await server()
 
   if (!d) throw new Error("vibestd is not running")
-
-  const machine = request?.machine ?? LOCAL
-  const projectId = request?.projectId
-
-  const headers = {
-    ...auth(d),
-    ...(projectId !== undefined && { [PROJECT_HEADER]: projectId }),
-    ...(machine !== LOCAL && { [MACHINE_HEADER]: machine }),
-  }
-
-  const method = ROUTES[id][0]
-
-  const init: ShellFetchOptions =
-    request?.payload === undefined
-      ? { method, headers }
-      : { method, headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify(request.payload) }
-
-  const response = await fetch(`${d.url}${target(id, request)}`, init)
+  const { path, init } = requestFor(auth(d), id, ...args)
+  const response = await fetch(`${d.url}${path}`, init)
   const text = await response.text()
 
   if (!response.ok)
@@ -97,46 +88,54 @@ const call = async <Id extends OperationId>(
 export const launch = async (
   projectId: string,
   payload: Payload<"session.launch">,
-  machine: string,
-): Promise<string | null> => (await call("session.launch", { payload, machine, projectId }))?.sessionId ?? null
+  environmentId: string,
+): Promise<SessionRef | null> => {
+  const result = await call("session.launch", { payload, environmentId, projectId })
 
-export const sendMessage = async (sessionId: string, machine: string, text: string): Promise<void> => {
-  await call("session.send", { params: { sessionId }, payload: { text }, machine })
+  return result === null ? null : { environmentId, sessionId: result.sessionId }
 }
 
-export const markSeen = async (sessionId: string, machine: string, finishedTurns: number): Promise<void> => {
-  await call("session.seen", { params: { sessionId }, payload: { finishedTurns }, machine })
+export const sendMessage = async ({ sessionId, environmentId }: SessionRef, text: string): Promise<void> => {
+  await call("session.send", { params: { sessionId }, payload: { text }, environmentId })
 }
 
-export const archiveProject = async (projectId: string, machine: string, force = false): Promise<void> => {
-  await call("project.archive", { params: { projectId }, payload: force ? { force: true } : {}, machine })
+export const markSeen = async ({ sessionId, environmentId }: SessionRef, finishedTurns: number): Promise<void> => {
+  await call("session.seen", { params: { sessionId }, payload: { finishedTurns }, environmentId })
+}
+
+export const archiveProject = async (projectId: string, environmentId: string, force = false): Promise<void> => {
+  await call("project.archive", { params: { projectId }, payload: force ? { force: true } : {}, environmentId })
 }
 
 export const addProject = async (directory: string): Promise<string | null> =>
   (await call("project.add", { payload: { directory } }))?.projectId ?? null
 
-export const addMachine = async (name: string, target: string): Promise<void> => {
-  await call("machine.add", { payload: { name, target: { type: "ssh", destination: target } } })
+export const addEnvironment = async (name: string, target: string): Promise<void> => {
+  await call("environment.add", { payload: { name, target: { type: "ssh", destination: target } } })
 }
 
 export const replyAttention = async (
   projectId: string,
-  machine: string,
+  environmentId: string,
   attentionId: string,
   message: string,
 ): Promise<void> => {
-  await call("attention.resolve", { payload: { attentionId, message }, projectId, machine })
+  await call("attention.resolve", { payload: { attentionId, message }, projectId, environmentId })
 }
 
 export const attentionUi = async (
   projectId: string,
-  machine: string,
+  environmentId: string,
   attentionId: string,
 ): Promise<Success<"experimental.attention.ui"> | null> =>
-  call("experimental.attention.ui", { params: { attentionId }, projectId, machine })
+  call("experimental.attention.ui", { params: { attentionId }, projectId, environmentId })
 
-export const resolveAttention = async (projectId: string, machine: string, attentionId: string): Promise<void> => {
-  await call("attention.resolve", { payload: { attentionId }, projectId, machine })
+export const resolveAttention = async (
+  projectId: string,
+  environmentId: string,
+  attentionId: string,
+): Promise<void> => {
+  await call("attention.resolve", { payload: { attentionId }, projectId, environmentId })
 }
 
 export interface ProjectSnapshot {
@@ -158,32 +157,35 @@ const everyPage = async <T>(page: (cursor?: string) => Promise<Page<T> | null>, 
   return [...(current?.data ?? []), ...rest]
 }
 
-const notesText = (directory: string, machine: string) =>
-  readTextFile(projectNotesPath(directory), { on: machine === LOCAL ? null : machine })
-
-export const projectSnapshot = async (projectId: string, machine: string): Promise<ProjectSnapshot> => {
+export const projectSnapshot = async (
+  projectId: string,
+  environmentId: string,
+  machine: string | null | undefined,
+): Promise<ProjectSnapshot> => {
   const [issues, attention, info] = await Promise.all([
-    everyPage((cursor) => call("issue.list", { query: { limit: "500", cursor }, projectId, machine })),
-    everyPage((cursor) => call("attention.list", { query: { limit: "500", cursor }, projectId, machine })),
-    call("project.current", { projectId, machine }),
+    everyPage((cursor) => call("issue.list", { query: { limit: "500", cursor }, projectId, environmentId })),
+    everyPage((cursor) => call("attention.list", { query: { limit: "500", cursor }, projectId, environmentId })),
+    call("project.current", { projectId, environmentId }),
   ])
 
-  const notes = info === null ? null : await notesText(info.directory, machine)
+  const notes =
+    info === null || machine === undefined
+      ? null
+      : await readTextFile(projectNotesPath(info.directory), { on: machine })
 
-  return { issues, attention, info, notes }
+  return { issues, attention: attention.map((item) => ({ ...item, environmentId })), info, notes }
 }
 
 const LIMIT = "500"
 
-const lists = async (machine: string): Promise<Lists> => {
-  const local = machine === LOCAL
-
-  const [projects, sessions, statuses, harnesses, machines, ping] = await Promise.all([
-    everyPage((cursor) => call("project.list", { query: { limit: LIMIT, cursor }, machine })),
-    everyPage((cursor) => call("session.list", { query: { allProjects: "true", limit: LIMIT, cursor }, machine })),
-    call("session.status", { machine }),
-    call("harness.list", { machine }),
-    local ? call("machine.list") : undefined,
+const lists = async (environmentId: string, local: boolean): Promise<Lists> => {
+  const [projects, sessions, statuses, harnesses, ping] = await Promise.all([
+    everyPage((cursor) => call("project.list", { query: { limit: LIMIT, cursor }, environmentId })),
+    everyPage((cursor) =>
+      call("session.list", { query: { allProjects: "true", limit: LIMIT, cursor }, environmentId }),
+    ),
+    call("session.status", { environmentId }),
+    call("harness.list", { environmentId }),
     local ? call("server.ping") : undefined,
   ])
 
@@ -192,8 +194,7 @@ const lists = async (machine: string): Promise<Lists> => {
     sessions,
     statuses: Object.values(statuses ?? {}),
     harnesses: harnesses?.data ?? [],
-    ...(machines !== undefined && { machines: machines?.data ?? [] }),
-    ...(ping !== undefined && { machineKind: ping?.machineKind ?? null }),
+    ...(ping !== undefined && { localKind: ping?.machineKind ?? null }),
   }
 }
 
@@ -204,6 +205,13 @@ const host: FeedHost = {
   connect: (port) => net.connect("127.0.0.1", port),
   read: (key) => String(shared(key) ?? ""),
   write: setShared,
+  inventory: async () => {
+    const inventory = await call("environment.list")
+
+    if (!inventory?.environmentId) throw new Error("Missing serving environment ID")
+
+    return inventory
+  },
   lists,
 }
 
@@ -213,7 +221,7 @@ export class SharedVibestState {
   listsRaw = ""
   lists: readonly HarnessList[] = []
   issuesRaw = ""
-  issueList: readonly VibestIssue[] = []
+  issueList: readonly IssueUpdate[] = []
   repliesRaw = ""
   replyList: readonly SessionReply[] = []
 
@@ -239,7 +247,7 @@ export class SharedVibestState {
     return this.lists
   }
 
-  get issues(): readonly VibestIssue[] {
+  get issues(): readonly IssueUpdate[] {
     const raw = String(shared(ISSUES) ?? "")
 
     if (raw !== this.issuesRaw) {
@@ -274,6 +282,12 @@ export class WatchOwner {
 
   get state(): VibestState {
     return watchState(this.owning ? this.feed.state : this.seen.state)
+  }
+
+  get pendingEnvironments(): ReadonlySet<string> | null {
+    return this.owning
+      ? pendingEnvironments(this.feed.state, this.feed.state.harnesses)
+      : pendingEnvironments(this.seen.state, this.seen.harnesses)
   }
 
   start(cx: AsyncContext): void {
@@ -316,10 +330,10 @@ export class TurnReplies {
   live = new SharedVibestState()
 
   get replies(): readonly TurnReply[] {
-    const sessionId = this.followed.following
+    const ref = this.followed.following
 
     return this.live.replies
-      .flatMap((each) => (each.sessionId === sessionId ? [each.reply] : []))
+      .flatMap((each) => (ref && sameSession(each, ref) ? [each.reply] : []))
       .reduce(addTurnReply, [...this.followed.replies])
   }
 
@@ -327,8 +341,8 @@ export class TurnReplies {
     return this.followed.failed
   }
 
-  follow(sessionId: string | null, cx: AsyncContext): void {
-    const run = this.followed.follow(sessionId)
+  follow(ref: SessionRef | null, cx: AsyncContext): void {
+    const run = this.followed.follow(ref)
 
     if (run !== null) this.start(run, cx)
   }
@@ -356,6 +370,7 @@ export class TurnReplies {
 
       const page = await call("experimental.session.log", {
         params: { sessionId: run.sessionId },
+        environmentId: run.environmentId,
         query: { limit: "500", after: after > 0 ? String(after) : undefined },
       })
 

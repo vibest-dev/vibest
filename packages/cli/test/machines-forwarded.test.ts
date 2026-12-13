@@ -8,7 +8,7 @@ import * as Platform from "#platform"
 
 const peerB = repoStack()
 
-describe("a session forwarded from another machine gets B's rules for a session", () => {
+describe("a session forwarded from another environment gets B's rules for a session", () => {
   it.effect(
     "a forwarded session is not a session of B's: no MCP server of its agent is known here, as it is for any session",
     () =>
@@ -20,7 +20,7 @@ describe("a session forwarded from another machine gets B's rules for a session"
         const connect = b.raw["server.mcp"]["mcp.connect"]({ params: { server: "notes" } })
         const refused = yield* Effect.flip(session(connect))
         assert.strictEqual(refused._tag, "Forbidden")
-        assert.include(refused.message, `session ${A_ENTRY} runs on another machine`)
+        assert.include(refused.message, `session ${A_ENTRY} runs in another environment`)
         assert.notStrictEqual(failureTag(yield* Effect.exit(user(connect))), "Forbidden")
         assert.deepStrictEqual((yield* session(b.raw["server.mcp"]["mcp.list"]())).data, [])
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
@@ -46,7 +46,7 @@ describe("a session forwarded from another machine gets B's rules for a session"
 
       const created = yield* user(create)
       const refused = yield* Effect.flip(session(create))
-      assert.include(refused.message, `session ${A_ENTRY} runs on another machine`)
+      assert.include(refused.message, `session ${A_ENTRY} runs in another environment`)
       const pause = b.raw["server.automation"]["automation.pause"]({ params: { automationId: created.automationId } })
       assert.strictEqual(failureTag(yield* Effect.exit(elsewhere(pause))), "Forbidden")
       assert.strictEqual((yield* user(pause)).automationId, created.automationId)
@@ -59,7 +59,7 @@ describe("a session forwarded from another machine gets B's rules for a session"
       const a = randomId()
       const open = b.raw["server.attention"]["attention.open"]({ headers: {}, payload: { summary: "pick a or b" } })
       const refused = yield* Effect.flip((yield* b.as(a, b.project))(open))
-      assert.include(refused.message, `session ${A_ENTRY} runs on another machine`)
+      assert.include(refused.message, `session ${A_ENTRY} runs in another environment`)
       assert.isNull((yield* (yield* b.as(a, b.project, "user"))(open)).sessionId)
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )

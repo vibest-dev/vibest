@@ -238,7 +238,7 @@ func TestEveryFixedShapeInTheOutputSchemasIsClosed(t *testing.T) {
 func TestACLIOwnShapeRefusesAFieldItDoesNotState(t *testing.T) {
 	schemas := loadOutputSchemas(t)
 	for name, printed := range map[string]string{
-		"ProjectCloned": `{"projectId":"prj_1","directory":"/repo","machine":"mini"}`,
+		"ProjectCloned": `{"projectId":"prj_1","directory":"/repo","environmentId":"00000000-0000-4000-8000-000000000002"}`,
 		"Status":        `{"client":{"version":"1","command":["vibest"]},"server":null,"load":null,"runtimes":null}`,
 	} {
 		if err := schemas.printedAs(name, printed); err == nil {
