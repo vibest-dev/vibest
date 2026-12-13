@@ -721,12 +721,20 @@ const checks: ReadonlyArray<Check> = [
         )
         const few = await w.ok(["read", sub, "--lines", "3"], { cwd: repo })
         expect(few.trimEnd().split("\n").length <= 3, `--lines 3 printed:\n${few}`)
-        const unknown = await w.vibest(["read", "nope0000"], { cwd: repo })
-        expect(unknown.code !== 0 && /SessionNotFound/.test(unknown.stderr), `${unknown.code}: ${unknown.stderr}`)
+        const unknown = await w.vibest(["read", "ses_nope0000"], { cwd: repo })
+        expect(
+          unknown.code === 1 && unknown.stderr.startsWith("SessionNotFound:"),
+          `${unknown.code}: ${unknown.stderr}`,
+        )
+        const malformed = await w.vibest(["read", "nope0000"], { cwd: repo })
+        expect(
+          malformed.code === 1 && malformed.stderr.startsWith("InvalidRequest:"),
+          `${malformed.code}: ${malformed.stderr}`,
+        )
         const prompt = path.join(w.root, "tmp", `vibest-${process.getuid!()}`, sub, "system-prompt.md")
         expect(await Bun.file(prompt).exists(), `no ${prompt}`)
         const bare = await w.vibest(["result", "ses_"], { cwd: repo })
-        expect(bare.code !== 0 && bare.stderr.includes("a session id (ses_…)"), `ses_: ${bare.code} ${bare.stderr}`)
+        expect(bare.code === 1 && bare.stderr.startsWith("InvalidRequest:"), `ses_: ${bare.code} ${bare.stderr}`)
       } finally {
         model.stop()
         await dropHerdrSession(w, session)

@@ -196,7 +196,7 @@ type Held = {
 
 export const recordedModel = async (
   name: string,
-  literals: Record<string, ReadonlyArray<string>>,
+  worldLiterals: () => Record<string, ReadonlyArray<string>>,
   team: (held: ReadonlySet<string>) => {
     readonly atRest: boolean
     readonly busy: ReadonlyArray<string>
@@ -218,12 +218,22 @@ export const recordedModel = async (
 
   const stored = recording ? undefined : ((await Bun.file(file).json()) as Cassette)
 
-  const scrubbed =
-    stored === undefined
-      ? { ...literals, user: [os.userInfo().username], host: [os.hostname(), os.hostname().split(".")[0]!] }
-      : literals
+  const prepare = () => {
+    const literals = worldLiterals()
 
-  const normalize = normalizer(scrubbed)
+    const scrubbed =
+      stored === undefined
+        ? { ...literals, user: [os.userInfo().username], host: [os.hostname(), os.hostname().split(".")[0]!] }
+        : literals
+
+    const unknown = Object.fromEntries(Object.entries(literals).map(([n, v]) => [`<${n}>`, v[0] ?? ""]))
+
+    return { normalize: normalizer(scrubbed), scrubbed, unknown }
+  }
+
+  let prepared: ReturnType<typeof prepare> | undefined
+  const substitutions = () => (prepared ??= prepare())
+
   const interactions: Array<Recorded> = stored?.interactions ?? []
   const used = new Set<number>()
   const held: Array<Held> = []
@@ -233,13 +243,11 @@ export const recordedModel = async (
   missed.promise.catch(() => undefined)
   const keyOf = (request: Recorded["request"]) => JSON.stringify(request)
 
-  const unknown = Object.fromEntries(Object.entries(literals).map(([n, v]) => [`<${n}>`, v[0] ?? ""]))
-
   const respond = ({ status, contentType, body }: Recorded["response"], mapping: Map<string, string>) =>
     new Response(
       body
         .replace(/<[a-z]+:\d+>/g, (placeholder) => mapping.get(placeholder) ?? placeholder)
-        .replace(/<[a-z]+>/g, (p) => unknown[p] ?? p),
+        .replace(/<[a-z]+>/g, (p) => substitutions().unknown[p] ?? p),
       { status, headers: { "content-type": contentType } },
     )
 
@@ -285,7 +293,7 @@ export const recordedModel = async (
     for (const [placeholder, value] of [...mapping].toSorted(([, a], [, b]) => b.length - a.length))
       body = body.replace(new RegExp(`(?<![0-9A-Za-z_])${RegExp.escape(value)}(?![0-9A-Za-z_])`, "g"), placeholder)
 
-    for (const [n, value] of literalsOf(scrubbed)) body = body.replaceAll(value, `<${n}>`)
+    for (const [n, value] of literalsOf(substitutions().scrubbed)) body = body.replaceAll(value, `<${n}>`)
 
     return { status: answer.status, contentType: answer.headers.get("content-type") ?? "application/json", body }
   }
@@ -392,7 +400,7 @@ export const recordedModel = async (
     idleTimeout: 0,
     fetch: async (req) => {
       const raw = await req.text()
-      const { body, mapping } = normalize(JSON.parse(raw) as Schema.Json)
+      const { body, mapping } = substitutions().normalize(JSON.parse(raw) as Schema.Json)
       const url = new URL(req.url)
       const request = { path: `${url.pathname}${url.search}`, body: conversationOf(body) }
 

@@ -150,7 +150,8 @@ const team = async (
 
   const model = await recordedModel(
     name,
-    {
+    () => ({
+      environment: [w.environmentId],
       home: [path.join(w.root, "home"), path.join(fs.realpathSync(w.root), "home")],
       root: [w.root, fs.realpathSync(w.root)],
       dashed: [w.root, fs.realpathSync(w.root)].map((p) => p.replace(/[/.]/g, "-")),
@@ -158,7 +159,7 @@ const team = async (
       vibest: [binary],
       pi: [pi],
       scratch: [`vibest-${process.getuid!()}`],
-    },
+    }),
     (held) => teamState(w, held),
   )
 
