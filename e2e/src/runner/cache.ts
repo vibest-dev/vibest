@@ -41,26 +41,39 @@ const version = async (argv: ReadonlyArray<string>, env: Record<string, string>)
   return `${argv[0]} ${out.match(/\d+\.\d+\.\d+[\w.+-]*/)?.[0] ?? out.trim()}`
 }
 
-const closure = async (file: string, seen: Set<string>) => {
-  if (seen.has(file)) return
-  const text = await fs.readFile(file, "utf8").catch(() => undefined)
+const scanner = new Bun.Transpiler({ loader: "ts", target: "bun" })
 
-  if (text === undefined) return
-  seen.add(file)
+const sourceImports = (text: string) => {
+  const imports = new Set(scanner.scan(text).imports.map((item) => item.path))
+  const typeDeclarations = /(?:^|;)\s*(?:import|export)\s+(?:type\b|\{\s*type\b)[^"';`]*?\bfrom\s*["']([^"']+)["']/gm
+  const typeQueries = /\bimport\s*\(\s*["']([^"']+)["']/g
 
-  for (const m of text.matchAll(/(?:from|import)\s*\(?\s*"(\.{1,2}\/[^"]+\.ts)"/g))
-    await closure(path.resolve(path.dirname(file), m[1]!), seen)
+  for (const pattern of [typeDeclarations, typeQueries])
+    for (const match of text.matchAll(pattern)) imports.add(match[1]!)
+
+  return imports
 }
 
 export const scenario = async (file: string) => {
-  const files = new Set<string>()
-  await closure(file, files)
-  const sorted = [...files].sort()
+  const files = new Map<string, Buffer>()
 
-  return sha(
-    ...sorted.map((f) => path.relative(path.dirname(file), f)),
-    ...(await Promise.all(sorted.map((f) => fs.readFile(f)))),
-  )
+  const visit = async (source: string): Promise<void> => {
+    if (files.has(source)) return
+    const contents = await fs.readFile(source)
+    files.set(source, contents)
+
+    if (!/\.[cm]?[jt]s$/.test(source)) return
+
+    for (const specifier of sourceImports(contents.toString())) {
+      if (!/^(?:\.{1,2}\/|@vibest\/|#)/.test(specifier)) continue
+      await visit(Bun.resolveSync(specifier, path.dirname(source)))
+    }
+  }
+
+  await visit(file)
+  const sorted = [...files.keys()].sort()
+
+  return sha(...sorted.map((f) => path.relative(path.dirname(file), f)), ...sorted.map((f) => files.get(f)!))
 }
 
 const writtenByHarness = (rel: string) => /^claude\/(tsconfig\.json$|\.claude-plugin\/types\/)/.test(rel)

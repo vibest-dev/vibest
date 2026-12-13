@@ -106,8 +106,8 @@ and `integration stop` ends cleanly.
   the vibest binary that runs (for npm and curl the installed launcher and the compiled binary it starts), the harness
   plugins tree but for the files Claude writes into it when it loads the plugin (`claude/tsconfig.json`,
   `claude/.claude-plugin/types/`), the runner's own source (all of `e2e/src` but the checks), the check's area file
-  and every file it imports by a relative path, recursively, the herdr, hc, claude, pi, bun and node version numbers, the
-  install method, the hashes of the user settings the shadows read, and the login `PATH`. Passes are kept under
+  and its relative and workspace imports recursively (including type-only imports), the versions of herdr, hc, claude, pi,
+  bun and node, the install method, the hashes of user settings the shadows read, and the login `PATH`. Passes are kept under
   `<git-common-dir>/vibest-e2e/cache`, shared by every worktree. Agent-tier checks are never cached; `--no-cache` runs
   everything; `pnpm verify --no-cache` passes it to both legs, the run before a release. Turborepo's `e2e` task (`turbo run e2e`) skips the whole suite when neither the build nor `e2e`
   changed, but it cannot see tool versions or the user's settings, so `pnpm verify` runs the runner and its cache.

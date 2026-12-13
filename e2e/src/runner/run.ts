@@ -222,11 +222,11 @@ export const runChecks = async (o: {
     userFiles: userFilesBefore,
   })
 
-  const keys = new Map(await Promise.all(selected.map(async (c) => [c.id, await keyOf(c.area, c.id)] as const)))
-  const cacheable = (c: Selected) => !noCache && (c.check.tier ?? "gate") === "gate"
+  const cacheable = selected.filter((c) => !noCache && (c.check.tier ?? "gate") === "gate")
+  const keys = new Map(await Promise.all(cacheable.map(async (c) => [c.id, await keyOf(c.area, c.id)] as const)))
 
-  for (const c of selected)
-    if (cacheable(c) && (await cached(keys.get(c.id)!, cacheDir))) {
+  for (const c of cacheable)
+    if (await cached(keys.get(c.id)!, cacheDir)) {
       const r: Result = {
         id: c.id,
         area: c.area,
@@ -301,9 +301,7 @@ export const runChecks = async (o: {
   for (const line of invariants) console.log(`FAIL ${line}`)
 
   await rememberPasses(
-    selected
-      .filter((c) => cacheable(c) && results.get(c.id)?.outcome === "pass")
-      .map((c) => ({ key: keys.get(c.id)!, id: c.id })),
+    cacheable.filter((c) => results.get(c.id)?.outcome === "pass").map((c) => ({ key: keys.get(c.id)!, id: c.id })),
     invariants,
     cacheDir,
   )

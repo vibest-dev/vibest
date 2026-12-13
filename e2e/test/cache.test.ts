@@ -20,6 +20,63 @@ describe("cache key", () => {
     expect(await scenario(path.join(root, "scenarios/exits.ts"))).not.toBe(before)
   })
 
+  test("follows each importer's workspace links without hashing unrelated sources", async () => {
+    const root = await temp()
+    const entry = path.join(root, "area.ts")
+    const api = path.join(root, "api")
+    const schema = path.join(root, "schema")
+
+    for (const [consumer, provider] of [
+      [root, api],
+      [api, schema],
+    ] as const) {
+      const scope = path.join(consumer, "node_modules/@vibest")
+      await fs.mkdir(scope, { recursive: true })
+      await fs.mkdir(provider)
+      await fs.writeFile(path.join(provider, "package.json"), JSON.stringify({ exports: { "./*": "./*.ts" } }))
+      await fs.symlink(provider, path.join(scope, path.basename(provider)), "dir")
+    }
+
+    await fs.writeFile(entry, 'import { issue } from "@vibest/api/page"\n')
+    await fs.writeFile(
+      path.join(api, "page.ts"),
+      [
+        "#!/usr/bin/env bun",
+        'export { issue } from "@vibest/schema/issue"',
+        'import type { Info } from "@vibest/schema/info"',
+        'import "@vibest/schema/setup"',
+        'export type Lazy = import("./lazy.ts").Lazy',
+        'const example = `import type { Other } from "@vibest/schema/unrelated"`',
+      ].join("\n"),
+    )
+    await fs.writeFile(path.join(schema, "issue.ts"), 'export { issue } from "./leaf.ts"\n')
+    await fs.writeFile(path.join(schema, "leaf.ts"), "export const issue = 1\n")
+    await fs.writeFile(path.join(schema, "info.ts"), 'export type { Info } from "./detail.ts"\n')
+    await fs.writeFile(path.join(schema, "detail.ts"), "export type Info = string\n")
+    await fs.writeFile(path.join(schema, "setup.ts"), "export {}\n")
+    await fs.writeFile(path.join(api, "lazy.ts"), "export type Lazy = number\n")
+
+    for (const name of ["schema/leaf.ts", "schema/detail.ts", "schema/setup.ts", "api/lazy.ts"]) {
+      const before = await scenario(entry)
+      await fs.appendFile(path.join(root, name), "export const changed = 1\n")
+      expect(await scenario(entry)).not.toBe(before)
+    }
+
+    const before = await scenario(entry)
+    await fs.writeFile(path.join(schema, "unrelated.ts"), "export {}\n")
+    expect(await scenario(entry)).toBe(before)
+  })
+
+  test("rejects incomplete keys when a local import cannot be resolved", async () => {
+    const root = await temp()
+    const entry = path.join(root, "area.ts")
+
+    for (const missing of ["@vibest/missing/source", "./missing.ts"]) {
+      await fs.writeFile(entry, `import type { Value } from "${missing}"`)
+      await expect(scenario(entry)).rejects.toThrow()
+    }
+  })
+
   test("hashes a diamond of imports the same every time", async () => {
     const root = await temp()
     await fs.writeFile(path.join(root, "area.ts"), 'import "./a.ts"\nimport "./b.ts"\n')
