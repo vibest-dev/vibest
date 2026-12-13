@@ -22,13 +22,13 @@ export const refusalNote = (tag: string): string => (tag === "ProtocolRejected" 
 export type Activity = Exclude<AgentStatus, "unknown">
 
 export interface VibestProject {
-  readonly project: Project.Info
+  readonly project: typeof Project.Info.Encoded
   readonly machine: string
   readonly changedAt: number
 }
 
 export interface VibestSession {
-  readonly session: Session.Info
+  readonly session: typeof Session.Info.Encoded
   readonly machine: string
   readonly parent: string | null
   readonly address: string | null
@@ -37,7 +37,7 @@ export interface VibestSession {
   readonly branch: string
 }
 
-export type VibestMachine = Machine.Info
+export type VibestMachine = typeof Machine.Info.Encoded
 
 export const loginCommand = (name: string): string => `vibest machine login ${name}`
 
@@ -68,7 +68,7 @@ export interface VibestState {
 
 export interface WatchedState extends VibestState {
   readonly harnesses: readonly HarnessList[]
-  readonly issues: readonly Issue.Info[]
+  readonly issues: readonly (typeof Issue.Info.Encoded)[]
   readonly replies: readonly SessionReply[]
 }
 
