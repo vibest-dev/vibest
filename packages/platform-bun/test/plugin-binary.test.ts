@@ -7,11 +7,10 @@ import { connect, probe, protocolHeaders } from "@vibest/client/client"
 import { withHeaders } from "@vibest/client/unix-http"
 import { withoutRuntimePlugins } from "@vibest/core/fakes/directory"
 import type { PluginInfo } from "@vibest/core/plugin"
+import { note } from "@vibest/vitest/reap"
 import { Effect } from "effect"
 
 import * as Platform from "#platform"
-
-import { note } from "../../../tools/reap.ts"
 
 const pkg = path.join(import.meta.dirname, "../../cli")
 const vibestd = path.join(pkg, "dist", "vibestd")

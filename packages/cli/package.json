@@ -35,10 +35,11 @@
     "build": "bun script/build.ts",
     "pack:npm": "bun script/pack.ts",
     "typecheck": "tsrs --noEmit --fast",
-    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/cli/",
+    "test": "bun ./node_modules/vitest/vitest.mjs run --config @vibest/vitest/config packages/cli/",
     "lint": "cd ../.. && oxlint packages/cli"
   },
   "devDependencies": {
+    "@effect/vitest": "catalog:",
     "@types/bun": "catalog:",
     "@vibest/client": "workspace:*",
     "@vibest/core": "workspace:*",
@@ -50,6 +51,8 @@
     "@vibest/server": "workspace:*",
     "@vibest/testkit": "workspace:*",
     "@vibest/typescript": "workspace:*",
-    "effect": "catalog:"
+    "@vibest/vitest": "workspace:*",
+    "effect": "catalog:",
+    "vitest": "catalog:"
   }
 }

@@ -1,8 +1,11 @@
 import fs from "node:fs"
 
-import { endNoted, reapEndedRuns, reapFile, startWatch, survivors } from "./tools/reap.ts"
+import type { TestProject } from "vitest/node"
 
-export default async function setup() {
+import { endNoted, reapEndedRuns, reapFile, startWatch, survivors } from "./reap.ts"
+
+export default async function setup(project: TestProject) {
+  process.chdir(project.config.root)
   await reapEndedRuns()
   const file = reapFile()
   fs.writeFileSync(file, "")

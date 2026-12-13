@@ -9,7 +9,7 @@
   },
   "scripts": {
     "typecheck": "tsrs --noEmit --fast && tsrs --noEmit --fast -p tsconfig.check.json",
-    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/plugin-harnesses/",
+    "test": "bun ./node_modules/vitest/vitest.mjs run --config @vibest/vitest/config packages/plugin-harnesses/",
     "lint": "cd ../.. && oxlint packages/plugin-harnesses"
   },
   "dependencies": {
@@ -18,9 +18,12 @@
     "effect": "catalog:"
   },
   "devDependencies": {
+    "@effect/vitest": "catalog:",
     "@types/bun": "catalog:",
     "@vibest/core": "workspace:*",
     "@vibest/typescript": "workspace:*",
-    "@vibest/util": "workspace:*"
+    "@vibest/util": "workspace:*",
+    "@vibest/vitest": "workspace:*",
+    "vitest": "catalog:"
   }
 }

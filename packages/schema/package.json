@@ -31,15 +31,18 @@
     "build": "vibest-library-build",
     "pack:npm": "vibest-library-pack",
     "typecheck": "tsrs --noEmit --fast",
-    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/schema",
+    "test": "bun ./node_modules/vitest/vitest.mjs run --config @vibest/vitest/config packages/schema",
     "lint": "cd ../.. && oxlint packages/schema"
   },
   "dependencies": {
     "effect": "catalog:"
   },
   "devDependencies": {
+    "@effect/vitest": "catalog:",
     "@opencode/schema": "catalog:",
     "@vibest/library": "workspace:*",
-    "@vibest/typescript": "workspace:*"
+    "@vibest/typescript": "workspace:*",
+    "@vibest/vitest": "workspace:*",
+    "vitest": "catalog:"
   }
 }

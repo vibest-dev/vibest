@@ -8,6 +8,9 @@ packages:
   - tools/bench
   - tools/eval
   - tools/oxlint
+  - tools/vitest
+  - tools/harness-build
+  - .agents/skills
   - e2e
   - replay
   - skills
@@ -19,6 +22,7 @@ catalog:
   "@effect/platform-node-shared": 4.1.7
   "@effect/sql-sqlite-bun": 4.1.7
   "@effect/vitest": 4.1.7
+  vitest: 5.1.2
   "@earendil-works/pi-coding-agent": 1.7.0
   "@opencode/ai": 2.4.4
   "@opencode/schema": 2.4.4

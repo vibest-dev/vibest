@@ -6,11 +6,10 @@ import path from "node:path"
 import { assert, it } from "@effect/vitest"
 import { withoutRuntimePlugins } from "@vibest/core/fakes/directory"
 import { runVibest, stopRecorded } from "@vibest/testkit/fakes"
+import { alive, endNoted, note, noteChildren, parentPid, reapEndedRuns } from "@vibest/vitest/reap"
 import { Effect } from "effect"
 
 import * as Platform from "#platform"
-
-import { alive, endNoted, note, noteChildren, parentPid, reapEndedRuns } from "../../../tools/reap.ts"
 
 const noteIn = (file: string, pid: number | undefined, marker: string) => {
   const saved = process.env.VIBEST_REAP_FILE
@@ -128,15 +127,11 @@ it("runVibest forwards VIBEST_REAP_FILE and BUN_OPTIONS so spawned children and 
   const reapPath = path.join(dir, "reap-file")
   fs.mkdirSync(home, { recursive: true })
   const savedReap = process.env.VIBEST_REAP_FILE
-  const savedBunOptions = process.env.BUN_OPTIONS
-  const preload = `--preload=${path.resolve(import.meta.dirname, "../../../tools/reap-preload.ts")}`
+  const preload = `--preload=${require.resolve("@vibest/vitest/preload")}`
 
   onTestFinished(async () => {
     if (savedReap === undefined) delete process.env.VIBEST_REAP_FILE
     else process.env.VIBEST_REAP_FILE = savedReap
-
-    if (savedBunOptions === undefined) delete process.env.BUN_OPTIONS
-    else process.env.BUN_OPTIONS = savedBunOptions
 
     await Effect.runPromise(stopRecorded(path.join(vibestHome, "vibestd.json")).pipe(Effect.provide(Platform.services)))
     await endNoted(reapPath)
@@ -144,7 +139,7 @@ it("runVibest forwards VIBEST_REAP_FILE and BUN_OPTIONS so spawned children and 
   })
 
   process.env.VIBEST_REAP_FILE = reapPath
-  process.env.BUN_OPTIONS = [savedBunOptions, preload].filter(Boolean).join(" ")
+  assert.include(process.env.BUN_OPTIONS, preload)
 
   fs.mkdirSync(vibestHome)
   fs.writeFileSync(path.join(vibestHome, "vibest.json"), JSON.stringify(withoutRuntimePlugins), { flag: "wx" })

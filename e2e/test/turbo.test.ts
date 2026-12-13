@@ -4,14 +4,21 @@ import path from "node:path"
 
 const root = path.join(import.meta.dir, "../..")
 
-const text = Bun.spawnSync(["pnpm", "exec", "turbo", "run", "build", "typecheck", "--dry=json"], {
-  cwd: root,
-}).stdout.toString()
+const output = (command: string[]) => {
+  const result = Bun.spawnSync(command, { cwd: root })
+
+  if (!result.success) throw new Error(result.stderr.toString() || result.stdout.toString())
+
+  return result.stdout.toString().trim()
+}
+
+const text = output(["pnpm", "exec", "turbo", "run", "build", "typecheck", "lint", "test", "pack:npm", "--dry=json"])
 
 const dry: {
   globalCacheInputs: { files: Record<string, string> }
   tasks: ReadonlyArray<{
     taskId: string
+    command: string
     directory: string
     dependencies: ReadonlyArray<string>
     inputs: Record<string, string>
@@ -74,9 +81,49 @@ test("every harness build depends on the workspace packages it bundles", () => {
   }
 })
 
-test("the agy and grok build keys hold the shared harness file writer", () => {
-  expect(Object.keys(task("@vibest/harness-agy#build").inputs)).toContain("../../tools/harness-files.ts")
-  expect(Object.keys(task("@vibest/harness-grok#build").inputs)).toContain("../../tools/harness-files.ts")
+test("standalone harness builds use the writer and CLI version, not the built CLI", () => {
+  const writer = task("@vibest/harness-build#build")
+
+  for (const file of ["src/cli.ts", "src/write.ts", "package.json"]) {
+    expect(Object.keys(writer.inputs)).toContain(file)
+
+    for (const target of ["build", "pack:npm"])
+      expect(Object.keys(task(`@vibest/cli#${target}`).inputs)).toContain(`../../tools/harness-build/${file}`)
+  }
+
+  for (const harness of ["agy", "grok"]) {
+    const build = task(`@vibest/harness-${harness}#build`)
+    const dependencies = new Set(build.dependencies)
+
+    for (const id of dependencies) for (const dependency of task(id).dependencies) dependencies.add(dependency)
+
+    expect(Object.keys(build.inputs)).toContain("../cli/package.json")
+    expect(dependencies.has(writer.taskId)).toBe(true)
+    expect(dependencies.has("@vibest/cli#build")).toBe(false)
+    expect(task(`@vibest/harness-${harness}#test`).dependencies).toContain("@vibest/cli#build")
+  }
+})
+
+test("Vitest runs hash their shared config, setup, reporter and process cleanup", () => {
+  const owner = task("@vibest/vitest#typecheck")
+  const tests = dry.tasks.filter((each) => each.taskId.endsWith("#test") && each.command.includes("vitest"))
+
+  expect(tests.length).toBeGreaterThan(0)
+
+  for (const run of tests) {
+    expect(run.command, run.taskId).toContain("--config @vibest/vitest/config")
+    expect(run.dependencies, run.taskId).toContain(owner.taskId)
+  }
+
+  for (const file of [
+    "vitest.config.ts",
+    "vitest.setup.ts",
+    "vitest.globalSetup.ts",
+    "failed-tests.ts",
+    "reap.ts",
+    "reap-preload.ts",
+  ])
+    expect(Object.keys(owner.inputs)).toContain(`src/${file}`)
 })
 
 test("harness keys include the CLI manifest imported by TypeScript and the notice copied by Claude", () => {
@@ -86,55 +133,30 @@ test("harness keys include the CLI manifest imported by TypeScript and the notic
   expect(Object.keys(task("@vibest/harness-claude#build").inputs)).toContain("../../NOTICE")
 })
 
-const lintText = Bun.spawnSync(["pnpm", "exec", "turbo", "run", "lint", "--dry=json"], { cwd: root }).stdout.toString()
+test("every file Oxlint selects belongs to one workspace lint command and its cache key", () => {
+  const files = output(["pnpm", "exec", "oxlint", "--debug=files", "."]).split("\n")
+  const owners = dry.tasks.filter((each) => each.taskId.endsWith("#lint") && each.command.includes("oxlint"))
 
-const lintTasks: ReadonlyArray<{ package: string; directory: string; command: string }> = JSON.parse(
-  lintText.slice(lintText.indexOf("{")),
-).tasks
+  for (const { directory, command } of owners) {
+    const cd = path.relative(path.join(root, directory), root)
+    const lint = command.replace(" --no-error-on-unmatched-pattern", "")
 
-const linted = new Set(
-  lintTasks.flatMap((each) => (each.package !== "//" && each.command !== "<NONEXISTENT>" ? [each.directory] : [])),
-)
+    expect(["oxlint .", `cd ${cd} && oxlint ${directory}`]).toContain(lint)
+  }
 
-const lintRootPatterns = () => {
-  const scripts: Record<string, string> = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).scripts
+  expect(files[0]).toBeTruthy()
 
-  return [...scripts["lint:root"]!.matchAll(/--ignore-pattern '([^']+)'/g)].map((match) => match[1]!)
-}
+  for (const file of files) {
+    const matches = owners.filter(({ directory }) => file.startsWith(`${directory}/`))
 
-const holdsScripts = (directory: string): boolean =>
-  fs
-    .readdirSync(directory, { withFileTypes: true })
-    .some((entry) =>
-      entry.isDirectory()
-        ? entry.name !== "node_modules" && entry.name !== "dist" && holdsScripts(path.join(directory, entry.name))
-        : /\.[cm]?[jt]sx?$/.test(entry.name),
-    )
-
-test("lint:root skips only whole folders, and each is linted by its workspace package's lint task", () => {
-  const patterns = lintRootPatterns()
-
-  expect(patterns.length).toBeGreaterThan(0)
-  expect(patterns.filter((pattern) => !/^[a-z0-9-]+(\/[a-z0-9-]+)?\/\*\*$/.test(pattern))).toEqual([])
-
-  const folders = patterns.map((pattern) => pattern.slice(0, -"/**".length))
-  const workspaces = new Set(lintTasks.flatMap((each) => (each.package === "//" ? [] : [each.directory])))
-
-  const uncovered = folders.flatMap((folder) =>
-    workspaces.has(folder)
-      ? linted.has(folder) || !holdsScripts(path.join(root, folder))
-        ? []
-        : [folder]
-      : fs
-          .readdirSync(path.join(root, folder), { withFileTypes: true })
-          .flatMap((entry) => (entry.isDirectory() ? [`${folder}/${entry.name}`] : []))
-          .filter((child) => holdsScripts(path.join(root, child)) && !linted.has(child)),
-  )
-
-  expect(
-    uncovered.map(
-      (folder) =>
-        `${folder} holds scripts and no lint task: a new package needs a lint script, or it is an untracked leftover of a moved or removed package`,
-    ),
-  ).toEqual([])
+    expect(
+      matches.map((each) => each.taskId),
+      file,
+    ).toHaveLength(1)
+    const owner = matches[0]!
+    expect(
+      owner.inputs[path.relative(owner.directory, file)],
+      `${file} missing from ${owner.taskId} inputs`,
+    ).toBeDefined()
+  }
 })

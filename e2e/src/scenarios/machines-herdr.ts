@@ -1,7 +1,8 @@
 import fs from "node:fs/promises"
 import path from "node:path"
 
-import { note } from "../../../tools/reap.ts"
+import { note } from "@vibest/vitest/reap"
+
 import type { Check } from "../check.ts"
 import { ask, delegatingModel, piDir } from "../fake-model.ts"
 import { binary, dbAt, expect, herdrPane, needs, runId, until, type World } from "../world.ts"

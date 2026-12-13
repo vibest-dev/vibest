@@ -26,10 +26,10 @@ import { Layout } from "@vibest/schema/layout"
 import { Server } from "@vibest/schema/server"
 import { readServerInfo } from "@vibest/server/serve"
 import { UpdateCheck } from "@vibest/server/update-check"
+import { commandOf, note } from "@vibest/vitest/reap"
 import { Effect, FileSystem, Layer, Option, Predicate, Schedule, type Schema, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 
-import { commandOf, note } from "../../../tools/reap.ts"
 import { agentsLayer } from "./agents.ts"
 
 export const VERSION = "0.0.0-local"

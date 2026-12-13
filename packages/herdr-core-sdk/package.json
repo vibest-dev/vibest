@@ -11,7 +11,7 @@
   "scripts": {
     "generate": "bun script/gen/index.ts",
     "typecheck": "tsrs --noEmit --fast && tsrs --noEmit --fast -p tsconfig.check.json && bun script/gen/index.ts --check",
-    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/herdr-core-sdk",
+    "test": "bun ./node_modules/vitest/vitest.mjs run --config @vibest/vitest/config packages/herdr-core-sdk",
     "lint": "cd ../.. && oxlint packages/herdr-core-sdk"
   },
   "dependencies": {
@@ -19,8 +19,11 @@
   },
   "devDependencies": {
     "@effect/platform-bun": "catalog:",
+    "@effect/vitest": "catalog:",
     "@types/bun": "catalog:",
-    "@vibest/typescript": "workspace:*"
+    "@vibest/typescript": "workspace:*",
+    "@vibest/vitest": "workspace:*",
+    "vitest": "catalog:"
   },
   "peerDependencies": {
     "@effect/platform-bun": "4.1.7"

@@ -5,11 +5,12 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsrs --noEmit --fast",
-    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/server-test/",
+    "test": "bun ./node_modules/vitest/vitest.mjs run --config @vibest/vitest/config packages/server-test/",
     "lint": "cd ../.. && oxlint packages/server-test"
   },
   "devDependencies": {
     "@effect/platform-bun": "catalog:",
+    "@effect/vitest": "catalog:",
     "@types/bun": "catalog:",
     "@vibest/client": "workspace:*",
     "@vibest/codemode": "workspace:*",
@@ -23,6 +24,8 @@
     "@vibest/testkit": "workspace:*",
     "@vibest/typescript": "workspace:*",
     "@vibest/util": "workspace:*",
-    "effect": "catalog:"
+    "@vibest/vitest": "workspace:*",
+    "effect": "catalog:",
+    "vitest": "catalog:"
   }
 }

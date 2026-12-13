@@ -9,7 +9,7 @@
   },
   "scripts": {
     "typecheck": "tsrs --noEmit --fast",
-    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/plugin-builtins",
+    "test": "bun ./node_modules/vitest/vitest.mjs run --config @vibest/vitest/config packages/plugin-builtins",
     "lint": "cd ../.. && oxlint packages/plugin-builtins"
   },
   "dependencies": {
@@ -24,6 +24,8 @@
     "yaml": "^2.9.1"
   },
   "devDependencies": {
-    "@vibest/typescript": "workspace:*"
+    "@vibest/typescript": "workspace:*",
+    "@vibest/vitest": "workspace:*",
+    "vitest": "catalog:"
   }
 }

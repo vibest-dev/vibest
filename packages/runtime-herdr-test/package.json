@@ -5,11 +5,12 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsrs --noEmit --fast",
-    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/runtime-herdr-test/",
+    "test": "bun ./node_modules/vitest/vitest.mjs run --config @vibest/vitest/config packages/runtime-herdr-test/",
     "lint": "cd ../.. && oxlint packages/runtime-herdr-test"
   },
   "devDependencies": {
     "@effect/platform-node-shared": "catalog:",
+    "@effect/vitest": "catalog:",
     "@types/bun": "catalog:",
     "@vibest/herdr-sdk": "workspace:*",
     "@vibest/plugin": "workspace:*",
@@ -17,6 +18,8 @@
     "@vibest/schema": "workspace:*",
     "@vibest/testkit": "workspace:*",
     "@vibest/typescript": "workspace:*",
-    "effect": "catalog:"
+    "@vibest/vitest": "workspace:*",
+    "effect": "catalog:",
+    "vitest": "catalog:"
   }
 }

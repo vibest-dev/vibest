@@ -27,6 +27,7 @@
     "@vibest/schema": "workspace:*",
     "@vibest/server": "workspace:*",
     "@vibest/util": "workspace:*",
+    "@vibest/vitest": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {

@@ -20,17 +20,20 @@
     "./plugin": "./src/plugin.ts"
   },
   "scripts": {
-    "build": "bun ../../tools/harness-files.ts .",
+    "build": "bun script/build.ts",
     "prepack": "bun run build",
     "typecheck": "tsrs --noEmit --fast",
-    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/harness-agy",
+    "test": "bun ./node_modules/vitest/vitest.mjs run --config @vibest/vitest/config packages/harness-agy",
     "lint": "cd ../.. && oxlint packages/harness-agy"
   },
   "devDependencies": {
     "@types/bun": "catalog:",
+    "@vibest/harness-build": "workspace:*",
     "@vibest/schema": "workspace:*",
     "@vibest/testkit": "workspace:*",
     "@vibest/typescript": "workspace:*",
-    "@vibest/util": "workspace:*"
+    "@vibest/util": "workspace:*",
+    "@vibest/vitest": "workspace:*",
+    "vitest": "catalog:"
   }
 }

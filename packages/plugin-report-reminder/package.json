@@ -8,7 +8,7 @@
   },
   "scripts": {
     "typecheck": "tsrs --noEmit --fast",
-    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/plugin-report-reminder",
+    "test": "bun ./node_modules/vitest/vitest.mjs run --config @vibest/vitest/config packages/plugin-report-reminder",
     "lint": "cd ../.. && oxlint packages/plugin-report-reminder"
   },
   "dependencies": {
@@ -17,6 +17,9 @@
     "effect": "catalog:"
   },
   "devDependencies": {
-    "@vibest/typescript": "workspace:*"
+    "@effect/vitest": "catalog:",
+    "@vibest/typescript": "workspace:*",
+    "@vibest/vitest": "workspace:*",
+    "vitest": "catalog:"
   }
 }

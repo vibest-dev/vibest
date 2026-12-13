@@ -204,6 +204,9 @@ catalogs:
     '@types/bun':
       specifier: 1.4.5
       version: 1.4.5
+    vitest:
+      specifier: 5.1.2
+      version: 5.1.2
 
 overrides:
   effect: 4.1.7
@@ -213,15 +216,9 @@ importers:
 
   .:
     devDependencies:
-      '@effect/vitest':
-        specifier: 'catalog:'
-        version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0)))
       '@oxlint/plugins':
         specifier: 1.96.0
         version: 1.96.0
-      '@vibest/testkit':
-        specifier: workspace:*
-        version: link:packages/testkit
       bumpp:
         specifier: 12.3.0
         version: 12.3.0
@@ -246,9 +243,8 @@ importers:
       typescript:
         specifier: 7.0.2
         version: 7.0.2
-      vitest:
-        specifier: 5.1.2
-        version: 5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0))
+
+  .agents/skills: {}
 
   apps/vibest-herdr-app:
     dependencies:
@@ -268,6 +264,12 @@ importers:
       '@vibest/typescript':
         specifier: workspace:*
         version: link:../../tools/typescript
+      '@vibest/vitest':
+        specifier: workspace:*
+        version: link:../../tools/vitest
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0))
 
   apps/website:
     dependencies:
@@ -302,6 +304,9 @@ importers:
       '@vibest/schema':
         specifier: workspace:*
         version: link:../packages/schema
+      '@vibest/vitest':
+        specifier: workspace:*
+        version: link:../tools/vitest
       effect:
         specifier: 4.1.7
         version: 4.1.7
@@ -325,15 +330,27 @@ importers:
         specifier: 4.1.7
         version: 4.1.7
     devDependencies:
+      '@effect/vitest':
+        specifier: 'catalog:'
+        version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0)))
       '@types/bun':
         specifier: 'catalog:'
         version: 1.4.5
       '@vibest/typescript':
         specifier: workspace:*
         version: link:../../tools/typescript
+      '@vibest/vitest':
+        specifier: workspace:*
+        version: link:../../tools/vitest
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0))
 
   packages/cli:
     devDependencies:
+      '@effect/vitest':
+        specifier: 'catalog:'
+        version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0)))
       '@types/bun':
         specifier: 'catalog:'
         version: 1.4.5
@@ -367,9 +384,15 @@ importers:
       '@vibest/typescript':
         specifier: workspace:*
         version: link:../../tools/typescript
+      '@vibest/vitest':
+        specifier: workspace:*
+        version: link:../../tools/vitest
       effect:
         specifier: 4.1.7
         version: 4.1.7
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0))
 
   packages/client:
     dependencies:
@@ -383,12 +406,21 @@ importers:
         specifier: 4.1.7
         version: 4.1.7
     devDependencies:
+      '@effect/vitest':
+        specifier: 'catalog:'
+        version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0)))
       '@types/bun':
         specifier: 'catalog:'
         version: 1.4.5
       '@vibest/typescript':
         specifier: workspace:*
         version: link:../../tools/typescript
+      '@vibest/vitest':
+        specifier: workspace:*
+        version: link:../../tools/vitest
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0))
 
   packages/codemode:
     dependencies:
@@ -420,6 +452,12 @@ importers:
       '@vibest/typescript':
         specifier: workspace:*
         version: link:../../tools/typescript
+      '@vibest/vitest':
+        specifier: workspace:*
+        version: link:../../tools/vitest
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0))
 
   packages/core:
     dependencies:
@@ -448,6 +486,9 @@ importers:
       '@effect/sql-sqlite-bun':
         specifier: 'catalog:'
         version: 4.1.7(effect@4.1.7)
+      '@effect/vitest':
+        specifier: 'catalog:'
+        version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0)))
       '@types/bun':
         specifier: 'catalog:'
         version: 1.4.5
@@ -463,6 +504,12 @@ importers:
       '@vibest/typescript':
         specifier: workspace:*
         version: link:../../tools/typescript
+      '@vibest/vitest':
+        specifier: workspace:*
+        version: link:../../tools/vitest
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0))
 
   packages/core-test:
     devDependencies:
@@ -475,6 +522,9 @@ importers:
       '@effect/sql-sqlite-bun':
         specifier: 'catalog:'
         version: 4.1.7(effect@4.1.7)
+      '@effect/vitest':
+        specifier: 'catalog:'
+        version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0)))
       '@opencode/ai':
         specifier: 'catalog:'
         version: 2.4.4
@@ -508,15 +558,24 @@ importers:
       '@vibest/util':
         specifier: workspace:*
         version: link:../util
+      '@vibest/vitest':
+        specifier: workspace:*
+        version: link:../../tools/vitest
       effect:
         specifier: 4.1.7
         version: 4.1.7
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0))
 
   packages/harness-agy:
     devDependencies:
       '@types/bun':
         specifier: 'catalog:'
         version: 1.4.5
+      '@vibest/harness-build':
+        specifier: workspace:*
+        version: link:../../tools/harness-build
       '@vibest/schema':
         specifier: workspace:*
         version: link:../schema
@@ -529,9 +588,18 @@ importers:
       '@vibest/util':
         specifier: workspace:*
         version: link:../util
+      '@vibest/vitest':
+        specifier: workspace:*
+        version: link:../../tools/vitest
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0))
 
   packages/harness-claude:
     devDependencies:
+      '@effect/vitest':
+        specifier: 'catalog:'
+        version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0)))
       '@types/bun':
         specifier: 'catalog:'
         version: 1.4.5
@@ -544,15 +612,24 @@ importers:
       '@vibest/typescript':
         specifier: workspace:*
         version: link:../../tools/typescript
+      '@vibest/vitest':
+        specifier: workspace:*
+        version: link:../../tools/vitest
       effect:
         specifier: 4.1.7
         version: 4.1.7
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0))
 
   packages/harness-grok:
     devDependencies:
       '@types/bun':
         specifier: 'catalog:'
         version: 1.4.5
+      '@vibest/harness-build':
+        specifier: workspace:*
+        version: link:../../tools/harness-build
       '@vibest/schema':
         specifier: workspace:*
         version: link:../schema
@@ -565,6 +642,12 @@ importers:
       '@vibest/util':
         specifier: workspace:*
         version: link:../util
+      '@vibest/vitest':
+        specifier: workspace:*
+        version: link:../../tools/vitest
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0))
 
   packages/harness-opencode:
     dependencies:
@@ -612,6 +695,9 @@ importers:
       '@earendil-works/pi-tui':
         specifier: 1.7.0
         version: 1.7.0
+      '@effect/vitest':
+        specifier: 'catalog:'
+        version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0)))
       '@types/bun':
         specifier: 'catalog:'
         version: 1.4.5
@@ -627,9 +713,18 @@ importers:
       '@vibest/server':
         specifier: workspace:*
         version: link:../server
+      '@vibest/testkit':
+        specifier: workspace:*
+        version: link:../testkit
       '@vibest/typescript':
         specifier: workspace:*
         version: link:../../tools/typescript
+      '@vibest/vitest':
+        specifier: workspace:*
+        version: link:../../tools/vitest
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0))
 
   packages/herdr-core-sdk:
     dependencies:
@@ -640,12 +735,21 @@ importers:
       '@effect/platform-bun':
         specifier: 'catalog:'
         version: 4.1.7(effect@4.1.7)
+      '@effect/vitest':
+        specifier: 'catalog:'
+        version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0)))
       '@types/bun':
         specifier: 'catalog:'
         version: 1.4.5
       '@vibest/typescript':
         specifier: workspace:*
         version: link:../../tools/typescript
+      '@vibest/vitest':
+        specifier: workspace:*
+        version: link:../../tools/vitest
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0))
 
   packages/herdr-sdk:
     dependencies:
@@ -656,12 +760,21 @@ importers:
       '@effect/platform-bun':
         specifier: 'catalog:'
         version: 4.1.7(effect@4.1.7)
+      '@effect/vitest':
+        specifier: 'catalog:'
+        version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0)))
       '@types/bun':
         specifier: 'catalog:'
         version: 1.4.5
       '@vibest/typescript':
         specifier: workspace:*
         version: link:../../tools/typescript
+      '@vibest/vitest':
+        specifier: workspace:*
+        version: link:../../tools/vitest
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0))
 
   packages/mcp:
     dependencies:
@@ -696,6 +809,12 @@ importers:
       '@vibest/typescript':
         specifier: workspace:*
         version: link:../../tools/typescript
+      '@vibest/vitest':
+        specifier: workspace:*
+        version: link:../../tools/vitest
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0))
 
   packages/platform-bun:
     dependencies:
@@ -742,6 +861,9 @@ importers:
         specifier: 4.1.7
         version: 4.1.7
     devDependencies:
+      '@effect/vitest':
+        specifier: 'catalog:'
+        version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0)))
       '@types/bun':
         specifier: 'catalog:'
         version: 1.4.5
@@ -757,6 +879,12 @@ importers:
       '@vibest/typescript':
         specifier: workspace:*
         version: link:../../tools/typescript
+      '@vibest/vitest':
+        specifier: workspace:*
+        version: link:../../tools/vitest
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0))
 
   packages/platform-bun-test:
     devDependencies:
@@ -766,6 +894,9 @@ importers:
       '@effect/sql-sqlite-bun':
         specifier: 'catalog:'
         version: 4.1.7(effect@4.1.7)
+      '@effect/vitest':
+        specifier: 'catalog:'
+        version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0)))
       '@types/bun':
         specifier: 'catalog:'
         version: 1.4.5
@@ -817,9 +948,15 @@ importers:
       '@vibest/util':
         specifier: workspace:*
         version: link:../util
+      '@vibest/vitest':
+        specifier: workspace:*
+        version: link:../../tools/vitest
       effect:
         specifier: 4.1.7
         version: 4.1.7
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0))
 
   packages/plugin:
     dependencies:
@@ -836,9 +973,15 @@ importers:
       '@vibest/typescript':
         specifier: workspace:*
         version: link:../../tools/typescript
+      '@vibest/vitest':
+        specifier: workspace:*
+        version: link:../../tools/vitest
       effect:
         specifier: 4.1.7
         version: 4.1.7
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0))
 
   packages/plugin-builtins:
     dependencies:
@@ -873,6 +1016,12 @@ importers:
       '@vibest/typescript':
         specifier: workspace:*
         version: link:../../tools/typescript
+      '@vibest/vitest':
+        specifier: workspace:*
+        version: link:../../tools/vitest
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0))
 
   packages/plugin-harnesses:
     dependencies:
@@ -886,6 +1035,9 @@ importers:
         specifier: 4.1.7
         version: 4.1.7
     devDependencies:
+      '@effect/vitest':
+        specifier: 'catalog:'
+        version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0)))
       '@types/bun':
         specifier: 'catalog:'
         version: 1.4.5
@@ -898,9 +1050,18 @@ importers:
       '@vibest/util':
         specifier: workspace:*
         version: link:../util
+      '@vibest/vitest':
+        specifier: workspace:*
+        version: link:../../tools/vitest
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0))
 
   packages/plugin-harnesses-test:
     devDependencies:
+      '@effect/vitest':
+        specifier: 'catalog:'
+        version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0)))
       '@types/bun':
         specifier: 'catalog:'
         version: 1.4.5
@@ -925,9 +1086,15 @@ importers:
       '@vibest/util':
         specifier: workspace:*
         version: link:../util
+      '@vibest/vitest':
+        specifier: workspace:*
+        version: link:../../tools/vitest
       effect:
         specifier: 4.1.7
         version: 4.1.7
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0))
 
   packages/plugin-idle-stop:
     dependencies:
@@ -954,9 +1121,18 @@ importers:
         specifier: 4.1.7
         version: 4.1.7
     devDependencies:
+      '@effect/vitest':
+        specifier: 'catalog:'
+        version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0)))
       '@vibest/typescript':
         specifier: workspace:*
         version: link:../../tools/typescript
+      '@vibest/vitest':
+        specifier: workspace:*
+        version: link:../../tools/vitest
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0))
 
   packages/protocol:
     dependencies:
@@ -967,6 +1143,9 @@ importers:
         specifier: 4.1.7
         version: 4.1.7
     devDependencies:
+      '@effect/vitest':
+        specifier: 'catalog:'
+        version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0)))
       '@types/bun':
         specifier: 'catalog:'
         version: 1.4.5
@@ -976,6 +1155,12 @@ importers:
       '@vibest/util':
         specifier: workspace:*
         version: link:../util
+      '@vibest/vitest':
+        specifier: workspace:*
+        version: link:../../tools/vitest
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0))
 
   packages/runtime-herdr:
     dependencies:
@@ -1020,18 +1205,30 @@ importers:
       '@effect/platform-bun':
         specifier: 'catalog:'
         version: 4.1.7(effect@4.1.7)
+      '@effect/vitest':
+        specifier: 'catalog:'
+        version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0)))
       '@types/bun':
         specifier: 'catalog:'
         version: 1.4.5
       '@vibest/typescript':
         specifier: workspace:*
         version: link:../../tools/typescript
+      '@vibest/vitest':
+        specifier: workspace:*
+        version: link:../../tools/vitest
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0))
 
   packages/runtime-herdr-test:
     devDependencies:
       '@effect/platform-node-shared':
         specifier: 4.1.7
         version: 4.1.7(effect@4.1.7)
+      '@effect/vitest':
+        specifier: 'catalog:'
+        version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0)))
       '@types/bun':
         specifier: 'catalog:'
         version: 1.4.5
@@ -1053,9 +1250,15 @@ importers:
       '@vibest/typescript':
         specifier: workspace:*
         version: link:../../tools/typescript
+      '@vibest/vitest':
+        specifier: workspace:*
+        version: link:../../tools/vitest
       effect:
         specifier: 4.1.7
         version: 4.1.7
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0))
 
   packages/runtime-rex:
     dependencies:
@@ -1075,6 +1278,9 @@ importers:
       '@effect/platform-bun':
         specifier: 'catalog:'
         version: 4.1.7(effect@4.1.7)
+      '@effect/vitest':
+        specifier: 'catalog:'
+        version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0)))
       '@types/bun':
         specifier: 'catalog:'
         version: 1.4.5
@@ -1084,6 +1290,12 @@ importers:
       '@vibest/typescript':
         specifier: workspace:*
         version: link:../../tools/typescript
+      '@vibest/vitest':
+        specifier: workspace:*
+        version: link:../../tools/vitest
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0))
 
   packages/schema:
     dependencies:
@@ -1091,6 +1303,9 @@ importers:
         specifier: 4.1.7
         version: 4.1.7
     devDependencies:
+      '@effect/vitest':
+        specifier: 'catalog:'
+        version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0)))
       '@opencode/schema':
         specifier: 'catalog:'
         version: 2.4.4
@@ -1100,6 +1315,12 @@ importers:
       '@vibest/typescript':
         specifier: workspace:*
         version: link:../../tools/typescript
+      '@vibest/vitest':
+        specifier: workspace:*
+        version: link:../../tools/vitest
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0))
 
   packages/server:
     dependencies:
@@ -1128,6 +1349,9 @@ importers:
       '@effect/platform-bun':
         specifier: 'catalog:'
         version: 4.1.7(effect@4.1.7)
+      '@effect/vitest':
+        specifier: 'catalog:'
+        version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0)))
       '@types/bun':
         specifier: 'catalog:'
         version: 1.4.5
@@ -1140,12 +1364,21 @@ importers:
       '@vibest/typescript':
         specifier: workspace:*
         version: link:../../tools/typescript
+      '@vibest/vitest':
+        specifier: workspace:*
+        version: link:../../tools/vitest
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0))
 
   packages/server-test:
     devDependencies:
       '@effect/platform-bun':
         specifier: 'catalog:'
         version: 4.1.7(effect@4.1.7)
+      '@effect/vitest':
+        specifier: 'catalog:'
+        version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0)))
       '@types/bun':
         specifier: 'catalog:'
         version: 1.4.5
@@ -1185,9 +1418,15 @@ importers:
       '@vibest/util':
         specifier: workspace:*
         version: link:../util
+      '@vibest/vitest':
+        specifier: workspace:*
+        version: link:../../tools/vitest
       effect:
         specifier: 4.1.7
         version: 4.1.7
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0))
 
   packages/testkit:
     dependencies:
@@ -1239,6 +1478,9 @@ importers:
       '@vibest/util':
         specifier: workspace:*
         version: link:../util
+      '@vibest/vitest':
+        specifier: workspace:*
+        version: link:../../tools/vitest
       effect:
         specifier: 4.1.7
         version: 4.1.7
@@ -1265,6 +1507,12 @@ importers:
       '@vibest/typescript':
         specifier: workspace:*
         version: link:../../tools/typescript
+      '@vibest/vitest':
+        specifier: workspace:*
+        version: link:../../tools/vitest
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0))
 
   replay:
     dependencies:
@@ -1329,9 +1577,24 @@ importers:
       '@vibest/typescript':
         specifier: workspace:*
         version: link:../typescript
+      '@vibest/vitest':
+        specifier: workspace:*
+        version: link:../vitest
       effect:
         specifier: 4.1.7
         version: 4.1.7
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0))
+
+  tools/harness-build:
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.11
+        version: 26.6.11
+      '@vibest/typescript':
+        specifier: workspace:*
+        version: link:../typescript
 
   tools/library:
     devDependencies:
@@ -1347,9 +1610,15 @@ importers:
       '@effect/vitest':
         specifier: 'catalog:'
         version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0)))
+      '@vibest/vitest':
+        specifier: workspace:*
+        version: link:../vitest
       effect:
         specifier: 4.1.7
         version: 4.1.7
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0))
 
   tools/typescript: {}
 
@@ -1367,6 +1636,21 @@ importers:
       effect:
         specifier: 4.1.7
         version: 4.1.7
+
+  tools/vitest:
+    devDependencies:
+      '@types/bun':
+        specifier: 'catalog:'
+        version: 1.4.5
+      '@vibest/typescript':
+        specifier: workspace:*
+        version: link:../typescript
+      vite:
+        specifier: 8.3.4
+        version: 8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0)
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0))
 
 packages:
 

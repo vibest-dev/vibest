@@ -8,7 +8,7 @@
   },
   "scripts": {
     "typecheck": "tsrs --noEmit --fast",
-    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/mcp",
+    "test": "bun ./node_modules/vitest/vitest.mjs run --config @vibest/vitest/config packages/mcp",
     "lint": "cd ../.. && oxlint packages/mcp"
   },
   "dependencies": {
@@ -23,6 +23,8 @@
     "@effect/platform-bun": "catalog:",
     "@effect/platform-node-shared": "catalog:",
     "@types/bun": "catalog:",
-    "@vibest/typescript": "workspace:*"
+    "@vibest/typescript": "workspace:*",
+    "@vibest/vitest": "workspace:*",
+    "vitest": "catalog:"
   }
 }

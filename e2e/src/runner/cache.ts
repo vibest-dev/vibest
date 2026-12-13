@@ -76,7 +76,7 @@ export const cacheKeys = async (o: {
 }) => {
   const env = o.login
 
-  const [binaries, harnesses, runner, versions] = await Promise.all([
+  const [binaries, harnesses, runner, reaper, versions] = await Promise.all([
     Promise.all(
       [...new Set(o.binaries)].map((file) =>
         Bun.file(file)
@@ -86,6 +86,7 @@ export const cacheKeys = async (o: {
     ),
     tree(o.harnesses, writtenByHarness),
     tree(src, (rel) => rel.startsWith("scenarios/")),
+    scenario(require.resolve("@vibest/vitest/reap")),
     Promise.all(TOOLS.map((argv) => version(argv, env))),
   ])
 
@@ -93,6 +94,7 @@ export const cacheKeys = async (o: {
     ...binaries,
     harnesses,
     runner,
+    reaper,
     ...versions,
     o.method,
     JSON.stringify(o.userFiles),

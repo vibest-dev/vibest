@@ -1,7 +1,8 @@
 import fs from "node:fs/promises"
 import path from "node:path"
 
-import { commandOf } from "../../../tools/reap.ts"
+import { commandOf } from "@vibest/vitest/reap"
+
 import type { Check } from "../check.ts"
 import { ask, delegatingModel, type Message, piDir, sendOrReply, text, toolCall } from "../fake-model.ts"
 import { type HarnessInfo } from "../harness-info.ts"

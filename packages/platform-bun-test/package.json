@@ -5,12 +5,13 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsrs --noEmit --fast",
-    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/platform-bun-test/",
+    "test": "bun ./node_modules/vitest/vitest.mjs run --config @vibest/vitest/config packages/platform-bun-test/",
     "lint": "cd ../.. && oxlint packages/platform-bun-test"
   },
   "devDependencies": {
     "@effect/platform-bun": "catalog:",
     "@effect/sql-sqlite-bun": "catalog:",
+    "@effect/vitest": "catalog:",
     "@types/bun": "catalog:",
     "@vibest/client": "workspace:*",
     "@vibest/codemode": "workspace:*",
@@ -28,6 +29,8 @@
     "@vibest/testkit": "workspace:*",
     "@vibest/typescript": "workspace:*",
     "@vibest/util": "workspace:*",
-    "effect": "catalog:"
+    "@vibest/vitest": "workspace:*",
+    "effect": "catalog:",
+    "vitest": "catalog:"
   }
 }
