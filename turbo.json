@@ -117,6 +117,10 @@
       "dependsOn": ["^typecheck"],
       "outputs": []
     },
+    "@vibest/runtime-rex#test:unit": {
+      "dependsOn": ["^typecheck"],
+      "outputs": []
+    },
     "@vibest/a2ui#test": {
       "dependsOn": ["^typecheck"],
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/skills/a2ui/SKILL.md", "$TURBO_ROOT$/skills/attention/SKILL.md"],

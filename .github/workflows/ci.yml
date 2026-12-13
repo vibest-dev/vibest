@@ -80,7 +80,7 @@ jobs:
         run: pnpm run format:check
       - if: matrix.part.name == 'workspace' && github.ref != 'refs/heads/main'
         run: bun packages/protocol/script/compat.ts
-      - run: pnpm exec turbo run build typecheck lint lint:root test test:oxlint ${{ matrix.part.filter }}
+      - run: pnpm exec turbo run build typecheck lint lint:root test test:oxlint test:unit ${{ matrix.part.filter }}
       - if: matrix.part.name == 'workspace'
         run: pnpm exec turbo run pack:npm --filter=@vibest/schema --filter=@vibest/plugin --filter=@vibest/cli
 
