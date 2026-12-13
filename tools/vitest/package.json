@@ -1,0 +1,20 @@
+{
+  "name": "@vibest/vitest",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./config": "./src/vitest.config.ts",
+    "./reap": "./src/reap.ts",
+    "./preload": "./src/reap-preload.ts"
+  },
+  "scripts": {
+    "typecheck": "tsrs --noEmit --fast -p tsconfig.json",
+    "lint": "oxlint ."
+  },
+  "devDependencies": {
+    "@types/bun": "catalog:",
+    "@vibest/typescript": "workspace:*",
+    "vite": "8.3.4",
+    "vitest": "catalog:"
+  }
+}

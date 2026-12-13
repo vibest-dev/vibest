@@ -30,9 +30,9 @@ copy of the user's settings; only the model is fake.
 | Secrets       | values of secret-looking login variables and `VIBEST_E2E_ENV` values, and the user's model, provider and account values (Claude `model`, Pi `defaultProvider`/`defaultModel`), are shown as `<redacted>` in output and evidence; the run fails if evidence still holds one                                                                                                                                                                                                                                                                                                                                                                                                                           |
 
 Every process a test or a check starts that could outlive it is recorded in the run's reap file
-(`<tmpdir>/vibest-reap-<run pid>` or `vibest-reap-e2e-<run pid>`, `tools/reap.ts`) with its command and start time:
+(`<tmpdir>/vibest-reap-<run pid>` or `vibest-reap-e2e-<run pid>`, `tools/vitest/src/reap.ts`) with its command and start time:
 herdr servers, vibestd servers, herdr-core cores and, under `pnpm test`, every Bun process a test starts (vitest's setup
-puts `--preload=tools/reap-preload.ts` into `BUN_OPTIONS`; `bun run` refuses `--preload <path>` with a space, so a
+puts `--preload=tools/vitest/src/reap-preload.ts` into `BUN_OPTIONS`; `bun run` refuses `--preload <path>` with a space, so a
 vibestd started from source records itself before it runs). A core's row names its `hc hold` children, which keep its
 terminals and outlive a core ended by a signal: the run's detached watcher records each of them as a row of its own
 every half second while the core is still the recorded one. The watcher stops everything recorded when the run exits;
@@ -217,7 +217,7 @@ every test its own `TMPDIR`. Plugin-loading tests make their `VIBEST_HOME` under
 the package, so plugin files resolve `@vibest/plugin` and `effect`; the reload tests load plugins with Node's `require`
 after evicting its cache, bypassing Vitest's module cache.
 
-`pnpm test` runs Vitest under Bun, so `#platform` resolves through the `bun` condition (`vitest.config.ts`) to the Bun
+`pnpm test` runs Vitest under Bun, so `#platform` resolves through the `bun` condition (`@vibest/vitest/config`) to the Bun
 layers. Concurrent tests of one file share a worker, and the timeout is 30 s. Unit tests use `FakeGit` for repository
 facts and fake runtimes instead of starting installed terminal servers or coding agents.
 

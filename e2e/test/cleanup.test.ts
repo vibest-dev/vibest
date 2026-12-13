@@ -5,7 +5,8 @@ import net from "node:net"
 import os from "node:os"
 import path from "node:path"
 
-import { note, startedMs } from "../../tools/reap.ts"
+import { note, startedMs } from "@vibest/vitest/reap"
+
 import { DAY_MS, pathsNamed, sweepTargets } from "../src/runner/cleanup.ts"
 import { alive, removeExpiredWorlds, removeWorldDir, World } from "../src/world.ts"
 import { environmentOf, stopHcSocketsUnder, stopRecordedServer, stopSocketsUnder } from "../src/world/teardown.ts"

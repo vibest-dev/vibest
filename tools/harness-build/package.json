@@ -1,0 +1,17 @@
+{
+  "name": "@vibest/harness-build",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./cli": "./src/cli.ts",
+    "./write": "./src/write.ts"
+  },
+  "scripts": {
+    "typecheck": "tsrs --noEmit --fast",
+    "lint": "oxlint ."
+  },
+  "devDependencies": {
+    "@types/node": "26.6.11",
+    "@vibest/typescript": "workspace:*"
+  }
+}

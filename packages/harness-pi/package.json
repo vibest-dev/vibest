@@ -20,7 +20,7 @@
   "scripts": {
     "build": "bun script/build.ts",
     "typecheck": "tsrs --noEmit --fast",
-    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/harness-pi",
+    "test": "bun ./node_modules/vitest/vitest.mjs run --config @vibest/vitest/config packages/harness-pi",
     "lint": "cd ../.. && oxlint packages/harness-pi"
   },
   "dependencies": {
@@ -33,12 +33,16 @@
   "devDependencies": {
     "@earendil-works/pi-coding-agent": "catalog:",
     "@earendil-works/pi-tui": "1.7.0",
+    "@effect/vitest": "catalog:",
     "@types/bun": "catalog:",
     "@vibest/cli": "workspace:*",
     "@vibest/core": "workspace:*",
     "@vibest/platform-bun": "workspace:*",
     "@vibest/server": "workspace:*",
-    "@vibest/typescript": "workspace:*"
+    "@vibest/testkit": "workspace:*",
+    "@vibest/typescript": "workspace:*",
+    "@vibest/vitest": "workspace:*",
+    "vitest": "catalog:"
   },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "*",

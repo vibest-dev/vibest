@@ -4,9 +4,9 @@ import os from "node:os"
 import path from "node:path"
 
 import { detectPlatformTarget } from "@vibest/cli/platform-target"
+import { alive, commandOf, note, startedAt, startedMs } from "@vibest/vitest/reap"
 import { Predicate, type Schema } from "effect"
 
-import { alive, commandOf, note, startedAt, startedMs } from "../../tools/reap.ts"
 import { entryModel, entryRunMessage, nextEntryRun } from "./fake-model.ts"
 import { removeStoppedSession, userConfigHome, sessionNamesForWorld, worldTmpBase } from "./runner/cleanup.ts"
 import { vibestd } from "./world-http.ts"
@@ -145,7 +145,7 @@ export interface Ran {
   readonly stderr: string
 }
 
-export { alive } from "../../tools/reap.ts"
+export { alive }
 
 export { removeExpiredWorlds, removeWorldDir } from "./world/teardown.ts"
 

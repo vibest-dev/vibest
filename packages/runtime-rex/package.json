@@ -8,7 +8,7 @@
   },
   "scripts": {
     "typecheck": "tsrs --noEmit --fast",
-    "test:unit": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/runtime-rex/test/unit",
+    "test:unit": "bun ./node_modules/vitest/vitest.mjs run --config @vibest/vitest/config packages/runtime-rex/test/unit",
     "lint": "cd ../.. && oxlint packages/runtime-rex"
   },
   "dependencies": {
@@ -19,8 +19,11 @@
   },
   "devDependencies": {
     "@effect/platform-bun": "catalog:",
+    "@effect/vitest": "catalog:",
     "@types/bun": "catalog:",
     "@types/ws": "^8.18.2",
-    "@vibest/typescript": "workspace:*"
+    "@vibest/typescript": "workspace:*",
+    "@vibest/vitest": "workspace:*",
+    "vitest": "catalog:"
   }
 }

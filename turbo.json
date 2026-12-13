@@ -8,16 +8,7 @@
   },
   "globalEnv": ["RUNNER_OS", "RUNNER_ARCH"],
   "globalPassThroughEnv": ["VITEST_MAX_WORKERS"],
-  "globalDependencies": [
-    "mise.toml",
-    "packages/testkit/src/**",
-    "vitest.config.ts",
-    "vitest.globalSetup.ts",
-    "vitest.setup.ts",
-    "tools/reap.ts",
-    "tools/reap-preload.ts",
-    "tools/failed-tests.ts"
-  ],
+  "globalDependencies": ["mise.toml", "packages/testkit/src/**"],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
@@ -31,7 +22,7 @@
         "$TURBO_ROOT$/packages/harness-*/{script,hooks}/**",
         "$TURBO_ROOT$/packages/harness-*/{package.json,README.md,LICENSE}",
         "$TURBO_ROOT$/NOTICE",
-        "$TURBO_ROOT$/tools/harness-files.ts",
+        "$TURBO_ROOT$/tools/harness-build/{package.json,src/**}",
         "$TURBO_ROOT$/skills/**"
       ],
       "outputs": ["dist/**", "!dist/npm/**", "!dist/github/**"]
@@ -44,7 +35,7 @@
         "$TURBO_ROOT$/packages/harness-*/{script,hooks}/**",
         "$TURBO_ROOT$/packages/harness-*/{package.json,README.md,LICENSE}",
         "$TURBO_ROOT$/NOTICE",
-        "$TURBO_ROOT$/tools/harness-files.ts",
+        "$TURBO_ROOT$/tools/harness-build/{package.json,src/**}",
         "$TURBO_ROOT$/skills/**"
       ],
       "outputs": ["dist/npm/**", "dist/github/**"]
@@ -80,12 +71,12 @@
     },
     "@vibest/harness-agy#build": {
       "dependsOn": ["^build"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tools/harness-files.ts", "$TURBO_ROOT$/packages/cli/package.json"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/cli/package.json"],
       "outputs": ["dist/**"]
     },
     "@vibest/harness-grok#build": {
       "dependsOn": ["^build"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tools/harness-files.ts", "$TURBO_ROOT$/packages/cli/package.json"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/cli/package.json"],
       "outputs": ["dist/**"]
     },
     "@vibest/harness-claude#build": {
@@ -106,17 +97,6 @@
     "lint": {
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/.oxlintrc.json",
-        "$TURBO_ROOT$/tools/oxlint/**",
-        "!$TURBO_ROOT$/tools/oxlint/{.turbo,node_modules}/**"
-      ],
-      "outputs": []
-    },
-    "//#lint:root": {
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "!docs/**",
-        "!**/*.md",
         "$TURBO_ROOT$/.oxlintrc.json",
         "$TURBO_ROOT$/tools/oxlint/**",
         "!$TURBO_ROOT$/tools/oxlint/{.turbo,node_modules}/**"
@@ -152,7 +132,7 @@
       "outputs": []
     },
     "@vibest/cli#test": {
-      "dependsOn": ["build"],
+      "dependsOn": ["build", "@vibest/vitest#typecheck"],
       "outputs": []
     },
     "@vibest/platform-bun#test": {
@@ -201,7 +181,7 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/e2e/src/**",
-        "$TURBO_ROOT$/tools/reap.ts",
+        "$TURBO_ROOT$/tools/vitest/src/reap.ts",
         "$TURBO_ROOT$/.github/actions/e2e-tools/action.yml"
       ],
       "outputs": [],

@@ -9,19 +9,16 @@
     "eval": "bun tools/eval/src/main.ts",
     "verify": "bun tools/verify/src/verify.ts",
     "build": "turbo run build",
-    "check": "turbo run build typecheck lint lint:root test",
-    "lint": "turbo run lint lint:root",
-    "lint:root": "oxlint . --ignore-pattern 'packages/**' --ignore-pattern 'apps/**' --ignore-pattern 'e2e/**' --ignore-pattern 'skills/**' --ignore-pattern 'tools/eval/**' --ignore-pattern 'tools/verify/**' --ignore-pattern 'tools/bench/**' --ignore-pattern 'tools/typescript/**' --ignore-pattern 'tools/oxlint/**'",
+    "check": "turbo run build typecheck lint test",
+    "lint": "turbo run lint",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
-    "typecheck": "turbo run typecheck lint lint:root",
+    "typecheck": "turbo run typecheck lint",
     "test": "turbo run test",
     "prepare": "git rev-parse --git-dir >/dev/null 2>&1 && git config core.hooksPath .githooks || true"
   },
   "devDependencies": {
-    "@effect/vitest": "catalog:",
     "@oxlint/plugins": "1.96.0",
-    "@vibest/testkit": "workspace:*",
     "bumpp": "12.3.0",
     "effect": "catalog:",
     "lint-staged": "17.6.3",
@@ -29,8 +26,7 @@
     "oxlint": "1.96.0",
     "tsrs": "7.1.0-beta.tsrs7",
     "turbo": "^2.11.14",
-    "typescript": "7.0.2",
-    "vitest": "5.1.2"
+    "typescript": "7.0.2"
   },
   "lint-staged": {
     "*": [

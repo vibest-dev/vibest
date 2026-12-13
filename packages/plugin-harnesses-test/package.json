@@ -5,10 +5,11 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsrs --noEmit --fast",
-    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/plugin-harnesses-test/",
+    "test": "bun ./node_modules/vitest/vitest.mjs run --config @vibest/vitest/config packages/plugin-harnesses-test/",
     "lint": "cd ../.. && oxlint packages/plugin-harnesses-test"
   },
   "devDependencies": {
+    "@effect/vitest": "catalog:",
     "@types/bun": "catalog:",
     "@vibest/core": "workspace:*",
     "@vibest/plugin": "workspace:*",
@@ -17,6 +18,8 @@
     "@vibest/testkit": "workspace:*",
     "@vibest/typescript": "workspace:*",
     "@vibest/util": "workspace:*",
-    "effect": "catalog:"
+    "@vibest/vitest": "workspace:*",
+    "effect": "catalog:",
+    "vitest": "catalog:"
   }
 }

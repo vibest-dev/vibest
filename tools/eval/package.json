@@ -6,7 +6,7 @@
   "scripts": {
     "eval": "bun src/main.ts",
     "typecheck": "tsrs --noEmit --fast",
-    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run tools/eval",
+    "test": "bun ./node_modules/vitest/vitest.mjs run --config @vibest/vitest/config tools/eval",
     "lint": "cd ../.. && oxlint tools/eval"
   },
   "devDependencies": {
@@ -15,6 +15,8 @@
     "@vibest/protocol": "workspace:*",
     "@vibest/schema": "workspace:*",
     "@vibest/typescript": "workspace:*",
-    "effect": "catalog:"
+    "@vibest/vitest": "workspace:*",
+    "effect": "catalog:",
+    "vitest": "catalog:"
   }
 }

@@ -12,6 +12,7 @@
     "@vibest/cli": "workspace:*",
     "@vibest/plugin": "workspace:*",
     "@vibest/schema": "workspace:*",
+    "@vibest/vitest": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {

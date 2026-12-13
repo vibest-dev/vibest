@@ -1,7 +1,8 @@
 import fs from "node:fs/promises"
 import path from "node:path"
 
-import { commandOf, startedAt } from "../../../tools/reap.ts"
+import { commandOf, startedAt } from "@vibest/vitest/reap"
+
 import { alive } from "../world.ts"
 
 export const sh = (value: string) => `'${value.replaceAll("'", `'\\''`)}'`

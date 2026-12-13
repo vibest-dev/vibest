@@ -8,7 +8,7 @@
   },
   "scripts": {
     "typecheck": "tsrs --noEmit --fast && tsrs --noEmit --fast -p tsconfig.check.json && tsrs --noEmit --fast --customConditions bun",
-    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/client",
+    "test": "bun ./node_modules/vitest/vitest.mjs run --config @vibest/vitest/config packages/client",
     "lint": "cd ../.. && oxlint packages/client"
   },
   "dependencies": {
@@ -17,7 +17,10 @@
     "effect": "catalog:"
   },
   "devDependencies": {
+    "@effect/vitest": "catalog:",
     "@types/bun": "catalog:",
-    "@vibest/typescript": "workspace:*"
+    "@vibest/typescript": "workspace:*",
+    "@vibest/vitest": "workspace:*",
+    "vitest": "catalog:"
   }
 }
