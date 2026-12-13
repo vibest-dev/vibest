@@ -25,17 +25,11 @@ export type PublicDurableDefinition = (typeof PublicEvents)[number]
 
 export type PublicEventType = PublicDurableDefinition["type"]
 
-type PublicStruct<D extends Event.DurableDefinition> = Schema.Struct<{
-  readonly eventId: typeof Event.ID
-  readonly createdAt: typeof Schema.Int
-  readonly type: Schema.Literal<D["type"]>
-  readonly durable: typeof Event.DurableEnvelope
-  readonly data: D["data"]
-}>
+type PublicFact<D extends Event.DurableDefinition> = ReturnType<typeof Event.expose<D["type"], D["data"]>>
 
 function facts<const Ds extends ReadonlyArray<Event.DurableDefinition>>(
   definitions: Ds,
-): Schema.Union<{ readonly [K in keyof Ds]: PublicStruct<Ds[K]> }>
+): Schema.Union<{ readonly [K in keyof Ds]: PublicFact<Ds[K] & Event.DurableDefinition> }>
 function facts(definitions: ReadonlyArray<Event.DurableDefinition>): Schema.Top {
   return Schema.Union(definitions.map((definition) => Event.expose(definition)))
 }

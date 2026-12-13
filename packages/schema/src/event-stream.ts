@@ -1,4 +1,4 @@
-import { Schema } from "effect"
+import { Schema, Struct } from "effect"
 
 import { PublicEvents } from "./durable-event-manifest.ts"
 import { Event } from "./event.ts"
@@ -25,25 +25,32 @@ export const ViewEvents = Event.inventory(
 
 export const Definitions = Event.inventory(...ViewEvents, ...PublicEvents)
 
-type Envelope = {
-  readonly eventId: typeof Event.ID
-  readonly createdAt: typeof Schema.Int
-  readonly machine: Schema.optional<typeof MachineName>
-}
-
-type Wire<D extends Event.Definition> = D extends Event.DurableDefinition
-  ? Schema.Struct<
-      Envelope & {
-        readonly type: Schema.Literal<D["type"]>
-        readonly durable: typeof Event.DurableEnvelope
-        readonly data: D["data"]
-      }
-    >
-  : Schema.Struct<Envelope & { readonly type: Schema.Literal<D["type"]>; readonly data: D["data"] }>
-
 const machine = Schema.optional(MachineName)
 
-const wire = (definition: Event.Definition) => {
+const withMachine = <const Fields extends Schema.Struct.Fields>(fact: Schema.Struct<Fields>) =>
+  fact.mapFields(Struct.assign({ machine }))
+
+type Exposed<D extends Event.DurableDefinition> = ReturnType<typeof Event.expose<D["type"], D["data"]>>
+
+type EphemeralWire<D extends Event.EphemeralDefinition> = Schema.Struct<{
+  readonly eventId: typeof Event.ID
+  readonly createdAt: typeof Schema.Int
+  readonly machine: typeof machine
+  readonly type: Schema.Literal<D["type"]>
+  readonly data: D["data"]
+}>
+
+type Wire<D extends Event.Definition> = D extends Event.DurableDefinition
+  ? ReturnType<typeof withMachine<Exposed<D>["fields"]>>
+  : D extends Event.EphemeralDefinition
+    ? EphemeralWire<D>
+    : never
+
+function wire<const D extends Event.DurableDefinition>(
+  definition: D,
+): ReturnType<typeof withMachine<Exposed<D>["fields"]>>
+function wire<const D extends Event.EphemeralDefinition>(definition: D): EphemeralWire<D>
+function wire(definition: Event.Definition): Schema.Top {
   if (definition.durability !== "durable")
     return Schema.Struct({
       eventId: Event.ID,
@@ -53,21 +60,12 @@ const wire = (definition: Event.Definition) => {
       data: definition.data,
     })
 
-  const fact = Event.expose(definition).fields
-
-  return Schema.Struct({
-    eventId: fact.eventId,
-    createdAt: fact.createdAt,
-    machine,
-    type: fact.type,
-    durable: fact.durable,
-    data: fact.data,
-  })
+  return withMachine(Event.expose(definition))
 }
 
 function union<const Ds extends ReadonlyArray<Event.Definition>>(
   definitions: Ds,
-): Schema.Union<{ readonly [K in keyof Ds]: Wire<Ds[K]> }>
+): Schema.Union<{ readonly [K in keyof Ds]: Wire<Ds[K] & Event.Definition> }>
 function union(definitions: ReadonlyArray<Event.Definition>): Schema.Top {
   return Schema.Union(definitions.map(wire))
 }
