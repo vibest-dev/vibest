@@ -821,6 +821,7 @@ describe("Claude plugin protocol mismatch", () => {
     await h.start()
 
     for (let i = 0; i < plugin.POLL_FAILURES_SHOWN + 1; i++) await h.tick()
+    assert.isNotEmpty(h.statuses)
     assert.isTrue(h.statuses.every((t) => t === `VIBEST: ${mismatch.error}`))
     refused = false
     await h.tick()

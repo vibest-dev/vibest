@@ -9,12 +9,11 @@ import { Agents } from "../../core/src/agent/registry.ts"
 import { agentPlugin } from "../../plugin-builtins/src/agent.ts"
 import { harnessDefaultPlugin } from "../../plugin-builtins/src/harness-default.ts"
 
-const facts = (patch: { readonly agent?: string; readonly parentSessionId?: string } = {}) => ({
+const facts = (parentSessionId?: string) => ({
   directory: "/r",
-  parentSessionId: patch.parentSessionId,
+  parentSessionId,
   prompt: "",
   files: [],
-  agent: patch.agent,
 })
 
 const agentCandidate = { source: "builtin:vibest.agent", revision: "1", options: {}, plugin: agentPlugin }
@@ -52,7 +51,7 @@ const started = (
     ),
     Effect.flatMap((plugins) =>
       Effect.gen(function* () {
-        const agent = input.agent ?? (yield* plugins.agent(input))
+        const agent = yield* plugins.agent(input)
 
         const decision = yield* plugins.start({
           ...input,
@@ -94,14 +93,12 @@ describe("session.agent.choose", () => {
   it.effect("an entry with no agent named is coordinator, and a spawned session is general", () =>
     Effect.gen(function* () {
       const entry = yield* started(facts())
-      const spawned = yield* started(facts({ parentSessionId: "ses_parent" }))
-      const named = yield* started(facts({ agent: "general" }))
+      const spawned = yield* started(facts("ses_parent"))
 
       assert.strictEqual(entry.agent, "coordinator")
       assert.strictEqual(entry.harness, "claude")
       assert.strictEqual(entry.decisions.harness, "vibest.harness-default")
       assert.strictEqual(spawned.agent, "general")
-      assert.strictEqual(named.agent, "general")
     }),
   )
 

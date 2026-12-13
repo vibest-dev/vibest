@@ -286,10 +286,11 @@ const checks: ReadonlyArray<Check> = [
 
         const last = pi.requests.at(-1)!.map(text).join("\n")
         const pendings = last.split("s73-pending").length - 1
+        const handoff = last.indexOf("handed over to you")
 
         expect(
-          pendings === 1 && last.indexOf("s73-pending") > last.indexOf("handed over to you"),
-          `Pi's last request has the waiting message ${pendings} times, or before the handoff input: ${last.slice(-1500)}`,
+          handoff !== -1 && pendings === 1 && last.indexOf("s73-pending") > handoff,
+          `Pi's last request must include the handoff input followed by one waiting message, found ${pendings}: ${last.slice(-1500)}`,
         )
 
         expect(

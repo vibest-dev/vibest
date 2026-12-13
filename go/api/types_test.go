@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -97,8 +98,13 @@ func TestDiscriminatedUnionsBuildFromGo(t *testing.T) {
 }
 
 func TestRequiredListsEncodeEmptyNotNull(t *testing.T) {
-	if got := sock.JSON(AttentionResolveRequest{}); got == "" {
-		t.Fatal("empty")
+	got := sock.JSON(AttentionResolveResponse{})
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(got), &fields); err != nil {
+		t.Fatal(err)
+	}
+	if string(fields["data"]) != "[]" {
+		t.Fatalf("got %s, want data to be []", got)
 	}
 }
 

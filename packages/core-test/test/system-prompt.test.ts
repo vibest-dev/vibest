@@ -167,10 +167,6 @@ describe("projectText: preferences.md and the curated memory/MEMORY.md index inj
         assert.strictEqual(text.preferences, "Prefer short diffs.")
         assert.strictEqual(text.memory, curated)
         assert.notInclude(JSON.stringify(text), "SECRET_INSTRUCTIONS_SHOULD_NOT_APPEAR")
-        assert.notInclude(text.memory, "TOPIC_BODY_SHOULD_STAY_ON_DEMAND")
-        assert.notInclude(text.memory, "unindexed.md")
-        assert.notInclude(text.memory, "EXTRA_UNINDEXED_TOPIC_FILE")
-        assert.notInclude(text.memory, "WARNING")
         assert.strictEqual(yield* fs.readFileString(path.join(dir, "memory/MEMORY.md")), `\n${curated}\n\n`)
 
         const prompt = promptOf(dir, text)
@@ -214,7 +210,7 @@ describe("projectText: preferences.md and the curated memory/MEMORY.md index inj
         assert.include(warning, "105 lines")
         assert.include(warning, `${new TextEncoder().encode(allLines.join("\n")).byteLength} bytes`)
         assert.include(warning, "100 lines / 8000 bytes")
-        assert.include(warning, "5 lines")
+        assert.match(warning, /\b5 lines \(\d+ bytes\) cut off/)
         assert.include(warning, "70 lines")
         assert.include(warning, "topic files")
       }).pipe(Effect.provide(Platform.services)),

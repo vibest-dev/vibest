@@ -74,8 +74,8 @@ describe("openapi patterns", () => {
   })
 
   it("every operation in OpenApi has explicit numeric HTTP status codes and matches openapi.json deterministically", () => {
-    const generated = OpenApi.fromApi(VibestApi)
-    const regenerated = OpenApi.fromApi(VibestApi)
+    const generated = OpenApi.fromApi(VibestApi, {})
+    const regenerated = OpenApi.fromApi(VibestApi, {})
     assert.deepStrictEqual(generated, regenerated)
 
     const committed = JSON.parse(fs.readFileSync(OPENAPI_JSON, "utf8")) as OpenApi.OpenAPISpec

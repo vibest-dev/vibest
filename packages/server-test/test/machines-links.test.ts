@@ -136,11 +136,7 @@ describe("cross-environment directed session graph", () => {
           }),
         )
 
-        const bInbox = yield* until(b.run(inboxOf(remoteId)), (rows) =>
-          rows.some((r) => r.content.includes("local to remote")),
-        )
-
-        assert.isTrue(bInbox.some((r) => r.content.includes("local to remote")))
+        yield* until(b.run(inboxOf(remoteId)), (rows) => rows.some((r) => r.content.includes("local to remote")))
 
         const stillBlockedBack = yield* Effect.flip(
           asRemote(
@@ -168,11 +164,7 @@ describe("cross-environment directed session graph", () => {
           }),
         )
 
-        const aInbox = yield* until(a.run(inboxOf(local.sessionId)), (rows) =>
-          rows.some((r) => r.content.includes("remote to local")),
-        )
-
-        assert.isTrue(aInbox.some((r) => r.content.includes("remote to local")))
+        yield* until(a.run(inboxOf(local.sessionId)), (rows) => rows.some((r) => r.content.includes("remote to local")))
 
         const seen: Array<EventStream.Item> = []
         yield* a.cli(a.raw["server.event"]["event.subscribe"]({ query: {} })).pipe(
@@ -186,7 +178,7 @@ describe("cross-environment directed session graph", () => {
         yield* a.run(Effect.flatMap(Bus.Service, (bus) => bus.publish(SessionChanged, { sessionId: local.sessionId })))
         yield* b.run(Effect.flatMap(Bus.Service, (bus) => bus.publish(SessionChanged, { sessionId: remoteId })))
 
-        const rows = yield* until(
+        yield* until(
           Effect.sync(() => seen.flatMap((e) => (e.type === "session.updated" ? [e.data.session] : []))),
           (sessions) => {
             const localRow = sessions.findLast((s) => s.sessionId === local.sessionId && s.environmentId === a.id)
@@ -201,8 +193,6 @@ describe("cross-environment directed session graph", () => {
             )
           },
         )
-
-        assert.isNotEmpty(rows)
 
         yield* asEntry(
           a.raw["server.session"]["session.unlink"]({

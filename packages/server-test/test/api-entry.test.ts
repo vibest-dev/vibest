@@ -418,7 +418,7 @@ describe("vibest.sock", () => {
       })
 
       assert.strictEqual(moved.sessionId, first.sessionId)
-      assert.notStrictEqual(moved.terminal, first.terminal)
+      assert.notStrictEqual(moved.terminal.id, first.terminal.id)
 
       const herdr = yield* FakeRuntime
       yield* herdr.seedAgent(moved.terminal["id"]!)
