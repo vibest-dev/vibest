@@ -11,19 +11,24 @@ const endpoints = HttpApiGroup.make("server.inbox").add(
     error: [Forbidden],
   })
     .middleware(AgentMiddleware)
-    .pipe(described("Take next inbox batch", "session")),
+    .pipe(described("Take next inbox batch", "session", { here: "process", raw: false })),
   HttpApiEndpoint.post("inbox.wait", "/api/inbox/wait", {
     success: InboxWaited,
     error: [Forbidden],
   })
     .middleware(AgentMiddleware)
-    .pipe(described("Wait until an inbox batch can be taken or vibestd interrupts the session", "session")),
+    .pipe(
+      described("Wait until an inbox batch can be taken or vibestd interrupts the session", "session", {
+        here: "process",
+        raw: false,
+      }),
+    ),
   HttpApiEndpoint.get("inbox.subscribe", "/api/inbox/subscribe", {
     success: HttpApiSchema.StreamSse({ data: InboxSignal, keepAlive: "15 seconds" }),
     error: [Forbidden],
   })
     .middleware(AgentMiddleware)
-    .pipe(described("Subscribe to inbox wakeups and interrupts", "session")),
+    .pipe(described("Subscribe to inbox wakeups and interrupts", "session", { here: "process", raw: false })),
 )
 
 export type InboxEndpoint = HttpApiGroup.Endpoints<typeof endpoints>

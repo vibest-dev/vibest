@@ -9,7 +9,16 @@ import { unwrapped } from "@vibest/core/session/replies"
 import { SessionStore } from "@vibest/core/session/store"
 import { MISMATCH_ACTION, sessionHeaders } from "@vibest/protocol/protocol"
 import { PROTOCOL } from "@vibest/schema/version"
-import { authed, FakeRuntime, makeRepository, projectOf, until, VERSION, writeEnd } from "@vibest/testkit/fakes"
+import {
+  authed,
+  FakeRuntime,
+  makeRepository,
+  newSessionId,
+  projectOf,
+  until,
+  VERSION,
+  writeEnd,
+} from "@vibest/testkit/fakes"
 import { test, client, asCli, asClaimedEntry, asEntry, asSession, failureTag } from "@vibest/testkit/rpc-helpers"
 import { session as draftSession } from "@vibest/testkit/unit-helpers"
 import { Cause, Effect, Exit, Fiber, FileSystem, Path, Ref } from "effect"
@@ -39,6 +48,42 @@ describe("vibest.sock", () => {
       assert.deepStrictEqual(ids(yield* (yield* asCli(raw, b))["server.worktree"]["worktree.list"]({ headers: {} })), [
         projectB,
       ])
+    }),
+  )
+
+  test(
+    "session.status follows an explicit project header, stays global with none, and a session stays in its own project",
+    Effect.gen(function* () {
+      const raw = yield* client
+      const store = yield* SessionStore.Service
+      const a = yield* makeRepository
+      const b = yield* makeRepository
+      const [projectA, projectB] = [yield* projectOf(a), yield* projectOf(b)]
+      const idA = newSessionId()
+      const idB = newSessionId()
+
+      yield* store.insertSession(draftSession(idA), projectA)
+      yield* store.insertSession(draftSession(idB), projectB)
+
+      const status = (headers: Readonly<Record<string, string>>) =>
+        withHeaders(raw["server.session"]["session.status"]({ headers: {} }), headers)
+
+      assert.deepStrictEqual(Object.keys(yield* status(cliHeaders(projectA))).sort(), [idA])
+      assert.deepStrictEqual(Object.keys(yield* status(cliHeaders())).sort(), [idA, idB].sort())
+
+      const session = yield* asEntry(raw, a)
+      const own = Object.keys(yield* session["server.session"]["session.status"]({ headers: {} }))
+
+      assert.include(own, idA)
+      assert.notInclude(own, idB)
+
+      const widened = (yield* session["server.session"]["session.list"]({
+        headers: {},
+        query: { allProjects: true },
+      })).data.map((row) => row.sessionId)
+
+      assert.include(widened, idA)
+      assert.notInclude(widened, idB)
     }),
   )
 

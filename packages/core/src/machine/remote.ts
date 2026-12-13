@@ -1,7 +1,7 @@
-import { address, randomId } from "@vibest/schema/id"
+import { address, parseAddress, randomId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import { type Machine, MachineFailed, PROMPT_MAX, PromptTooLarge } from "@vibest/schema/machine"
-import { MAX_LIMIT } from "@vibest/schema/page"
+import { decodeCursor, encodeCursor, MAX_LIMIT, sessionTie } from "@vibest/schema/page"
 import { ProjectCloneFailed } from "@vibest/schema/project"
 import type { Session } from "@vibest/schema/session"
 import type { SessionStart } from "@vibest/schema/session-event"
@@ -29,7 +29,7 @@ export * as Remote from "./remote.ts"
 
 export type ListScope =
   | { readonly _tag: "All" }
-  | { readonly _tag: "Project"; readonly id: string }
+  | { readonly _tag: "Project"; readonly id: string; readonly session?: string | undefined }
   | ({ readonly _tag: "Remote" } & RemoteScope)
 
 export const ListScope = Data.taggedEnum<ListScope>()
@@ -51,6 +51,30 @@ const refusedOnAnotherMachine = (input: Session.RunInput) =>
   ].filter((line) => line !== undefined)
 
 const LIST_BOUND = Duration.seconds(3)
+
+export const nativeCursor = (cursor: string | undefined, machine: string) => {
+  if (cursor === undefined) return undefined
+  const tie = sessionTie(decodeCursor(cursor))
+
+  if (tie === undefined) return cursor
+  const [createdAt, key] = tie
+  const prefix = `${machine}/`
+  const bound = key.startsWith(prefix) ? key.slice(prefix.length) : prefix > key ? "" : "~"
+
+  return encodeCursor([createdAt, bound])
+}
+
+const bareMembers = (members: ReadonlyArray<string>, machine: string) => {
+  const ids = new Set<string>()
+
+  for (const id of members) {
+    const parsed = parseAddress(id)
+
+    if (parsed.machine === machine) ids.add(parsed.id)
+  }
+
+  return ids
+}
 
 type Away = {
   readonly machine: Machine.Info
@@ -180,43 +204,79 @@ const make = Effect.gen(function* () {
       scope: ListScope,
       stopped: boolean | undefined,
       page?: { readonly limit?: number | undefined; readonly cursor?: string | undefined },
+      members?: ReadonlyArray<string>,
     ) {
-      if (Predicate.isTagged(scope, "Remote")) return { sessions: [], machines: [], ends: [] }
+      if (Predicate.isTagged(scope, "Remote"))
+        return scope.project === "" && scope.session === undefined
+          ? { sessions: [], machines: yield* machines.states, ends: [] }
+          : { sessions: [], machines: [], ends: [] }
+
+      const caller = Predicate.isTagged(scope, "Project")
+        ? { projectId: scope.id, ...(scope.session !== undefined && { sessionId: scope.session }) }
+        : undefined
 
       const each = yield* Effect.forEach(
         yield* machines.states,
-        (info): Effect.Effect<Away> =>
-          !Predicate.isTagged(scope, "Project")
-            ? Effect.succeed({ machine: info, sessions: [] })
-            : Effect.gen(function* () {
-                const rows: Array<Session.Info> = []
-                let cursor = page?.cursor
+        (info): Effect.Effect<Away> => {
+          if (caller === undefined) return Effect.succeed({ machine: info, sessions: [] })
+          const wanted = members === undefined ? undefined : bareMembers(members, info.name)
 
-                while (true) {
-                  const asked = cursor
+          if (wanted !== undefined && wanted.size === 0) return Effect.succeed({ machine: info, sessions: [] })
 
-                  const got = yield* machines.ask(info.name, "session.list", (link) =>
-                    link.sessions({ stopped, limit: page?.limit ?? MAX_LIMIT, cursor: asked }, { projectId: scope.id }),
-                  )
+          return Effect.gen(function* () {
+            const rows: Array<Session.Info> = []
+            const found = new Set<string>()
+            let cursor = page?.cursor
+            let first = true
 
-                  rows.push(...got.data)
-                  cursor = got.cursor.next
+            while (true) {
+              const asked = first ? nativeCursor(cursor, info.name) : cursor
 
-                  if (cursor === undefined || page !== undefined) return { rows, more: cursor !== undefined }
-                }
-              }).pipe(
-                Effect.timeoutOption(LIST_BOUND),
-                Effect.orElseSucceed(() => Option.none<{ rows: Array<Session.Info>; more: boolean }>()),
-                Effect.flatMap((got): Effect.Effect<Away> =>
-                  Option.isNone(got)
-                    ? Effect.succeed({ machine: info, sessions: [] })
-                    : Effect.map(view(info.name, got.value.rows), (sessions) => ({
-                        machine: info,
-                        sessions,
-                        end: got.value.more ? sessions.at(-1) : undefined,
-                      })),
+              first = false
+
+              const got = yield* machines.ask(info.name, "session.list", (link) =>
+                link.sessions(
+                  {
+                    stopped,
+                    limit: wanted === undefined ? (page?.limit ?? MAX_LIMIT) : MAX_LIMIT,
+                    cursor: asked,
+                  },
+                  caller,
                 ),
-              ),
+              )
+
+              if (wanted === undefined) {
+                rows.push(...got.data)
+                cursor = got.cursor.next
+
+                if (cursor === undefined || page !== undefined) return { rows, more: cursor !== undefined }
+                continue
+              }
+
+              for (const row of got.data) {
+                if (!wanted.has(row.sessionId)) continue
+                rows.push(row)
+                found.add(row.sessionId)
+              }
+
+              cursor = got.cursor.next
+
+              if (cursor === undefined || found.size === wanted.size) return { rows, more: false }
+            }
+          }).pipe(
+            Effect.timeoutOption(LIST_BOUND),
+            Effect.orElseSucceed(() => Option.none<{ rows: Array<Session.Info>; more: boolean }>()),
+            Effect.flatMap((got): Effect.Effect<Away> =>
+              Option.isNone(got)
+                ? Effect.succeed({ machine: info, sessions: [] })
+                : Effect.map(view(info.name, got.value.rows), (sessions) => ({
+                    machine: info,
+                    sessions,
+                    end: got.value.more ? sessions.at(-1) : undefined,
+                  })),
+            ),
+          )
+        },
         { concurrency: "unbounded" },
       )
 

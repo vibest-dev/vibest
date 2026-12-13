@@ -574,7 +574,7 @@ export const RunInput = Schema.Struct({
 export type RunInput = typeof RunInput.Type
 
 export const SendInput = Schema.Struct({
-  text: Schema.String,
+  text: Schema.String.annotate({ description: "The message text, taken literally" }),
   requestId: Schema.optional(RequestId),
   actor: Schema.optional(SessionActor),
   delivery: Schema.optional(Delivery),

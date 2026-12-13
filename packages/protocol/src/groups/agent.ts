@@ -26,7 +26,7 @@ const endpoints = HttpApiGroup.make("server.agent").add(
     error: [Forbidden],
   })
     .middleware(CallerMiddleware)
-    .pipe(described("Restart outdated agents", "agent")),
+    .pipe(described("Restart outdated agents", "agent", { here: "process" })),
 )
 
 export type AgentEndpoint = HttpApiGroup.Endpoints<typeof endpoints>

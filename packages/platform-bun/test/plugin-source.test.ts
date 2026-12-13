@@ -36,14 +36,13 @@ it("a dependency is watched in the plugin package until it resolves, even while 
   await fs.rm(dir, { recursive: true })
 })
 
-const collected = async (refs: ReadonlyArray<WeakRef<object>>) => {
-  for (let round = 0; round < 10; round++) {
-    await Bun.sleep(1)
-    Bun.gc(true)
-  }
-
-  return refs.filter((ref) => ref.deref() === undefined).length
-}
+const collected = (refs: ReadonlyArray<WeakRef<object>>) =>
+  new Promise<number>((resolve) => {
+    setTimeout(() => {
+      Bun.gc(true)
+      resolve(refs.filter((ref) => ref.deref() === undefined).length)
+    }, 0)
+  })
 
 it("a reload frees the previous revision: its exports and the module it imported lazily are collected", async () => {
   const dir = await folder()

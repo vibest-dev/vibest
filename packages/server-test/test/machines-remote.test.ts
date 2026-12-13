@@ -33,7 +33,7 @@ import {
   ssh,
 } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
-import { Clock, Effect, Fiber } from "effect"
+import { Clock, Effect, Fiber, Predicate } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 
@@ -542,6 +542,13 @@ describe("vibest run --machine and remote sessions", () => {
         assert.isTrue(cutOnce.done, "the line was cut after B admitted the send")
         assert.strictEqual(lost._tag, "MachineUnavailable")
         assert.include(lost.message, "it may have happened there")
+
+        if (Predicate.isTagged(lost, "MachineUnavailable")) {
+          assert.equal(lost.status, "connecting")
+          assert.notInclude(lost.action, "nothing was sent")
+          assert.match(lost.action, /before retrying a write/)
+        }
+
         yield* untilVirtual(
           a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
           (rows) => rows[0]?.status === "connected",
@@ -550,6 +557,53 @@ describe("vibest run --machine and remote sessions", () => {
         const again = (yield* b.run(inboxOf(onB(ran.sessionId)))).filter((row) => row.content.includes("again"))
         assert.lengthOf(again, 1, "B admitted the resent send once")
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
+
+  it.effect("a remote run admitted before the line fails is not safe to repeat blindly", () =>
+    Effect.gen(function* () {
+      const cutOnce = { net: undefined as Net | undefined, done: false }
+
+      const { net, a, b, asEntry } = yield* twoMachines({
+        b: {
+          sessionStore: (store) => ({
+            ...store,
+            insertSession: (...args) =>
+              store
+                .insertSession(...args)
+                .pipe(
+                  Effect.tap(() =>
+                    cutOnce.done || cutOnce.net === undefined
+                      ? Effect.void
+                      : Effect.sync(() => (cutOnce.done = true)).pipe(Effect.andThen(cutOnce.net.cutAll("b-host"))),
+                  ),
+                ),
+          }),
+        },
+      })
+
+      cutOnce.net = net
+
+      const lost = yield* Effect.flip(
+        asEntry(
+          a.raw["server.session"]["session.run"]({
+            payload: { agent: "general", machine: "mb", prompt: "x", callerEnv: {} },
+          }),
+        ),
+      )
+
+      assert.isTrue(cutOnce.done, "the line was cut after B admitted the run")
+      assert.strictEqual(lost._tag, "MachineUnavailable")
+
+      if (Predicate.isTagged(lost, "MachineUnavailable")) {
+        assert.equal(lost.status, "connecting")
+        assert.notInclude(lost.action, "nothing was sent")
+        assert.match(lost.action, /before retrying a write/)
+      }
+
+      const admitted = yield* b.run(Effect.flatMap(SqlClient.SqlClient, (sql) => sql`SELECT id FROM session`))
+
+      assert.isAtLeast(admitted.length, 1, "B kept the run it had admitted")
+    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
   it.effect("results written while A is away, or after machine rm, arrive once when A connects again", () =>
@@ -707,6 +761,128 @@ describe("vibest run --machine and remote sessions", () => {
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
+  it.effect("limit 1 does not repeat mb/ses_X, and an issue page does not take that remote row again", () =>
+    Effect.gen(function* () {
+      const { net, a, b, asEntry, entryId } = yield* twoMachines()
+      const remoteId = newSessionId()
+      const localId = newSessionId()
+      const qualified = `mb/${remoteId}`
+
+      const inserted = (id: string, createdAt = 1) => ({
+        ...peerSession,
+        id,
+        name: id,
+        createdAt,
+        lastActiveAt: createdAt,
+      })
+
+      const byDisplayed = (left: string, right: string) => (left < right ? -1 : left > right ? 1 : 0)
+
+      yield* b.db.session.insertSession(inserted(remoteId), b.project, {
+        origin: { machineId: a.id, projectId: a.project, sessionId: entryId },
+      })
+      yield* a.db.session.insertSession(inserted(localId), a.project)
+
+      const pages = (limit: number, query: { readonly issueId?: string } = {}) =>
+        Effect.gen(function* () {
+          const seen: Array<string> = []
+          let cursor: string | undefined
+
+          for (let i = 0; i < 8 && seen.length < 8; i++) {
+            const listed = yield* asEntry(
+              a.raw["server.session"]["session.list"]({
+                headers: {},
+                query: { limit, ...query, ...(cursor !== undefined && { cursor }) },
+              }),
+            )
+
+            seen.push(...listed.data.map((session) => session.sessionId))
+            cursor = listed.cursor.next
+
+            if (cursor === undefined) break
+          }
+
+          return seen
+        })
+
+      const ordered = [localId, qualified].sort(byDisplayed)
+      const listed = yield* pages(1)
+      const ours = listed.filter((id) => id === localId || id === qualified)
+
+      assert.strictEqual(new Set(listed).size, listed.length)
+      assert.deepStrictEqual(ours, ordered)
+      assert.deepStrictEqual(
+        (yield* pages(2)).filter((id) => id === localId || id === qualified),
+        ordered,
+      )
+
+      const c = yield* repoStack(net)
+      net.route("c-host", c.layout.socket)
+      yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mc", target: ssh("c-host") } }))
+      yield* Effect.forEach(net.routes.get("c-host")!.pipes, (pipe) => pipe.hold, { discard: true })
+
+      for (let i = 0; i < 501; i++)
+        yield* b.db.session.insertSession(inserted(newSessionId(), 0), b.project, {
+          origin: { machineId: a.id, projectId: a.project, sessionId: entryId },
+        })
+
+      yield* asEntry(
+        a.raw["server.issue"]["issue.create"]({
+          headers: {},
+          payload: { title: "Ship it", sessions: [localId, qualified] },
+        }),
+      )
+
+      const onIssue = yield* pages(1, { issueId: "I-1" })
+
+      assert.deepStrictEqual(onIssue, ordered)
+
+      const got = yield* asEntry(a.raw["server.issue"]["issue.get"]({ headers: {}, params: { issueId: "I-1" } }))
+
+      assert.deepStrictEqual(
+        got.sessions.map((session) => session.sessionId),
+        ordered,
+      )
+    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
+
+  it.effect("two sessions of one project each see only the remote sessions they started", () =>
+    Effect.gen(function* () {
+      const { a, b, entryId } = yield* twoMachines()
+      const other = newSessionId()
+      const own = newSessionId()
+      const theirs = newSessionId()
+      const row = (id: string) => ({ ...peerSession, id, name: id, createdAt: 1, lastActiveAt: 1 })
+
+      yield* a.db.session.insertSession(row(other), a.project)
+      yield* b.db.session.insertSession(row(own), b.project, {
+        origin: { machineId: a.id, projectId: a.project, sessionId: entryId },
+      })
+      yield* b.db.session.insertSession(row(theirs), b.project, {
+        origin: { machineId: a.id, projectId: a.project, sessionId: other },
+      })
+
+      const ids = (sessionId: string, allProjects?: boolean) =>
+        Effect.map(
+          withHeaders(
+            a.raw["server.session"]["session.list"]({ headers: {}, query: { ...(allProjects && { allProjects }) } }),
+            sessionHeaders({ sessionId, projectId: a.project }),
+          ),
+          (page) => page.data.map((session) => session.sessionId),
+        )
+
+      const entry = yield* ids(entryId)
+
+      assert.include(entry, `mb/${own}`)
+      assert.notInclude(entry, `mb/${theirs}`)
+
+      const widened = yield* ids(other, true)
+
+      assert.include(widened, `mb/${theirs}`)
+      assert.notInclude(widened, `mb/${own}`)
+    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
+
   it.effect(
     "project archive with vibest-machine mb archives B's project for the user on A; an A session's archive is refused there",
     () =>
@@ -739,5 +915,71 @@ describe("vibest run --machine and remote sessions", () => {
 
         assert.isNotNull(row!.archivedAt)
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
+
+  it.effect("a forwarded unscoped issue stays on that machine, and a local user still reaches the next one", () =>
+    Effect.gen(function* () {
+      const { net, a, b } = yield* twoMachines()
+      const c = yield* repoStack(net)
+
+      net.route("c-host", c.layout.socket)
+      yield* b.cli(b.raw["server.machine"]["machine.add"]({ payload: { name: "mc", target: ssh("c-host") } }))
+
+      const localId = newSessionId()
+      const onC = newSessionId()
+      const row = (id: string) => ({ ...peerSession, id, name: id, createdAt: 1, lastActiveAt: 1 })
+
+      yield* b.db.session.insertSession(row(localId), b.project)
+      yield* c.db.session.insertSession(row(onC), c.project, {
+        origin: { machineId: b.id, projectId: b.project },
+      })
+
+      const onB = cliHeaders(b.project)
+
+      const issue = yield* withHeaders(
+        b.raw["server.issue"]["issue.create"]({
+          headers: {},
+          payload: { title: "Ship it", sessions: [localId, `mc/${onC}`] },
+        }),
+        onB,
+      )
+
+      const here = yield* withHeaders(
+        b.raw["server.session"]["session.list"]({ headers: {}, query: { issueId: issue.issueId } }),
+        onB,
+      )
+
+      assert.include(
+        here.data.map((session) => session.sessionId),
+        localId,
+      )
+      assert.include(
+        here.data.map((session) => session.sessionId),
+        `mc/${onC}`,
+      )
+
+      yield* Effect.forEach(net.routes.get("c-host")!.pipes, (pipe) => pipe.hold, { discard: true })
+
+      const forwarded = { ...cliHeaders(), [MACHINE_HEADER]: "mb" }
+
+      const listed = yield* withHeaders(
+        a.raw["server.session"]["session.list"]({ headers: {}, query: { issueId: issue.issueId } }),
+        forwarded,
+      )
+
+      const got = yield* withHeaders(
+        a.raw["server.issue"]["issue.get"]({ headers: {}, params: { issueId: issue.issueId } }),
+        forwarded,
+      )
+
+      const ids = [
+        ...listed.data.map((session) => session.sessionId),
+        ...got.sessions.map((session) => session.sessionId),
+      ]
+
+      assert.include(ids, `mb/${localId}`)
+      assert.notInclude(ids, `mc/${onC}`)
+      assert.notInclude(ids, onC)
+    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 })

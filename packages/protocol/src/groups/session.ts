@@ -69,6 +69,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
     error: [Forbidden, ProjectNotFound, Issue.IssueNotFound, Issue.AmbiguousIssue, Issue.InvalidIssue, InvalidCursor],
   }).pipe(
     described("List sessions", "agent", {
+      project: "open",
       codemode: "default",
       cli: {
         command: "ls",
@@ -121,6 +122,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
     described(
       "Get session statuses: a map from session id to the agent's observed status, finished turns and git state",
       "agent",
+      { project: "open" },
     ),
   ),
   HttpApiEndpoint.get("session.read", "/api/session/:sessionId/read", {
@@ -177,7 +179,13 @@ const endpoints = HttpApiGroup.make("server.session").add(
     ],
   })
     .middleware(AdmissionMiddleware)
-    .pipe(described("Run session", "agent")),
+    .pipe(
+      described("Run session", "agent", {
+        here: "process",
+        description:
+          "Runs on the calling session's machine. machine in the body starts the new session on that machine; this call is not forwarded.",
+      }),
+    ),
   HttpApiEndpoint.post("session.launch", "/api/session/launch", {
     headers: ProjectHeaders,
     payload: Entry.LaunchInput,
@@ -209,6 +217,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
       ProjectNotFound,
       SessionNotFound,
       SessionLaunchFailed,
+      NoRuntime,
       AgentNotFound,
       RuntimeUnreachable,
       RuntimeIncompatible,
@@ -217,6 +226,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
     described(
       "Find where bare vibest opens a session for this terminal, and whether the session it reopens runs elsewhere",
       "agent",
+      { here: "process", raw: false },
     ),
   ),
   HttpApiEndpoint.post("session.claim", "/api/session/claim", {
@@ -240,7 +250,12 @@ const endpoints = HttpApiGroup.make("server.session").add(
     ],
   })
     .middleware(AdmissionMiddleware)
-    .pipe(described("Start a new root session, or reopen one, in the calling terminal (bare vibest)", "agent")),
+    .pipe(
+      described("Start a new root session, or reopen one, in the calling terminal (bare vibest)", "agent", {
+        here: "process",
+        raw: false,
+      }),
+    ),
   HttpApiEndpoint.post("session.send", "/api/session/:sessionId/send", {
     params: Schema.Struct({ sessionId: Schema.String }),
     payload: Session.SendInput,
