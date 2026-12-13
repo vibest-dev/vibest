@@ -1,8 +1,10 @@
 import { assert, describe, it } from "@effect/vitest"
+import { cliHeaders, withHeaders } from "@vibest/client/client"
 import { REPAIR_PAUSE } from "@vibest/core/machine/machines"
 import { MACHINE_TIMEOUT } from "@vibest/core/plugin"
 import type { RunInput } from "@vibest/core/session"
 import { type Machine, Plugin } from "@vibest/plugin/builtin"
+import { MACHINE_HEADER } from "@vibest/schema/headers"
 import { FakeRuntime, PluginHost, until, untilVirtual, yieldToIo } from "@vibest/testkit/fakes"
 import { entryOn, fakeRuns, Net, onB, repoStack, ssh } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
@@ -214,7 +216,16 @@ describe("another machine's terminals here", () => {
 
         const got = yield* here(a.raw["server.session"]["session.get"]({ params: { sessionId: ran.sessionId } }))
 
+        const direct = yield* withHeaders(
+          a.raw["server.session"]["session.list"]({ headers: {}, query: { allProjects: true } }),
+          { ...cliHeaders(), [MACHINE_HEADER]: "mb" },
+        )
+
         assert.deepStrictEqual(got.session.terminal, row.terminal)
+        assert.deepStrictEqual(
+          direct.data.find((session) => session.sessionId === ran.sessionId)?.terminal,
+          row.terminal,
+        )
         assert.lengthOf(A.connects, 3)
         A.mirror.clear()
         const again = yield* runOnB()

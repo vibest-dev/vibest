@@ -633,6 +633,8 @@ describe("the event stream with remote machines", () => {
         const net = new Net()
         const unused = () => Effect.die(new Error("unused"))
 
+        const bRemoteId = newSessionId()
+
         const fakeHcPlugin = (id: string, coreId: string, mirrorName?: string) =>
           Plugin.define({
             id: `fake-hc-${id}`,
@@ -648,21 +650,18 @@ describe("the event stream with remote machines", () => {
                   close: unused,
                   events: Stream.never,
                   link: () => Effect.succeed({ core: coreId }),
-                  locate: (_peer, sessions) =>
-                    Effect.succeed(
-                      mirrorName === undefined
-                        ? { missing: true, terminals: new Map() }
-                        : {
-                            missing: false,
-                            as: mirrorName,
-                            terminals: new Map(
-                              [...sessions.entries()].map(([sessionId, remoteTarget]) => [
-                                sessionId,
-                                { address: `${mirrorName}/${remoteTarget["address"]}` },
-                              ]),
-                            ),
-                          },
-                    ),
+                  locate: (_peer, sessions) => {
+                    if (mirrorName === undefined) return Effect.succeed({ missing: true, terminals: new Map() })
+                    const target = sessions.get(bRemoteId)
+
+                    return Effect.succeed({
+                      missing: false,
+                      as: mirrorName,
+                      terminals: new Map(
+                        target === undefined ? [] : [[bRemoteId, { address: `${mirrorName}/${target["address"]}` }]],
+                      ),
+                    })
+                  },
                 }),
               ),
           })
@@ -716,7 +715,6 @@ describe("the event stream with remote machines", () => {
         const bRepo = yield* b.run(makeRepository)
         const bProject = yield* b.run(projectOf(bRepo))
 
-        const bRemoteId = newSessionId()
         yield* b.run(
           Effect.flatMap(SessionStore.Service, (sessionStore) =>
             sessionStore.insertSession(
@@ -749,12 +747,14 @@ describe("the event stream with remote machines", () => {
         const events = yield* eventStream(a.raw, cliHeaders())
         yield* events.next(connectedFrom(undefined))
         yield* events.next(connectedFrom("mac-mini"))
+        const direct = yield* eventStream(a.raw, { ...cliHeaders(), [MACHINE_HEADER]: "mac-mini" })
+        yield* direct.next(connectedFrom("mac-mini"))
 
         const touch = (stack: typeof a, sessionId: string) =>
           stack.run(Effect.flatMap(Bus.Service, (bus) => bus.publish(SessionChanged, { sessionId })))
 
-        const row = (sessionId: string) =>
-          events.next(
+        const row = (sessionId: string, source = events) =>
+          source.next(
             (e): e is Of<"session.updated"> =>
               e.type === "session.updated" &&
               e.data.session.sessionId === sessionId &&
@@ -767,6 +767,7 @@ describe("the event stream with remote machines", () => {
         const secondaryRow = yield* row(aSecondaryId)
         yield* touch(b, bRemoteId)
         const remoteRow = yield* row(`mac-mini/${bRemoteId}`)
+        const directRow = yield* row(`mac-mini/${bRemoteId}`, direct)
         const sessions = [localRow, secondaryRow, remoteRow].map((e) => e.data.session)
 
         const listed = yield* withHeaders(
@@ -805,6 +806,7 @@ describe("the event stream with remote machines", () => {
           expectedRemote,
         )
         assert.deepStrictEqual(gotRemote?.session.terminal, expectedRemote)
+        assert.deepStrictEqual(directRow.data.session.terminal, expectedRemote)
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 })

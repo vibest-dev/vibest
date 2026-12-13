@@ -103,8 +103,8 @@ const make = Effect.gen(function* () {
     )
 
   const view = (name: string, rows: ReadonlyArray<Session.Info>) =>
-    Effect.flatMap(machines.viewSessions(name, rows), (shown) =>
-      Address.localized(sessionStore, name, Schema.Array(Session.Info), shown),
+    Effect.flatMap(Address.localized(sessionStore, name, Schema.Array(Session.Info), rows), (localized) =>
+      machines.viewSessions(name, localized),
     )
 
   const pin = Effect.fn("Remote.pin")(

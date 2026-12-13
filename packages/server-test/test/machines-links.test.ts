@@ -709,7 +709,7 @@ describe("cross-machine directed session graph", () => {
 
   it.effect("A maps B's aliases for C and A to A's names across get, list, issue.get and session.updated", () =>
     Effect.gen(function* () {
-      const { a, b, c, entryId, rbId, rcId } = yield* threeMachinesLinked()
+      const { a, b, c, asEntry, entryId, rbId, rcId } = yield* threeMachinesLinked()
       const cId = (yield* c.run(Identity.Service)).id
       const child = newSessionId()
       const at = Date.now()
@@ -718,7 +718,9 @@ describe("cross-machine directed session graph", () => {
       const byId = (left: { readonly sessionId: string }, right: { readonly sessionId: string }) =>
         left.sessionId.localeCompare(right.sessionId)
 
-      const expectedTo = [{ sessionId: entryId }, { sessionId: rcId, machine: "mc" }].sort(byId)
+      const expectedTo = [{ sessionId: entryId }, { sessionId: rcId, machine: "mc" }, { sessionId: `mb/${rbId}` }].sort(
+        byId,
+      )
 
       const assertMapped = (row: {
         readonly parentSessionId: string | null
@@ -746,7 +748,10 @@ describe("cross-machine directed session graph", () => {
         b.project,
         { origin: { machineId: a.id, projectId: a.project, sessionId: entryId } },
       )
-      yield* b.db.session.linkSessions([{ from: child, to: rcId, machineId: cId }])
+      yield* b.db.session.linkSessions([
+        { from: child, to: rcId, machineId: cId },
+        { from: child, to: rbId },
+      ])
 
       const created = yield* asSession(
         rbId,
@@ -808,6 +813,8 @@ describe("cross-machine directed session graph", () => {
       )
 
       const listedRow = listed.data.find((session) => session.sessionId === qualified)
+      const merged = yield* asEntry(a.raw["server.session"]["session.list"]({ headers: {}, query: {} }))
+      const mergedRow = merged.data.find((session) => session.sessionId === qualified)
 
       const issue = yield* withHeaders(
         a.raw["server.issue"]["issue.get"]({ headers: {}, params: { issueId: created.issueId } }),
@@ -817,11 +824,13 @@ describe("cross-machine directed session graph", () => {
       const issueRow = issue.sessions.find((session) => session.sessionId === qualified)
 
       assert.isDefined(listedRow)
+      assert.isDefined(mergedRow)
       assert.isDefined(issueRow)
       assert.isDefined(updated)
       assert.isDefined(forwarded)
       assertMapped(got.session)
       assertMapped(listedRow)
+      assertMapped(mergedRow)
       assertMapped(issueRow)
 
       if (updated.type === "session.updated") assertMapped(updated.data.session)
