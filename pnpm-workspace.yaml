@@ -3,6 +3,7 @@ packages:
   - docs
   - packages/*
   - tools/typescript
+  - tools/library
   - tools/verify
   - tools/bench
   - tools/eval

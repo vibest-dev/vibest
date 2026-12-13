@@ -49,16 +49,19 @@
       ],
       "outputs": ["dist/npm/**", "dist/github/**"]
     },
+    "@vibest/schema#build": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist/library/**"]
+    },
+    "@vibest/plugin#build": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist/library/**"]
+    },
     "pack:npm": {
-      "dependsOn": ["^pack:npm"],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/pnpm-workspace.yaml",
-        "$TURBO_ROOT$/tools/pack-library.ts",
-        "$TURBO_ROOT$/NOTICE",
-        "$TURBO_ROOT$/LICENSE"
-      ],
-      "outputs": ["dist/**"]
+      "dependsOn": ["build"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/NOTICE", "$TURBO_ROOT$/pnpm-workspace.yaml"],
+      "cache": false,
+      "outputs": ["dist/npm/**"]
     },
     "@vibest/a2ui#codegen": {
       "inputs": ["src/**", "cards/**", "script/**", "package.json"],

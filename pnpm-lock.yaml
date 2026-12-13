@@ -827,6 +827,9 @@ importers:
       '@types/bun':
         specifier: 'catalog:'
         version: 1.4.5
+      '@vibest/library':
+        specifier: workspace:*
+        version: link:../../tools/library
       '@vibest/typescript':
         specifier: workspace:*
         version: link:../../tools/typescript
@@ -1088,6 +1091,9 @@ importers:
       '@opencode/schema':
         specifier: 'catalog:'
         version: 2.4.4
+      '@vibest/library':
+        specifier: workspace:*
+        version: link:../../tools/library
       '@vibest/typescript':
         specifier: workspace:*
         version: link:../../tools/typescript
@@ -1323,6 +1329,15 @@ importers:
       effect:
         specifier: 4.1.7
         version: 4.1.7
+
+  tools/library:
+    devDependencies:
+      '@types/bun':
+        specifier: 'catalog:'
+        version: 1.4.5
+      '@vibest/typescript':
+        specifier: workspace:*
+        version: link:../typescript
 
   tools/oxlint:
     devDependencies:
