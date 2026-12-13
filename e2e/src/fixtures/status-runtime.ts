@@ -4,7 +4,7 @@ import path from "node:path"
 import util from "node:util"
 
 import { Plugin, Runtime } from "@vibest/plugin/builtin"
-import { Effect, Stream } from "effect"
+import { Effect, Schema, Stream } from "effect"
 
 const execFile = util.promisify(childProcess.execFile)
 const root = process.env.VIBEST_HOME && path.dirname(process.env.VIBEST_HOME)
@@ -12,8 +12,9 @@ const root = process.env.VIBEST_HOME && path.dirname(process.env.VIBEST_HOME)
 if (!root?.startsWith("/tmp/vbe-") || process.env.HC_SOCKET !== root + "/hc.sock")
   throw new Error("status fixture requires its isolated E2E core")
 
-const prefix = root.split("/").at(-1)!
-const id = (terminal: Runtime.Terminal) => terminal.id.slice(prefix.length + 1)
+const prefix = path.basename(root) + "/"
+const Terminal = Schema.Struct({ id: Schema.NonEmptyString.check(Schema.isStartingWith(prefix)) })
+const id = (terminal: typeof Terminal.Type) => terminal.id.slice(prefix.length)
 
 const hc = (...argv: Array<string>) =>
   Effect.tryPromise({
@@ -21,34 +22,11 @@ const hc = (...argv: Array<string>) =>
     catch: (e) => new Runtime.RuntimeError({ code: "failed", message: String(e) }),
   })
 
-const states = path.join(root, "status-state")
-
-const reported = (name: string) =>
-  fs.readFile(path.join(states, name), "utf8").then(
-    (text) => text.trim() as Runtime.AgentStatus,
-    () => "unknown" as const,
-  )
-
-async function* changes() {
-  const seen = new Map<string, number>()
-
-  while (true) {
-    for (const name of await fs.readdir(states).catch(() => [])) {
-      const at = (await fs.stat(path.join(states, name)).catch(() => undefined))?.mtimeMs
-
-      if (at === undefined || seen.get(name) === at) continue
-      seen.set(name, at)
-      yield { type: "state" as const, terminal: { id: prefix + "/" + name }, state: await reported(name) }
-    }
-
-    await new Promise((resolve) => setTimeout(resolve, 100))
-  }
-}
-
 const quote = (s: string) => "'" + s.replaceAll("'", "'\\''") + "'"
 
-const runtime: Runtime.RuntimeDefinition = {
+const runtime: Omit<Runtime.TypedRuntimeDefinition<typeof Terminal.Type>, "events"> = {
   id: "status-fixture",
+  terminal: Terminal,
   status: () => Effect.succeed({ status: "online" }),
   open: (input) =>
     hc(
@@ -66,7 +44,7 @@ const runtime: Runtime.RuntimeDefinition = {
       path.join(root, "status-pty.py"),
       path.join(root, "status-output", crypto.randomUUID()),
       ...input.launch.argv,
-    ).pipe(Effect.map((raw) => ({ id: prefix + "/" + JSON.parse(raw).address }))),
+    ).pipe(Effect.map((raw) => ({ id: prefix + JSON.parse(raw).address }))),
   send: (terminal, input) =>
     hc(
       ...(input.text !== undefined
@@ -83,15 +61,31 @@ const runtime: Runtime.RuntimeDefinition = {
   process: (terminal) =>
     hc("get", id(terminal)).pipe(Effect.map((raw) => ({ running: JSON.parse(raw).state === "live" }))),
   close: (terminal) => hc("kill", id(terminal)).pipe(Effect.asVoid),
-  state: (terminal) => Effect.promise(() => reported(id(terminal))),
-  events: Stream.suspend(() => Stream.fromAsyncIterable(changes(), (e) => e)).pipe(Stream.orDie),
 }
 
 export default Plugin.define({
-  id: "status-fixture",
+  id: runtime.id,
   effect: (ctx) =>
     Effect.gen(function* () {
-      yield* ctx.runtime.transform((editor) => editor.add(runtime))
+      const directory = path.join(root, "status-idle")
+      let idle = new Set<string>()
+
+      const definition = Runtime.define({
+        ...runtime,
+        agentStatus: (terminal) => Effect.sync(() => (idle.has(id(terminal)) ? "idle" : "unknown")),
+        events: Stream.tick(100).pipe(
+          Stream.mapEffect(() => Effect.promise(() => fs.readdir(directory))),
+          Stream.flatMap((names) => {
+            const fresh = names.filter((name) => !idle.has(name))
+            idle = new Set(names)
+
+            return Stream.fromIterable(fresh)
+          }),
+          Stream.map((name) => ({ type: "status", terminal: { id: prefix + name }, status: "idle" }) as const),
+        ),
+      })
+
+      yield* ctx.runtime.transform((editor) => editor.add(definition))
       yield* ctx.session.hook("start.before", (e) => Effect.sync(() => void (e.runtime = runtime.id)))
     }),
 })
