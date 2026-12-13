@@ -1,6 +1,7 @@
 import { assert, it } from "@effect/vitest"
 import { SessionStore } from "@vibest/core/session/store"
 import { KIND as RUNTIME } from "@vibest/runtime-herdr/terminal-runtime"
+import { SessionId } from "@vibest/schema/id"
 import { projectOf } from "@vibest/testkit/fakes"
 import { database, place, session } from "@vibest/testkit/unit-helpers"
 import { Effect } from "effect"
@@ -9,7 +10,7 @@ it.effect("a session row's open execution is the newest one and its last executi
   Effect.gen(function* () {
     const sessionStore = yield* SessionStore.Service
     const project = yield* projectOf("r")
-    const child = "ses_aaaaaaaaaaaaChildSession01"
+    const child = SessionId.make("ses_aaaaaaaaaaaaChildSession01")
     const parent = (yield* sessionStore.startRoot(project, "pi", place, { agent: "coordinator" })).sessionId
     yield* sessionStore.insertSession(session(child, { terminal: null }), project, {
       parentSessionId: parent,
@@ -33,7 +34,7 @@ it.effect("processesAt binds the live processes at that runtime and terminal", (
   Effect.gen(function* () {
     const sessionStore = yield* SessionStore.Service
     const project = yield* projectOf("r")
-    const here = "ses_aaaaaaaaaaaaLiveSession001"
+    const here = SessionId.make("ses_aaaaaaaaaaaaLiveSession001")
     const terminal = { id: "pane-a" }
     yield* sessionStore.insertSession(
       session("ses_bbbbbbbbbbbbPaneBSession01", {

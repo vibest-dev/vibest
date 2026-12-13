@@ -353,11 +353,13 @@ describe("multi-repository isolated workspace", () => {
         },
       })
 
-      const { sessionId: id } = yield* authed(raw, sessionHeaders({ sessionId, projectId: String(projectId) }))[
-        "server.session"
-      ]["session.run"]({
+      const ran = yield* authed(raw, sessionHeaders({ sessionId, projectId: String(projectId) }))["server.session"][
+        "session.run"
+      ]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it" },
       })
+
+      const id = SessionSchema.Id.make(ran.sessionId)
 
       yield* until(
         sessionStore.getSession(id),
@@ -399,11 +401,13 @@ describe("multi-repository isolated workspace", () => {
         },
       })
 
-      const { sessionId: id } = yield* authed(raw, sessionHeaders({ sessionId, projectId: String(projectId) }))[
-        "server.session"
-      ]["session.run"]({
+      const ran = yield* authed(raw, sessionHeaders({ sessionId, projectId: String(projectId) }))["server.session"][
+        "session.run"
+      ]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it" },
       })
+
+      const id = SessionSchema.Id.make(ran.sessionId)
 
       yield* until(sessionStore.getSession(id), (row) => (row ? executionStateOf(row) : undefined) === "open")
       assert.strictEqual((yield* sessionStore.getSession(id))!.projectId, (yield* projectStore.projectAt(root))?.id)

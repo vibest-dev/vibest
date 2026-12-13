@@ -1,5 +1,4 @@
-import { SessionId } from "@vibest/schema/id"
-import { sessionLabel } from "@vibest/schema/id"
+import { type SessionId, sessionLabel } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Clock, Context, Effect, Layer, Option, Path } from "effect"
@@ -21,7 +20,7 @@ import { limitSeen, Subscriptions } from "./subscriptions.ts"
 export * as Integration from "./integration.ts"
 
 export type HookCaller = {
-  readonly id: string
+  readonly id: SessionId
   readonly harness: string
   readonly process?: number | undefined
 }
@@ -70,7 +69,7 @@ const make = Effect.gen(function* () {
       return { ...end, ...limitSeen(yield* subscriptions.list, end.harness, provider, now) }
     })
 
-  const failedNotice = (id: string, end: ObservedEnd) =>
+  const failedNotice = (id: SessionId, end: ObservedEnd) =>
     Effect.gen(function* () {
       const label = sessionLabel((yield* sessionStore.getSession(id)) ?? { id, title: "" })
 
@@ -123,7 +122,7 @@ const make = Effect.gen(function* () {
     if (prompt === undefined) return
 
     if ("messageIds" in prompt) {
-      if (prompt.refused) return yield* sessions.typeTaken(SessionId.make(who.id), prompt.messageIds)
+      if (prompt.refused) return yield* sessions.typeTaken(who.id, prompt.messageIds)
       const execution = yield* sessionStore.acceptClaim(who.id, prompt.messageIds)
 
       if (execution === undefined) return

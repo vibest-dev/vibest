@@ -16,7 +16,7 @@ import { Clock, Effect, Schema } from "effect"
 import type { SqlClient, Statement } from "effect/sql"
 
 import { resolveOpenAttention } from "../attention/sql.ts"
-import { type Bus, SessionChanged } from "../bus.ts"
+import { BoundProcessSchema, type Bus, SessionChanged } from "../bus.ts"
 import { pageLimit } from "../database/page.ts"
 import {
   archived,
@@ -41,7 +41,7 @@ export type Current = {
   readonly readyAt: number | null
 }
 
-export type Creator = { readonly local: string } | { readonly remote: string; readonly session: string } | undefined
+export type Creator = { readonly local: Session.Id } | { readonly remote: string; readonly session: string } | undefined
 
 type ProcessColumns = {
   readonly id: number
@@ -268,7 +268,7 @@ export const creatorOf = (sql: SqlClient.SqlClient, id: string): Effect.Effect<C
 
       if (row.remote !== null && row.session !== null) return { remote: row.remote, session: row.session }
 
-      if (row.parent !== null) return { local: row.parent }
+      if (row.parent !== null) return { local: Session.Id.make(row.parent) }
 
       return undefined
     }),
@@ -357,7 +357,7 @@ export const sessionSql = (
       Effect.flatMap(decodeSessions),
     )
 
-  const findSession = (id: string, process?: number) =>
+  const findSession = (id: Session.Id, process?: number) =>
     selectSessions([sql`s.id = ${id}`], undefined, process).pipe(Effect.map((rows) => rows[0]))
 
   const currentProcess = (id: string) =>
@@ -694,10 +694,14 @@ export const sessionSql = (
       yield* publish(SessionChanged, { sessionId: id })
     })
 
+  const decodeProcesses = Schema.decodeSync(Schema.Array(BoundProcessSchema))
+
   const processesAt = (runtime: string, target: TerminalTarget) =>
-    sql<{ sessionId: string; process: number }>`SELECT s.id AS session_id, p.id AS process FROM session s
+    sql<typeof BoundProcessSchema.Encoded>`SELECT s.id AS session_id, p.id AS process FROM session s
       JOIN process p ON p.session_id = s.id AND p.id = s.process_id
-      WHERE p.runtime = ${runtime} AND p.terminal = ${canonicalTarget(target)} AND p.ended_at IS NULL`
+      WHERE p.runtime = ${runtime} AND p.terminal = ${canonicalTarget(target)} AND p.ended_at IS NULL`.pipe(
+      Effect.map(decodeProcesses),
+    )
 
   const leftTerminal = (sessionId: string, process: number) =>
     sql<{ runtime: string; terminal: string }>`SELECT p.runtime, p.terminal FROM process p
@@ -822,8 +826,8 @@ export const sessionSql = (
 export type SessionSql = ReturnType<typeof sessionSql>
 
 export const requireSession = <A, E, R>(
-  store: { readonly getSession: (id: string) => Effect.Effect<A | undefined, E, R> },
-  id: string,
+  store: { readonly getSession: (id: Session.Id) => Effect.Effect<A | undefined, E, R> },
+  id: Session.Id,
 ) =>
   Effect.flatMap(store.getSession(id), (session) =>
     session === undefined

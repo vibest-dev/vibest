@@ -61,7 +61,7 @@ export type HandoffError =
   | NoRuntime
   | SessionLaunchFailed
 
-export type Handoff = (id: string, input: HandoffInput, actor: Actor) => Effect.Effect<HandedOff, HandoffError>
+export type Handoff = (id: Session.Id, input: HandoffInput, actor: Actor) => Effect.Effect<HandedOff, HandoffError>
 
 export const make = (start: Effect.Success<typeof Start.make>) =>
   Effect.gen(function* () {
@@ -90,7 +90,11 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
             ),
           )
 
-    const handoff: Handoff = Effect.fn("Dispatch.handoff")(function* (id: string, input: HandoffInput, actor: Actor) {
+    const handoff: Handoff = Effect.fn("Dispatch.handoff")(function* (
+      id: Session.Id,
+      input: HandoffInput,
+      actor: Actor,
+    ) {
       const session = yield* sessionStore.getSession(id)
 
       if (session === undefined || archived(session))

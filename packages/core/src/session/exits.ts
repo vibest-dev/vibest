@@ -1,4 +1,4 @@
-import { sessionLabel } from "@vibest/schema/id"
+import { sessionLabel, type SessionId } from "@vibest/schema/id"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, Layer } from "effect"
 
@@ -102,7 +102,7 @@ export const make = Effect.gen(function* () {
     if (!announce) yield* inbox.dropQueue(session, "it exited; send it again to resume it")
   })
 
-  const settle = Effect.fn("Exits.settle")(function* (h: Runtime, id: string, process: number | undefined) {
+  const settle = Effect.fn("Exits.settle")(function* (h: Runtime, id: SessionId, process: number | undefined) {
     const session = yield* sessionStore.getSession(id)
 
     if (session === undefined || session.process?.id !== process) return

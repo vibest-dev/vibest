@@ -9,6 +9,7 @@ import { ProjectStore } from "@vibest/core/project/store"
 import { SessionStore } from "@vibest/core/session/store"
 import { sessionHeaders } from "@vibest/protocol/protocol"
 import type { EventStream } from "@vibest/schema/event-stream"
+import { SessionId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import { EdgeDirected } from "@vibest/schema/session"
 import { EventFeed, SUBSCRIBER_BUDGET } from "@vibest/server/event-feed"
@@ -422,7 +423,8 @@ describe("the event stream", () => {
       const idSet = new Set(ids)
 
       Object.assign(sessionStore, {
-        sessionIdentity: (id: string) => (idSet.has(id) ? Effect.succeed({ projectId: project }) : read(id)),
+        sessionIdentity: (id: string) =>
+          idSet.has(id) ? Effect.succeed({ id: SessionId.make(id), projectId: project }) : read(id),
       })
 
       for (const id of ids) yield* bus.publish(SessionChanged, { sessionId: id })
@@ -619,9 +621,11 @@ describe("the event stream", () => {
       const sessionStore = yield* SessionStore.Service
       const { repo, entryId, entryClient } = yield* withEntry
 
-      const { sessionId: childId } = yield* entryClient["server.session"]["session.run"]({
+      const ran = yield* entryClient["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "work" },
       })
+
+      const childId = SessionId.make(ran.sessionId)
 
       yield* until(
         sessionStore.getSession(childId),

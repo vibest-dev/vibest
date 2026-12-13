@@ -2,6 +2,7 @@ import { assert, describe } from "@effect/vitest"
 import { Launcher } from "@vibest/core/session/launcher"
 import { SessionStore } from "@vibest/core/session/store"
 import { peerHeaders } from "@vibest/protocol/protocol"
+import { SessionId } from "@vibest/schema/id"
 import { Machine } from "@vibest/schema/machine"
 import { Project } from "@vibest/schema/project"
 import { EdgeChain, EdgeDirected, EdgeMutual } from "@vibest/schema/session"
@@ -245,7 +246,7 @@ describe("Session graph links RPC", () => {
 
       const sessionStore = yield* SessionStore.Service
       const launcher = yield* Launcher.Service
-      const rowA = (yield* sessionStore.getSession(a.sessionId))!
+      const rowA = (yield* sessionStore.getSession(SessionId.make(a.sessionId)))!
       const entryId = (yield* sessionStore.sessionParents([a.sessionId])).get(a.sessionId)!
 
       const promptBefore = yield* launcher.systemPromptOf(rowA)
@@ -271,7 +272,7 @@ describe("Session graph links RPC", () => {
       assert.include(promptAfter, "not linked to message it directly")
 
       const remoteCreatorId = "ses_999999999999RemoteCreator0"
-      const remoteSessionId = "ses_888888888888RemoteSession0"
+      const remoteSessionId = SessionId.make("ses_888888888888RemoteSession0")
 
       yield* sessionStore.insertSession(draftSession(remoteSessionId), opened.projectId, {
         cwd: repo,

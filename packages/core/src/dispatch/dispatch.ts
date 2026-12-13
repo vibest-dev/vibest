@@ -64,6 +64,8 @@ export * as Dispatch from "./dispatch.ts"
 
 export class LinkRefused extends Schema.TaggedError<LinkRefused>()("LinkRefused", { message: Schema.String }) {}
 
+const isSessionId = Schema.is(Session.Id)
+
 export const defaultSessionName = (prompt: string) => Text.cut(prompt.trim().split("\n")[0] ?? "", 40, "") || "task"
 
 export const resolveLiveTarget = (sessionStore: SessionStore.Interface, projectId: string) => (ref: string) =>
@@ -141,7 +143,7 @@ export const make = Effect.gen(function* () {
   const start = yield* Start.make
   const { startOf, provided, chosenRuntime, attach, allocating, prepare } = start
 
-  const failStart = (id: string, process: number | undefined, cause: Cause.Cause<unknown>) =>
+  const failStart = (id: Session.Id, process: number | undefined, cause: Cause.Cause<unknown>) =>
     Effect.gen(function* () {
       const session = yield* sessionStore.getSession(id)
 
@@ -166,7 +168,7 @@ export const make = Effect.gen(function* () {
       if (process !== undefined) yield* sessionStore.endProcess(id, "launch_failed", process)
     })
 
-  const endUnplaced = (id: string, process: number) =>
+  const endUnplaced = (id: Session.Id, process: number) =>
     sessionStore
       .getSession(id)
       .pipe(
@@ -177,7 +179,7 @@ export const make = Effect.gen(function* () {
         ),
       )
 
-  const launch = (id: string, process: number, now: StartNow | undefined) =>
+  const launch = (id: Session.Id, process: number, now: StartNow | undefined) =>
     Effect.suspend(() => {
       const leave = drain.track(`start ${id}`)
 
@@ -209,7 +211,7 @@ export const make = Effect.gen(function* () {
     session.process.harness === session.choice.harness &&
     harnesses.find(session.choice.harness)?.ownHarnessSessionId !== true
 
-  const admitWaiting = (now?: { readonly id: string; readonly routing: Routing; readonly start: StartNow }) =>
+  const admitWaiting = (now?: { readonly id: Session.Id; readonly routing: Routing; readonly start: StartNow }) =>
     Effect.gen(function* () {
       const max = yield* admission.limit
 
@@ -253,7 +255,7 @@ export const make = Effect.gen(function* () {
   const directoryOf = (input: RunInput, id: string) =>
     Effect.gen(function* () {
       const refuse = (why: string) => new SessionNotFound({ sessionId: id, message: `--worktree ${id}: ${why}` })
-      const p = yield* sessionStore.getSession(id)
+      const p = isSessionId(id) ? yield* sessionStore.getSession(id) : undefined
 
       if (!p) return yield* refuse(`no session ${id}`)
 
@@ -282,8 +284,9 @@ export const make = Effect.gen(function* () {
       if (senderId === undefined) return yield* new NoCallingSession({})
       const root = input.root
 
-      const parent =
-        input.parentSessionId === undefined ? undefined : yield* sessionStore.getSession(input.parentSessionId)
+      const parent = isSessionId(input.parentSessionId)
+        ? yield* sessionStore.getSession(input.parentSessionId)
+        : undefined
 
       const parentRuntime = parent === undefined ? undefined : runtimeOf(parent) || undefined
 
@@ -301,7 +304,7 @@ export const make = Effect.gen(function* () {
       const refuseSplit = (why: string) =>
         new SessionNotFound({ sessionId: splitId ?? "", message: `--split ${splitId}: ${why}` })
 
-      const splitFrom = splitId === undefined ? undefined : yield* sessionStore.getSession(splitId)
+      const splitFrom = isSessionId(splitId) ? yield* sessionStore.getSession(splitId) : undefined
 
       if (splitId !== undefined) {
         if (splitFrom === undefined) return yield* refuseSplit(`no session ${splitId}`)
@@ -495,7 +498,7 @@ export const make = Effect.gen(function* () {
 
                   yield* Ref.set(handedOver, true)
                   yield* Ref.set(attachmentsOwned, true)
-                  yield* admitWaiting({ id, routing, start: { splitFrom: input.split, env: input.env, target } })
+                  yield* admitWaiting({ id, routing, start: { splitFrom: splitFrom?.id, env: input.env, target } })
 
                   return { before: undefined }
                 }),
@@ -548,7 +551,7 @@ export const make = Effect.gen(function* () {
       const told = yield* Effect.filter(queued, (row) => {
         const sender = localSessionOf(row.sender)
 
-        return sender === undefined
+        return !isSessionId(sender)
           ? Effect.succeed(false)
           : Effect.map(sessionStore.getSession(sender), (s) => s?.process?.endedAt === null && !sessionEnded(s))
       })

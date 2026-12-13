@@ -2,6 +2,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { Bus } from "@vibest/core/bus"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { SessionStore } from "@vibest/core/session/store"
+import { SessionId } from "@vibest/schema/id"
 import { MachineEvent } from "@vibest/schema/machine-event"
 import { SessionEvent } from "@vibest/schema/session-event"
 import { projectOf } from "@vibest/testkit/fakes"
@@ -9,7 +10,7 @@ import { databaseWithBusAndSql, session } from "@vibest/testkit/unit-helpers"
 import { Effect } from "effect"
 import { SqlClient } from "effect/sql"
 
-const S = "ses_aaaaaaaaaaaa0000000000000A"
+const S = SessionId.make("ses_aaaaaaaaaaaa0000000000000A")
 
 const withSession = Effect.gen(function* () {
   const db = { session: yield* SessionStore.Service, inbox: yield* InboxStore.Service }

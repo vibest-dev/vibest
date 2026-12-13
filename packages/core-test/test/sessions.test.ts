@@ -6,6 +6,7 @@ import { Session } from "@vibest/core/session"
 import { SessionLive } from "@vibest/core/session/live"
 import { SessionStore } from "@vibest/core/session/store"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
+import type { SessionId } from "@vibest/schema/id"
 import { makeRepository } from "@vibest/testkit/session"
 import {
   rootOfProject,
@@ -33,7 +34,7 @@ import {
 } from "../../core/fakes/observe.ts"
 import { KIND as RUNTIME } from "../../runtime-herdr/src/terminal-runtime.ts"
 
-const harnessExited = (id: string) =>
+const harnessExited = (id: SessionId) =>
   Effect.gen(function* () {
     yield* (yield* FakeRuntime).updateAgent(id, (a) => ({ ...a, alive: false }))
     const pid = (yield* (yield* SessionStore.Service).getSession(id))?.process?.pid

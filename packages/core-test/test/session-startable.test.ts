@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { SessionStore } from "@vibest/core/session/store"
+import { SessionId } from "@vibest/schema/id"
 import { projectOf } from "@vibest/testkit/fakes"
 import { databaseWithBusAndSql, place, session } from "@vibest/testkit/unit-helpers"
 import { Effect } from "effect"
@@ -19,7 +20,7 @@ describe("SessionStore.waitQueue", () => {
           return (yield* store.startRoot(yield* projectOf(name), "pi", place, ENTRY)).sessionId
         })
 
-      const queued = (id: string) => store.waitQueue(id).pipe(Effect.map((ids) => ids.includes(id)))
+      const queued = (id: SessionId) => store.waitQueue(id).pipe(Effect.map((ids) => ids.includes(id)))
 
       const running = yield* root("running")
       yield* inbox.insertSend(running, "hi")
@@ -51,14 +52,14 @@ describe("SessionStore.waitQueue", () => {
       yield* inbox.insertSend(archived, "hi")
       assert.isFalse(yield* queued(archived), "an archived session")
 
-      const unstarted = "ses_aaaaaaaaaaaa0000000000000A"
+      const unstarted = SessionId.make("ses_aaaaaaaaaaaa0000000000000A")
       yield* store.insertSession(session(unstarted, { terminal: null }), yield* projectOf("unstarted"), {
         cwd: "/w",
         task: "do it",
       })
       assert.isTrue(yield* queued(unstarted), "a session never started, with its task")
 
-      const child = "ses_bbbbbbbbbbbb0000000000000B"
+      const child = SessionId.make("ses_bbbbbbbbbbbb0000000000000B")
       yield* store.insertSession(session(child, { terminal: null }), yield* projectOf("exited"), {
         cwd: "/w",
         parentSessionId: exited,

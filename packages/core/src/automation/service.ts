@@ -139,14 +139,14 @@ export const make = Effect.gen(function* () {
             "An agent target starts each run as a child of the session that created the automation, and a user-created automation has none; create it from a session, or give a session target",
         })
 
-      const owner = yield* sessionStore.getSession(creator)
+      const owner = Schema.is(DomainSession.Id)(creator) ? yield* sessionStore.getSession(creator) : undefined
 
       if (owner === undefined || archived(owner))
         return yield* new Automation.InvalidError({
           message: `The session that created this automation (${creator}) no longer exists; an agent target starts each run as its child`,
         })
 
-      if ((yield* sessionStore.sessionIdentity(creator))?.projectId !== projectId)
+      if (owner.projectId !== projectId)
         return yield* new Automation.InvalidError({
           message: `The session that created this automation (${creator}) moved to another project`,
         })
@@ -165,7 +165,7 @@ export const make = Effect.gen(function* () {
         message: `${id} belongs to another project; an automation sends only to a session of its own project (${projectId})`,
       })
 
-    return checkedSend(yield* acceptSession(id))
+    return checkedSend(id)
   })
 
   const notifyPaused = AutomationNotice.make({
@@ -174,14 +174,9 @@ export const make = Effect.gen(function* () {
     projectOf: (info) => projectOfAutomation(info),
     projectOfSession: (sessionId) =>
       sessionStore.resolveSession(sessionId).pipe(
-        Effect.flatMap((id) =>
-          Effect.all({
-            identity: sessionStore.sessionIdentity(id),
-            sessionId: acceptSession(id),
-          }),
-        ),
-        Effect.map(({ identity, sessionId: resolved }) =>
-          identity === undefined ? undefined : { projectId: identity.projectId, sessionId: resolved },
+        Effect.flatMap(sessionStore.sessionIdentity),
+        Effect.map((identity) =>
+          identity === undefined ? undefined : { projectId: identity.projectId, sessionId: identity.id },
         ),
         Effect.orElseSucceed(() => undefined),
       ),

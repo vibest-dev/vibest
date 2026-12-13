@@ -724,7 +724,7 @@ export const make = Effect.gen(function* () {
       sql<{ id: string }>`SELECT s.id FROM session s
         WHERE ${id === undefined ? sql`1` : sql`s.id = ${id}`} AND ${startable} AND ${pendingInput}
         ORDER BY s.created_at, s.id`.pipe(
-        Effect.map((rows) => rows.map((row) => row.id)),
+        Effect.map((rows) => rows.map((row) => Session.Id.make(row.id))),
         Effect.orDie,
       ),
     ),

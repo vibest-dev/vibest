@@ -8,6 +8,7 @@ import { PRESENT_TIMEOUT } from "@vibest/core/session/entry"
 import { unwrapped } from "@vibest/core/session/replies"
 import { SessionStore } from "@vibest/core/session/store"
 import { MISMATCH_ACTION, sessionHeaders } from "@vibest/protocol/protocol"
+import { SessionId } from "@vibest/schema/id"
 import { PROTOCOL } from "@vibest/schema/version"
 import {
   authed,
@@ -135,9 +136,11 @@ describe("vibest.sock", () => {
       const c = yield* asCli(yield* client, repo)
       const spawner = yield* asEntry(yield* client, repo)
 
-      const { sessionId: id } = yield* spawner["server.session"]["session.run"]({
+      const ran = yield* spawner["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it" },
       })
+
+      const id = SessionId.make(ran.sessionId)
 
       yield* until(
         sessionStore.getSession(id),
@@ -249,7 +252,7 @@ describe("vibest.sock", () => {
         "the repeat's reserved worktree directory went again",
       )
       yield* until(
-        sessionStore.getSession(first.sessionId),
+        sessionStore.getSession(SessionId.make(first.sessionId)),
         (row) => (row?.process?.placedAt ?? null) !== null && row?.status === "working",
       )
 
@@ -301,9 +304,11 @@ describe("vibest.sock", () => {
       const c = yield* asCli(raw, yield* makeRepository)
       const spawner = yield* asEntry(raw, yield* makeRepository)
 
-      const { sessionId: id } = yield* spawner["server.session"]["session.run"]({
+      const ran = yield* spawner["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "grok", prompt: "work" },
       })
+
+      const id = SessionId.make(ran.sessionId)
 
       yield* until(
         sessionStore.getSession(id),
@@ -349,9 +354,11 @@ describe("vibest.sock", () => {
       const parent = (yield* sessionStore.lastOpenedRoot(yield* projectOf(repo)))!.id
       yield* Ref.set(herdr.onStarted, () => Effect.void)
 
-      const { sessionId: id } = yield* spawner["server.session"]["session.run"]({
+      const ran = yield* spawner["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "work" },
       })
+
+      const id = SessionId.make(ran.sessionId)
 
       yield* until(sessionStore.getSession(id), (row) => (row?.process?.placedAt ?? null) !== null)
       const launch = (yield* sessionStore.openExecution(id))!
@@ -403,9 +410,11 @@ describe("vibest.sock", () => {
       const spawner = yield* asEntry(yield* client, repo)
       const prompt = "p".repeat(501)
 
-      const { sessionId: id } = yield* spawner["server.session"]["session.run"]({
+      const ran = yield* spawner["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt },
       })
+
+      const id = SessionId.make(ran.sessionId)
 
       yield* until(
         sessionStore.getSession(id),
@@ -452,9 +461,11 @@ describe("vibest.sock", () => {
       const c = yield* asCli(raw, repo)
       const spawner = yield* asEntry(raw, repo)
 
-      const { sessionId: id } = yield* spawner["server.session"]["session.run"]({
+      const ran = yield* spawner["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it" },
       })
+
+      const id = SessionId.make(ran.sessionId)
 
       yield* until(
         sessionStore.getSession(id),
@@ -557,9 +568,11 @@ describe("vibest.sock", () => {
       const c = yield* asCli(raw, repo)
       const spawner = yield* asEntry(raw, repo)
 
-      const { sessionId: id } = yield* spawner["server.session"]["session.run"]({
+      const ran = yield* spawner["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it" },
       })
+
+      const id = SessionId.make(ran.sessionId)
 
       yield* until(
         sessionStore.getSession(id),
@@ -753,9 +766,11 @@ describe("vibest.sock", () => {
       const a = yield* asClaimedEntry(repo, "p1")
       const b = yield* asClaimedEntry(yield* makeRepository, "p2")
 
-      const { sessionId: id } = yield* a["server.session"]["session.run"]({
+      const ran = yield* a["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it" },
       })
+
+      const id = SessionId.make(ran.sessionId)
 
       yield* until(
         sessionStore.getSession(id),

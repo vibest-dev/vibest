@@ -92,9 +92,11 @@ const idleMainWithWorker = (repo: string, harness: "pi" | "claude") =>
     if (harness === "claude") yield* sessionStore.noteConversation(sessionId, "claude-session")
     const c = authed(raw, sessionHeaders({ sessionId, projectId: String(projectId) }))
 
-    const { sessionId: worker } = yield* c["server.session"]["session.run"]({
+    const ran = yield* c["server.session"]["session.run"]({
       payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "work" },
     })
+
+    const worker = SessionId.make(ran.sessionId)
 
     yield* until(
       sessionStore.getSession(worker),
@@ -106,7 +108,7 @@ const idleMainWithWorker = (repo: string, harness: "pi" | "claude") =>
       inboxStore: yield* InboxStore.Service,
       herdr,
       c,
-      sessionId,
+      sessionId: SessionId.make(sessionId),
       worker,
       projectId: (yield* sessionStore.projectOfSession(sessionId))!,
     }
@@ -221,9 +223,11 @@ describe("server.stop over a real unix socket: only vibestd's own operations blo
       const spawner = yield* asEntry(yield* client, repo)
       const held = yield* herdr.hold("open")
 
-      const { sessionId: id } = yield* spawner["server.session"]["session.run"]({
+      const ran = yield* spawner["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "work" },
       })
+
+      const id = SessionId.make(ran.sessionId)
 
       yield* held.reached
       const stopping = yield* Effect.forkScoped(stopFromCli(repo))
@@ -342,7 +346,7 @@ describe("server.stop over a real unix socket: only vibestd's own operations blo
       const sessions = yield* Session.Service
       const repo = yield* makeRepository
 
-      const { sessionId: id } = yield* (yield* asEntry(yield* client, repo))["server.session"]["session.run"]({
+      const ran = yield* (yield* asEntry(yield* client, repo))["server.session"]["session.run"]({
         payload: {
           agent: "general",
           callerEnv: {},
@@ -350,6 +354,8 @@ describe("server.stop over a real unix socket: only vibestd's own operations blo
           prompt: "work",
         },
       })
+
+      const id = SessionId.make(ran.sessionId)
 
       yield* until(
         sessionStore.getSession(id),
@@ -359,7 +365,7 @@ describe("server.stop over a real unix socket: only vibestd's own operations blo
       yield* herdr.endExecution(id)
       yield* sessions.check(id)
       const held = yield* (yield* FakeProcesses).holdCwd()
-      const removing = yield* Effect.forkScoped(sessions.archive(SessionId.make(id)))
+      const removing = yield* Effect.forkScoped(sessions.archive(id))
       yield* held.reached
       const stopping = yield* Effect.forkScoped(stopFromCli(repo))
       yield* draining

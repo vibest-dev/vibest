@@ -18,6 +18,7 @@ import {
   MINIMAL_ANSWER,
   PREFER_HEADER,
 } from "@vibest/schema/headers"
+import { SessionId } from "@vibest/schema/id"
 import { EdgeMutual } from "@vibest/schema/session"
 import { PROTOCOL } from "@vibest/schema/version"
 import * as TcpListener from "@vibest/server/tcp-listener"
@@ -261,9 +262,11 @@ describe("the TCP listener", () => {
         const repo = yield* makeRepository
         const spawner = yield* asEntry(yield* client, repo)
 
-        const { sessionId: id } = yield* spawner["server.session"]["session.run"]({
+        const ran = yield* spawner["server.session"]["session.run"]({
           payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "watch live" },
         })
+
+        const id = SessionId.make(ran.sessionId)
 
         yield* until(
           sessionStore.getSession(id),
@@ -399,9 +402,11 @@ describe("the TCP listener", () => {
         const repo = yield* makeRepository
         const spawner = yield* asEntry(yield* client, repo)
 
-        const { sessionId: id } = yield* spawner["server.session"]["session.run"]({
+        const ran = yield* spawner["server.session"]["session.run"]({
           payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "spoof check" },
         })
+
+        const id = SessionId.make(ran.sessionId)
 
         yield* until(
           sessionStore.getSession(id),

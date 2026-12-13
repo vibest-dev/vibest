@@ -6,6 +6,7 @@ import { IssueStore } from "@vibest/core/issue/store"
 import { Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
+import type { SessionId } from "@vibest/schema/id"
 import { makeRepository } from "@vibest/testkit/session"
 import { runInput, runWorking, test } from "@vibest/testkit/sessions-helpers"
 import { Effect, FileSystem } from "effect"
@@ -58,7 +59,7 @@ describe.concurrent("vibest run --issue", () => {
 const changedNotices = (id: string) =>
   Effect.map(noticesTo(id), (texts) => texts.filter((text) => text.includes("Your system prompt changed")))
 
-const exitAfterReply = (id: string) =>
+const exitAfterReply = (id: SessionId) =>
   Effect.gen(function* () {
     const herdr = yield* FakeRuntime
     const sessions = yield* Session.Service
@@ -71,7 +72,7 @@ const exitAfterReply = (id: string) =>
     yield* until(sessionStore.getSession(id), (row) => (row ? exitedAt(row) : undefined) != null)
   })
 
-const resumeWith = (id: string, text: string) =>
+const resumeWith = (id: SessionId, text: string) =>
   Effect.gen(function* () {
     const herdr = yield* FakeRuntime
     const starts = (yield* herdr.callsTo("open")).length

@@ -1,4 +1,4 @@
-import { NotReady } from "@vibest/schema/session"
+import { NotReady, type Session } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Clock, Context, Duration, Effect, Layer, Ref, Schedule } from "effect"
@@ -63,11 +63,11 @@ export const make = Effect.gen(function* () {
       }),
   )
 
-  const reportedStatus = (id: string) =>
+  const reportedStatus = (id: Session.Id) =>
     Effect.map(sessionStore.getSession(id), (session) => session?.status ?? "unknown")
 
   const awaitReady = Effect.fn("Typed.awaitReady")(
-    (h: Runtime, terminal: Terminal, adapter: HarnessDefinition, id: string, candidate?: number) =>
+    (h: Runtime, terminal: Terminal, adapter: HarnessDefinition, id: Session.Id, candidate?: number) =>
       Effect.gen(function* () {
         const reports = pulls(adapter)
         const reported = candidate === undefined ? reportedStatus(id) : Effect.succeed("unknown" as const)

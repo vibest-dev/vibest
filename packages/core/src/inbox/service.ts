@@ -1,5 +1,5 @@
 import { type Actor } from "@vibest/schema/event"
-import { sessionLabel } from "@vibest/schema/id"
+import { sessionLabel, type SessionId } from "@vibest/schema/id"
 import type { InboxRow, InboxSignal, Taken } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
 import type { TerminalTarget } from "@vibest/schema/terminal"
@@ -58,8 +58,8 @@ export type Undelivered = ReadonlyArray<{
 export interface Interface {
   readonly enqueue: (row: NewInboxRow) => Effect.Effect<InboxRow | undefined>
   readonly pulls: (harnessId: string) => boolean
-  readonly take: (sessionId: string, process: number | undefined) => Effect.Effect<Taken | undefined>
-  readonly wait: (sessionId: string, process: number | undefined) => Effect.Effect<Waited>
+  readonly take: (sessionId: SessionId, process: number | undefined) => Effect.Effect<Taken | undefined>
+  readonly wait: (sessionId: SessionId, process: number | undefined) => Effect.Effect<Waited>
   readonly render: (session: SessionRow, batch: ReadonlyArray<InboxRow>) => Effect.Effect<string>
   readonly stream: (sessionId: string, process: number | undefined) => Stream.Stream<InboxSignal>
   readonly interrupt: (sessionId: string, execution: number) => Effect.Effect<void, never, Scope.Scope>
@@ -178,7 +178,7 @@ export const layer = Layer.effect(
       return saved.failure === undefined ? spillNotice(batch, saved.file) : content(batch)
     })
 
-    const take = Effect.fn("Inbox.take")(function* (sessionId: string, process: number | undefined) {
+    const take = Effect.fn("Inbox.take")(function* (sessionId: SessionId, process: number | undefined) {
       if ((yield* drain.phase) !== "open") return undefined
       const session = yield* sessionStore.getSession(sessionId)
 
@@ -192,7 +192,7 @@ export const layer = Layer.effect(
       return { messageIds: rows.map((r) => r.id), content, detail: detailOf(rows) } satisfies Taken
     })
 
-    const ready = (sessionId: string, process: number | undefined) =>
+    const ready = (sessionId: SessionId, process: number | undefined) =>
       Effect.gen(function* () {
         if ((yield* drain.phase) !== "open") return false
         const session = yield* sessionStore.getSession(sessionId)
@@ -202,7 +202,7 @@ export const layer = Layer.effect(
         )
       })
 
-    const wait = Effect.fn("Inbox.wait")((sessionId: string, process: number | undefined) =>
+    const wait = Effect.fn("Inbox.wait")((sessionId: SessionId, process: number | undefined) =>
       stream(sessionId, process).pipe(
         Stream.mapEffect((signal) =>
           signal.type === "interrupt"

@@ -25,7 +25,7 @@ export const sessionMcpScope = (
   agents: Agents.Interface,
   sessionId: string,
 ): Effect.Effect<Option.Option<AgentMcpScope>> =>
-  Effect.map(sessionStore.getSession(sessionId), (session) => {
+  Effect.map(sessionStore.sessionIdentity(sessionId), (session) => {
     if (session === undefined) return Option.none()
     const definition = agents.find(session.agent)
 

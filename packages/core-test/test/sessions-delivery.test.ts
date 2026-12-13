@@ -9,6 +9,7 @@ import { unwrapped } from "@vibest/core/session/replies"
 import { shownTail } from "@vibest/core/session/screen"
 import { SessionStore } from "@vibest/core/session/store"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
+import { SessionId } from "@vibest/schema/id"
 import { makeRepository } from "@vibest/testkit/session"
 import {
   harnessArgv,
@@ -50,7 +51,7 @@ describe.concurrent("Session", () => {
           .pipe(Effect.andThen(Deferred.succeed(started, session))),
       )
       yield* Effect.forkChild(sessions.run(yield* runInput(yield* makeRepository, TRUST_DIALOG_IN_ARGV.id)))
-      const id = yield* Deferred.await(started)
+      const id = SessionId.make(yield* Deferred.await(started))
       yield* untilVirtual(herdr.callsTo("send"), (calls) => calls.some((c) => c.keys?.includes("enter") === true))
       assert.isDefined(yield* sessionStore.openExecution(id))
       yield* herdr.updateAgent(id, (a) => ({ ...a, status: "working", seq: a.seq + 1 }))
@@ -617,7 +618,7 @@ describe.concurrent("Session", () => {
       const integration = yield* Integration.Service
       yield* Ref.set(herdr.onStarted, (session) =>
         Effect.gen(function* () {
-          const who = { id: session, harness: FIRST_IN_ARGV.id }
+          const who = { id: SessionId.make(session), harness: FIRST_IN_ARGV.id }
           yield* herdr.updateAgent(session, (a) => ({ ...a, status: "unknown", registerPrompt: false }))
           yield* integration.prompt(who, JSON.stringify({ hookEventName: "PreInvocation" }))
           yield* integration.executionEnd(who, JSON.stringify({ hookEventName: "Stop" }))
@@ -654,7 +655,7 @@ describe.concurrent("Session", () => {
       const integration = yield* Integration.Service
       yield* Ref.set(herdr.onStarted, (session) =>
         Effect.gen(function* () {
-          const who = { id: session, harness: FIRST_IN_ARGV.id }
+          const who = { id: SessionId.make(session), harness: FIRST_IN_ARGV.id }
           yield* integration.prompt(who, JSON.stringify({ hookEventName: "PreInvocation" }))
           yield* integration.executionEnd(who, JSON.stringify({ hookEventName: "Stop" }))
         }),

@@ -172,20 +172,20 @@ export const make = Effect.gen(function* () {
       )
     })
 
-  const get = Effect.fn("Session.get")(function* (id: string) {
+  const get = Effect.fn("Session.get")(function* (id: SessionSchema.Id) {
     const row = yield* requireSession(sessionStore, id)
     const waiting = new Set(yield* sessionStore.waitQueue(id))
 
     return (yield* infos([row], waiting))[0]!
   })
 
-  const result = Effect.fn("Session.result")(function* (id: string) {
+  const result = Effect.fn("Session.result")(function* (id: SessionSchema.Id) {
     const session = yield* get(id)
 
     return { session, reply: (yield* sessionStore.latestReply(id)) ?? null }
   })
 
-  const status = Effect.fn("Session.status")((id: string) =>
+  const status = Effect.fn("Session.status")((id: SessionSchema.Id) =>
     requireSession(sessionStore, id).pipe(Effect.flatMap(statusOf)),
   )
 

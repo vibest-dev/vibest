@@ -10,6 +10,7 @@ import { unwrapped } from "@vibest/core/session/replies"
 import { SessionStore } from "@vibest/core/session/store"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { KIND as RUNTIME } from "@vibest/runtime-herdr/terminal-runtime"
+import { SessionId } from "@vibest/schema/id"
 import type { HarnessId } from "@vibest/schema/session"
 import { Clock, Effect, Ref, type Scope } from "effect"
 import { SqlClient } from "effect/sql"
@@ -21,7 +22,7 @@ export const harnessArgv = (argv: ReadonlyArray<string>) =>
 
 export const harnessOf = (argv: ReadonlyArray<string>) => harnessArgv(argv)[0]
 
-export const nextProcess = (id: string) =>
+export const nextProcess = (id: SessionId) =>
   Effect.gen(function* () {
     const sessionStore = yield* SessionStore.Service
     const process = (yield* sessionStore.getSession(id))!.process!
@@ -168,7 +169,10 @@ export const readyCandidates = Effect.gen(function* () {
     Effect.gen(function* () {
       const reporter = Number(launch?.env.VIBEST_PROCESS_ID)
 
-      if (!Number.isInteger(reporter) || reporter === (yield* sessionStore.getSession(session))?.process?.id)
+      if (
+        !Number.isInteger(reporter) ||
+        reporter === (yield* sessionStore.getSession(SessionId.make(session)))?.process?.id
+      )
         return yield* first(session, launch)
       const pid = yield* Ref.updateAndGet(pids, (n) => n + 1)
       yield* processes.trackRunning(pid)

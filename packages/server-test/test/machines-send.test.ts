@@ -3,7 +3,6 @@ import { withHeaders } from "@vibest/client/unix-http"
 import { Inbound } from "@vibest/core/machine/inbound"
 import { sessionHeaders } from "@vibest/protocol/protocol"
 import { randomId } from "@vibest/schema/id"
-import { Session } from "@vibest/schema/session"
 import { until } from "@vibest/testkit/fakes"
 import { MB, onB, peerRow, repoStack, twoMachines } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
@@ -30,7 +29,7 @@ describe("a Send retried with the same request across machines", () => {
         }),
       )
 
-      const middle = Session.Id.make(onB(ran.sessionId))
+      const middle = onB(ran.sessionId)
       const child = "ses_cccccccccccccccccccccccccc"
       yield* b.db.session.insertSession(peerRow(child, { name: "child" }), b.project, {
         parentSessionId: middle,

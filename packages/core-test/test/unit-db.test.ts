@@ -255,7 +255,7 @@ describe("Db", () => {
         Effect.gen(function* () {
           const db = yield* stores
 
-          const id = "ses_aaaaaaaaaaaa0000000000000A"
+          const id = Session.Id.make("ses_aaaaaaaaaaaa0000000000000A")
           yield* db.session.insertSession(session(id), yield* projectOf("r"))
           yield* db.session.startObserved(id, "typed", 1)
           const execution = yield* db.session.openExecution(id)
@@ -284,7 +284,7 @@ describe("Db", () => {
     memory(
       Effect.gen(function* () {
         const db = yield* stores
-        const id = "ses_aaaaaaaaaaaa0000000000000A"
+        const id = Session.Id.make("ses_aaaaaaaaaaaa0000000000000A")
         const parent = yield* db.session.startRoot(yield* projectOf("r"), "pi", place, ENTRY)
         yield* db.session.insertSession(session(id), yield* projectOf("r"), {
           cwd: "/w",
@@ -319,7 +319,7 @@ describe("Db", () => {
         const db = yield* stores
 
         const sql = yield* SqlClient.SqlClient
-        const id = "ses_aaaaaaaaaaaa0000000000000A"
+        const id = Session.Id.make("ses_aaaaaaaaaaaa0000000000000A")
         yield* db.session.insertSession(session(id), yield* projectOf("r"))
         yield* sql`CREATE TRIGGER no_ready BEFORE UPDATE OF ready_at ON process BEGIN SELECT RAISE(ABORT, 'no ready'); END`
 
@@ -339,66 +339,52 @@ describe("Db", () => {
       Effect.gen(function* () {
         const db = yield* stores
 
+        const id = Session.Id.make("ses_aaaaaaaaaaaa0000000000000A")
         const sql = yield* SqlClient.SqlClient
-        yield* db.session.insertSession(session("ses_aaaaaaaaaaaa0000000000000A"), yield* projectOf("r"), {
+        yield* db.session.insertSession(session(id), yield* projectOf("r"), {
           cwd: "/w",
           task: "do it",
         })
-        assert.deepStrictEqual(
-          yield* sql`SELECT text, status FROM inbox WHERE recipient_session_id = 'ses_aaaaaaaaaaaa0000000000000A'`,
-          [{ text: "do it", status: "pending" }],
-        )
-        assert.deepStrictEqual(yield* db.inbox.pendingInbox("ses_aaaaaaaaaaaa0000000000000A"), [])
-        assert.strictEqual(executionStateOf((yield* db.session.getSession("ses_aaaaaaaaaaaa0000000000000A"))!), "none")
-        assert.isFalse(yield* db.session.executionTaken("ses_aaaaaaaaaaaa0000000000000A"), "no open execution")
-        yield* db.session.startExecution("ses_aaaaaaaaaaaa0000000000000A", 5)
-        yield* db.session.setStatus("ses_aaaaaaaaaaaa0000000000000A", "working")
-        assert.isFalse(yield* db.session.executionTaken("ses_aaaaaaaaaaaa0000000000000A"), "task not handed over yet")
-        assert.deepStrictEqual(yield* db.inbox.untakenTask("ses_aaaaaaaaaaaa0000000000000A"), {
+        assert.deepStrictEqual(yield* sql`SELECT text, status FROM inbox WHERE recipient_session_id = ${id}`, [
+          { text: "do it", status: "pending" },
+        ])
+        assert.deepStrictEqual(yield* db.inbox.pendingInbox(id), [])
+        assert.strictEqual(executionStateOf((yield* db.session.getSession(id))!), "none")
+        assert.isFalse(yield* db.session.executionTaken(id), "no open execution")
+        yield* db.session.startExecution(id, 5)
+        yield* db.session.setStatus(id, "working")
+        assert.isFalse(yield* db.session.executionTaken(id), "task not handed over yet")
+        assert.deepStrictEqual(yield* db.inbox.untakenTask(id), {
           id: (yield* sql<{
             id: number
-          }>`SELECT id FROM inbox WHERE recipient_session_id = 'ses_aaaaaaaaaaaa0000000000000A'`)[0]!.id,
+          }>`SELECT id FROM inbox WHERE recipient_session_id = ${id}`)[0]!.id,
           text: "do it",
         })
-        yield* db.inbox.linkTask("ses_aaaaaaaaaaaa0000000000000A")
-        assert.isUndefined(yield* db.inbox.untakenTask("ses_aaaaaaaaaaaa0000000000000A"))
+        yield* db.inbox.linkTask(id)
+        assert.isUndefined(yield* db.inbox.untakenTask(id))
         assert.isFalse(
-          yield* db.session.executionTaken("ses_aaaaaaaaaaaa0000000000000A"),
+          yield* db.session.executionTaken(id),
           "a task linked to the open execution is not yet proof the harness took it up",
         )
-        const open = (yield* db.session.openExecution("ses_aaaaaaaaaaaa0000000000000A"))!
-        yield* db.session.acceptExecution("ses_aaaaaaaaaaaa0000000000000A", open)
-        assert.isTrue(
-          yield* db.session.executionTaken("ses_aaaaaaaaaaaa0000000000000A"),
-          "its acceptance is the stored proof it was taken up",
-        )
+        const open = (yield* db.session.openExecution(id))!
+        yield* db.session.acceptExecution(id, open)
+        assert.isTrue(yield* db.session.executionTaken(id), "its acceptance is the stored proof it was taken up")
         assert.strictEqual(
           (yield* sql<{
             status: string
-          }>`SELECT status FROM ${sql.literal(EXECUTIONS)} m WHERE session_id = 'ses_aaaaaaaaaaaa0000000000000A'`)[0]
-            ?.status,
+          }>`SELECT status FROM ${sql.literal(EXECUTIONS)} m WHERE session_id = ${id}`)[0]?.status,
           "working",
         )
-        const working = (yield* db.session.getSession("ses_aaaaaaaaaaaa0000000000000A"))!
+        const working = (yield* db.session.getSession(id))!
         assert.strictEqual(working.status, "working")
         assert.strictEqual(executionStateOf(working), "open")
         assert.strictEqual(working.openExecution?.allocatedAt, 5)
-        yield* db.session.endExecution(
-          "ses_aaaaaaaaaaaa0000000000000A",
-          { outcome: "succeeded", failure: { message: "late" } },
-          undefined,
-        )
-        assert.strictEqual(
-          executionStateOf((yield* db.session.getSession("ses_aaaaaaaaaaaa0000000000000A"))!),
-          "succeeded",
-        )
-        const ended = (yield* db.session.latestReply("ses_aaaaaaaaaaaa0000000000000A"))!.executionId
-        assert.isFalse(yield* db.session.closeExecution("ses_aaaaaaaaaaaa0000000000000A", ended, "interrupted"))
-        assert.strictEqual(
-          executionStateOf((yield* db.session.getSession("ses_aaaaaaaaaaaa0000000000000A"))!),
-          "succeeded",
-        )
-        assert.notProperty((yield* sql`SELECT * FROM session WHERE id = 'ses_aaaaaaaaaaaa0000000000000A'`)[0], "status")
+        yield* db.session.endExecution(id, { outcome: "succeeded", failure: { message: "late" } }, undefined)
+        assert.strictEqual(executionStateOf((yield* db.session.getSession(id))!), "succeeded")
+        const ended = (yield* db.session.latestReply(id))!.executionId
+        assert.isFalse(yield* db.session.closeExecution(id, ended, "interrupted"))
+        assert.strictEqual(executionStateOf((yield* db.session.getSession(id))!), "succeeded")
+        assert.notProperty((yield* sql`SELECT * FROM session WHERE id = ${id}`)[0], "status")
       }).pipe(Effect.provide(databaseWithBusAndSql(":memory:"))),
   )
 
@@ -681,7 +667,7 @@ describe("Db", () => {
 
           const project = yield* projectOf("r")
           const entry = yield* db.session.startRoot(project, "claude", place, ENTRY)
-          const id = "ses_aaaaaaaaaaaa0000000000000A"
+          const id = Session.Id.make("ses_aaaaaaaaaaaa0000000000000A")
           yield* db.session.insertSession(session(id, { harnessId: "claude", harnessSessionId: "pre" }), project, {
             parentSessionId: entry.sessionId,
           })
@@ -713,7 +699,7 @@ describe("Db", () => {
       Effect.gen(function* () {
         const db = yield* stores
 
-        const id = "ses_aaaaaaaaaaaa0000000000000A"
+        const id = Session.Id.make("ses_aaaaaaaaaaaa0000000000000A")
         const project = yield* projectOf("r")
         yield* db.session.insertSession(session(id), project, { cwd: "/w", task: "do it" })
         yield* db.session.startExecution(id, 1)
@@ -733,7 +719,7 @@ describe("Db", () => {
         const db = yield* stores
 
         const sql = yield* SqlClient.SqlClient
-        const id = "ses_aaaaaaaaaaaa0000000000000A"
+        const id = Session.Id.make("ses_aaaaaaaaaaaa0000000000000A")
         yield* db.session.insertSession(session(id), yield* projectOf("r"), { cwd: "/w", task: "do it" })
         yield* db.session.endUnstarted(id, "did not start")
         assert.deepStrictEqual(

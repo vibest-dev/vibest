@@ -1,7 +1,7 @@
 import { Harness as PluginHarness } from "@vibest/plugin/builtin"
 import { SESSION_ID_ENV, SECRETS_KEY_ENV } from "@vibest/schema/caller-env"
 import { messageOf } from "@vibest/schema/error"
-import { randomId } from "@vibest/schema/id"
+import { randomId, type SessionId } from "@vibest/schema/id"
 import { Layout, VibestCommand } from "@vibest/schema/layout"
 import { type ExecutionState, SessionNotFound } from "@vibest/schema/session"
 import { Text } from "@vibest/schema/text"
@@ -64,7 +64,7 @@ export interface FirstInput {
 }
 
 export type StartNow = {
-  readonly splitFrom?: string | undefined
+  readonly splitFrom?: SessionId | undefined
   readonly env?: Readonly<Record<string, string>> | undefined
   readonly target?: string | undefined
 }
@@ -433,7 +433,7 @@ export const make = Effect.gen(function* () {
     return yield* Effect.tap(opening, (terminal) => sessionStore.placeProcess(session.id, terminal, input.candidate))
   }, provided)
 
-  const splitRow = (splitFrom: string) =>
+  const splitRow = (splitFrom: SessionId) =>
     Effect.gen(function* () {
       const beside = yield* sessionStore.getSession(splitFrom)
 

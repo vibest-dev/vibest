@@ -8,7 +8,7 @@ import { VibestApi } from "@vibest/protocol/api"
 import { RemoteCallsMiddleware } from "@vibest/protocol/middleware"
 import { GENERATION, peerHeaders, sessionHeaders } from "@vibest/protocol/protocol"
 import { GENERATION_HEADER, PROJECT_HEADER } from "@vibest/schema/headers"
-import { randomId } from "@vibest/schema/id"
+import { randomId, SessionId } from "@vibest/schema/id"
 import { Machine } from "@vibest/schema/machine"
 import { Credential, Generate, Integration } from "@vibest/schema/provider"
 import { EdgeMutual } from "@vibest/schema/session"
@@ -72,9 +72,11 @@ describe("vibest.sock access and endpoint coverage", () => {
 
       const a = yield* asClaimedEntry(repo, "p1")
 
-      const { sessionId: id } = yield* a["server.session"]["session.run"]({
+      const ran = yield* a["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it" },
       })
+
+      const id = SessionId.make(ran.sessionId)
 
       yield* until(
         sessionStore.getSession(id),
@@ -461,9 +463,11 @@ describe("vibest.sock access and endpoint coverage", () => {
       const cli = yield* asCli(raw, repo)
       const spawner = yield* asEntry(raw, repo)
 
-      const { sessionId: id } = yield* spawner["server.session"]["session.run"]({
+      const ran = yield* spawner["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it" },
       })
+
+      const id = SessionId.make(ran.sessionId)
 
       yield* until(
         sessionStore.getSession(id),

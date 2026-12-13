@@ -93,8 +93,14 @@ const sessionsFor = (
 ): VibestPlugin.SessionDomain => ({
   hook,
   list: () => infos.list(),
-  get: (id) => infos.get(id).pipe(Effect.catchTag("SessionNotFound", () => Effect.succeed(undefined))),
-  status: (id) => infos.status(id).pipe(Effect.catchTag("SessionNotFound", () => Effect.succeed(undefined))),
+  get: (id) =>
+    isLocalSessionId(id)
+      ? infos.get(id).pipe(Effect.catchTag("SessionNotFound", () => Effect.succeed(undefined)))
+      : Effect.succeed(undefined),
+  status: (id) =>
+    isLocalSessionId(id)
+      ? infos.status(id).pipe(Effect.catchTag("SessionNotFound", () => Effect.succeed(undefined)))
+      : Effect.succeed(undefined),
   sentIn: infos.sentIn,
   send: (sessionId, input) =>
     sends.relay(sessionId, input.text, { type: "plugin", plugin }, input.requestId).pipe(

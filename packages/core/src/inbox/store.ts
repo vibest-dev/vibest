@@ -1,5 +1,5 @@
 import { type Actor } from "@vibest/schema/event"
-import { type Delivery, type InboxStatus } from "@vibest/schema/session"
+import { type Delivery, type InboxStatus, Session } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Clock, Context, Effect, Layer } from "effect"
 
@@ -182,7 +182,7 @@ export const make = Effect.gen(function* () {
 
     claimants: sql<{ session: string }>`SELECT DISTINCT recipient_session_id AS session FROM inbox
       WHERE status = 'delivering' AND recipient_execution_id IS NULL`.pipe(
-      Effect.map((rows) => rows.map((r) => r.session)),
+      Effect.map((rows) => rows.map((r) => Session.Id.make(r.session))),
       Effect.orDie,
     ),
 

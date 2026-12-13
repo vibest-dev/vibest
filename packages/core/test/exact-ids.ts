@@ -50,6 +50,12 @@ const branded = {
   id: Session.Id.make(session),
 } satisfies Omit<NewSession, "projectId">
 
+// @ts-expect-error -- a reference needs resolution before an exact row lookup
+sessionStore.getSession(reference)
+
+// @ts-expect-error -- a local send cannot take a machine-qualified address
+sessions.send(Session.WireExact.make("mb/ses_0123456789abABCDEFGHIJ0123"), "hi")
+
 // @ts-expect-error a session reference is not an exact session id
 sessions.archive(reference)
 

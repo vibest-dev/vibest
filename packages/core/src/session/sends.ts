@@ -1,5 +1,6 @@
 import { type Actor } from "@vibest/schema/event"
-import { AmbiguousSession, type Delivery, SessionNotFound } from "@vibest/schema/session"
+import type { Project } from "@vibest/schema/project"
+import { AmbiguousSession, type Delivery, type Session, SessionNotFound } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, FileSystem, Layer, Schema } from "effect"
 
@@ -24,7 +25,7 @@ export const make = Effect.gen(function* () {
   const secrets = yield* Secret.Service
 
   const send = Effect.fn("Sends.send")(function* (
-    id: string,
+    id: Session.Id,
     text: string,
     sender: Actor = { type: "user" },
     request?: string,
@@ -49,7 +50,7 @@ export const make = Effect.gen(function* () {
   })
 
   const admit = Effect.fn("Sends.admit")(function* (
-    sender: { readonly sessionId: string; readonly projectId: string },
+    sender: { readonly sessionId: Session.Id; readonly projectId: Project.Id },
     input: string,
     raw: string,
     request?: string,
@@ -122,15 +123,15 @@ export const make = Effect.gen(function* () {
     const target = yield* sessionStore.sessionIdentity(to)
 
     if (target === undefined) return yield* new SessionNotFound({ sessionId: to, message: `no session ${to}` })
-    const session = yield* sessionStore.getSession(to)
+    const session = yield* sessionStore.getSession(target.id)
 
     if (session !== undefined && !archived(session)) {
-      yield* send(to, text, sender, request)
+      yield* send(target.id, text, sender, request)
 
-      return { sessionId: to }
+      return { sessionId: target.id }
     }
 
-    const heir = yield* sessionStore.nearestAlive(to)
+    const heir = yield* sessionStore.nearestAlive(target.id)
 
     if (heir === undefined)
       return yield* new SessionNotFound({

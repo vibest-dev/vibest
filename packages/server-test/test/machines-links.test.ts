@@ -5,7 +5,7 @@ import { Identity } from "@vibest/core/identity"
 import { RemoteStore } from "@vibest/core/remote/store"
 import { sessionHeaders } from "@vibest/protocol/protocol"
 import type { EventStream } from "@vibest/schema/event-stream"
-import { EdgeDirected, EdgeMutual, Session } from "@vibest/schema/session"
+import { EdgeDirected, EdgeMutual } from "@vibest/schema/session"
 import { FakeRuntime, newSessionId, until } from "@vibest/testkit/fakes"
 import { inboxOf, MB, MC, onB, outboxRows, peerRow, repoStack, twoMachines, ssh } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
@@ -347,7 +347,7 @@ describe("cross-machine directed session graph", () => {
       yield* b.db.session.insertSession(
         peerRow(child, { name: "local child", createdAt: at, lastActiveAt: at }),
         b.project,
-        { parentSessionId: Session.Id.make(rbId) },
+        { parentSessionId: rbId },
       )
       yield* b.db.session.linkSessions([{ from: child, to: rcId, machineId: cId }])
 

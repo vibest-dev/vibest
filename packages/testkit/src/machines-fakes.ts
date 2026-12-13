@@ -392,7 +392,7 @@ export const entryOn = (stack: Effect.Success<ReturnType<typeof repoStack>>) =>
 
 export const ssh = (destination: string) => ({ type: "ssh", destination }) as const
 
-export const onB = (address: string) => address.slice(address.indexOf("/") + 1)
+export const onB = (address: string) => DomainSession.Id.make(address.slice(address.indexOf("/") + 1))
 
 export const twoMachines = (
   options: { readonly a?: TestOptions; readonly b?: TestOptions; readonly servedA?: Served } = {},
