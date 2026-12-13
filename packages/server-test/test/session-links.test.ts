@@ -3,6 +3,7 @@ import { Launcher } from "@vibest/core/session/launcher"
 import { SessionStore } from "@vibest/core/session/store"
 import { peerHeaders } from "@vibest/protocol/protocol"
 import { Machine } from "@vibest/schema/machine"
+import { Project } from "@vibest/schema/project"
 import { EdgeChain, EdgeDirected, EdgeMutual } from "@vibest/schema/session"
 import { authed, makeRepository } from "@vibest/testkit/fakes"
 import { asCli, asEntry, asSession, client, test } from "@vibest/testkit/rpc-helpers"
@@ -277,7 +278,7 @@ describe("Session graph links RPC", () => {
         task: "remote task",
         origin: {
           machineId: "remote-1",
-          projectId: "prj_777777777777RemoteProject01",
+          projectId: Project.Id.make("prj_777777777777RemoteProject0"),
           sessionId: remoteCreatorId,
         },
       })

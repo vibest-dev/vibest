@@ -239,7 +239,7 @@ describe("Db", () => {
   it.effect("an event whose projector fails during replay is named by its aggregate and seq", () =>
     Effect.gen(function* () {
       const file = yield* fileAt(yield* tempDirectory("vibest-replay-projector-"), "vibest.db")
-      const twice = "ses_dddddddddddd0000000000000D"
+      const twice = "prj_dddddddddddd0000000000000D"
       yield* Effect.void.pipe(Effect.provide(database(file)))
       yield* writeSql(file, [
         `INSERT INTO event_sequence (aggregate_id, seq) VALUES ('${twice}', 2)`,

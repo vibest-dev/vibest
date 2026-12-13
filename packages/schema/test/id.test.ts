@@ -36,6 +36,19 @@ describe("ids are the whole generated form", () => {
       "",
     ])
       assert.isFalse(Schema.is(SessionId)(id), id)
+
+    for (const id of [
+      "ses_/..",
+      "ses_x/../../a",
+      `../${SESSION}`,
+      `./${SESSION}`,
+      `/${SESSION}`,
+      `${SESSION}/..`,
+      "ses_%2F..",
+      "ses_x",
+      "",
+    ])
+      assert.isFalse(Schema.is(Session.WireExact)(id), id)
   })
 
   it("a project id is a generated id", () => {
