@@ -26,7 +26,10 @@ export type ResolveReason = typeof ResolveReason.Type
 export const UI = Schema.Struct({
   type: Schema.Literal("a2ui"),
   source: Schema.String.annotate({ description: "The ui as A2UI Express, as the agent wrote it" }),
-}).annotate({ identifier: "AttentionUi" })
+}).annotate({
+  identifier: "AttentionUi",
+  description: 'JSON {"type":"a2ui","source":"<source>"}: the A2UI Express the agent wrote',
+})
 
 export type UI = typeof UI.Type
 

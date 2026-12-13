@@ -13,8 +13,6 @@ import (
 	"github.com/vibest-dev/vibest/go/update"
 )
 
-const noRuntimeDetected = "no runtime was detected in this environment"
-
 func defaultCommand() *Command {
 	return &Command{
 		Name:      "vibest",
@@ -157,7 +155,7 @@ func sendAttach(client *api.Client, cmd entryArgs, callerEnv map[string]string, 
 
 func isNoRuntimeDetected(err error) (string, bool) {
 	apiErr, ok := asAPIError(err)
-	if !ok || apiErr.Kind != api.ErrTagged || apiErr.Tagged.Tag != "SessionLaunchFailed" || !strings.HasPrefix(apiErr.Tagged.Message, noRuntimeDetected) {
+	if !ok || apiErr.Kind != api.ErrTagged || apiErr.Tagged.Tag != "NoRuntime" {
 		return "", false
 	}
 	return apiErr.Tagged.Message, true

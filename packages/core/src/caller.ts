@@ -15,6 +15,7 @@ const shown = (id: string, name: string | undefined) => name ?? id
 export type AttachPlace =
   | { readonly type: "terminal"; readonly runtime: string; readonly terminal: TerminalTarget }
   | { readonly type: "launch"; readonly runtime: string }
+  | { readonly type: "undetected"; readonly message: string }
   | { readonly type: "refused"; readonly message: string }
 
 export const attachPlace = (o: {
@@ -40,7 +41,7 @@ export const attachPlace = (o: {
 
   if (chosen === undefined)
     return {
-      type: "refused",
+      type: "undetected",
       message: `${NO_RUNTIME_DETECTED}; pass --runtime${o.loaded === undefined || o.loaded.length === 0 ? "" : ` (${o.loaded.join(", ")})`}`,
     }
 

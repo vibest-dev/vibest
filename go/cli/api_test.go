@@ -3,7 +3,6 @@ package cli
 import (
 	"os"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -121,7 +120,7 @@ func TestApiOperationHelpShowsTheDescriptionFieldsAndAnExample(t *testing.T) {
 	for _, want := range []string{
 		"Update an issue\n",
 		"PATCH /api/issue/{issueId}",
-		"--issue-id          string, required  An issue: its number",
+		"--issue-id          string, required  An issue in this project: its number",
 		"--add-sessions      string[]  Link a session to it. Repeat for each",
 		"--status            string, one of: backlog,",
 		"Example:\n  vibest api issue.update --issue-id <issue-id>\n",
@@ -184,10 +183,131 @@ func TestApiResolvesLocalPathsAgainstTheCallerDirectoryAndSendsMachine(t *testin
 	}
 }
 
-func TestApiOffersMachineOnEveryOperationThatForwardsAndHasNoMachineFieldOfItsOwn(t *testing.T) {
-	for _, op := range Operations {
-		if op.Machine == slices.Contains([]string{"server.ping", "server.stop", "machine.add", "machine.connect", "machine.remove", "experimental.machine.load", "session.run"}, op.ID) {
-			t.Errorf("%s: Machine %v", op.ID, op.Machine)
+func TestApiOpenReadsForwardWithoutALocalProjectOrAWidenedSession(t *testing.T) {
+	h := newHarness(t, false)
+	issue := `{"issueId":"iss_1","projectId":"prj_1","number":1,"title":"Ship","status":"todo","sessions":[],"artifacts":[],"createdAt":1,"updatedAt":2}`
+	page := `{"data":[],"cursor":{}}`
+	bodies := map[string]string{
+		"issue.get":       `{"issue":` + issue + `,"sessions":[]}`,
+		"issue.list":      page,
+		"attention.list":  page,
+		"automation.list": page,
+		"worktree.list":   page,
+		"session.list":    `{"data":[],"cursor":{},"machines":[]}`,
+		"session.status":  `{}`,
+	}
+	run := func(env, id string) map[string]string {
+		_ = os.Remove(h.sock)
+		server := spawnScriptedServer(t, h.sock, ok200(pingReply(true)), ok200(bodies[id]))
+		args := []string{"api", id, "--machine", "mini"}
+		if id == "issue.get" {
+			args = append(args, "--issue-id", "iss_1")
 		}
+		var out outcome
+		if env == "" {
+			out = h.run(t, args)
+		} else {
+			out = h.run(t, args, env)
+		}
+		reqs := server.wait(t)
+		if out.Code != 0 || len(reqs) != 2 {
+			t.Fatalf("%s %q %+v requests %d", env, id, out, len(reqs))
+		}
+		return reqs[1].Headers
+	}
+	for id := range bodies {
+		headers := run("", id)
+		if headers["vibest-machine"] != "mini" || headers["vibest-project-id"] != "" || headers["vibest-session-id"] != "" {
+			t.Fatalf("user %s %+v", id, headers)
+		}
+	}
+	session := run("VIBEST_SESSION_ID=ses_caller", "session.list")
+	if session["vibest-machine"] != "mini" || session["vibest-project-id"] != "" || !strings.Contains(session["vibest-session-id"], "ses_caller") {
+		t.Fatalf("session %+v", session)
+	}
+	for _, args := range [][]string{
+		{"api", "issue.update", "--machine", "mini", "--issue-id", "iss_1"},
+		{"api", "attention.open", "--machine", "mini", "--summary", "Help"},
+	} {
+		_ = os.Remove(h.sock)
+		if out := h.run(t, args); out.Code != 2 {
+			t.Fatalf("%q %+v", args, out)
+		}
+	}
+}
+
+func TestApiOffersMachineOnlyWhenTheCallForwardsWithoutALocalProject(t *testing.T) {
+	c := readContract(t)
+	here := map[string]bool{}
+	scoped := map[string]bool{}
+	for _, methods := range c.Paths {
+		for _, operation := range methods {
+			here[operation.ID] = operation.Here != ""
+			for _, parameter := range operation.Parameters {
+				if parameter.In == "header" && parameter.Name == "vibest-project-id" && operation.Project != "open" {
+					scoped[operation.ID] = true
+				}
+			}
+		}
+	}
+	for _, op := range Operations {
+		own := false
+		for _, field := range op.Fields {
+			if field.Name == "machine" {
+				own = true
+			}
+		}
+		want := !here[op.ID] && !scoped[op.ID] && !own
+		if op.Machine != want {
+			t.Errorf("%s: Machine %v, want %v", op.ID, op.Machine, want)
+		}
+	}
+}
+
+func TestApiHidesHookInboxAttachAndClaimButKeepsTheirOutput(t *testing.T) {
+	hidden := []string{"hook.ready", "hook.prompt", "hook.executionEnd", "hook.guard", "inbox.take", "inbox.wait", "inbox.subscribe", "session.attach", "session.claim"}
+	offered := map[string]bool{}
+	for _, sub := range apiCommand().Subcommands {
+		offered[sub.Name] = true
+	}
+	listed := apiCase(t, "api")
+	session := apiCase(t, "api", "session")
+	if listed.code != 0 || session.code != 0 || !strings.Contains(session.stdout, "session.launch") || strings.Contains(listed.stdout, "hook") || strings.Contains(listed.stdout, "inbox") {
+		t.Fatalf("list %+v session %+v", listed, session)
+	}
+	for _, id := range hidden {
+		if offered[id] || operationNamed(id) == nil {
+			t.Errorf("%s offered %v metadata %v", id, offered[id], operationNamed(id) != nil)
+		}
+		searched := apiCase(t, "api", "--search", id)
+		ran := apiCase(t, "api", id)
+		if searched.stdout != "" || strings.Contains(session.stdout, id) || ran.code != 2 || !strings.Contains(ran.stderr, "unknown command") {
+			t.Errorf("%s search %q run %+v", id, searched.stdout, ran)
+		}
+	}
+	for _, id := range []string{"session.launch", "session.run", "debug.heapDump"} {
+		if !offered[id] {
+			t.Errorf("dropped %s", id)
+		}
+	}
+}
+
+func TestApiHelpUsesTheRequestShapeNotCuratedInputInstructions(t *testing.T) {
+	send := apiCase(t, "api", "session.send", "--help")
+	if send.code != 0 || strings.Contains(send.stdout, "or - to read") || !strings.Contains(send.stdout, "taken literally") {
+		t.Fatalf("send %+v", send)
+	}
+	attention := apiCase(t, "api", "attention.open", "--help")
+	if attention.code != 0 || strings.Contains(attention.stdout, "A file") || !strings.Contains(attention.stdout, `"type":"a2ui"`) {
+		t.Fatalf("attention %+v", attention)
+	}
+	added := apiCase(t, "api", "mcp.add", "--help")
+	if added.code != 0 || !strings.Contains(added.stdout, `'{"type":"local","command":["<command>"]}'`) {
+		t.Fatalf("mcp.add %+v", added)
+	}
+	updated := apiCase(t, "api", "issue.update", "--help")
+	got := apiCase(t, "api", "issue.get", "--help")
+	if strings.Contains(updated.stdout, "outside a project") || !strings.Contains(got.stdout, "outside a project") {
+		t.Fatalf("update %+v get %+v", updated, got)
 	}
 }

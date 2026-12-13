@@ -24,11 +24,18 @@ interface Stub {
   readonly components?: Readonly<Record<string, Schema>>
   readonly output?: Schema
   readonly errors?: ReadonlyArray<string>
+  readonly errorCodes?: Readonly<Record<string, ReadonlyArray<string>>>
+  readonly errorMessage?: Readonly<Record<string, Schema>>
   readonly cli?: Operation["x-cli"]
   readonly access?: string | ReadonlyArray<string>
   readonly protocol?: number
   readonly generation?: number
 }
+
+const errorBody = (tags: ReadonlyArray<string>, message: Schema = text) =>
+  json({
+    anyOf: tags.map((tag) => object({ _tag: { type: "string", enum: [tag] }, message })),
+  })
 
 const contract = (stub: Stub, ...more: ReadonlyArray<Stub>): Contract => {
   const all = [stub, ...more]
@@ -39,9 +46,12 @@ const contract = (stub: Stub, ...more: ReadonlyArray<Stub>): Contract => {
     requestBody: each.input === null ? undefined : json(each.input ?? object({ prompt: text })),
     responses: {
       "200": json(each.output ?? object({ id: text })),
-      "409": json({
-        anyOf: (each.errors ?? ["Busy"]).map((tag) => object({ _tag: { type: "string", enum: [tag] }, message: text })),
-      }),
+      ...Object.fromEntries(
+        Object.entries(each.errorCodes ?? { "409": each.errors ?? ["Busy"] }).map(([code, tags]) => [
+          code,
+          errorBody(tags, each.errorMessage?.[code]),
+        ]),
+      ),
     },
     "x-cli": each.cli,
   })
@@ -137,7 +147,7 @@ describe("contract diff: additive (Appendix A, additive 1-7)", () => {
     const next = contract({ errors: ["Busy", "Stopping"] })
 
     assert.deepStrictEqual(breaking(base, next), [])
-    assert.deepStrictEqual(additive(base, next), ["session.run error Stopping: new error"])
+    assert.deepStrictEqual(additive(base, next), ["session.run error 409 Stopping: new error"])
   })
 
   it("7: description and property order are no difference; an opaque id format is additive", () => {
@@ -274,11 +284,38 @@ describe("contract diff: breaking (Appendix A, breaking 1-5)", () => {
 describe("contract diff: breaking beyond Appendix A's list (as implemented)", () => {
   it("an error tag no longer returned, or renamed, is breaking", () => {
     assert.deepStrictEqual(breaking(contract({ errors: ["Busy", "Stopping"] }), base), [
-      "session.run error Stopping: no longer returned",
+      "session.run error 409 Stopping: no longer returned",
     ])
     assert.deepStrictEqual(breaking(base, contract({ errors: ["ServerBusy"] })), [
-      "session.run error Busy: no longer returned",
+      "session.run error 409 Busy: no longer returned",
     ])
+  })
+
+  it("an error is its HTTP status plus its tag, so the same tag under two codes is two errors", () => {
+    const at = (codes: Readonly<Record<string, ReadonlyArray<string>>>) => contract({ errorCodes: codes })
+
+    const atMessage = (
+      codes: Readonly<Record<string, ReadonlyArray<string>>>,
+      message: Readonly<Record<string, Schema>>,
+    ) => contract({ errorCodes: codes, errorMessage: message })
+
+    const both = { "409": ["Busy"], "503": ["Busy"] }
+    const number: Schema = { type: "number" }
+
+    assert.deepStrictEqual(breaking(at({ "409": ["Busy"] }), at({ "503": ["Busy"] })), [
+      "session.run error 409 Busy: no longer returned",
+    ])
+    assert.deepStrictEqual(additive(at({ "409": ["Busy"] }), at({ "503": ["Busy"] })), [
+      "session.run error 503 Busy: new error",
+    ])
+    assert.deepStrictEqual(breaking(at(both), at({ "503": ["Busy"] })), [
+      "session.run error 409 Busy: no longer returned",
+    ])
+    assert.deepStrictEqual(additive(at(both), at({ "503": ["Busy"] })), [])
+    assert.deepStrictEqual(breaking(at(both), atMessage(both, { "503": number })), [
+      "session.run error 503 Busy.message: type changed from string to number",
+    ])
+    assert.deepStrictEqual(additive(at(both), atMessage(both, { "503": number })), [])
   })
 
   it("an input pattern added or changed is breaking", () => {

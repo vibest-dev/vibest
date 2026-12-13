@@ -33,7 +33,7 @@ import {
   ssh,
 } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
-import { Clock, Effect, Fiber } from "effect"
+import { Clock, Effect, Fiber, Predicate } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 
@@ -542,6 +542,13 @@ describe("vibest run --machine and remote sessions", () => {
         assert.isTrue(cutOnce.done, "the line was cut after B admitted the send")
         assert.strictEqual(lost._tag, "MachineUnavailable")
         assert.include(lost.message, "it may have happened there")
+
+        if (Predicate.isTagged(lost, "MachineUnavailable")) {
+          assert.equal(lost.status, "connecting")
+          assert.notInclude(lost.action, "nothing was sent")
+          assert.match(lost.action, /before retrying a write/)
+        }
+
         yield* untilVirtual(
           a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
           (rows) => rows[0]?.status === "connected",
@@ -550,6 +557,53 @@ describe("vibest run --machine and remote sessions", () => {
         const again = (yield* b.run(inboxOf(onB(ran.sessionId)))).filter((row) => row.content.includes("again"))
         assert.lengthOf(again, 1, "B admitted the resent send once")
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
+
+  it.effect("a remote run admitted before the line fails is not safe to repeat blindly", () =>
+    Effect.gen(function* () {
+      const cutOnce = { net: undefined as Net | undefined, done: false }
+
+      const { net, a, b, asEntry } = yield* twoMachines({
+        b: {
+          sessionStore: (store) => ({
+            ...store,
+            insertSession: (...args) =>
+              store
+                .insertSession(...args)
+                .pipe(
+                  Effect.tap(() =>
+                    cutOnce.done || cutOnce.net === undefined
+                      ? Effect.void
+                      : Effect.sync(() => (cutOnce.done = true)).pipe(Effect.andThen(cutOnce.net.cutAll("b-host"))),
+                  ),
+                ),
+          }),
+        },
+      })
+
+      cutOnce.net = net
+
+      const lost = yield* Effect.flip(
+        asEntry(
+          a.raw["server.session"]["session.run"]({
+            payload: { agent: "general", machine: "mb", prompt: "x", callerEnv: {} },
+          }),
+        ),
+      )
+
+      assert.isTrue(cutOnce.done, "the line was cut after B admitted the run")
+      assert.strictEqual(lost._tag, "MachineUnavailable")
+
+      if (Predicate.isTagged(lost, "MachineUnavailable")) {
+        assert.equal(lost.status, "connecting")
+        assert.notInclude(lost.action, "nothing was sent")
+        assert.match(lost.action, /before retrying a write/)
+      }
+
+      const admitted = yield* b.run(Effect.flatMap(SqlClient.SqlClient, (sql) => sql`SELECT id FROM session`))
+
+      assert.isAtLeast(admitted.length, 1, "B kept the run it had admitted")
+    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
   it.effect("results written while A is away, or after machine rm, arrive once when A connects again", () =>
