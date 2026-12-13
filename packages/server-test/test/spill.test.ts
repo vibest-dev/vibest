@@ -25,7 +25,7 @@ import { PROTOCOL } from "@vibest/schema/version"
 import * as Server from "@vibest/server/server"
 import * as TcpListener from "@vibest/server/tcp-listener"
 import { CLAUDE, makeRepository, newSessionId, projectOf, testLayer } from "@vibest/testkit/fakes"
-import { peerSession, served as unixServed, twoMachines } from "@vibest/testkit/machines-fakes"
+import { peerSession, served as unixServed, twoMachines, twoMachinesFrom } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
 import { SchemaType } from "@vibest/util/schema-type"
 import { Duration, Effect, Layer } from "effect"
@@ -264,7 +264,7 @@ describe("an answer over SPILL_BYTES", () => {
 
   it.live("from another machine over TCP is written on the caller's machine, as on the Unix socket", () =>
     Effect.gen(function* () {
-      const { a, b } = yield* twoMachines({ servedA: servedWithTcp })
+      const { a, b } = yield* twoMachinesFrom(servedWithTcp)
       const tcp = yield* a.run(TcpListener.Service)
       const onB = { [PROTOCOL_HEADER]: String(PROTOCOL), [PROJECT_HEADER]: b.project }
       const title = "t".repeat(2_000)

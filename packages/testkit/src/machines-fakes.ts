@@ -288,22 +288,23 @@ export const REPOSITORY = { origin: REMOTE, head: COMMIT, commits: [COMMIT] }
 
 type DefaultServed = Layer.Success<ReturnType<typeof served>>
 
-export type Served<R extends DefaultServed = DefaultServed> = (options?: TestOptions) => Layer.Layer<R, any, any>
+export type Served = typeof served
 
-export const repoStack = <R extends DefaultServed = DefaultServed>(
+export const repoStackFrom = <A, E, R>(
+  makeServed: DefaultServed extends A ? (options?: TestOptions) => Layer.Layer<A, E, R> : never,
   net?: Net,
   options: TestOptions = {},
   remote = REMOTE,
-  makeServed?: Served<R>,
 ) =>
   Effect.gen(function* () {
     const runs: Array<RunInput> = []
     const transport = net === undefined ? {} : { transport: net.transport() }
-    const serve: Served<R> = makeServed ?? served
-    const layer = serve({ ...transport, ...options, sessions: options.sessions ?? fakeRuns(runs) })
+    const layer = makeServed({ ...transport, ...options, sessions: options.sessions ?? fakeRuns(runs) })
     const context = yield* Layer.build(layer)
 
-    const run = <A, E, Req>(effect: Effect.Effect<A, E, Req>) => Effect.provideContext(effect, context)
+    const run = <Success, Error, Req>(effect: Effect.Effect<Success, Error, Req>) =>
+      Effect.provideContext(effect, context)
+
     const layout = yield* run(Layout)
 
     const db = {
@@ -317,7 +318,7 @@ export const repoStack = <R extends DefaultServed = DefaultServed>(
     yield* (yield* run(FakeGit)).repository(directory, { ...REPOSITORY, origin: remote })
     const project = yield* db.project.createProject(directory, [{ path: directory, url: remote }])
     const raw = yield* connect(layout.socket)
-    const cli = <A, E>(effect: Effect.Effect<A, E>) => withHeaders(effect, cliHeaders())
+    const cli = <Success, Error>(effect: Effect.Effect<Success, Error>) => withHeaders(effect, cliHeaders())
 
     const as = (remote: string, aProject: string, by = A_ENTRY) =>
       Effect.gen(function* () {
@@ -328,7 +329,7 @@ export const repoStack = <R extends DefaultServed = DefaultServed>(
           peerHeaders(remote),
         )
 
-        const call = <A, E>(effect: Effect.Effect<A, E>) =>
+        const call = <Success, Error>(effect: Effect.Effect<Success, Error>) =>
           withHeaders(effect, peerHeaders(remote, { projectId: aProject, ...(by !== "user" && { sessionId: by }) }))
 
         return Object.assign(call, {
@@ -341,7 +342,10 @@ export const repoStack = <R extends DefaultServed = DefaultServed>(
         })
       })
 
-    const start = (call: <A, E>(effect: Effect.Effect<A, E>) => Effect.Effect<A, E>, request = randomId()) =>
+    const start = (
+      call: <Success, Error>(effect: Effect.Effect<Success, Error>) => Effect.Effect<Success, Error>,
+      request = randomId(),
+    ) =>
       call(
         raw["server.remote"]["remote.run"]({
           payload: {
@@ -356,6 +360,9 @@ export const repoStack = <R extends DefaultServed = DefaultServed>(
 
     return { run, db, raw, cli, as, start, runs, directory, project, layout, id: (yield* run(Identity.Service)).id }
   })
+
+export const repoStack = (net?: Net, options: TestOptions = {}, remote = REMOTE, makeServed: Served = served) =>
+  repoStackFrom(makeServed, net, options, remote)
 
 export const entryOn = <
   S extends {
@@ -386,12 +393,35 @@ export const ssh = (destination: string) => ({ type: "ssh", destination }) as co
 
 export const onB = (address: string) => address.slice(address.indexOf("/") + 1)
 
-export const twoMachines = <R extends DefaultServed = DefaultServed>(
-  options: { readonly a?: TestOptions; readonly b?: TestOptions; readonly servedA?: Served<R> } = {},
+export const twoMachines = (
+  options: { readonly a?: TestOptions; readonly b?: TestOptions; readonly servedA?: Served } = {},
 ) =>
   Effect.gen(function* () {
     const net = new Net()
     const a = yield* repoStack(net, options.a, REMOTE, options.servedA)
+    const b = yield* repoStack(net, options.b)
+    net.route("b-host", b.layout.socket)
+    const { entryId, asEntry } = yield* entryOn(a)
+    yield* a.cli(
+      a.raw["server.machine"]["machine.add"]({
+        payload: { name: "mb", target: ssh("b-host") },
+      }),
+    )
+    yield* until(
+      a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
+      (rows) => rows[0]?.status === "connected",
+    )
+
+    return { net, a, b, entryId, asEntry }
+  })
+
+export const twoMachinesFrom = <A, E, R>(
+  servedA: DefaultServed extends A ? (options?: TestOptions) => Layer.Layer<A, E, R> : never,
+  options: { readonly a?: TestOptions; readonly b?: TestOptions } = {},
+) =>
+  Effect.gen(function* () {
+    const net = new Net()
+    const a = yield* repoStackFrom(servedA, net, options.a, REMOTE)
     const b = yield* repoStack(net, options.b)
     net.route("b-host", b.layout.socket)
     const { entryId, asEntry } = yield* entryOn(a)
