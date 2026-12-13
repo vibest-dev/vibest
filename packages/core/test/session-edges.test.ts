@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { dedupePairs, type EdgeSpec, expandEdgeSpec, projectSessionRefs } from "@vibest/core/session/sql-edges"
+import { Machine } from "@vibest/schema/machine"
 import { Effect } from "effect"
 
 const Spec = {
@@ -36,7 +37,7 @@ describe("projectSessionRefs ownership", () => {
 
   it("a peer whose alias equals the local hostname keeps the alias, not bare ownership", () => {
     assert.deepStrictEqual(projectSessionRefs([{ sessionId: "ses_2", machineId: "uuid-peer-c" }], names, self), [
-      { sessionId: "ses_2", machine: "host" },
+      { sessionId: "ses_2", machine: Machine.Name.make("host") },
     ])
   })
 
@@ -48,7 +49,7 @@ describe("projectSessionRefs ownership", () => {
 
   it("known peer presents as alias", () => {
     assert.deepStrictEqual(projectSessionRefs([{ sessionId: "ses_4", machineId: "uuid-peer-b" }], names, self), [
-      { sessionId: "ses_4", machine: "box-b" },
+      { sessionId: "ses_4", machine: Machine.Name.make("box-b") },
     ])
   })
 })

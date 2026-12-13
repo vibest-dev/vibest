@@ -640,9 +640,9 @@ describe("cross-machine directed session graph", () => {
       assert.strictEqual(got.session.sessionId, `mb/${rbId}`)
       assert.deepStrictEqual(
         [...got.session.to].sort(byId),
-        [{ sessionId: entryId }, { sessionId: rcId, machine: "mc" }].sort(byId),
+        [{ sessionId: entryId }, { sessionId: rcId, machine: MC }].sort(byId),
       )
-      assert.deepStrictEqual(toC, { sessionId: rcId, machine: "mc" })
+      assert.deepStrictEqual(toC, { sessionId: rcId, machine: MC })
 
       if (toC === undefined) return
 
@@ -659,7 +659,7 @@ describe("cross-machine directed session graph", () => {
       )
 
       assert.deepStrictEqual(round.edges, [
-        { from: { sessionId: rbId, machine: "mb" }, to: { sessionId: rcId, machine: "mc" } },
+        { from: { sessionId: rbId, machine: MB }, to: { sessionId: rcId, machine: MC } },
       ])
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
@@ -687,7 +687,7 @@ describe("cross-machine directed session graph", () => {
       assert.isNull(got.session.parentSessionId)
       assert.deepStrictEqual(
         [...got.session.to].sort(byId),
-        [{ sessionId: entryId }, { sessionId: rcId, machine: "mc" }].sort(byId),
+        [{ sessionId: entryId }, { sessionId: rcId, machine: MC }].sort(byId),
       )
       assert.isUndefined(got.session.to.find((ref) => ref.sessionId === `mb/${entryId}` || ref.machine === "mb"))
 
@@ -704,7 +704,7 @@ describe("cross-machine directed session graph", () => {
       )
 
       assert.deepStrictEqual(round.edges, [
-        { from: { sessionId: child, machine: "mb" }, to: { sessionId: rcId, machine: "mc" } },
+        { from: { sessionId: child, machine: MB }, to: { sessionId: rcId, machine: MC } },
       ])
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
@@ -720,7 +720,7 @@ describe("cross-machine directed session graph", () => {
       const byId = (left: { readonly sessionId: string }, right: { readonly sessionId: string }) =>
         left.sessionId.localeCompare(right.sessionId)
 
-      const expectedTo = [{ sessionId: entryId }, { sessionId: rcId, machine: "mc" }, { sessionId: `mb/${rbId}` }].sort(
+      const expectedTo = [{ sessionId: entryId }, { sessionId: rcId, machine: MC }, { sessionId: `mb/${rbId}` }].sort(
         byId,
       )
 

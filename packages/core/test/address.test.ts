@@ -285,7 +285,7 @@ describe("localization rewrites declared session references only", () => {
       assert.strictEqual(shown.parentSessionId, LOCAL)
       assert.strictEqual(shown.title, ID)
       assert.strictEqual(shown.task, ID)
-      assert.deepStrictEqual(shown.to, [{ sessionId: OTHER, machine: "mc" }])
+      assert.deepStrictEqual(shown.to, [{ sessionId: OTHER, machine: Machine.Name.make("mc") }])
       assert.strictEqual(calls.length, 1)
     }),
   )
