@@ -30,6 +30,7 @@ import { Requests } from "../requests.ts"
 export * as Forward from "./forward.ts"
 
 const STREAMED = /text\/event-stream|ndjson/
+const JSON_TYPE = /^application\/json(?:\s*;|$)/i
 
 const REFUSALS = [
   Forbidden,
@@ -151,70 +152,64 @@ const make = (callerOf: CallerOf) =>
       const localized = <A>(name: string, codec: Schema.Codec<A, unknown>, wire: Schema.Json) =>
         Address.project(sessionStore, name, Schema.decodeUnknownEffect(codec)(wire))
 
-      const projectResponse = (
+      const projectResponse = <A>(
         name: string,
-        endpoint: Endpoint,
-        status: number,
+        success: string | undefined,
+        codec: Schema.Codec<A, unknown>,
         wire: Schema.Json,
         get: Effect.Effect<Session.Info | undefined>,
       ) =>
         Effect.gen(function* () {
-          if (status === 200) {
-            switch (endpoint.identifier) {
-              case "session.get": {
-                const result = yield* localized(name, Session.Result, wire)
-                const [session] = yield* machines.viewSessions(name, [result.session])
+          switch (success) {
+            case "session.get": {
+              const result = yield* localized(name, Session.Result, wire)
+              const [session] = yield* machines.viewSessions(name, [result.session])
 
-                return { ...result, session }
-              }
+              return { ...result, session }
+            }
 
-              case "session.list": {
-                const page = yield* localized(name, SessionPage, wire)
+            case "session.list": {
+              const page = yield* localized(name, SessionPage, wire)
 
-                return { ...page, data: yield* machines.viewSessions(name, page.data) }
-              }
+              return { ...page, data: yield* machines.viewSessions(name, page.data) }
+            }
 
-              case "issue.get": {
-                const result = yield* localized(name, Issue.Result, wire)
+            case "issue.get": {
+              const result = yield* localized(name, Issue.Result, wire)
 
-                return { ...result, sessions: yield* machines.viewSessions(name, result.sessions) }
-              }
+              return { ...result, sessions: yield* machines.viewSessions(name, result.sessions) }
+            }
 
-              case "experimental.session.log": {
-                const page = yield* Schema.decodeUnknownEffect(SessionLog)(wire)
+            case "experimental.session.log": {
+              const page = yield* Schema.decodeUnknownEffect(SessionLog)(wire)
 
-                return { ...page, data: yield* Address.localizedStored(sessionStore, name, page.data) }
-              }
+              return { ...page, data: yield* Address.localizedStored(sessionStore, name, page.data) }
+            }
 
-              case "project.list": {
-                const page = yield* localized(name, ProjectPage, wire)
+            case "project.list": {
+              const page = yield* localized(name, ProjectPage, wire)
 
-                return { ...page, data: page.data.map((info) => onMachine(info, name)) }
-              }
+              return { ...page, data: page.data.map((info) => onMachine(info, name)) }
+            }
 
-              case "session.status": {
-                const statuses = yield* localized(name, Session.Statuses, wire)
+            case "session.status": {
+              const statuses = yield* localized(name, Session.Statuses, wire)
 
-                return Record.map(statuses, (status) => ({ ...status, machine: name }))
-              }
+              return Record.map(statuses, (status) => ({ ...status, machine: name }))
+            }
 
-              case "session.read": {
-                const screen = yield* Schema.decodeUnknownEffect(Session.Screen)(wire)
-                const row = yield* get
-                const shown = row === undefined ? undefined : (yield* machines.viewTerminals(name, [row]))[0]
+            case "session.read": {
+              const screen = yield* Schema.decodeUnknownEffect(Session.Screen)(wire)
+              const row = yield* get
+              const shown = row === undefined ? undefined : (yield* machines.viewTerminals(name, [row]))[0]
 
-                return {
-                  ...screen,
-                  ...(shown?.terminal != null && { terminal: shown.terminal }),
-                  ...(shown?.view !== undefined && { view: shown.view }),
-                }
+              return {
+                ...screen,
+                ...(shown?.terminal != null && { terminal: shown.terminal }),
+                ...(shown?.view !== undefined && { view: shown.view }),
               }
             }
           }
-
-          const codec = endpoint.responses.get(status)
-
-          if (codec === undefined) return wire
 
           return yield* Schema.encodeEffect(codec)(yield* localized(name, codec, wire))
         })
@@ -262,19 +257,20 @@ const make = (callerOf: CallerOf) =>
             )
 
           const text = yield* response.text
+          const { status } = response
+          const options = { status, ...(contentType !== undefined && { contentType }) }
+          const codec = endpoint.responses.get(status)
+
+          if (codec === undefined || text === "" || contentType === undefined || !JSON_TYPE.test(contentType))
+            return HttpServerResponse.text(text, options)
+
           const value = parsed(text)
 
-          const shown = Option.isSome(value)
-            ? yield* projectResponse(name, endpoint, response.status, value.value, get).pipe(
-                Effect.orDie,
-                Effect.map((result) => JSON.stringify(result)),
-              )
-            : text
+          if (Option.isNone(value)) return HttpServerResponse.text(text, options)
+          const success = status === 200 ? endpoint.identifier : undefined
+          const shown = yield* projectResponse(name, success, codec, value.value, get).pipe(Effect.orDie)
 
-          return HttpServerResponse.text(shown, {
-            status: response.status,
-            ...(contentType !== undefined && { contentType }),
-          })
+          return HttpServerResponse.text(JSON.stringify(shown), options)
         })
 
       const named = (id: string, raw: Uint8Array) =>

@@ -8,18 +8,23 @@ import { Effect } from "effect"
 describe("M10 a session reads the machines", () => {
   it.effect("a forwarded 404 qualifies only the structured reference in the generated client's error", () =>
     Effect.gen(function* () {
-      const { a } = yield* twoMachines()
+      const { a, b } = yield* twoMachines()
       const missing = "ses_0123456789abABCDEFGHIJ0123"
       const sessionId = `mb/${missing}`
+      const original = yield* Effect.flip(
+        b.cli(b.raw["server.session"]["session.get"]({ params: { sessionId: missing } })),
+      )
       const error = yield* Effect.flip(a.cli(a.raw["server.session"]["session.get"]({ params: { sessionId } })))
 
+      assert.ok(original instanceof SessionNotFound)
       assert.ok(error instanceof SessionNotFound)
       assert.strictEqual(error.sessionId, sessionId)
-      assert.strictEqual(error.message, `no session ${missing}`)
+      assert.strictEqual(error.message, original.message)
+      assert.strictEqual(error.action, original.action)
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
-  it.effect("a forwarded session log qualifies each payload and aggregate but leaves message text alone", () =>
+  it.effect("forwarding preserves empty acknowledgments and qualifies log IDs without editing message text", () =>
     Effect.gen(function* () {
       const { a, asEntry } = yield* twoMachines()
       const api = a.raw["server.session"]
@@ -31,6 +36,7 @@ describe("M10 a session reads the machines", () => {
       const params = { sessionId }
       const text = onB(sessionId)
 
+      assert.isUndefined(yield* a.cli(api["session.seen"]({ params, payload: { finishedTurns: 0 } })))
       yield* a.cli(api["session.send"]({ params, payload: { text } }))
       const page = yield* a.cli(api["experimental.session.log"]({ params, query: {} }))
 
