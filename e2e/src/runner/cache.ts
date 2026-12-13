@@ -54,7 +54,9 @@ const sourceImports = (text: string) => {
   return imports
 }
 
-export const scenario = async (file: string) => {
+export type Sources = readonly [string, ...Array<string>]
+
+export const scenario = async (...sources: Sources) => {
   const files = new Map<string, Buffer>()
 
   const visit = async (source: string): Promise<void> => {
@@ -70,10 +72,11 @@ export const scenario = async (file: string) => {
     }
   }
 
-  await visit(file)
+  for (const source of sources) await visit(source)
   const sorted = [...files.keys()].sort()
+  const root = path.dirname(sources[0])
 
-  return sha(...sorted.map((f) => path.relative(path.dirname(file), f)), ...sorted.map((f) => files.get(f)!))
+  return sha(...sorted.map((f) => path.relative(root, f)), ...sorted.map((f) => files.get(f)!))
 }
 
 const writtenByHarness = (rel: string) => /^claude\/(tsconfig\.json$|\.claude-plugin\/types\/)/.test(rel)
@@ -114,12 +117,12 @@ export const cacheKeys = async (o: {
     stablePath(env.PATH ?? ""),
   )
 
-  const areas = new Map<string, Promise<string>>()
+  const areas = new Map<Sources, Promise<string>>()
 
-  return (area: string, id: string) => {
-    if (!areas.has(area)) areas.set(area, scenario(path.join(src, "scenarios", `${area}.ts`)))
+  return (sources: Sources, id: string) => {
+    if (!areas.has(sources)) areas.set(sources, scenario(...sources))
 
-    return areas.get(area)!.then((file) => sha(base, file, id))
+    return areas.get(sources)!.then((digest) => sha(base, digest, id))
   }
 }
 

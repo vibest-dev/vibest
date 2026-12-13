@@ -804,4 +804,7 @@ const envelopeChecks: ReadonlyArray<Check> = [
   },
 ]
 
-export default [...checks, ...sendChecks, ...executionErrorChecks, ...envelopeChecks]
+export default {
+  source: import.meta.filename,
+  checks: [...checks, ...sendChecks, ...executionErrorChecks, ...envelopeChecks],
+}

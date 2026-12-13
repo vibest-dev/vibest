@@ -251,4 +251,4 @@ const checks: ReadonlyArray<Check> = [
   },
 ]
 
-export default checks
+export default { source: import.meta.filename, checks }

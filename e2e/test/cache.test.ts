@@ -3,6 +3,7 @@ import fs from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 
+import { checks } from "../src/catalog.ts"
 import { cacheKeys, rememberPasses, scenario } from "../src/runner/cache.ts"
 
 const temp = () => fs.mkdtemp(path.join(os.tmpdir(), "vbe-cache-test-"))
@@ -67,6 +68,30 @@ describe("cache key", () => {
     expect(await scenario(entry)).toBe(before)
   })
 
+  test("each check keeps its full area even when selected by id", () => {
+    const primary = checks.find((c) => c.id === "M1")!
+    const extra = checks.find((c) => c.id === "M11")!
+    expect(extra.sources).toBe(primary.sources)
+    expect(extra.sources).toContain(require.resolve("../src/scenarios/machines-repositories.ts"))
+    expect(extra.sources).toContain(require.resolve("../src/scenarios/coverage.ts"))
+  })
+
+  test("hashes the whole area, including imports unique to a second group", async () => {
+    const root = await temp()
+    const primary = path.join(root, "primary.ts")
+    const extra = path.join(root, "extra.ts")
+    const helper = path.join(root, "helper.ts")
+    await fs.writeFile(primary, "export {}")
+    await fs.writeFile(extra, 'import "./helper.ts"')
+    await fs.writeFile(helper, "export const value = 1")
+
+    const before = await scenario(primary, extra)
+    const unrelated = await scenario(primary)
+    await fs.writeFile(helper, "export const value = 2")
+    expect(await scenario(primary, extra)).not.toBe(before)
+    expect(await scenario(primary)).toBe(unrelated)
+  })
+
   test("rejects incomplete keys when a local import cannot be resolved", async () => {
     const root = await temp()
     const entry = path.join(root, "area.ts")
@@ -103,7 +128,8 @@ describe("cache key", () => {
       userFiles: {},
     })
 
-    const before = await key("server", "D1")
+    const { sources } = checks.find((c) => c.id === "D1")!
+    const before = await key(sources, "D1")
     await fs.writeFile(compiled, "core 2")
 
     const after = await (
@@ -114,7 +140,7 @@ describe("cache key", () => {
         method: "npm",
         userFiles: {},
       })
-    )("server", "D1")
+    )(sources, "D1")
 
     expect(after).not.toBe(before)
   }, 60_000)

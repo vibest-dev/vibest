@@ -991,4 +991,6 @@ const mcp: ReadonlyArray<Check> = [
   },
 ]
 
-export default { automation, codemode: [...codemode, ...mcp], harness, machines, update, delivery, exits }
+const groups = { automation, codemode: [...codemode, ...mcp], harness, machines, update, delivery, exits }
+
+export default (area: keyof typeof groups) => ({ source: import.meta.filename, checks: groups[area] })

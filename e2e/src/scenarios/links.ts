@@ -136,4 +136,4 @@ const S67: Check = {
   },
 }
 
-export default [S67]
+export default { source: import.meta.filename, checks: [S67] }

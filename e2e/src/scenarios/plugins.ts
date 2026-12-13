@@ -669,4 +669,4 @@ export default Plugin.define({
   },
 ]
 
-export default [...checks, ...pluginSessions]
+export default { source: import.meta.filename, checks: [...checks, ...pluginSessions] }

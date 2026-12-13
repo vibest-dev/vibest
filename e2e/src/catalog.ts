@@ -36,41 +36,41 @@ import steer from "./scenarios/steer.ts"
 import terminalStatus from "./scenarios/terminal-status.ts"
 import update from "./scenarios/update.ts"
 
-export const areas = {
-  agents,
-  agy,
-  server,
-  project: [...project, ...issueAttention],
-  plugins,
-  harness: [...harness, ...gaps.harness],
-  integration,
-  update: [...update, ...gaps.update],
-  start,
-  inbox,
-  exits: [...exits, ...gaps.exits],
-  restart: [...restart, ...restartEntry, ...restartHc],
-  hc: [...hc, ...hcTerminals],
-  rex,
-  opencode,
-  sessions,
-  delivery: [...delivery, ...steer, ...links, ...gaps.delivery],
-  routing,
-  entry: entrySession,
-  machines: [
-    ...machines,
-    ...machinesSessions,
-    ...machinesRepositories,
-    ...machinesStates,
-    ...machinesHerdr,
-    ...gaps.machines,
-  ],
-  "terminal-status": terminalStatus,
-  auth,
-  secrets,
-  codemode: [...codemode, ...gaps.codemode],
-  automation: [...automation, ...gaps.automation],
-} satisfies Record<string, ReadonlyArray<Check>>
+type Group = { readonly source: string; readonly checks: ReadonlyArray<Check> }
 
-export const checks = Object.entries(areas).flatMap(([area, list]) =>
-  list.map((check) => ({ area, check, id: check.id })),
+const area = (first: Group, ...rest: Array<Group>) => ({
+  sources: [first.source, ...rest.map((group) => group.source)] as const,
+  checks: [first, ...rest].flatMap((group) => group.checks),
+})
+
+export const areas = {
+  agents: area(agents),
+  agy: area(agy),
+  server: area(server),
+  project: area(project, issueAttention),
+  plugins: area(plugins),
+  harness: area(harness, gaps("harness")),
+  integration: area(integration),
+  update: area(update, gaps("update")),
+  start: area(start),
+  inbox: area(inbox),
+  exits: area(exits, gaps("exits")),
+  restart: area(restart, restartEntry, restartHc),
+  hc: area(hc, hcTerminals),
+  rex: area(rex),
+  opencode: area(opencode),
+  sessions: area(sessions),
+  delivery: area(delivery, steer, links, gaps("delivery")),
+  routing: area(routing),
+  entry: area(entrySession),
+  machines: area(machines, machinesSessions, machinesRepositories, machinesStates, machinesHerdr, gaps("machines")),
+  "terminal-status": area(terminalStatus),
+  auth: area(auth),
+  secrets: area(secrets),
+  codemode: area(codemode, gaps("codemode")),
+  automation: area(automation, gaps("automation")),
+}
+
+export const checks = Object.entries(areas).flatMap(([area, { sources, checks }]) =>
+  checks.map((check) => ({ area, check, id: check.id, sources })),
 )
