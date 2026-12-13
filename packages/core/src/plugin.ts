@@ -75,7 +75,7 @@ export const builtinsNode = LayerNode.make({
   deps: [],
 })
 
-type Running = {
+type Running = Hooks.Activation & {
   readonly candidate: Loaded
   readonly scope: Scope.Closeable
   broken: string | undefined
@@ -217,7 +217,7 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
     const setUp = Effect.fnUntraced(function* (candidate: Loaded, stats: Stats, contextFor: ContextFor) {
       const plugin = candidate.plugin
       const scope = yield* Scope.fork(root)
-      const running: Running = { candidate, scope, broken: undefined }
+      const running: Running = { candidate, scope, broken: undefined, startPhase: plugin.startPhase ?? "route" }
 
       const report = (failure: Registry.Failure, refresh: Effect.Effect<void>) => {
         running.broken = `${failure.state}.transform threw: ${messageOf(failure.cause)}`
@@ -488,7 +488,7 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
         const decisions: Record<string, string> = {}
         Object.assign(decisions, launch?.decisions)
 
-        Object.assign(event, launch?.choice ?? inherit)
+        Object.assign(event, launch?.choice)
 
         const route = (draft: VibestPlugin.SessionStartBefore, plugin: string) => {
           const fields = routed(event, draft)
@@ -499,9 +499,24 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
           return changes
         }
 
-        const stopped = yield* Hooks.dispatch("session.start.before", entries, event, route, trace, root, timeout)
+        const phases = Object.groupBy(entries, (entry) => entry.activation.startPhase)
 
-        if (stopped !== undefined) return yield* refusal(stopped)
+        const dispatch = (hooks: typeof entries) =>
+          Hooks.dispatch("session.start.before", hooks, event, route, trace, root, timeout).pipe(
+            Effect.flatMap((stopped) => (stopped === undefined ? Effect.void : Effect.fail(refusal(stopped)))),
+          )
+
+        yield* dispatch(phases.route ?? [])
+
+        if (event.harness === undefined && decisions.harness === undefined) {
+          event.harness = inherit?.harness
+
+          if (decisions.provider === undefined) event.provider ??= inherit?.provider
+
+          if (decisions.model === undefined) event.model ??= inherit?.model
+
+          if (event.harness === undefined && phases.fallback !== undefined) yield* dispatch(phases.fallback)
+        }
 
         return {
           prompt: event.prompt,

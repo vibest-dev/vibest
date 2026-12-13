@@ -6,6 +6,7 @@ export const DEFAULT_HARNESS = "claude"
 export const harnessDefaultPlugin = (configured: Effect.Effect<string | undefined> = Effect.undefined) =>
   Plugin.define({
     id: "vibest.harness-default",
+    startPhase: "fallback",
     effect: (context) =>
       context.session.hook("start.before", (event) =>
         Effect.gen(function* () {

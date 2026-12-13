@@ -28,8 +28,9 @@ a runtime that is not installed or not started is a note, not a problem, so a ma
 
 ## H5. A run inherits the caller's harness
 
-`vibest run` without a harness takes the caller's harness, provider and model: from the session that runs it. Naming a
-harness drops the provider and model. With nothing to inherit and nothing choosing a harness (the builtin default removed
+For a local `vibest run`, hooks see caller and agent selections before inheritance. If no harness is selected, the
+caller supplies the missing harness, provider and model after the hooks. Selecting a harness, even the same one,
+takes no provider or model from the caller. With nothing to inherit and nothing choosing a harness (the builtin default removed
 with `"-vibest.harness-default"`, or Claude not available, and no plugin picking one), it fails saying there is no harness to
 inherit; otherwise the default applies (H7).
 

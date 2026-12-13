@@ -27,6 +27,7 @@ export default Plugin.define({
     Effect.gen(function* () {
       yield* context.session.hook("start.before", (event) =>
         Effect.sync(() => {
+          if (event.harness !== undefined || event.provider !== undefined || event.model !== undefined) return
           if (event.prompt.startsWith("ask:")) event.harness = "pi"
         }),
       )
@@ -62,6 +63,7 @@ export default Plugin.define({
   id: "my-plugin",
   setup: async (context) => {
     await context.session.hook("start.before", (event) => {
+      if (event.harness !== undefined || event.provider !== undefined || event.model !== undefined) return
       if (event.prompt.startsWith("ask:")) event.harness = "pi"
     })
 
@@ -261,9 +263,14 @@ into the session. The entry session does not submit this prompt.
 | `provider`        | `string \| undefined`         | write      | the provider, for a harness that has several                                             | `SessionStart.provider`                          |
 | `model`           | `string \| undefined`         | write      | the model id                                                                             | `SessionStart.model`                             |
 
-The values start as the caller and the agent definition set them (`--harness`, `--provider`, `--model`, the agent's
-own choice, or what a handoff inherits). A later plugin sees and may overwrite an earlier one's choice; the session's
-routing record names which plugin decided each field.
+Hooks see caller and agent selections before parent or global defaults. On a new child, missing launch fields
+start as `undefined`, even when the parent has a model.
+A later hook sees earlier edits. To respect an existing choice, leave the launch alone when any of `harness`,
+`provider` or `model` is set. If no one selects a harness, missing fields come from the parent after routing.
+Selecting a harness, even the parent's, takes none of the parent's defaults. A hook that needs to clear a parent's
+defaults must now select a harness, not assign `undefined` to an already absent field. Handoffs still start with
+the requested switch applied to the current launch. If no harness was selected or inherited, the enabled
+global default runs last. The routing record names which plugin changed each field.
 
 **Refuse**: fail with `new SessionRefused({ reason })` (the Promise form throws it). The start fails before any terminal or worktree exists, and the
 caller (for example `vibest run`) prints the reason. **Crash or timeout**: the start fails the same way with
@@ -560,7 +567,7 @@ export default Plugin.define({
         Effect.sync(() => {
           const ready = (id: string) => event.harnesses.some((h) => h.harnessId === id && h.status.type === "available")
 
-          if (event.harness !== undefined) return
+          if (event.harness !== undefined || event.provider !== undefined || event.model !== undefined) return
           event.harness = event.prompt.startsWith("ask:") && ready("pi") ? "pi" : "claude"
         }),
       )

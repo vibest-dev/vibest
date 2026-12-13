@@ -117,7 +117,7 @@ export default Plugin.define({
   id: "promised",
   setup: async (ctx) => {
     await ctx.session.hook("start.before", async (e) => {
-      if (e.prompt.includes("done-promised")) e.provider = "second"
+      if (e.harness === undefined && e.prompt.includes("done-promised")) e.provider = "second"
     })
     void (async () => {
       for await (const fact of ctx.event.subscribe({ types: ["session.execution.succeeded"] }))
