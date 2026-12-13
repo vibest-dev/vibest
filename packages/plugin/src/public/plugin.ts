@@ -130,13 +130,9 @@ export interface PromisePlugin {
   readonly setup: (context: PromiseContext) => Promise<Cleanup | void> | Cleanup | void
 }
 
-type EffectOnly = Plugin & { readonly setup?: never }
+type Defined = (Plugin & { readonly setup?: never }) | (PromisePlugin & { readonly effect?: never })
 
-type SetupOnly = PromisePlugin & { readonly effect?: never }
-
-export function define<const P extends EffectOnly>(plugin: P): P
-export function define<const P extends SetupOnly>(plugin: P): P
-export function define(plugin: EffectOnly | SetupOnly) {
+export const define = <P extends Defined>(plugin: P): P => {
   const effect = Predicate.hasProperty(plugin, "effect") && Predicate.isFunction(plugin.effect)
   const setup = Predicate.hasProperty(plugin, "setup") && Predicate.isFunction(plugin.setup)
 
