@@ -1,13 +1,12 @@
 import { assert, describe, it } from "@effect/vitest"
+import { Agents } from "@vibest/core/agent/registry"
+import { harnessesLayer, runtimesLayer, subscriptionsLayer } from "@vibest/core/fakes/harnesses"
+import { agentPlugin } from "@vibest/plugin-builtins/agent"
+import { harnessDefaultPlugin } from "@vibest/plugin-builtins/harness-default"
 import { memoryPluginHost } from "@vibest/testkit/bun"
 import { makePlugins } from "@vibest/testkit/session"
 import { testIdentity } from "@vibest/testkit/unit-helpers"
 import { Effect } from "effect"
-
-import { harnessesLayer, runtimesLayer, subscriptionsLayer } from "../../core/fakes/harnesses.ts"
-import { Agents } from "../../core/src/agent/registry.ts"
-import { agentPlugin } from "../../plugin-builtins/src/agent.ts"
-import { harnessDefaultPlugin } from "../../plugin-builtins/src/harness-default.ts"
 
 const facts = (parentSessionId?: string) => ({
   directory: "/r",

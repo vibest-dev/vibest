@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
+import { tempDirectory } from "@vibest/core/fakes/directory"
 import {
   boardOf,
   configuredMcpServers,
@@ -10,8 +11,6 @@ import { Session } from "@vibest/schema/session"
 import * as Platform from "@vibest/testkit/bun"
 import { testIdentity } from "@vibest/testkit/unit-helpers"
 import { Deferred, Effect, Fiber, FileSystem, Path } from "effect"
-
-import { tempDirectory } from "../../core/fakes/directory.ts"
 
 const promptOf = (dir: string, text: { preferences: string; memory: string }) =>
   systemPrompt({ system: "You are an agent.\n", id: "a", projectDir: dir, agents: [], ...text })

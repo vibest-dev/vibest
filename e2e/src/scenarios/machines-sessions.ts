@@ -1,9 +1,9 @@
 import fs from "node:fs/promises"
 import path from "node:path"
 
+import { ENVIRONMENT_ID_HEADER, PROJECT_HEADER } from "@vibest/schema/headers"
 import { Predicate } from "effect"
 
-import { ENVIRONMENT_ID_HEADER, PROJECT_HEADER } from "../../../packages/schema/src/headers.ts"
 import type { Check } from "../check.ts"
 import { ask } from "../fake-model.ts"
 import { vibestdAs } from "../world-http.ts"
@@ -398,4 +398,4 @@ const checks: ReadonlyArray<Check> = [
   },
 ]
 
-export default checks
+export default { source: import.meta.filename, checks }

@@ -18,6 +18,7 @@
     "@vibest/client": "workspace:*",
     "@vibest/core": "workspace:*",
     "@vibest/plugin": "workspace:*",
+    "@vibest/plugin-builtins": "workspace:*",
     "@vibest/protocol": "workspace:*",
     "@vibest/runtime-herdr": "workspace:*",
     "@vibest/schema": "workspace:*",

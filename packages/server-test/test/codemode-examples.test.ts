@@ -3,8 +3,7 @@ import path from "node:path"
 
 import { assert, describe, it } from "@effect/vitest"
 import { checkToolCalls } from "@vibest/codemode/check"
-
-import { VibestApiTools } from "../../server/src/codemode/vibest-api-tools.ts"
+import { VibestApiTools } from "@vibest/server/codemode/vibest-api-tools"
 
 const ROOT = path.resolve(import.meta.dirname, "../../..")
 const SOURCES = ["skills", "docs/features"]

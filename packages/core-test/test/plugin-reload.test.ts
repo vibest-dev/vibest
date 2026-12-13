@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
+import { runtimesLayer, harnessesLayer } from "@vibest/core/fakes/harnesses"
 import { Subscriptions } from "@vibest/core/harness/subscriptions"
 import {
   type Candidate,
@@ -19,7 +20,6 @@ import * as Platform from "@vibest/testkit/platform"
 import { Clock, Duration, Deferred, Effect, Fiber, FileSystem, Layer, Logger, Path, References, Schedule } from "effect"
 import { TestClock } from "effect/testing"
 
-import { runtimesLayer, harnessesLayer } from "../../core/fakes/harnesses.ts"
 import { candidate, event, host, supervise as supervisePlugins } from "./plugin-host.ts"
 
 const events: Array<string> = []

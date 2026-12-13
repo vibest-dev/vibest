@@ -1,15 +1,10 @@
 import fs from "node:fs/promises"
 import path from "node:path"
 
+import { HARNESS_HEADER, PROJECT_HEADER, PROTOCOL_HEADER, SESSION_HEADER } from "@vibest/schema/headers"
+import { PROTOCOL } from "@vibest/schema/version"
 import type { Schema } from "effect"
 
-import {
-  HARNESS_HEADER,
-  PROJECT_HEADER,
-  PROTOCOL_HEADER,
-  SESSION_HEADER,
-} from "../../../packages/schema/src/headers.ts"
-import { PROTOCOL } from "../../../packages/schema/src/version.ts"
 import type { Check } from "../check.ts"
 import { answerFolderTrust, typeAndEnter } from "../drivers/claude.ts"
 import {
@@ -805,4 +800,4 @@ const checks: ReadonlyArray<Check> = [
   },
 ]
 
-export default checks
+export default { source: import.meta.filename, checks }

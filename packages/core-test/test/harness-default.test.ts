@@ -1,4 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
+import { harnessesLayer, runtimesLayer, subscriptionsLayer } from "@vibest/core/fakes/harnesses"
+import { harnessDefaultPlugin } from "@vibest/plugin-builtins/harness-default"
 import { Plugin } from "@vibest/plugin/builtin"
 import { agentsLayer } from "@vibest/testkit/agents"
 import { memoryPluginHost } from "@vibest/testkit/bun"
@@ -6,8 +8,6 @@ import { makePlugins } from "@vibest/testkit/session"
 import { testIdentity } from "@vibest/testkit/unit-helpers"
 import { Effect } from "effect"
 
-import { harnessesLayer, runtimesLayer, subscriptionsLayer } from "../../core/fakes/harnesses.ts"
-import { harnessDefaultPlugin } from "../../plugin-builtins/src/harness-default.ts"
 import { candidate, host } from "./plugin-host.ts"
 
 const event = (harness: string | undefined, claude: boolean) => ({

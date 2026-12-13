@@ -314,6 +314,12 @@ importers:
       '@types/bun':
         specifier: 'catalog:'
         version: 1.4.5
+      '@vibest/client':
+        specifier: workspace:*
+        version: link:../packages/client
+      '@vibest/protocol':
+        specifier: workspace:*
+        version: link:../packages/protocol
       '@vibest/typescript':
         specifier: workspace:*
         version: link:../tools/typescript
@@ -366,6 +372,9 @@ importers:
       '@vibest/plugin':
         specifier: workspace:*
         version: link:../plugin
+      '@vibest/plugin-builtins':
+        specifier: workspace:*
+        version: link:../plugin-builtins
       '@vibest/protocol':
         specifier: workspace:*
         version: link:../protocol
@@ -540,6 +549,9 @@ importers:
       '@vibest/plugin':
         specifier: workspace:*
         version: link:../plugin
+      '@vibest/plugin-builtins':
+        specifier: workspace:*
+        version: link:../plugin-builtins
       '@vibest/protocol':
         specifier: workspace:*
         version: link:../protocol

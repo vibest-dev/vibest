@@ -41,26 +41,42 @@ const version = async (argv: ReadonlyArray<string>, env: Record<string, string>)
   return `${argv[0]} ${out.match(/\d+\.\d+\.\d+[\w.+-]*/)?.[0] ?? out.trim()}`
 }
 
-const closure = async (file: string, seen: Set<string>) => {
-  if (seen.has(file)) return
-  const text = await fs.readFile(file, "utf8").catch(() => undefined)
+const scanner = new Bun.Transpiler({ loader: "ts", target: "bun" })
 
-  if (text === undefined) return
-  seen.add(file)
+const sourceImports = (text: string) => {
+  const imports = new Set(scanner.scan(text).imports.map((item) => item.path))
+  const typeDeclarations = /(?:^|;)\s*(?:import|export)\s+(?:type\b|\{\s*type\b)[^"';`]*?\bfrom\s*["']([^"']+)["']/gm
+  const typeQueries = /\bimport\s*\(\s*["']([^"']+)["']/g
 
-  for (const m of text.matchAll(/(?:from|import)\s*\(?\s*"(\.{1,2}\/[^"]+\.ts)"/g))
-    await closure(path.resolve(path.dirname(file), m[1]!), seen)
+  for (const pattern of [typeDeclarations, typeQueries])
+    for (const match of text.matchAll(pattern)) imports.add(match[1]!)
+
+  return imports
 }
 
-export const scenario = async (file: string) => {
-  const files = new Set<string>()
-  await closure(file, files)
-  const sorted = [...files].sort()
+export type Sources = readonly [string, ...Array<string>]
 
-  return sha(
-    ...sorted.map((f) => path.relative(path.dirname(file), f)),
-    ...(await Promise.all(sorted.map((f) => fs.readFile(f)))),
-  )
+export const scenario = async (...sources: Sources) => {
+  const files = new Map<string, Buffer>()
+
+  const visit = async (source: string): Promise<void> => {
+    if (files.has(source)) return
+    const contents = await fs.readFile(source)
+    files.set(source, contents)
+
+    if (!/\.[cm]?[jt]s$/.test(source)) return
+
+    for (const specifier of sourceImports(contents.toString())) {
+      if (!/^(?:\.{1,2}\/|@vibest\/|#)/.test(specifier)) continue
+      await visit(Bun.resolveSync(specifier, path.dirname(source)))
+    }
+  }
+
+  for (const source of sources) await visit(source)
+  const sorted = [...files.keys()].sort()
+  const root = path.dirname(sources[0])
+
+  return sha(...sorted.map((f) => path.relative(root, f)), ...sorted.map((f) => files.get(f)!))
 }
 
 const writtenByHarness = (rel: string) => /^claude\/(tsconfig\.json$|\.claude-plugin\/types\/)/.test(rel)
@@ -101,12 +117,12 @@ export const cacheKeys = async (o: {
     stablePath(env.PATH ?? ""),
   )
 
-  const areas = new Map<string, Promise<string>>()
+  const areas = new Map<Sources, Promise<string>>()
 
-  return (area: string, id: string) => {
-    if (!areas.has(area)) areas.set(area, scenario(path.join(src, "scenarios", `${area}.ts`)))
+  return (sources: Sources, id: string) => {
+    if (!areas.has(sources)) areas.set(sources, scenario(...sources))
 
-    return areas.get(area)!.then((file) => sha(base, file, id))
+    return areas.get(sources)!.then((digest) => sha(base, digest, id))
   }
 }
 

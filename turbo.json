@@ -23,7 +23,8 @@
         "$TURBO_ROOT$/packages/harness-*/{package.json,README.md,LICENSE}",
         "$TURBO_ROOT$/NOTICE",
         "$TURBO_ROOT$/tools/harness-build/{package.json,src/**}",
-        "$TURBO_ROOT$/skills/**"
+        "$TURBO_ROOT$/skills/**",
+        "!$TURBO_ROOT$/skills/.turbo/*.log"
       ],
       "outputs": ["dist/**", "!dist/npm/**", "!dist/github/**"]
     },
@@ -36,7 +37,8 @@
         "$TURBO_ROOT$/packages/harness-*/{package.json,README.md,LICENSE}",
         "$TURBO_ROOT$/NOTICE",
         "$TURBO_ROOT$/tools/harness-build/{package.json,src/**}",
-        "$TURBO_ROOT$/skills/**"
+        "$TURBO_ROOT$/skills/**",
+        "!$TURBO_ROOT$/skills/.turbo/*.log"
       ],
       "outputs": ["dist/npm/**", "dist/github/**"]
     },
@@ -62,7 +64,12 @@
       "outputs": ["dist/**"]
     },
     "@vibest/website#build": {
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/docs/**", "!$TURBO_ROOT$/docs/testing/**"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/docs/**",
+        "!$TURBO_ROOT$/docs/testing/**",
+        "!$TURBO_ROOT$/docs/.turbo/*.log"
+      ],
       "outputs": ["dist/**"]
     },
     "dev": {
@@ -71,7 +78,7 @@
     },
     "@vibest/harness-agy#build": {
       "dependsOn": ["^build"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/cli/package.json"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/cli/package.json", "!skills/.turbo/*.log"],
       "outputs": ["dist/**"]
     },
     "@vibest/harness-grok#build": {
@@ -81,17 +88,22 @@
     },
     "@vibest/harness-claude#build": {
       "dependsOn": ["^build"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/cli/package.json", "$TURBO_ROOT$/NOTICE"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/cli/package.json",
+        "$TURBO_ROOT$/NOTICE",
+        "!skills/.turbo/*.log"
+      ],
       "outputs": ["dist/**"]
     },
     "@vibest/harness-pi#build": {
       "dependsOn": ["^build"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/cli/package.json"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/cli/package.json", "!src/skills/.turbo/*.log"],
       "outputs": ["dist/**"]
     },
     "@vibest/harness-opencode#build": {
       "dependsOn": ["^build"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/cli/package.json"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/cli/package.json", "!skills/.turbo/*.log"],
       "outputs": ["dist/**"]
     },
     "lint": {
@@ -99,16 +111,18 @@
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/.oxlintrc.json",
         "$TURBO_ROOT$/tools/oxlint/**",
-        "!$TURBO_ROOT$/tools/oxlint/{.turbo,node_modules}/**"
+        "!$TURBO_ROOT$/tools/oxlint/{.turbo,node_modules}/**",
+        "!{skills,src/skills}/.turbo/*.log"
       ],
       "outputs": []
     },
     "typecheck": {
-      "dependsOn": ["^typecheck"]
+      "dependsOn": ["^typecheck"],
+      "inputs": ["$TURBO_DEFAULT$", "!{skills,src/skills}/.turbo/*.log"]
     },
     "@vibest/harness-agy#typecheck": {
       "dependsOn": ["^typecheck"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/cli/package.json"]
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/cli/package.json", "!skills/.turbo/*.log"]
     },
     "@vibest/harness-grok#typecheck": {
       "dependsOn": ["^typecheck"],
@@ -116,10 +130,11 @@
     },
     "@vibest/harness-claude#typecheck": {
       "dependsOn": ["^typecheck"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/cli/package.json"]
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/cli/package.json", "!skills/.turbo/*.log"]
     },
     "test": {
       "dependsOn": ["^typecheck"],
+      "inputs": ["$TURBO_DEFAULT$", "!{skills,src/skills}/.turbo/*.log"],
       "outputs": []
     },
     "@vibest/runtime-rex#test:unit": {
@@ -154,7 +169,7 @@
     },
     "@vibest/harness-agy#test": {
       "dependsOn": ["^typecheck", "@vibest/cli#build"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/cli/package.json"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/cli/package.json", "!skills/.turbo/*.log"],
       "outputs": []
     },
     "@vibest/harness-grok#test": {
@@ -222,6 +237,7 @@
         "$TURBO_ROOT$/docs/**/*.md",
         "$TURBO_ROOT$/README.md",
         "$TURBO_ROOT$/packages/**/*.md",
+        "!$TURBO_ROOT$/packages/*/dist/**/*.md",
         "$TURBO_ROOT$/packages/*/src/**/*.ts",
         "$TURBO_ROOT$/e2e/src/**/*.ts",
         "$TURBO_ROOT$/apps/**/*.md",

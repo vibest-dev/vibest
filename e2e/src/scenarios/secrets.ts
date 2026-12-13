@@ -366,4 +366,4 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
   },
 ]
 
-export default checks
+export default { source: import.meta.filename, checks }

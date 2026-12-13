@@ -1,6 +1,9 @@
 import { assert, describe } from "@effect/vitest"
 import { AttentionStore } from "@vibest/core/attention/store"
 import { executionStateOf, exitedAt, terminalOf } from "@vibest/core/database/rows"
+import { rootPending, projectOf } from "@vibest/core/fakes/directory"
+import { AGY, FIRST_IN_ARGV, PI } from "@vibest/core/fakes/harnesses"
+import { replyOf, settled, EXECUTIONS, until, untilVirtual, writeEnd, yieldToIo } from "@vibest/core/fakes/observe"
 import { Integration } from "@vibest/core/harness/integration"
 import { Harnesses } from "@vibest/core/harness/registry"
 import type { HarnessDefinition } from "@vibest/core/plugin/domains"
@@ -9,6 +12,7 @@ import { unwrapped } from "@vibest/core/session/replies"
 import { shownTail } from "@vibest/core/session/screen"
 import { SessionStore } from "@vibest/core/session/store"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
+import { KIND as RUNTIME } from "@vibest/runtime-herdr/terminal-runtime"
 import { SessionId } from "@vibest/schema/id"
 import { makeRepository } from "@vibest/testkit/session"
 import {
@@ -23,11 +27,6 @@ import {
 import { Clock, Deferred, Effect, Exit, Fiber, PubSub, Ref, Scope } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
-
-import { rootPending, projectOf } from "../../core/fakes/directory.ts"
-import { AGY, FIRST_IN_ARGV, PI } from "../../core/fakes/harnesses.ts"
-import { replyOf, settled, EXECUTIONS, until, untilVirtual, writeEnd, yieldToIo } from "../../core/fakes/observe.ts"
-import { KIND as RUNTIME } from "../../runtime-herdr/src/terminal-runtime.ts"
 
 const TRUST_DIALOG_IN_ARGV: HarnessDefinition = {
   ...FIRST_IN_ARGV,

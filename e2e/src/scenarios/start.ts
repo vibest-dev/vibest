@@ -209,4 +209,4 @@ const move = (harness: "claude" | "pi"): Check => ({
 
 const checks: ReadonlyArray<Check> = [move("claude"), move("pi")]
 
-export default checks
+export default { source: import.meta.filename, checks }

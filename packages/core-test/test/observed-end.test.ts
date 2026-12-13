@@ -1,5 +1,7 @@
 import { assert, describe } from "@effect/vitest"
 import { exitedAt, executionStateOf } from "@vibest/core/database/rows"
+import { PULLING_CLAUDE } from "@vibest/core/fakes/harnesses"
+import { replyOf, eventsOf, until, writeEnd, yieldToIo } from "@vibest/core/fakes/observe"
 import { Integration } from "@vibest/core/harness/integration"
 import { Harnesses } from "@vibest/core/harness/registry"
 import { Inbox } from "@vibest/core/inbox"
@@ -9,9 +11,6 @@ import { makeRepository } from "@vibest/testkit/session"
 import { idleSession, runWorking, test } from "@vibest/testkit/sessions-helpers"
 import { Clock, Effect, Fiber, type Schema } from "effect"
 import { SqlClient } from "effect/sql"
-
-import { PULLING_CLAUDE } from "../../core/fakes/harnesses.ts"
-import { replyOf, eventsOf, until, writeEnd, yieldToIo } from "../../core/fakes/observe.ts"
 
 const executionComplete = (reply: string, executionId?: number, interrupted = false) =>
   JSON.stringify({ type: "execution.end", reply, executionId, ...(interrupted && { interrupted }) })

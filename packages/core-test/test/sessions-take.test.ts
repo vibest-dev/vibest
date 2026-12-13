@@ -1,10 +1,14 @@
 import { assert, describe } from "@effect/vitest"
+import { projectOf } from "@vibest/core/fakes/directory"
+import { HARNESSES, PULLING_PI } from "@vibest/core/fakes/harnesses"
+import { until } from "@vibest/core/fakes/observe"
 import { Inbox } from "@vibest/core/inbox"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { RemoteStore } from "@vibest/core/remote/store"
 import { Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
+import { KIND as RUNTIME } from "@vibest/runtime-herdr/terminal-runtime"
 import { Environment } from "@vibest/schema/environment"
 import { SessionId } from "@vibest/schema/id"
 import { makeRepository, restartSessions } from "@vibest/testkit/session"
@@ -12,11 +16,6 @@ import { idleSession, runInput, test as plainTest } from "@vibest/testkit/sessio
 import { Effect, Fiber, FileSystem } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
-
-import { projectOf } from "../../core/fakes/directory.ts"
-import { HARNESSES, PULLING_PI } from "../../core/fakes/harnesses.ts"
-import { until } from "../../core/fakes/observe.ts"
-import { KIND as RUNTIME } from "../../runtime-herdr/src/terminal-runtime.ts"
 
 const test: typeof plainTest = (name, program, options) =>
   plainTest(name, program, { ...options, harnesses: [...HARNESSES, PULLING_PI] })

@@ -569,4 +569,4 @@ export default Plugin.define({ id: "user-${n + 1}", effect: () => Effect.void })
   },
 ]
 
-export default checks
+export default { source: import.meta.filename, checks }

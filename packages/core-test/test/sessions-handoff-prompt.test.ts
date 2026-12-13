@@ -1,4 +1,5 @@
 import { assert } from "@effect/vitest"
+import { settled, until, writeEnd } from "@vibest/core/fakes/observe"
 import { Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
@@ -6,8 +7,6 @@ import { makeRepository } from "@vibest/testkit/session"
 import { readyCandidates, runInput, test } from "@vibest/testkit/sessions-helpers"
 import { Effect } from "effect"
 import { TestClock } from "effect/testing"
-
-import { settled, until, writeEnd } from "../../core/fakes/observe.ts"
 
 const modelText = (
   opens: ReadonlyArray<{ readonly argv: ReadonlyArray<string> }>,

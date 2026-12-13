@@ -1,6 +1,7 @@
 import path from "node:path"
 
 import { assert, describe, it } from "@effect/vitest"
+import { projectOf } from "@vibest/core/fakes/directory"
 import { SessionLaunch } from "@vibest/core/session/entry"
 import { Launcher } from "@vibest/core/session/launcher"
 import { SessionStore } from "@vibest/core/session/store"
@@ -11,8 +12,6 @@ import { makeRepository } from "@vibest/testkit/session"
 import { test } from "@vibest/testkit/sessions-helpers"
 import { database, session } from "@vibest/testkit/unit-helpers"
 import { Effect } from "effect"
-
-import { projectOf } from "../../core/fakes/directory.ts"
 
 const insertTopLevel = (projectId: string, name: string, cwd: string) =>
   Effect.gen(function* () {

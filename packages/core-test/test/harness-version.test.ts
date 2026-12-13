@@ -4,14 +4,13 @@ import path from "node:path"
 
 import { BunServices } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
+import { harnessesLayer } from "@vibest/core/fakes/harnesses"
+import { Harness, startable } from "@vibest/core/harness"
 import type { Harness as HarnessPlugin } from "@vibest/plugin/builtin"
 import { EmbeddedAssets, Layout } from "@vibest/schema/layout"
 import { compareVersions, firstVersion } from "@vibest/schema/semver"
 import { memoryBus } from "@vibest/testkit/unit-helpers"
 import { ConfigProvider, Effect, Layer } from "effect"
-
-import { harnessesLayer } from "../../core/fakes/harnesses.ts"
-import { Harness, startable } from "../../core/src/harness.ts"
 
 describe("compareVersions", () => {
   it("orders major, minor and patch numerically, and a pre-release before its release", () => {

@@ -1,5 +1,8 @@
 import { assert, describe } from "@effect/vitest"
 import { archived, exitedAt, executionStateOf } from "@vibest/core/database/rows"
+import { rootPending } from "@vibest/core/fakes/directory"
+import { FakeGit } from "@vibest/core/fakes/fake-git"
+import { untilVirtual, writeEnd } from "@vibest/core/fakes/observe"
 import { SessionStore } from "@vibest/core/session/store"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { Layout } from "@vibest/schema/layout"
@@ -14,10 +17,6 @@ import {
 } from "@vibest/testkit/sessions-helpers"
 import { Effect, Fiber, FileSystem } from "effect"
 import { TestClock } from "effect/testing"
-
-import { rootPending } from "../../core/fakes/directory.ts"
-import { FakeGit } from "../../core/fakes/fake-git.ts"
-import { untilVirtual, writeEnd } from "../../core/fakes/observe.ts"
 
 describe.concurrent("Session", () => {
   test(

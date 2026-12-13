@@ -1,5 +1,6 @@
 import { assert, describe } from "@effect/vitest"
 import { harnessIdOf, exitedAt, executionStateOf } from "@vibest/core/database/rows"
+import { until, writeEnd } from "@vibest/core/fakes/observe"
 import { Integration } from "@vibest/core/harness/integration"
 import { Subscriptions } from "@vibest/core/harness/subscriptions"
 import { InboxStore } from "@vibest/core/inbox/store"
@@ -11,8 +12,6 @@ import { harnessOf, runInput, runWorking, sqlNotices, test, limited } from "@vib
 import { Effect, HashMap } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
-
-import { until, writeEnd } from "../../core/fakes/observe.ts"
 
 describe.concurrent("Session", () => {
   test(

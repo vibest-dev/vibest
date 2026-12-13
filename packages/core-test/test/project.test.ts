@@ -1,12 +1,11 @@
 import { assert, describe, it } from "@effect/vitest"
+import { tempDirectory } from "@vibest/core/fakes/directory"
+import { FakeGit } from "@vibest/core/fakes/fake-git"
 import { Project, type ProjectScope } from "@vibest/core/project"
 import { RepositoryUrl } from "@vibest/core/project/repository-url"
 import { Layout } from "@vibest/schema/layout"
 import * as Platform from "@vibest/testkit/bun"
 import { Effect, FileSystem, Layer, Path } from "effect"
-
-import { tempDirectory } from "../../core/fakes/directory.ts"
-import { FakeGit } from "../../core/fakes/fake-git.ts"
 
 const scope: ProjectScope = { id: "0f5a8b2c-1d3e-4f60-8a7b-9c0d1e2f3a4b" }
 

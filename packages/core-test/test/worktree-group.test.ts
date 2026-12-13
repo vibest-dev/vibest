@@ -2,6 +2,9 @@ import fs from "node:fs"
 
 import { assert, describe, it } from "@effect/vitest"
 import { type NewSession, exitedAt, executionStateOf } from "@vibest/core/database/rows"
+import { projectOf } from "@vibest/core/fakes/directory"
+import { FakeGit } from "@vibest/core/fakes/fake-git"
+import { until } from "@vibest/core/fakes/observe"
 import { sameWorktreeBucket } from "@vibest/core/paths"
 import { Session as CoreSession } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
@@ -13,10 +16,6 @@ import { makeRepository, scriptedLeaves, testLayer, type TestOptions, type TestS
 import { session } from "@vibest/testkit/unit-helpers"
 import { interruptOnceReady } from "@vibest/util/fakes/interrupt-at"
 import { Deferred, Effect, Exit, Fiber, FileSystem, Path, Scheduler, type Scope } from "effect"
-
-import { projectOf } from "../../core/fakes/directory.ts"
-import { FakeGit } from "../../core/fakes/fake-git.ts"
-import { until } from "../../core/fakes/observe.ts"
 
 const runInput = (repo: string, harness: HarnessId = "pi") =>
   Effect.map(

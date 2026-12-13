@@ -713,4 +713,4 @@ const checks: ReadonlyArray<Check> = [
   },
 ]
 
-export default [...checks, ...sessionStop, ...handoff, ...actors]
+export default { source: import.meta.filename, checks: [...checks, ...sessionStop, ...handoff, ...actors] }
