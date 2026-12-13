@@ -676,14 +676,22 @@ const renderParam = (root: Json, cli: Json, args: ReadonlyArray<string>, input: 
   return `{${parts.join(", ")}}`
 }
 
+const projectHeader = (parameters: ReadonlyArray<Json>): boolean =>
+  parameters.some(
+    (parameter) => member(parameter, "in") === "header" && text(member(parameter, "name")) === PROJECT_HEADER,
+  )
+
+const machineEligible = (operation: Json, parameters: ReadonlyArray<Json>, fields: ReadonlySet<string>): boolean =>
+  member(operation, "x-vibest-here") === undefined &&
+  !fields.has("machine") &&
+  !(projectHeader(parameters) && member(operation, "x-vibest-project") !== "open")
+
 const renderEndpoint = (root: Json, routePath: string, method: string, operation: Json): string => {
   const cli = member(operation, "x-cli")!
 
   const parameters = items(member(operation, "parameters"))
 
-  const scoped = parameters.some(
-    (parameter) => member(parameter, "in") === "header" && text(member(parameter, "name")) === PROJECT_HEADER,
-  )
+  const scoped = projectHeader(parameters)
 
   const fields: Array<CliField> = parameters
     .filter((parameter) => member(parameter, "in") !== "header")
@@ -916,20 +924,8 @@ const renderOperation = (root: Json, routePath: string, method: string, operatio
       : [`About: ${JSON.stringify(text(member(operation, "description")))}`]),
     ...(member(success, "text/event-stream") === undefined ? [] : ["Stream: true"]),
     ...(member(operation, "requestBody") === undefined ? [] : ["HasBody: true"]),
-    ...(parameters.some(
-      (parameter) => member(parameter, "in") === "header" && text(member(parameter, "name")) === PROJECT_HEADER,
-    )
-      ? ["Project: true"]
-      : []),
-    ...(member(operation, "x-vibest-here") === undefined &&
-    !names.has("machine") &&
-    !(
-      parameters.some(
-        (parameter) => member(parameter, "in") === "header" && text(member(parameter, "name")) === PROJECT_HEADER,
-      ) && member(operation, "x-vibest-project") !== "open"
-    )
-      ? ["Machine: true"]
-      : []),
+    ...(projectHeader(parameters) ? ["Project: true"] : []),
+    ...(machineEligible(operation, parameters, names) ? ["Machine: true"] : []),
     ...(member(operation, "x-vibest-raw") === false ? [] : ["Raw: true"]),
     `Example: ${JSON.stringify(commandExample(root, id, shown, bodySchema))}`,
     ...(fields.length > 0 ? [`Fields: []Field{${fields.join(", ")}}`] : []),
