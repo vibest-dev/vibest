@@ -3,6 +3,7 @@ import http from "node:http"
 import { assert, describe } from "@effect/vitest"
 import { Claim, incompatibleServer, makeClient } from "@vibest/client/client"
 import { SessionStore } from "@vibest/core/session/store"
+import { SessionId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import { PROTOCOL } from "@vibest/schema/version"
 import { makeRepository, tempDirectory, until } from "@vibest/testkit/fakes"
@@ -23,9 +24,11 @@ describe("vibest.sock legacy and edge cases", () => {
       const cli = yield* asCli(raw, repo)
       const spawner = yield* asEntry(raw, repo)
 
-      const { sessionId: id } = yield* spawner["server.session"]["session.run"]({
+      const ran = yield* spawner["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it" },
       })
+
+      const id = SessionId.make(ran.sessionId)
 
       yield* until(
         sessionStore.getSession(id),

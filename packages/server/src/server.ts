@@ -10,6 +10,9 @@ import { Etag, HttpMiddleware, HttpPlatform, HttpRouter, HttpServer } from "effe
 import { HttpApiBuilder } from "effect/http-api"
 import type { ServeError } from "effect/http/HttpServerError"
 
+import { Forward } from "./environment/forward.ts"
+import { Kind } from "./environment/kind.ts"
+import { Relay } from "./environment/relay.ts"
 import { EventFeed } from "./event-feed.ts"
 import {
   AdmissionLive,
@@ -26,6 +29,7 @@ import * as CallerChecks from "./handlers/caller.ts"
 import { CodeModeHandler } from "./handlers/codemode.ts"
 import { CredentialHandler } from "./handlers/credential.ts"
 import { DebugHandler } from "./handlers/debug.ts"
+import { EnvironmentHandler } from "./handlers/environment.ts"
 import { EventHandler } from "./handlers/event.ts"
 import { GenerateHandler } from "./handlers/generate.ts"
 import { HarnessHandler } from "./handlers/harness.ts"
@@ -33,7 +37,6 @@ import { HookHandler } from "./handlers/hook.ts"
 import { InboxHandler } from "./handlers/inbox.ts"
 import { IntegrationHandler } from "./handlers/integration.ts"
 import { IssueHandler } from "./handlers/issue.ts"
-import { MachineHandler } from "./handlers/machine.ts"
 import { McpHandler } from "./handlers/mcp.ts"
 import { PluginHandler } from "./handlers/plugin.ts"
 import { ProjectHandler } from "./handlers/project.ts"
@@ -46,9 +49,6 @@ import { UsageHandler } from "./handlers/usage.ts"
 import { WorktreeHandler } from "./handlers/worktree.ts"
 import { HeapDump } from "./heap-dump.ts"
 import * as Listing from "./listing.ts"
-import { Forward } from "./machine/forward.ts"
-import { Kind } from "./machine/kind.ts"
-import { Relay } from "./machine/relay.ts"
 import { frameworkResponseLayer } from "./middleware/framework-response.ts"
 import { redactResponseLayer } from "./middleware/redact-response.ts"
 import { schemaErrorLayer } from "./middleware/schema-error.ts"
@@ -80,7 +80,7 @@ export const handlersCore = Layer.mergeAll(
   IssueHandler,
   AttentionHandler,
   UsageHandler,
-  MachineHandler,
+  EnvironmentHandler,
   RemoteHandler,
   EventHandler,
   DebugHandler,
@@ -101,8 +101,7 @@ const apiRoutes = HttpApiBuilder.layer(VibestApi, { openapiPath: "/openapi.json"
   Layer.provide(schemaErrorLayer),
   Layer.merge(frameworkResponseLayer),
   Layer.merge(redactResponseLayer),
-  Layer.merge(AnswerSpill.layer),
-  Layer.merge(Forward.layer),
+  Layer.provide(Forward.middleware.combine(AnswerSpill.middleware).combine(Requests.matched).layer),
 )
 
 export const errorResponseLogger = HttpMiddleware.make((app) =>

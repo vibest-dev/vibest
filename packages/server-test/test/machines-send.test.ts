@@ -1,10 +1,12 @@
 import { assert, describe, it } from "@effect/vitest"
 import { withHeaders } from "@vibest/client/unix-http"
-import { Inbound } from "@vibest/core/machine/inbound"
+import { Inbound } from "@vibest/core/environment/inbound"
 import { sessionHeaders } from "@vibest/protocol/protocol"
+import { Environment } from "@vibest/schema/environment"
+import { ENVIRONMENT_ID_HEADER } from "@vibest/schema/headers"
 import { randomId } from "@vibest/schema/id"
-import { until } from "@vibest/testkit/fakes"
-import { onB, peerSession, repoStack, twoMachines } from "@vibest/testkit/machines-fakes"
+import { until, newSessionId } from "@vibest/testkit/fakes"
+import { peerRow, repoStack, twoMachines } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
 import { Effect, Stream } from "effect"
 import { SqlClient, Statement } from "effect/sql"
@@ -18,37 +20,34 @@ const inboxCount = (recipient: string) =>
     sql`SELECT id FROM inbox WHERE recipient_session_id = ${recipient}`.pipe(Effect.map((r) => r.length)),
   )
 
-describe("a Send retried with the same request across machines", () => {
+describe("a Send retried with the same request across environments", () => {
   it.effect("reaches A once, to the creator and past an ended session, also after the ack", () =>
     Effect.gen(function* () {
       const { a, b, entryId, asEntry } = yield* twoMachines()
 
       const ran = yield* asEntry(
         a.raw["server.session"]["session.run"]({
-          payload: { agent: "general", machine: "mb", prompt: "ask me", callerEnv: {} },
+          payload: { agent: "general", environmentId: b.id, prompt: "ask me", callerEnv: {} },
         }),
       )
 
-      const middle = onB(ran.sessionId)
-      const child = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
-      yield* b.db.session.insertSession(
-        { ...peerSession, id: child, name: "child", createdAt: 1, lastActiveAt: 1 },
-        b.project,
-        {
-          parentSessionId: middle,
-        },
-      )
+      const middle = ran.sessionId
+      const child = "ses_cccccccccccccccccccccccccc"
+      yield* b.db.session.insertSession(peerRow(child, { name: "child" }), b.project, {
+        parentSessionId: middle,
+      })
 
       const asB =
         (sessionId: string) =>
         <A, E>(effect: Effect.Effect<A, E>) =>
           withHeaders(effect, sessionHeaders({ sessionId, projectId: b.project }))
 
-      const sendTwice = (from: string, to: string, request: string) =>
+      const sendTwice = (from: string, to: string, request: string, environmentId?: Environment.Id) =>
         Effect.gen(function* () {
           for (let attempt = 0; attempt < 2; attempt++)
             yield* asB(from)(
               b.raw["server.session"]["session.send"]({
+                headers: { [ENVIRONMENT_ID_HEADER]: environmentId },
                 params: { sessionId: to },
                 payload: { text: request, requestId: request },
               }),
@@ -62,10 +61,13 @@ describe("a Send retried with the same request across machines", () => {
           assert.strictEqual(yield* a.run(inboxCount(entryId)), count)
         })
 
-      const toCreator = randomId()
-      yield* sendTwice(middle, entryId, toCreator)
+      const toCreator = "opaque:request"
+      yield* sendTwice(middle, entryId, toCreator, a.id)
       yield* arrived(1)
-      yield* sendTwice(middle, entryId, toCreator)
+      assert.isTrue(
+        yield* a.db.inbox.queuedFrom({ type: "session", environmentId: b.id, sessionId: middle }, toCreator),
+      )
+      yield* sendTwice(middle, entryId, toCreator, a.id)
       yield* arrived(1)
 
       yield* b.db.session.archive(middle)
@@ -82,11 +84,12 @@ describe("a Send retried with the same request across machines", () => {
     () =>
       Effect.gen(function* () {
         const b = yield* repoStack()
-        const remote = randomId()
-        const ids = Array.from({ length: 2500 }, () => randomId())
+        const remote = Environment.Id.make(randomId())
+        const recipients = Array.from({ length: 2500 }, () => newSessionId())
         yield* b.as(remote, "p1")
 
-        for (const id of ids) yield* b.db.remote.sendToRemote(randomId(), remote, randomId(), "x", id)
+        for (const recipient of recipients)
+          yield* b.db.remote.sendToRemote(newSessionId(), remote, recipient, "x", randomId())
         const inbound = yield* b.run(Inbound.Service)
         const reads: Array<string> = []
 
@@ -101,15 +104,16 @@ describe("a Send retried with the same request across machines", () => {
         const sent = yield* inbound
           .outbox(remote)
           .pipe(
-            Stream.take(ids.length),
+            Stream.take(recipients.length),
             Stream.runCollect,
             Effect.provideService(Statement.CurrentTransformer, countReads),
           )
 
         assert.deepStrictEqual(
-          sent.map((row) => row.itemId),
-          ids,
+          sent.map((row) => row.recipientSessionId),
+          recipients,
         )
+        assert.strictEqual(new Set(sent.map((row) => row.itemId)).size, recipients.length)
         assert.isAbove(reads.length, 1)
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )

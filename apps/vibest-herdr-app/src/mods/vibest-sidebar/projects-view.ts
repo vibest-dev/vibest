@@ -6,13 +6,12 @@ import { actionPill } from "../../shared/card.ts"
 import { openProjectContextMenu } from "../../shared/context-menu.ts"
 import { iconButton } from "../../shared/icon-button.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
-import { otherMachines, type ProjectGroup } from "../../shared/project-groups.ts"
+import { otherEnvironments, type ProjectGroup } from "../../shared/project-groups.ts"
 import { chosenMark, type MarkChoice } from "../../shared/project-mark.ts"
 import { openProject, openProjectNewMenu, relativeTime, type Selected, statusText } from "../../shared/session-ui.ts"
 import { SMALL, TEXT } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { CLEAR, RADIUS, RADIUS_SMALL } from "../../shared/tokens.ts"
-import { LOCAL } from "../../shared/vibest-model.ts"
 import type { MachineLinkRow } from "./machine-links.ts"
 import { projectCard } from "./project-card.ts"
 
@@ -113,7 +112,7 @@ export class ProjectsView {
     const id = `group-${g.key}`
     const on = ui.selected?.group.key === g.key
     const hovered = ui.hovered === id
-    const elsewhere = otherMachines(g)
+    const elsewhere = otherEnvironments(g)
     const status = g.tops.length > 0 ? statusText(t, g.activity) : null
 
     const row = this.row(id, ROW, on, (cx) => openProject(g, cx))
@@ -146,13 +145,13 @@ export class ProjectsView {
         .gap(8)
         .items_center()
         .children(
-          elsewhere.map((machine) =>
-            svg(machineIcon(machine))
-              .id(`on-${machine}-${g.key}`)
+          elsewhere.map((member) =>
+            svg(machineIcon(member.machine ?? member.environmentId))
+              .id(`on-${member.environmentId}-${g.key}`)
               .size(MARK)
               .flex_none()
               .text_color(t.dim)
-              .tooltip(g.members.some((m) => m.machine === LOCAL) ? `Also on ${machine}` : `On ${machine}`),
+              .tooltip(g.members.some((m) => m.label === null) ? `Also on ${member.label}` : `On ${member.label}`),
           ),
         )
         .when(status !== null, (el) => el.child(status!))
@@ -177,7 +176,7 @@ export class ProjectsView {
     const t = this.t
 
     return h_flex()
-      .id(`machine-link-${row.name}`)
+      .id(`machine-link-${row.environmentId ?? row.name}`)
       .h(LINK_ROW)
       .mx(4)
       .px(8)
@@ -190,7 +189,12 @@ export class ProjectsView {
           ? `${row.name} needs a login: run ${row.login}`
           : `${row.name} · ${row.why === "" ? row.note : row.why}`,
       )
-      .child(svg(machineIcon(row.name)).size(MARK).flex_none().text_color(t.dim))
+      .child(
+        svg(machineIcon(row.environmentId ?? row.name))
+          .size(MARK)
+          .flex_none()
+          .text_color(t.dim),
+      )
       .child(
         v_flex()
           .flex_1()
@@ -209,7 +213,7 @@ export class ProjectsView {
         el.child(
           actionPill(
             t,
-            `machine-login-copy-${row.name}`,
+            `machine-login-copy-${row.environmentId}`,
             this.ui.copiedLogin === row.login ? "Copied" : "Copy login",
             false,
             false,

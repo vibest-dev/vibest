@@ -1,5 +1,6 @@
 import { Schema } from "effect"
 
+import { Id as EnvironmentId } from "./environment-id.ts"
 import { Session } from "./session.ts"
 import { Subscription } from "./subscription.ts"
 
@@ -37,7 +38,7 @@ export const SessionStart = Schema.Struct({
   harness: Schema.UndefinedOr(Schema.String),
   provider: Schema.UndefinedOr(Schema.String),
   model: Schema.UndefinedOr(Schema.String),
-  machine: Schema.String,
+  environmentId: EnvironmentId,
   runtime: Schema.UndefinedOr(Schema.String),
   parentRuntime: Schema.UndefinedOr(Schema.String),
   issues: Schema.optional(Schema.Array(IssueRef)),

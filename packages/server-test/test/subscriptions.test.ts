@@ -9,6 +9,7 @@ import { memoryPluginHost } from "@vibest/testkit/bun"
 import { agentsLayer, runtimesLayer, subscriptionsLayer, harnessesLayer } from "@vibest/testkit/fakes"
 import * as Platform from "@vibest/testkit/platform"
 import { makePlugins } from "@vibest/testkit/session"
+import { testIdentity } from "@vibest/testkit/unit-helpers"
 import { fakeHandle } from "@vibest/util/fakes/fake-handle"
 import { ConfigProvider, Context, Effect, Fiber, FileSystem, Layer, Logger, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
@@ -44,7 +45,7 @@ const harnessLayer = (installed: ReadonlyArray<string>) =>
     version: () => Effect.succeed(undefined),
   })
 
-const fakeMachine = (options: {
+const fakeEnvironment = (options: {
   readonly installed: ReadonlyArray<string>
   readonly commands: Readonly<Record<string, string>>
   readonly commandsThatNeverExit?: ReadonlyArray<string>
@@ -82,7 +83,7 @@ const fakeMachine = (options: {
         failed: () => undefined,
         agent: { hook: () => Effect.succeed(registration), transform: () => Effect.succeed(registration) },
         tool: { hook: () => Effect.succeed(registration) },
-        machine: { hook: () => Effect.succeed(registration) },
+        environment: { hook: () => Effect.succeed(registration) },
         runtime: { transform: () => Effect.succeed(registration) },
         harness: { transform: (edit) => Effect.sync(() => (edit(editor), registration)) },
         subscription: { report: () => Effect.void },
@@ -157,7 +158,7 @@ describe("subscription polls and the usage list over fake CLIs", () => {
         }),
       }
 
-      const fake = fakeMachine({
+      const fake = fakeEnvironment({
         installed: ["claude", "pi"],
         commands,
         home: dir,
@@ -215,7 +216,7 @@ describe("subscription polls and the usage list over fake CLIs", () => {
     Effect.gen(function* () {
       const dir = yield* home
 
-      const fresh = fakeMachine({
+      const fresh = fakeEnvironment({
         installed: ["claude"],
         home: dir,
         commands: { "claude auth status --json": claudeStatus },
@@ -238,7 +239,7 @@ describe("subscription polls and the usage list over fake CLIs", () => {
       assert.strictEqual(listed.find((row) => row.harness === "claude")?.error, undefined)
       assert.notInclude(JSON.stringify({ logs: fresh.logs, listed }), CLAUDE_SECRET)
 
-      const denied = fakeMachine({
+      const denied = fakeEnvironment({
         installed: ["claude"],
         home: dir,
         commands: { "claude auth status --json": claudeStatus },
@@ -262,7 +263,7 @@ describe("subscription polls and the usage list over fake CLIs", () => {
       assert.strictEqual(kept.account.plan, "max")
       assert.notInclude(JSON.stringify(kept) + JSON.stringify(denied.logs), CLAUDE_SECRET)
 
-      const hung = fakeMachine({
+      const hung = fakeEnvironment({
         installed: ["claude"],
         home: dir,
         commands: {},
@@ -290,7 +291,7 @@ describe("subscription polls and the usage list over fake CLIs", () => {
   )
 
   const loggedOut = (dir: string) =>
-    fakeMachine({
+    fakeEnvironment({
       installed: ["claude"],
       home: dir,
       commands: { "claude auth status --json": JSON.stringify({ loggedIn: false }) },
@@ -413,7 +414,7 @@ describe("subscription polls and the usage list over fake CLIs", () => {
           harness: "pi",
           provider: undefined,
           model: undefined,
-          machine: "local",
+          environmentId: testIdentity.id,
           runtime: undefined,
           parentRuntime: undefined,
           harnesses: [

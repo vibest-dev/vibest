@@ -1,12 +1,19 @@
+import type { Environment } from "@vibest/schema/environment"
 import { type Actor } from "@vibest/schema/event"
-import { type Delivery, InboxRow, type InboxStatus } from "@vibest/schema/session"
+import { type Delivery, InboxRow, RequestConflict, type InboxStatus } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
-import { Clock, Effect, Schema } from "effect"
+import { Clock, Effect, Match, Schema } from "effect"
 import type { SqlClient, Statement } from "effect/sql"
 
 import { openOrphanAttention, resolveOpenAttention } from "../attention/sql.ts"
 import type { Bus } from "../bus.ts"
-import { type InboxSql as InboxColumns, localSessionOf, type NewInboxRow, actorKey, toInbox } from "../database/rows.ts"
+import {
+  type InboxSql as InboxColumns,
+  localSessionOf,
+  type NewInboxRow,
+  pinnedOwner,
+  toInbox,
+} from "../database/rows.ts"
 import { queueForRemote, sessionActorOf } from "../remote/sql.ts"
 import { envelopeOf, noticeEnvelope } from "../session/replies.ts"
 import { isLiveSession, nearestAlive, openExecution } from "../session/sql.ts"
@@ -15,6 +22,10 @@ type InboxKey = { readonly session: string; readonly id: number }
 
 export const HANDOFF_REQUEST = "handoff:"
 
+export const handoffNotice = (sql: SqlClient.SqlClient) => sql`coalesce(
+  m.sender_type = 'vibest' AND m.request_id = ${HANDOFF_REQUEST} || m.enqueued_at
+  AND m.source_environment_id = (SELECT value FROM kv WHERE key = 'environment_id'), 0)`
+
 const decodeInbox = Schema.decodeUnknownEffect(Schema.Array(InboxRow))
 
 export const inboxWhere = (
@@ -22,15 +33,13 @@ export const inboxWhere = (
   where: Statement.Fragment,
   order: Statement.Fragment = sql`m.id`,
 ) =>
-  sql<InboxColumns & { readonly requestId: string | null }>`SELECT m.id, m.recipient_session_id AS session_id,
-      m.sender_type, m.sender_session_id, m.sender_agent, m.sender_title, m.sender_machine, m.sender_plugin, m.text,
-      m.status, m.delivery, m.request_id
+  sql<InboxColumns & { readonly handoff: number }>`SELECT m.id, m.recipient_session_id AS session_id,
+      m.sender_type, m.sender_session_id, m.sender_agent, m.sender_title, m.source_environment_id,m.sender_environment_name, m.sender_plugin, m.text,
+      m.status, m.delivery, ${handoffNotice(sql)} AS handoff
     FROM inbox m WHERE ${where} ORDER BY ${order}`.pipe(
     Effect.flatMap((rows) =>
       decodeInbox(rows.map(toInbox)).pipe(
-        Effect.map((decoded) =>
-          decoded.map((row, index) => ({ ...row, requestId: rows[index]?.requestId || undefined })),
-        ),
+        Effect.map((decoded) => decoded.map((row, index) => ({ ...row, handoff: rows[index]?.handoff === 1 }))),
       ),
     ),
   )
@@ -44,7 +53,7 @@ export const findSend = (sql: SqlClient.SqlClient, sessionId: string, status: In
   return inboxWhere(
     sql,
     sql`m.recipient_session_id = ${sessionId} AND m.status = ${status} AND ${notDelegation}`,
-    sql`coalesce(m.request_id, '') LIKE ${`${HANDOFF_REQUEST}%`} DESC, m.delivery = 'steer' DESC, CASE WHEN m.delivery = 'steer' THEN -m.id ELSE m.id END`,
+    sql`handoff DESC, m.delivery = 'steer' DESC, CASE WHEN m.delivery = 'steer' THEN -m.id ELSE m.id END`,
   )
 }
 
@@ -52,7 +61,7 @@ export const pendingBefore = (sql: SqlClient.SqlClient, sessionId: string, at: n
   inboxWhere(
     sql,
     sql`m.recipient_session_id = ${sessionId} AND m.status = 'pending' AND m.enqueued_at < ${at}
-      AND coalesce(m.request_id, '') NOT LIKE ${`${HANDOFF_REQUEST}%`}
+      AND NOT ${handoffNotice(sql)}
       AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = m.recipient_session_id AND s.message_id = m.id)`,
   )
 
@@ -132,6 +141,8 @@ export const queueInbox = (
   row: {
     readonly recipient: string
     readonly sender: Actor
+    readonly sourceEnvironmentId?: Environment.Id | undefined
+    readonly runProjectId?: string | undefined
     readonly about?: string | undefined
     readonly text: string
     readonly request?: string | undefined
@@ -149,6 +160,10 @@ export const queueInbox = (
         sessionId: row.recipient,
         messageId,
         sender: row.sender,
+        sourceEnvironmentId:
+          row.sourceEnvironmentId ??
+          (row.sender.type === "session" ? row.sender.environmentId : yield* pinnedOwner(sql)),
+        ...(row.runProjectId !== undefined && { runProjectId: row.runProjectId }),
         text: row.text,
         ...(row.about !== undefined && { aboutSessionId: row.about }),
         ...(row.request !== undefined && { requestId: row.request }),
@@ -182,27 +197,31 @@ export const linkTask = (
       )
   })
 
-const recorded = (sql: SqlClient.SqlClient, sender: Actor) =>
-  Effect.gen(function* () {
-    const local = localSessionOf(sender)
-
-    return local === undefined ? sender : yield* sessionActorOf(sql, local)
-  })
-
 export const queuedFrom = (sql: SqlClient.SqlClient, sender: Actor, request: string) =>
-  recorded(sql, sender).pipe(
-    Effect.flatMap(
-      (as) => sql<{ session: string; id: number }>`SELECT recipient_session_id AS session, id FROM inbox
-        WHERE sender_key = ${actorKey(as)} AND request_id = ${request}`,
-    ),
-    Effect.map((rows) => rows[0]),
-  )
+  Effect.gen(function* () {
+    const actor = Match.value(sender).pipe(
+      Match.when(
+        { type: "session" },
+        (session) =>
+          sql`sender_type='session' AND sender_session_id=${session.sessionId} AND (source_environment_id=${session.environmentId} OR source_environment_id IS NULL)`,
+      ),
+      Match.when({ type: "plugin" }, (plugin) => sql`sender_type='plugin' AND sender_plugin=${plugin.plugin}`),
+      Match.orElse(({ type }) => sql`sender_type=${type}`),
+    )
 
-const executionOf = (sql: SqlClient.SqlClient, sender: Actor) => {
-  const local = localSessionOf(sender)
+    const [before] = yield* sql<{
+      session: string
+      id: number
+      sourceEnvironmentId: string | null
+    }>`SELECT recipient_session_id AS session,id,source_environment_id FROM inbox
+      WHERE run_project_id IS NULL AND request_id=${request} AND ${actor}
+      ORDER BY source_environment_id IS NULL DESC LIMIT 1`
 
-  return local === undefined ? Effect.succeed(undefined) : openExecution(sql, local)
-}
+    if (sender.type === "session" && before?.sourceEnvironmentId === null)
+      return yield* new RequestConflict({ message: "The original send has an unresolved sender environment" })
+
+    return before
+  })
 
 export const queueSend = (
   sql: SqlClient.SqlClient,
@@ -214,10 +233,13 @@ export const queueSend = (
   delivery?: Delivery,
 ) =>
   Effect.gen(function* () {
+    const local = yield* pinnedOwner(sql)
+    const session = localSessionOf(sender, local)
+
     const id = yield* queueInbox(sql, publish, {
-      senderExecution: yield* executionOf(sql, sender),
+      senderExecution: session === undefined ? undefined : yield* openExecution(sql, session),
       recipient,
-      sender: yield* recorded(sql, sender),
+      sender: session === undefined ? sender : yield* sessionActorOf(sql, session, local),
       text: envelopeOf(sender, text),
       request,
       delivery,
@@ -258,8 +280,10 @@ export const endUnanswered = (
   Effect.gen(function* () {
     const ended = yield* resolveOpenAttention(sql, publish, where, reason, actor)
 
+    const own = localSessionOf(actor, yield* pinnedOwner(sql))
+
     for (const item of ended)
-      if (item.sessionId !== null && item.sessionId !== localSessionOf(actor))
+      if (item.sessionId !== null && item.sessionId !== own)
         yield* noticeTo(sql, publish, item.sessionId, ENDED[reason](item.id, item.summary, actor))
 
     return ended
@@ -374,6 +398,6 @@ export const dropUnsent = (sql: SqlClient.SqlClient, bus: Bus.Interface, session
 
 export const waitingOn = (sql: SqlClient.SqlClient, id: string) =>
   sql<{ id: number }>`SELECT id FROM inbox
-    WHERE (recipient_session_id = ${id} OR sender_session_id = ${id} OR about_session_id = ${id})
+    WHERE (recipient_session_id = ${id} OR (sender_session_id = ${id} AND source_environment_id=(SELECT value FROM kv WHERE key='environment_id')) OR about_session_id = ${id})
       AND status = 'pending'
     LIMIT 1`.pipe(Effect.map((rows) => rows.length > 0))

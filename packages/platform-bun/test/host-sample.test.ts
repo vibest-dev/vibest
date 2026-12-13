@@ -1,7 +1,7 @@
 import os from "node:os"
 
 import { afterEach, assert, describe, it, vi } from "@effect/vitest"
-import { Load } from "@vibest/server/machine/load"
+import { Load } from "@vibest/server/environment/load"
 import { Clock, Effect, Fiber, FileSystem, Layer } from "effect"
 import { ChildProcessSpawner } from "effect/process"
 import { TestClock } from "effect/testing"

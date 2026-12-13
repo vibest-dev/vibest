@@ -1,8 +1,9 @@
 import { assert, describe, it } from "@effect/vitest"
-import { DIRECTORY_HEADER, PREFER_HEADER } from "@vibest/schema/headers"
+import { DIRECTORY_HEADER, ENVIRONMENT_ID_HEADER, PREFER_HEADER } from "@vibest/schema/headers"
 import { SPILL_BYTES } from "@vibest/schema/spill"
 import { OpenApi } from "effect/http-api"
 
+import { forwarded } from "../src/access.ts"
 import { VibestApi } from "../src/api.ts"
 
 const METHODS = ["get", "post", "put", "patch", "delete"] as const
@@ -37,11 +38,11 @@ describe("conditional HTTP transport", () => {
     assert.notInclude(spec.components.securitySchemes?.bearer?.description, "invalid bearer token")
     assert.include(spec.info.description, "403 Forbidden")
     assert.include(spec.info.description, "503 ServerStopping")
-    assert.include(spec.info.description, "MachineUnavailable")
-    assert.include(spec.info.description, "MachineNotFound")
-    assert.include(spec.info.description, "MachineIncompatible")
+    assert.include(spec.info.description, "EnvironmentUnavailable")
+    assert.include(spec.info.description, "EnvironmentNotFound")
+    assert.include(spec.info.description, "EnvironmentIncompatible")
     assert.include(spec.info.description, "ProtocolRejected")
-    assert.include(spec.info.description, "localization")
+    assert.include(spec.info.description, "without rewriting session IDs")
     assert.include(spec.info.description, "prefer is not forwarded")
     assert.notInclude(spec.info.description, "invalid bearer token")
     assert.notInclude(spec.info.description, "browser page")
@@ -49,6 +50,24 @@ describe("conditional HTTP transport", () => {
     for (const item of operations()) assert.deepStrictEqual(item.security, [{}, { bearer: [] }])
 
     assert.notInclude(JSON.stringify(operation("project.list").responses), "Unauthorized")
+  })
+
+  it("declares one optional destination header only on forwarded calls and keeps run placement in the body", () => {
+    for (const item of operations()) {
+      const targets = item.parameters.filter((parameter) => parameter.name === ENVIRONMENT_ID_HEADER)
+
+      assert.strictEqual(targets.length, forwarded(item.operationId) ? 1 : 0, item.operationId)
+
+      for (const target of targets) {
+        assert.strictEqual(target.in, "header")
+        assert.isFalse(target.required)
+      }
+    }
+
+    assert.deepStrictEqual(operation("session.run").requestBody?.content["application/json"]?.schema, {
+      $ref: "#/components/schemas/SessionRunInput",
+    })
+    assert.property(spec.components.schemas.SessionRunInput?.properties, "environmentId")
   })
 
   it("documents directory bytes on the header and prefer only on buffered JSON 200s", () => {

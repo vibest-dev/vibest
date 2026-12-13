@@ -7,6 +7,7 @@ import {
   type HarnessUnavailable,
   NoHarnessChosen,
   type NoRuntime,
+  Session,
   SessionNotFound,
   HandoffRefused,
   SessionLaunchFailed,
@@ -17,6 +18,7 @@ import { Cause, Effect, Predicate, Ref } from "effect"
 import { archived, exitedAt, terminalOf } from "../database/rows.ts"
 import { Harness, harnessList, preflight } from "../harness.ts"
 import { Harnesses, unprovided } from "../harness/registry.ts"
+import { Identity } from "../identity.ts"
 import { InboxStore } from "../inbox/store.ts"
 import { IssueStore } from "../issue/store.ts"
 import { Plugins, type Routing } from "../plugin.ts"
@@ -40,7 +42,7 @@ export interface HandoffInput {
 }
 
 export interface HandedOff {
-  readonly sessionId: string
+  readonly sessionId: Session.Id
   readonly harness: string
   readonly provider?: string
   readonly model?: string
@@ -60,7 +62,7 @@ export type HandoffError =
   | NoRuntime
   | SessionLaunchFailed
 
-export type Handoff = (id: string, input: HandoffInput, actor: Actor) => Effect.Effect<HandedOff, HandoffError>
+export type Handoff = (id: Session.Id, input: HandoffInput, actor: Actor) => Effect.Effect<HandedOff, HandoffError>
 
 export const make = (start: Effect.Success<typeof Start.make>) =>
   Effect.gen(function* () {
@@ -73,6 +75,7 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
     const locks = yield* SessionLocks.Service
     const launcher = yield* Launcher.Service
     const executions = yield* Executions.Service
+    const self = yield* Identity.Service
     const issueStore = yield* IssueStore.Service
     const inboxStore = yield* InboxStore.Service
     const secrets = yield* Secret.Service
@@ -89,7 +92,11 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
             ),
           )
 
-    const handoff: Handoff = Effect.fn("Dispatch.handoff")(function* (id: string, input: HandoffInput, actor: Actor) {
+    const handoff: Handoff = Effect.fn("Dispatch.handoff")(function* (
+      id: Session.Id,
+      input: HandoffInput,
+      actor: Actor,
+    ) {
       const session = yield* sessionStore.getSession(id)
 
       if (session === undefined || archived(session))
@@ -130,11 +137,11 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
             Effect.provideService(Harness.Service, harness),
             Effect.provideService(Harnesses.Service, harnesses),
           ),
-          machine: "local",
+          environmentId: self.id,
           runtime: from.runtime || undefined,
           parentRuntime: undefined,
           issues: (yield* issueStore.list(session.projectId))
-            .filter((issue) => issue.sessions.includes(id))
+            .filter((issue) => issue.sessions.some((ref) => ref.environmentId === self.id && ref.sessionId === id))
             .map((issue) => ({ ref: `I-${issue.number}`, title: issue.title })),
           handoff: {
             from: {
@@ -145,10 +152,10 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
           },
         })
 
-        if (decision.machine !== "local")
+        if (decision.environmentId !== self.id)
           return yield* new HandoffRefused({
             sessionId: id,
-            message: `a placement plugin chose ${decision.machine}, and a handoff to another machine is not supported yet`,
+            message: `a placement plugin chose ${decision.environmentId}, and a handoff to another environment is not supported yet`,
           })
 
         if (decision.harness === undefined) return yield* new NoHarnessChosen({ known: [] })
@@ -239,7 +246,7 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
                   )
 
                   const issues = (yield* issueStore.list(session.projectId)).filter((issue) =>
-                    issue.sessions.includes(id),
+                    issue.sessions.some((ref) => ref.environmentId === self.id && ref.sessionId === id),
                   )
 
                   const recordText = handoffInput({
@@ -298,11 +305,11 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
         yield* launcher.recount(rt.id, session.projectId).pipe(Effect.ignore)
 
         return {
-          sessionId: id,
+          sessionId: session.id,
           ...carrier,
           message: live
-            ? `${id} now runs on ${carrierLabel(choice)}${resumed ? ", resuming its earlier conversation there" : ""}${switched.failed === undefined ? "" : `; the old carrier could not be closed (${switched.failed}) and still runs`}`
-            : `${id} will run on ${carrierLabel(choice)} when its next input starts it`,
+            ? `${session.id} now runs on ${carrierLabel(choice)}${resumed ? ", resuming its earlier conversation there" : ""}${switched.failed === undefined ? "" : `; the old carrier could not be closed (${switched.failed}) and still runs`}`
+            : `${session.id} will run on ${carrierLabel(choice)} when its next input starts it`,
         }
       }).pipe(
         Effect.catchTag("AgentNotFound", (e) => new SessionLaunchFailed({ message: e.message })),

@@ -1,9 +1,6 @@
 import { liveSessionKeys, markRead } from "./turn-replies.ts"
-import type { VibestSession } from "./vibest-model.ts"
 
-export const sessionKey = (s: VibestSession): string => `${s.machine}:${s.session.sessionId}`
-
-const FEED_READ = "vibest.feed-read"
+const FEED_READ = "vibest.environment.feed-read"
 
 type ReadStore = Readonly<Record<string, readonly string[]>>
 
@@ -43,10 +40,10 @@ export const markRepliesRead = (key: string, ids: readonly string[], loaded: rea
   return read
 }
 
-export const pruneFeedSessions = (live: ReadonlySet<string>, loadedMachines: ReadonlySet<string>): void => {
+export const pruneFeedSessions = (live: ReadonlySet<string>, pendingEnvironments: ReadonlySet<string> | null): void => {
   const store = readStore()
   const marked = Object.keys(store)
-  const stillMarked = liveSessionKeys(marked, live, loadedMachines)
+  const stillMarked = liveSessionKeys(marked, live, pendingEnvironments)
 
   if (stillMarked.length !== marked.length) {
     localStorage.setItem(FEED_READ, JSON.stringify(Object.fromEntries(stillMarked.map((key) => [key, store[key]]))))

@@ -49,7 +49,7 @@ func buildBinary(out string) error {
 	if err != nil {
 		return err
 	}
-	build := exec.Command("go", "build", "-ldflags", "-X github.com/vibest-dev/vibest/go/cli.Version="+version, "-o", out, "../cmd/vibest")
+	build := exec.Command("go", "build", "-buildvcs=false", "-ldflags", "-X github.com/vibest-dev/vibest/go/cli.Version="+version, "-o", out, "../cmd/vibest")
 	if output, err := build.CombinedOutput(); err != nil {
 		return fmt.Errorf("go build: %v\n%s", err, output)
 	}

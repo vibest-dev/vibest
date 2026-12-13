@@ -6,15 +6,19 @@ import { ProjectStore } from "@vibest/core/project/store"
 import { Projectors } from "@vibest/core/reactor"
 import { SessionLive } from "@vibest/core/session/live"
 import { SessionStore } from "@vibest/core/session/store"
+import { Environment } from "@vibest/schema/environment"
+import { Session } from "@vibest/schema/session"
 import { memorySqlite } from "@vibest/testkit/bun"
-import { session } from "@vibest/testkit/unit-helpers"
+import { session, testIdentity, testIdentityLayer } from "@vibest/testkit/unit-helpers"
 import { Effect, Layer } from "effect"
 import { SqlClient } from "effect/sql"
 
 import { projectOf } from "../../core/fakes/directory.ts"
 
-const WORKER = "ses_ffffffffffff0aaaaaaaaaaaaa"
-const ELSEWHERE = "ses_ffffffffffff0bbbbbbbbbbbbb"
+const WORKER = Session.Id.make("ses_ffffffffffff0aaaaaaaaaaaaa")
+const ELSEWHERE = Session.Id.make("ses_ffffffffffff0bbbbbbbbbbbbb")
+const worker = { environmentId: testIdentity.id, sessionId: WORKER }
+const elsewhere = { environmentId: testIdentity.id, sessionId: ELSEWHERE }
 const USER = { type: "user" } as const
 
 const memory = () =>
@@ -24,12 +28,30 @@ const memory = () =>
     Layer.provide(Projectors.layer),
     Layer.provideMerge(Bus.layer),
     Layer.provide(SessionLive.layer),
+    Layer.provide(testIdentityLayer),
     Layer.provideMerge(memorySqlite),
   )
 
 const replaying = () => Layer.fresh(Projectors.replay.pipe(Layer.provideMerge(memorySqlite)))
 
 describe("IssueStore", () => {
+  it.effect("removing a local issue member keeps the same session id on a peer separate", () =>
+    Effect.gen(function* () {
+      const issues = yield* IssueStore.Service
+      const sessions = yield* SessionStore.Service
+      const project = yield* projectOf("/r")
+      yield* sessions.insertSession(session(WORKER), project)
+      const peer = { environmentId: Environment.Id.make("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"), sessionId: WORKER }
+      const issue = yield* issues.create(project, { title: "ship", sessions: [worker, peer] }, USER)
+      assert.deepStrictEqual(issue.sessions, [worker, peer])
+      assert.deepStrictEqual((yield* issues.refsOf([WORKER])).get(WORKER), ["I-1"])
+      const updated = yield* issues.update(project, issue.issueId, { removeSessions: [worker] }, USER)
+      assert.deepStrictEqual(updated.sessions, [peer])
+      assert.isFalse((yield* issues.refsOf([WORKER])).has(WORKER))
+      assert.isUndefined(yield* equalToReplay(yield* SqlClient.SqlClient).pipe(Effect.provide(replaying())))
+    }).pipe(Effect.provide(memory())),
+  )
+
   it.effect("numbers issues per project, resolves I-n, n and id prefixes, merges links and refuses bad artifacts", () =>
     Effect.gen(function* () {
       const issues = yield* IssueStore.Service
@@ -41,11 +63,7 @@ describe("IssueStore", () => {
 
       const first = yield* issues.create(project, { title: "  plan  ", artifacts: ["artifacts/plan.md"] }, USER)
 
-      const second = yield* issues.create(
-        project,
-        { title: "build", status: "backlog", sessions: [WORKER.slice(0, 18)] },
-        USER,
-      )
+      const second = yield* issues.create(project, { title: "build", status: "backlog", sessions: [worker] }, USER)
 
       const away = yield* issues.create(other, { title: "away" }, USER)
 
@@ -53,7 +71,7 @@ describe("IssueStore", () => {
         [first.number, first.title, first.status, second.number, away.number],
         [1, "plan", "todo", 2, 1],
       )
-      assert.deepStrictEqual(second.sessions, [WORKER])
+      assert.deepStrictEqual(second.sessions, [worker])
       assert.strictEqual((yield* issues.get(project, "I-2")).issueId, second.issueId)
       assert.strictEqual((yield* issues.get(project, "1")).issueId, first.issueId)
       assert.strictEqual((yield* issues.get(project, first.issueId.slice(0, 20))).issueId, first.issueId)
@@ -69,7 +87,7 @@ describe("IssueStore", () => {
 
       assert.strictEqual((yield* Effect.flip(issues.create(project, { title: " " }, USER)))._tag, "InvalidIssue")
       assert.strictEqual(
-        (yield* Effect.flip(issues.create(project, { title: "x", sessions: [ELSEWHERE] }, USER)))._tag,
+        (yield* Effect.flip(issues.create(project, { title: "x", sessions: [elsewhere] }, USER)))._tag,
         "InvalidIssue",
       )
 
@@ -78,16 +96,16 @@ describe("IssueStore", () => {
         "I-1",
         {
           status: "in_progress",
-          addSessions: [WORKER, WORKER],
+          addSessions: [worker, { ...worker }],
           addArtifacts: ["https://example.com/pr/1", "artifacts/plan.md"],
           removeArtifacts: ["artifacts/plan.md"],
         },
-        { type: "session", sessionId: WORKER },
+        { type: "session", ...worker },
       )
 
       assert.deepStrictEqual(
         [moved.status, moved.sessions, moved.artifacts],
-        ["in_progress", [WORKER], ["https://example.com/pr/1"]],
+        ["in_progress", [worker], ["https://example.com/pr/1"]],
       )
       assert.strictEqual(
         (yield* issues.update(project, "I-1", { status: "in_progress" }, USER)).updatedAt,

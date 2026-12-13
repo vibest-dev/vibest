@@ -241,7 +241,11 @@ const attentionCard = (
   ui: InspectorUi,
 ): Element => {
   const linkedIssue = item.issueId ? (issuesById.get(item.issueId) ?? null) : null
-  const linkedSession = item.sessionId ? sessionChipInfo(item.sessionId, group?.sessions ?? []) : null
+
+  const linkedSession = item.sessionId
+    ? sessionChipInfo({ environmentId: item.environmentId, sessionId: item.sessionId }, group?.sessions ?? [])
+    : null
+
   const replying = ui.replyingId === item.attentionId
   const shown = ui.uiOf(item)
   const drawn = shown?.state === "drawn" ? shown : null

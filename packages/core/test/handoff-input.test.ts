@@ -44,7 +44,7 @@ describe("handoffInput", () => {
 
   it("quotes the stored task envelope and does not reread a pasted sample as another sender", () => {
     const task = sessionEnvelope("ses_parent", "Implement the attached plan.", {
-      machine: "other",
+      environmentId: "11111111-1111-4111-8111-111111111111",
       attachments: ["/tmp/files/plan.md", "/tmp/x&y.md"],
     })
 

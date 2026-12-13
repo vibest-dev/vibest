@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 
-import { Event, PositiveInt, ProcessEndReason, Actor, StoredActor } from "./event.ts"
+import { Event, PositiveInt, ProcessEndReason, Actor, HistoricalActor, StoredActor } from "./event.ts"
 import { Routing, StoredRouting } from "./plugin.ts"
 import { TerminalTarget } from "./terminal.ts"
 
@@ -78,15 +78,21 @@ export type Ready = Event.Payload<typeof Ready>
 const ended = {
   ...Base,
   reason: ProcessEndReason,
-  actor: optional(Actor),
+  actor: optional(HistoricalActor),
   failure: optional(Text),
 }
 
-export const Ended = Event.durable({
+export const HistoricalEnded = Event.durable({
   type: "process.ended",
   ...next,
   schema: ended,
   previous: [{ version: 1, schema: Schema.Struct({ ...ended, actor: optional(StoredActor) }) }],
+})
+
+export const Ended = Event.durable({
+  type: "process.ended",
+  durable: { aggregate: "sessionId", version: 3 },
+  schema: { ...ended, actor: optional(Actor) },
 })
 
 export type Ended = Event.Payload<typeof Ended>

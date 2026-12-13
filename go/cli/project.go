@@ -28,18 +28,18 @@ func projectCommand() *Command {
 			},
 			{
 				Name:  "clone",
-				About: "Clone a git repository (any URL: ssh or https, any host) and record it as a project, here or with --machine on another machine; it clones the default branch, and vibest run --machine still needs the exact commit there. The folder is --directory, or the repository name under ~/code of the machine that clones; a folder that is not empty is refused. Prints the project id and folder as JSON once the clone succeeded, and then git's progress on stderr; a failed clone prints only its error",
+				About: "Clone a git repository (any URL: ssh or https, any host) and record it as a project, here or with --environment-id in another environment; it clones the default branch, and vibest run --environment-id still needs the exact commit there. The folder is --directory, or the repository name under ~/code in the environment that clones; a folder that is not empty is refused. Prints the project id and folder as JSON once the clone succeeded, and then git's progress on stderr; a failed clone prints only its error",
 				Args: []*Arg{
 					{ID: "url", ValueName: "url", Required: true},
-					{ID: "machine", Long: "machine", Help: "Clone on this machine (vibest machine ls) instead of here", ValueName: "machine"},
-					{ID: "directory", Long: "directory", Help: "The folder to clone into; a relative folder is under ~/code of the machine that clones", ValueName: "directory"},
+					environmentFlag(),
+					{ID: "directory", Long: "directory", Help: "The folder to clone into; a relative folder is under ~/code in the environment that clones", ValueName: "directory"},
 				},
 				Run:     projectClone,
 				Returns: []string{"ProjectCloned"},
 			},
 			{
 				Name:  "add",
-				About: "Record a checkout as a project without opening a session, so another machine can run agents in it (the project.add operation)",
+				About: "Record a checkout as a project without opening a session, so another environment can run agents in it (the project.add operation)",
 				Args: []*Arg{
 					{ID: "directory", ValueName: "directory", Defaults: []string{"."}},
 				},
@@ -67,7 +67,7 @@ func projectCommand() *Command {
 			},
 			{
 				Name:  "ls",
-				About: "The projects on this machine, a page at a time. --all includes archived projects. An agent session sees only its own project",
+				About: "The projects in this environment, a page at a time. --all includes archived projects. An agent session sees only its own project",
 				Args: []*Arg{
 					{ID: "all", Long: "all", Help: "Include archived projects", Action: SetTrue},
 					{ID: "limit", Long: "limit", Help: "At most this many projects (default 50, at most 500)", ValueName: "integer"},
@@ -84,7 +84,7 @@ const projectCreateTimeout = 300 * time.Second
 
 func projectLs(m *Matches) int {
 	route := buildQuery("/api/project", queryParam{"archived", new(strconv.FormatBool(m.Flag("all")))}, queryParam{"limit", m.Optional("limit")}, queryParam{"cursor", m.Optional("cursor")})
-	return executeAnswerOn(m, nil, "GET", route, nil)
+	return executeAnswer(m, "GET", route, nil)
 }
 
 func projectCreate(m *Matches) int {
@@ -122,23 +122,26 @@ func projectCreate(m *Matches) int {
 
 func projectClone(m *Matches) int {
 	url, _ := m.Value("url")
-	machine := m.Optional("machine")
-	directory := m.Optional("directory")
-	if directory != nil && machine == nil {
-		resolved, ok := resolveFromCwd(*directory)
-		if !ok {
-			return exitText(noCurrentDir)
-		}
-		directory = &resolved
-	}
 	caller, ok := callerOf(m)
 	if !ok {
 		return exitText(noCurrentDir)
 	}
-	headers := caller.apiHeaders()
-	headers.Machine = machine
+	directory := m.Optional("directory")
+	if directory != nil {
+		local, err := caller.targetsLocal()
+		if err != nil {
+			return exitWith(err)
+		}
+		if local {
+			resolved, ok := resolveFromCwd(*directory)
+			if !ok {
+				return exitText(noCurrentDir)
+			}
+			directory = &resolved
+		}
+	}
 	payload := api.ProjectCloneRequest{Url: url, Directory: directory}
-	return runVibestWithHeaders(headers, !caller.isSession(), func(client *api.Client, ping api.PingResult) (int, error) {
+	return runVibestWithHeaders(caller.apiHeaders(), !caller.isSession(), func(client *api.Client, ping api.PingResult) (int, error) {
 		stream, err := client.PostSSE(api.EndpointProjectClone.Path, payload)
 		if err != nil {
 			return 1, err

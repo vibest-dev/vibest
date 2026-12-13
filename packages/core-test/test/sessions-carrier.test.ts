@@ -8,7 +8,7 @@ import { Deferred, Effect, Exit, Fiber } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 
-import { until } from "../../core/fakes/observe.ts"
+import { eventsOf, until } from "../../core/fakes/observe.ts"
 
 const carrier = (id: string) =>
   Effect.flatMap(
@@ -28,14 +28,6 @@ const processes = (id: string) =>
       }>`SELECT id, harness, end_reason FROM process WHERE session_id = ${id} ORDER BY id`,
   )
 
-const endedFailure = (id: string) =>
-  Effect.flatMap(
-    SqlClient.SqlClient,
-    (sql) =>
-      sql<{ failure: string | null }>`SELECT json_extract(data, '$.failure') AS failure FROM event
-      WHERE aggregate_id = ${id} AND type = 'process.ended.2'`,
-  )
-
 test(
   "a handoff whose new harness does not start changes nothing and ends only the candidate",
   Effect.gen(function* () {
@@ -51,9 +43,13 @@ test(
     assert.isTrue(Exit.isFailure(exit))
     assert.deepStrictEqual(yield* carrier(id), before)
     const [current, candidate] = yield* processes(id)
+    const ended = yield* eventsOf(id, "process.ended")
     assert.deepStrictEqual([current?.harness, current?.endReason], ["pi", null])
     assert.deepStrictEqual([candidate?.harness, candidate?.endReason], ["claude", "launch_failed"])
-    assert.deepStrictEqual(yield* endedFailure(id), [{ failure: "claude did not start: open: failed" }])
+    assert.deepStrictEqual(
+      ended.map((event) => event.data.failure),
+      ["claude did not start: open: failed"],
+    )
     assert.isTrue(
       Exit.isFailure(yield* Effect.exit((yield* Session.Service).handoff(id, { harness: "pi" }, { type: "user" }))),
     )

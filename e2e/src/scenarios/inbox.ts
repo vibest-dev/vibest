@@ -191,7 +191,7 @@ export const claudeEntry = async (
   const result = async (sub: string, title: string, marker: string, before: number) => {
     await until(`the ${marker} result delivered`, () => delivered(sub) > before, 180_000)
 
-    return shown(`Message from @General · ${title} (${sub})\ndone-${marker}`, marker)
+    return shown(`Message from @General · ${title} (${sub} on ${w.environmentId})\ndone-${marker}`, marker)
   }
 
   const enter = () => herdr(socket, "pane.send_keys", { pane_id: pane(), keys: ["enter"] })
@@ -367,7 +367,7 @@ const checks: ReadonlyArray<Check> = [
           [a, "Answer probe alpha", "cmalpha"],
           [b, "Answer probe beta", "cmbeta"],
         ] as const) {
-          const line = `Message from @General · ${title} (${sub})\ndone-${marker}`
+          const line = `Message from @General · ${title} (${sub} on ${w.environmentId})\ndone-${marker}`
           const n = entries.filter((e) => e.type === "user" && e.text.includes(line)).length
           expect(n === 1, `the line for ${sub} shows ${n} times`)
         }
@@ -642,11 +642,11 @@ const checks: ReadonlyArray<Check> = [
           )?.n
 
         expect(
-          fact("type = 'session.inbox.enqueued.3' AND json_extract(data, '$.messageId') = ?") === 1 &&
+          fact("type = 'session.inbox.enqueued.4' AND json_extract(data, '$.messageId') = ?") === 1 &&
             fact("type = 'session.inbox.delivered.1' AND json_extract(data, '$.messageId') = ?") === 1,
           `the send ${sent()[0]!.id} has not exactly one session.inbox.enqueued and one session.inbox.delivered`,
         )
-        const line = `Message from @General · Send probe (${sub})\nhello-claude`
+        const line = `Message from @General · Send probe (${sub} on ${w.environmentId})\nhello-claude`
         await until(
           "the line and the <vibest-agent-message> in the root session's conversation",
           async () => {
@@ -721,12 +721,20 @@ const checks: ReadonlyArray<Check> = [
         )
         const few = await w.ok(["read", sub, "--lines", "3"], { cwd: repo })
         expect(few.trimEnd().split("\n").length <= 3, `--lines 3 printed:\n${few}`)
-        const unknown = await w.vibest(["read", "nope0000"], { cwd: repo })
-        expect(unknown.code !== 0 && /SessionNotFound/.test(unknown.stderr), `${unknown.code}: ${unknown.stderr}`)
+        const unknown = await w.vibest(["read", "ses_nope0000"], { cwd: repo })
+        expect(
+          unknown.code === 1 && unknown.stderr.startsWith("SessionNotFound:"),
+          `${unknown.code}: ${unknown.stderr}`,
+        )
+        const malformed = await w.vibest(["read", "nope0000"], { cwd: repo })
+        expect(
+          malformed.code === 1 && malformed.stderr.startsWith("InvalidRequest:"),
+          `${malformed.code}: ${malformed.stderr}`,
+        )
         const prompt = path.join(w.root, "tmp", `vibest-${process.getuid!()}`, sub, "system-prompt.md")
         expect(await Bun.file(prompt).exists(), `no ${prompt}`)
         const bare = await w.vibest(["result", "ses_"], { cwd: repo })
-        expect(bare.code !== 0 && bare.stderr.includes("a session id (ses_…)"), `ses_: ${bare.code} ${bare.stderr}`)
+        expect(bare.code === 1 && bare.stderr.startsWith("InvalidRequest:"), `ses_: ${bare.code} ${bare.stderr}`)
       } finally {
         model.stop()
         await dropHerdrSession(w, session)

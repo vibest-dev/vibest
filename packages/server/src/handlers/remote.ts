@@ -1,7 +1,7 @@
 import { App } from "@vibest/core/app"
+import { Inbound } from "@vibest/core/environment/inbound"
+import { ListScope } from "@vibest/core/environment/remote"
 import { Identity } from "@vibest/core/identity"
-import { Inbound } from "@vibest/core/machine/inbound"
-import { ListScope } from "@vibest/core/machine/remote"
 import type { RemoteScope } from "@vibest/core/remote/sql"
 import { RemoteStore } from "@vibest/core/remote/store"
 import { Runtimes, runtimesHere } from "@vibest/core/runtime/registry"
@@ -12,7 +12,7 @@ import { PROJECT_HEADER } from "@vibest/schema/headers"
 import { Context, Effect, Layer, Predicate } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 
-import { Kind } from "../machine/kind.ts"
+import { Kind } from "../environment/kind.ts"
 import * as CallerChecks from "./caller.ts"
 
 const notRemote = (method: string) => new Forbidden({ method, message: `${method} is for another vibestd` })
@@ -84,7 +84,7 @@ export const RemoteHandler = HttpApiBuilder.group(VibestApi, "server.remote", (h
     const runtimes = yield* Runtimes.Service
 
     return handlers
-      .handle("remote.hello", ({ payload: { machineId: id, name, callsMe } }) =>
+      .handle("remote.hello", ({ payload: { environmentId: id, name, callsMe } }) =>
         Effect.gen(function* () {
           if ((yield* remoteOf("remote.hello")) !== id)
             return yield* new Forbidden({
@@ -94,7 +94,7 @@ export const RemoteHandler = HttpApiBuilder.group(VibestApi, "server.remote", (h
 
           if (id !== self.id) yield* remoteStore.noteRemote({ id, name, callsMe })
 
-          return { machineId: self.id, name: self.name, version, kind, runtimes: yield* runtimesHere(runtimes) }
+          return { environmentId: self.id, name: self.name, version, kind, runtimes: yield* runtimesHere(runtimes) }
         }),
       )
       .handle("remote.run", ({ payload }) =>

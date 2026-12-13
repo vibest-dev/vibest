@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import { projectGroups } from "../../shared/project-groups.ts"
-import { mockState } from "../../shared/vibest-mock.ts"
+import { LOCAL, MINI, mockState } from "../../shared/vibest-mock.ts"
 import { firstPick, releaseAction, spaceCard, stepPick, switcherCards, switchOrder } from "./switcher-cards.ts"
 
 const NOW = 1_800_000_000_000
@@ -50,12 +50,14 @@ describe("switcherCards", () => {
       [],
       [],
       [
-        { sessionId: "p-shop-entry", reply: { id: "a", created: NOW - 2, reply: "old" } },
+        { environmentId: LOCAL, sessionId: "p-shop-entry", reply: { id: "a", created: NOW - 2, reply: "old" } },
         {
+          environmentId: LOCAL,
           sessionId: "p-shop-checkout-page-copy",
           reply: { id: "b", created: NOW - 1, reply: "\n one\ntwo\n\nthree\nfour" },
         },
-        { sessionId: "elsewhere", reply: { id: "c", created: NOW, reply: "not this project" } },
+        { environmentId: MINI, sessionId: "p-shop-entry", reply: { id: "d", created: NOW, reply: "not this owner" } },
+        { environmentId: LOCAL, sessionId: "elsewhere", reply: { id: "c", created: NOW, reply: "not this project" } },
       ],
     )
 

@@ -8,14 +8,14 @@ import { findNode } from "../../shared/layout-tree.ts"
 import { lightsShown, liveLayout } from "../../shared/live-layout.ts"
 import { BAR_TOP, CARD_BORDER, EDGE, LIGHTS_INSET } from "../../shared/metrics.ts"
 import { type ProjectGroup, projectGroups } from "../../shared/project-groups.ts"
-import { isProjectTab, local, TAB_PREFIX } from "../../shared/project-space.ts"
+import { tabSessionRef } from "../../shared/project-space.ts"
 import {
   activeFocus,
   readProjectTabs,
   type SyncedProjectTabs,
   syncProjectTabs,
 } from "../../shared/project-tabs-store.ts"
-import { findProjectForSessionId } from "../../shared/project-tabs.ts"
+import { findProjectForSession, lastActiveProjectTab } from "../../shared/project-tabs.ts"
 import {
   closeActiveTab,
   closeCurrentProjectTab,
@@ -28,7 +28,6 @@ import {
   type MenuAnchor,
   openProjectNewMenu,
   openSpaceNewMenu,
-  processNewAction,
   selectTabIndex,
   showTabs,
   stoppedRef,
@@ -53,9 +52,7 @@ const activeProject = (
 ): ActiveProject => {
   const focusedTab = activeFocus()?.tab
 
-  const tabFallbackProject = isProjectTab(focusedTab)
-    ? findProjectForSessionId(synced.tabs, local(focusedTab ?? "").slice(TAB_PREFIX.length))
-    : null
+  const tabFallbackProject = findProjectForSession(synced.tabs, tabSessionRef(focusedTab ?? "", groups))
 
   const key = startKey ?? synced.focused?.group.key ?? tabFallbackProject
 
@@ -124,18 +121,20 @@ export default class Topbar extends View {
     const synced = syncProjectTabs({
       groups,
       sessions: live.sessions,
-      vibestMachines: live.machines,
+      pendingEnvironments: this.feed.pendingEnvironments,
       panes: allPanes,
-      localLoaded: this.feed.state.note === "",
       startActive: start !== null || stopped !== null,
     })
 
     const activeGroup = activeProject(start?.key ?? stopped?.projectKey ?? null, synced, groups).group
 
     if (activeGroup !== null) {
-      const defaultMachine = synced.focused ? synced.focused.session.machine : null
+      const defaultEnvironmentId =
+        start?.environmentId ??
+        stopped?.environmentId ??
+        lastActiveProjectTab(synced.tabs, activeGroup.key)?.environmentId
 
-      openProjectNewMenu(activeGroup, defaultMachine, at)
+      openProjectNewMenu(activeGroup, defaultEnvironmentId, at)
     }
   }
 
@@ -169,15 +168,13 @@ export default class Topbar extends View {
       : syncProjectTabs({
           groups,
           sessions: live.sessions,
-          vibestMachines: live.machines,
+          pendingEnvironments: this.feed.pendingEnvironments,
           panes: allPanes,
-          localLoaded: this.feed.state.note === "",
           startActive: start !== null || stopped !== null,
         })
 
     if (!checking()) {
       if (!followView()) followMain(start !== null ? "start" : stopped !== null ? "feed" : "terminals")
-      processNewAction(this.cx)
       processContextAction(groups, live.sessions, this.cx)
       followPendingLaunch(groups, this.cx)
     }
@@ -190,6 +187,7 @@ export default class Topbar extends View {
 
     const state = topbarState({
       layout: tree,
+      state: live,
       projectTabs: synced.tabs,
       activeProjectKey,
       hasActiveGroup: activeGroup !== null,
@@ -205,10 +203,6 @@ export default class Topbar extends View {
 
       if (active.index >= 0) this.scroll.scroll_to_item(active.index)
     }
-
-    const activeTab = state.tabs.find((tab) => tab.kind !== "start" && tab.active)
-
-    const defaultMachine = activeTab && activeTab.kind !== "start" ? activeTab.machine : null
 
     const ui: TopbarUi = {
       hovered: this.hovered,
@@ -233,9 +227,7 @@ export default class Topbar extends View {
         closeCurrentProjectTab(tab.projectKey, tab.key, groups, live.sessions, cx)
       },
       menu: (tab: TopbarTab) => openTopbarTabContextMenu(tab),
-      add: () => {
-        if (activeGroup !== null) openProjectNewMenu(activeGroup, defaultMachine)
-      },
+      add: () => this.openNewMenu(false),
     }
 
     return topbarView(

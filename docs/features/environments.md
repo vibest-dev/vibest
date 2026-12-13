@@ -1,0 +1,199 @@
+# Environments
+
+An environment is one Vibest home with its own vibestd, database and stable lowercase UUID v4. A and B below
+are environments, not necessarily separate hosts. See [Multiple environments](../design/multi-environment.md).
+
+## M1. Adding an environment and running there
+
+`vibest environment add <name> <target>` connects A to B over SSH. B records A as a remote. Two environments may
+share a display name; adding B twice fails with `EnvironmentAlreadyAdded`. `vibest environment ls` returns A's
+`environmentId` at the top level and only its peers in `data`. Use B's UUID from that list, never its name or SSH target.
+
+From a session on A, `vibest run --environment-id <uuid> -- 'Check the build'` starts a session on B. The result
+identifies it by B's `environmentId` and its bare `sessionId`. A's project list of sessions includes it once. A message
+back carries separate `<session-id>` and `<environment-id>` tags.
+
+Both sides pick a network fetch URL (GitHub CLI default, then `upstream`, then `origin`, then the others by name).
+Matching handles different URL forms, case, ports, `www.`, SSH aliases and the SSH-over-443 hosts for GitHub,
+GitLab and Bitbucket. A checkout with no network remote cannot be used for a remote run.
+
+## M8. A remote execution end sends nothing
+
+An execution ending on B queues no message for A. `vibest result <id> --environment-id <uuid>` reads the reply from B.
+
+## M2. Messages survive a lost connection
+
+A session B runs for A can return a queued message to a linked recipient on A even while A is down.
+B uses its outbox for that origin even if B also has a connection to A. A accepts the message once after
+reconnecting. A normal forward in the other direction needs a live connection: A does not save it to send later.
+`--steer` requires a live management call; it is not an outbox delivery mode.
+
+## M3. Two origins on one B
+
+B separates callers by environment UUID, even when their names or session IDs match. A session on A can manage
+work it started on B; an explicit messaging link does not grant management. A accepts a return only if the recipient
+has a link to B or the sender has a link to that recipient. It logs a missing grant and tries to notify the sender
+of a rejected send. A request from a peer cannot be forwarded to a third environment.
+
+## M4. Removing and re-adding an environment
+
+`vibest environment remove <uuid>` stops A's connection without ending B's agents. Re-adding the same UUID under a
+different name lets A receive a pending return once. A different environment with the old name does not inherit it.
+
+## M5. Clear failures
+
+A missing identity beside existing database data, a different database owner or a different readable host fingerprint blocks
+startup. A fresh home gets its own UUID. Copying a home to another host does not create a second environment.
+See [identity and storage](../design/multi-environment.md#identity-and-storage).
+
+An unknown UUID gives `EnvironmentNotFound`. A malformed target ID fails rather than running locally. Adding self
+fails. A failed handshake can report `EnvironmentIncompatible` or `EnvironmentUnavailable` before B's UUID is known.
+The SSH command looks for vibest on the interactive login shell's PATH, allowing 8 seconds for that shell.
+
+The five connection states are `connecting`, `connected`, `needs_login`, `needs_upgrade` and `unreachable`. A different
+UUID answering at the saved target is `unreachable`, not a replacement. A retries a dropped connection immediately,
+then backs off from 250 ms to 30 s. A login failure waits 2 minutes, then 5, then 10 between retries. After 45 s of
+silence the pipe closes. Ordinary calls wait up to 30 s while connecting; otherwise an offline peer fails at once.
+`vibest environment login <uuid>` lets SSH ask the person for a password or code in the terminal, shares the login
+for 10 minutes of disuse and requests an immediate reconnect.
+
+## M11. A project of several repositories in another environment
+
+`vibest run --environment-id <uuid> -- <prompt>` from a project of several repositories (a folder of git repositories) starts the session in B's
+one project that holds exactly those repositories, in one worktree with A's folder names, each repository detached at
+A's commit. B lacking one of the repositories refuses naming it and `vibest project add`; B lacking a commit
+refuses naming the checkout and the commit; several such projects on B are listed and refused; nothing is started on
+B for a refused run, and A handles the refusal as in M17. A reads the folder at each run, so a repository cloned beside a running project is included. Folder
+names that would collide on B's file system are refused. A single-repository project runs as in M1, at A's commit
+even when B keeps that checkout inside a project folder.
+
+## M12. Different releases
+
+A connects to a different release if B speaks the same generation and offers the required link operations.
+Otherwise a saved B is `needs_upgrade` in `vibest environment ls`. For a generation mismatch, `why` names B's
+release and the next step: `vibest environment upgrade <uuid>` when B is older, `vibest upgrade` here when B is
+newer, or install one release on both environments when the versions match. A missing optional operation fails
+only that call. An incompatible run starts nothing. A keeps trying and reconnects when B becomes compatible.
+
+## M21. Updating B from A
+
+`vibest environment upgrade <uuid>`, run by the user, brings B to A's exact version over B's saved ssh target, also
+when B speaks another generation or B's vibestd does not answer: A sends B the published release archive for B's
+platform, B checks its SHA-256 against the release's before anything is replaced, B's vibestd is replaced as by `vibest upgrade` there (its agents keep running), and
+A reconnects at once, so `vibest environment ls` shows B connected on this version when the command returns. A version with
+no published release (a development build), a B on a newer vibest and a B whose version cannot be read are refused, and
+nothing is changed on B.
+B keeps exactly one vibest install. A B with no vibest, or whose one vibest is where install.sh puts it
+(`~/.local/bin/vibest`), gets the archive as above. A B whose one vibest is a link into a bun or npm install
+is upgraded the way it was installed: B's package manager installs this exact version from the npm registry B reaches,
+nothing is sent from A, and the command says so before it runs it; when that fails, the command shows what the package
+manager said and names the other way (remove that install there, then run again to send the archive). A B with several
+vibest installs on `PATH` is refused, naming each with the command that removes it (an entry that is no link, a wrapper
+script or a copy, is named as managed by another tool instead), and so is a B whose one vibest is neither of the two
+kinds, which includes one reached through a wrapper script (pnpm's, a version manager's shim): nothing is changed
+there, vibest does not choose which install to keep, and the message says to upgrade that vibest there the way it was
+installed or remove it and run again.
+`vibest environment add <name> <target> --install`, when B has no vibest or an older one, installs this version on B the same
+way and adds B, connected, also when B already speaks this generation and a plain add would connect on the older
+release. Without `--install`, an add that cannot connect because B has no vibest or an older one fails without a
+terminal naming `--install` and records nothing; in a terminal it asks first. A B with a newer incompatible vibest
+gets the message to update this environment, with no install offer.
+
+## M13. Choosing B's project
+
+When B has several projects holding A's repositories, B refuses `vibest run --environment-id <uuid> -- <prompt>` listing each with its id and
+folder and saying to pass `--project`. `vibest run --environment-id <uuid> --project <project> -- <prompt>` runs in
+that project (ID, unique ID prefix of at least eight characters or folder name), which must still hold exactly A's repositories at A's commits; another project's URL spelling does not
+affect it.
+
+## M14. Cloning a project
+
+`vibest project clone <url> --environment-id <uuid>` clones the repository on B into `~/code` of B under the repository name, or into
+`--directory`, shows git's progress, and prints the new project of B.
+Without `--environment-id` it clones here. The user or an agent may run it; vibest never clones by itself. A folder that is
+not empty is refused. It clones the default branch: a run on B still needs A's commit there.
+
+## M9. Listing another environment's harnesses
+
+`vibest harness ls --environment-id <uuid>` asks B each time, including plugins available only there. An unknown
+or disconnected peer gives an error, not a local or empty list.
+
+## M6. B's herdr-core terminals on A
+
+When both sides use hc, the runtime plugin mirrors B's core as an hc machine. A can show B's terminals under
+their hc addresses, follow a rename and repair a missing mirror on use. Typing there starts an execution on B.
+Removing B drops a mirror no other environment needs. The hc name and address never route a Vibest call.
+
+## M10. Environment load
+
+`vibest status` reports local load. `vibest api experimental.environment.load --environment-id <uuid>` asks B for
+its usable cores, CPU utilization over 200 ms, total and available memory, and working executions. Agent sessions
+can read both. B has 3 s to answer; an unavailable or incompatible peer is not reported as idle. Local status omits
+`load` on failure or after one second. Readings are reused for 5 s, not stored or polled. On macOS available memory
+includes free, inactive and speculative pages. Linux uses MemAvailable, CPU affinity and the tightest cgroup
+limits up to the root, counting reclaimable page cache as available.
+
+## M7. B's herdr sessions on A
+
+For herdr, a remote run opens in B's `default` session. A's plugin saves a herdr machine for it. The profile
+survives B's detached server restarting; a server that is not its own session leader gets a restart note instead.
+Typing there runs the agent on B. `vibest ls` can repair a missing profile; removing B removes the matching profile.
+
+## M15. Host kind
+
+Each vibestd detects its host kind once at startup and keeps it in memory: `server`, `cloud`, `linux`, `desktop`,
+`laptop`, `mac-mini` or `mac-studio`. The frozen `server.ping` field remains `machineKind` (`server.machineKind` in `vibest status`).
+B reports `kind` in `remote.hello`. A exposes it when known in `environment.updated`, `vibest environment ls` and
+`vibest ls` (`environments`). It identifies neither the environment nor a runtime.
+
+## M16. A session belongs to the environment that runs it
+
+B stores and dispatches the session. A stores no replica. A keeps its messaging links and, with `run --issue`, a
+reference on A's issue. B does not receive that issue. `vibest issue get <n>` and `vibest ls --issue <n>` can show
+B's session. A project-scoped `vibest ls` gives each peer 3 s to supply its rows and reports connection states
+separately. Equal session IDs in different environments stay distinct across pages.
+
+Use a bare ID or unique prefix within the chosen environment: `vibest send --environment-id <uuid> <id> -- 'Hi'`,
+`result`, `read`, `interrupt`, `stop` and `archive`. Without a target, lookup is local. Links and issue membership
+instead require both full IDs, even for local endpoints (S67, P10):
+
+```json
+{ "environmentId": "00000000-0000-4000-8000-000000000002", "sessionId": "ses_0123456789abABCDEFGHIJKLMN" }
+```
+
+A lost answer is not proof of failure. Check B before repeating a write. Retrying the same admitted run or send
+with the same request ID does not create another session or message.
+
+## M17. B refuses a session
+
+A missing repository, project, commit, runtime or agent prevents a start and reaches A as a failure. A does not
+record a successful run. A failed reply after admission is different (M16).
+
+## M18. B restarts with a session waiting
+
+A session admitted on B but waiting for a slot starts after B restarts and a slot opens, without another run from A.
+Its message reaches A once.
+
+## M19. Archiving a session on B
+
+`vibest archive <id> --environment-id <uuid>` archives the session on B. If B is disconnected, A cannot archive it
+locally or schedule the archive. A user can also route `project.archive` to B by UUID; a session on A cannot
+archive a project outside its own environment.
+
+## M22. Routing a call to another environment
+
+On Unix and authenticated TCP, `vibest-environment-id` selects the destination by UUID. Omission or self means
+local; unknown, malformed or conflicting targets never fall back to local execution. A peer applies its own access
+checks to the forwarded caller. The header selects B for operations such as `issue.list`, `attention.resolve`,
+`session.seen` and `experimental.environment.load`. HTTP event envelopes identify their source with `environmentId`,
+including each `server.connected`. Read that source's lists again on reconnect.
+
+`session.run` rejects the routing header, even for self. It runs on A and takes placement from `environmentId` in
+the body. The CLI's `--environment-id` sets that field for `run`. Process-local calls (including `server.ping`,
+`server.stop`, `hook.*`, `inbox.*`, `session.attach`, `session.claim`, `debug.heapDump` and `experimental.agent.restart`)
+and link management (`environment.add`, `environment.connect`, `environment.remove`, `remote.*`) are not forwarded.
+
+## M20. A handoff stays in the owning environment
+
+`vibest handoff <id> --environment-id <uuid> --harness <h>` asks B to change the carrier of a session on B.
+It does not move a session from A to B. Without a target the command looks up the session locally.

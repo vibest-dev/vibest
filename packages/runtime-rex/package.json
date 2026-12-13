@@ -9,7 +9,6 @@
   "scripts": {
     "typecheck": "tsrs --noEmit --fast",
     "test:unit": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/runtime-rex/test/unit",
-    "test:app": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/runtime-rex/test/runtime-rex.test.ts",
     "lint": "cd ../.. && oxlint packages/runtime-rex"
   },
   "dependencies": {

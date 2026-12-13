@@ -9,6 +9,7 @@ import { Drain } from "@vibest/core/runtime/drain"
 import { Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import { sessionHeaders } from "@vibest/protocol/protocol"
+import { SessionId } from "@vibest/schema/id"
 import { ServerHandlers } from "@vibest/server/handlers/server"
 import {
   authed,
@@ -18,6 +19,7 @@ import {
   PI,
   FakeProcesses,
   makeRepository,
+  newSessionId,
   type TestOptions,
   type TestServices,
   until,
@@ -91,9 +93,11 @@ const idleMainWithWorker = (repo: string, harness: "pi" | "claude") =>
     if (harness === "claude") yield* sessionStore.noteConversation(sessionId, "claude-session")
     const c = authed(raw, sessionHeaders({ sessionId, projectId: String(projectId) }))
 
-    const { sessionId: worker } = yield* c["server.session"]["session.run"]({
+    const ran = yield* c["server.session"]["session.run"]({
       payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "work" },
     })
+
+    const worker = SessionId.make(ran.sessionId)
 
     yield* until(
       sessionStore.getSession(worker),
@@ -105,7 +109,7 @@ const idleMainWithWorker = (repo: string, harness: "pi" | "claude") =>
       inboxStore: yield* InboxStore.Service,
       herdr,
       c,
-      sessionId,
+      sessionId: SessionId.make(sessionId),
       worker,
       projectId: (yield* sessionStore.projectOfSession(sessionId))!,
     }
@@ -189,6 +193,7 @@ describe("server.stop over a real unix socket: only vibestd's own operations blo
       yield* herdr.updateAgent("wC:p1", (a) => ({ ...a, status: "working" }))
       const user = yield* cli(repo)
       yield* user["server.session"]["session.send"]({
+        headers: {},
         params: { sessionId: worker },
         payload: { text: "keep the exact task" },
       })
@@ -220,9 +225,11 @@ describe("server.stop over a real unix socket: only vibestd's own operations blo
       const spawner = yield* asEntry(yield* client, repo)
       const held = yield* herdr.hold("open")
 
-      const { sessionId: id } = yield* spawner["server.session"]["session.run"]({
+      const ran = yield* spawner["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "work" },
       })
+
+      const id = SessionId.make(ran.sessionId)
 
       yield* held.reached
       const stopping = yield* Effect.forkScoped(stopFromCli(repo))
@@ -231,7 +238,8 @@ describe("server.stop over a real unix socket: only vibestd's own operations blo
         tagOf(
           yield* Effect.exit(
             user["server.session"]["session.send"]({
-              params: { sessionId: "00000000-0000-4000-8000-000000000000" },
+              headers: {},
+              params: { sessionId: newSessionId() },
               payload: { text: "x" },
             }),
           ),
@@ -341,7 +349,7 @@ describe("server.stop over a real unix socket: only vibestd's own operations blo
       const sessions = yield* Session.Service
       const repo = yield* makeRepository
 
-      const { sessionId: id } = yield* (yield* asEntry(yield* client, repo))["server.session"]["session.run"]({
+      const ran = yield* (yield* asEntry(yield* client, repo))["server.session"]["session.run"]({
         payload: {
           agent: "general",
           callerEnv: {},
@@ -349,6 +357,8 @@ describe("server.stop over a real unix socket: only vibestd's own operations blo
           prompt: "work",
         },
       })
+
+      const id = SessionId.make(ran.sessionId)
 
       yield* until(
         sessionStore.getSession(id),
@@ -405,7 +415,8 @@ describe("server.stop over a real unix socket: only vibestd's own operations blo
         tagOf(
           yield* Effect.exit(
             user["server.session"]["session.send"]({
-              params: { sessionId: "00000000-0000-4000-8000-000000000000" },
+              headers: {},
+              params: { sessionId: newSessionId() },
               payload: { text: "x" },
             }),
           ),

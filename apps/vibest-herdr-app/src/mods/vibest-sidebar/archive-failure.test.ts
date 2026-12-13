@@ -8,7 +8,7 @@ describe("a failed archive", () => {
   })
 
   it("calls this machine by that name, not by vibest's word for it", () => {
-    expect(archiveFailure("local")).toBe("Couldn't archive the project on this machine")
+    expect(archiveFailure(null)).toBe("Couldn't archive the project on this machine")
   })
 })
 

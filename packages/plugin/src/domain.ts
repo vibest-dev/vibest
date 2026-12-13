@@ -1,5 +1,6 @@
 import { Session } from "@vibest/schema"
-import type { Machine } from "@vibest/schema/machine"
+import { isAcceptedName } from "@vibest/schema/agent"
+import type { Environment } from "@vibest/schema/environment"
 import { PluginContext } from "@vibest/schema/plugin-context"
 import type { SubscriptionLimit } from "@vibest/schema/subscription"
 
@@ -14,9 +15,11 @@ import {
   type Writable,
 } from "./public/failures.ts"
 
-export type { Machine } from "@vibest/schema/machine"
+export type { Environment } from "@vibest/schema/environment"
 
 export type { Session } from "@vibest/schema/session"
+
+export { isAcceptedName }
 
 export {
   SessionRefused,
@@ -41,7 +44,7 @@ export interface SubscriptionReport {
   readonly limits: ReadonlyArray<SubscriptionLimit>
 }
 
-export interface MachineNote {
+export interface EnvironmentNote {
   readonly message: string
   readonly fix?: string
 }
@@ -56,7 +59,7 @@ export type AgentChooseBefore = Writable<typeof AgentChoice.Type, "agent">
 
 export type SessionStartBefore = Writable<
   typeof SessionStart.Type,
-  "prompt" | "harness" | "provider" | "model" | "machine" | "runtime"
+  "prompt" | "harness" | "provider" | "model" | "environmentId" | "runtime"
 >
 
 export type ToolExecuteBefore = typeof ToolExecution.Type
@@ -95,24 +98,24 @@ export interface AgentEditor {
   invalid(agent: InvalidAgent): void
 }
 
-export interface MachineHooks {
-  readonly "connect.after": Machine.Info
-  readonly "remove.after": Machine.Info
+export interface EnvironmentHooks {
+  readonly "connect.after": Environment.Info
+  readonly "remove.after": Environment.Info
 }
 
 export const HOOKS = {
   session: ["start.before"],
   agent: ["experimental.choose.before"],
   tool: ["experimental.execute.before"],
-  machine: ["connect.after", "remove.after"],
+  environment: ["connect.after", "remove.after"],
 } as const satisfies {
   readonly session: ReadonlyArray<keyof SessionHooks>
   readonly agent: ReadonlyArray<keyof AgentHooks>
   readonly tool: ReadonlyArray<keyof ToolHooks>
-  readonly machine: ReadonlyArray<keyof MachineHooks>
+  readonly environment: ReadonlyArray<keyof EnvironmentHooks>
 }
 
-export interface MachineHookOptions {
+export interface EnvironmentHookOptions {
   readonly runtime?: string
 }
 

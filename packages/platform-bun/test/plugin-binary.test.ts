@@ -1,11 +1,11 @@
-import fs from "node:fs"
-import fsPromises from "node:fs/promises"
+import fs from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 
-import { assert, beforeAll, it } from "@effect/vitest"
+import { assert, it } from "@effect/vitest"
 import { connect, probe, protocolHeaders } from "@vibest/client/client"
 import { withHeaders } from "@vibest/client/unix-http"
+import { withoutRuntimePlugins } from "@vibest/core/fakes/directory"
 import type { PluginInfo } from "@vibest/core/plugin"
 import { Effect } from "effect"
 
@@ -35,19 +35,6 @@ export default P.Plugin.define({ id: "bundled", setup: async (ctx) => { if ("own
   "broken.ts": "export default 42\n",
 }
 
-const userEnv = (home: string) => {
-  const env: NodeJS.ProcessEnv = {
-    ...process.env,
-    VIBEST_HOME: home,
-    PATH: "/usr/bin:/bin",
-    HC_SOCKET: path.join(home, "hc.sock"),
-  }
-
-  delete env.VIBEST_SESSION_ID
-
-  return env
-}
-
 const withVibestd = async (home: string, f: (list: () => Promise<ReadonlyArray<PluginInfo>>) => Promise<void>) => {
   const socket = path.join(home, "vibest.sock")
   const log = path.join(home, "vibestd.log")
@@ -55,8 +42,18 @@ const withVibestd = async (home: string, f: (list: () => Promise<ReadonlyArray<P
   const rpc = <A>(effect: Effect.Effect<A, unknown, Effect.Services<ReturnType<typeof probe>>>) =>
     Effect.runPromise(effect.pipe(Effect.provide(Platform.services)))
 
+  await fs.writeFile(path.join(home, "vibest.json"), JSON.stringify(withoutRuntimePlugins), { flag: "wx" })
+
   const server = Bun.spawn([vibestd], {
-    env: userEnv(home),
+    cwd: home,
+    env: {
+      HOME: home,
+      VIBEST_HOME: home,
+      TMPDIR: home,
+      PATH: "/usr/bin:/bin",
+      VIBEST_REAP_FILE: process.env.VIBEST_REAP_FILE,
+      BUN_OPTIONS: process.env.BUN_OPTIONS,
+    },
     stdout: "ignore",
     stderr: Bun.file(log),
   })
@@ -66,7 +63,7 @@ const withVibestd = async (home: string, f: (list: () => Promise<ReadonlyArray<P
   try {
     for (const deadline = Date.now() + 30_000; !(await rpc(probe(socket))); await Bun.sleep(100)) {
       if (server.exitCode !== null || Date.now() > deadline)
-        assert.fail(`vibestd did not come up:\n${await fsPromises.readFile(log, "utf8").catch(() => "")}`)
+        assert.fail(`vibestd did not come up:\n${await fs.readFile(log, "utf8").catch(() => "")}`)
     }
 
     await f(() =>
@@ -88,21 +85,15 @@ const withVibestd = async (home: string, f: (list: () => Promise<ReadonlyArray<P
   }
 }
 
-beforeAll(() => {
-  if (process.env.TURBO_HASH !== undefined && fs.existsSync(vibestd)) return
-  const out = Bun.spawnSync(["bun", "run", "build"], { cwd: pkg, stdout: "pipe", stderr: "pipe" })
-  assert.strictEqual(out.exitCode, 0, out.stderr.toString())
-}, 120_000)
-
 it(
   "P11: the compiled binary gives a plugin its own @vibest/plugin, even one with its own copy, and its own effect, and loads the { id, effect } and { id, setup } forms",
   { timeout: 60_000 },
   async () => {
-    const home = await fsPromises.mkdtemp(path.join(os.tmpdir(), "vibest-p11-"))
+    const home = await fs.mkdtemp(path.join(os.tmpdir(), "vibest-p11-"))
 
     for (const [file, content] of Object.entries(plugins)) {
-      await fsPromises.mkdir(path.dirname(path.join(home, "plugins", file)), { recursive: true })
-      await fsPromises.writeFile(path.join(home, "plugins", file), content)
+      await fs.mkdir(path.dirname(path.join(home, "plugins", file)), { recursive: true })
+      await fs.writeFile(path.join(home, "plugins", file), content)
     }
 
     try {
@@ -126,7 +117,7 @@ it(
         assert.include(status["broken.ts"]?.[1], "Plugin.define({ id, effect })")
       })
     } finally {
-      await fsPromises.rm(home, { recursive: true, force: true })
+      await fs.rm(home, { recursive: true, force: true })
     }
   },
 )
@@ -152,14 +143,14 @@ it(
   "a plugin's lazy import, imported again once another plugin loads, is the same module evaluated once",
   { timeout: 180_000 },
   async () => {
-    const home = await fsPromises.mkdtemp(path.join(os.tmpdir(), "vibest-lazy-"))
+    const home = await fs.mkdtemp(path.join(os.tmpdir(), "vibest-lazy-"))
     const log = path.join(home, "lazy.log")
-    await fsPromises.mkdir(path.join(home, "plugins", "lazy"), { recursive: true })
-    await fsPromises.writeFile(
+    await fs.mkdir(path.join(home, "plugins", "lazy"), { recursive: true })
+    await fs.writeFile(
       path.join(home, "plugins", "lazy", "lazy.ts"),
       `import fs from "node:fs"\nfs.appendFileSync(process.env.VIBEST_HOME + "/lazy.log", "evaluated\\n")\n`,
     )
-    await fsPromises.writeFile(
+    await fs.writeFile(
       path.join(home, "plugins", "lazy", "index.ts"),
       `import { Plugin } from "@vibest/plugin"
 import fs from "node:fs"
@@ -183,20 +174,20 @@ export default Plugin.define({
     try {
       await withVibestd(home, async (list) => {
         await listUntil(list, (l) => l[0]?.status === "active")
-        await fsPromises.writeFile(
+        await fs.writeFile(
           path.join(home, "plugins", "zz-other.ts"),
           `import { Plugin } from "@vibest/plugin"\nexport default Plugin.define({ id: "other", setup: () => {} })\n`,
         )
         await listUntil(list, (l) => l[1]?.status === "active")
-        await fsPromises.writeFile(path.join(home, "trigger"), "")
-        const lines = async () => (await fsPromises.readFile(log, "utf8")).trim().split("\n")
+        await fs.writeFile(path.join(home, "trigger"), "")
+        const lines = async () => (await fs.readFile(log, "utf8")).trim().split("\n")
 
         for (const deadline = Date.now() + 15_000; (await lines()).length < 2 && Date.now() < deadline;)
           await Bun.sleep(100)
         assert.deepStrictEqual(await lines(), ["evaluated", "same"])
       })
     } finally {
-      await fsPromises.rm(home, { recursive: true, force: true })
+      await fs.rm(home, { recursive: true, force: true })
     }
   },
 )

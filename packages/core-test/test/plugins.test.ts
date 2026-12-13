@@ -8,6 +8,8 @@ import { Plugin as PromisePlugin, ToolRefused as PromiseToolRefused } from "@vib
 import {
   SessionRefused as PluginRefused,
   Plugin,
+  SessionSendFailed,
+  SessionStopFailed,
   ToolRefused,
   type SessionStartBefore,
   type ToolExecuteBefore,
@@ -15,13 +17,14 @@ import {
 } from "@vibest/plugin/builtin"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { toBuiltin } from "@vibest/plugin/public/adapter"
+import { Session as PublicSession } from "@vibest/schema"
 import { isPublicEventType, type PublicDurableEvent } from "@vibest/schema/durable-event-manifest"
 import { agentsLayer } from "@vibest/testkit/agents"
 import { memoryPluginHost } from "@vibest/testkit/bun"
 import * as Platform from "@vibest/testkit/platform"
 import { makePlugins } from "@vibest/testkit/session"
-import { makeRepository, testLayer, type TestOptions, type TestServices } from "@vibest/testkit/session"
-import { Deferred, Effect, Exit, Fiber, FileSystem, Layer, Option, Path, type Scope, Stream } from "effect"
+import { makeRepository, PluginHost, testLayer, type TestOptions, type TestServices } from "@vibest/testkit/session"
+import { Deferred, Effect, Exit, Fiber, FileSystem, Layer, Option, Path, Result, type Scope, Stream } from "effect"
 import { TestClock } from "effect/testing"
 
 import { projectOf } from "../../core/fakes/directory.ts"
@@ -31,7 +34,6 @@ import { candidate, event, supervise } from "./plugin-host.ts"
 
 const runInput = (repo: string, extra: { harness?: "pi" | "claude"; model?: string; prompt?: string } = {}) =>
   Effect.map(projectOf(repo), (projectId) => ({
-    machine: { id: "local" },
     agent: "general",
     root: repo,
     parentSessionId: "creator",
@@ -227,7 +229,7 @@ describe("plugins: start hook", () => {
   )
 
   onHost(
-    "a plugin can rewrite the prompt; a JS plugin that returns undefined for the prompt or the machine changes neither",
+    "a plugin can rewrite the prompt; a JS plugin that returns undefined for the prompt or environment ID changes neither",
     () =>
       Effect.gen(function* () {
         const rules = yield* (yield* makePlugins(
@@ -242,12 +244,12 @@ describe("plugins: start hook", () => {
         const untyped = yield* (yield* makePlugins(
           candidates([
             hook("untyped", (e) =>
-              Effect.sync(() => void Object.assign(e, { prompt: undefined, machine: undefined, model: "m" })),
+              Effect.sync(() => void Object.assign(e, { prompt: undefined, environmentId: undefined, model: "m" })),
             ),
           ]),
         )).start(event)
 
-        assert.deepInclude(untyped, { prompt: "p", machine: "local", model: "m" })
+        assert.deepInclude(untyped, { prompt: "p", environmentId: event.environmentId, model: "m" })
         assert.deepStrictEqual(untyped.trace.at(-1)!.changes, [{ field: "model", to: "m" }])
       }),
   )
@@ -318,7 +320,7 @@ describe("plugins: start hook", () => {
       )
 
       const supported =
-        'session.hook("start.before"), agent.hook("experimental.choose.before"), tool.hook("experimental.execute.before"), machine.hook("connect.after"), machine.hook("remove.after")'
+        'session.hook("start.before"), agent.hook("experimental.choose.before"), tool.hook("experimental.execute.before"), environment.hook("connect.after"), environment.hook("remove.after")'
 
       assert.include(listed[0]!.error, `unsupported hook session.hook("session.launch"); supported: ${supported}`)
       assert.include(listed[1]!.error, `unsupported hook session.hook("worker.launch")`)
@@ -571,7 +573,7 @@ describe("plugins: loading", () => {
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem
-        const { dir, path, config } = yield* loadingFixture
+        const { dir, plugins, path, config } = yield* loadingFixture
         yield* config(["./x"])
         const running = yield* settledAfterLoad(dir)
         assert.include(
@@ -579,11 +581,13 @@ describe("plugins: loading", () => {
           "x",
         )
         const file = path.join(dir, "vibest.json")
-        yield* fs.remove(file)
-        yield* fs.makeDirectory(file)
+        const unreadable = path.join(dir, "unreadable")
+        yield* fs.symlink(plugins, unreadable)
+        yield* fs.rename(unreadable, file)
         yield* until(running.configProblems, (problems) =>
           problems.some((problem) => problem.includes("could not be read")),
         )
+        assert.strictEqual((yield* running.start(event)).model, "from-x")
         assert.include(
           (yield* running.list).map((plugin) => plugin.pluginId),
           "x",
@@ -623,6 +627,178 @@ const watcher = Plugin.define({
       Effect.asVoid,
     ),
 })
+
+test(
+  "public Effect and Promise session.list and get expose only the public session projection",
+  Effect.gen(function* () {
+    const sessions = yield* Session.Service
+    const { sessionId } = yield* sessions.run(yield* runInput(yield* makeRepository, { harness: "pi" }))
+    const internal = yield* until(sessions.get(sessionId), (s) => s.terminal !== null)
+    assert.isNotEmpty(internal.routing?.trace)
+    assert.isNotEmpty(internal.task)
+    const views: Array<PublicSession.Info | undefined> = []
+
+    yield* (yield* PluginHost).load([
+      toBuiltin({
+        id: "effect-views",
+        effect: ({ session }) =>
+          Effect.gen(function* () {
+            views.push((yield* session.list())[0], yield* session.get(sessionId))
+          }),
+      }),
+      toBuiltin({
+        id: "promise-views",
+        setup: async ({ session }) => {
+          views.push((await session.list())[0], await session.get(sessionId))
+        },
+      }),
+    ])
+
+    const keys = [
+      "sessionId",
+      "environmentId",
+      "projectId",
+      "parentSessionId",
+      "title",
+      "agent",
+      "harness",
+      "provider",
+      "model",
+      "directory",
+      "state",
+      "execution",
+      "createdAt",
+      "activeAt",
+    ]
+
+    assert.sameMembers(Object.keys(PublicSession.Info.fields), keys)
+    assert.lengthOf(views, 4)
+
+    for (const view of views) {
+      assert.ok(view)
+      assert.strictEqual(view.sessionId, sessionId)
+      assert.strictEqual(view.environmentId, internal.environmentId)
+      assert.sameMembers(Object.keys(view), keys)
+      assert.sameMembers(Object.keys(JSON.parse(JSON.stringify(view))), keys)
+    }
+  }),
+)
+
+const missingId = PublicSession.Id.make("ses_0123456789abABCDEFGHIJKLMN")
+
+const promiseProbe = (id: string, errors: Array<unknown>) =>
+  toBuiltin({
+    id: "promise-probe",
+    setup: async ({ session }) => {
+      await session.send(id, { text: "hi" }).catch((error: Error) => errors.push(error))
+      await session.stop(id).catch((error: Error) => errors.push(error))
+    },
+  })
+
+onHost("both public plugin forms reject a qualified id at decoding before invoking send or stop", () =>
+  Effect.gen(function* () {
+    const id = `mb/${missingId}`
+    const calls: Array<string> = []
+    const effect: Array<unknown> = []
+    const promise: Array<unknown> = []
+
+    const probes = [
+      toBuiltin({
+        id: "effect-probe",
+        effect: ({ session }) =>
+          Effect.gen(function* () {
+            effect.push(Result.getOrThrow(Exit.findDefect(yield* Effect.exit(session.send(id, { text: "hi" })))))
+            effect.push(Result.getOrThrow(Exit.findDefect(yield* Effect.exit(session.stop(id)))))
+          }),
+      }),
+      promiseProbe(id, promise),
+    ]
+
+    const called = (operation: string) => {
+      calls.push(operation)
+
+      return Effect.die("invalid session id reached the host")
+    }
+
+    const watch = (probe: Plugin.Plugin): Plugin.Plugin => ({
+      id: probe.id,
+      effect: (ctx) =>
+        probe.effect({
+          ...ctx,
+          session: { ...ctx.session, send: () => called("send"), stop: () => called("stop") },
+        }),
+    })
+
+    const plugins = yield* makePlugins(candidates(probes.map(watch)))
+
+    assert.deepStrictEqual(
+      (yield* plugins.list).map((plugin) => plugin.status),
+      ["active", "active"],
+    )
+    assert.isEmpty(calls)
+
+    for (const [send, stop] of [effect, promise]) {
+      assert.instanceOf(send, Error)
+      assert.instanceOf(stop, Error)
+      assert.include(send.message, "session.send")
+      assert.include(stop.message, "session.stop")
+      assert.include(send.message, '["sessionId"]')
+      assert.include(stop.message, '["sessionId"]')
+    }
+
+    assert.include(promise[0], { pluginId: "promise-probe", operation: "session.send" })
+    assert.include(promise[1], { pluginId: "promise-probe", operation: "session.stop" })
+  }),
+)
+
+it.effect("a missing exact id fails as a typed operation for both public plugin forms", () =>
+  Effect.gen(function* () {
+    const id = missingId
+    const effect: Array<unknown> = []
+    const promise: Array<unknown> = []
+    const reads: Array<string> = []
+
+    const layer = testLayer({
+      plugins: [
+        toBuiltin({
+          id: "effect-probe",
+          effect: ({ session }) =>
+            Effect.gen(function* () {
+              effect.push(yield* session.send(id, { text: "hi" }).pipe(Effect.flip, Effect.orDie))
+              effect.push(yield* session.stop(id).pipe(Effect.flip, Effect.orDie))
+            }),
+        }),
+        promiseProbe(id, promise),
+      ],
+      sessionStore: (store) => ({
+        ...store,
+        sessionIdentity: (key) => {
+          reads.push(key)
+
+          return store.sessionIdentity(key)
+        },
+        getSession: (key) => {
+          reads.push(key)
+
+          return store.getSession(key)
+        },
+      }),
+    })
+
+    yield* Effect.void.pipe(Effect.provide(layer))
+
+    for (const [send, stop] of [effect, promise]) {
+      assert.instanceOf(send, SessionSendFailed)
+      assert.instanceOf(stop, SessionStopFailed)
+      assert.strictEqual(send.message, `no session ${id}`)
+      assert.strictEqual(stop.message, `no session ${id}`)
+    }
+
+    assert.include(promise[0], { pluginId: "promise-probe", operation: "session.send" })
+    assert.include(promise[1], { pluginId: "promise-probe", operation: "session.stop" })
+    assert.deepStrictEqual(reads, [id, id, id, id])
+  }),
+)
 
 describe("plugins: event.subscribe", () => {
   test(

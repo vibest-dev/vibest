@@ -1,0 +1,363 @@
+# Multiple environments
+
+An **environment** is the persistent execution context of one Vibest home. A and B below are environments;
+A connects to B. Two homes can share a host. The OS host, an SSH destination, an hc core and a saved herdr
+machine are not Vibest environments. See the [capabilities and CLI examples](../features/environments.md).
+
+## Identity and storage
+
+`<home>/identity.json` is state beside `vibest.db`, not configuration in `vibest.json`. For example:
+
+```json
+{ "id": "00000000-0000-4000-8000-000000000001", "name": "mac-mini", "machine_id": null }
+```
+
+- `id` is a lowercase UUID v4 (`Environment.Id`), stable across restarts and upgrades. `name` starts as the short
+  hostname. A peer's chosen display name can differ. Labels are neither unique nor routing keys.
+- `machine_id` is the existing host fingerprint, not the environment ID. The platform reads `IOPlatformUUID` on
+  macOS or `/etc/machine-id` then `/var/lib/dbus/machine-id` on Linux. The probe is bounded at 2 s. If unreadable,
+  vibestd warns and keeps the identity; a first start records `null`. A later readable fingerprint can fill in a
+  null one after the database owner check. This is not protection against two copies with indistinguishable hosts.
+- Startup holds the server lock. With no identity, vibestd creates one only if each database path (`vibest.db`,
+  WAL, SHM and journal) is absent or an empty regular file. It syncs a temporary file and renames it. A missing
+  identity beside existing data, malformed identity or mismatched recorded owner blocks startup. Restore the
+  matching identity and database together from a stopped home; never delete the identity to regenerate an owner.
+- A **clone** needs a fresh home and UUID. Copying a home is not cloning a project. A **move** would keep the
+  owner and retire the original writer. A different readable host fingerprint currently blocks even an intentional
+  move. Stopping both writers does not unlock it. Restore on the original host; there is no host-rebinding command.
+  `vibest project move` concerns a checkout, not this identity.
+
+The database pins the local owner under the `environment_id` key in `kv`. The incremental migration
+`20261213000000_environment` changes working tables, not ledger rows. It checks copied rows, edge counts and
+SQLite integrity in the migration transaction. The old baseline, migration IDs, event spellings, aggregate keys,
+sequence numbers and stored JSON remain intact. Historical decoders and projectors read those facts; new writes
+use the current events. Reopening a migrated database checks the owner without replaying the log.
+
+Never resolve a historical label against today's registrations. The migration keeps provable session edges and
+preserves uncertain ones separately in `unresolved_edge`, without granting access. Issue membership preserves
+unresolved entries on disk but exposes only proven references. Historical inbox senders may be `unresolved`.
+An ambiguous transfer can remain held without acknowledgement; unsafe old outbox rows are not offered for
+delivery. There is no automatic repair by matching names. See [Schema](schema.md#opening-and-migrations).
+
+### Recovering historical links
+
+If the upgrade leaves unresolved links, vibestd warns once in `vibestd.log` after commit. The warning includes
+`unresolvedCount` and a sample of up to five original triples with well-formed IDs. To inspect **all** preserved
+triples, even after the log is trimmed, run this read-only query against the upgraded home:
+
+```sh
+sqlite3 -readonly -header -quote "${VIBEST_HOME:-$HOME/.vibest}/vibest.db" '
+  SELECT from_session_id, to_machine_id, to_session_id
+  FROM unresolved_edge
+  ORDER BY from_session_id, to_machine_id, to_session_id;'
+```
+
+The old format did not record the source environment. An empty `to_machine_id` means the **destination** was
+local to this home, not that the source was local. A matching session ID, a label or a reverse link cannot prove
+ownership. Verify both sessions and their environment UUIDs independently before restoring a link. If either
+owner is uncertain, leave it unresolved.
+
+For a link you still want, run [`vibest session link <from> --to <to>`](../features/sessions.md#s67-session-links)
+in the project. Pass each endpoint as one JSON object with the verified `environmentId` and full `sessionId`.
+Keep `--to` to grant only that direction. The new link does not remove the original triple: `unresolved_edge`
+is historical evidence, not a list of outstanding repairs. Do not edit the database.
+
+## Registration and transport
+
+`vibest environment add <name> <target>` sends `environment.add` with a display name and
+`target: { type: "ssh", destination }`. Names allow ASCII letters, digits, dots, underscores and hyphens, except
+`.` and `..` alone. SSH destinations may include a user and port, not a password, whitespace, control characters
+or a leading hyphen. The limit is 1024 bytes.
+
+A runs SSH to start `vibest connect` on B. That hidden CLI command joins stdin and stdout to B's Unix socket,
+starting vibestd if necessary. The pipe carries the same HTTP API. In `packages/core/src/environment/`,
+`Environments` owns connections, `Remote` starts and lists work, `Inbound` admits it, and `Edges` changes links.
+Core defines `Link`; `packages/server/src/environment/line.ts` implements it. Only the environment modules use
+the pipe and link directly. Runtime plugins are not the transport.
+
+The first dial has 30 s. A checks `server.ping` for the generation and the operations `remote.hello`,
+`remote.outbox` and `remote.ack`. Then `remote.hello { environmentId, name, callsMe }` records A in B's `remote`
+table. B reports its own `environmentId`, name, version, kind and runtimes. Only after this exchange does A save
+B in `environment`, keyed by UUID. A refuses itself or a duplicate B, even under a new label; distinct peers
+can use the same label. A reuses the first connection. A target answering later with a different UUID is
+`unreachable`; A does not retarget old references. `vibest environment remove <uuid>` stops the supervisor and
+forgets the registration, not B's sessions or its pending messages.
+
+`environment.list` returns `{ environmentId, data, cursor }`. The outer ID belongs to the serving environment;
+`data` contains peers only. Read the owner even if there are no peers. `experimental.environment.load` measures
+the serving host with a 5 s cache; a routed read has a 3 s limit. It takes no destination query field.
+
+## Routing versus placement
+
+| Purpose                     | Selector                                                                     | Effect                                                                                                                                                  |
+| --------------------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Route a supported operation | `vibest-environment-id: <uuid>`, CLI `--environment-id <uuid>`               | The selected owner handles the request. Omission or self is local.                                                                                      |
+| Place new work              | `session.run` body `environmentId`, CLI `run --environment-id <uuid>`        | A handles the run for its calling session. Omission or self starts here; B is called via `remote.run`. Any routing header on `session.run` is an error. |
+| Manage A's saved connection | `environment.connect` or `environment.remove` path parameter `environmentId` | A manages its registration for B. The path is not a forwarding header.                                                                                  |
+| Reference a session         | `{ environmentId, sessionId }`                                               | Both full IDs are required, even for a local endpoint. This names an object, not a route.                                                               |
+
+On both Unix and authenticated TCP, `forward.ts` uses the matched HTTP endpoint. A malformed or repeated target
+is not a local call; an unknown UUID fails. A does not infer a destination from a name, URL fragment, session ID,
+runtime address, arbitrary JSON or text. The Go operation's `Environment` flag controls which generated commands
+offer header routing. A raw HTTP client can route a forwardable call such as `session.launch` when it supplies the
+destination's project. A's working directory is not B's project ID.
+
+A consumes the target header, authenticates the local caller and sends `vibest-generation` and `via: 1.1 <A UUID>`
+with the caller's scoped project and full session ID when applicable. It does not send a bearer token, `prefer`
+or the local protocol number. B checks the registered origin and the operation's access rules. A forwarded session
+is not a local session on B, even if their IDs coincide. A user without a project can ask for B's global session
+list. A peer request cannot be forwarded again. Process and link operations marked `here` in the protocol stay
+at the receiving vibestd; see [M22](../features/environments.md#m22-routing-a-call-to-another-environment).
+
+The current contract is protocol 62, generation 32. Releases can differ within a generation. A checks B's
+`remote` list before using an operation; a missing operation does not break other calls. `server.ping` and
+`server.stop` retain their frozen wire contracts, including `machineKind` on ping, not a new owner field.
+The upgrade handover and older harness `hook.executionEnd` bodies keep their separate
+[compatibility rules](../../.agents/rules/protocol-versioning.md).
+
+## Host kind
+
+Each vibestd detects its own host `kind` once in memory at startup (`packages/server/src/environment/kind.ts`, platform probe in `packages/platform-bun/src/host-kind.ts`) and caches it for the lifetime of vibestd. Nothing is stored in the database or event log.
+
+Canonical kinds (`EnvironmentKind` in `packages/schema/src/environment.ts`): `server`, `cloud`, `linux`, `desktop`, `laptop`, `mac-mini`, `mac-studio`.
+
+- **macOS (`darwin`)**: probes `"product-name"` from `/usr/sbin/ioreg -rd1 -n product` (2 s timeout), falling back to `/usr/sbin/sysctl -n hw.model` when `ioreg` yields no recognized model: `Mac mini` / `Macmini*` → `mac-mini`, `Mac Studio` → `mac-studio`, `MacBook*` → `laptop`, `iMac` / `Mac Pro` → `desktop`, else `server`.
+- **Linux (`linux`)**: kernel release (`os.release()`) containing `microsoft` (case-insensitive, WSL) → `linux`; else DMI `/sys/class/dmi/id/sys_vendor` or `product_name` matching cloud/virtualization markers (`amazon ec2`, `google compute engine`, `virtual machine`, `hyper-v`, `azure`, `digitalocean`, `hetzner`, `vultr`, `linode`, `alibaba`, `tencent`, `oracle cloud`, `qemu`, `kvm`, `vmware`, `virtualbox`, `innotek`, `xen`, `parallels`, `openstack`, `racknerd`, `ovh`, `scaleway`, etc.) → `cloud`; else Apple product-name match (e.g. Asahi Linux on MacBook/Mac mini/Mac Studio/iMac/Mac Pro); else SMBIOS `/sys/class/dmi/id/chassis_type` (portable/laptop codes `8, 9, 10, 11, 14, 30, 31, 32` → `laptop`, desktop/tower codes `3, 4, 5, 6, 7, 13, 15, 16, 35, 36` → `desktop`, server/rack/blade codes `17–24, 28, 29` → `server`); else `server`.
+- **Other platforms or probe failures**: fall back to `server`.
+
+A keeps B's reported `kind` in memory. Before the first successful handshake it may be absent. The local
+`server.ping` still reports `machineKind`. Remote listings and `environment.updated` use `kind`.
+
+## SSH and connection states
+
+`sshArgv` in `packages/server/src/environment/ssh.ts` uses batch mode, `ServerAliveInterval=15` and
+`ServerAliveCountMax=3`. SSH resolves config aliases. The remote shell asks the interactive login shell for its
+PATH, falling back to a non-interactive login shell, with 8 s per attempt and shell output isolated from the pipe.
+It prepends `$HOME/.local/bin` and that PATH before finding `vibest`. The Go CLI shares the control socket
+`<home>/ssh-<12 hex>` (low 48 bits of FNV-1a 64 over the destination) for probes, installation and login.
+
+`vibest environment login <uuid>` uses the saved destination, `ControlMaster=auto`, `ControlPersist=600` and
+`BatchMode=no` in a terminal so SSH can ask for a password or code. It requests `environment.connect` immediately.
+
+Each registered UUID has one supervisor. `connecting` waits up to 30 s for a normal call. `connected` means the
+line passed the handshake. A drop triggers immediate redial, then a 250 ms delay doubling to 30 s; the pipe
+pings every 15 s and gives up after 45 s of silence. The other states fail calls immediately:
+
+- `needs_login`: SSH rejected authentication. Retry after 2 minutes, then 5, then every 10.
+- `needs_upgrade`: vibest is missing, the generation differs or a required line operation is unavailable.
+- `unreachable`: other failures, including a different identity at a saved target.
+
+`EnvironmentUnavailable` reports `status`; `EnvironmentIncompatible` names the version problem. A failed initial
+add may not yet know the UUID. If a write lost its answer, inspect its effect before retrying: a broken connection
+does not imply that B did nothing.
+
+### Updating B from A
+
+`vibest environment upgrade <uuid>` follows `hc machine update` and herdr-core's `install()` (herdr-core’s `docs/machines.md`
+156-169, `crates/herdr-core/src/cli/machine.rs` 138-155, `crates/herdr-core/src/machines.rs` 501-585): the CLI, not
+vibestd, runs ssh to the saved target, so it works when the line is down, B speaks another generation or B's vibestd
+does not answer, and a B with no vibest or an install.sh one needs only ssh, sh, tar and curl, not a working vibest nor
+a network. In order:
+
+1. One ssh call asks B for `uname -s`, `uname -m`, Rosetta, musl, `vibest --version`, `$HOME` and every `vibest` on
+   its `PATH` with the file it resolves to; `update.ResolvePlatformTarget`
+   turns the first four into B's release target. B keeps exactly one install, so what is found decides how B is
+   upgraded (`refusal` and `packaged`, `go/cli/environment_upgrade.go`): none, or one at `$HOME/.local/bin/vibest` (the
+   link install.sh replaces), takes steps 2 and 3; one inside a package manager's global folder (`update.OwnerOf` on
+   the resolved path, the test `vibest upgrade` applies to itself) takes the package-manager step below instead;
+   several, or one anywhere else, are refused with nothing changed, the first naming each install with
+   `update.RemoveCommand` (an entry that is a file, not a link, is said to be managed by another tool: deleting a shim
+   removes nothing). The resolved path is all that is read, so a vibest reached through a wrapper script (pnpm's, a
+   version manager's shim) is "anywhere else" and refused: install.sh would put a second vibest beside it, and which copy a shell then runs would
+   depend on its `PATH` order. A B on a newer vibest is refused here, and so is one whose version
+   cannot be read (the probe runs with `BatchMode=yes`, so a password or host-key prompt fails it): as in herdr-core, a
+   failed probe changes nothing on B. Only an answer that vibest is not installed counts as missing.
+2. A downloads this version's release archive for B's target with `update.DownloadAndVerify` (checked against the
+   release's `SHA256SUMS`, as `vibest upgrade` does) and the release's `install.sh`. vibest is a version folder
+   (`bin/vibest`, `libexec/vibestd`, harness plugins), so what travels is that archive, never A's own files, even when
+   B's platform is A's: the archive is what the published SHA-256 vouches for. A version with no published release (a
+   development build; A reads `<release>/version` first) is refused before anything is sent: no published SHA-256
+   vouches for it, and a checksum A computed itself would only say the bytes arrived as A sent them.
+3. A second ssh call carries a tar of `install.sh`, `SHA256SUMS` and the archive on its stdin to a short sh script that
+   writes it to a temporary directory, checks the byte count, unpacks it and runs that `install.sh` with its internal
+   `--from <dir>` (and `--releases` with A's own release source when A's install records one). install.sh checks the archive's SHA-256 on B before unpacking (a missing line
+   fails, U15), runs the new `bin/vibest --version`, and only then moves the version into `versions/` and swaps the
+   link. herdr-core checks only the byte count and that the binary runs; the SHA-256 on B is stricter because B then
+   installs exactly the published bytes even if A's copy or the transfer were damaged.
+   For a package-manager install, steps 2 and 3 are one ssh call that runs `update.InstallCommandElsewhere` on B
+   (`bun add -g` or `npm install -g` with `@vibest/cli@<this version>`, the command `vibest upgrade` runs
+   for such an install, with the manager found on B's `PATH`). B's package manager fetches the version from the npm
+   registry B reaches and checks it its own way: the release's `SHA256SUMS` and A's copy play no part, and a B that
+   cannot reach its registry is not upgraded. The command says this before it runs, and a failure names the way back
+   to steps 2 and 3: remove that install on B, then run again.
+4. A third ssh call runs `vibest upgrade` on B, the one `vibest` its `PATH` now finds, with the hidden `--installed-version <version>`, an internal
+   call between two vibests of the same version: it skips looking for a release and replaces B's vibestd the way a local
+   update does (U2, U12): agents keep running, and those on the old integration restart in place only when the person
+   answers yes in the terminal ssh gives them (`ssh -t`); without a terminal they keep running on the old one.
+5. A reconnects at once: `environment.connect` (`POST /api/environment/{environmentId}/connect`) restarts the supervisor without its
+   backoff and answers once the environment leaves `connecting` (within 30 s).
+
+`vibest environment add <name> <target> --install` runs the installation and takeover before adding, when the probe finds no vibest or an older one,
+including a peer that already speaks this generation: a plain add would connect and leave that release. Without
+`--install`, add is tried first; when it fails and the probe finds no vibest or an older one, a terminal asks and
+otherwise the command fails naming `--install`, and nothing is recorded.
+
+## Starting a session on B
+
+A session on A requests `vibest run --environment-id <uuid> -- <prompt>`. A resolves the chosen agent, optional
+issue and any `--from`, `--to` and `--with` references. A sends B the task, agent, carrier choices, files, runtime
+kind, request ID and pinned repository details. Remote runs reject `--env`, `--runtime-session`, `--worktree` and
+`--split`. The caller's terminal environment stays on A. The runtime is explicit or detected from the caller; B
+handles its own defaults and availability. The prompt limit is 1 MiB on both ends.
+
+`remote.run` carries A's project and session in the caller headers. B creates the session with its own ID and
+`origin: { environmentId, projectId, sessionId }` referring to A, not a local parent on B. B's plugins, admission
+limit and restart handling apply. A rejected project, commit, runtime or agent fails the run. B checks a repeated
+request against the destination project, source environment and creator before returning the original session.
+
+A returns B's `{ environmentId, sessionId }` and any notes. A stores the creator's outgoing edge, additional links
+and any issue membership after B replies. It does not store a session replica, synchronize sessions or copy the
+issue to B. These are separate writes, not a transaction across environments. A handoff, stop, archive, result or
+terminal read targets the owning environment and takes a bare session ID or unambiguous prefix there. A handoff
+changes the carrier, not the owner.
+
+### Repository identity and placement
+
+At each run A reads the project folder. For a single checkout it pins `repository`, `identity` when available and
+`commit` (HEAD). For multiple repositories it sends `repositories` with those fields and each folder name. No
+uncommitted edits are sent. Both sides choose a network fetch URL in GitHub CLI default, `upstream`, `origin`,
+then alphabetical order (`packages/core/src/project/repository-url.ts`). Local paths and file URLs do not count.
+
+Matching prefers identical URLs, then canonical host/path. SSH aliases use `ssh -G` on the side reading the URL;
+success is cached, failure or a 5 s timeout uses the alias. Canonicalization drops scheme, user, port, leading
+`~/` or `/`, trailing slash and `.git`, folds case and removes a host's `www.` prefix and trailing dot. It maps
+`ssh.github.com`, `altssh.gitlab.com` and `altssh.bitbucket.org` to the usual forge hosts. This can conflate
+case-sensitive paths or repositories distinguished by user or port. Commit presence is not proof of identity.
+
+B first narrows by `--project` when provided (full ID, unique prefix of at least eight characters or folder name).
+For one repository it prefers projects containing the exact URL, otherwise the canonical identity. For several,
+it pairs exact URLs first within each project, then matches remaining identities one to one. One project must
+hold exactly the requested set. B rejects ambiguity, unsafe or colliding folder names and missing commits before
+starting. B creates detached worktrees at A's commits and uses A's folder names for a multi-repository request.
+A local run does not accept `--project`.
+
+### Cloning a project
+
+`vibest project clone <url> --environment-id <uuid>` explicitly clones and registers a checkout on B. No run
+clones, fetches or pulls. The default is the repository name under `~/code` on the owner. A relative
+`--directory` sent to B is relative to B's clone base; without a target the CLI resolves a relative directory
+against its working directory. A nonempty destination is refused. Git checks out the default branch, not A's
+pinned commit. `project.clone` streams progress and ends with `{ projectId, directory }`. This copies a repository,
+not an environment, a project history or a session.
+
+## Links and return messages
+
+Session links are directed `{ from, to }` pairs of full `Session.Ref` objects. A validates each endpoint in its
+owner's project scope, then applies explicit links to each endpoint owner. Links grant messaging, not management.
+For a normal send, A forwards to B over a live connection; A keeps no retry queue. Steering also requires
+permission to interrupt. The target does not accept a display label as a caller identity.
+
+For a session B runs for A, a **queued** send addressed to A takes the return path. B compares the target UUID
+with the sender's stored `origin_environment_id`, not its registrations. B requires a linked recipient and uses
+its outbox even if it has also added A. A return can wait while A is disconnected. Merely adding an environment
+does not turn arbitrary sends into returns.
+
+`--steer` always uses the live path, even toward the origin. With a reverse connection B can steer a child it
+started on A, but a link back to its own creator grants no such right. A failed steer never enters the outbox.
+
+- B records `remote.outbox.queued` for a send or notice. An execution end alone queues nothing. B deduplicates
+  send requests by sender and request ID, separate from the random transfer ID. `remote.outbox` streams eligible
+  pending rows in sequence order, then follows new commits. Archiving the sender makes its pending rows ineligible.
+- A checks the source and actor. The recipient must have an edge to B or the sender an edge to that recipient.
+  A logs unknown or ungranted deliveries and tries to report a rejected send. For an ended recipient, A can
+  deliver to a living local ancestor; without one it records a drop. No peer request is routed through A to C.
+- A acknowledges handled items with `remote.ack { itemIds }` after processing them, including rejected deliveries.
+  For a committed transfer, a retry after a lost acknowledgement matches `(source_environment_id, transfer_id)`,
+  so it does not queue a second copy. Historical ambiguity can block acknowledgement. B records
+  `remote.outbox.acked` and retains the acknowledged row.
+
+## Lists and events
+
+A project-scoped `session.list` merges local rows with peer rows, with 3 s per peer. A skipped peer still has
+a connection state in `environments`. Issue filtering uses both IDs. The cursor orders by `createdAt`, `sessionId`,
+then `environmentId`; clients should pass `cursor.next` unchanged. A user listing globally on B reads B's rows,
+not another fan-out.
+
+Each HTTP `event.subscribe` envelope carries its source `environmentId`, including `server.connected`. A emits
+its own `environment.updated` about B: the envelope names A and `data.environment.environmentId` names B.
+A local user stream relays B's non-environment events, not B's peer inventory. A session subscribes only to its
+own project's events on its owner; a forwarded session cannot subscribe on B. On a relayed `server.connected`,
+refresh that owner's lists. A new stream is not a ledger replay. The source field is on the HTTP envelope, not
+on plugin subscriptions or stored facts.
+
+Forwarding projects declared session and project views, including terminal visibility, not strings that look like
+identifiers. It leaves message text, replies and free-form JSON alone. A large response spills on the caller's
+side after projection. B's typed errors are not rewritten into local identifiers.
+
+## Terminals in other environments
+
+A terminal mirror is optional. B reports runtime status and an opaque `link` in `remote.hello`. A's built-in
+runtime plugins subscribe to `environment.connect.after` and `environment.remove.after` with the registration's
+UUID, display name, SSH target and reported runtimes. A reconnect or runtime registry change can refresh a
+mirror. Runtime hook failures become notes, not a different placement or a failed Vibest connection.
+
+`Environments.ensure` asks the matching runtime's `locate` for a local view. A missing mirror triggers the
+connect hook and a second lookup. After a failed repair, reads reuse the note for 30 s; a run tries again.
+`vibest environment ls` reports `runtimes`, `here` (visibility, runtime alias and notes) and hook notes. It
+does not promise a terminal can be focused, or that another runtime's connection is healthy.
+
+- The session keeps B's `environmentId`. A visible terminal uses `{ runtime, target }` in A's runtime. Otherwise
+  the terminal retains B's target and carries B's `environmentId`. A session without a terminal has `null`.
+  `vibest read <id> --environment-id <uuid>` asks B for the screen even without a local mirror.
+- herdr-app uses environment UUIDs for Vibest requests, not the app's native machine labels. Its machine and
+  workspace choices for files and terminals belong to the runtime. Terminal input travels through that runtime;
+  the harness on B reports the execution to B's vibestd.
+- Rex can match a reported host ID and give a host hint. It does not proxy another host's blocks.
+
+The hc plugin (`runtime-herdr-core/src/machines.ts`) identifies a mirror by hc core ID, not the environment's
+name. It uses `machine.list`, `machine.add` and `machine.rm`, and the hc session from the link. It accepts an
+existing core under another name. An unknown socket session, conflicting name or ambiguous removal can produce
+a note instead of a write. It tracks registrations by environment ID, checks shared use before replacement or
+removal and reconciles held registrations on core reset. `locate` matches `vibest.session` under the core's hc
+machine name. A native address like `build/t7` is not a session selector.
+
+The herdr plugin (`runtime-herdr/src/machines.ts`) uses herdr's saved SSH machines, which live on the client side
+(`$XDG_STATE_HOME/herdr/client/endpoints.json`, read and written only through `herdr machine …`). B's `link` is
+`{session, version}`: herdr's default session `default`, where B opens agents started by other environments (open's
+`remote`), and the version its server answers to `ping` (none when that session is not running). A's `locate` reads
+`herdr machine list --json` and takes the profile whose target (without `ssh://`) and session equal the event's target
+and the link's session, under any label: none is `missing`, a disabled one is a note with `herdr machine enable <id>`.
+For each terminal B reported, `locate` adds the matching profile label as the runtime target's `machine` field without reaching B; a terminal in a herdr
+session A has no enabled profile for gets a note. A's herdr server never holds B's panes, so
+such an id is only a place to look in the herdr sidebar: operations on a mirrored pane fail `not_found` ("a pane on <label>; vibest read and send reach it through vibest"). There
+is no `focus` onto a remote herdr pane; herdr has no way to switch a TUI to a machine from outside.
+The plugin asks a herdr server over its socket API wherever that API has the answer (`ping` for the version). It runs
+the herdr CLI only where the API has none: saved machines are a client-side catalog with no server method
+(`herdr machine list`), naming the session behind a socket path is a client-side directory listing (`herdr session
+list`, inside the pool), and a server that is not running has no socket to ask (`herdr server`, inside the pool).
+
+Its mirror (`runtime-herdr/src/mirror.ts`) keeps that profile: `connect` runs `herdr machine add <target> --label
+<name>/<session> --remote-session <session>` with stdin not a terminal, so herdr never installs, updates, restarts or
+stops anything on B (it refuses instead, and its words become the note, with no command as the fix: the same add run by
+hand in a terminal can offer to stop B's server and end B's agents). It adds nothing when the profile exists (a
+disabled one gets the `enable` note and stays disabled: the user disabled it), when another profile holds the label (a
+`rename` note), when B's herdr is older than 0.9.5 (no machine API forwarding; an `update` note), or when B has no
+herdr link (a note: B's herdr is offline, or online with no session named). A's own herdr is not version-checked: an
+old one fails `herdr machine list`, and that failure is the note. `connect` gives up with a note after 25 s, inside the
+environment hook's 30 s bound. `remove` runs `herdr machine remove <id>` for the profile of the link's session, or with no
+link the one with the event's target and session `default` (several: a note); removing a profile leaves B's sessions
+running. There is no re-check on a herdr server restart: the catalog is a client state file that a restart keeps, and
+`ensure` repairs at the next use.
+
+herdr saves only a B session whose server is its own session leader (`getsid(0) == getpid()`, reported as
+`detached_server_daemon` by `ping`). Agents started by other environments open in B's session `default`; when it is not running,
+vibestd on B starts it with `herdr server --session default` spawned detached, which makes the server a session
+leader (`setsid`), so the profile A saved keeps reaching B's agents after that session restarts (E2E M7). The first
+`herdr machine add` may start that session itself through ssh, as herdr does for any saved machine. A session started some other way, such as `herdr server` typed in a shell, is refused; B's `link` then
+carries `detached: no` and the refusal note says to restart that session on B once no agent runs there.
+
+Limits: a profile is found by target string and session, so B saved by the user under another ssh alias gets a second
+profile; herdr has no server id, so a target that now reaches another herdr server goes unnoticed; `vibest ls` cannot
+say whether herdr's link to B is up; B's `link` is read when A connects, so its version and `detached` are as of then;
+and the catalog is global for the user on A, so the profile shows in every herdr session's TUI there. Agents started on B before remote agents opened in `default` live in B's session `vibest`, which the
+mirror does not save, so A shows them as having no saved machine until they end.

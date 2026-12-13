@@ -1,3 +1,4 @@
+import type { Environment } from "@vibest/schema/environment"
 import {
   type ExecutionObservation,
   type ExecutionOutcome,
@@ -8,14 +9,15 @@ import { Identifier } from "@vibest/schema/identifier"
 import type { PageRequest } from "@vibest/schema/page"
 import { Routing } from "@vibest/schema/plugin"
 import { ProcessEvent } from "@vibest/schema/process-event"
-import { type AgentStatus, SessionNotFound } from "@vibest/schema/session"
+import type { Project } from "@vibest/schema/project"
+import { type AgentStatus, Session, SessionNotFound } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
 import { canonicalTarget, TerminalTarget } from "@vibest/schema/terminal"
 import { Clock, Effect, Schema } from "effect"
 import type { SqlClient, Statement } from "effect/sql"
 
 import { resolveOpenAttention } from "../attention/sql.ts"
-import { type Bus, SessionChanged } from "../bus.ts"
+import { BoundProcessSchema, type Bus, SessionChanged } from "../bus.ts"
 import { pageLimit } from "../database/page.ts"
 import {
   archived,
@@ -40,7 +42,10 @@ export type Current = {
   readonly readyAt: number | null
 }
 
-export type Creator = { readonly local: string } | { readonly remote: string; readonly session: string } | undefined
+export type Creator =
+  | { readonly local: Session.Id }
+  | { readonly remote: Environment.Id; readonly session: Session.Id }
+  | undefined
 
 type ProcessColumns = {
   readonly id: number
@@ -259,15 +264,15 @@ export const fromOldProcess = (sql: SqlClient.SqlClient, id: string, process: nu
   Effect.map(currentProcessId(sql, id), (current) => process !== undefined && process !== current)
 
 export const creatorOf = (sql: SqlClient.SqlClient, id: string): Effect.Effect<Creator> =>
-  sql<{ parent: string | null; remote: string | null; session: string | null }>`SELECT
-      parent_session_id AS parent, origin_machine_id AS remote, origin_session_id AS session
+  sql<{ parent: string | null; remote: Environment.Id | null; session: Session.Id | null }>`SELECT
+      parent_session_id AS parent, origin_environment_id AS remote, origin_session_id AS session
     FROM session WHERE id = ${id}`.pipe(
     Effect.map(([row]): Creator => {
       if (row === undefined) return undefined
 
       if (row.remote !== null && row.session !== null) return { remote: row.remote, session: row.session }
 
-      if (row.parent !== null) return { local: row.parent }
+      if (row.parent !== null) return { local: Session.Id.make(row.parent) }
 
       return undefined
     }),
@@ -356,7 +361,7 @@ export const sessionSql = (
       Effect.flatMap(decodeSessions),
     )
 
-  const findSession = (id: string, process?: number) =>
+  const findSession = (id: Session.Id, process?: number) =>
     selectSessions([sql`s.id = ${id}`], undefined, process).pipe(Effect.map((rows) => rows[0]))
 
   const currentProcess = (id: string) =>
@@ -371,12 +376,14 @@ export const sessionSql = (
       Effect.map((rows) => (rows[0] === undefined ? undefined : currentOf(rows[0]))),
     )
 
-  const lastOpenedRoot = (project: string) =>
+  const lastOpenedRoot = (project: Project.Id) =>
     sql<{ id: string }>`SELECT s.id FROM session s JOIN process p ON p.session_id = s.id
-      WHERE s.project_id = ${project} AND s.parent_session_id IS NULL AND s.origin_machine_id IS NULL
+      WHERE s.project_id = ${project} AND s.parent_session_id IS NULL AND s.origin_environment_id IS NULL
         AND s.ended_at IS NULL AND p.placed_at = p.started_at
       ORDER BY p.started_at DESC, p.rowid DESC LIMIT 1`.pipe(
-      Effect.flatMap((rows) => (rows[0] === undefined ? Effect.succeed(undefined) : findSession(rows[0].id))),
+      Effect.flatMap((rows) =>
+        rows[0] === undefined ? Effect.succeed(undefined) : findSession(Session.Id.make(rows[0].id)),
+      ),
     )
 
   const workingExecutions = sql<{
@@ -422,7 +429,7 @@ export const sessionSql = (
     })
 
   const isRoot = (id: string) =>
-    sql`SELECT 1 FROM session WHERE id = ${id} AND parent_session_id IS NULL AND origin_machine_id IS NULL`.pipe(
+    sql`SELECT 1 FROM session WHERE id = ${id} AND parent_session_id IS NULL AND origin_environment_id IS NULL`.pipe(
       Effect.map((rows) => rows.length > 0),
     )
 
@@ -684,17 +691,21 @@ export const sessionSql = (
 
   const setStatus = (id: string, status: AgentStatus) =>
     Effect.gen(function* () {
-      const current = yield* findSession(id)
+      const current = yield* findSession(Session.Id.make(id))
 
       if (current === undefined) return
       yield* afterCommitLive(remember({ ...current, status }))
       yield* publish(SessionChanged, { sessionId: id })
     })
 
+  const decodeProcesses = Schema.decodeSync(Schema.Array(BoundProcessSchema))
+
   const processesAt = (runtime: string, target: TerminalTarget) =>
-    sql<{ sessionId: string; process: number }>`SELECT s.id AS session_id, p.id AS process FROM session s
+    sql<typeof BoundProcessSchema.Encoded>`SELECT s.id AS session_id, p.id AS process FROM session s
       JOIN process p ON p.session_id = s.id AND p.id = s.process_id
-      WHERE p.runtime = ${runtime} AND p.terminal = ${canonicalTarget(target)} AND p.ended_at IS NULL`
+      WHERE p.runtime = ${runtime} AND p.terminal = ${canonicalTarget(target)} AND p.ended_at IS NULL`.pipe(
+      Effect.map(decodeProcesses),
+    )
 
   const leftTerminal = (sessionId: string, process: number) =>
     sql<{ runtime: string; terminal: string }>`SELECT p.runtime, p.terminal FROM process p
@@ -710,7 +721,7 @@ export const sessionSql = (
     sql<{ terminal: string }>`SELECT p.terminal FROM process p
       JOIN session s ON s.id = p.session_id
       WHERE s.project_id = ${projectId}
-        AND s.origin_machine_id IS NULL
+        AND s.origin_environment_id IS NULL
         AND p.runtime = ${runtime}
         AND p.terminal IS NOT NULL
       ORDER BY p.ended_at IS NOT NULL, p.started_at DESC, p.rowid DESC
@@ -732,7 +743,7 @@ export const sessionSql = (
 
   const ids = Identifier.make()
 
-  const unusedId = Clock.currentTimeMillis.pipe(Effect.map((at) => `ses_${ids.descending(at)}`))
+  const unusedId = Clock.currentTimeMillis.pipe(Effect.map((at) => Session.Id.make(`ses_${ids.descending(at)}`)))
 
   const fromCurrentHarness = (sessionId: string, current: number, reporter?: number, pid?: number) =>
     Effect.gen(function* () {
@@ -758,7 +769,7 @@ export const sessionSql = (
           AND p.harness_session_id = ${harnessSessionId}
       )
       OR (
-        EXISTS (SELECT 1 FROM session WHERE id = ${sessionId} AND parent_session_id IS NULL AND origin_machine_id IS NULL)
+        EXISTS (SELECT 1 FROM session WHERE id = ${sessionId} AND parent_session_id IS NULL AND origin_environment_id IS NULL)
         AND EXISTS (SELECT 1 FROM process WHERE session_id = ${sessionId} AND harness_session_id = ${harnessSessionId})
       )
     ) AS ok`.pipe(
@@ -819,8 +830,8 @@ export const sessionSql = (
 export type SessionSql = ReturnType<typeof sessionSql>
 
 export const requireSession = <A, E, R>(
-  store: { readonly getSession: (id: string) => Effect.Effect<A | undefined, E, R> },
-  id: string,
+  store: { readonly getSession: (id: Session.Id) => Effect.Effect<A | undefined, E, R> },
+  id: Session.Id,
 ) =>
   Effect.flatMap(store.getSession(id), (session) =>
     session === undefined

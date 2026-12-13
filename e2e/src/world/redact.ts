@@ -1,7 +1,6 @@
 import fs from "node:fs/promises"
 import path from "node:path"
 
-import { userPrivateValues } from "./shadow.ts"
 import { secretName } from "./user-env.ts"
 
 const secrets = (login: Readonly<Record<string, string>>) => [
@@ -17,9 +16,7 @@ const secrets = (login: Readonly<Record<string, string>>) => [
 
 const escaped = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 
-export const privateValues = await userPrivateValues()
-
-export const privateIn = (text: string, words: ReadonlyArray<string> = privateValues) =>
+export const privateIn = (text: string, words: ReadonlyArray<string>) =>
   words.filter((w) => new RegExp(`(?<![\\w-])${escaped(w)}(?![\\w-])`).test(text))
 
 export const redactWith = (text: string, exact: ReadonlyArray<string>, words: ReadonlyArray<string>) =>
@@ -28,8 +25,8 @@ export const redactWith = (text: string, exact: ReadonlyArray<string>, words: Re
     exact.reduce((t, value) => (value === "" ? t : t.split(value).join("<redacted>")), text),
   )
 
-export const redactor = (login: Readonly<Record<string, string>>) => (text: string) =>
-  redactWith(text, secrets(login), privateValues)
+export const redactor = (login: Readonly<Record<string, string>>, words: ReadonlyArray<string>) => (text: string) =>
+  redactWith(text, secrets(login), words)
 
 export const copyEvidence = async (
   login: Readonly<Record<string, string>>,

@@ -2,6 +2,7 @@ import { assert, describe } from "@effect/vitest"
 import { projectRoot } from "@vibest/core/project/create"
 import { SessionStore } from "@vibest/core/session/store"
 import { Plugin } from "@vibest/plugin/builtin"
+import { SessionId } from "@vibest/schema/id"
 import { FakeRuntime, makeRepository, until, projectOf } from "@vibest/testkit/fakes"
 import { test, client, asCli, asEntry } from "@vibest/testkit/rpc-helpers"
 import { Effect, Fiber, FileSystem, Predicate, Ref } from "effect"
@@ -101,9 +102,11 @@ describe("vibest.sock", () => {
       const c = yield* asCli(yield* client, repo)
       const spawner = yield* asEntry(yield* client, repo)
 
-      const { sessionId: id } = yield* spawner["server.session"]["session.run"]({
+      const ran = yield* spawner["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it" },
       })
+
+      const id = SessionId.make(ran.sessionId)
 
       yield* until(
         sessionStore.getSession(id),
@@ -276,9 +279,11 @@ describe("vibest.sock", () => {
       const raw = yield* client
       const spawner = yield* asEntry(raw, repo)
 
-      const { sessionId: childId } = yield* spawner["server.session"]["session.run"]({
+      const ran = yield* spawner["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it" },
       })
+
+      const childId = SessionId.make(ran.sessionId)
 
       yield* until(
         sessionStore.getSession(childId),
@@ -326,9 +331,11 @@ describe("vibest.sock", () => {
       const spawner = yield* asEntry(raw, repo)
       yield* asEntry(raw, other)
 
-      const { sessionId: childId } = yield* spawner["server.session"]["session.run"]({
+      const ran = yield* spawner["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it" },
       })
+
+      const childId = SessionId.make(ran.sessionId)
 
       yield* until(sessionStore.getSession(childId), (row) => (row?.process?.placedAt ?? null) !== null)
       const childWorktree = (yield* sessionStore.sessionDirectory(childId))!

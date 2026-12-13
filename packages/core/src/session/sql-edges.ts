@@ -1,17 +1,12 @@
+import type { Environment } from "@vibest/schema/environment"
 import type { Actor } from "@vibest/schema/event"
 import { SessionPrefix } from "@vibest/schema/id"
+import type { Session } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
-import type { SessionRef } from "@vibest/schema/terminal"
 import { Effect } from "effect"
 import type { SqlClient } from "effect/sql"
 
 import type { Bus } from "../bus.ts"
-
-export type SessionEdge = {
-  readonly from: string
-  readonly to: string
-  readonly machineId?: string | undefined
-}
 
 export interface RunLinks {
   readonly from?: ReadonlyArray<string> | undefined
@@ -19,20 +14,10 @@ export interface RunLinks {
   readonly with?: ReadonlyArray<string> | undefined
 }
 
-export type EdgeSpec<R = SessionRef> =
+export type EdgeSpec<R = Session.Ref> =
   | { readonly type: "mutual"; readonly sessions: ReadonlyArray<R> }
   | { readonly type: "directed"; readonly from: ReadonlyArray<R>; readonly to: ReadonlyArray<R> }
   | { readonly type: "chain"; readonly sessions: ReadonlyArray<R> }
-
-export const resolveEdgeRefs = (
-  edges: ReadonlyArray<{ readonly id: string; readonly remote?: string }>,
-  machineByRemote: ReadonlyMap<string, string>,
-): ReadonlyArray<SessionRef> =>
-  edges.map((edge) =>
-    edge.remote === undefined
-      ? { sessionId: edge.id }
-      : { sessionId: edge.id, machine: machineByRemote.get(edge.remote) ?? edge.remote },
-  )
 
 export const dedupePairs = <T>(
   items: ReadonlyArray<readonly [T, T]>,
@@ -114,53 +99,47 @@ export const expandEdgeSpec = <Ref, T, E1, E2, R>(
 
 export const queryRemoteEdges = (
   sql: SqlClient.SqlClient,
+  local: Environment.Id,
   fromSessionId: string,
   target: string,
-  remoteId?: string,
+  remoteId: Environment.Id,
 ) => {
-  if (!SessionPrefix.test(target)) return Effect.succeed<ReadonlyArray<{ remote: string; session: string }>>([])
+  if (!SessionPrefix.test(target) || remoteId === local)
+    return Effect.succeed<ReadonlyArray<{ session: Session.Id }>>([])
 
-  return sql<{ remote: string; session: string }>`SELECT to_machine_id AS remote, to_session_id AS session
-    FROM session_edge
-    WHERE from_session_id = ${fromSessionId}
-      ${remoteId === undefined ? sql`AND to_machine_id != ''` : sql`AND to_machine_id = ${remoteId}`}
-      AND to_session_id >= ${target} AND to_session_id < ${`${target}~`}
-    ORDER BY to_session_id LIMIT 11`
+  return sql<{ session: Session.Id }>`SELECT to_session_id AS session FROM session_edge
+    WHERE from_environment_id = ${local} AND from_session_id=${fromSessionId} AND to_environment_id=${remoteId}
+      AND to_session_id >= ${target} AND to_session_id < ${`${target}~`} ORDER BY to_session_id LIMIT 11`
 }
 
-export const sessionEdges = (sql: SqlClient.SqlClient, bus: Bus.Interface) => {
+export const sessionEdges = (sql: SqlClient.SqlClient, bus: Bus.Interface, local: Environment.Id) => {
   const { publish, transaction: tx } = bus
 
-  const mutateEdges = (edges: ReadonlyArray<SessionEdge>, add: boolean, actor?: Actor) =>
+  const mutateEdges = (edges: ReadonlyArray<Session.Edge>, add: boolean, actor?: Actor) =>
     tx(
       Effect.gen(function* () {
-        const out: Array<SessionEdge> = []
+        const out: Session.Edge[] = []
 
         for (const edge of edges) {
-          const remote = edge.machineId ?? ""
+          const { from, to } = edge
 
-          if (remote === "" && edge.from === edge.to) continue
+          if (from.environmentId === to.environmentId && from.sessionId === to.sessionId) continue
+
+          if (from.environmentId !== local && to.environmentId !== local)
+            return yield* Effect.die(new Error("An edge must have a local endpoint"))
 
           const exists =
-            (yield* sql`SELECT 1 FROM session_edge WHERE from_session_id = ${edge.from}
-                AND to_machine_id = ${remote} AND to_session_id = ${edge.to}`).length > 0
+            (yield* sql`SELECT 1 FROM session_edge WHERE from_environment_id=${from.environmentId} AND from_session_id=${from.sessionId}
+          AND to_environment_id=${to.environmentId} AND to_session_id=${to.sessionId}`).length > 0
 
-          if (add && !exists)
-            yield* publish(SessionEvent.Linked, {
-              sessionId: edge.from,
-              toSessionId: edge.to,
-              ...(remote !== "" && { toMachineId: remote }),
+          if (add !== exists)
+            yield* publish(add ? SessionEvent.Linked : SessionEvent.Unlinked, {
+              sessionId: from.environmentId === local ? from.sessionId : to.sessionId,
+              from,
+              to,
               ...(actor !== undefined && { actor }),
             })
-          else if (!add && exists)
-            yield* publish(SessionEvent.Unlinked, {
-              sessionId: edge.from,
-              toSessionId: edge.to,
-              ...(remote !== "" && { toMachineId: remote }),
-              ...(actor !== undefined && { actor }),
-            })
-
-          out.push({ from: edge.from, to: edge.to, ...(remote !== "" && { machineId: remote }) })
+          out.push(edge)
         }
 
         return out
@@ -179,79 +158,57 @@ export const sessionEdges = (sql: SqlClient.SqlClient, bus: Bus.Interface) => {
       ),
     ),
 
-    sessionEdges: Effect.fn("SessionStore.sessionEdges")((ids: ReadonlyArray<string>) =>
-      (ids.length === 0
-        ? Effect.succeed<ReadonlyArray<{ fromSessionId: string; toMachineId: string; toSessionId: string }>>([])
-        : sql<{
-            fromSessionId: string
-            toMachineId: string
-            toSessionId: string
-          }>`SELECT from_session_id, to_machine_id, to_session_id
-            FROM session_edge WHERE ${sql.in("from_session_id", ids)} ORDER BY to_machine_id, to_session_id`
-      ).pipe(
-        Effect.map((rows) => {
-          const byFrom = new Map<string, Array<{ readonly id: string; readonly remote?: string }>>()
+    sessionEdges: Effect.fn("SessionStore.sessionEdges")(function* (ids: ReadonlyArray<string>) {
+      const byFrom = new Map<string, Session.Ref[]>()
 
-          for (const row of rows) {
-            const target =
-              row.toMachineId === "" ? { id: row.toSessionId } : { id: row.toSessionId, remote: row.toMachineId }
+      if (ids.length === 0) return byFrom
 
-            const list = byFrom.get(row.fromSessionId)
-
-            if (list === undefined) byFrom.set(row.fromSessionId, [target])
-            else list.push(target)
-          }
-
-          return byFrom
-        }),
+      const rows = yield* sql<
+        Session.Ref & { fromSessionId: string }
+      >`SELECT from_session_id,to_environment_id AS environment_id,to_session_id AS session_id
+        FROM session_edge WHERE from_environment_id=${local} AND ${sql.in("from_session_id", ids)} ORDER BY to_environment_id,to_session_id`.pipe(
         Effect.orDie,
-      ),
-    ),
+      )
 
-    linkedTargets: Effect.fn("SessionStore.linkedTargets")((id: string, exclude?: string) =>
-      sql<{
-        id: string
-        machineId: string
-        title: string | null
-        machine: string | null
-      }>`SELECT e.to_session_id AS id, e.to_machine_id AS machine_id, s.title,
-          coalesce(
-            (SELECT m.name FROM machine m WHERE m.machine_id = e.to_machine_id),
-            (SELECT r.name FROM remote r WHERE r.id = e.to_machine_id)
-          ) AS machine
-        FROM session_edge e
-        LEFT JOIN session s ON e.to_machine_id = '' AND s.id = e.to_session_id
-        WHERE e.from_session_id = ${id}
-          AND (e.to_machine_id != '' OR (s.id IS NOT NULL AND s.ended_at IS NULL))
-          ${exclude === undefined ? sql`` : sql`AND e.to_session_id != ${exclude}`}
-        ORDER BY CASE WHEN e.to_machine_id = '' THEN 0 ELSE 1 END, s.created_at, s.rowid, e.to_machine_id, e.to_session_id`.pipe(
-        Effect.map((rows) =>
-          rows.map((row) => ({
-            id: row.id,
-            label:
-              row.machineId === ""
-                ? row.title
-                  ? `agent ${row.title}`
-                  : row.id
-                : row.machine
-                  ? `on ${row.machine}`
-                  : "on another machine",
-          })),
+      for (const { fromSessionId, ...ref } of rows) {
+        const list = byFrom.get(fromSessionId)
+
+        if (list === undefined) byFrom.set(fromSessionId, [ref])
+        else list.push(ref)
+      }
+
+      return byFrom
+    }),
+
+    linkedTargets: Effect.fn("SessionStore.linkedTargets")(
+      (id: string, exclude?: { id: string; remote?: string | undefined }) =>
+        sql<{
+          id: string
+          environmentId: Environment.Id
+          title: string | null
+        }>`SELECT e.to_session_id AS id, e.to_environment_id AS environment_id,s.title
+        FROM session_edge e LEFT JOIN session s ON e.to_environment_id=${local} AND s.id=e.to_session_id
+        WHERE e.from_environment_id=${local} AND e.from_session_id=${id}
+          AND (e.to_environment_id!=${local} OR (s.id IS NOT NULL AND s.ended_at IS NULL))
+          ${exclude === undefined ? sql`` : sql`AND NOT (e.to_environment_id=${exclude.remote ?? local} AND e.to_session_id=${exclude.id})`}
+        ORDER BY e.to_environment_id!=${local},s.created_at,s.rowid,e.to_environment_id,e.to_session_id`.pipe(
+          Effect.map((rows) =>
+            rows.map((row) => ({
+              id: row.id,
+              label:
+                row.environmentId === local ? (row.title ? `agent ${row.title}` : row.id) : `on ${row.environmentId}`,
+              ...(row.environmentId !== local && { environmentId: row.environmentId }),
+            })),
+          ),
+          Effect.orDie,
         ),
-        Effect.orDie,
-      ),
     ),
 
-    resolveRemoteEdges: Effect.fn("SessionStore.resolveRemoteEdges")(
-      (fromSessionId: string, target: string, remoteId?: string) =>
-        queryRemoteEdges(sql, fromSessionId, target, remoteId).pipe(Effect.orDie),
-    ),
-
-    linkSessions: Effect.fn("SessionStore.linkSessions")((edges: ReadonlyArray<SessionEdge>, actor?: Actor) =>
+    linkSessions: Effect.fn("SessionStore.linkSessions")((edges: ReadonlyArray<Session.Edge>, actor?: Actor) =>
       mutateEdges(edges, true, actor),
     ),
 
-    unlinkSessions: Effect.fn("SessionStore.unlinkSessions")((edges: ReadonlyArray<SessionEdge>, actor?: Actor) =>
+    unlinkSessions: Effect.fn("SessionStore.unlinkSessions")((edges: ReadonlyArray<Session.Edge>, actor?: Actor) =>
       mutateEdges(edges, false, actor),
     ),
   }

@@ -271,13 +271,5 @@ func (h *harness) sentinelRan() bool {
 }
 
 func isUUIDv4(text string) bool {
-	if len(text) != 36 || text[8] != '-' || text[13] != '-' || text[14] != '4' || text[18] != '-' || text[23] != '-' || !strings.ContainsRune("89ab", rune(text[19])) {
-		return false
-	}
-	for _, c := range text {
-		if c != '-' && !(c >= '0' && c <= '9') && !(c >= 'a' && c <= 'f') {
-			return false
-		}
-	}
-	return true
+	return uuidV4.MatchString(text)
 }

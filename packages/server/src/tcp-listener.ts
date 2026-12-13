@@ -19,11 +19,11 @@ import { HttpApiBuilder } from "effect/http-api"
 import type { ServeError } from "effect/http/HttpServerError"
 import * as NetAddress from "effect/net/NetAddress"
 
+import { Forward } from "./environment/forward.ts"
+import { Relay } from "./environment/relay.ts"
 import { EventFeed } from "./event-feed.ts"
 import { AdmissionLive, DefectLive, CallerGuardsLive, reader, RemoteCallsLive, userProject } from "./gates.ts"
 import * as Listing from "./listing.ts"
-import { Forward } from "./machine/forward.ts"
-import { Relay } from "./machine/relay.ts"
 import { frameworkResponseLayer } from "./middleware/framework-response.ts"
 import { schemaErrorLayer } from "./middleware/schema-error.ts"
 import * as AnswerSpill from "./middleware/spill.ts"
@@ -168,8 +168,7 @@ const listener = Layer.unwrap(
       Layer.provide(schemaErrorLayer),
       Layer.merge(authLayer),
       Layer.merge(frameworkResponseLayer),
-      Layer.merge(AnswerSpill.tcpLayer),
-      Layer.merge(Forward.tcpLayer),
+      Layer.provide(Forward.tcpMiddleware.combine(AnswerSpill.tcpMiddleware).combine(Requests.matched).layer),
     )
 
     const endpoint = Layer.effect(

@@ -7,15 +7,14 @@ import { ChildProcessSpawner } from "effect/process"
 
 import { archived, exitedAt, type SessionRow, terminalOf } from "../database/rows.ts"
 import { PlatformNode } from "../effect/platform.ts"
+import { Identity } from "../identity.ts"
 import { InboxStore } from "../inbox/store.ts"
 import { unseenTurn } from "../project/activity.ts"
 import { workspaceGit } from "../project/create.ts"
 import { ProjectStore } from "../project/store.ts"
-import { RemoteStore } from "../remote/store.ts"
 import { Runtimes } from "../runtime/registry.ts"
 import { gitState } from "../worktree.ts"
 import { Git } from "../worktree/git.ts"
-import { resolveEdgeRefs } from "./sql-edges.ts"
 import { SessionStore, type SessionFilter, requireSession } from "./store.ts"
 
 export * as Infos from "./infos.ts"
@@ -63,7 +62,7 @@ export const make = Effect.gen(function* () {
   const inboxStore = yield* InboxStore.Service
   const runtimes = yield* Runtimes.Service
   const projectStore = yield* ProjectStore.Service
-  const remoteStore = yield* RemoteStore.Service
+  const self = yield* Identity.Service
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
@@ -126,6 +125,7 @@ export const make = Effect.gen(function* () {
     Effect.all([seenOf(row), gitOf(row)], { concurrency: 2 }).pipe(
       Effect.map(([seen, sessionGit]): SessionSchema.Status => ({
         sessionId: row.id,
+        environmentId: self.id,
         status: unseenTurn(row.status, seen),
         finishedTurns: seen?.finishedTurns ?? null,
         git: sessionGit,
@@ -137,7 +137,6 @@ export const make = Effect.gen(function* () {
       const ids = rows.map((row) => row.id)
       const briefs = yield* sessionStore.sessionBriefs(ids)
       const edges = yield* sessionStore.sessionEdges(ids)
-      const machineNames = new Map((yield* remoteStore.machines).map((row) => [row.machineId, row.name]))
 
       return yield* Effect.forEach(
         rows,
@@ -148,6 +147,7 @@ export const make = Effect.gen(function* () {
 
               return {
                 sessionId: row.id,
+                environmentId: self.id,
                 projectId: row.projectId,
                 parentSessionId: row.parentSessionId,
                 title: row.title,
@@ -159,7 +159,7 @@ export const make = Effect.gen(function* () {
                 ...(row.process?.routing && { routing: row.process.routing }),
                 directory,
                 terminal: terminalOf(row),
-                to: resolveEdgeRefs(edges.get(row.id) ?? [], machineNames),
+                to: edges.get(row.id) ?? [],
                 task: taskOf(briefs.get(row.id)?.task ?? null),
                 execution: executionOf(row),
                 state: stateOf(row, waiting.has(row.id)),
@@ -172,20 +172,20 @@ export const make = Effect.gen(function* () {
       )
     })
 
-  const get = Effect.fn("Session.get")(function* (id: string) {
+  const get = Effect.fn("Session.get")(function* (id: SessionSchema.Id) {
     const row = yield* requireSession(sessionStore, id)
     const waiting = new Set(yield* sessionStore.waitQueue(id))
 
     return (yield* infos([row], waiting))[0]!
   })
 
-  const result = Effect.fn("Session.result")(function* (id: string) {
+  const result = Effect.fn("Session.result")(function* (id: SessionSchema.Id) {
     const session = yield* get(id)
 
     return { session, reply: (yield* sessionStore.latestReply(id)) ?? null }
   })
 
-  const status = Effect.fn("Session.status")((id: string) =>
+  const status = Effect.fn("Session.status")((id: SessionSchema.Id) =>
     requireSession(sessionStore, id).pipe(Effect.flatMap(statusOf)),
   )
 
@@ -224,7 +224,7 @@ export const node = LayerNode.make({
     SessionStore.node,
     InboxStore.node,
     ProjectStore.node,
-    RemoteStore.node,
+    Identity.node,
     Runtimes.node,
     Git.node,
     PlatformNode.childProcessSpawner,

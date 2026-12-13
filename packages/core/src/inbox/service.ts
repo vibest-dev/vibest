@@ -1,5 +1,4 @@
-import { type Actor } from "@vibest/schema/event"
-import { sessionLabel } from "@vibest/schema/id"
+import { sessionLabel, type SessionId } from "@vibest/schema/id"
 import type { InboxRow, InboxSignal, Taken } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
 import type { TerminalTarget } from "@vibest/schema/terminal"
@@ -52,14 +51,14 @@ export type Undelivered = ReadonlyArray<{
   readonly id: number
   readonly text: string
   readonly kind?: string
-  readonly sender?: Actor
+  readonly sender?: InboxRow["sender"]
 }>
 
 export interface Interface {
   readonly enqueue: (row: NewInboxRow) => Effect.Effect<InboxRow | undefined>
   readonly pulls: (harnessId: string) => boolean
-  readonly take: (sessionId: string, process: number | undefined) => Effect.Effect<Taken | undefined>
-  readonly wait: (sessionId: string, process: number | undefined) => Effect.Effect<Waited>
+  readonly take: (sessionId: SessionId, process: number | undefined) => Effect.Effect<Taken | undefined>
+  readonly wait: (sessionId: SessionId, process: number | undefined) => Effect.Effect<Waited>
   readonly render: (session: SessionRow, batch: ReadonlyArray<InboxRow>) => Effect.Effect<string>
   readonly stream: (sessionId: string, process: number | undefined) => Stream.Stream<InboxSignal>
   readonly interrupt: (sessionId: string, execution: number) => Effect.Effect<void, never, Scope.Scope>
@@ -178,7 +177,7 @@ export const layer = Layer.effect(
       return saved.failure === undefined ? spillNotice(batch, saved.file) : content(batch)
     })
 
-    const take = Effect.fn("Inbox.take")(function* (sessionId: string, process: number | undefined) {
+    const take = Effect.fn("Inbox.take")(function* (sessionId: SessionId, process: number | undefined) {
       if ((yield* drain.phase) !== "open") return undefined
       const session = yield* sessionStore.getSession(sessionId)
 
@@ -192,7 +191,7 @@ export const layer = Layer.effect(
       return { messageIds: rows.map((r) => r.id), content, detail: detailOf(rows) } satisfies Taken
     })
 
-    const ready = (sessionId: string, process: number | undefined) =>
+    const ready = (sessionId: SessionId, process: number | undefined) =>
       Effect.gen(function* () {
         if ((yield* drain.phase) !== "open") return false
         const session = yield* sessionStore.getSession(sessionId)
@@ -202,7 +201,7 @@ export const layer = Layer.effect(
         )
       })
 
-    const wait = Effect.fn("Inbox.wait")((sessionId: string, process: number | undefined) =>
+    const wait = Effect.fn("Inbox.wait")((sessionId: SessionId, process: number | undefined) =>
       stream(sessionId, process).pipe(
         Stream.mapEffect((signal) =>
           signal.type === "interrupt"
@@ -229,7 +228,11 @@ export const layer = Layer.effect(
         .pipe(
           Effect.andThen(
             Effect.forEach(
-              [...Map.groupBy(rows, (r) => (r.sender === undefined ? null : (localSessionOf(r.sender) ?? null)))],
+              [
+                ...Map.groupBy(rows, (r) =>
+                  r.sender === undefined ? null : (localSessionOf(r.sender, sessionStore.environmentId) ?? null),
+                ),
+              ],
               ([sender, group]) => {
                 const message = `A message to ${sessionLabel(session)} was not delivered: ${reason}\n\n${group.map((r) => r.text).join("\n\n")}`
 
@@ -256,7 +259,7 @@ export const layer = Layer.effect(
 
         const message = `A message to ${sessionLabel(session)} was not delivered: ${reason}\n\n${task.map((row) => row.text).join("\n\n")}`
         const sender = task[0]?.sender
-        const local = sender === undefined ? undefined : localSessionOf(sender)
+        const local = sender === undefined ? undefined : localSessionOf(sender, sessionStore.environmentId)
 
         if (local === undefined) yield* inboxStore.insertInbox({ sessionId: session.id, text: message })
         else yield* inboxStore.insertNoticeTo(local, message)

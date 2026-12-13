@@ -18,8 +18,8 @@ import { PRIVATE_FILE, SQL_NAMES } from "@vibest/core/database/database"
 import { knownMigrations } from "@vibest/core/database/migration"
 import { DatabaseOpenFailed, inspectSchema, SchemaMismatch } from "@vibest/core/database/schema.sql"
 import { PlatformNode } from "@vibest/core/effect/platform"
+import { Link } from "@vibest/core/environment/link"
 import { Identity, MACHINE_ID_FILES, readHostId } from "@vibest/core/identity"
-import { Link } from "@vibest/core/machine/link"
 import { Mcp as CoreMcp } from "@vibest/core/mcp"
 import { Builtins, builtinsNode, PluginLoader, pluginLoaderNode } from "@vibest/core/plugin"
 import { type Liveness, livenessOf, Processes, validPid } from "@vibest/core/runtime/processes"
@@ -35,10 +35,10 @@ import { diagnose, parseConfigText } from "@vibest/schema/config-file"
 import { messageOf } from "@vibest/schema/error"
 import { Layout, UserUid } from "@vibest/schema/layout"
 import { VibestApiTools } from "@vibest/server/codemode/vibest-api-tools"
+import { Kind } from "@vibest/server/environment/kind"
+import { Line } from "@vibest/server/environment/line"
+import { Load } from "@vibest/server/environment/load"
 import { HeapDump } from "@vibest/server/heap-dump"
-import { Kind } from "@vibest/server/machine/kind"
-import { Line } from "@vibest/server/machine/line"
-import { Load } from "@vibest/server/machine/load"
 import { type Host, LockFailed } from "@vibest/server/serve"
 import * as Server from "@vibest/server/server"
 import * as TcpListener from "@vibest/server/tcp-listener"
@@ -421,7 +421,7 @@ const hostId = readHostId(
 
 const theExitSaysWhyTheLineEnded = () => undefined
 
-const transport: Line.MachineTransport["Service"] = (argv) =>
+const transport: Line.EnvironmentTransport["Service"] = (argv) =>
   Effect.acquireRelease(
     Effect.try({
       try: () => Bun.spawn([...argv], { stdin: "pipe", stdout: "pipe", stderr: "pipe", env: { ...process.env } }),
@@ -477,7 +477,7 @@ export const replacements: LayerNode.Replacements = [
       deps: [PlatformNode.layout],
     }),
   ),
-  Line.machineTransportNode.replace(Layer.succeed(Line.MachineTransport, transport)),
+  Line.environmentTransportNode.replace(Layer.succeed(Line.EnvironmentTransport, transport)),
   Link.node.replace(Line.node),
   pluginLoaderNode.replace(Layer.sync(PluginLoader, makePluginLoader)),
   builtinsNode.replace(

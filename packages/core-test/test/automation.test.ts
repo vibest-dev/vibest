@@ -32,7 +32,7 @@ import {
 } from "effect"
 import { TestClock } from "effect/testing"
 
-import { makeHarness, PROJECT_ID, SESSION_ID, VAULT } from "./automation-harness.ts"
+import { creator, makeHarness, PROJECT_ID, SESSION_ID, VAULT } from "./automation-harness.ts"
 
 describe("Automation core", () => {
   it("parses relative, ISO offset, and zoned wall-clock times, coalesces missed every slots, and guards DST fallback", () => {
@@ -100,7 +100,7 @@ describe("Automation core", () => {
           const created = yield* automation.create({
             name: "watcher",
             projectId: PROJECT_ID,
-            actor: { type: "session", sessionId: SESSION_ID },
+            actor: creator,
             trigger: { type: "every", every: "1 minute" },
             action: { type: "code", code: "return null" },
           })
@@ -164,7 +164,7 @@ describe("Automation core", () => {
         const created = yield* automation.create({
           name: "loud",
           projectId: PROJECT_ID,
-          actor: { type: "session", sessionId: SESSION_ID },
+          actor: creator,
           trigger: { type: "every", every: "1 minute" },
           action: { type: "code", code: "return null" },
         })
@@ -196,7 +196,7 @@ describe("Automation core", () => {
         const created = yield* automation.create({
           name: "broken",
           projectId: PROJECT_ID,
-          actor: { type: "session", sessionId: SESSION_ID },
+          actor: creator,
           trigger: { type: "every", every: "1 minute" },
           action: { type: "code", code: "return null" },
         })
@@ -236,7 +236,7 @@ describe("Automation core", () => {
           const created = yield* automation.create({
             name: "downtime-test",
             projectId: PROJECT_ID,
-            actor: { type: "session", sessionId: SESSION_ID },
+            actor: creator,
             trigger: { type: "every", every: "5 minutes" },
             action: { type: "code", code: "return null" },
           })
@@ -271,7 +271,7 @@ describe("Automation core", () => {
         const created = yield* automation.create({
           name: "flaky-gate",
           projectId: PROJECT_ID,
-          actor: { type: "session", sessionId: SESSION_ID },
+          actor: creator,
           trigger: { type: "every", every: "5 minutes" },
           action: { type: "code", code: "return null" },
         })
@@ -308,7 +308,7 @@ describe("Automation core", () => {
           .create({
             name: "past-at",
             projectId: PROJECT_ID,
-            actor: { type: "session", sessionId: SESSION_ID },
+            actor: creator,
             trigger: { type: "at", at: "2026-11-25T11:59:00Z" },
             action: { type: "code", code: "return null" },
           })
@@ -319,7 +319,7 @@ describe("Automation core", () => {
         const created = yield* automation.create({
           name: "frozen-at",
           projectId: PROJECT_ID,
-          actor: { type: "session", sessionId: SESSION_ID },
+          actor: creator,
           trigger: { type: "at", at: "in 10 minutes", timeZone: "UTC" },
           action: { type: "code", code: "return null" },
         })
@@ -368,7 +368,7 @@ describe("Automation core", () => {
           const created = yield* automation.create({
             name: "cas-pause-race",
             projectId: PROJECT_ID,
-            actor: { type: "session", sessionId: SESSION_ID },
+            actor: creator,
             trigger: { type: "every", every: "5 minutes" },
             action: { type: "code", code: "return null" },
           })
@@ -444,7 +444,7 @@ describe("Automation core", () => {
         const created = yield* automation.create({
           name: "edit-during-run",
           projectId: PROJECT_ID,
-          actor: { type: "session", sessionId: SESSION_ID },
+          actor: creator,
           trigger: { type: "every", every: "1 hour" },
           action: { type: "code", code: "return null" },
         })
@@ -487,7 +487,7 @@ describe("Automation core", () => {
         const created = yield* automation.create({
           name: "unread-coalesce",
           projectId: PROJECT_ID,
-          actor: { type: "session", sessionId: SESSION_ID },
+          actor: creator,
           trigger: { type: "every", every: "1 minute" },
           action: { type: "prompt", prompt: "Check build status" },
         })
@@ -501,8 +501,8 @@ describe("Automation core", () => {
         assert.strictEqual(firstRequestId, `aut:${created.automationId}:1`)
 
         yield* sql`INSERT INTO inbox (
-          recipient_session_id, id, sender_type, sender_key, text, request_id, status
-        ) VALUES (${SESSION_ID}, 1, 'vibest', 'vibest', 'Check build status', ${firstRequestId!}, 'pending')`
+          recipient_session_id, id, sender_type,sender_session_id,source_environment_id,text, request_id, status
+        ) VALUES (${SESSION_ID}, 1, 'session',${SESSION_ID},${creator.environmentId}, 'Check build status', ${firstRequestId!}, 'pending')`
 
         yield* TestClock.adjust(Duration.minutes(1))
         const after2 = yield* automation.get(created.automationId)
@@ -639,7 +639,7 @@ describe("Automation core", () => {
             .create({
               name: "unsupported-format",
               projectId: PROJECT_ID,
-              actor: { type: "session", sessionId: SESSION_ID },
+              actor: creator,
               trigger: { type: "event", server: "ci", event: "email.sent" },
               action: { type: "code", code: "return null" },
             })
@@ -650,7 +650,7 @@ describe("Automation core", () => {
           const created = yield* automation.create({
             name: "deploy-watch",
             projectId: PROJECT_ID,
-            actor: { type: "session", sessionId: SESSION_ID },
+            actor: creator,
             trigger: { type: "event", server: "ci", event: "deploy.failed" },
             action: { type: "code", code: "return null" },
           })
@@ -741,7 +741,7 @@ describe("Automation core", () => {
           const slowA = yield* automation.create({
             name: "slow-a",
             projectId: PROJECT_ID,
-            actor: { type: "session", sessionId: SESSION_ID },
+            actor: creator,
             trigger: { type: "every", every: "1 minute" },
             action: { type: "prompt", prompt: "Slow ping" },
           })
@@ -753,7 +753,7 @@ describe("Automation core", () => {
           yield* automation.create({
             name: "unrelated-b",
             projectId: PROJECT_ID,
-            actor: { type: "session", sessionId: SESSION_ID },
+            actor: creator,
             trigger: { type: "every", every: "10 minutes" },
             action: { type: "prompt", prompt: "Other ping" },
           })
@@ -820,7 +820,7 @@ describe("Automation core", () => {
         const created = yield* automation.create({
           name: "one-shot-done",
           projectId: PROJECT_ID,
-          actor: { type: "session", sessionId: SESSION_ID },
+          actor: creator,
           trigger: { type: "at", at: "in 1 minute" },
           action: { type: "prompt", prompt: "Fire once" },
         })
@@ -860,7 +860,7 @@ describe("Automation core", () => {
         const created = yield* automation.create({
           name: "paused-code-failure",
           projectId: PROJECT_ID,
-          actor: { type: "session", sessionId: SESSION_ID },
+          actor: creator,
           trigger: { type: "every", every: "5 minutes" },
           action: { type: "code", code: 'throw new Error("boom")' },
         })
@@ -889,7 +889,7 @@ describe("Automation core", () => {
         const created = yield* automation.create({
           name: "survives-rebuild",
           projectId: PROJECT_ID,
-          actor: { type: "session", sessionId: SESSION_ID },
+          actor: creator,
           trigger: { type: "every", every: "5 minutes" },
           action: { type: "code", code: "return null" },
         })

@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 
-import { MachineKind, MachineLoad } from "./machine.ts"
+import { EnvironmentKind, EnvironmentLoad } from "./environment.ts"
 import { PageCursor } from "./page.ts"
 import { Cloned } from "./project.ts"
 import { Info as ServerInfo, Update } from "./server.ts"
@@ -20,12 +20,12 @@ const Running = Schema.Struct({
   version: Schema.String,
   sameVersion: Schema.Boolean.annotate({ description: "Whether vibestd runs the same version as this vibest" }),
   protocol: Schema.NullOr(Schema.Number),
-  machineKind: Schema.NullOr(MachineKind),
+  machineKind: Schema.NullOr(EnvironmentKind),
   update: Schema.NullOr(Update),
   socket: Schema.String,
   log: Schema.String,
   recordedPid: Schema.NullOr(Schema.Number).annotate({ description: "The pid the vibest home records for vibestd" }),
-  load: Schema.optionalKey(MachineLoad),
+  load: Schema.optionalKey(EnvironmentLoad),
 })
 
 export const ServerStatus = Schema.Union([Stopped, Running])
@@ -42,6 +42,8 @@ export const CLI_OUTPUTS = {
     server: Schema.NullOr(ServerInfo).annotate({
       description: "vibestd's server.ping answer; null when it is not running",
     }),
-    load: Schema.NullOr(MachineLoad).annotate({ description: "This machine's load; null when vibestd is not running" }),
+    load: Schema.NullOr(EnvironmentLoad).annotate({
+      description: "This machine's load; null when vibestd is not running",
+    }),
   }),
 } as const

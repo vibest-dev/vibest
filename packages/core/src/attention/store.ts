@@ -1,11 +1,13 @@
 import { Attention } from "@vibest/schema/attention"
 import { type Actor } from "@vibest/schema/event"
 import type { PageRequest } from "@vibest/schema/page"
+import { Session, SessionNotFound } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Context, Effect, Layer } from "effect"
+import { Context, Effect, Layer, Schema } from "effect"
 
 import { Bus } from "../bus.ts"
 import { Database } from "../database/database.ts"
+import { pinnedOwner } from "../database/rows.ts"
 import { endUnanswered } from "../inbox/sql.ts"
 import { issueSql } from "../issue/sql.ts"
 import { unarchive } from "../project/sql.ts"
@@ -18,6 +20,7 @@ const invalid = (message: string) => new Attention.InvalidAttention({ message })
 
 export const make = Effect.gen(function* () {
   const { sql } = yield* Database.Service
+  const local = yield* pinnedOwner(sql)
   const { publish, transaction: tx } = yield* Bus.Service
   const issues = issueSql(sql)
   const items = attentionSql(sql)
@@ -65,7 +68,7 @@ export const make = Effect.gen(function* () {
 
         const item = yield* items.resolve(projectId, ref)
 
-        const own = actor.type === "session" && actor.sessionId === item.sessionId
+        const own = actor.type === "session" && actor.environmentId === local && actor.sessionId === item.sessionId
         const where = sql`id = ${item.attentionId}`
 
         if (input.message !== undefined) yield* resolveOpenAttention(sql, publish, where, "replied", actor)
@@ -88,6 +91,9 @@ export const make = Effect.gen(function* () {
     if (item.resolvedAt !== null) return yield* invalid(`${item.attentionId} is already resolved`)
 
     if (item.sessionId === null) return yield* invalid(`${item.attentionId} names no session to answer`)
+
+    if (!Schema.is(Session.Id)(item.sessionId))
+      return yield* new SessionNotFound({ sessionId: item.sessionId, message: `no session ${item.sessionId}` })
 
     return { ...item, sessionId: item.sessionId }
   })

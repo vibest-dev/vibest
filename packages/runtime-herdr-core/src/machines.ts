@@ -1,12 +1,14 @@
 import type { api, HcFailure, HcClient } from "@vibest/herdr-core-sdk"
 import type * as VibestPlugin from "@vibest/plugin/builtin"
-import { Duration, Effect, Predicate, type Scope, Stream } from "effect"
+import { Duration, Effect, Option, Predicate, type Scope, Semaphore, Stream } from "effect"
 
 import { type HcTerminal, KIND, LABEL } from "./terminal-runtime.ts"
 
 type Hc = Pick<HcClient, "call">
 
-type Event = VibestPlugin.Machine.Info
+type Event = VibestPlugin.Environment.Info
+
+type Held = ReadonlyMap<VibestPlugin.Environment.Id, Event>
 
 type Terminal = HcTerminal
 
@@ -15,7 +17,7 @@ const offline = (e: HcFailure) =>
 
 const failed = (e: HcFailure) => `${offline(e)}${Predicate.isTagged(e, "HcError") && e.hint ? ` (${e.hint})` : ""}`
 
-const stateNote = (name: string, row: api.MachineView): VibestPlugin.MachineNote => ({
+const stateNote = (name: string, row: api.MachineView): VibestPlugin.EnvironmentNote => ({
   message: `hc here reaches ${name} as ${row.name}: ${row.state}${row.why ? ` (${row.why})` : ""}`,
   ...(row.state === "needs_login" && { fix: `hc machine login ${row.name}` }),
 })
@@ -37,13 +39,64 @@ const settled = (hc: Hc, core: string) =>
 
 const hcThere = (event: Event) => event.runtimes?.find((r) => r.runtime === KIND)
 
-export const connect = (hc: Hc, event: Event) => {
-  const notes: Array<VibestPlugin.MachineNote> = []
+const inUse = (row: api.MachineView, held: Held) => {
+  for (const peer of held.values()) {
+    const runtime = hcThere(peer)
+
+    if (runtime === undefined && peer.runtimes?.length) continue
+    const core = runtime?.link?.core
+
+    if (core === undefined ? peer.target.destination === row.target : core === row.id) return true
+  }
+
+  return false
+}
+
+const inventory = (hc: Hc, held: Held) => {
+  const lock = Semaphore.makeUnsafe(1)
+  let revision = 0
+
+  const changed = Effect.sync(() => {
+    revision++
+  })
+
+  const update = <A>(apply: (rows: ReadonlyArray<api.MachineView>) => Effect.Effect<A, HcFailure>) =>
+    Effect.gen(function* () {
+      while (true) {
+        const seen = revision
+        const { machines } = yield* hc.call("machine.list", {})
+
+        const result = yield* lock.withPermit(
+          Effect.suspend(() => (seen === revision ? Effect.asSome(apply(machines)) : Effect.succeedNone)),
+        )
+
+        if (Option.isSome(result)) return result.value
+      }
+    })
+
+  return {
+    held,
+    update,
+    settle: (core: string) => settled(hc, core),
+    add: (event: Event, session: string) =>
+      hc
+        .call("machine.add", { target: event.target.destination, name: event.name, session })
+        .pipe(Effect.ensuring(changed)),
+    remove: (machine: string) => hc.call("machine.rm", { machine }).pipe(Effect.ensuring(changed)),
+  }
+}
+
+type Inventory = ReturnType<typeof inventory>
+
+const ensure = (machines: Inventory, event: Event) => {
+  const { held } = machines
+  const current = () => held.get(event.environmentId) === event
+  const notes: Array<VibestPlugin.EnvironmentNote> = []
 
   return Effect.gen(function* () {
     const there = hcThere(event)
 
-    if (there === undefined) return
+    if (there === undefined || !current()) return
     const core = there.link?.core
 
     if (core === undefined) {
@@ -56,65 +109,94 @@ export const connect = (hc: Hc, event: Event) => {
     }
 
     const session = there.link?.session ?? ""
-    const rows = (yield* hc.call("machine.list", {})).machines
-    const mine = rows.find((row) => row.id === core)
+    const add = machines.add(event, session)
 
-    if (mine !== undefined) {
-      if (mine.state !== "connected") notes.push(stateNote(event.name, mine))
+    const outcome = yield* machines.update(
+      Effect.fnUntraced(function* (rows) {
+        if (!current()) return
+        const mine = rows.find((row) => row.id === core)
 
-      return
-    }
+        if (mine !== undefined) {
+          if (mine.state !== "connected") notes.push(stateNote(event.name, mine))
 
-    if (session === "") {
-      notes.push({
-        message: `hc: ${event.name}'s hc runs on a socket of no session, so it is not added here; add it by hand`,
-        fix: `hc machine add --name ${event.name} --session <its session> ${event.target.destination}`,
-      })
+          return
+        }
 
-      return
-    }
+        if (session === "") {
+          notes.push({
+            message: `hc: ${event.name}'s hc runs on a socket of no session, so it is not added here; add it by hand`,
+            fix: `hc machine add --name ${event.name} --session <its session> ${event.target.destination}`,
+          })
 
-    const add = hc.call("machine.add", { target: event.target.destination, name: event.name, session })
-    const added = { message: `hc: added ${event.name} to herdr-core here; herdr-app shows its terminals` }
+          return
+        }
 
-    const outcome = yield* add.pipe(
-      Effect.as("added" as const),
-      Effect.catchTag("HcError", (e) => Effect.succeed(e)),
+        return yield* add.pipe(
+          Effect.as("added" as const),
+          Effect.catchTag("HcError", (e) => Effect.succeed(e)),
+        )
+      }),
     )
 
-    if (outcome === "added") {
-      notes.push(added)
+    if (outcome === undefined) return
 
-      return yield* settled(hc, core)
+    if (outcome === "added") {
+      notes.push({ message: `hc: added ${event.name} to herdr-core here; herdr-app shows its terminals` })
+
+      return yield* machines.settle(core)
     }
 
     if (outcome.kind === "already_added") return
-    const holder = rows.find((row) => row.name === event.name)
 
-    if (outcome.kind !== "name_taken" || holder === undefined) {
+    if (outcome.kind !== "name_taken") {
       notes.push({ message: failed(outcome), fix: addCommand(event, session) })
 
       return
     }
 
-    if (
-      holder.target !== event.target.destination ||
-      (holder.session ?? "") !== session ||
-      holder.state === "connected"
-    ) {
-      notes.push({
-        message: `hc here has a machine ${event.name} that is another one`,
-        fix: `hc machine rm ${event.name} (or rename it), then ${addCommand(event, session)}`,
-      })
+    const replaced = yield* machines.update(
+      Effect.fnUntraced(function* (rows) {
+        if (!current() || rows.some((row) => row.id === core)) return
+        const holder = rows.find((row) => row.name === event.name)
 
-      return
-    }
+        if (holder === undefined) {
+          notes.push({ message: failed(outcome), fix: addCommand(event, session) })
 
-    yield* hc.call("machine.rm", { machine: holder.name })
-    yield* add
-    yield* settled(hc, core)
+          return
+        }
+
+        if (inUse(holder, held)) {
+          notes.push({ message: `hc here has a machine ${event.name} still used by another environment` })
+
+          return
+        }
+
+        if (
+          holder.target !== event.target.destination ||
+          (holder.session ?? "") !== session ||
+          holder.state === "connected"
+        ) {
+          notes.push({
+            message: `hc here has a machine ${event.name} that is another one`,
+            fix: `hc machine rm ${event.name} (or rename it), then ${addCommand(event, session)}`,
+          })
+
+          return
+        }
+
+        yield* machines.remove(holder.name)
+
+        if (!current() || inUse(holder, held)) return
+        yield* add
+
+        return holder.id
+      }),
+    )
+
+    if (replaced === undefined) return
+    yield* machines.settle(core)
     notes.push({
-      message: `hc: ${event.name}'s core changed (${holder.id.slice(0, 8)} → ${core.slice(0, 8)}); replaced`,
+      message: `hc: ${event.name}'s core changed (${replaced.slice(0, 8)} → ${core.slice(0, 8)}); replaced`,
     })
   }).pipe(
     Effect.catch((e) =>
@@ -131,51 +213,85 @@ export const connect = (hc: Hc, event: Event) => {
   )
 }
 
-export const remove = (hc: Hc, event: Event) => {
-  const notes: Array<VibestPlugin.MachineNote> = []
+const discard = (machines: Inventory, event: Event) => {
+  const { held } = machines
+  const notes: Array<VibestPlugin.EnvironmentNote> = []
 
   return Effect.gen(function* () {
     const there = hcThere(event)
     const core = there?.link?.core
 
     if (core === undefined && (event.runtimes?.length ?? 0) > 0 && there === undefined) return
-    const rows = (yield* hc.call("machine.list", {})).machines
-
-    const doomed = rows.filter((row) =>
-      core === undefined ? row.target === event.target.destination : row.id === core,
-    )
-
-    if (core === undefined && doomed.length > 1) {
-      notes.push({
-        message: `hc here has ${doomed.length} machines for ${event.target.destination}; remove the right one`,
-        fix: "hc machine rm <name>",
-      })
-
-      return
-    }
-
-    for (const row of doomed)
-      yield* hc
-        .call("machine.rm", { machine: row.name })
-        .pipe(
-          Effect.catchTag("HcError", (e) =>
-            e.kind === "machine_unknown"
-              ? Effect.void
-              : Effect.sync(() => notes.push({ message: failed(e), fix: `hc machine rm ${row.name}` })),
-          ),
+    yield* machines.update(
+      Effect.fnUntraced(function* (rows) {
+        const doomed = rows.filter((row) =>
+          core === undefined ? row.target === event.target.destination : row.id === core,
         )
+
+        if (core === undefined && doomed.length > 1) {
+          const message = `hc here has ${doomed.length} machines for ${event.target.destination}`
+          notes.push(
+            doomed.some((row) => inUse(row, held))
+              ? { message: `${message}; another environment still uses this target` }
+              : { message: `${message}; remove the right one`, fix: "hc machine rm <name>" },
+          )
+
+          return
+        }
+
+        for (const row of doomed) {
+          if (inUse(row, held)) continue
+          yield* machines.remove(row.name).pipe(
+            Effect.catchTag("HcError", (e) =>
+              e.kind === "machine_unknown"
+                ? Effect.void
+                : Effect.sync(() =>
+                    notes.push({
+                      message: failed(e),
+                      ...(!inUse(row, held) && { fix: `hc machine rm ${row.name}` }),
+                    }),
+                  ),
+            ),
+          )
+        }
+      }),
+    )
   }).pipe(
     Effect.catch((e) =>
       Effect.sync(() =>
         notes.push({
           message: `${failed(e)}; it may still have ${event.name}`,
-          fix: `hc machine rm ${event.name}`,
+          ...(!held.size && { fix: `hc machine rm ${event.name}` }),
         }),
       ),
     ),
     Effect.as(notes),
   )
 }
+
+const lifecycle = (hc: Hc) => {
+  const held = new Map<VibestPlugin.Environment.Id, Event>()
+  const machines = inventory(hc, held)
+
+  return {
+    connect: (event: Event) =>
+      Effect.suspend(() => {
+        held.set(event.environmentId, event)
+
+        return ensure(machines, event)
+      }),
+    remove: (event: Event) =>
+      Effect.suspend(() => {
+        held.delete(event.environmentId)
+
+        return discard(machines, event)
+      }),
+    reset: () => Effect.forEach([...held.values()], (event) => ensure(machines, event), { discard: true }),
+  }
+}
+
+export const connect = (hc: Hc, event: Event) => lifecycle(hc).connect(event)
+export const remove = (hc: Hc, event: Event) => lifecycle(hc).remove(event)
 
 const NONE: ReadonlyMap<string, Terminal> = new Map()
 
@@ -187,13 +303,14 @@ export const locate = (
   Effect.gen(function* () {
     const core = remote.link.core
 
-    if (core === undefined) return { missing: false, terminals: NONE, note: `${remote.machine} gave no hc link` }
+    if (core === undefined)
+      return { missing: false, terminals: NONE, note: `${remote.environmentName} gave no hc link` }
     const row = (yield* hc.call("machine.list", {})).machines.find((r) => r.id === core)
 
     if (row === undefined) return { missing: true, terminals: NONE }
 
     if (row.state !== "connected") {
-      const note = stateNote(remote.machine, row)
+      const note = stateNote(remote.environmentName, row)
 
       return {
         missing: false,
@@ -233,28 +350,13 @@ export const locate = (
   )
 
 export const mirror = (
-  machine: VibestPlugin.MachineDomain,
+  environment: VibestPlugin.EnvironmentDomain,
   hc: Hc,
   resets: Stream.Stream<unknown>,
 ): Effect.Effect<void, never, Scope.Scope> =>
   Effect.gen(function* () {
-    const held = new Map<string, Event>()
-    yield* machine.hook(
-      "connect.after",
-      (event) => Effect.sync(() => held.set(event.name, event)).pipe(Effect.andThen(connect(hc, event))),
-      { runtime: KIND },
-    )
-    yield* machine.hook(
-      "remove.after",
-      (event) => Effect.sync(() => held.delete(event.name)).pipe(Effect.andThen(remove(hc, event))),
-      { runtime: KIND },
-    )
-    yield* resets.pipe(
-      Stream.runForEach(() =>
-        Effect.forEach([...held.values()], (event) => (held.has(event.name) ? connect(hc, event) : Effect.void), {
-          discard: true,
-        }),
-      ),
-      Effect.forkScoped,
-    )
+    const machines = lifecycle(hc)
+    yield* environment.hook("connect.after", machines.connect, { runtime: KIND })
+    yield* environment.hook("remove.after", machines.remove, { runtime: KIND })
+    yield* resets.pipe(Stream.runForEach(machines.reset), Effect.forkScoped)
   })

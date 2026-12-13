@@ -118,11 +118,14 @@ const listed = async (socketPath: string, headers: Readonly<Record<string, strin
   return { sessions, statuses }
 }
 
-export const vibestdEvents = async (w: { readonly vibestHome: string }, repo: string) => {
+export const vibestdEvents = async (
+  w: { readonly vibestHome: string; readonly environmentId: string },
+  repo: string,
+) => {
   const socketPath = path.join(w.vibestHome, "vibest.sock")
   const headers = await cliHeadersAt(socketPath, repo)
   const events: Array<ViewEvent> = []
-  const view = new EventView()
+  const view = new EventView(w.environmentId)
 
   const req = http.request(
     {

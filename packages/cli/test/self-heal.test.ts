@@ -5,20 +5,17 @@ import path from "node:path"
 import { assert, layer } from "@effect/vitest"
 import { accepts, cliHeaders, connect, probe, protocolHeaders, readPing } from "@vibest/client/client"
 import { withHeaders } from "@vibest/client/unix-http"
-import { Bus } from "@vibest/core/bus"
-import { Database } from "@vibest/core/database/database"
+import { tempDaemonLayout } from "@vibest/core/fakes/directory"
+import type { Identity } from "@vibest/core/identity"
 import { InboxStore } from "@vibest/core/inbox/store"
-import { ProjectStore } from "@vibest/core/project/store"
-import { Projectors } from "@vibest/core/reactor"
-import { RemoteStore } from "@vibest/core/remote/store"
-import { SessionLive } from "@vibest/core/session/live"
 import { SessionStore } from "@vibest/core/session/store"
 import { sessionHeaders } from "@vibest/protocol/protocol"
 import { KIND as RUNTIME } from "@vibest/runtime-herdr/terminal-runtime"
-import { Layout } from "@vibest/schema/layout"
+import { Session } from "@vibest/schema/session"
 import { PROTOCOL } from "@vibest/schema/version"
 import { pingOf, projectOf, runVibest, runVibestd, stopRecorded, tempDirectory } from "@vibest/testkit/fakes"
-import { Effect, Exit, Fiber, Layer, Option, Predicate, Schedule, type Schema } from "effect"
+import { database, testIdentity } from "@vibest/testkit/unit-helpers"
+import { Effect, Exit, Fiber, FileSystem, Option, Predicate, Schedule, type Schema } from "effect"
 import { TestClock } from "effect/testing"
 
 import * as Platform from "#platform"
@@ -106,14 +103,18 @@ layer(Platform.services)("server stop and ping socket handling", (it) => {
     "a planned Stop is accepted with a stopped session and a message queued for it before the stop: the CLI with no terminal is refused, every Stop is checked, then vibestd exits and the message stays on disk for the next one",
     () =>
       Effect.gen(function* () {
-        const layout = yield* Layout.make(yield* tempDirectory("vibest-home-"))
+        const layout = yield* tempDaemonLayout()
+        const fs = yield* FileSystem.FileSystem
+        const identity: Identity.IdentityFile = { ...testIdentity, machine_id: null }
+        yield* fs.writeFileString(layout.identity, `${JSON.stringify(identity)}\n`, { flag: "wx", mode: 0o600 })
         const seededProject = yield* tempDirectory("seeded-project-")
+        const seeded = Session.Id.make("ses_b0050001b005SeededStop0001")
 
         const pending = yield* Effect.gen(function* () {
           const db = { session: yield* SessionStore.Service, inbox: yield* InboxStore.Service }
           yield* db.session.insertSession(
             {
-              id: "b0050001-b005-4b00-8b00-b0050001b005",
+              id: seeded,
               agent: "general",
               harnessId: "pi",
               harnessSessionId: null,
@@ -133,26 +134,17 @@ layer(Platform.services)("server stop and ping socket handling", (it) => {
             yield* projectOf(seededProject),
           )
 
-          const queued = (yield* db.inbox.insertSend("b0050001-b005-4b00-8b00-b0050001b005", "queued"))!
-          yield* db.session.stopProcess("b0050001-b005-4b00-8b00-b0050001b005", { type: "user" })
+          const queued = (yield* db.inbox.insertSend(seeded, "queued"))!
+          yield* db.session.stopProcess(seeded, { type: "user" })
 
           return queued
-        }).pipe(
-          Effect.provide(
-            Layer.mergeAll(ProjectStore.layer, SessionStore.layer, InboxStore.layer, RemoteStore.layer).pipe(
-              Layer.provideMerge(Database.layer),
-              Layer.provide(Projectors.layer),
-              Layer.provide(Bus.layer),
-              Layer.provide(SessionLive.layer),
-              Layer.provide(Platform.sqlite(layout.database)),
-            ),
-          ),
-        )
+        }).pipe(Effect.provide(database(layout.database)))
 
-        const env = { HOME: layout.home, VIBEST_HOME: layout.home }
+        const env = { HOME: layout.home, VIBEST_HOME: layout.home, TMPDIR: layout.home }
         const server = yield* Effect.forkScoped(runVibestd(layout.home, env))
         yield* Effect.gen(function* () {
           const old = yield* pingOf(layout.socket)
+          assert.deepStrictEqual(old.runtimes, [])
 
           const cli = yield* runVibest(layout.home, env, ["server", "restart"])
           assert.notStrictEqual(cli.code, 0)
@@ -183,18 +175,8 @@ layer(Platform.services)("server stop and ping socket handling", (it) => {
           assert.strictEqual((yield* Fiber.join(server).pipe(Effect.timeout("10 seconds"))).code, 0)
           assert.isFalse(yield* probe(layout.socket))
 
-          const rows = yield* Effect.flatMap(InboxStore.Service, (inboxStore) =>
-            inboxStore.pendingInbox("b0050001-b005-4b00-8b00-b0050001b005"),
-          ).pipe(
-            Effect.provide(
-              Layer.mergeAll(ProjectStore.layer, SessionStore.layer, InboxStore.layer, RemoteStore.layer).pipe(
-                Layer.provideMerge(Database.layer),
-                Layer.provide(Projectors.layer),
-                Layer.provide(Bus.layer),
-                Layer.provide(SessionLive.layer),
-                Layer.provide(Platform.sqlite(layout.database)),
-              ),
-            ),
+          const rows = yield* Effect.flatMap(InboxStore.Service, (inboxStore) => inboxStore.pendingInbox(seeded)).pipe(
+            Effect.provide(database(layout.database)),
           )
 
           assert.deepStrictEqual(rows, [pending])

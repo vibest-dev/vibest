@@ -16,7 +16,7 @@ const hostWith = (
   failed,
   agent: { hook: () => Effect.succeed(registration), transform: () => Effect.succeed(registration) },
   tool: { hook: () => Effect.succeed(registration) },
-  machine: { hook: () => Effect.succeed(registration) },
+  environment: { hook: () => Effect.succeed(registration) },
   runtime: { transform: () => Effect.succeed(registration) },
   harness: { transform: () => Effect.succeed(registration) },
   subscription: { report: () => Effect.void },
@@ -43,7 +43,7 @@ const startEvent = (): SessionStartBefore => ({
   harness: undefined,
   provider: undefined,
   model: undefined,
-  machine: "local",
+  environmentId: "00000000-0000-4000-8000-000000000001",
   runtime: undefined,
   parentRuntime: undefined,
 })
@@ -92,12 +92,12 @@ test("start.before sees only the picked fields and its routing writes reach the 
       "status",
     ].toSorted(),
   )
-  expect([event.harness, event.model, event.machine]).toEqual(["pi", "m", "local"])
+  expect([event.harness, event.model, event.environmentId]).toEqual(["pi", "m", "00000000-0000-4000-8000-000000000001"])
 })
 
 test("start.before fails loudly on a field it may not write, naming the field", async () => {
   const unknown = await runStart((e) => {
-    Object.assign(e, { machine: "m2" })
+    Object.assign(e, { extra: "value" })
   })
 
   const readOnly = await runStart((e) => {
@@ -108,7 +108,7 @@ test("start.before fails loudly on a field it may not write, naming the field", 
     Object.assign(e, { harness: 5 })
   })
 
-  expect(failure(unknown.exit)).toContain("machine")
+  expect(failure(unknown.exit)).toContain("extra")
   expect(failure(readOnly.exit)).toContain("agent")
   expect(failure(wrongType.exit)).toContain('["harness"]')
   expect(wrongType.event.harness).toBeUndefined()
@@ -156,6 +156,8 @@ test("session.send and session.stop decode their input and name the wrong field;
         await ctx.session.send(id, { text: "hi" })
         await ctx.session.send(id, JSON.parse('{ "text": 42 }')).catch((e: Error) => outcomes.push(e.message))
         await ctx.session.stop("not-a-session").catch((e: Error) => outcomes.push(e.message))
+        await ctx.session.send("mb/ses_0123", { text: "hi" }).catch((e: Error) => outcomes.push(e.message))
+        await ctx.session.stop("mb/ses_0123").catch((e: Error) => outcomes.push(e.message))
         await Promise.resolve()
           .then(() => ctx.session.hook(JSON.parse('"end.after"'), () => {}))
           .catch((e: Error) => outcomes.push(e.message))
@@ -171,7 +173,9 @@ test("session.send and session.stop decode their input and name the wrong field;
   expect(outcomes[0]).toContain("session.send")
   expect(outcomes[0]).toContain('["input"]["text"]')
   expect(outcomes[1]).toContain('["sessionId"]')
-  expect(outcomes[2]).toContain('supported: session.hook("start.before")')
+  expect(outcomes[2]).toContain('["sessionId"]')
+  expect(outcomes[3]).toContain('["sessionId"]')
+  expect(outcomes[4]).toContain('supported: session.hook("start.before")')
 })
 
 class Internal extends Services.Service<Internal, { readonly secret: string }>()("vibest/Test/Internal") {}

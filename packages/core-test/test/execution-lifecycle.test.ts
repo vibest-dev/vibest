@@ -2,14 +2,16 @@ import { assert, describe, it } from "@effect/vitest"
 import { Bus } from "@vibest/core/bus"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { SessionStore } from "@vibest/core/session/store"
-import { MachineEvent } from "@vibest/schema/machine-event"
+import { Environment } from "@vibest/schema/environment"
+import { EnvironmentEvent } from "@vibest/schema/environment-event"
+import { SessionId } from "@vibest/schema/id"
 import { SessionEvent } from "@vibest/schema/session-event"
 import { projectOf } from "@vibest/testkit/fakes"
 import { databaseWithBusAndSql, session } from "@vibest/testkit/unit-helpers"
 import { Effect } from "effect"
 import { SqlClient } from "effect/sql"
 
-const S = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+const S = SessionId.make("ses_aaaaaaaaaaaa0000000000000A")
 
 const withSession = Effect.gen(function* () {
   const db = { session: yield* SessionStore.Service, inbox: yield* InboxStore.Service }
@@ -186,11 +188,12 @@ describe("execution lifecycle", () => {
         const bus = yield* Bus.Service
         yield* bus.transaction(
           bus.publish(
-            MachineEvent.OutboxQueued,
+            EnvironmentEvent.OutboxQueued,
             {
               itemId: "66666666-6666-4666-8666-666666666661",
-              machineId: "55555555-5555-4555-8555-555555555555",
+              environmentId: Environment.Id.make("55555555-5555-4555-8555-555555555555"),
               sessionId: S,
+              recipientSessionId: S,
               type: "send",
               text: "remote",
               executionId: again,
@@ -201,11 +204,13 @@ describe("execution lifecycle", () => {
         assert.strictEqual(yield* db.inbox.sentIn(S, again), 1)
         yield* bus.transaction(
           bus.publish(
-            MachineEvent.OutboxQueued,
+            EnvironmentEvent.OutboxQueued,
             {
               itemId: "66666666-6666-4666-8666-666666666662",
-              machineId: "55555555-5555-4555-8555-555555555555",
+              environmentId: Environment.Id.make("55555555-5555-4555-8555-555555555555"),
               sessionId: S,
+              recipientSessionId: S,
+              type: "notice",
               text: "a notice",
               executionId: again,
             },
@@ -215,8 +220,11 @@ describe("execution lifecycle", () => {
         assert.strictEqual(yield* db.inbox.sentIn(S, again), 1)
         yield* bus.transaction(
           bus.publish(
-            MachineEvent.OutboxAcked,
-            { machineId: "55555555-5555-4555-8555-555555555555", itemIds: ["66666666-6666-4666-8666-666666666661"] },
+            EnvironmentEvent.OutboxAcked,
+            {
+              environmentId: Environment.Id.make("55555555-5555-4555-8555-555555555555"),
+              itemIds: ["66666666-6666-4666-8666-666666666661"],
+            },
             { at: 11 },
           ),
         )

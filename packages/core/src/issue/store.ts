@@ -1,9 +1,9 @@
 import { type Actor } from "@vibest/schema/event"
-import { parseAddress } from "@vibest/schema/id"
 import { Identifier } from "@vibest/schema/identifier"
 import { Issue } from "@vibest/schema/issue"
 import type { PageRequest } from "@vibest/schema/page"
 import { ProjectEvent } from "@vibest/schema/project-event"
+import type { Session } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Clock, Context, Effect, Layer } from "effect"
 
@@ -13,7 +13,7 @@ import { endUnanswered } from "../inbox/sql.ts"
 import { unarchive } from "../project/sql.ts"
 import { Projectors } from "../reactor.ts"
 import { SessionStore } from "../session/store.ts"
-import { issueSql } from "./sql.ts"
+import { contains, issueSql } from "./sql.ts"
 
 export * as IssueStore from "./store.ts"
 
@@ -45,28 +45,23 @@ export const make = Effect.gen(function* () {
   const issues = issueSql(sql)
   const ids = Identifier.make()
 
-  const sessionOf = (projectId: string, ref: string) =>
+  const sessionsOf = (projectId: string, refs: readonly Session.Ref[]) =>
     Effect.gen(function* () {
-      if (parseAddress(ref).machine !== undefined)
-        return /^[^/\s]+\/ses_[0-9A-Za-z]{26}$/.test(ref)
-          ? ref
-          : yield* invalid(`${ref}: a session on another machine is named by its whole address, <machine>/<full id>`)
+      const members: Session.Ref[] = []
 
-      const id = yield* sessionStore.resolveSession(ref).pipe(
-        Effect.catchTags({
-          SessionNotFound: (e) => Effect.fail(invalid(e.message)),
-          AmbiguousSession: (e) => Effect.fail(invalid(e.message)),
-        }),
-      )
+      for (const ref of refs) {
+        if (contains(members, ref)) continue
 
-      if ((yield* sessionStore.sessionIdentity(id))?.projectId !== projectId)
-        return yield* invalid(`${id} belongs to another project`)
+        if (
+          ref.environmentId === sessionStore.environmentId &&
+          (yield* sessionStore.sessionIdentity(ref.sessionId))?.projectId !== projectId
+        )
+          return yield* invalid(`${ref.sessionId} is not a session of this project`)
+        members.push(ref)
+      }
 
-      return id
+      return members
     })
-
-  const sessionsOf = (projectId: string, refs: ReadonlyArray<string>) =>
-    Effect.forEach(unique(refs), (ref) => sessionOf(projectId, ref)).pipe(Effect.map(unique))
 
   const merged = <E, R>(
     current: ReadonlyArray<string>,
@@ -114,16 +109,22 @@ export const make = Effect.gen(function* () {
           const current = yield* issues.resolve(projectId, ref)
           const title = input.title === undefined ? current.title : yield* titleOf(input.title)
           const status = input.status ?? current.status
-          const check = (refs: ReadonlyArray<string>) => sessionsOf(projectId, refs)
 
-          const sessions = yield* merged(current.sessions, input.addSessions, input.removeSessions, check)
+          const removeSessions = (yield* sessionsOf(projectId, input.removeSessions ?? [])).filter((ref) =>
+            contains(current.sessions, ref),
+          )
+
+          const addSessions = (yield* sessionsOf(projectId, input.addSessions ?? [])).filter(
+            (ref) => !contains(current.sessions, ref) && !contains(input.removeSessions ?? [], ref),
+          )
 
           const artifacts = yield* merged(current.artifacts, input.addArtifacts, input.removeArtifacts, artifactsOf)
 
           const changes = {
             ...(title !== current.title && { title }),
             ...(status !== current.status && { status }),
-            ...(!same(sessions, current.sessions) && { sessions }),
+            ...(addSessions.length > 0 && { addSessions }),
+            ...(removeSessions.length > 0 && { removeSessions }),
             ...(!same(artifacts, current.artifacts) && { artifacts }),
           }
 

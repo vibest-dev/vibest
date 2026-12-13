@@ -1,12 +1,12 @@
 import type { SubscriptionReport } from "@vibest/plugin/builtin"
 import { isLimited } from "@vibest/plugin/host"
-import type { HarnessId } from "@vibest/schema/session"
+import type { Id as HarnessId } from "@vibest/schema/harness"
 import { type Subscription, type SubscriptionLimit } from "@vibest/schema/subscription"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Clock, Config, Context, Duration, Effect, Fiber, Layer, Option, Predicate, Ref, Semaphore } from "effect"
 
 import { Harness } from "../harness.ts"
-import type { HarnessDefinition, SubscriptionsDomain } from "../plugin/domains.ts"
+import type { LoadedHarness, SubscriptionsDomain } from "../plugin/domains.ts"
 import { logFailure } from "../reactor.ts"
 import { Harnesses } from "./registry.ts"
 
@@ -15,7 +15,6 @@ export * as Subscriptions from "./subscriptions.ts"
 const MINUTE = "1 minute"
 const CLI_TIMEOUT = "10 seconds"
 const SUBSCRIPTION_TIMEOUT = "30 seconds"
-const MACHINE = "local" as const
 
 type Row = Subscription
 
@@ -34,9 +33,7 @@ const isLimit = (limit: SubscriptionLimit) =>
 const homeDir = Config.String("HOME").pipe(Config.withDefault(""), Effect.orDie)
 
 const keep = (prev: Row | undefined, now: number, error: string, harness: HarnessId, provider: string): Row =>
-  prev
-    ? { ...prev, error }
-    : { harness, provider, machine: MACHINE, account: { type: "none" }, limits: [], updatedAt: now, error }
+  prev ? { ...prev, error } : { harness, provider, account: { type: "none" }, limits: [], updatedAt: now, error }
 
 const wrote = (
   prev: Row | undefined,
@@ -49,7 +46,7 @@ const wrote = (
   const limits = usage && "limits" in usage ? usage.limits : (prev?.limits ?? [])
   const error = usage && "error" in usage ? usage.error : undefined
 
-  return { harness, provider, machine: MACHINE, account, limits, updatedAt: now, ...(error && { error }) }
+  return { harness, provider, account, limits, updatedAt: now, ...(error && { error }) }
 }
 
 const representable = (time: number | null): time is number => time !== null && !Number.isNaN(new Date(time).getTime())
@@ -95,28 +92,28 @@ export const make = Effect.gen(function* () {
   )
 
   const report = Effect.fn("Subscriptions.report")(function* (input: SubscriptionReport) {
-    const harness = input.harness
+    const definition = harnesses.find(input.harness)
 
-    if (harnesses.find(harness) === undefined || !Array.isArray(input.limits) || !input.limits.every(isLimit)) {
+    if (definition === undefined || !Array.isArray(input.limits) || !input.limits.every(isLimit)) {
       yield* Effect.logWarning(`subscription report ignored for ${JSON.stringify(input.harness)}`)
 
       return
     }
 
     const provider = input.provider ?? ""
-    yield* modify(harness, provider, (prev, now) => ({
-      harness,
+    const { id } = definition
+    yield* modify(id, provider, (prev, now) => ({
+      harness: id,
       provider,
-      machine: MACHINE,
       account: prev?.account ?? { type: "none" },
       limits: input.limits,
       updatedAt: now,
     }))
   })
 
-  const read = (definition: HarnessDefinition, home: string) =>
+  const read = (definition: LoadedHarness, home: string) =>
     Effect.gen(function* () {
-      const id = definition.id
+      const { id } = definition
 
       const read = yield* definition.subscription!(home, definition.binary).pipe(
         Effect.timeoutOption(SUBSCRIPTION_TIMEOUT),

@@ -4,9 +4,9 @@ import type {
   AgentEditor,
   AgentFailures,
   AgentHooks,
-  MachineHookOptions,
-  MachineHooks,
-  MachineNote,
+  EnvironmentHookOptions,
+  EnvironmentHooks,
+  EnvironmentNote,
   PluginOptions,
   SendInput,
   Session,
@@ -33,11 +33,11 @@ export interface ToolDomain {
   readonly hook: Hooks<ToolHooks, ToolFailures>
 }
 
-export interface MachineDomain {
-  readonly hook: <Name extends keyof MachineHooks>(
+export interface EnvironmentDomain {
+  readonly hook: <Name extends keyof EnvironmentHooks>(
     name: Name,
-    callback: (event: MachineHooks[Name]) => Effect.Effect<ReadonlyArray<MachineNote> | void>,
-    options?: MachineHookOptions,
+    callback: (event: EnvironmentHooks[Name]) => Effect.Effect<ReadonlyArray<EnvironmentNote> | void>,
+    options?: EnvironmentHookOptions,
   ) => Effect.Effect<Registration, never, Scope.Scope>
 }
 
@@ -59,7 +59,7 @@ export interface Context {
   readonly options: PluginOptions
   readonly failed: (cause: Cause.Cause<unknown>) => void
   readonly agent: AgentDomain
-  readonly machine: MachineDomain
+  readonly environment: EnvironmentDomain
   readonly runtime: RuntimeDomain
   readonly harness: HarnessDomain
   readonly subscription: SubscriptionDomain

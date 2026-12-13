@@ -1,11 +1,20 @@
+import type { Environment, EnvironmentKind } from "@vibest/schema/environment"
 import type { Issue } from "@vibest/schema/issue"
-import type { Machine, MachineKind } from "@vibest/schema/machine"
 import type { Project } from "@vibest/schema/project"
 import type { AgentStatus, HarnessStatus, Session } from "@vibest/schema/session"
 
-import type { TurnReply } from "./turn-replies.ts"
+export interface TurnReply {
+  readonly id: string
+  readonly created: number
+  readonly reply: string
+}
 
-export const LOCAL = "local"
+export type SessionRef = typeof Session.Ref.Encoded
+
+export const sessionKey = ({ environmentId, sessionId }: SessionRef): string => `${environmentId}:${sessionId}`
+
+export const sameSession = (a: SessionRef, b: SessionRef): boolean =>
+  a.environmentId === b.environmentId && a.sessionId === b.sessionId
 
 export const NOT_CONNECTED = "Not connected to vibest"
 
@@ -22,14 +31,14 @@ export const refusalNote = (tag: string): string => (tag === "ProtocolRejected" 
 export type Activity = Exclude<AgentStatus, "unknown">
 
 export interface VibestProject {
-  readonly project: Project.Info
-  readonly machine: string
+  readonly project: typeof Project.Info.Encoded
+  readonly environmentId: string
   readonly changedAt: number
 }
 
 export interface VibestSession {
-  readonly session: Session.Info
-  readonly machine: string
+  readonly session: typeof Session.Info.Encoded
+  readonly local: boolean
   readonly parent: string | null
   readonly address: string | null
   readonly status: AgentStatus
@@ -37,9 +46,11 @@ export interface VibestSession {
   readonly branch: string
 }
 
-export type VibestMachine = Machine.Info
+export const runningInHc = (s: VibestSession): boolean => s.session.terminal?.runtime === "hc"
 
-export const loginCommand = (name: string): string => `vibest machine login ${name}`
+export type VibestEnvironment = typeof Environment.Info.Encoded
+
+export const loginCommand = (environmentId: string): string => `vibest environment login ${environmentId}`
 
 export type HarnessAvailability = HarnessStatus["type"]
 
@@ -49,26 +60,54 @@ export interface VibestHarness {
 }
 
 export interface HarnessList {
-  readonly machine: string
+  readonly environmentId: string
   readonly harnesses: readonly VibestHarness[]
 }
 
-export interface SessionReply {
-  readonly sessionId: string
+export interface SessionReply extends SessionRef {
   readonly reply: TurnReply
 }
 
 export interface VibestState {
   readonly projects: readonly VibestProject[]
   readonly sessions: readonly VibestSession[]
-  readonly machines: readonly VibestMachine[]
-  readonly machineKind: MachineKind | null
+  readonly localEnvironmentId: string | null
+  readonly environments: readonly VibestEnvironment[]
+  readonly localKind: EnvironmentKind | null
   readonly note: string
 }
 
+export interface EnvironmentPlace {
+  readonly environmentId: string
+  readonly label: string | null
+  readonly machine: string | null | undefined
+}
+
+export const hcMachine = (environment: VibestEnvironment): string | undefined =>
+  environment.here?.find((item) => item.runtime === "hc")?.as
+
+export const environmentPlace = (state: VibestState, environmentId: string): EnvironmentPlace => {
+  if (environmentId === state.localEnvironmentId) return { environmentId, label: null, machine: null }
+  const environment = state.environments.find((each) => each.environmentId === environmentId)
+
+  if (!environment) return { environmentId, label: environmentId, machine: undefined }
+
+  const duplicate = state.environments.some(
+    (each) => each.environmentId !== environmentId && each.name === environment.name,
+  )
+
+  return {
+    environmentId,
+    label: duplicate ? `${environment.name} (${environmentId})` : environment.name,
+    machine: hcMachine(environment),
+  }
+}
+
+export type IssueUpdate = typeof Issue.Info.Encoded & { readonly environmentId: string }
+
 export interface WatchedState extends VibestState {
   readonly harnesses: readonly HarnessList[]
-  readonly issues: readonly Issue.Info[]
+  readonly issues: readonly IssueUpdate[]
   readonly replies: readonly SessionReply[]
 }
 

@@ -20,6 +20,7 @@ import { Secret } from "@vibest/core/secret/secret"
 import { SessionStore } from "@vibest/core/session/store"
 import * as Platform from "@vibest/platform-bun/bun"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
+import { SessionId } from "@vibest/schema/id"
 import { Identifier } from "@vibest/schema/identifier"
 import { Layout } from "@vibest/schema/layout"
 import { Server } from "@vibest/schema/server"
@@ -93,7 +94,7 @@ export const authed = <C extends object>(client: C, headers: Record<string, stri
 export const savedSession = (sessionId: string) =>
   Effect.gen(function* () {
     const sessionStore = yield* SessionStore.Service
-    const row = yield* sessionStore.getSession(sessionId)
+    const row = yield* sessionStore.getSession(SessionId.make(sessionId))
 
     return row?.process?.harnessSessionId ?? null
   })

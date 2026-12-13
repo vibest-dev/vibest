@@ -117,12 +117,8 @@ func mcpCommand() *Command {
 
 const maxCodeModeTimeoutMs = 300_000
 
-func invalidInput(m *Matches, message string) int {
-	return localUsage(m, "InvalidInput: "+message)
-}
-
 func mcpLs(m *Matches) int {
-	return executeAnswerOn(m, nil, "GET", "/api/mcp", nil)
+	return executeAnswer(m, "GET", "/api/mcp", nil)
 }
 
 func mcpTypes(m *Matches) int {
@@ -146,11 +142,11 @@ func mcpGet(m *Matches) int {
 	encoded := sock.EncodeURIComponent(server)
 	switch {
 	case tool != nil:
-		return executeAnswerOn(m, nil, "GET", "/api/mcp/server/"+encoded+"/tool/"+sock.EncodeURIComponent(*tool), nil)
+		return executeAnswer(m, "GET", "/api/mcp/server/"+encoded+"/tool/"+sock.EncodeURIComponent(*tool), nil)
 	case events:
-		return executeAnswerOn(m, nil, "GET", "/api/experimental/mcp/server/"+encoded+"/event", nil)
+		return executeAnswer(m, "GET", "/api/experimental/mcp/server/"+encoded+"/event", nil)
 	case skills:
-		return executeAnswerOn(m, nil, "GET", "/api/experimental/mcp/server/"+encoded+"/skill", nil)
+		return executeAnswer(m, "GET", "/api/experimental/mcp/server/"+encoded+"/skill", nil)
 	}
 	return executeAnswer(m, "GET", buildQuery("/api/mcp/tool", queryParam{"server", &server}), nil)
 }

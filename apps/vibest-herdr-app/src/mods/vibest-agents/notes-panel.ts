@@ -2,7 +2,7 @@ import { v_flex } from "gpui-base"
 import { div, type Element } from "gpui-kit"
 
 import { markdownView } from "../../shared/file-editor.ts"
-import type { MachineMember } from "../../shared/project-groups.ts"
+import type { ProjectMember } from "../../shared/project-groups.ts"
 import { SMALL, TEXT } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { PANEL_INSET } from "../../shared/tokens.ts"
@@ -11,7 +11,7 @@ import { noProject, paneText } from "./panel-parts.ts"
 
 const LOAD_FAILED = "Couldn't load notes"
 
-export const notesBody = (t: Theme, member: MachineMember | null, bundle: ProjectBundle | null): Element => {
+export const notesBody = (t: Theme, member: ProjectMember | null, bundle: ProjectBundle | null): Element => {
   if (!member) return noProject(t)
 
   const failed = bundle?.failure === "load"

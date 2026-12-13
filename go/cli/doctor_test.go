@@ -117,7 +117,7 @@ func TestDoctorQueriesServerFormatsAllSectionsAndEmitsUpdateNotice(t *testing.T)
 		"  ✗ pi      pi 0.1.0 is too old (requires >= 0.2.0). Run pi update",
 		"      fix: pi update",
 		"Runtime: herdr-core 0.1.22 (where agents run)\n  ✓ online",
-		"Concurrency (vibest.json)\n  ✓ at most 3 live harness processes on this machine\n  ✗ rules with harness or agent are not supported yet; it is not applied\n      fix: fix the rule in " + h.home + "/vibest.json",
+		"Concurrency (vibest.json)\n  ✓ at most 3 live harness processes in this environment\n  ✗ rules with harness or agent are not supported yet; it is not applied\n      fix: fix the rule in " + h.home + "/vibest.json",
 		"Agent definitions\n  ✓ general\n  ✗ broken: unknown key color\n      fix: fix or remove /tmp/broken.md",
 		"Plugins\n  ✓ active: vibest.claude\n  ✗ vibest.json key \"logLevel\" is unknown and ignored",
 		"MCP servers (mcp.json)\n  ✗ mcp.json mcpServers.docs is written for another tool; it is not loaded\n      fix: edit " + h.home + "/mcp.json",

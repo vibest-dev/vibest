@@ -83,7 +83,7 @@ export const make = Effect.gen(function* () {
       Effect.provideService(Git.Service, git),
     )
 
-  const chosenRuntime = (decision: { readonly machine: string; readonly runtime: string | undefined }) =>
+  const chosenRuntime = (decision: { readonly runtime: string | undefined }) =>
     Effect.gen(function* () {
       if (decision.runtime === undefined) {
         const list = (yield* runtimes.statuses)

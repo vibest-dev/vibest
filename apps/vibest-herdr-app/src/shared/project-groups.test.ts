@@ -6,16 +6,25 @@ import {
   groupAgents,
   groupKey,
   mainSession,
-  otherMachines,
+  otherEnvironments,
   projectGroups,
 } from "./project-groups.ts"
-import { mockState, projectOf, type ProjectFields, type SessionFields, sessionOf } from "./vibest-mock.ts"
-import { LOCAL, loudest, type VibestProject, type VibestSession } from "./vibest-model.ts"
+import {
+  DEVBOX,
+  LOCAL,
+  MINI,
+  mockState,
+  projectOf,
+  type ProjectFields,
+  type SessionFields,
+  sessionOf,
+} from "./vibest-mock.ts"
+import { loudest, type VibestProject, type VibestSession } from "./vibest-model.ts"
 
 const NOW = 1_800_000_000_000
 
 const base = (fields: ProjectFields = {}): VibestProject =>
-  projectOf({ projectId: "x", machine: LOCAL, directory: "/a/b", ...fields })
+  projectOf({ projectId: "x", environmentId: LOCAL, directory: "/a/b", ...fields })
 
 describe("groupKey", () => {
   it("is the identity for one repository and the sorted identities for several", () => {
@@ -32,9 +41,9 @@ describe("groupKey", () => {
     ).toBe("h/a+h/z")
   })
 
-  it("falls back to machine and folder when a repository has no remote, or there is none", () => {
-    expect(groupKey(base({ repositories: [{ path: "/a/b", identity: null }] }))).toBe("local:/a/b")
-    expect(groupKey(base({ machine: "mini" }))).toBe("mini:/a/b")
+  it("falls back to environment and folder when a repository has no remote, or there is none", () => {
+    expect(groupKey(base({ repositories: [{ path: "/a/b", identity: null }] }))).toBe(`environment:${LOCAL}:/a/b`)
+    expect(groupKey(base({ environmentId: MINI }))).toBe(`environment:${MINI}:/a/b`)
   })
 })
 
@@ -47,7 +56,7 @@ describe("projectGroups", () => {
   it("merges one repository across machines, this machine first", () => {
     const vibest = groups.find((g) => g.key === "github.com/acme/vibest")
 
-    expect(vibest?.members.map((m) => m.machine)).toEqual([LOCAL, "mac-mini"])
+    expect(vibest?.members.map((m) => m.environmentId)).toEqual([LOCAL, MINI])
     expect(vibest?.label).toBe("acme/vibest")
     expect(vibest?.activity).toBe("working")
   })
@@ -57,19 +66,20 @@ describe("projectGroups", () => {
     const api = { path: "/a", identity: "h/api" }
     const here = base({ projectId: "here", repositories: [web, api] })
 
-    const there = base({ projectId: "there", machine: "mini", repositories: [api, web, { ...web, path: "/w2" }] })
+    const there = base({ projectId: "there", environmentId: MINI, repositories: [api, web, { ...web, path: "/w2" }] })
 
     const more = base({
       projectId: "more",
-      machine: "air",
+      environmentId: DEVBOX,
       repositories: [api, web, { path: "/d", identity: "h/docs" }],
     })
 
     const merged = projectGroups({
       projects: [there, more, here],
       sessions: [],
-      machines: [],
-      machineKind: null,
+      environments: [],
+      localEnvironmentId: LOCAL,
+      localKind: null,
       note: "",
     })
 
@@ -91,8 +101,9 @@ describe("projectGroups", () => {
       projectGroups({
         projects: [base({ directory, repositories: [{ path: directory, identity }] })],
         sessions: [],
-        machineKind: null,
-        machines: [],
+        localEnvironmentId: LOCAL,
+        localKind: null,
+        environments: [],
         note: "",
       })[0]?.label
 
@@ -102,7 +113,7 @@ describe("projectGroups", () => {
 
   it("names a multi-repository project after its folder and a remote-less one after its folder", () => {
     expect(byLabel("shop")?.key).toBe("git.example.com/shop/api+git.example.com/shop/web")
-    expect(byLabel("notes")?.key).toBe("local:/Users/me/notes")
+    expect(byLabel("notes")?.key).toBe(`environment:${LOCAL}:/Users/me/notes`)
   })
 
   it("lists every machine's sessions newest first, and only shown root conversations as tops", () => {
@@ -123,27 +134,27 @@ describe("projectGroups", () => {
   })
 })
 
-describe("otherMachines", () => {
-  const far = (machine: string): VibestProject =>
+describe("otherEnvironments", () => {
+  const far = (environmentId: string): VibestProject =>
     base({
-      projectId: `p-${machine}`,
-      machine,
+      projectId: `p-${environmentId}`,
+      environmentId,
       directory: "/srv/tool",
       repositories: [{ path: "/srv/tool", identity: "h/tool" }],
     })
 
   it("lists a project that only a remote machine has, and names that machine", () => {
-    const [only] = projectGroups({ ...mockState(NOW), projects: [far("ant6")], sessions: [] })
+    const [only] = projectGroups({ ...mockState(NOW), projects: [far(MINI)], sessions: [] })
 
-    expect([only?.label, otherMachines(only!)]).toEqual(["tool", ["ant6"]])
+    expect([only?.label, otherEnvironments(only!).map((m) => m.label)]).toEqual(["tool", ["mac-mini"]])
   })
 
   it("names the other machines of a project this machine has too, and none for one only here", () => {
-    const [mixed] = projectGroups({ ...mockState(NOW), projects: [far("ant6"), far(LOCAL)], sessions: [] })
+    const [mixed] = projectGroups({ ...mockState(NOW), projects: [far(MINI), far(LOCAL)], sessions: [] })
     const [here] = projectGroups({ ...mockState(NOW), projects: [far(LOCAL)], sessions: [] })
 
-    expect(otherMachines(mixed!)).toEqual(["ant6"])
-    expect(otherMachines(here!)).toEqual([])
+    expect(otherEnvironments(mixed!).map((m) => m.label)).toEqual(["mac-mini"])
+    expect(otherEnvironments(here!)).toEqual([])
   })
 })
 
@@ -162,7 +173,7 @@ describe("mainSession", () => {
   it("is the newest root conversation, preferring one with a terminal", () => {
     expect(mainSession([root("old", 1, "t1"), root("new", 2, null)])?.session.sessionId).toBe("old")
     expect(mainSession([root("old", 1, "t1"), root("new", 2, "t2")])?.session.sessionId).toBe("new")
-    expect(mainSession([root("far", 3, "t3", { machine: "mac-mini" }), root("here", 1, "t1")])?.session.sessionId).toBe(
+    expect(mainSession([root("far", 3, "t3", { environmentId: MINI }), root("here", 1, "t1")])?.session.sessionId).toBe(
       "here",
     )
     expect(mainSession([root("child", 3, "t3", { parentSessionId: "old" })])).toBeNull()
@@ -174,7 +185,10 @@ describe("agentTree", () => {
     sessionOf({ sessionId, parentSessionId })
 
   it("lists only the sessions under one conversation, each nested under its parent", () => {
-    const rows = agentTree([s("a", "main"), s("b", null), s("b1", "b"), s("a1", "a"), s("a11", "a1")], "main")
+    const rows = agentTree([s("a", "main"), s("b", null), s("b1", "b"), s("a1", "a"), s("a11", "a1")], {
+      environmentId: LOCAL,
+      sessionId: "main",
+    })
 
     expect(rows.map((r) => [r.session.session.sessionId, r.depth])).toEqual([
       ["a", 0],
@@ -185,21 +199,26 @@ describe("agentTree", () => {
 })
 
 describe("groupAgents", () => {
-  const s = (sessionId: string, machine: string, parentSessionId: string | null, activeAt: number): VibestSession =>
-    sessionOf({ sessionId, projectId: "p", machine, parentSessionId, activeAt, address: "t1" })
+  const s = (
+    sessionId: string,
+    environmentId: string,
+    parentSessionId: string | null,
+    activeAt: number,
+  ): VibestSession => sessionOf({ sessionId, projectId: "p", environmentId, parentSessionId, activeAt, address: "t1" })
 
-  it("shows the agents under the chosen root conversation, across machines, and nothing without one", () => {
+  it("does not attach another owner’s children to a matching bare parent id", () => {
     const state = {
       ...mockState(NOW),
       projects: [
-        base({ projectId: "p", machine: LOCAL, repositories: [{ path: "/a", identity: "h/r" }] }),
-        base({ projectId: "p", machine: "mac-mini", repositories: [{ path: "/a", identity: "h/r" }] }),
+        base({ projectId: "p", environmentId: LOCAL, repositories: [{ path: "/a", identity: "h/r" }] }),
+        base({ projectId: "p", environmentId: MINI, repositories: [{ path: "/a", identity: "h/r" }] }),
       ],
       sessions: [
         s("main", LOCAL, null, 9),
         s("helper", LOCAL, "main", 8),
-        s("remote-child", "mac-mini", "helper", 7),
-        s("remote-root", "mac-mini", null, 6),
+        s("remote-child", MINI, "helper", 7),
+        s("remote-root", MINI, null, 6),
+        s("helper", MINI, "remote-root", 5),
       ],
     }
 
@@ -208,16 +227,23 @@ describe("groupAgents", () => {
     expect(group?.tops.map((t) => t.session.sessionId)).toEqual(["main", "remote-root"])
     expect(groupAgents(group!, group!.tops[0]!).map((r) => [r.session.session.sessionId, r.depth])).toEqual([
       ["helper", 0],
+    ])
+    expect(groupAgents(group!, group!.tops[1]!).map((r) => [r.session.session.sessionId, r.depth])).toEqual([
+      ["helper", 0],
       ["remote-child", 1],
     ])
-    expect(groupAgents(group!, group!.tops[1]!)).toEqual([])
     expect(groupAgents(group!, null)).toEqual([])
   })
 })
 
 describe("extraLinks", () => {
   const s = (sessionId: string, parentSessionId: string | null, to: string[]): VibestSession =>
-    sessionOf({ sessionId, title: sessionId.toUpperCase(), parentSessionId, to: to.map((id) => ({ sessionId: id })) })
+    sessionOf({
+      sessionId,
+      title: sessionId.toUpperCase(),
+      parentSessionId,
+      to: to.map((id) => ({ environmentId: LOCAL, sessionId: id })),
+    })
 
   it("names the sessions a session may message beyond its parent and children", () => {
     const sessions = [s("main", null, ["a"]), s("a", "main", ["main", "a1", "b", "gone-session"]), s("a1", "a", ["a"])]

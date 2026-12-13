@@ -16,7 +16,7 @@ type CallerHeaders struct {
 	App            *string
 	AppSession     *string
 	Directory      *string
-	Machine        *string
+	EnvironmentID  *string
 	UserAgent      *string
 	Prefer         *string
 }
@@ -66,7 +66,7 @@ func (h CallerHeaders) HeaderList() (sock.Headers, error) {
 		{sock.HeaderHarness, item(h.Harness, h.HarnessSession)},
 		{sock.HeaderApp, item(h.App, h.AppSession)},
 		{sock.HeaderDirectory, h.Directory},
-		{sock.HeaderMachine, h.Machine},
+		{sock.HeaderEnvironmentID, h.EnvironmentID},
 		{sock.HeaderUserAgent, h.UserAgent},
 		{sock.HeaderPrefer, h.Prefer},
 	}

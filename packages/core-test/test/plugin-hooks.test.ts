@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { type SessionStartBefore, Plugin } from "@vibest/plugin/builtin"
+import { Environment } from "@vibest/schema/environment"
 import { Deferred, Effect, Fiber } from "effect"
 import { TestClock } from "effect/testing"
 
@@ -12,19 +13,22 @@ describe("plugins: hook events are detached copies", () => {
   it.effect("a reference a plugin keeps cannot change the result or the trace after its callback succeeded", () =>
     host((h) =>
       Effect.gen(function* () {
+        const chosen = Environment.Id.make("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb")
         const kept: Array<SessionStartBefore> = []
         yield* h.activate([
           hooked("keeper", (e) =>
             Effect.sync(() => {
               kept.push(e)
-              e.machine = "chosen"
+              e.environmentId = chosen
             }),
           ),
         ])
         const decision = yield* h.service.start(event)
-        kept.at(-1)!.machine = "changed later"
-        assert.strictEqual(decision.machine, "chosen")
-        assert.deepStrictEqual(decision.trace[0]!.changes[0]!.to, "chosen")
+        kept.at(-1)!.environmentId = event.environmentId
+        assert.strictEqual(decision.environmentId, chosen)
+        assert.deepStrictEqual(decision.trace[0]!.changes, [
+          { field: "environmentId", from: event.environmentId, to: chosen },
+        ])
       }),
     ),
   )

@@ -1028,11 +1028,32 @@
         ],
         "additionalProperties": false
       },
+      "EnvironmentId": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+      },
       "RequestId": {
         "type": "string",
         "minLength": 1,
         "maxLength": 256,
         "description": "An idempotency key chosen by the caller: a second request with the same key is not queued again."
+      },
+      "SessionRef": {
+        "type": "object",
+        "properties": {
+          "environmentId": {
+            "$ref": "#/components/schemas/EnvironmentId"
+          },
+          "sessionId": {
+            "type": "string",
+            "pattern": "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+          }
+        },
+        "required": [
+          "environmentId",
+          "sessionId"
+        ],
+        "additionalProperties": false
       },
       "IssueInfo": {
         "type": "object",
@@ -1059,8 +1080,7 @@
           "sessions": {
             "type": "array",
             "items": {
-              "type": "string",
-              "pattern": "^(?:(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+\\/)?ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+              "$ref": "#/components/schemas/SessionRef"
             }
           },
           "artifacts": {
@@ -1344,17 +1364,18 @@
           }
         ]
       },
-      "MachineInfo": {
+      "EnvironmentInfo": {
         "type": "object",
         "properties": {
           "name": {
-            "type": "string"
+            "type": "string",
+            "pattern": "^(?!\\.\\.?$)[A-Za-z0-9._-]+$"
           },
-          "machineId": {
-            "type": "string"
+          "environmentId": {
+            "$ref": "#/components/schemas/EnvironmentId"
           },
           "target": {
-            "$ref": "#/components/schemas/MachineTarget"
+            "$ref": "#/components/schemas/EnvironmentTarget"
           },
           "status": {
             "type": "string",
@@ -1423,7 +1444,7 @@
               {
                 "type": "array",
                 "items": {
-                  "$ref": "#/components/schemas/MachineShown"
+                  "$ref": "#/components/schemas/EnvironmentShown"
                 }
               },
               {
@@ -1492,13 +1513,13 @@
         },
         "required": [
           "name",
-          "machineId",
+          "environmentId",
           "target",
           "status"
         ],
         "additionalProperties": false
       },
-      "MachineShown": {
+      "EnvironmentShown": {
         "type": "object",
         "properties": {
           "runtime": {
@@ -1578,7 +1599,7 @@
         ],
         "additionalProperties": false
       },
-      "MachineTarget": {
+      "EnvironmentTarget": {
         "type": "object",
         "properties": {
           "type": {
@@ -1598,25 +1619,17 @@
           "destination"
         ],
         "additionalProperties": false,
-        "description": "How this vibestd reaches the machine"
+        "description": "How this vibestd reaches the environment"
       },
       "SessionStatus": {
         "type": "object",
         "properties": {
+          "environmentId": {
+            "$ref": "#/components/schemas/EnvironmentId"
+          },
           "sessionId": {
             "type": "string",
-            "pattern": "^(?:(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+\\/)?ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
-          },
-          "machine": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-              },
-              {
-                "type": "null"
-              }
-            ]
+            "pattern": "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
           },
           "status": {
             "type": "string",
@@ -1658,6 +1671,7 @@
           }
         },
         "required": [
+          "environmentId",
           "sessionId",
           "status",
           "finishedTurns",
@@ -1722,9 +1736,12 @@
       "SessionInfo": {
         "type": "object",
         "properties": {
+          "environmentId": {
+            "$ref": "#/components/schemas/EnvironmentId"
+          },
           "sessionId": {
             "type": "string",
-            "pattern": "^(?:(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+\\/)?ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+            "pattern": "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
           },
           "projectId": {
             "type": "string",
@@ -1734,7 +1751,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^(?:(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+\\/)?ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+                "pattern": "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
               },
               {
                 "type": "null"
@@ -1915,11 +1932,10 @@
                     "type": "string",
                     "minLength": 1
                   },
-                  "machine": {
+                  "environmentId": {
                     "anyOf": [
                       {
-                        "type": "string",
-                        "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
+                        "$ref": "#/components/schemas/EnvironmentId"
                       },
                       {
                         "type": "null"
@@ -1949,42 +1965,10 @@
               }
             ]
           },
-          "machine": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "to": {
             "type": "array",
             "items": {
-              "type": "object",
-              "properties": {
-                "sessionId": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "machine": {
-                  "anyOf": [
-                    {
-                      "type": "string",
-                      "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                }
-              },
-              "required": [
-                "sessionId"
-              ],
-              "additionalProperties": false
+              "$ref": "#/components/schemas/SessionRef"
             }
           },
           "task": {
@@ -2042,6 +2026,7 @@
           }
         },
         "required": [
+          "environmentId",
           "sessionId",
           "projectId",
           "parentSessionId",
@@ -2171,11 +2156,10 @@
               "$ref": "#/components/schemas/ProjectRepository"
             }
           },
-          "machine": {
+          "environmentId": {
             "anyOf": [
               {
-                "type": "string",
-                "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
+                "$ref": "#/components/schemas/EnvironmentId"
               },
               {
                 "type": "null"
@@ -2268,50 +2252,15 @@
         "type": "object",
         "properties": {
           "from": {
-            "$ref": "#/components/schemas/SessionEdgeEnd"
+            "$ref": "#/components/schemas/SessionRef"
           },
           "to": {
-            "$ref": "#/components/schemas/SessionEdgeEnd"
+            "$ref": "#/components/schemas/SessionRef"
           }
         },
         "required": [
           "from",
           "to"
-        ],
-        "additionalProperties": false
-      },
-      "SessionEdgeEnd": {
-        "type": "object",
-        "properties": {
-          "sessionId": {
-            "type": "string",
-            "minLength": 1
-          },
-          "machine": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "machineId": {
-            "anyOf": [
-              {
-                "type": "string",
-                "description": "Between machines: the id of the machine the session runs on, when it is not the machine called"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "required": [
-          "sessionId"
         ],
         "additionalProperties": false
       },
@@ -2327,35 +2276,6 @@
         },
         "required": [
           "itemIds"
-        ],
-        "additionalProperties": false
-      },
-      "RuntimeIncompatibleEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "RuntimeIncompatible"
-            ]
-          },
-          "message": {
-            "type": "string"
-          },
-          "action": {
-            "type": "string"
-          },
-          "actionBy": {
-            "$ref": "#/components/schemas/Error.ActionBy"
-          },
-          "sessionId": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "_tag",
-          "message",
-          "sessionId"
         ],
         "additionalProperties": false
       },
@@ -2414,6 +2334,60 @@
           "_tag",
           "agent",
           "known"
+        ],
+        "additionalProperties": false
+      },
+      "RuntimeIncompatibleEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "RuntimeIncompatible"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "actionBy": {
+            "$ref": "#/components/schemas/Error.ActionBy"
+          },
+          "sessionId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag",
+          "message",
+          "sessionId"
+        ],
+        "additionalProperties": false
+      },
+      "RequestConflictEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "RequestConflict"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "actionBy": {
+            "$ref": "#/components/schemas/Error.ActionBy"
+          }
+        },
+        "required": [
+          "_tag",
+          "message"
         ],
         "additionalProperties": false
       },
@@ -2741,13 +2715,12 @@
         "properties": {
           "sessionId": {
             "type": "string",
-            "pattern": "^(?:(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+\\/)?ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+            "pattern": "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
           },
-          "machine": {
+          "environmentId": {
             "anyOf": [
               {
-                "type": "string",
-                "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
+                "$ref": "#/components/schemas/EnvironmentId"
               },
               {
                 "type": "null"
@@ -2952,7 +2925,7 @@
             ]
           },
           "requestId": {
-            "type": "string"
+            "$ref": "#/components/schemas/RequestId"
           }
         },
         "required": [
@@ -2963,11 +2936,11 @@
         ],
         "additionalProperties": false
       },
-      "MachineReport": {
+      "EnvironmentReport": {
         "type": "object",
         "properties": {
-          "machineId": {
-            "type": "string"
+          "environmentId": {
+            "$ref": "#/components/schemas/EnvironmentId"
           },
           "name": {
             "type": "string"
@@ -3009,39 +2982,40 @@
           }
         },
         "required": [
-          "machineId",
+          "environmentId",
           "name",
           "version"
         ],
         "additionalProperties": false
       },
-      "MachineHelloInput": {
+      "EnvironmentHelloInput": {
         "type": "object",
         "properties": {
-          "machineId": {
-            "type": "string"
+          "environmentId": {
+            "$ref": "#/components/schemas/EnvironmentId"
           },
           "name": {
             "type": "string"
           },
           "callsMe": {
-            "type": "string"
+            "type": "string",
+            "pattern": "^(?!\\.\\.?$)[A-Za-z0-9._-]+$"
           }
         },
         "required": [
-          "machineId",
+          "environmentId",
           "name",
           "callsMe"
         ],
         "additionalProperties": false
       },
-      "MachineNotFoundEncoded": {
+      "EnvironmentNotFoundEncoded": {
         "type": "object",
         "properties": {
           "_tag": {
             "type": "string",
             "enum": [
-              "MachineNotFound"
+              "EnvironmentNotFound"
             ]
           },
           "message": {
@@ -3053,30 +3027,33 @@
           "actionBy": {
             "$ref": "#/components/schemas/Error.ActionBy"
           },
-          "machine": {
-            "type": "string"
+          "environmentId": {
+            "$ref": "#/components/schemas/EnvironmentId"
           },
           "known": {
             "type": "array",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/EnvironmentId"
             }
           }
         },
         "required": [
           "_tag",
           "message",
-          "machine",
+          "environmentId",
           "known"
         ],
         "additionalProperties": false
       },
-      "MachineRemoved": {
+      "EnvironmentRemoved": {
         "type": "object",
         "properties": {
-          "machine": {
+          "environmentId": {
+            "$ref": "#/components/schemas/EnvironmentId"
+          },
+          "name": {
             "type": "string",
-            "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
+            "pattern": "^(?!\\.\\.?$)[A-Za-z0-9._-]+$"
           },
           "notes": {
             "type": "array",
@@ -3115,18 +3092,19 @@
           }
         },
         "required": [
-          "machine",
+          "environmentId",
+          "name",
           "notes"
         ],
         "additionalProperties": false
       },
-      "MachineIncompatibleEncoded": {
+      "EnvironmentIncompatibleEncoded": {
         "type": "object",
         "properties": {
           "_tag": {
             "type": "string",
             "enum": [
-              "MachineIncompatible"
+              "EnvironmentIncompatible"
             ]
           },
           "message": {
@@ -3138,24 +3116,30 @@
           "actionBy": {
             "$ref": "#/components/schemas/Error.ActionBy"
           },
-          "machine": {
-            "type": "string"
+          "environmentId": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EnvironmentId"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
           "_tag",
-          "message",
-          "machine"
+          "message"
         ],
         "additionalProperties": false
       },
-      "MachineUnavailableEncoded": {
+      "EnvironmentUnavailableEncoded": {
         "type": "object",
         "properties": {
           "_tag": {
             "type": "string",
             "enum": [
-              "MachineUnavailable"
+              "EnvironmentUnavailable"
             ]
           },
           "message": {
@@ -3167,8 +3151,15 @@
           "actionBy": {
             "$ref": "#/components/schemas/Error.ActionBy"
           },
-          "machine": {
-            "type": "string"
+          "environmentId": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EnvironmentId"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "status": {
             "type": "string",
@@ -3184,18 +3175,17 @@
         "required": [
           "_tag",
           "message",
-          "machine",
           "status"
         ],
         "additionalProperties": false
       },
-      "MachineAlreadyAddedEncoded": {
+      "EnvironmentAlreadyAddedEncoded": {
         "type": "object",
         "properties": {
           "_tag": {
             "type": "string",
             "enum": [
-              "MachineAlreadyAdded"
+              "EnvironmentAlreadyAdded"
             ]
           },
           "message": {
@@ -3207,27 +3197,28 @@
           "actionBy": {
             "$ref": "#/components/schemas/Error.ActionBy"
           },
-          "machine": {
-            "type": "string"
+          "name": {
+            "type": "string",
+            "pattern": "^(?!\\.\\.?$)[A-Za-z0-9._-]+$"
           },
-          "machineId": {
-            "type": "string"
+          "environmentId": {
+            "$ref": "#/components/schemas/EnvironmentId"
           }
         },
         "required": [
           "_tag",
-          "machine",
-          "machineId"
+          "name",
+          "environmentId"
         ],
         "additionalProperties": false
       },
-      "MachineFailedEncoded": {
+      "EnvironmentFailedEncoded": {
         "type": "object",
         "properties": {
           "_tag": {
             "type": "string",
             "enum": [
-              "MachineFailed"
+              "EnvironmentFailed"
             ]
           },
           "message": {
@@ -3246,11 +3237,11 @@
         ],
         "additionalProperties": false
       },
-      "MachineAdded": {
+      "EnvironmentAdded": {
         "type": "object",
         "properties": {
-          "machine": {
-            "$ref": "#/components/schemas/MachineInfo"
+          "environment": {
+            "$ref": "#/components/schemas/EnvironmentInfo"
           },
           "notes": {
             "type": "array",
@@ -3289,20 +3280,20 @@
           }
         },
         "required": [
-          "machine",
+          "environment",
           "notes"
         ],
         "additionalProperties": false
       },
-      "MachineAddInput": {
+      "EnvironmentAddInput": {
         "type": "object",
         "properties": {
           "name": {
             "type": "string",
-            "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
+            "pattern": "^(?!\\.\\.?$)[A-Za-z0-9._-]+$"
           },
           "target": {
-            "$ref": "#/components/schemas/MachineTarget"
+            "$ref": "#/components/schemas/EnvironmentTarget"
           }
         },
         "required": [
@@ -3311,22 +3302,26 @@
         ],
         "additionalProperties": false
       },
-      "MachinePage": {
+      "EnvironmentPage": {
         "type": "object",
         "properties": {
           "data": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/MachineInfo"
+              "$ref": "#/components/schemas/EnvironmentInfo"
             }
           },
           "cursor": {
             "$ref": "#/components/schemas/PageCursor"
+          },
+          "environmentId": {
+            "$ref": "#/components/schemas/EnvironmentId"
           }
         },
         "required": [
           "data",
-          "cursor"
+          "cursor",
+          "environmentId"
         ],
         "additionalProperties": false
       },
@@ -3343,12 +3338,6 @@
                 },
                 "provider": {
                   "type": "string"
-                },
-                "machine": {
-                  "type": "string",
-                  "enum": [
-                    "local"
-                  ]
                 },
                 "account": {
                   "type": "object",
@@ -3474,7 +3463,6 @@
               "required": [
                 "harness",
                 "provider",
-                "machine",
                 "account",
                 "limits",
                 "updatedAt"
@@ -3583,7 +3571,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^(?:(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+\\/)?ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+                "pattern": "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
               },
               {
                 "type": "null"
@@ -4005,14 +3993,14 @@
           "addSessions": {
             "type": "array",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/SessionRef"
             },
             "description": "Link a session to it. Repeat for each"
           },
           "removeSessions": {
             "type": "array",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/SessionRef"
             },
             "description": "Unlink a session from it. Repeat for each"
           },
@@ -4046,9 +4034,9 @@
           "sessions": {
             "type": "array",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/SessionRef"
             },
-            "description": "A session working on it (ses_… or a unique prefix). Repeat for each"
+            "description": "A session working on it (environment ID and full session ID). Repeat for each"
           },
           "artifacts": {
             "type": "array",
@@ -6247,6 +6235,9 @@
           "target": {
             "$ref": "#/components/schemas/AutomationTarget"
           },
+          "invalidTarget": {
+            "type": "string"
+          },
           "expiresAt": {
             "anyOf": [
               {
@@ -6457,7 +6448,7 @@
           },
           "sessionId": {
             "type": "string",
-            "pattern": "^(?:(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+\\/)?ses_[0-9A-Za-z]{1,26}$"
+            "pattern": "^ses_[0-9A-Za-z]{1,26}$"
           }
         },
         "required": [
@@ -6656,21 +6647,23 @@
                   "session"
                 ]
               },
+              "environmentId": {
+                "$ref": "#/components/schemas/EnvironmentId"
+              },
               "sessionId": {
-                "type": "string"
+                "type": "string",
+                "pattern": "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
               },
               "agent": {
                 "type": "string"
               },
               "title": {
                 "type": "string"
-              },
-              "machine": {
-                "type": "string"
               }
             },
             "required": [
               "type",
+              "environmentId",
               "sessionId"
             ],
             "additionalProperties": false
@@ -9817,28 +9810,7 @@
                   "sessions": {
                     "type": "array",
                     "items": {
-                      "type": "object",
-                      "properties": {
-                        "sessionId": {
-                          "type": "string",
-                          "minLength": 1
-                        },
-                        "machine": {
-                          "anyOf": [
-                            {
-                              "type": "string",
-                              "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        }
-                      },
-                      "required": [
-                        "sessionId"
-                      ],
-                      "additionalProperties": false
+                      "$ref": "#/components/schemas/SessionRef"
                     }
                   }
                 },
@@ -9860,55 +9832,13 @@
                   "from": {
                     "type": "array",
                     "items": {
-                      "type": "object",
-                      "properties": {
-                        "sessionId": {
-                          "type": "string",
-                          "minLength": 1
-                        },
-                        "machine": {
-                          "anyOf": [
-                            {
-                              "type": "string",
-                              "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        }
-                      },
-                      "required": [
-                        "sessionId"
-                      ],
-                      "additionalProperties": false
+                      "$ref": "#/components/schemas/SessionRef"
                     }
                   },
                   "to": {
                     "type": "array",
                     "items": {
-                      "type": "object",
-                      "properties": {
-                        "sessionId": {
-                          "type": "string",
-                          "minLength": 1
-                        },
-                        "machine": {
-                          "anyOf": [
-                            {
-                              "type": "string",
-                              "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        }
-                      },
-                      "required": [
-                        "sessionId"
-                      ],
-                      "additionalProperties": false
+                      "$ref": "#/components/schemas/SessionRef"
                     }
                   }
                 },
@@ -9931,28 +9861,7 @@
                   "sessions": {
                     "type": "array",
                     "items": {
-                      "type": "object",
-                      "properties": {
-                        "sessionId": {
-                          "type": "string",
-                          "minLength": 1
-                        },
-                        "machine": {
-                          "anyOf": [
-                            {
-                              "type": "string",
-                              "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        }
-                      },
-                      "required": [
-                        "sessionId"
-                      ],
-                      "additionalProperties": false
+                      "$ref": "#/components/schemas/SessionRef"
                     }
                   }
                 },
@@ -10136,21 +10045,23 @@
                       "session"
                     ]
                   },
+                  "environmentId": {
+                    "$ref": "#/components/schemas/EnvironmentId"
+                  },
                   "sessionId": {
-                    "type": "string"
+                    "type": "string",
+                    "pattern": "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
                   },
                   "agent": {
                     "type": "string"
                   },
                   "title": {
                     "type": "string"
-                  },
-                  "machine": {
-                    "type": "string"
                   }
                 },
                 "required": [
                   "type",
+                  "environmentId",
                   "sessionId"
                 ],
                 "additionalProperties": false
@@ -10185,7 +10096,7 @@
         "properties": {
           "sessionId": {
             "type": "string",
-            "pattern": "^(?:(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+\\/)?ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+            "pattern": "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
           },
           "directory": {
             "type": "string"
@@ -10448,7 +10359,7 @@
                 "properties": {
                   "sessionId": {
                     "type": "string",
-                    "pattern": "^(?:(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+\\/)?ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+                    "pattern": "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
                   },
                   "harness": {
                     "type": "string"
@@ -10564,7 +10475,7 @@
         "properties": {
           "sessionId": {
             "type": "string",
-            "pattern": "^(?:(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+\\/)?ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+            "pattern": "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
           },
           "projectId": {
             "type": "string",
@@ -10761,6 +10672,16 @@
       "SessionRunInput": {
         "type": "object",
         "properties": {
+          "environmentId": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EnvironmentId"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "title": {
             "anyOf": [
               {
@@ -10876,18 +10797,7 @@
           "requestId": {
             "anyOf": [
               {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "machine": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
+                "$ref": "#/components/schemas/RequestId"
               },
               {
                 "type": "null"
@@ -10937,28 +10847,7 @@
               {
                 "type": "array",
                 "items": {
-                  "type": "object",
-                  "properties": {
-                    "sessionId": {
-                      "type": "string",
-                      "minLength": 1
-                    },
-                    "machine": {
-                      "anyOf": [
-                        {
-                          "type": "string",
-                          "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "sessionId"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/SessionRef"
                 }
               },
               {
@@ -10971,28 +10860,7 @@
               {
                 "type": "array",
                 "items": {
-                  "type": "object",
-                  "properties": {
-                    "sessionId": {
-                      "type": "string",
-                      "minLength": 1
-                    },
-                    "machine": {
-                      "anyOf": [
-                        {
-                          "type": "string",
-                          "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "sessionId"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/SessionRef"
                 }
               },
               {
@@ -11005,28 +10873,7 @@
               {
                 "type": "array",
                 "items": {
-                  "type": "object",
-                  "properties": {
-                    "sessionId": {
-                      "type": "string",
-                      "minLength": 1
-                    },
-                    "machine": {
-                      "anyOf": [
-                        {
-                          "type": "string",
-                          "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "sessionId"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/SessionRef"
                 }
               },
               {
@@ -11066,11 +10913,10 @@
                     "type": "string",
                     "minLength": 1
                   },
-                  "machine": {
+                  "environmentId": {
                     "anyOf": [
                       {
-                        "type": "string",
-                        "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
+                        "$ref": "#/components/schemas/EnvironmentId"
                       },
                       {
                         "type": "null"
@@ -11119,7 +10965,7 @@
       "SessionStatuses": {
         "type": "object",
         "patternProperties": {
-          "^(?:(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+\\/)?ses_[0-9a-f]{12}[0-9A-Za-z]{14}$": {
+          "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$": {
             "$ref": "#/components/schemas/SessionStatus"
           }
         },
@@ -11236,17 +11082,17 @@
           "cursor": {
             "$ref": "#/components/schemas/PageCursor"
           },
-          "machines": {
+          "environments": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/MachineInfo"
+              "$ref": "#/components/schemas/EnvironmentInfo"
             }
           }
         },
         "required": [
           "data",
           "cursor",
-          "machines"
+          "environments"
         ],
         "additionalProperties": false
       },
@@ -11408,7 +11254,7 @@
                 "type": "array",
                 "items": {
                   "type": "string",
-                  "pattern": "^(?:(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+\\/)?ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+                  "pattern": "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
                 }
               }
             },
@@ -11429,7 +11275,7 @@
               },
               "sessionId": {
                 "type": "string",
-                "pattern": "^(?:(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+\\/)?ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+                "pattern": "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
               }
             },
             "required": [
@@ -11451,7 +11297,7 @@
             "type": "array",
             "items": {
               "type": "string",
-              "pattern": "^(?:(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+\\/)?ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+              "pattern": "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
             }
           },
           "keptWorktrees": {
@@ -12092,13 +11938,12 @@
       "properties": {
         "sessionId": {
           "type": "string",
-          "pattern": "^(?:(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+\\/)?ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+          "pattern": "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
         },
-        "machine": {
+        "environmentId": {
           "anyOf": [
             {
-              "type": "string",
-              "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
+              "$ref": "#/components/schemas/EnvironmentId"
             },
             {
               "type": "null"
@@ -12229,21 +12074,23 @@
                           "session"
                         ]
                       },
+                      "environmentId": {
+                        "$ref": "#/components/schemas/EnvironmentId"
+                      },
                       "sessionId": {
-                        "type": "string"
+                        "type": "string",
+                        "pattern": "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
                       },
                       "agent": {
                         "type": "string"
                       },
                       "title": {
                         "type": "string"
-                      },
-                      "machine": {
-                        "type": "string"
                       }
                     },
                     "required": [
                       "type",
+                      "environmentId",
                       "sessionId"
                     ],
                     "additionalProperties": false
@@ -12311,6 +12158,34 @@
                     },
                     "required": [
                       "type"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "unresolved"
+                        ]
+                      },
+                      "sessionId": {
+                        "type": "string"
+                      },
+                      "environmentName": {
+                        "type": "string"
+                      },
+                      "agent": {
+                        "type": "string"
+                      },
+                      "title": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "sessionId"
                     ],
                     "additionalProperties": false
                   }
@@ -12528,13 +12403,13 @@
     "experimental.usage.list": {
       "$ref": "#/components/schemas/UsagePage"
     },
-    "machine.list": {
-      "$ref": "#/components/schemas/MachinePage"
+    "environment.list": {
+      "$ref": "#/components/schemas/EnvironmentPage"
     },
-    "machine.add": {
-      "$ref": "#/components/schemas/MachineAdded"
+    "environment.add": {
+      "$ref": "#/components/schemas/EnvironmentAdded"
     },
-    "experimental.machine.load": {
+    "experimental.environment.load": {
       "type": "object",
       "properties": {
         "sampledAt": {
@@ -12668,14 +12543,14 @@
       ],
       "additionalProperties": false
     },
-    "machine.connect": {
-      "$ref": "#/components/schemas/MachineInfo"
+    "environment.connect": {
+      "$ref": "#/components/schemas/EnvironmentInfo"
     },
-    "machine.remove": {
-      "$ref": "#/components/schemas/MachineRemoved"
+    "environment.remove": {
+      "$ref": "#/components/schemas/EnvironmentRemoved"
     },
     "remote.hello": {
-      "$ref": "#/components/schemas/MachineReport"
+      "$ref": "#/components/schemas/EnvironmentReport"
     },
     "remote.run": {
       "$ref": "#/components/schemas/SessionAck"
@@ -12686,11 +12561,23 @@
         "itemId": {
           "type": "string"
         },
+        "requestId": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/RequestId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "sessionId": {
-          "type": "string"
+          "type": "string",
+          "pattern": "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
         },
         "recipientSessionId": {
-          "type": "string"
+          "type": "string",
+          "pattern": "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
         },
         "type": {
           "type": "string",
@@ -12713,21 +12600,23 @@
                     "session"
                   ]
                 },
+                "environmentId": {
+                  "$ref": "#/components/schemas/EnvironmentId"
+                },
                 "sessionId": {
-                  "type": "string"
+                  "type": "string",
+                  "pattern": "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
                 },
                 "agent": {
                   "type": "string"
                 },
                 "title": {
                   "type": "string"
-                },
-                "machine": {
-                  "type": "string"
                 }
               },
               "required": [
                 "type",
+                "environmentId",
                 "sessionId"
               ],
               "additionalProperties": false
@@ -12767,16 +12656,8 @@
               "minimum": -9007199254740991,
               "maximum": 9007199254740991
             },
-            "machine": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                },
-                {
-                  "type": "null"
-                }
-              ]
+            "environmentId": {
+              "$ref": "#/components/schemas/EnvironmentId"
             },
             "type": {
               "type": "string",
@@ -12801,6 +12682,7 @@
           "required": [
             "eventId",
             "createdAt",
+            "environmentId",
             "type",
             "data"
           ],
@@ -12818,16 +12700,8 @@
               "minimum": -9007199254740991,
               "maximum": 9007199254740991
             },
-            "machine": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                },
-                {
-                  "type": "null"
-                }
-              ]
+            "environmentId": {
+              "$ref": "#/components/schemas/EnvironmentId"
             },
             "type": {
               "type": "string",
@@ -12851,6 +12725,7 @@
           "required": [
             "eventId",
             "createdAt",
+            "environmentId",
             "type",
             "data"
           ],
@@ -12868,16 +12743,8 @@
               "minimum": -9007199254740991,
               "maximum": 9007199254740991
             },
-            "machine": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                },
-                {
-                  "type": "null"
-                }
-              ]
+            "environmentId": {
+              "$ref": "#/components/schemas/EnvironmentId"
             },
             "type": {
               "type": "string",
@@ -12902,6 +12769,7 @@
           "required": [
             "eventId",
             "createdAt",
+            "environmentId",
             "type",
             "data"
           ],
@@ -12919,16 +12787,8 @@
               "minimum": -9007199254740991,
               "maximum": 9007199254740991
             },
-            "machine": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                },
-                {
-                  "type": "null"
-                }
-              ]
+            "environmentId": {
+              "$ref": "#/components/schemas/EnvironmentId"
             },
             "type": {
               "type": "string",
@@ -12952,6 +12812,7 @@
           "required": [
             "eventId",
             "createdAt",
+            "environmentId",
             "type",
             "data"
           ],
@@ -12969,16 +12830,8 @@
               "minimum": -9007199254740991,
               "maximum": 9007199254740991
             },
-            "machine": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                },
-                {
-                  "type": "null"
-                }
-              ]
+            "environmentId": {
+              "$ref": "#/components/schemas/EnvironmentId"
             },
             "type": {
               "type": "string",
@@ -12991,7 +12844,7 @@
               "properties": {
                 "sessionId": {
                   "type": "string",
-                  "pattern": "^(?:(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+\\/)?ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+                  "pattern": "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
                 },
                 "projectId": {
                   "type": "string",
@@ -13008,6 +12861,7 @@
           "required": [
             "eventId",
             "createdAt",
+            "environmentId",
             "type",
             "data"
           ],
@@ -13025,16 +12879,8 @@
               "minimum": -9007199254740991,
               "maximum": 9007199254740991
             },
-            "machine": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                },
-                {
-                  "type": "null"
-                }
-              ]
+            "environmentId": {
+              "$ref": "#/components/schemas/EnvironmentId"
             },
             "type": {
               "type": "string",
@@ -13058,6 +12904,7 @@
           "required": [
             "eventId",
             "createdAt",
+            "environmentId",
             "type",
             "data"
           ],
@@ -13075,32 +12922,24 @@
               "minimum": -9007199254740991,
               "maximum": 9007199254740991
             },
-            "machine": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                },
-                {
-                  "type": "null"
-                }
-              ]
+            "environmentId": {
+              "$ref": "#/components/schemas/EnvironmentId"
             },
             "type": {
               "type": "string",
               "enum": [
-                "machine.updated"
+                "environment.updated"
               ]
             },
             "data": {
               "type": "object",
               "properties": {
-                "machine": {
-                  "$ref": "#/components/schemas/MachineInfo"
+                "environment": {
+                  "$ref": "#/components/schemas/EnvironmentInfo"
                 }
               },
               "required": [
-                "machine"
+                "environment"
               ],
               "additionalProperties": false
             }
@@ -13108,6 +12947,7 @@
           "required": [
             "eventId",
             "createdAt",
+            "environmentId",
             "type",
             "data"
           ],
@@ -13125,16 +12965,8 @@
               "minimum": -9007199254740991,
               "maximum": 9007199254740991
             },
-            "machine": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                },
-                {
-                  "type": "null"
-                }
-              ]
+            "environmentId": {
+              "$ref": "#/components/schemas/EnvironmentId"
             },
             "type": {
               "type": "string",
@@ -13158,6 +12990,7 @@
           "required": [
             "eventId",
             "createdAt",
+            "environmentId",
             "type",
             "data"
           ],
@@ -13175,16 +13008,8 @@
               "minimum": -9007199254740991,
               "maximum": 9007199254740991
             },
-            "machine": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                },
-                {
-                  "type": "null"
-                }
-              ]
+            "environmentId": {
+              "$ref": "#/components/schemas/EnvironmentId"
             },
             "type": {
               "type": "string",
@@ -13208,6 +13033,7 @@
           "required": [
             "eventId",
             "createdAt",
+            "environmentId",
             "type",
             "data"
           ],
@@ -13225,16 +13051,8 @@
               "minimum": -9007199254740991,
               "maximum": 9007199254740991
             },
-            "machine": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                },
-                {
-                  "type": "null"
-                }
-              ]
+            "environmentId": {
+              "$ref": "#/components/schemas/EnvironmentId"
             },
             "type": {
               "type": "string",
@@ -13309,6 +13127,7 @@
           "required": [
             "eventId",
             "createdAt",
+            "environmentId",
             "type",
             "durable",
             "data"
@@ -13327,16 +13146,8 @@
               "minimum": -9007199254740991,
               "maximum": 9007199254740991
             },
-            "machine": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                },
-                {
-                  "type": "null"
-                }
-              ]
+            "environmentId": {
+              "$ref": "#/components/schemas/EnvironmentId"
             },
             "type": {
               "type": "string",
@@ -13417,6 +13228,7 @@
           "required": [
             "eventId",
             "createdAt",
+            "environmentId",
             "type",
             "durable",
             "data"
@@ -13435,16 +13247,8 @@
               "minimum": -9007199254740991,
               "maximum": 9007199254740991
             },
-            "machine": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                },
-                {
-                  "type": "null"
-                }
-              ]
+            "environmentId": {
+              "$ref": "#/components/schemas/EnvironmentId"
             },
             "type": {
               "type": "string",
@@ -13515,6 +13319,7 @@
           "required": [
             "eventId",
             "createdAt",
+            "environmentId",
             "type",
             "durable",
             "data"
@@ -13533,16 +13338,8 @@
               "minimum": -9007199254740991,
               "maximum": 9007199254740991
             },
-            "machine": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                },
-                {
-                  "type": "null"
-                }
-              ]
+            "environmentId": {
+              "$ref": "#/components/schemas/EnvironmentId"
             },
             "type": {
               "type": "string",
@@ -13592,6 +13389,7 @@
           "required": [
             "eventId",
             "createdAt",
+            "environmentId",
             "type",
             "durable",
             "data"
@@ -13610,16 +13408,8 @@
               "minimum": -9007199254740991,
               "maximum": 9007199254740991
             },
-            "machine": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                },
-                {
-                  "type": "null"
-                }
-              ]
+            "environmentId": {
+              "$ref": "#/components/schemas/EnvironmentId"
             },
             "type": {
               "type": "string",
@@ -13669,6 +13459,7 @@
           "required": [
             "eventId",
             "createdAt",
+            "environmentId",
             "type",
             "durable",
             "data"
@@ -13687,16 +13478,8 @@
               "minimum": -9007199254740991,
               "maximum": 9007199254740991
             },
-            "machine": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                },
-                {
-                  "type": "null"
-                }
-              ]
+            "environmentId": {
+              "$ref": "#/components/schemas/EnvironmentId"
             },
             "type": {
               "type": "string",
@@ -13781,6 +13564,7 @@
           "required": [
             "eventId",
             "createdAt",
+            "environmentId",
             "type",
             "durable",
             "data"
@@ -13799,16 +13583,8 @@
               "minimum": -9007199254740991,
               "maximum": 9007199254740991
             },
-            "machine": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                },
-                {
-                  "type": "null"
-                }
-              ]
+            "environmentId": {
+              "$ref": "#/components/schemas/EnvironmentId"
             },
             "type": {
               "type": "string",
@@ -13871,21 +13647,23 @@
                             "session"
                           ]
                         },
+                        "environmentId": {
+                          "$ref": "#/components/schemas/EnvironmentId"
+                        },
                         "sessionId": {
-                          "type": "string"
+                          "type": "string",
+                          "pattern": "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
                         },
                         "agent": {
                           "type": "string"
                         },
                         "title": {
                           "type": "string"
-                        },
-                        "machine": {
-                          "type": "string"
                         }
                       },
                       "required": [
                         "type",
+                        "environmentId",
                         "sessionId"
                       ],
                       "additionalProperties": false
@@ -13970,6 +13748,7 @@
           "required": [
             "eventId",
             "createdAt",
+            "environmentId",
             "type",
             "durable",
             "data"
@@ -13988,16 +13767,8 @@
               "minimum": -9007199254740991,
               "maximum": 9007199254740991
             },
-            "machine": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                },
-                {
-                  "type": "null"
-                }
-              ]
+            "environmentId": {
+              "$ref": "#/components/schemas/EnvironmentId"
             },
             "type": {
               "type": "string",
@@ -14052,6 +13823,7 @@
           "required": [
             "eventId",
             "createdAt",
+            "environmentId",
             "type",
             "durable",
             "data"
@@ -14070,16 +13842,8 @@
               "minimum": -9007199254740991,
               "maximum": 9007199254740991
             },
-            "machine": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                },
-                {
-                  "type": "null"
-                }
-              ]
+            "environmentId": {
+              "$ref": "#/components/schemas/EnvironmentId"
             },
             "type": {
               "type": "string",
@@ -14134,6 +13898,7 @@
           "required": [
             "eventId",
             "createdAt",
+            "environmentId",
             "type",
             "durable",
             "data"
@@ -14152,16 +13917,8 @@
               "minimum": -9007199254740991,
               "maximum": 9007199254740991
             },
-            "machine": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                },
-                {
-                  "type": "null"
-                }
-              ]
+            "environmentId": {
+              "$ref": "#/components/schemas/EnvironmentId"
             },
             "type": {
               "type": "string",
@@ -14212,21 +13969,23 @@
                             "session"
                           ]
                         },
+                        "environmentId": {
+                          "$ref": "#/components/schemas/EnvironmentId"
+                        },
                         "sessionId": {
-                          "type": "string"
+                          "type": "string",
+                          "pattern": "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
                         },
                         "agent": {
                           "type": "string"
                         },
                         "title": {
                           "type": "string"
-                        },
-                        "machine": {
-                          "type": "string"
                         }
                       },
                       "required": [
                         "type",
+                        "environmentId",
                         "sessionId"
                       ],
                       "additionalProperties": false
@@ -14309,6 +14068,7 @@
           "required": [
             "eventId",
             "createdAt",
+            "environmentId",
             "type",
             "durable",
             "data"
@@ -14327,16 +14087,8 @@
               "minimum": -9007199254740991,
               "maximum": 9007199254740991
             },
-            "machine": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                },
-                {
-                  "type": "null"
-                }
-              ]
+            "environmentId": {
+              "$ref": "#/components/schemas/EnvironmentId"
             },
             "type": {
               "type": "string",
@@ -14374,15 +14126,13 @@
               "properties": {
                 "sessionId": {
                   "type": "string",
-                  "minLength": 1
+                  "pattern": "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
                 },
-                "toSessionId": {
-                  "type": "string",
-                  "minLength": 1
+                "from": {
+                  "$ref": "#/components/schemas/SessionRef"
                 },
-                "toMachineId": {
-                  "type": "string",
-                  "minLength": 1
+                "to": {
+                  "$ref": "#/components/schemas/SessionRef"
                 },
                 "actor": {
                   "anyOf": [
@@ -14395,21 +14145,23 @@
                             "session"
                           ]
                         },
+                        "environmentId": {
+                          "$ref": "#/components/schemas/EnvironmentId"
+                        },
                         "sessionId": {
-                          "type": "string"
+                          "type": "string",
+                          "pattern": "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
                         },
                         "agent": {
                           "type": "string"
                         },
                         "title": {
                           "type": "string"
-                        },
-                        "machine": {
-                          "type": "string"
                         }
                       },
                       "required": [
                         "type",
+                        "environmentId",
                         "sessionId"
                       ],
                       "additionalProperties": false
@@ -14485,7 +14237,8 @@
               },
               "required": [
                 "sessionId",
-                "toSessionId"
+                "from",
+                "to"
               ],
               "additionalProperties": false
             }
@@ -14493,6 +14246,7 @@
           "required": [
             "eventId",
             "createdAt",
+            "environmentId",
             "type",
             "durable",
             "data"
@@ -14511,16 +14265,8 @@
               "minimum": -9007199254740991,
               "maximum": 9007199254740991
             },
-            "machine": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                },
-                {
-                  "type": "null"
-                }
-              ]
+            "environmentId": {
+              "$ref": "#/components/schemas/EnvironmentId"
             },
             "type": {
               "type": "string",
@@ -14558,15 +14304,13 @@
               "properties": {
                 "sessionId": {
                   "type": "string",
-                  "minLength": 1
+                  "pattern": "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
                 },
-                "toSessionId": {
-                  "type": "string",
-                  "minLength": 1
+                "from": {
+                  "$ref": "#/components/schemas/SessionRef"
                 },
-                "toMachineId": {
-                  "type": "string",
-                  "minLength": 1
+                "to": {
+                  "$ref": "#/components/schemas/SessionRef"
                 },
                 "actor": {
                   "anyOf": [
@@ -14579,21 +14323,23 @@
                             "session"
                           ]
                         },
+                        "environmentId": {
+                          "$ref": "#/components/schemas/EnvironmentId"
+                        },
                         "sessionId": {
-                          "type": "string"
+                          "type": "string",
+                          "pattern": "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
                         },
                         "agent": {
                           "type": "string"
                         },
                         "title": {
                           "type": "string"
-                        },
-                        "machine": {
-                          "type": "string"
                         }
                       },
                       "required": [
                         "type",
+                        "environmentId",
                         "sessionId"
                       ],
                       "additionalProperties": false
@@ -14669,7 +14415,8 @@
               },
               "required": [
                 "sessionId",
-                "toSessionId"
+                "from",
+                "to"
               ],
               "additionalProperties": false
             }
@@ -14677,6 +14424,7 @@
           "required": [
             "eventId",
             "createdAt",
+            "environmentId",
             "type",
             "durable",
             "data"
@@ -14695,16 +14443,8 @@
               "minimum": -9007199254740991,
               "maximum": 9007199254740991
             },
-            "machine": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                },
-                {
-                  "type": "null"
-                }
-              ]
+            "environmentId": {
+              "$ref": "#/components/schemas/EnvironmentId"
             },
             "type": {
               "type": "string",
@@ -14760,6 +14500,7 @@
           "required": [
             "eventId",
             "createdAt",
+            "environmentId",
             "type",
             "durable",
             "data"
@@ -14778,16 +14519,8 @@
               "minimum": -9007199254740991,
               "maximum": 9007199254740991
             },
-            "machine": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                },
-                {
-                  "type": "null"
-                }
-              ]
+            "environmentId": {
+              "$ref": "#/components/schemas/EnvironmentId"
             },
             "type": {
               "type": "string",
@@ -14846,6 +14579,7 @@
           "required": [
             "eventId",
             "createdAt",
+            "environmentId",
             "type",
             "durable",
             "data"
@@ -14864,16 +14598,8 @@
               "minimum": -9007199254740991,
               "maximum": 9007199254740991
             },
-            "machine": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                },
-                {
-                  "type": "null"
-                }
-              ]
+            "environmentId": {
+              "$ref": "#/components/schemas/EnvironmentId"
             },
             "type": {
               "type": "string",
@@ -14967,6 +14693,7 @@
           "required": [
             "eventId",
             "createdAt",
+            "environmentId",
             "type",
             "durable",
             "data"
@@ -14985,16 +14712,8 @@
               "minimum": -9007199254740991,
               "maximum": 9007199254740991
             },
-            "machine": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                },
-                {
-                  "type": "null"
-                }
-              ]
+            "environmentId": {
+              "$ref": "#/components/schemas/EnvironmentId"
             },
             "type": {
               "type": "string",
@@ -15057,21 +14776,23 @@
                             "session"
                           ]
                         },
+                        "environmentId": {
+                          "$ref": "#/components/schemas/EnvironmentId"
+                        },
                         "sessionId": {
-                          "type": "string"
+                          "type": "string",
+                          "pattern": "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
                         },
                         "agent": {
                           "type": "string"
                         },
                         "title": {
                           "type": "string"
-                        },
-                        "machine": {
-                          "type": "string"
                         }
                       },
                       "required": [
                         "type",
+                        "environmentId",
                         "sessionId"
                       ],
                       "additionalProperties": false
@@ -15155,6 +14876,7 @@
           "required": [
             "eventId",
             "createdAt",
+            "environmentId",
             "type",
             "durable",
             "data"
@@ -15173,16 +14895,8 @@
               "minimum": -9007199254740991,
               "maximum": 9007199254740991
             },
-            "machine": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                },
-                {
-                  "type": "null"
-                }
-              ]
+            "environmentId": {
+              "$ref": "#/components/schemas/EnvironmentId"
             },
             "type": {
               "type": "string",
@@ -15283,6 +14997,7 @@
           "required": [
             "eventId",
             "createdAt",
+            "environmentId",
             "type",
             "durable",
             "data"
@@ -15301,16 +15016,8 @@
               "minimum": -9007199254740991,
               "maximum": 9007199254740991
             },
-            "machine": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                },
-                {
-                  "type": "null"
-                }
-              ]
+            "environmentId": {
+              "$ref": "#/components/schemas/EnvironmentId"
             },
             "type": {
               "type": "string",
@@ -15366,21 +15073,23 @@
                             "session"
                           ]
                         },
+                        "environmentId": {
+                          "$ref": "#/components/schemas/EnvironmentId"
+                        },
                         "sessionId": {
-                          "type": "string"
+                          "type": "string",
+                          "pattern": "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
                         },
                         "agent": {
                           "type": "string"
                         },
                         "title": {
                           "type": "string"
-                        },
-                        "machine": {
-                          "type": "string"
                         }
                       },
                       "required": [
                         "type",
+                        "environmentId",
                         "sessionId"
                       ],
                       "additionalProperties": false
@@ -15469,6 +15178,9 @@
                     "steer",
                     "queue"
                   ]
+                },
+                "sourceEnvironmentId": {
+                  "$ref": "#/components/schemas/EnvironmentId"
                 }
               },
               "required": [
@@ -15476,7 +15188,8 @@
                 "messageId",
                 "sender",
                 "text",
-                "delivery"
+                "delivery",
+                "sourceEnvironmentId"
               ],
               "additionalProperties": false
             }
@@ -15484,6 +15197,7 @@
           "required": [
             "eventId",
             "createdAt",
+            "environmentId",
             "type",
             "durable",
             "data"
@@ -15502,16 +15216,8 @@
               "minimum": -9007199254740991,
               "maximum": 9007199254740991
             },
-            "machine": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                },
-                {
-                  "type": "null"
-                }
-              ]
+            "environmentId": {
+              "$ref": "#/components/schemas/EnvironmentId"
             },
             "type": {
               "type": "string",
@@ -15573,6 +15279,7 @@
           "required": [
             "eventId",
             "createdAt",
+            "environmentId",
             "type",
             "durable",
             "data"
@@ -15591,16 +15298,8 @@
               "minimum": -9007199254740991,
               "maximum": 9007199254740991
             },
-            "machine": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                },
-                {
-                  "type": "null"
-                }
-              ]
+            "environmentId": {
+              "$ref": "#/components/schemas/EnvironmentId"
             },
             "type": {
               "type": "string",
@@ -15661,6 +15360,7 @@
           "required": [
             "eventId",
             "createdAt",
+            "environmentId",
             "type",
             "durable",
             "data"
@@ -15679,16 +15379,8 @@
               "minimum": -9007199254740991,
               "maximum": 9007199254740991
             },
-            "machine": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                },
-                {
-                  "type": "null"
-                }
-              ]
+            "environmentId": {
+              "$ref": "#/components/schemas/EnvironmentId"
             },
             "type": {
               "type": "string",
@@ -15749,6 +15441,7 @@
           "required": [
             "eventId",
             "createdAt",
+            "environmentId",
             "type",
             "durable",
             "data"
@@ -15767,21 +15460,13 @@
               "minimum": -9007199254740991,
               "maximum": 9007199254740991
             },
-            "machine": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                },
-                {
-                  "type": "null"
-                }
-              ]
+            "environmentId": {
+              "$ref": "#/components/schemas/EnvironmentId"
             },
             "type": {
               "type": "string",
               "enum": [
-                "machine.added"
+                "environment.added"
               ]
             },
             "durable": {
@@ -15812,94 +15497,16 @@
             "data": {
               "type": "object",
               "properties": {
+                "environmentId": {
+                  "$ref": "#/components/schemas/EnvironmentId"
+                },
                 "name": {
                   "type": "string",
-                  "minLength": 1
-                },
-                "machineId": {
-                  "type": "string",
-                  "minLength": 1
+                  "pattern": "^(?!\\.\\.?$)[A-Za-z0-9._-]+$"
                 }
               },
               "required": [
-                "name",
-                "machineId"
-              ],
-              "additionalProperties": false
-            }
-          },
-          "required": [
-            "eventId",
-            "createdAt",
-            "type",
-            "durable",
-            "data"
-          ],
-          "additionalProperties": false
-        },
-        {
-          "type": "object",
-          "properties": {
-            "eventId": {
-              "type": "string",
-              "pattern": "^evt_[0-9a-f]{12}[0-9A-Za-z]{14}$"
-            },
-            "createdAt": {
-              "type": "integer",
-              "minimum": -9007199254740991,
-              "maximum": 9007199254740991
-            },
-            "machine": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "type": {
-              "type": "string",
-              "enum": [
-                "machine.removed"
-              ]
-            },
-            "durable": {
-              "type": "object",
-              "properties": {
-                "aggregateId": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "seq": {
-                  "type": "integer",
-                  "minimum": 1,
-                  "maximum": 9007199254740991
-                },
-                "version": {
-                  "type": "integer",
-                  "minimum": 1,
-                  "maximum": 9007199254740991
-                }
-              },
-              "required": [
-                "aggregateId",
-                "seq",
-                "version"
-              ],
-              "additionalProperties": false
-            },
-            "data": {
-              "type": "object",
-              "properties": {
-                "name": {
-                  "type": "string",
-                  "minLength": 1
-                }
-              },
-              "required": [
+                "environmentId",
                 "name"
               ],
               "additionalProperties": false
@@ -15908,6 +15515,76 @@
           "required": [
             "eventId",
             "createdAt",
+            "environmentId",
+            "type",
+            "durable",
+            "data"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "eventId": {
+              "type": "string",
+              "pattern": "^evt_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+            },
+            "createdAt": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "environmentId": {
+              "$ref": "#/components/schemas/EnvironmentId"
+            },
+            "type": {
+              "type": "string",
+              "enum": [
+                "environment.removed"
+              ]
+            },
+            "durable": {
+              "type": "object",
+              "properties": {
+                "aggregateId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "seq": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991
+                },
+                "version": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "aggregateId",
+                "seq",
+                "version"
+              ],
+              "additionalProperties": false
+            },
+            "data": {
+              "type": "object",
+              "properties": {
+                "environmentId": {
+                  "$ref": "#/components/schemas/EnvironmentId"
+                }
+              },
+              "required": [
+                "environmentId"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "eventId",
+            "createdAt",
+            "environmentId",
             "type",
             "durable",
             "data"

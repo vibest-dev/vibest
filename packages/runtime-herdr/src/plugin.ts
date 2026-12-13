@@ -52,6 +52,6 @@ export const plugin: VibestPlugin.Plugin.Plugin = VibestPlugin.Plugin.define({
       })
 
       yield* context.runtime.transform((editor) => editor.add(definition))
-      yield* Mirror.mirror(context.machine, cli)
+      yield* Mirror.mirror(context.environment, cli)
     }),
 })

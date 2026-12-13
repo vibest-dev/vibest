@@ -63,7 +63,7 @@ func authCommand() *Command {
 }
 
 func authLs(m *Matches) int {
-	return executeAnswerOn(m, nil, "GET", "/api/integration", nil)
+	return executeAnswer(m, "GET", "/api/integration", nil)
 }
 
 func authLogin(m *Matches) int {

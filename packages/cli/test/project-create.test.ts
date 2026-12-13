@@ -15,6 +15,7 @@ import { SessionStore } from "@vibest/core/session/store"
 import { sessionHeaders } from "@vibest/protocol/protocol"
 import { KIND as RUNTIME } from "@vibest/runtime-herdr/terminal-runtime"
 import { Layout } from "@vibest/schema/layout"
+import { Session as SessionSchema } from "@vibest/schema/session"
 import {
   authed,
   FakeGit,
@@ -285,7 +286,7 @@ describe("multi-repository isolated workspace", () => {
       )
 
       assert.strictEqual(ran.code, 0, ran.stderr)
-      const { sessionId: id } = JSON.parse(ran.stdout) as { sessionId: string }
+      const id = SessionSchema.Id.make((JSON.parse(ran.stdout) as { sessionId: string }).sessionId)
       yield* until(
         sessionStore.getSession(id),
         (w) => !!w && ((w.process?.placedAt ?? null) !== null || exitedAt(w) !== null),
@@ -352,11 +353,13 @@ describe("multi-repository isolated workspace", () => {
         },
       })
 
-      const { sessionId: id } = yield* authed(raw, sessionHeaders({ sessionId, projectId: String(projectId) }))[
-        "server.session"
-      ]["session.run"]({
+      const ran = yield* authed(raw, sessionHeaders({ sessionId, projectId: String(projectId) }))["server.session"][
+        "session.run"
+      ]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it" },
       })
+
+      const id = SessionSchema.Id.make(ran.sessionId)
 
       yield* until(
         sessionStore.getSession(id),
@@ -398,11 +401,13 @@ describe("multi-repository isolated workspace", () => {
         },
       })
 
-      const { sessionId: id } = yield* authed(raw, sessionHeaders({ sessionId, projectId: String(projectId) }))[
-        "server.session"
-      ]["session.run"]({
+      const ran = yield* authed(raw, sessionHeaders({ sessionId, projectId: String(projectId) }))["server.session"][
+        "session.run"
+      ]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it" },
       })
+
+      const id = SessionSchema.Id.make(ran.sessionId)
 
       yield* until(sessionStore.getSession(id), (row) => (row ? executionStateOf(row) : undefined) === "open")
       assert.strictEqual((yield* sessionStore.getSession(id))!.projectId, (yield* projectStore.projectAt(root))?.id)

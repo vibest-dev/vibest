@@ -39,7 +39,7 @@ describe("cache key", () => {
     await fs.writeFile(compiled, "core 1")
 
     const key = await cacheKeys({
-      login: {},
+      login: { PATH: path.join(root, "harnesses") },
       binaries: [launcher, compiled],
       harnesses: path.join(root, "harnesses"),
       method: "npm",
@@ -51,7 +51,7 @@ describe("cache key", () => {
 
     const after = await (
       await cacheKeys({
-        login: {},
+        login: { PATH: path.join(root, "harnesses") },
         binaries: [launcher, compiled],
         harnesses: path.join(root, "harnesses"),
         method: "npm",

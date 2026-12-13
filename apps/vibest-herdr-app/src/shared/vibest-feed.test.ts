@@ -2,8 +2,10 @@ import type { Socket } from "net"
 
 import { expect, it } from "vitest"
 
-import { VibestFeed, type FeedHost } from "./vibest-feed.ts"
-import type { Lists } from "./watch-state.ts"
+import { VibestFeed, type FeedHost, STATE } from "./vibest-feed.ts"
+import { LOCAL, MINI, environmentOf, sessionOf } from "./vibest-mock.ts"
+import { SIGNAL, VIEW } from "./view-state-slots.ts"
+import { type Lists, viewOf } from "./watch-state.ts"
 
 interface FakeContext {
   readonly spawn: (task: (cx: FakeContext) => Promise<void>) => void
@@ -25,6 +27,7 @@ it("reads vibestd's address again after the connection drops and reconnects to i
 
       return dropped
     },
+    inventory: async () => ({ environmentId: LOCAL, data: [], cursor: {} }),
     read: () => "",
     write: () => undefined,
     lists: async () => ({ projects: [], sessions: [], statuses: [], harnesses: [] }),
@@ -48,23 +51,116 @@ it("reads vibestd's address again after the connection drops and reconnects to i
   expect(connected).toEqual([1000, 2000])
 })
 
-const SESSION = (title: string) =>
-  JSON.parse(
-    `{"sessionId":"s1","projectId":"p1","parentSessionId":null,"title":"${title}","agent":"general","harness":"pi",` +
-      `"provider":null,"model":null,"runtime":"hc","directory":"/r","terminal":null,"to":[],"task":null,"execution":null,` +
-      `"state":"idle","createdAt":1,"activeAt":5}`,
-  )
+const SESSION = (title: string) => sessionOf({ title, sessionId: "s1" }).session
+
+const connected = (id: string) =>
+  JSON.stringify({ environmentId: id, type: "server.connected", eventId: "evt_1", createdAt: 1, data: { stream: "s" } })
 
 const stream = (...events: string[]) =>
   new TextEncoder().encode(
     `HTTP/1.0 200 OK\r\ncontent-type: text/event-stream\r\n\r\n${events.map((e) => `data: ${e}\n\n`).join("")}`,
   )
 
+it("uses the inventory owner when a peer connects first and there are no local projects", async () => {
+  const reads: [string, boolean][] = []
+  const frames = [stream(connected(MINI), connected(LOCAL))]
+  const peer = { ...environmentOf(MINI, "local", "connected"), here: [{ runtime: "hc", visible: true, as: "mini-hc" }] }
+
+  const host: FeedHost = {
+    server: async () => ({ url: "http://test", port: 1000, token: "t" }),
+    connect: async () => ({
+      write: async () => undefined,
+      read: async () => frames.shift() ?? new Promise(() => undefined),
+      close: () => undefined,
+    }),
+    inventory: async () => ({ environmentId: LOCAL, data: [peer], cursor: {} }),
+    read: () => "",
+    write: () => undefined,
+    lists: async (environmentId, local) => {
+      reads.push([environmentId, local])
+
+      return { projects: [], sessions: [], statuses: [], harnesses: [] }
+    },
+  }
+
+  const cx: FakeContext = { spawn: (task) => void task(cx), timer: { after: () => undefined }, notify: () => undefined }
+  const feed = new VibestFeed(host, () => undefined)
+  feed.start(cx as never)
+  await expect.poll(() => feed.state.note).toBe("")
+  feed.stop()
+  expect(reads).toEqual([
+    [MINI, false],
+    [LOCAL, true],
+  ])
+  expect(feed.state.localEnvironmentId).toBe(LOCAL)
+  expect(feed.state.environments).toEqual([peer])
+})
+
+it("starts against an empty daemon without consuming machine-keyed actions, tabs or cached sessions", async () => {
+  const legacy = new Map([
+    [
+      "vibest.state",
+      JSON.stringify({
+        projects: [{ machine: "local" }],
+        sessions: [{ machine: "local", session: { sessionId: "ses_1" } }],
+        machines: [],
+        note: "",
+      }),
+    ],
+    [
+      "vibest.project-tabs",
+      JSON.stringify({ byProject: { p: { entries: [{ machine: "local", sessionId: "ses_1" }] } } }),
+    ],
+    [
+      "vibest.new-action",
+      JSON.stringify({ kind: "agent", projectKey: "p", place: { projectId: "p", machine: "local" }, harness: "pi" }),
+    ],
+    ["vibest.stopped-shown", JSON.stringify({ projectKey: "p", machine: "local", sessionId: "ses_1" })],
+    ["vibest.project-archive-action", JSON.stringify({ kind: "archive-project", projectKey: "p" })],
+  ])
+
+  const stored = new Map(legacy)
+  const frames = [stream(connected(LOCAL))]
+
+  const host: FeedHost = {
+    server: async () => ({ url: "http://test", port: 1000, token: "t" }),
+    connect: async () => ({
+      write: async () => undefined,
+      read: async () => frames.shift() ?? new Promise(() => undefined),
+      close: () => undefined,
+    }),
+    inventory: async () => ({ environmentId: LOCAL, data: [], cursor: {} }),
+    read: (key) => stored.get(key) ?? "",
+    write: (key, value) => {
+      stored.set(key, value)
+    },
+    lists: async () => ({ projects: [], sessions: [], statuses: [], harnesses: [] }),
+  }
+
+  const cx: FakeContext = { spawn: (task) => void task(cx), timer: { after: () => undefined }, notify: () => undefined }
+  const feed = new VibestFeed(host, () => undefined)
+
+  expect(feed.state.sessions).toEqual([])
+  feed.start(cx as never)
+  await expect.poll(() => feed.state.note).toBe("")
+  feed.stop()
+  expect(viewOf(host.read(STATE), "")).toMatchObject({
+    localEnvironmentId: LOCAL,
+    projects: [],
+    sessions: [],
+    environments: [],
+  })
+  expect(VIEW.projectTabs.parse(host.read(VIEW.projectTabs.key))).toEqual({ byProject: {} })
+
+  expect(host.read(SIGNAL.stoppedShown)).toBe("")
+
+  for (const [key, value] of legacy) expect(stored.get(key)).toBe(value)
+})
+
 it("does not apply the lists a read of a dropped connection answers after the next connection read its own", async () => {
   const retries: Array<(cx: FakeContext) => void> = []
   const answers: Array<(lists: Lists) => void> = []
-  const connected = '{"type":"server.connected","eventId":"evt_1","createdAt":1,"data":{"stream":"s"}}'
-  const reads = [[stream(connected), null], [stream(connected)]]
+  const reads = [[stream(connected(LOCAL)), null], [stream(connected(LOCAL))]]
 
   const socket = (bytes: Array<Uint8Array | null>): Socket => ({
     write: async () => undefined,
@@ -75,6 +171,7 @@ it("does not apply the lists a read of a dropped connection answers after the ne
   const host: FeedHost = {
     server: async () => ({ url: "http://127.0.0.1:1000", port: 1000, token: "t" }),
     connect: async () => socket(reads.shift()!),
+    inventory: async () => ({ environmentId: LOCAL, data: [], cursor: {} }),
     read: () => "",
     write: () => undefined,
     lists: () => new Promise((resolve) => void answers.push(resolve)),

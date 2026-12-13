@@ -308,7 +308,7 @@ func serverSections(home string, replies doctorReplies, width int) []doctorSecti
 	default:
 		var findings []update.Finding
 		if replies.concurrency.Max != nil {
-			findings = append(findings, doctorOK("at most "+formatNumber(float64(*replies.concurrency.Max))+" live harness processes on this machine"))
+			findings = append(findings, doctorOK("at most "+formatNumber(float64(*replies.concurrency.Max))+" live harness processes in this environment"))
 		}
 		for _, text := range replies.concurrency.Problems {
 			findings = append(findings, doctorProblem(text, "fix the rule in "+configPath))

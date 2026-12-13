@@ -6,6 +6,7 @@ import { IssueStore } from "@vibest/core/issue/store"
 import { Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
+import { Environment } from "@vibest/schema/environment"
 import { makeRepository } from "@vibest/testkit/session"
 import { readyCandidates, runInput, test } from "@vibest/testkit/sessions-helpers"
 import { Effect, Exit, Fiber } from "effect"
@@ -23,6 +24,39 @@ const modelText = (
 ]
 
 const times = (text: string, part: string) => text.split(part).length - 1
+
+for (const request of ["handoff:next", "HaNdOfF:next", "handoff:0"]) {
+  test(
+    `a remote run with retry token ${request} waits for admission and starts once`,
+    Effect.gen(function* () {
+      const sessions = yield* Session.Service
+      const admission = yield* Admission.Service
+      const runtime = yield* FakeRuntime
+      yield* runtime.seedAgent("test/coord")
+      const { parentSessionId, ...base } = yield* runInput(yield* makeRepository)
+
+      const origin = {
+        environmentId: Environment.Id.make("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"),
+        projectId: base.projectId,
+        sessionId: parentSessionId,
+      }
+
+      const input = { ...base, origin, request }
+      yield* admission.configure([{ max: 1 }])
+      const { sessionId: id } = yield* sessions.run(input)
+      assert.strictEqual((yield* sessions.get(id)).state, "waiting")
+      assert.deepStrictEqual(
+        (yield* sessions.list({ ids: [id] })).map((row) => row.state),
+        ["waiting"],
+      )
+      assert.strictEqual((yield* sessions.run(input)).sessionId, id)
+      yield* admission.configure(undefined)
+      yield* until((yield* SessionStore.Service).getSession(id), (row) => (row?.process?.placedAt ?? null) !== null)
+      assert.lengthOf(yield* runtime.callsTo("open"), 1)
+    }),
+    { hooked: ["pi"] },
+  )
+}
 
 test(
   "a handoff after a failed start delivers the instructions and the task once, inside the notice",
@@ -112,7 +146,7 @@ test(
     const sql = yield* SqlClient.SqlClient
 
     const handoffs = yield* sql<{ id: number }>`SELECT id FROM inbox WHERE recipient_session_id = ${id}
-      AND coalesce(request_id, '') LIKE 'handoff:%'`
+      AND sender_type = 'vibest' AND request_id = 'handoff:' || enqueued_at`
 
     const executions = yield* sql<{ id: number; outcome: string | null }>`SELECT id, outcome FROM execution
       WHERE session_id = ${id}`
@@ -206,8 +240,16 @@ test(
     yield* sessions.check(id)
     yield* until(sessionStore.getSession(id), (row) => row !== undefined && exitedAt(row) !== null)
     yield* (yield* Admission.Service).configure([{ max: 1 }])
-    yield* inboxStore.insertSend(id, "waiting-one", { type: "session", sessionId: parent })
-    yield* inboxStore.insertSend(id, "waiting-two", { type: "session", sessionId: parent })
+    yield* inboxStore.insertSend(id, "waiting-one", {
+      type: "session",
+      environmentId: sessionStore.environmentId,
+      sessionId: parent,
+    })
+    yield* inboxStore.insertSend(id, "waiting-two", {
+      type: "session",
+      environmentId: sessionStore.environmentId,
+      sessionId: parent,
+    })
     yield* readyCandidates
 
     const before = {

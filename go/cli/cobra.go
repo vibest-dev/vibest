@@ -48,6 +48,10 @@ func commandOf(m *Matches) *cobra.Command {
 	return cmd
 }
 
+func invalidInput(m *Matches, message string) int {
+	return localUsage(m, "InvalidInput: "+message)
+}
+
 func localUsage(m *Matches, line string) int {
 	if cmd := commandOf(m); cmd != nil {
 		if text := strings.TrimRight(cmd.UsageString(), "\n"); text != "" {

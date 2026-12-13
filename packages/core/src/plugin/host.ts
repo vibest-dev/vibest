@@ -7,8 +7,9 @@ import {
   type PublicEventType,
   toPublic,
 } from "@vibest/schema/durable-event-manifest"
+import { SessionId } from "@vibest/schema/id"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Cause, Effect, FileSystem, Layer, Predicate, type PubSub, type Scope, Stream } from "effect"
+import { Cause, Effect, FileSystem, Layer, Predicate, type PubSub, Schema, type Scope, Stream } from "effect"
 
 import { Agents } from "../agent/registry.ts"
 import { Bus, type BusEvent } from "../bus.ts"
@@ -81,6 +82,8 @@ export const factsFor = (bus: Bus.Interface, plugin: string): VibestPlugin.Event
   return subscribe
 }
 
+const isLocalSessionId = Schema.is(SessionId)
+
 const sessionsFor = (
   infos: Infos.Interface,
   sends: Sends.Interface,
@@ -90,19 +93,28 @@ const sessionsFor = (
 ): VibestPlugin.SessionDomain => ({
   hook,
   list: () => infos.list(),
-  get: (id) => infos.get(id).pipe(Effect.catchTag("SessionNotFound", () => Effect.succeed(undefined))),
-  status: (id) => infos.status(id).pipe(Effect.catchTag("SessionNotFound", () => Effect.succeed(undefined))),
+  get: (id) =>
+    isLocalSessionId(id)
+      ? infos.get(id).pipe(Effect.catchTag("SessionNotFound", () => Effect.succeed(undefined)))
+      : Effect.succeed(undefined),
+  status: (id) =>
+    isLocalSessionId(id)
+      ? infos.status(id).pipe(Effect.catchTag("SessionNotFound", () => Effect.succeed(undefined)))
+      : Effect.succeed(undefined),
   sentIn: infos.sentIn,
   send: (sessionId, input) =>
     sends.relay(sessionId, input.text, { type: "plugin", plugin }, input.requestId).pipe(
       Effect.asVoid,
       Effect.mapError((e) => new VibestPlugin.SessionSendFailed({ message: e.message })),
     ),
-  stop: (id, options) =>
-    archive.stop(id, { type: "plugin", plugin }, options?.idleSinceAt).pipe(
+  stop: (id, options) => {
+    if (!isLocalSessionId(id)) return Effect.fail(new VibestPlugin.SessionStopFailed({ message: `no session ${id}` }))
+
+    return archive.stop(id, { type: "plugin", plugin }, options?.idleSinceAt).pipe(
       Effect.map((out) => out.stopped),
       Effect.mapError((e) => new VibestPlugin.SessionStopFailed({ message: e.message })),
-    ),
+    )
+  },
 })
 
 export const make = Effect.gen(function* () {
@@ -143,10 +155,10 @@ export const make = Effect.gen(function* () {
       "experimental.execute.before": (callback) => register("tool.experimental.execute.before", callback),
     })
 
-    const machine: VibestPlugin.MachineDomain["hook"] = (name, callback, options) => {
-      if (name !== "connect.after" && name !== "remove.after") return unsupported("machine", name)
+    const environment: VibestPlugin.EnvironmentDomain["hook"] = (name, callback, options) => {
+      if (name !== "connect.after" && name !== "remove.after") return unsupported("environment", name)
 
-      return register(`machine.${name}`, callback, options?.runtime)
+      return register(`environment.${name}`, callback, options?.runtime)
     }
 
     return {
@@ -154,7 +166,7 @@ export const make = Effect.gen(function* () {
       failed,
       agent: { hook: agentHook, transform: agents.transformFor(plugin) },
       tool: { hook: toolHook },
-      machine: { hook: machine },
+      environment: { hook: environment },
       runtime: { transform: runtimes.transform },
       harness: { transform: harnesses.transform },
       subscription: { report: (input) => subscriptions.report(input) },

@@ -13,9 +13,9 @@ command (`vibest ls`, `vibest result`, `vibest events`, `vibest doctor`) cannot 
   the cause, and the `vibestd metrics` summary at the end; every line carries the run id of the process that wrote it;
 - decisions with their reason that leave no fact: a hook result vibestd ignored (`execution end <id> (<harness>,
   <status> ignored)`), a plugin hook that refused or crashed, a plugin disabled, a reconcile and how many sessions
-  it found, a machine link changing state;
+  it found, an environment link changing state;
 - HTTP answers and failed exits are different lines. `errorResponseLogger` (`packages/server/src/server.ts`, Effect's `HttpMiddleware.logger`, also the TCP listener) disables itself only for a normal response below 400. A normal response of 400 or more is `Sent HTTP response` with `http.method`, `http.url` and `http.status`, and that line has no cause. A failed exit is not that line and is not turned off by the below-400 switch: the logger writes the cause, unless the exit is only the client aborting, with the same http fields.
-  The extra `request failed` line in `packages/server/src/gates.ts` is only a typed endpoint failure whose status is 500 or more: a warning for 503, an error otherwise, naming the endpoint and the cause. A 4xx endpoint failure has no such line. A disconnected machine forward returns 503 as `MachineUnavailable` in the forward middleware, before the endpoint, so it is not this line. Encoding a response logs `failed to encode response` (`packages/server/src/middleware/schema-error.ts`). A framework defect with an empty 500 body logs its own `request failed`, with a `ref` and the route (`packages/server/src/middleware/framework-response.ts`). A plugin or runtime error, and a harness hook that did not reach vibestd, are logged apart from all of these.
+  The extra `request failed` line in `packages/server/src/gates.ts` is only a typed endpoint failure whose status is 500 or more: a warning for 503, an error otherwise, naming the endpoint and the cause. A 4xx endpoint failure has no such line. A disconnected environment forward returns 503 as `EnvironmentUnavailable` in the forward middleware, before the endpoint, so it is not this line. Encoding a response logs `failed to encode response` (`packages/server/src/middleware/schema-error.ts`). A framework defect with an empty 500 body logs its own `request failed`, with a `ref` and the route (`packages/server/src/middleware/framework-response.ts`). A plugin or runtime error, and a harness hook that did not reach vibestd, are logged apart from all of these.
 
 It does not keep what is already a fact or a success path: no line for a response below 400, no line per conversation or
 integration noted for a session (both are events), no line per plugin hook that changed nothing, no MCP
@@ -25,7 +25,7 @@ request started or succeeded.
 
 - `ERROR`: vibestd failed at something it should have done (a defect, a response it could not encode, a
   runtime's events ending, the shutdown deadline passing).
-- `WARN`: something outside vibestd failed or was refused, and vibestd went on (a plugin, an MCP server, a machine
+- `WARN`: something outside vibestd failed or was refused, and vibestd went on (a plugin, an MCP server, an environment
   link, a hook that did not arrive).
 - `INFO`: the lifecycle and decision lines above. This is the default threshold.
 - `DEBUG`: detail for a person chasing one problem; below the threshold, so not written.

@@ -29,7 +29,7 @@ var (
 	lineComment    = regexp.MustCompile(`\s+#\s.*$|\s{3,}.*$`)
 )
 
-var refusedOnPurpose = []string{"auth export", "mcp auth start linear", "handoff X --machine local"}
+var refusedOnPurpose = []string{"auth export", "mcp auth start linear"}
 
 var commandLineSources = []string{"skills", "docs/features", "docs/testing", "docs/index.md", "README.md", "packages", "e2e/src", "apps"}
 

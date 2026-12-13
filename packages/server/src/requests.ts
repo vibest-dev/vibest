@@ -1,6 +1,7 @@
 import { VibestApi } from "@vibest/protocol/api"
-import { Effect, Exit, Metric } from "effect"
-import { HttpMiddleware, HttpServerError, HttpServerRequest } from "effect/http"
+import { Context, Effect, Exit, Metric } from "effect"
+import { HttpMiddleware, HttpRouter, HttpServerError, HttpServerRequest } from "effect/http"
+import { HttpApi, type HttpApiEndpoint } from "effect/http-api"
 
 export * as Requests from "./requests.ts"
 
@@ -8,26 +9,34 @@ const answered = Metric.frequency("vibest_http_requests", {
   description: "Answered HTTP requests by method, route and status",
 })
 
-const UNMATCHED = "(unmatched)"
+type Endpoint = Pick<HttpApiEndpoint.Top, "identifier" | "method" | "path">
 
-const templates = Object.values(VibestApi.groups)
-  .flatMap((group) =>
-    Object.values(group.endpoints).map((endpoint) => ({
-      identifier: endpoint.identifier,
-      method: endpoint.method,
-      path: endpoint.path,
-      pattern: new RegExp(`^${endpoint.path.replace(/:[^/]+/g, "[^/]+")}$`),
-    })),
-  )
-  .toSorted((a, b) => a.path.split(":").length - b.path.split(":").length)
+const lookup = () => {
+  const endpoints = new Map<string, Endpoint>()
 
-export const endpointOf = (method: string, url: string) => {
-  const path = url.split(/[?#]/, 1)[0]!
+  HttpApi.reflect(VibestApi, {
+    onGroup: () => undefined,
+    onEndpoint: ({ endpoint }) => endpoints.set(`${endpoint.method} ${endpoint.path}`, endpoint),
+  })
 
-  return templates.find((t) => t.method === method && t.pattern.test(path))
+  return Effect.map(HttpRouter.RouteContext, ({ route }) => endpoints.get(`${route.method} ${route.path}`))
 }
 
-const routeOf = (method: string, url: string) => endpointOf(method, url)?.path ?? UNMATCHED
+export const endpoint = lookup()
+
+const current = Context.Reference<{ route: string } | undefined>("vibest/Requests/current", {
+  defaultValue: () => undefined,
+})
+
+export const matched = HttpRouter.middleware((effect) =>
+  Effect.gen(function* () {
+    const counter = yield* current
+
+    if (counter !== undefined) counter.route = (yield* HttpRouter.RouteContext).route.path
+
+    return yield* effect
+  }),
+)
 
 const statusOf = <E>(exit: Exit.Exit<{ readonly status: number }, E>) =>
   Exit.isSuccess(exit)
@@ -35,17 +44,18 @@ const statusOf = <E>(exit: Exit.Exit<{ readonly status: number }, E>) =>
     : Effect.map(HttpServerError.causeResponse(exit.cause), ([response]) => response.status)
 
 export const counted = HttpMiddleware.make((app) =>
-  Effect.flatMap(HttpServerRequest.HttpServerRequest, (request) =>
-    app.pipe(
+  Effect.flatMap(HttpServerRequest.HttpServerRequest, (request) => {
+    const counter = { route: "(unmatched)" }
+
+    return app.pipe(
+      Effect.provideService(current, counter),
       Effect.onExit((exit) =>
         statusOf(exit).pipe(
-          Effect.flatMap((status) =>
-            Metric.update(answered, `${request.method} ${routeOf(request.method, request.url)} ${status}`),
-          ),
+          Effect.flatMap((status) => Metric.update(answered, `${request.method} ${counter.route} ${status}`)),
         ),
       ),
-    ),
-  ),
+    )
+  }),
 )
 
 export const list = Metric.value(answered).pipe(

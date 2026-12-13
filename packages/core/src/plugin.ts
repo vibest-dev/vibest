@@ -28,7 +28,7 @@ import {
   type ContextFor,
   Service,
   type StartInput,
-  type MachineHook,
+  type EnvironmentHook,
   type PluginNote,
   type RunDecision,
 } from "./plugin/service.ts"
@@ -49,7 +49,7 @@ export type {
   ContextFor,
   Input,
   Interface,
-  MachineHook,
+  EnvironmentHook,
   PluginNote,
   RunDecision,
   StartInput,
@@ -58,7 +58,7 @@ export type {
 export { Service } from "./plugin/service.ts"
 
 export const DEFAULT_TIMEOUT = Duration.seconds(5)
-export const MACHINE_TIMEOUT = Duration.seconds(30)
+export const ENVIRONMENT_TIMEOUT = Duration.seconds(30)
 const ACTIVATION_WAIT = Duration.seconds(10)
 
 type Stats = Hooks.Stats
@@ -117,8 +117,8 @@ const info = (slot: Slot): PluginInfo => {
   }
 }
 
-const ROUTE = ["prompt", "harness", "provider", "model", "machine", "runtime"] as const
-const REQUIRED: ReadonlyArray<(typeof ROUTE)[number]> = ["prompt", "machine"]
+const ROUTE = ["prompt", "harness", "provider", "model", "environmentId", "runtime"] as const
+const REQUIRED: ReadonlyArray<(typeof ROUTE)[number]> = ["prompt", "environmentId"]
 
 const routed = (before: VibestPlugin.SessionStartBefore, after: VibestPlugin.SessionStartBefore) =>
   ROUTE.filter(
@@ -508,7 +508,7 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
           harness: event.harness,
           provider: event.provider,
           model: event.model,
-          machine: event.machine,
+          environmentId: event.environmentId,
           runtime: event.runtime,
           decisions,
           trace,
@@ -516,12 +516,12 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
       })
     })
 
-    const machine = Effect.fn("Plugins.machine")(function* (
-      short: MachineHook,
-      input: VibestPlugin.Machine.Info,
+    const environment = Effect.fn("Plugins.environment")(function* (
+      short: EnvironmentHook,
+      input: VibestPlugin.Environment.Info,
       runtime?: string,
     ) {
-      const name = `machine.${short}` as const
+      const name = `environment.${short}` as const
 
       return yield* withHooks(name, () =>
         Effect.gen(function* () {
@@ -529,7 +529,7 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
           const ran: Array<string> = []
 
           for (const hook of hooksOf(name, runtime)) {
-            const result = yield* Hooks.run(name, hook, readOnly(input), root, MACHINE_TIMEOUT)
+            const result = yield* Hooks.run(name, hook, readOnly(input), root, ENVIRONMENT_TIMEOUT)
 
             if (!ran.includes(hook.plugin)) ran.push(hook.plugin)
 
@@ -608,7 +608,7 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
         list,
         configProblems: Effect.sync(() => configProblems),
         settled,
-        machine,
+        environment,
       }),
       activate,
       holdNow,

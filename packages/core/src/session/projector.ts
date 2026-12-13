@@ -5,7 +5,8 @@ import { Effect, Layer } from "effect"
 import { SqlClient } from "effect/sql"
 
 import { Bus, type Definition, type Projector } from "../bus.ts"
-import { actorColumns, actorKey } from "../database/rows.ts"
+import { historicalEdge, historicalInbox, historicalSource } from "../database/migration/environment-history.ts"
+import { actorColumns, pinnedOwner } from "../database/rows.ts"
 
 export const layer = Layer.effectDiscard(
   Effect.gen(function* () {
@@ -21,25 +22,33 @@ export const layer = Layer.effectDiscard(
             WHERE id = ${event.durable.aggregateId}`,
         )
 
-    yield* bus.project(SessionEvent.Created, (event) => {
-      const { data } = event
-      const origin = data.origin
+    for (const definition of [SessionEvent.Created, SessionEvent.HistoricalCreated])
+      yield* bus.project(definition, (event) =>
+        Effect.gen(function* () {
+          const { data } = event
+          const origin = data.origin
 
-      return sql`INSERT INTO session (id, project_id, parent_session_id, agent, title, directory, origin_machine_id,
+          yield* sql`INSERT INTO session (id, project_id, parent_session_id, agent, title, directory, origin_environment_id,
           origin_project_id, origin_session_id, created_at, active_at, message_id, harness, provider, model, runtime)
         VALUES (${data.sessionId}, ${data.projectId}, ${data.parentSessionId ?? null}, ${data.agent}, ${data.title},
-          ${data.directory}, ${origin?.machineId ?? null}, ${origin?.projectId ?? null}, ${origin?.sessionId ?? null},
+          ${data.directory}, ${origin === undefined ? null : "machineId" in origin ? origin.machineId : origin.environmentId}, ${origin?.projectId ?? null}, ${origin?.sessionId ?? null},
           ${event.created}, ${origin === undefined ? null : event.created}, ${data.messageId ?? null}, ${data.harness},
           ${data.provider ?? null}, ${data.model ?? null}, ${data.runtime})`
-    })
-    yield* bus.project(SessionEvent.HandedOff, (event) => {
-      const { data } = event
 
-      return sql`UPDATE session SET harness = ${data.harness}, provider = ${data.provider ?? null},
+          if (data.messageId !== undefined && event.durable.version < SessionEvent.Created.durable.version)
+            yield* historicalInbox(sql, yield* pinnedOwner(sql), data.sessionId)
+        }),
+      )
+
+    for (const definition of [SessionEvent.HandedOff, SessionEvent.HistoricalHandedOff])
+      yield* bus.project(definition, (event) => {
+        const { data } = event
+
+        return sql`UPDATE session SET harness = ${data.harness}, provider = ${data.provider ?? null},
           model = ${data.model ?? null}, runtime = ${data.runtime},
           process_id = coalesce(${data.processId ?? null}, process_id)
         WHERE id = ${data.sessionId}`
-    })
+      })
     yield* bus.project(
       SessionEvent.Renamed,
       (event) => sql`UPDATE session SET title = ${event.data.title} WHERE id = ${event.data.sessionId}`,
@@ -48,24 +57,52 @@ export const layer = Layer.effectDiscard(
       SessionEvent.DirectoryChanged,
       (event) => sql`UPDATE session SET directory = ${event.data.directory} WHERE id = ${event.data.sessionId}`,
     )
-    yield* bus.project(SessionEvent.Archived, (event) =>
-      Effect.andThen(
-        sql`UPDATE session SET ended_at = coalesce(ended_at, ${event.created}) WHERE id = ${event.data.sessionId}`,
-        sql`UPDATE outbox SET machine_id = '' WHERE session_id = ${event.data.sessionId} AND acked_at IS NULL`,
-      ),
-    )
+
+    for (const definition of [SessionEvent.Archived, SessionEvent.HistoricalArchived])
+      yield* bus.project(definition, (event) =>
+        Effect.andThen(
+          sql`UPDATE session SET ended_at = coalesce(ended_at, ${event.created}) WHERE id = ${event.data.sessionId}`,
+          sql`UPDATE outbox SET environment_id = '' WHERE session_id = ${event.data.sessionId} AND acked_at IS NULL`,
+        ),
+      )
     yield* bus.project(
       SessionEvent.Linked,
-      (event) =>
-        sql`INSERT OR IGNORE INTO session_edge (from_session_id, to_machine_id, to_session_id)
-          VALUES (${event.data.sessionId}, ${event.data.toMachineId ?? ""}, ${event.data.toSessionId})`,
+      ({ data: { from, to } }) => sql`INSERT INTO session_edge
+      (from_environment_id,from_session_id,to_environment_id,to_session_id)
+      VALUES (${from.environmentId},${from.sessionId},${to.environmentId},${to.sessionId}) ON CONFLICT DO NOTHING`,
     )
     yield* bus.project(
       SessionEvent.Unlinked,
-      (event) =>
-        sql`DELETE FROM session_edge WHERE from_session_id = ${event.data.sessionId}
-          AND to_machine_id = ${event.data.toMachineId ?? ""} AND to_session_id = ${event.data.toSessionId}`,
+      ({ data: { from, to } }) => sql`DELETE FROM session_edge
+      WHERE from_environment_id=${from.environmentId} AND from_session_id=${from.sessionId}
+        AND to_environment_id=${to.environmentId} AND to_session_id=${to.sessionId}`,
     )
+
+    for (const definition of [SessionEvent.HistoricalLinked, SessionEvent.HistoricalUnlinked])
+      yield* bus.project(definition, ({ data, id, type }) =>
+        Effect.gen(function* () {
+          const local = yield* pinnedOwner(sql)
+          const { sessionId: from, toMachineId: peer = "", toSessionId: to } = data
+          const destination = peer || local
+          const unresolved = sql`from_session_id=${from} AND to_machine_id=${peer} AND to_session_id=${to}`
+          const resolved = sql`from_environment_id=${local} AND from_session_id=${from} AND to_environment_id=${destination} AND to_session_id=${to}`
+
+          if (type === "session.unlinked") {
+            yield* sql`DELETE FROM unresolved_edge WHERE ${unresolved}`
+
+            if (peer !== local) yield* sql`DELETE FROM session_edge WHERE ${resolved}`
+
+            return
+          }
+
+          if (peer !== local && (yield* sql`SELECT 1 FROM session_edge WHERE ${resolved}`).length > 0) return
+
+          if (yield* historicalEdge(sql, local, { fromSessionId: from, toMachineId: peer, toSessionId: to }, id)) {
+            yield* sql`DELETE FROM unresolved_edge WHERE ${unresolved}`
+            yield* sql`INSERT INTO session_edge VALUES (${local},${from},${destination},${to})`
+          } else yield* sql`INSERT INTO unresolved_edge VALUES (${from},${peer},${to}) ON CONFLICT DO NOTHING`
+        }),
+      )
 
     yield* bus.project(
       ProcessEvent.Started,
@@ -121,22 +158,24 @@ export const layer = Layer.effectDiscard(
           WHERE session_id = ${event.data.sessionId} AND id = ${event.data.processId}`
       }),
     )
-    yield* bus.project(
-      ProcessEvent.Ended,
-      active((event) =>
-        Effect.gen(function* () {
-          const { processId, reason, sessionId } = event.data
-          yield* sql`UPDATE process SET ended_at = ${event.created}, end_reason = ${reason}
+
+    for (const definition of [ProcessEvent.Ended, ProcessEvent.HistoricalEnded])
+      yield* bus.project(
+        definition,
+        active((event) =>
+          Effect.gen(function* () {
+            const { processId, reason, sessionId } = event.data
+            yield* sql`UPDATE process SET ended_at = ${event.created}, end_reason = ${reason}
             WHERE session_id = ${sessionId} AND id = ${processId} AND ended_at IS NULL`
 
-          if (reason !== "launch_failed") return
-          yield* sql`UPDATE session SET process_id = coalesce((SELECT max(id) FROM process WHERE session_id = ${sessionId}
+            if (reason !== "launch_failed") return
+            yield* sql`UPDATE session SET process_id = coalesce((SELECT max(id) FROM process WHERE session_id = ${sessionId}
               AND NOT (terminal IS NULL AND end_reason = 'launch_failed')), process_id)
             WHERE id = ${sessionId}
               AND EXISTS (SELECT 1 FROM process WHERE session_id = ${sessionId} AND id = ${processId} AND terminal IS NULL)`
-        }),
-      ),
-    )
+          }),
+        ),
+      )
 
     const openEnded = (session: string, execution: number) =>
       sql`session_id = ${session} AND id = ${execution} AND (outcome IS NULL OR outcome IN ('lost', 'not_started'))`
@@ -187,15 +226,17 @@ export const layer = Layer.effectDiscard(
             WHERE ${openEnded(event.data.sessionId, event.data.executionId)}`,
       ),
     )
-    yield* bus.project(
-      SessionEvent.ExecutionInterrupted,
-      active(
-        (event) =>
-          sql`UPDATE execution SET outcome = 'interrupted', reply = ${event.data.reply ?? null}, ended_at = ${event.created},
+
+    for (const definition of [SessionEvent.ExecutionInterrupted, SessionEvent.HistoricalExecutionInterrupted])
+      yield* bus.project(
+        definition,
+        active(
+          (event) =>
+            sql`UPDATE execution SET outcome = 'interrupted', reply = ${event.data.reply ?? null}, ended_at = ${event.created},
               owner = 0, failure = null, failure_kind = null
             WHERE ${openEnded(event.data.sessionId, event.data.executionId)}`,
-      ),
-    )
+        ),
+      )
     yield* bus.project(
       SessionEvent.ExecutionUnresolved,
       active(
@@ -212,6 +253,8 @@ export const layer = Layer.effectDiscard(
       id: number,
       row: {
         readonly sender: Parameters<typeof actorColumns>[0]
+        readonly sourceEnvironmentId: string | null
+        readonly runProjectId?: string
         readonly text: string
         readonly status: string
         readonly senderExecutionId?: number | undefined
@@ -225,10 +268,10 @@ export const layer = Layer.effectDiscard(
       const sender = actorColumns(row.sender)
 
       return sql`INSERT INTO inbox (recipient_session_id, id, sender_type, sender_session_id, sender_agent, sender_title,
-          sender_machine, sender_plugin, sender_key, about_session_id, text, request_id, transfer_id, status,
+          sender_environment_name, sender_plugin, source_environment_id, run_project_id, about_session_id, text, request_id, transfer_id, status,
           sender_execution_id, delivery, enqueued_at)
         VALUES (${session}, ${id}, ${sender.type}, ${sender.session}, ${sender.agent}, ${sender.title},
-          ${sender.machine}, ${sender.plugin}, ${actorKey(row.sender)}, ${row.aboutSessionId ?? null}, ${row.text},
+          ${sender.environmentName}, ${sender.plugin}, ${row.sourceEnvironmentId}, ${row.runProjectId ?? null}, ${row.aboutSessionId ?? null}, ${row.text},
           ${row.requestId ?? null}, ${row.transferId ?? null}, ${row.status}, ${row.senderExecutionId ?? null},
           ${row.delivery ?? "queue"}, ${at})`
     }
@@ -244,8 +287,33 @@ export const layer = Layer.effectDiscard(
     )
     yield* bus.project(
       SessionEvent.InboxEnqueued,
+      active((event) => {
+        const { sender, sourceEnvironmentId } = event.data
+
+        if (sender.type === "session" && sender.environmentId !== sourceEnvironmentId)
+          return Effect.die(new Error("An inbox sender must belong to the source environment"))
+
+        return inboxRow(event.data.sessionId, event.data.messageId, { ...event.data, status: "pending" }, event.created)
+      }),
+    )
+    yield* bus.project(
+      SessionEvent.HistoricalInboxEnqueued,
       active((event) =>
-        inboxRow(event.data.sessionId, event.data.messageId, { ...event.data, status: "pending" }, event.created),
+        Effect.gen(function* () {
+          const sourceEnvironmentId = yield* historicalSource(
+            sql,
+            yield* pinnedOwner(sql),
+            event.data.sender,
+            event.data.transferId,
+          )
+
+          yield* inboxRow(
+            event.data.sessionId,
+            event.data.messageId,
+            { ...event.data, sourceEnvironmentId, status: "pending" },
+            event.created,
+          )
+        }),
       ),
     )
     yield* bus.project(

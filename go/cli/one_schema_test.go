@@ -7,7 +7,7 @@ import (
 	"github.com/vibest-dev/vibest/go/api"
 )
 
-const sessionAckBody = `{"sessionId":"ses_1","machine":"mini","message":"stopped","notes":[{"message":"note"}]}`
+const sessionAckBody = `{"sessionId":"ses_1","environmentId":"` + peerEnvironmentID + `","message":"stopped","notes":[{"message":"note"}]}`
 
 const projectInfoBody = `{"projectId":"prj_1","directory":"/repo","archivedAt":null,"repositories":[{"path":"/repo","identity":"github.com/o/r"}]}`
 
@@ -31,7 +31,7 @@ func TestCLIPrintsTheResponseBodyUnchanged(t *testing.T) {
 		{[]string{"interrupt", "ses_1"}, sessionAckBody},
 		{[]string{"stop", "ses_1"}, sessionAckBody},
 		{[]string{"handoff", "ses_1", "--harness", "pi"}, sessionAckBody},
-		{[]string{"session", "link", "ses_1", "ses_2"}, `{"edges":[{"from":{"sessionId":"ses_1"},"to":{"sessionId":"ses_2","machine":"mini"}}]}`},
+		{[]string{"session", "link", firstRef, secondRef}, contractJSON(edges())},
 		{[]string{"issue", "get", "1"}, contractJSON(api.IssueResult{Issue: issue(), Sessions: []api.SessionInfo{}})},
 		{[]string{"attention", "ls"}, contractJSON(api.AttentionPage{Data: []api.AttentionInfo{attention()}})},
 		{[]string{"automation", "ls"}, contractJSON(api.AutomationPage{Data: []api.AutomationInfo{automation()}})},

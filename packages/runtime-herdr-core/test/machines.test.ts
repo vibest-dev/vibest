@@ -1,8 +1,9 @@
 import { assert, describe, it } from "@effect/vitest"
 import { type api, HcError, type HcClient, HcTransportError } from "@vibest/herdr-core-sdk"
-import { type Machine, type MachineNote, Plugin } from "@vibest/plugin/builtin"
-import { machineHooks } from "@vibest/plugin/testing"
-import { Effect, Queue, Stream } from "effect"
+import { type EnvironmentNote, Plugin } from "@vibest/plugin/builtin"
+import { environmentHooks } from "@vibest/plugin/testing"
+import { Environment } from "@vibest/schema/environment"
+import { Deferred, Effect, Fiber, Stream } from "effect"
 
 import * as Mirror from "../src/machines.ts"
 import { locate, mirror } from "../src/machines.ts"
@@ -20,7 +21,10 @@ const row = (name: string, id: string, extra: Partial<Row> = {}): Row => ({
   ...extra,
 })
 
-const fake = (rows: Array<Row>, options: { offline?: boolean; addFails?: string; rmFails?: string } = {}) => {
+const fake = (
+  rows: Array<Row>,
+  options: { offline?: boolean; addFails?: string; rmFails?: string; beforeList?: Effect.Effect<void> } = {},
+) => {
   const calls: Array<[string, unknown]> = []
 
   const hc: Pick<HcClient, "call"> = {
@@ -32,7 +36,7 @@ const fake = (rows: Array<Row>, options: { offline?: boolean; addFails?: string;
 
         switch (method) {
           case "machine.list":
-            return Effect.succeed({ machines: [...rows] })
+            return Effect.as(options.beforeList ?? Effect.void, { machines: [...rows] })
           case "machine.add": {
             if (options.addFails)
               return Effect.fail(new HcError({ method, kind: options.addFails, message: options.addFails }))
@@ -76,7 +80,7 @@ const fake = (rows: Array<Row>, options: { offline?: boolean; addFails?: string;
   return { hc, calls, rows, added: () => calls.filter(([m]) => m === "machine.add").length }
 }
 
-type Noted = Machine.Info & { readonly noted: Array<MachineNote> }
+type Noted = Environment.Info & { readonly noted: Array<EnvironmentNote> }
 
 const noting = (hook: typeof Mirror.connect) => (hc: Parameters<typeof Mirror.connect>[0], event: Noted) =>
   hook(hc, event).pipe(Effect.map((notes) => void event.noted.push(...notes)))
@@ -85,9 +89,9 @@ const connect = noting(Mirror.connect)
 const remove = noting(Mirror.remove)
 
 const event = (link?: Record<string, string>, extra: Partial<Noted> = {}): Noted => ({
-  name: "mb",
+  name: Environment.Name.make("mb"),
   target: { type: "ssh", destination: "b-host" },
-  machineId: "b-id",
+  environmentId: Environment.Id.make("00000000-0000-4000-8000-000000000002"),
   runtimes: [{ runtime: "hc", status: "online", ...(link !== undefined && { link }) }],
   status: "connected",
   noted: [],
@@ -96,7 +100,7 @@ const event = (link?: Record<string, string>, extra: Partial<Noted> = {}): Noted
 
 const linked = { core: "core-new", session: "main" }
 
-describe("hc mirrors vibest's machines", () => {
+describe("hc mirrors vibest's environments", () => {
   it.effect("already_added is done; no hc link adds nothing; an offline hc there is a note", () =>
     Effect.gen(function* () {
       const busy = fake([], { addFails: "already_added" })
@@ -188,7 +192,7 @@ describe("hc mirrors vibest's machines", () => {
 
   it.effect("locate: missing, found by core id under a renamed name, and unreachable with its why", () =>
     Effect.gen(function* () {
-      const peer = { machine: "mb", target: "b-host", link: linked }
+      const peer = { environmentName: "mb", target: "b-host", link: linked }
       const none = yield* locate(fake([]).hc, peer, asked(["s1"]))
       assert.isTrue(none.missing)
       const found = yield* locate(fake([row("mb", "core-new")]).hc, peer, asked(["s1", "s2", "s9"]))
@@ -246,36 +250,263 @@ describe("hc mirrors vibest's machines", () => {
     }),
   )
 
-  it.live("mirror: a core reset re-checks the held machines; remove drops one from what is held", () =>
+  const mirrorOnce = (hc: Parameters<typeof mirror>[1]) =>
     Effect.gen(function* () {
-      const f = fake([])
-      const resets = yield* Queue.unbounded<void>()
+      const reset = yield* Deferred.make<void>()
+      const done = yield* Deferred.make<void>()
+      const resets = Stream.fromEffect(Deferred.await(reset)).pipe(Stream.onEnd(Deferred.succeed(done, undefined)))
 
-      const hooks = yield* machineHooks(
-        Plugin.define({ id: "hc-test", effect: (ctx) => mirror(ctx.machine, f.hc, Stream.fromQueue(resets)) }),
+      const hooks = yield* environmentHooks(
+        Plugin.define({ id: "hc-test", effect: (ctx) => mirror(ctx.environment, hc, resets) }),
       )
 
-      const { notes: _, ...b } = event(linked)
+      return { fire: hooks.fire, reset: Deferred.succeed(reset, undefined).pipe(Effect.andThen(Deferred.await(done))) }
+    })
 
-      const { notes: __, ...c } = event(
-        { core: "core-c", session: "main" },
-        { name: "mc", target: { type: "ssh", destination: "c-host" } },
-      )
+  const pauseWrite = (hc: Pick<HcClient, "call">, method: "machine.add" | "machine.rm") =>
+    Effect.gen(function* () {
+      const entered = yield* Deferred.make<void>()
+      const resume = yield* Deferred.make<void>()
+      const pause = Deferred.succeed(entered, undefined).pipe(Effect.andThen(Deferred.await(resume)))
 
-      yield* hooks.fire("connect.after", b)
-      yield* hooks.fire("connect.after", c)
-      assert.strictEqual(f.added(), 2)
+      const hooks = yield* mirrorOnce({
+        call: (op, params) => {
+          const run = hc.call(op, params)
+
+          return op === method ? pause.pipe(Effect.andThen(run)) : run
+        },
+      })
+
+      return { ...hooks, entered: Deferred.await(entered), resume: Deferred.succeed(resume, undefined) }
+    })
+
+  const other = {
+    name: Environment.Name.make("mc"),
+    environmentId: Environment.Id.make("00000000-0000-4000-8000-000000000003"),
+    target: { type: "ssh", destination: "c-host" },
+  } satisfies Partial<Environment.Info>
+
+  for (const label of ["mc", "mb"]) {
+    it.effect(`mirror: after removing ${label}, reset restores only the surviving environment named mb`, () =>
+      Effect.gen(function* () {
+        const f = fake([])
+        const hooks = yield* mirrorOnce(f.hc)
+        const b = event(linked)
+
+        const c = event({ core: "core-c", session: "main" }, { ...other, name: Environment.Name.make(label) })
+        yield* hooks.fire("connect.after", b)
+        yield* hooks.fire("connect.after", c)
+        assert.strictEqual(f.added(), 2)
+        f.rows.length = 0
+        yield* hooks.fire("remove.after", c)
+        yield* hooks.reset
+        assert.strictEqual(f.added(), 3, "only mb is added back")
+        assert.deepStrictEqual(
+          f.rows.map((r) => r.name),
+          ["mb"],
+        )
+        assert.deepStrictEqual(f.calls.filter(([method]) => method === "machine.add").at(-1)?.[1], {
+          name: "mb",
+          target: "b-host",
+          session: "main",
+        })
+      }),
+    )
+  }
+
+  for (const replaced of ["pending", "in-flight"]) {
+    it.effect(`mirror: replacing the ${replaced} peer invalidates its reset snapshot`, () =>
+      Effect.gen(function* () {
+        const entered = yield* Deferred.make<void>()
+        const resume = yield* Deferred.make<void>()
+        let pause = false
+
+        const f = fake([], {
+          addFails: "already_added",
+          beforeList: Effect.suspend(() => {
+            if (!pause) return Effect.void
+            pause = false
+
+            return Deferred.succeed(entered, undefined).pipe(Effect.andThen(Deferred.await(resume)))
+          }),
+        })
+
+        const hooks = yield* mirrorOnce(f.hc)
+
+        if (replaced === "pending") yield* hooks.fire("connect.after", event(linked))
+        yield* hooks.fire("connect.after", event({ core: "core-c", session: "main" }, other))
+        f.calls.length = 0
+        pause = true
+        const resetting = yield* Effect.forkChild(hooks.reset)
+        yield* Deferred.await(entered)
+        yield* hooks.fire(
+          "connect.after",
+          event(
+            { core: "replacement", session: "main" },
+            {
+              ...other,
+              target: { type: "ssh", destination: "replacement-host" },
+            },
+          ),
+        )
+        yield* Deferred.succeed(resume, undefined)
+        yield* Fiber.join(resetting)
+        assert.deepStrictEqual(
+          f.calls.flatMap(([method, args]) => (method === "machine.add" ? [args] : [])),
+          [
+            { name: "mc", target: "replacement-host", session: "main" },
+            ...(replaced === "pending" ? [{ name: "mb", target: "b-host", session: "main" }] : []),
+          ],
+        )
+      }),
+    )
+  }
+
+  const remote = { environmentName: "mb", target: "b-host", link: linked }
+
+  it.effect("mirror: a pending reset add cannot resurrect a removed environment", () =>
+    Effect.gen(function* () {
+      const f = fake([row("mb", linked.core)])
+      const hooks = yield* pauseWrite(f.hc, "machine.add")
+      const peer = event(linked)
+      yield* hooks.fire("connect.after", peer)
       f.rows.length = 0
-      yield* hooks.fire("remove.after", c)
-      yield* Queue.offer(resets, undefined)
-      yield* Effect.yieldNow
-      yield* Effect.sleep("10 millis").pipe(Effect.repeat({ until: () => f.added() >= 3, times: 100 }))
-      yield* Effect.sleep("50 millis")
-      assert.strictEqual(f.added(), 3, "only mb is added back")
-      assert.deepStrictEqual(
-        f.rows.map((r) => r.name),
-        ["mb"],
-      )
-    }).pipe(Effect.scoped),
+      const resetting = yield* Effect.forkChild(hooks.reset)
+      yield* hooks.entered
+      const removing = yield* Effect.forkChild(hooks.fire("remove.after", peer), { startImmediately: true })
+      yield* hooks.resume
+      yield* Fiber.join(resetting)
+      yield* Fiber.join(removing)
+      assert.isEmpty(f.rows)
+      assert.isTrue((yield* locate(f.hc, remote, asked([]))).missing)
+    }),
   )
+
+  for (const fail of [false, true]) {
+    it.effect(
+      `mirror: a peer acquiring the core during a ${fail ? "failed" : "successful"} removal can still locate it`,
+      () =>
+        Effect.gen(function* () {
+          const options: { rmFails?: string } = fail ? { rmFails: "busy" } : {}
+          const f = fake([row("mb", linked.core)], options)
+          const hooks = yield* pauseWrite(f.hc, "machine.rm")
+          const a = event(linked)
+          const b = event(linked, { environmentId: other.environmentId })
+          yield* hooks.fire("connect.after", a)
+          const removing = yield* Effect.forkChild(hooks.fire("remove.after", a))
+          yield* hooks.entered
+          const connecting = yield* Effect.forkChild(hooks.fire("connect.after", b), { startImmediately: true })
+          yield* hooks.resume
+          const notes = yield* Fiber.join(removing)
+          yield* Fiber.join(connecting)
+          assert.deepStrictEqual(notes, fail ? [{ message: "hc here: busy" }] : [])
+          assert.deepStrictEqual(f.rows, [row("mb", linked.core)])
+          const found = yield* locate(f.hc, remote, asked(["s1"]))
+          assert.isFalse(found.missing)
+          assert.strictEqual(found.as, "mb")
+          assert.deepStrictEqual(found.terminals.get("s1"), { address: "mb/t7" })
+          delete options.rmFails
+          yield* hooks.fire("remove.after", b)
+          assert.isEmpty(f.rows)
+        }),
+    )
+  }
+
+  const linkless = event(undefined, { environmentId: other.environmentId, name: other.name, runtimes: [] })
+
+  for (const [kind, second] of [
+    ["core", event(linked, other)],
+    ["target", linkless],
+  ] as const) {
+    it.effect(`mirror: removing a shared ${kind} leaves the machine until the last owner is removed`, () =>
+      Effect.gen(function* () {
+        const f = fake([row("custom", linked.core)])
+        const hooks = yield* mirrorOnce(f.hc)
+        const first = event(linked)
+        yield* hooks.fire("connect.after", first)
+        yield* hooks.fire("connect.after", second)
+        yield* hooks.fire("remove.after", second)
+        assert.deepStrictEqual(f.rows, [row("custom", linked.core)])
+        yield* hooks.fire("remove.after", first)
+        assert.isEmpty(f.rows)
+      }),
+    )
+  }
+
+  it.effect("mirror: a linkless survivor protects a matching target from removal by core", () =>
+    Effect.gen(function* () {
+      const f = fake([row("custom", linked.core)])
+      const hooks = yield* mirrorOnce(f.hc)
+      const first = event(linked)
+      yield* hooks.fire("connect.after", first)
+      yield* hooks.fire("connect.after", linkless)
+      yield* hooks.fire("remove.after", first)
+      assert.deepStrictEqual(f.rows, [row("custom", linked.core)])
+      yield* hooks.fire("remove.after", linkless)
+      assert.isEmpty(f.rows)
+    }),
+  )
+
+  it.effect("mirror: an ambiguous target still warns without suggesting removal of a shared machine", () =>
+    Effect.gen(function* () {
+      const f = fake([row("custom", linked.core), row("alternate", "core-c")])
+      const hooks = yield* mirrorOnce(f.hc)
+      yield* hooks.fire("connect.after", event(linked))
+      const notes = yield* hooks.fire("remove.after", linkless)
+      assert.lengthOf(f.rows, 2)
+      assert.include(notes[0]?.message, "hc here has 2 machines for b-host")
+      assert.isUndefined(notes[0]?.fix)
+    }),
+  )
+
+  it.effect("mirror: known cores on the same target are removed independently", () =>
+    Effect.gen(function* () {
+      const f = fake([row("custom", linked.core), row("alternate", "core-c")])
+      const hooks = yield* mirrorOnce(f.hc)
+      const first = event(linked)
+      const second = event({ core: "core-c", session: "main" }, { ...other, target: first.target })
+      yield* hooks.fire("connect.after", first)
+      yield* hooks.fire("connect.after", second)
+      yield* hooks.fire("remove.after", first)
+      assert.deepStrictEqual(f.rows, [row("alternate", "core-c")])
+      yield* hooks.fire("remove.after", second)
+      assert.isEmpty(f.rows)
+    }),
+  )
+
+  it.effect("mirror: name_taken checks who owns the label now, not the row from before machine.add", () =>
+    Effect.gen(function* () {
+      const current = row("mb", "core-owner", { state: "unreachable" })
+      const rows = [current]
+      const f = fake(rows, { beforeList: Effect.sync(() => void (rows[0] = current)) })
+      const hooks = yield* mirrorOnce(f.hc)
+      yield* hooks.fire("connect.after", event({ core: current.id, session: "main" }, other))
+      rows[0] = row("mb", "stale", { state: "unreachable" })
+      const notes = yield* hooks.fire("connect.after", event(linked))
+      assert.deepStrictEqual(f.rows, [current])
+      assert.isFalse(f.calls.some(([method]) => method === "machine.rm"))
+      assert.isUndefined(notes[0]?.fix)
+    }),
+  )
+
+  for (const [kind, state, owner] of [
+    ["unreachable core", "unreachable", event({ core: "core-old", session: "main" }, other)],
+    ["connected core", "connected", event({ core: "core-old", session: "main" }, other)],
+    ["unresolved target", "unreachable", linkless],
+  ] as const) {
+    it.effect(`mirror: name_taken neither evicts nor recommends deleting another peer's ${kind}`, () =>
+      Effect.gen(function* () {
+        const existing = row("mb", "core-old", { state })
+        const f = fake([existing])
+        const hooks = yield* mirrorOnce(f.hc)
+        yield* hooks.fire("connect.after", owner)
+        const notes = yield* hooks.fire("connect.after", event(linked))
+        assert.deepStrictEqual(f.rows, [existing])
+        assert.isFalse(f.calls.some(([method]) => method === "machine.rm"))
+        assert.lengthOf(notes, 1)
+        assert.include(notes[0]?.message, "still used by another environment")
+        assert.isUndefined(notes[0]?.fix)
+      }),
+    )
+  }
 })

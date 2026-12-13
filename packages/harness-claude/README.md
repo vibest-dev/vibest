@@ -23,7 +23,7 @@ vibestd's unix socket `<VIBEST_HOME>/vibest.sock`; the plugin runs no `vibest` p
   its submit until its turn has started, so no batch is taken while that prompt is still entering. Reports to vibestd go out one at a time, retries
   included, so a turn's end always arrives before the next prompt. The module claims a batch only while idle, so a claimed batch never waits
   behind a queued turn. A batch comes with its row ids,
-  the two-line form (`Message from @General · <title> (<id>)` then the first line; a notice is `Message from Vibest`, a user send is `Message from You`) and its full text. The line is submitted with
+  the two-line form (`Message from @General · <title> (<id> on <uuid>)` then the first line; a notice is `Message from Vibest`, a user send is `Message from You`) and its full text. The line is submitted with
   `$.prompt.submit` from the AbovePrompt `ui.render` hook, one batch per draw, and this module's own `prompt.submit`
   hook attaches the full text as context. This module's own `prompt.submit` hook reports the batch accepted
   (`{ type: "accepted", messageIds }`, the body every vibest integration writes) before the prompt goes on, or, for a batch submitted over a

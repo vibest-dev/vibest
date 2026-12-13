@@ -9,10 +9,12 @@ import {
   PublicEvents,
   toPublic,
 } from "../src/durable-event-manifest.ts"
+import { EnvironmentEvent } from "../src/environment-event.ts"
+import { Environment } from "../src/environment.ts"
 import { EventStream } from "../src/event-stream.ts"
 import { Event, Actor } from "../src/event.ts"
+import { SessionId } from "../src/id.ts"
 import { Identifier } from "../src/identifier.ts"
-import { MachineEvent } from "../src/machine-event.ts"
 import { ProcessEvent } from "../src/process-event.ts"
 import { SessionEvent } from "../src/session-event.ts"
 
@@ -147,46 +149,46 @@ describe("event primitives and manifest", () => {
 
     assert.strictEqual(SessionEvent.Created.durability, "durable")
     assert.strictEqual(SessionEvent.Created.durable.aggregate, "sessionId")
-    assert.strictEqual(SessionEvent.Created.durable.version, 3)
+    assert.strictEqual(SessionEvent.Created.durable.version, 4)
   })
 
-  it("PublicEvents has 23 public events and zero process.*, automation.*, or internal events; DurableEvents has 73 versioned entries", () => {
+  it("PublicEvents has 23 public events and zero process.*, automation.*, or internal events; DurableEvents has 92 versioned entries", () => {
     assert.strictEqual(PublicEvents.length, 23)
     assert.strictEqual(AllDurableDefinitions.length, 39)
-    assert.strictEqual(DurableEvents.size, 73)
+    assert.strictEqual(DurableEvents.size, 92)
 
     const publicTypes = PublicEvents.map((definition) => definition.type)
     assert.isFalse(publicTypes.some((type) => type.startsWith("process.")))
     assert.isFalse(publicTypes.some((type) => type.startsWith("automation.")))
     assert.isFalse(publicTypes.includes("session.inbox.delivery.started" as never))
-    assert.isFalse(publicTypes.includes("machine.connected" as never))
+    assert.isFalse(publicTypes.includes("environment.connected" as never))
     assert.isFalse(publicTypes.includes("remote.seen" as never))
     assert.isFalse(publicTypes.includes("remote.outbox.queued" as never))
     assert.isFalse(publicTypes.includes("remote.outbox.acked" as never))
     assert.isFalse(publicTypes.includes("session.execution.allocated" as never))
     assert.isFalse(publicTypes.includes("session.execution.input.typed" as never))
 
-    assert.strictEqual(DurableEvents.get("session.created.1"), SessionEvent.Created)
-    assert.strictEqual(DurableEvents.get("session.created.2"), SessionEvent.Created)
-    assert.strictEqual(DurableEvents.get("session.created.3"), SessionEvent.Created)
-    assert.strictEqual(DurableEvents.get("session.handoff.1"), SessionEvent.HandedOff)
-    assert.strictEqual(DurableEvents.get("session.handoff.done.3"), SessionEvent.HandedOff)
+    assert.strictEqual(DurableEvents.get("session.created.1"), SessionEvent.HistoricalCreated)
+    assert.strictEqual(DurableEvents.get("session.created.2"), SessionEvent.HistoricalCreated)
+    assert.strictEqual(DurableEvents.get("session.created.3"), SessionEvent.HistoricalCreated)
+    assert.strictEqual(DurableEvents.get("session.handoff.1"), SessionEvent.HistoricalHandedOff)
+    assert.strictEqual(DurableEvents.get("session.handoff.done.3"), SessionEvent.HistoricalHandedOff)
     assert.strictEqual(DurableEvents.get("process.started.1"), ProcessEvent.Started)
-    assert.strictEqual(DurableEvents.get("machine.added.1"), MachineEvent.Added)
-    assert.strictEqual(DurableEvents.get("machine.added.2"), MachineEvent.Added)
-    assert.strictEqual(DurableEvents.get("machine.added.3"), MachineEvent.Added)
+    assert.strictEqual(DurableEvents.get("machine.added.1"), EnvironmentEvent.HistoricalAdded)
+    assert.strictEqual(DurableEvents.get("machine.added.2"), EnvironmentEvent.HistoricalAdded)
+    assert.strictEqual(DurableEvents.get("machine.added.3"), EnvironmentEvent.HistoricalAdded)
 
     const keys = (type: string) =>
       Object.keys(PublicEvents.find((definition) => definition.type === type)?.data.fields ?? {})
 
     assert.isFalse(keys("session.created").includes("routing"))
     assert.isFalse(keys("session.handoff.done").includes("routing"))
-    assert.isFalse(keys("machine.added").includes("target"))
+    assert.isFalse(keys("environment.added").includes("target"))
     assert.notStrictEqual(
-      PublicEvents.find((definition) => definition.type === "machine.added"),
-      MachineEvent.Added,
+      PublicEvents.find((definition) => definition.type === "environment.added"),
+      EnvironmentEvent.Added,
     )
-    assert.ok("target" in MachineEvent.Added.data.fields)
+    assert.ok("target" in EnvironmentEvent.Added.data.fields)
     assert.ok("routing" in SessionEvent.Created.data.fields)
     assert.ok("routing" in SessionEvent.HandedOff.data.fields)
   })
@@ -216,18 +218,25 @@ describe("event primitives and manifest", () => {
 
     const routing = { decisions: { harness: "p" }, trace: [] }
 
+    const environmentId = Environment.Id.make("00000000-0000-4000-8000-000000000001")
+    const name = Environment.Name.make("mc")
+
     const created = toPublic({
       id,
       type: "session.created",
       created: 1,
-      durable: { aggregateId: "ses_1", seq: 1, version: 3 },
+      durable: { aggregateId: "ses_1", seq: 1, version: 4 },
       data: {
         sessionId: "ses_1",
         projectId: "prj_1",
         agent: "general",
         title: "alpha",
         directory: "/w",
-        origin: { machineId: "r1", projectId: "prj_2", sessionId: "s9" },
+        origin: {
+          environmentId,
+          projectId: "prj_2",
+          sessionId: SessionId.make(`ses_${Identifier.make().ascending(101)}`),
+        },
         messageId: 4,
         harness: "pi",
         runtime: "herdr",
@@ -248,7 +257,7 @@ describe("event primitives and manifest", () => {
       id,
       type: "session.handoff.done",
       created: 1,
-      durable: { aggregateId: "ses_1", seq: 2, version: 3 },
+      durable: { aggregateId: "ses_1", seq: 2, version: 4 },
       data: {
         sessionId: "ses_1",
         harness: "pi",
@@ -267,21 +276,26 @@ describe("event primitives and manifest", () => {
 
     const added = toPublic({
       id,
-      type: "machine.added",
+      type: "environment.added",
       created: 1,
-      durable: { aggregateId: "mc", seq: 1, version: 3 },
-      data: { name: "mc", machineId: "m1", target: { type: "ssh", destination: "mc" } },
+      durable: { aggregateId: environmentId, seq: 1, version: 1 },
+      data: { name, environmentId, target: { type: "ssh", destination: "mc" } },
     })
 
-    assert.deepStrictEqual(added?.data, { name: "mc", machineId: "m1" })
+    assert.deepStrictEqual(added?.data, { name, environmentId })
 
+    const source = Environment.Id.make("00000000-0000-4000-8000-000000000002")
     const encode = Schema.encodeUnknownSync(Schema.toCodecJson(EventStream.Item))
 
     for (const item of [created, handedOff, added]) {
       assert.strictEqual(item?.createdAt, 1)
       assert.match(item?.eventId ?? "", /^evt_/)
       assert.isFalse(item !== undefined && ("id" in item || "created" in item))
-      const json = JSON.stringify(encode(item))
+      assert.ok(item)
+      assert.notProperty(item, "environmentId")
+      const wire = encode(EventStream.fact(item, source))
+      assert.deepInclude(wire, { environmentId: source })
+      const json = JSON.stringify(wire)
 
       assert.isTrue(json.includes('"eventId"') && json.includes('"createdAt"'))
       assert.isFalse(
@@ -401,6 +415,22 @@ describe("event primitives and manifest", () => {
         ),
       )
 
+      const longRequest = "opaque:".repeat(50)
+
+      const older = yield* decodeRow(
+        row(
+          "session.inbox.enqueued.1",
+          JSON.stringify({
+            sessionId: "s1",
+            messageId: 2,
+            sender: { type: "user" },
+            content: "hi",
+            requestId: longRequest,
+          }),
+        ),
+      )
+
+      assert.deepInclude(older.data, { requestId: longRequest })
       assert.deepStrictEqual(enqueued.durable.version, 3)
       assert.deepInclude(enqueued.data, {
         sender: { type: "session", sessionId: "s2", agent: "lead", machine: "mb" },
@@ -428,7 +458,7 @@ describe("event primitives and manifest", () => {
           trace: [{ plugin: "p", hook: "h", outcome: "ok", durationMs: 3, changes: [] }],
         },
       })
-      assert.notProperty(toPublic(handedOff)?.data, "routing")
+      assert.isUndefined(toPublic(handedOff))
     }),
   )
 
@@ -454,7 +484,7 @@ describe("event primitives and manifest", () => {
 
         assert.strictEqual(decoded.type, "machine.added")
         assert.deepStrictEqual(decoded.data, current)
-        assert.deepStrictEqual(toPublic(decoded)?.data, { name: "mc", machineId: "m1" })
+        assert.isUndefined(toPublic(decoded))
       }
 
       const created = yield* decodeRow(
@@ -474,8 +504,7 @@ describe("event primitives and manifest", () => {
       )
 
       assert.deepInclude(created.data, { runtime: "herdr", routing: { decisions: { harness: "p" }, trace: [] } })
-      assert.notProperty(toPublic(created)?.data, "routing")
-      assert.notProperty(toPublic(created)?.data, "runtime")
+      assert.isUndefined(toPublic(created))
     }),
   )
 })

@@ -1,16 +1,15 @@
 import type { PanelFile } from "./file-view.ts"
 import type { PanelTab } from "./panel-tab-list.ts"
 import type { ProjectGroup } from "./project-groups.ts"
-import { LOCAL } from "./vibest-model.ts"
+import type { EnvironmentPlace } from "./vibest-model.ts"
 
-export interface ContextPlace {
-  readonly machine: string
+export interface ContextPlace extends EnvironmentPlace {
   readonly projectId: string
   readonly directory: string
 }
 
 export type ContextMenuAction =
-  | { readonly kind: "open-new-menu"; readonly projectKey: string; readonly defaultMachine: string | null }
+  | { readonly kind: "open-new-menu"; readonly projectKey: string; readonly defaultEnvironmentId: string | null }
   | { readonly kind: "open-space"; readonly directory: string; readonly machine: string }
   | { readonly kind: "copy-text"; readonly text: string }
   | { readonly kind: "quote-reply"; readonly text: string }
@@ -100,7 +99,7 @@ export interface ProjectContextInput {
 export const projectContextItems = (input: ProjectContextInput): ContextMenuItem[] => {
   const { group, closableCount, isMac } = input
   const primary = group.members[0] ?? null
-  const localDir = group.members.find((m) => m.machine === LOCAL)?.project.project.directory || null
+  const localDir = group.members.find((m) => m.machine === null)?.project.project.directory || null
 
   const top: ContextMenuItem[] = [
     {
@@ -108,17 +107,17 @@ export const projectContextItems = (input: ProjectContextInput): ContextMenuItem
       id: "project-new-session",
       label: "New session…",
       icon: "plus",
-      action: { kind: "open-new-menu", projectKey: group.key, defaultMachine: primary?.machine ?? null },
+      action: { kind: "open-new-menu", projectKey: group.key, defaultEnvironmentId: primary?.environmentId ?? null },
     },
   ]
 
-  if (primary?.project.project.directory) {
+  if (primary?.project.project.directory && primary.machine !== undefined) {
     top.push({
       kind: "action",
       id: "project-open-space",
       label: "Open a space here",
       icon: "terminal",
-      action: { kind: "open-space", directory: primary.project.project.directory, machine: primary.machine },
+      action: { kind: "open-space", directory: primary.project.project.directory, machine: primary.machine ?? "" },
     })
   }
 
@@ -172,7 +171,7 @@ export type TopbarContextTab =
       readonly kind: "session"
       readonly key: string
       readonly projectKey: string
-      readonly machine: string
+      readonly environmentId: string
       readonly sessionId: string
       readonly closable: boolean
     }

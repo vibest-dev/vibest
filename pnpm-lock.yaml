@@ -805,6 +805,9 @@ importers:
       '@vibest/plugin':
         specifier: workspace:*
         version: link:../plugin
+      '@vibest/schema':
+        specifier: workspace:*
+        version: link:../schema
       effect:
         specifier: 4.1.7
         version: 4.1.7
@@ -1063,9 +1066,15 @@ importers:
       '@vibest/cli':
         specifier: workspace:*
         version: link:../packages/cli
+      '@vibest/core':
+        specifier: workspace:*
+        version: link:../packages/core
       '@vibest/e2e':
         specifier: workspace:*
         version: link:../e2e
+      '@vibest/schema':
+        specifier: workspace:*
+        version: link:../packages/schema
       effect:
         specifier: 4.1.7
         version: 4.1.7

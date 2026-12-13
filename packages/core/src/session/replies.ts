@@ -51,15 +51,15 @@ export const sessionEnvelope = (
   id: string,
   message: string,
   {
-    machine,
+    environmentId,
     attachments = [],
-  }: { readonly machine?: string | undefined; readonly attachments?: ReadonlyArray<string> } = {},
+  }: { readonly environmentId?: string | undefined; readonly attachments?: ReadonlyArray<string> } = {},
 ) =>
   envelope(
     "vibest-agent-message",
     [
       ["session-id", id],
-      ...(machine === undefined ? [] : ([["machine", machine]] as const)),
+      ...(environmentId === undefined ? [] : ([["environment-id", environmentId]] as const)),
       ...attachments.map((file) => ["attachment", file] as const),
     ],
     ["message", message],
@@ -76,7 +76,7 @@ export const envelopeOf = (sender: Actor, message: string) => {
     case "plugin":
       return envelope("vibest-message", [["plugin", sender.plugin]], ["message", message])
     case "session":
-      return sessionEnvelope(sender.sessionId, message, { machine: sender.machine })
+      return sessionEnvelope(sender.sessionId, message, { environmentId: sender.environmentId })
   }
 }
 
@@ -86,7 +86,7 @@ const ENVELOPED =
 export const unwrapped = (rendered: string) => ENVELOPED.exec(rendered)?.[2] ?? rendered
 
 type Delivered = {
-  readonly sender: Actor
+  readonly sender: Detail["sender"]
   readonly text: string
 }
 

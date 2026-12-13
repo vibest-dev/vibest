@@ -1,6 +1,6 @@
 import { focused, type PaneInfo, setShared, shared, spaces } from "herdr"
 
-import { pruneFeedSessions, sessionKey } from "./feed-view.ts"
+import { pruneFeedSessions } from "./feed-view.ts"
 import {
   type FocusedVibestSession,
   type FocusInfo,
@@ -21,7 +21,7 @@ import {
   pruneProjectTabs,
   type SessionTabEntry,
 } from "./project-tabs.ts"
-import { LOCAL, type VibestMachine, type VibestSession } from "./vibest-model.ts"
+import { runningInHc, sessionKey, type VibestSession } from "./vibest-model.ts"
 import { SIGNAL } from "./view-state-slots.ts"
 import { viewState } from "./view-state.ts"
 
@@ -66,11 +66,11 @@ const writeProjectTabs = (next: ProjectTabsState): void => {
 
 export const sessionTabEntryFrom = (session: VibestSession): SessionTabEntry => ({
   kind: "session",
-  machine: session.machine,
+  environmentId: session.session.environmentId,
   sessionId: session.session.sessionId,
   title: session.session.title,
   topLevel: session.parent === null,
-  running: session.address !== null,
+  running: runningInHc(session),
 })
 
 export const recordActivatedProjectTab = (projectKey: string, entry: ProjectTabEntry): ProjectTabsState => {
@@ -122,9 +122,8 @@ export const focusedVibestSession = (
 export interface SyncProjectTabsInput {
   readonly groups: readonly ProjectGroup[]
   readonly sessions: readonly VibestSession[]
-  readonly vibestMachines: readonly VibestMachine[]
+  readonly pendingEnvironments: ReadonlySet<string> | null
   readonly panes: readonly PaneInfo[]
-  readonly localLoaded: boolean
   readonly startActive: boolean
 }
 
@@ -143,30 +142,23 @@ export const syncProjectTabs = (input: SyncProjectTabsInput): SyncedProjectTabs 
     for (const session of group.sessions) {
       liveSessions.push({
         projectKey: group.key,
-        machine: session.machine,
+        environmentId: session.session.environmentId,
         sessionId: session.session.sessionId,
         title: session.session.title,
         isTop: session.parent === null,
-        running: session.address !== null,
+        running: runningInHc(session),
         parentId: session.parent,
       })
     }
   }
 
-  const loadedSessionMachines = new Set<string>()
-
-  if (input.localLoaded) loadedSessionMachines.add(LOCAL)
-
-  for (const machine of input.vibestMachines) {
-    if (machine.status === "connected") loadedSessionMachines.add(machine.name)
-  }
-
+  const { pendingEnvironments } = input
   const now = Date.now()
   const before = readProjectTabs()
 
-  let next = pruneProjectTabs(before, { sessions: liveSessions, loadedSessionMachines })
+  let next = pruneProjectTabs(before, { sessions: liveSessions, pendingEnvironments })
 
-  pruneFeedSessions(new Set(input.sessions.map(sessionKey)), loadedSessionMachines)
+  pruneFeedSessions(new Set(input.sessions.map((s) => sessionKey(s.session))), pendingEnvironments)
 
   const syncBefore = readSyncState()
   let syncNext = syncBefore

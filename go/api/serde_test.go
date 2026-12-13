@@ -10,7 +10,7 @@ import (
 func TestDecodeErrorsMatchSerdeJSON(t *testing.T) {
 	targets := map[string]func() any{
 		"ServerPingResponse":               func() any { return new(ServerPingResponse) },
-		"MachineAddResponse":               func() any { return new(MachineAddResponse) },
+		"EnvironmentAddResponse":           func() any { return new(EnvironmentAddResponse) },
 		"ProjectAddResponse":               func() any { return new(ProjectAddResponse) },
 		"ExperimentalHarnessSetupResponse": func() any { return new(ExperimentalHarnessSetupResponse) },
 		"SessionAttachResponse":            func() any { return new(SessionAttachResponse) },

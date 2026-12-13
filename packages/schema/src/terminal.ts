@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 
-import { MachineName } from "./id.ts"
+import { Id as EnvironmentId } from "./environment-id.ts"
 
 export const TerminalTarget = Schema.Record(Schema.NonEmptyString, Schema.NonEmptyString).check(
   Schema.makeFilter((record) => Object.keys(record).length > 0, {
@@ -29,15 +29,8 @@ export const formatTerminalTarget = (target: TerminalTarget): string => {
 
 export const Terminal = Schema.Struct({
   runtime: Schema.NonEmptyString,
-  machine: Schema.optional(MachineName),
+  environmentId: Schema.optional(EnvironmentId),
   target: TerminalTarget,
 })
 
 export type Terminal = typeof Terminal.Type
-
-export const SessionRef = Schema.Struct({
-  sessionId: Schema.NonEmptyString,
-  machine: Schema.optional(MachineName),
-})
-
-export type SessionRef = typeof SessionRef.Type

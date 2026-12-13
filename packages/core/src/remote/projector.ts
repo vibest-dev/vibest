@@ -1,47 +1,75 @@
-import { MachineEvent } from "@vibest/schema/machine-event"
+import { EnvironmentEvent } from "@vibest/schema/environment-event"
 import { Effect, Layer } from "effect"
 import { SqlClient } from "effect/sql"
 
 import { Bus } from "../bus.ts"
+import { historicalRegistration } from "../database/migration/environment-history.ts"
+import { pinnedOwner } from "../database/rows.ts"
 
 export const layer = Layer.effectDiscard(
   Effect.gen(function* () {
     const bus = yield* Bus.Service
     const sql = yield* SqlClient.SqlClient
+
+    for (const definition of [EnvironmentEvent.Added, EnvironmentEvent.HistoricalAdded])
+      yield* bus.project(
+        definition,
+        ({ data, created }) => sql`INSERT INTO environment (name,target,environment_id,connected_at,created_at)
+        VALUES (${data.name},${data.target.destination},${"environmentId" in data ? data.environmentId : data.machineId},${created},${created})`,
+      )
+
     yield* bus.project(
-      MachineEvent.Added,
-      (event) =>
-        sql`INSERT INTO machine (name, target, machine_id, connected_at, created_at)
-          VALUES (${event.data.name}, ${event.data.target.destination}, ${event.data.machineId}, ${event.created}, ${event.created})`,
+      EnvironmentEvent.Connected,
+      ({ data, created }) =>
+        sql`UPDATE environment SET connected_at=${created} WHERE environment_id=${data.environmentId}`,
     )
     yield* bus.project(
-      MachineEvent.Connected,
-      (event) => sql`UPDATE machine SET connected_at = ${event.created} WHERE name = ${event.data.name}`,
+      EnvironmentEvent.Removed,
+      ({ data }) => sql`DELETE FROM environment WHERE environment_id=${data.environmentId}`,
     )
-    yield* bus.project(MachineEvent.Removed, (event) => sql`DELETE FROM machine WHERE name = ${event.data.name}`)
+
     yield* bus.project(
-      MachineEvent.RemoteSeen,
-      (event) =>
-        sql`INSERT INTO remote (id, name, connected_at, calls_me)
-          VALUES (${event.data.machineId}, ${event.data.name}, ${event.created}, ${event.data.callsMe ?? ""})
-          ON CONFLICT (id) DO UPDATE SET name = excluded.name, connected_at = excluded.connected_at,
-            calls_me = excluded.calls_me`,
+      EnvironmentEvent.HistoricalConnected,
+      ({ id, data, created }) => sql`UPDATE environment SET connected_at=${created}
+      WHERE environment_id=${historicalRegistration(sql, id, data.name)} AND name=${data.name}`,
     )
     yield* bus.project(
-      MachineEvent.OutboxQueued,
-      (event) =>
-        sql`INSERT INTO outbox (id, seq, machine_id, session_id, recipient_session_id, type, text, actor_session_id, actor_agent,
-            actor_title, actor_machine, execution_id, created_at)
-          VALUES (${event.data.itemId}, ${event.durable.seq}, ${event.data.machineId}, ${event.data.sessionId}, ${event.data.recipientSessionId ?? null},
-            ${event.data.type ?? "notice"}, ${event.data.text}, ${event.data.actor?.sessionId ?? null},
-            ${event.data.actor?.agent ?? null}, ${event.data.actor?.title ?? null}, ${event.data.actor?.machine ?? null},
-            ${event.data.executionId ?? null}, ${event.created})`,
+      EnvironmentEvent.HistoricalRemoved,
+      ({ id, data }) => sql`DELETE FROM environment
+      WHERE environment_id=${historicalRegistration(sql, id, data.name)} AND name=${data.name}`,
     )
-    yield* bus.project(
-      MachineEvent.OutboxAcked,
-      (event) =>
-        sql`UPDATE outbox SET acked_at = ${event.created}
-          WHERE machine_id = ${event.data.machineId} AND acked_at IS NULL AND ${sql.in("id", event.data.itemIds)}`,
-    )
+
+    for (const definition of [EnvironmentEvent.RemoteSeen, EnvironmentEvent.HistoricalRemoteSeen])
+      yield* bus.project(
+        definition,
+        ({ data, created }) => sql`INSERT INTO remote (id, name, connected_at, calls_me)
+        VALUES (${"environmentId" in data ? data.environmentId : data.machineId}, ${data.name}, ${created}, ${data.callsMe ?? ""})
+        ON CONFLICT (id) DO UPDATE SET name = excluded.name, connected_at = excluded.connected_at, calls_me = excluded.calls_me`,
+      )
+
+    for (const definition of [EnvironmentEvent.OutboxQueued, EnvironmentEvent.HistoricalOutboxQueued])
+      yield* bus.project(definition, ({ data, created, durable }) =>
+        Effect.gen(function* () {
+          if (
+            "environmentId" in data &&
+            data.actor !== undefined &&
+            (data.actor.sessionId !== data.sessionId || data.actor.environmentId !== (yield* pinnedOwner(sql)))
+          )
+            return yield* Effect.die(new Error("The outbox actor must be the local sender"))
+          const requestId = "environmentId" in data ? data.requestId : data.type === "send" ? data.itemId : undefined
+          yield* sql`INSERT INTO outbox (id,seq,environment_id,session_id,recipient_session_id,type,text,actor_session_id,actor_agent,
+          actor_title,actor_environment_name,execution_id,created_at,request_id)
+          VALUES (${data.itemId},${durable.seq},${"environmentId" in data ? data.environmentId : data.machineId},${data.sessionId},${data.recipientSessionId ?? null},
+          ${data.type ?? "notice"},${data.text},${data.actor?.sessionId ?? null},${data.actor?.agent ?? null},${data.actor?.title ?? null},
+          ${data.actor !== undefined && "machine" in data.actor ? data.actor.machine : null},${data.executionId ?? null},${created},${requestId ?? null})`
+        }),
+      )
+
+    for (const definition of [EnvironmentEvent.OutboxAcked, EnvironmentEvent.HistoricalOutboxAcked])
+      yield* bus.project(
+        definition,
+        ({ data, created }) => sql`UPDATE outbox SET acked_at=${created}
+          WHERE environment_id=${"environmentId" in data ? data.environmentId : data.machineId} AND acked_at IS NULL AND ${sql.in("id", data.itemIds)}`,
+      )
   }),
 )

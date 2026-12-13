@@ -4,6 +4,7 @@ import os from "node:os"
 import path from "node:path"
 
 import { assert, it } from "@effect/vitest"
+import { withoutRuntimePlugins } from "@vibest/core/fakes/directory"
 import { runVibest, stopRecorded } from "@vibest/testkit/fakes"
 import { Effect } from "effect"
 
@@ -145,10 +146,12 @@ it("runVibest forwards VIBEST_REAP_FILE and BUN_OPTIONS so spawned children and 
   process.env.VIBEST_REAP_FILE = reapPath
   process.env.BUN_OPTIONS = [savedBunOptions, preload].filter(Boolean).join(" ")
 
+  fs.mkdirSync(vibestHome)
+  fs.writeFileSync(path.join(vibestHome, "vibest.json"), JSON.stringify(withoutRuntimePlugins), { flag: "wx" })
+  const env = { HOME: home, VIBEST_HOME: vibestHome, TMPDIR: dir }
+
   const serverResult = await Effect.runPromise(
-    runVibest(home, { HOME: home, VIBEST_HOME: vibestHome }, ["server", "start"]).pipe(
-      Effect.provide(Platform.services),
-    ),
+    runVibest(home, env, ["server", "start"]).pipe(Effect.provide(Platform.services)),
   )
 
   assert.strictEqual(serverResult.code, 0)
