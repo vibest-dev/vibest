@@ -1,3 +1,4 @@
+import { Environment } from "@vibest/schema/environment"
 import { Cause, Context as Services, Effect, Exit, Fiber, Logger, Option, References, Scope, Stream } from "effect"
 import { expect, test } from "vitest"
 
@@ -32,10 +33,12 @@ const hostWith = (
   },
 })
 
+const environmentId = Environment.Id.make("00000000-0000-4000-8000-000000000001")
+
 const startEvent = (): SessionStartBefore => ({
   directory: "/repo",
   parentSessionId: undefined,
-  harnesses: [{ harnessId: "pi", binary: "/bin/pi", status: { type: "available" }, listing: { type: "none" } }],
+  harnesses: [{ harnessId: "pi", binary: "/bin/pi", status: { type: "available" }, listing: { type: "pending" } }],
   subscriptions: [],
   agent: "general",
   prompt: "hello",
@@ -43,7 +46,7 @@ const startEvent = (): SessionStartBefore => ({
   harness: undefined,
   provider: undefined,
   model: undefined,
-  environmentId: "00000000-0000-4000-8000-000000000001",
+  environmentId,
   runtime: undefined,
   parentRuntime: undefined,
 })
@@ -92,7 +95,7 @@ test("start.before sees only the picked fields and its routing writes reach the 
       "status",
     ].toSorted(),
   )
-  expect([event.harness, event.model, event.environmentId]).toEqual(["pi", "m", "00000000-0000-4000-8000-000000000001"])
+  expect([event.harness, event.model, event.environmentId]).toEqual(["pi", "m", environmentId])
 })
 
 test("start.before fails loudly on a field it may not write, naming the field", async () => {
@@ -253,7 +256,12 @@ test("a failure somebody observes is not reported: caught after a timeout, joine
     id: "t",
     effect: ({ session }) =>
       session
-        .hook("start.before", () => Effect.fail(new SessionRefused({ reason: "no" })).pipe(Effect.timeout("1 second")))
+        .hook("start.before", () =>
+          Effect.fail(new SessionRefused({ reason: "no" })).pipe(
+            Effect.timeout("1 second"),
+            Effect.catchTag("TimeoutError", Effect.die),
+          ),
+        )
         .pipe(Effect.asVoid),
   })
 

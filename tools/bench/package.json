@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "typecheck": "tsrs --noEmit --fast -p tsconfig.json",
     "lint": "cd ../.. && oxlint tools/bench"
   },
   "dependencies": {

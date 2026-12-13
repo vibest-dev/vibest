@@ -15,6 +15,7 @@ const checkout = path.resolve(import.meta.dirname, "../../..")
 const binary = path.join(checkout, "packages/cli/dist/vibest")
 const sizes = [200, 1000]
 const runs = 20
+const defaultPageSize = 50
 const idleMs = 15_000
 const cpuMs = 60_000
 const BENCH_RUNTIME = "bench"
@@ -81,7 +82,15 @@ const decodePidFile = Schema.decodeUnknownSync(
   Schema.fromJsonString(Schema.Struct({ pid: Schema.optional(Schema.Unknown) })),
 )
 
-const decodeRows = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Array(Schema.Unknown)))
+const decodePage = Schema.decodeUnknownSync(
+  Schema.fromJsonString(
+    Schema.Struct({
+      data: Schema.Array(Schema.Struct({ environmentId: Schema.Literal(identity.id), sessionId: Schema.String })),
+      cursor: Schema.Struct({ next: Schema.optional(Schema.NullOr(Schema.NonEmptyString)) }),
+      environments: Schema.Array(Schema.Unknown),
+    }),
+  ),
+)
 
 const stop = async (home: string) => {
   const text = await fs.readFile(path.join(home, "vibestd.json"), "utf8").catch(() => "")
@@ -114,11 +123,14 @@ const seed = (file: string, directory: string, n: number) =>
     const sessionStore = yield* SessionStore.Service
     const project = yield* projectStore.createProject(directory, [])
     const now = Date.now()
+    const sessionIds: Array<string> = []
 
     for (let i = 0; i < n; i++) {
+      const id = yield* sessionStore.newSessionId
+
       const inserted = yield* sessionStore.insertSession(
         {
-          id: yield* sessionStore.newSessionId,
+          id,
           agent: "general",
           name: `n${i}`,
           harnessId: "pi",
@@ -140,7 +152,10 @@ const seed = (file: string, directory: string, n: number) =>
       )
 
       if (inserted !== true) return yield* Effect.die(`session ${i} was not inserted`)
+      sessionIds.push(id)
     }
+
+    return sessionIds
   }).pipe(
     Effect.provide(
       Layer.mergeAll(ProjectStore.layer, SessionStore.layer).pipe(
@@ -155,23 +170,48 @@ const seed = (file: string, directory: string, n: number) =>
     Effect.scoped,
   )
 
-const time = async (cwd: string, args: ReadonlyArray<string>, env: Record<string, string>, n: number) => {
-  const samples: Array<number> = []
+const time = async (cwd: string, env: Record<string, string>, sessionIds: ReadonlyArray<string>) => {
+  const firstPage: Array<number> = []
+  const traversal: Array<number> = []
 
   for (let i = 0; i < runs; i++) {
-    const started = performance.now()
-    const r = await run(cwd, [binary, ...args], env)
-    const ms = performance.now() - started
+    const remaining = new Set(sessionIds)
+    const cursors = new Set<string>()
+    let cursor: string | undefined
+    let elapsed = 0
 
-    if (r.code !== 0)
-      throw new Error(`vibest ${args.join(" ")} exited ${r.code}: ${r.stderr.trim() || r.stdout.trim()}`)
-    const rows = decodeRows(r.stdout)
+    do {
+      const args = cursor === undefined ? ["ls"] : ["ls", "--cursor", cursor]
+      const started = performance.now()
+      const r = await run(cwd, [binary, ...args], env)
+      elapsed += performance.now() - started
 
-    if (i === 0 && rows.length !== n) throw new Error(`vibest ${args.join(" ")} listed ${rows.length}, want ${n}`)
-    samples.push(ms)
+      if (r.code !== 0)
+        throw new Error(`vibest ${args.join(" ")} exited ${r.code}: ${r.stderr.trim() || r.stdout.trim()}`)
+
+      if (cursor === undefined) firstPage.push(elapsed)
+      const page = decodePage(r.stdout)
+      const expected = Math.min(defaultPageSize, remaining.size)
+
+      if (page.data.length !== expected) throw new Error(`vibest ls page listed ${page.data.length}, want ${expected}`)
+
+      for (const { sessionId } of page.data) {
+        if (!remaining.delete(sessionId)) throw new Error(`vibest ls repeated or unexpected session ${sessionId}`)
+      }
+
+      cursor = page.cursor.next ?? undefined
+
+      if (cursor !== undefined) {
+        if (remaining.size === 0 || cursors.has(cursor)) throw new Error(`vibest ls unexpected cursor ${cursor}`)
+        cursors.add(cursor)
+      }
+    } while (cursor !== undefined)
+
+    if (remaining.size > 0) throw new Error(`vibest ls missed ${remaining.size} sessions`)
+    traversal.push(elapsed)
   }
 
-  return { median: quantile(samples, 50), p95: quantile(samples, 95) }
+  return { firstPage, traversal }
 }
 
 const one = async (n: number) => {
@@ -202,13 +242,13 @@ const one = async (n: number) => {
 
     const directory = await fs.realpath(repo)
     await fs.writeFile(path.join(home, "identity.json"), `${JSON.stringify(identity)}\n`, { flag: "wx", mode: 0o600 })
-    await Effect.runPromise(seed(path.join(home, "vibest.db"), directory, n))
+    const sessionIds = await Effect.runPromise(seed(path.join(home, "vibest.db"), directory, n))
     const started = await run(directory, [binary, "server", "start"], env)
 
     if (started.code !== 0)
       throw new Error(`vibest server start exited ${started.code}: ${started.stderr || started.stdout}`)
     await Bun.sleep(idleMs)
-    const ls = await time(directory, ["ls"], env, n)
+    const { firstPage, traversal } = await time(directory, env, sessionIds)
     const pid = decodePidFile(await fs.readFile(path.join(home, "vibestd.json"), "utf8")).pid
 
     if (!Predicate.isNumber(pid)) throw new Error("vibestd.json has no pid")
@@ -218,8 +258,10 @@ const one = async (n: number) => {
 
     const line = [
       `n=${n}`,
-      `ls_median_ms=${ls.median.toFixed(1)}`,
-      `ls_p95_ms=${ls.p95.toFixed(1)}`,
+      `ls_first_page_median_ms=${quantile(firstPage, 50).toFixed(1)}`,
+      `ls_first_page_p95_ms=${quantile(firstPage, 95).toFixed(1)}`,
+      `ls_traversal_median_ms=${quantile(traversal, 50).toFixed(1)}`,
+      `ls_traversal_p95_ms=${quantile(traversal, 95).toFixed(1)}`,
       `idle_cpu_s=${cpu.toFixed(3)}`,
     ].join(" ")
 
