@@ -122,6 +122,9 @@ describe("the event stream", () => {
       )
 
       assert.strictEqual(archived.durable.aggregateId, id)
+      assert.match(archived.eventId, /^evt_/)
+      assert.ok(archived.createdAt > 0)
+      assert.isFalse("id" in archived || "created" in archived)
       yield* next(
         (e): e is Of<"session.removed"> =>
           e.type === "session.removed" && e.data.sessionId === id && e.data.projectId === project,

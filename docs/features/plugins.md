@@ -88,7 +88,8 @@ with Promises, an adapter over the Effect form. A Promise plugin's `session.hook
 `vibest run -- <task>` to a real Pi and `vibest ls` names it as the decider, its `event.subscribe` iterator gets the
 agent's `session.execution.succeeded`, and deleting its file unloads it and runs the cleanup its `setup` returned. A
 user plugin in the Effect form runs with only its `Scope` (and vibestd's logger and tracer) in its context: a built-in
-service is not reachable from it. A file whose default export is neither form is listed as failed with
+service is not reachable from it. A file whose default export is neither form, or that names both `effect` and `setup`,
+is listed as failed with
 `must export default Plugin.define({ id, effect }) or Plugin.define({ id, setup }) from @vibest/plugin`.
 
 ## G14. A builtin plugin can be removed

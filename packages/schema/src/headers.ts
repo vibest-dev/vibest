@@ -72,7 +72,7 @@ export const HEADERS: ReadonlyArray<Header> = [
     grammar: "path",
     forwarded: true,
     tcp: false,
-    description: "The caller's folder, percent-encoded UTF-8",
+    description: "The caller's folder as raw UTF-8 bytes, not percent-encoded",
   },
   {
     name: MACHINE_HEADER,
@@ -86,7 +86,7 @@ export const HEADERS: ReadonlyArray<Header> = [
     grammar: "bearer",
     forwarded: false,
     tcp: true,
-    description: "Bearer token vibestd wrote at its start; on the TCP listener only",
+    description: "Bearer token vibestd wrote at its start; required on the TCP listener, not used on the Unix socket",
   },
   {
     name: USER_AGENT_HEADER,
@@ -107,8 +107,7 @@ export const HEADERS: ReadonlyArray<Header> = [
     grammar: "preference",
     forwarded: false,
     tcp: true,
-    description:
-      "return=minimal (RFC 7240): a JSON answer over SPILL_BYTES is written to a file and answered with Spilled in its place; without it the whole answer comes back",
+    description: `${MINIMAL_ANSWER} (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged`,
   },
 ]
 
