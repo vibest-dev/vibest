@@ -1,8 +1,8 @@
 import fs from "node:fs"
 import path from "node:path"
 
-import { shownTail } from "../../packages/core/src/session/screen.ts"
-import { generatedId } from "../../packages/schema/src/id-form.ts"
+import { shownTail } from "@vibest/core/session/screen"
+import { generatedId } from "@vibest/schema/id-form"
 
 export interface ExpectedExit {
   readonly root: string
