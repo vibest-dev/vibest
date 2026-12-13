@@ -11,9 +11,11 @@ describe("M10 a session reads the machines", () => {
       const { a, b } = yield* twoMachines()
       const missing = "ses_0123456789abABCDEFGHIJ0123"
       const sessionId = `mb/${missing}`
+
       const original = yield* Effect.flip(
         b.cli(b.raw["server.session"]["session.get"]({ params: { sessionId: missing } })),
       )
+
       const error = yield* Effect.flip(a.cli(a.raw["server.session"]["session.get"]({ params: { sessionId } })))
 
       assert.ok(original instanceof SessionNotFound)
