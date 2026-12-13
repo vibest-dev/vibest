@@ -25,10 +25,10 @@ import { PROTOCOL } from "@vibest/schema/version"
 import * as Server from "@vibest/server/server"
 import * as TcpListener from "@vibest/server/tcp-listener"
 import { CLAUDE, makeRepository, newSessionId, projectOf, testLayer } from "@vibest/testkit/fakes"
-import { peerSession, served as unixServed, twoMachines, twoMachinesFrom } from "@vibest/testkit/machines-fakes"
+import { peerSession, served as unixServed, twoMachines } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
 import { SchemaType } from "@vibest/util/schema-type"
-import { Duration, Effect, Layer } from "effect"
+import { Context, Deferred, Duration, Effect, Layer } from "effect"
 
 const served = () =>
   Server.layer.pipe(
@@ -49,11 +49,19 @@ const listenerDeps = Layer.merge(
   Layer.succeed(PluginLoader, Platform.makePluginLoader()),
 )
 
-const servedWithTcp = (options?: Parameters<typeof unixServed>[0]) => {
-  const base = unixServed(options)
+const servedWithTcp =
+  (ready: Deferred.Deferred<TcpListener.Endpoint>) => (options?: Parameters<typeof unixServed>[0]) => {
+    const base = unixServed(options)
 
-  return Layer.merge(TcpListener.layer.pipe(Layer.provide(listenerDeps), Layer.provide(base)), base)
-}
+    return Layer.merge(
+      TcpListener.layer.pipe(
+        Layer.provide(listenerDeps),
+        Layer.provide(base),
+        Layer.tap((ctx) => Deferred.succeed(ready, Context.get(ctx, TcpListener.Service))),
+      ),
+      base,
+    )
+  }
 
 const call = (socketPath: string, method: string, path: string, headers: Record<string, string>, body?: string) =>
   Effect.promise(
@@ -264,8 +272,9 @@ describe("an answer over SPILL_BYTES", () => {
 
   it.live("from another machine over TCP is written on the caller's machine, as on the Unix socket", () =>
     Effect.gen(function* () {
-      const { a, b } = yield* twoMachinesFrom(servedWithTcp)
-      const tcp = yield* a.run(TcpListener.Service)
+      const tcpReady = yield* Deferred.make<TcpListener.Endpoint>()
+      const { a, b } = yield* twoMachines({ servedA: servedWithTcp(tcpReady) })
+      const tcp = yield* Deferred.await(tcpReady)
       const onB = { [PROTOCOL_HEADER]: String(PROTOCOL), [PROJECT_HEADER]: b.project }
       const title = "t".repeat(2_000)
 
