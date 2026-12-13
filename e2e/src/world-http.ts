@@ -1,9 +1,9 @@
 import http from "node:http"
 import path from "node:path"
 
+import { PROJECT_HEADER, PROTOCOL_HEADER } from "@vibest/schema/headers"
 import type { Schema } from "effect"
 
-import { PROJECT_HEADER, PROTOCOL_HEADER } from "../../packages/schema/src/headers.ts"
 import { EventView, type ViewEvent, type ViewLists, type ViewSession, type ViewStatus } from "./world/event-view.ts"
 
 const unixHttp = (

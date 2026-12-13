@@ -4,16 +4,15 @@ import path from "node:path"
 
 import { BunServices } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
+import { Bus, HarnessChanged } from "@vibest/core/bus"
+import { harnessesLayer } from "@vibest/core/fakes/harnesses"
+import { FAILED_MODELS_TTL, Harness, harnessGet, harnessList, harnessModels } from "@vibest/core/harness"
+import { MODELS_TIMEOUT } from "@vibest/core/harness/models"
 import type { Harness as HarnessPlugin } from "@vibest/plugin/builtin"
 import { EmbeddedAssets, Layout } from "@vibest/schema/layout"
 import { memoryBus } from "@vibest/testkit/unit-helpers"
 import { ConfigProvider, Effect, Fiber, Layer, Predicate, PubSub } from "effect"
 import { TestClock } from "effect/testing"
-
-import { harnessesLayer } from "../../core/fakes/harnesses.ts"
-import { Bus, HarnessChanged } from "../../core/src/bus.ts"
-import { FAILED_MODELS_TTL, Harness, harnessGet, harnessList, harnessModels } from "../../core/src/harness.ts"
-import { MODELS_TIMEOUT } from "../../core/src/harness/models.ts"
 
 const fake = (id: string): HarnessPlugin.HarnessDefinition => ({
   id,

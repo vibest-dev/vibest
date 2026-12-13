@@ -1,8 +1,9 @@
 import fs from "node:fs/promises"
 import path from "node:path"
 
+import { GENERATION } from "@vibest/protocol/protocol"
+
 import pkg from "../../../packages/cli/package.json" with { type: "json" }
-import { GENERATION } from "../../../packages/protocol/src/protocol.ts"
 import type { Check } from "../check.ts"
 import { ask } from "../fake-model.ts"
 import { alive, binary, buildVersion, expect, packs, Skip, until, type World } from "../world.ts"

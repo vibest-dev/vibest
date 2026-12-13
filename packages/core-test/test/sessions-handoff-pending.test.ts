@@ -1,6 +1,7 @@
 import { assert } from "@effect/vitest"
 import { exitedAt } from "@vibest/core/database/rows"
 import { Admission } from "@vibest/core/dispatch/admission"
+import { settled, until, writeEnd } from "@vibest/core/fakes/observe"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { IssueStore } from "@vibest/core/issue/store"
 import { Session } from "@vibest/core/session"
@@ -12,8 +13,6 @@ import { readyCandidates, runInput, test } from "@vibest/testkit/sessions-helper
 import { Effect, Exit, Fiber } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
-
-import { settled, until, writeEnd } from "../../core/fakes/observe.ts"
 
 const modelText = (
   opens: ReadonlyArray<{ readonly argv: ReadonlyArray<string> }>,

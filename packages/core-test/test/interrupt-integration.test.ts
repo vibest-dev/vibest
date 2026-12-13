@@ -1,12 +1,11 @@
 import { assert, describe } from "@effect/vitest"
+import { PI } from "@vibest/core/fakes/harnesses"
+import { writeEnd } from "@vibest/core/fakes/observe"
 import { Inbox } from "@vibest/core/inbox"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { makeRepository } from "@vibest/testkit/session"
 import { runWorking, test } from "@vibest/testkit/sessions-helpers"
 import { Effect, Fiber, Option, Stream } from "effect"
-
-import { PI } from "../../core/fakes/harnesses.ts"
-import { writeEnd } from "../../core/fakes/observe.ts"
 
 describe.concurrent("interrupt by the integration", () => {
   test(

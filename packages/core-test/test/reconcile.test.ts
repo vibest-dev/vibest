@@ -1,5 +1,8 @@
 import { assert, describe } from "@effect/vitest"
 import { exitedAt } from "@vibest/core/database/rows"
+import { projectOf } from "@vibest/core/fakes/directory"
+import { FakeProcesses } from "@vibest/core/fakes/fake-processes"
+import { until } from "@vibest/core/fakes/observe"
 import { Session as CoreSession, START_TIMEOUT } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
@@ -8,10 +11,6 @@ import { makeRepository, restartSessions, restartWithRuntimePlugin, sessionFrom 
 import { testEffect } from "@vibest/util/fakes/effect"
 import { Deferred, Effect } from "effect"
 import { TestClock } from "effect/testing"
-
-import { projectOf } from "../../core/fakes/directory.ts"
-import { FakeProcesses } from "../../core/fakes/fake-processes.ts"
-import { until } from "../../core/fakes/observe.ts"
 
 const TEST_HERDR = "herdr"
 

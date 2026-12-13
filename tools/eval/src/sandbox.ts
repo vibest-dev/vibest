@@ -5,11 +5,11 @@ import fsPromises from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 
+import { PROTOCOL_HEADER } from "@vibest/schema/headers"
 import { AgentStatus } from "@vibest/schema/session"
+import { PROTOCOL } from "@vibest/schema/version"
 import { Option, Predicate, Schema } from "effect"
 
-import { PROTOCOL_HEADER } from "../../../packages/schema/src/headers.ts"
-import { PROTOCOL } from "../../../packages/schema/src/version.ts"
 import { GITHUB_GIT_CONFIG, isolationProfile, seatbeltCommand } from "./isolate.ts"
 import { parsePiTranscript, parseRequestCounts, redactSecrets } from "./metrics.ts"
 import {

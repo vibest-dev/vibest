@@ -4,13 +4,12 @@ import path from "node:path"
 
 import { BunServices } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
+import { harnessesLayer } from "@vibest/core/fakes/harnesses"
+import { Harness } from "@vibest/core/harness"
 import type { Harness as HarnessPlugin } from "@vibest/plugin/builtin"
 import { EmbeddedAssets, Layout, VibestCommand } from "@vibest/schema/layout"
 import { memoryBus } from "@vibest/testkit/unit-helpers"
 import { ConfigProvider, Effect, Layer } from "effect"
-
-import { harnessesLayer } from "../../core/fakes/harnesses.ts"
-import { Harness } from "../../core/src/harness.ts"
 
 const plain: HarnessPlugin.HarnessDefinition = {
   id: "plain",

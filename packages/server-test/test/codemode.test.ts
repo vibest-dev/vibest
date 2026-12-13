@@ -6,13 +6,12 @@ import path from "node:path"
 import { assert, describe, it } from "@effect/vitest"
 import { connect, HttpConnector } from "@vibest/client/client"
 import { Layout } from "@vibest/schema/layout"
+import { VibestApiTools } from "@vibest/server/codemode/vibest-api-tools"
 import { makeRepository, writeCodeFile } from "@vibest/testkit/fakes"
 import { asCli, servedOnTestLayer } from "@vibest/testkit/rpc-helpers"
 import { fakeMcpScript } from "@vibest/util/fakes/fake-mcp"
 import { Effect } from "effect"
 import { HttpClient } from "effect/http"
-
-import { VibestApiTools } from "../../server/src/codemode/vibest-api-tools.ts"
 
 const FAKE_ISSUES_MCP = fakeMcpScript({
   capabilities: { tools: {} },

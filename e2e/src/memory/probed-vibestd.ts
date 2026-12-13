@@ -1,2 +1,2 @@
 import "./probe.ts"
-import "../../../packages/cli/src/main.ts"
+import "@vibest/cli/main"

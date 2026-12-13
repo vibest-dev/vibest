@@ -3,6 +3,7 @@ import { Bus } from "@vibest/core/bus"
 import { CodeMode } from "@vibest/core/codemode"
 import { Database } from "@vibest/core/database/database"
 import { PlatformNode } from "@vibest/core/effect/platform"
+import { FakeGit } from "@vibest/core/fakes/fake-git"
 import { Identity } from "@vibest/core/identity"
 import { Mcp } from "@vibest/core/mcp"
 import { ProjectStore } from "@vibest/core/project/store"
@@ -19,8 +20,6 @@ import { inertSecret, tempDirectory } from "@vibest/testkit/fakes"
 import { testIdentity, testIdentityLayer } from "@vibest/testkit/unit-helpers"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Effect, Layer, Queue, Result, Stream } from "effect"
-
-import { FakeGit } from "../../core/fakes/fake-git.ts"
 
 export const SESSION_ID = Session.Id.make("ses_000000000001SessionLeadAAA")
 export const creator = { type: "session", environmentId: testIdentity.id, sessionId: SESSION_ID } as const

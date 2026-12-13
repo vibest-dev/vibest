@@ -2,9 +2,9 @@ import fs from "node:fs/promises"
 import path from "node:path"
 
 import { detectPlatformTarget } from "@vibest/cli/platform-target"
+import { PROTOCOL_HEADER } from "@vibest/schema/headers"
+import { PROTOCOL } from "@vibest/schema/version"
 
-import { PROTOCOL_HEADER } from "../../../packages/schema/src/headers.ts"
-import { PROTOCOL } from "../../../packages/schema/src/version.ts"
 import type { Check } from "../check.ts"
 import { ask, heldModel, holdsSlowMessageModel, piDir } from "../fake-model.ts"
 import {

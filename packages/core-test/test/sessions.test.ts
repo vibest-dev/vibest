@@ -1,11 +1,23 @@
 import { assert, describe } from "@effect/vitest"
 import { executionStateOf, exitedAt } from "@vibest/core/database/rows"
+import { FakeGit } from "@vibest/core/fakes/fake-git"
+import { FakeProcesses } from "@vibest/core/fakes/fake-processes"
+import {
+  atMostEntryTracked,
+  replyOf,
+  settleEntry,
+  settled,
+  until,
+  untilVirtual,
+  writeEnd,
+} from "@vibest/core/fakes/observe"
 import { Integration } from "@vibest/core/harness/integration"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { Session } from "@vibest/core/session"
 import { SessionLive } from "@vibest/core/session/live"
 import { SessionStore } from "@vibest/core/session/store"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
+import { KIND as RUNTIME } from "@vibest/runtime-herdr/terminal-runtime"
 import { Environment } from "@vibest/schema/environment"
 import { SessionId } from "@vibest/schema/id"
 import { makeRepository } from "@vibest/testkit/session"
@@ -21,19 +33,6 @@ import {
 } from "@vibest/testkit/sessions-helpers"
 import { Effect, Fiber, Ref } from "effect"
 import { TestClock } from "effect/testing"
-
-import { FakeGit } from "../../core/fakes/fake-git.ts"
-import { FakeProcesses } from "../../core/fakes/fake-processes.ts"
-import {
-  atMostEntryTracked,
-  replyOf,
-  settleEntry,
-  settled,
-  until,
-  untilVirtual,
-  writeEnd,
-} from "../../core/fakes/observe.ts"
-import { KIND as RUNTIME } from "../../runtime-herdr/src/terminal-runtime.ts"
 
 const harnessExited = (id: SessionId) =>
   Effect.gen(function* () {

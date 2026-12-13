@@ -1,5 +1,8 @@
 import { assert, describe, it } from "@effect/vitest"
 import { harnessIdOf } from "@vibest/core/database/rows"
+import { projectOf } from "@vibest/core/fakes/directory"
+import { runtimesLayer, subscriptionsLayer, harnessesLayer } from "@vibest/core/fakes/harnesses"
+import { until, yieldToIo } from "@vibest/core/fakes/observe"
 import { type Candidate, PluginLoader, Plugins } from "@vibest/core/plugin"
 import { Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
@@ -27,9 +30,6 @@ import { makeRepository, PluginHost, testLayer, type TestOptions, type TestServi
 import { Deferred, Effect, Exit, Fiber, FileSystem, Layer, Option, Path, Result, type Scope, Stream } from "effect"
 import { TestClock } from "effect/testing"
 
-import { projectOf } from "../../core/fakes/directory.ts"
-import { runtimesLayer, subscriptionsLayer, harnessesLayer } from "../../core/fakes/harnesses.ts"
-import { until, yieldToIo } from "../../core/fakes/observe.ts"
 import { candidate, event, supervise } from "./plugin-host.ts"
 
 const runInput = (repo: string, extra: { harness?: "pi" | "claude"; model?: string; prompt?: string } = {}) =>

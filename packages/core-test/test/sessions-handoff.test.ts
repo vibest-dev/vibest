@@ -1,5 +1,7 @@
 import { assert } from "@effect/vitest"
 import { Admission } from "@vibest/core/dispatch/admission"
+import { projectOf } from "@vibest/core/fakes/directory"
+import { until } from "@vibest/core/fakes/observe"
 import { Integration } from "@vibest/core/harness/integration"
 import { Inbox } from "@vibest/core/inbox"
 import { InboxStore } from "@vibest/core/inbox/store"
@@ -7,15 +9,12 @@ import { Drain } from "@vibest/core/runtime/drain"
 import { Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
+import { KIND as RUNTIME } from "@vibest/runtime-herdr/terminal-runtime"
 import { makeRepository } from "@vibest/testkit/session"
 import { idleSession, runInput, test } from "@vibest/testkit/sessions-helpers"
 import { Effect } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
-
-import { projectOf } from "../../core/fakes/directory.ts"
-import { until } from "../../core/fakes/observe.ts"
-import { KIND as RUNTIME } from "../../runtime-herdr/src/terminal-runtime.ts"
 
 const here = { runtime: RUNTIME, target: { id: "test/coord" } }
 

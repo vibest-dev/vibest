@@ -1,18 +1,17 @@
 import { assert, describe } from "@effect/vitest"
 import { Admission } from "@vibest/core/dispatch/admission"
+import { projectOf } from "@vibest/core/fakes/directory"
+import { AGY, CLAUDE, PI } from "@vibest/core/fakes/harnesses"
+import { until, processEnds, settled } from "@vibest/core/fakes/observe"
 import { Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import { FakeRuntime, type HoldMethod } from "@vibest/plugin/fakes/fake-runtime"
+import { KIND as RUNTIME } from "@vibest/runtime-herdr/terminal-runtime"
 import type { SessionId } from "@vibest/schema/id"
 import { makeRepository, restartSessions, type TestServices } from "@vibest/testkit/session"
 import { idleSession, sessionWorktree, runInput, sqlNotices, test } from "@vibest/testkit/sessions-helpers"
 import { Deferred, Effect, FileSystem } from "effect"
 import { SqlClient } from "effect/sql"
-
-import { projectOf } from "../../core/fakes/directory.ts"
-import { AGY, CLAUDE, PI } from "../../core/fakes/harnesses.ts"
-import { until, processEnds, settled } from "../../core/fakes/observe.ts"
-import { KIND as RUNTIME } from "../../runtime-herdr/src/terminal-runtime.ts"
 
 const nextVibestd = (done: Effect.Effect<boolean, never, TestServices>) =>
   Effect.gen(function* () {

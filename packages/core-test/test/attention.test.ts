@@ -2,6 +2,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { AttentionStore } from "@vibest/core/attention/store"
 import { Bus, equalToReplay } from "@vibest/core/bus"
 import { Database } from "@vibest/core/database/database"
+import { projectOf } from "@vibest/core/fakes/directory"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { IssueStore } from "@vibest/core/issue/store"
 import { ProjectStore } from "@vibest/core/project/store"
@@ -14,8 +15,6 @@ import { memorySqlite } from "@vibest/testkit/bun"
 import { session, testIdentity, testIdentityLayer } from "@vibest/testkit/unit-helpers"
 import { Effect, Layer } from "effect"
 import { SqlClient } from "effect/sql"
-
-import { projectOf } from "../../core/fakes/directory.ts"
 
 const LEAD = Session.Id.make("ses_ffffffffffff0aaaaaaaaaaaaa")
 const ASKER = Session.Id.make("ses_ffffffffffff0bbbbbbbbbbbbb")
