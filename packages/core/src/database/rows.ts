@@ -6,8 +6,8 @@ import { type Terminal, TerminalTarget } from "@vibest/schema/terminal"
 import { Schema } from "effect"
 
 const NewSessionFields = {
-  id: Schema.String,
-  projectId: Schema.String,
+  id: SessionId,
+  projectId: ProjectId,
   agent: Schema.String,
   harnessId: Schema.String,
   harnessSessionId: Schema.NullOr(Schema.String),

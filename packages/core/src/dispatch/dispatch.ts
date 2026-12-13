@@ -1,11 +1,13 @@
 import { messageOf } from "@vibest/schema/error"
 import { sessionLabel } from "@vibest/schema/id"
 import { ProcessEvent } from "@vibest/schema/process-event"
+import { Project } from "@vibest/schema/project"
 import {
   ExecutionAllocationFailed,
   describeRun,
   NoCallingSession,
   NoHarnessChosen,
+  Session,
   SessionNotFound,
   runnableNote,
   type RuntimeMachine,
@@ -316,8 +318,10 @@ export const make = Effect.gen(function* () {
       const toLinks = yield* Effect.forEach(input.to ?? [], resolveLink)
       const withLinks = yield* Effect.forEach(input.with ?? [], resolveLink)
 
-      const id = input.id ?? (yield* sessionStore.newSessionId)
-      const { files, owned: attachmentsOwned } = yield* attach(input.projectId, id, input.files ?? [])
+      const id = input.id === undefined ? yield* sessionStore.newSessionId : Session.Id.make(input.id)
+
+      const projectId = Project.Id.make(input.projectId)
+      const { files, owned: attachmentsOwned } = yield* attach(projectId, id, input.files ?? [])
 
       const issues = boundIssue && [{ ref: `I-${boundIssue.number}`, title: boundIssue.title }]
       const prompt = secrets.redact(input.prompt)
@@ -457,7 +461,7 @@ export const make = Effect.gen(function* () {
 
                   const inserted = yield* transaction(
                     Effect.gen(function* () {
-                      const inserted = yield* sessionStore.insertSession(draft, input.projectId, {
+                      const inserted = yield* sessionStore.insertSession(draft, projectId, {
                         cwd,
                         task,
                         parentSessionId: input.parentSessionId,
@@ -469,7 +473,7 @@ export const make = Effect.gen(function* () {
                       if (inserted === true && boundIssue !== undefined)
                         yield* issueStore
                           .update(
-                            input.projectId,
+                            projectId,
                             boundIssue.issueId,
                             { addSessions: [id] },
                             input.parentSessionId === undefined

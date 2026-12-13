@@ -3,6 +3,7 @@ import { entryLabel } from "@vibest/schema/id"
 import type { PageRequest } from "@vibest/schema/page"
 import type { Routing } from "@vibest/schema/plugin"
 import { ProcessEvent } from "@vibest/schema/process-event"
+import { Project } from "@vibest/schema/project"
 import { type ExecutionState, type HarnessId } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
 import type { TerminalTarget } from "@vibest/schema/terminal"
@@ -134,7 +135,7 @@ export const make = Effect.gen(function* () {
     insertSession: Effect.fn("SessionStore.insertSession")(
       (
         row: Omit<NewSession, "projectId">,
-        project: string,
+        project: Project.Id,
         {
           cwd = "",
           task,
