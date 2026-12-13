@@ -1,5 +1,4 @@
-import { Session } from "@vibest/schema"
-import { SessionId } from "@vibest/schema/id"
+import { Session } from "@vibest/schema/session"
 import {
   Cause,
   Context as Services,
@@ -126,9 +125,9 @@ const SUPPORTED = [
 const unsupported = (domain: string, name: PropertyKey) =>
   Effect.die(new Error(`unsupported hook ${domain}.hook(${JSON.stringify(String(name))}); supported: ${SUPPORTED}`))
 
-const sendCall = Schema.decodeUnknownSync(Schema.Struct({ sessionId: SessionId, input: SendInput }))
+const sendCall = Schema.decodeUnknownSync(Schema.Struct({ sessionId: Session.WireExact, input: SendInput }))
 
-const stopCall = Schema.decodeUnknownSync(Schema.Struct({ sessionId: SessionId }))
+const stopCall = Schema.decodeUnknownSync(Schema.Struct({ sessionId: Session.WireExact }))
 
 const info = Schema.decodeUnknownSync(Session.Info)
 

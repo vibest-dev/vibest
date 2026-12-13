@@ -9,7 +9,7 @@ import {
 } from "@vibest/schema/durable-event-manifest"
 import { SessionId } from "@vibest/schema/id"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Cause, Effect, FileSystem, Layer, Predicate, type PubSub, type Scope, Stream } from "effect"
+import { Cause, Effect, FileSystem, Layer, Predicate, type PubSub, Schema, type Scope, Stream } from "effect"
 
 import { Agents } from "../agent/registry.ts"
 import { Bus, type BusEvent } from "../bus.ts"
@@ -82,6 +82,8 @@ export const factsFor = (bus: Bus.Interface, plugin: string): VibestPlugin.Event
   return subscribe
 }
 
+const isLocalSessionId = Schema.is(SessionId)
+
 const sessionsFor = (
   infos: Infos.Interface,
   sends: Sends.Interface,
@@ -99,11 +101,14 @@ const sessionsFor = (
       Effect.asVoid,
       Effect.mapError((e) => new VibestPlugin.SessionSendFailed({ message: e.message })),
     ),
-  stop: (id, options) =>
-    archive.stop(SessionId.make(id), { type: "plugin", plugin }, options?.idleSinceAt).pipe(
+  stop: (id, options) => {
+    if (!isLocalSessionId(id)) return Effect.fail(new VibestPlugin.SessionStopFailed({ message: `no session ${id}` }))
+
+    return archive.stop(id, { type: "plugin", plugin }, options?.idleSinceAt).pipe(
       Effect.map((out) => out.stopped),
       Effect.mapError((e) => new VibestPlugin.SessionStopFailed({ message: e.message })),
-    ),
+    )
+  },
 })
 
 export const make = Effect.gen(function* () {

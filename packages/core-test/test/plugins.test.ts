@@ -8,6 +8,8 @@ import { Plugin as PromisePlugin, ToolRefused as PromiseToolRefused } from "@vib
 import {
   SessionRefused as PluginRefused,
   Plugin,
+  SessionSendFailed,
+  SessionStopFailed,
   ToolRefused,
   type SessionStartBefore,
   type ToolExecuteBefore,
@@ -623,6 +625,56 @@ const watcher = Plugin.define({
       Effect.asVoid,
     ),
 })
+
+it.effect("qualified session addresses fail as typed operations for both public plugin forms", () =>
+  Effect.gen(function* () {
+    const id = "mb/ses_0123456789abABCDEFGHIJKLMN"
+    const effect: Array<unknown> = []
+    const promise: Array<unknown> = []
+    const reads: Array<string> = []
+
+    const layer = testLayer({
+      plugins: [
+        toBuiltin({
+          id: "effect-probe",
+          effect: ({ session }) =>
+            Effect.gen(function* () {
+              effect.push(yield* session.send(id, { text: "hi" }).pipe(Effect.flip, Effect.orDie))
+              effect.push(yield* session.stop(id).pipe(Effect.flip, Effect.orDie))
+            }),
+        }),
+        toBuiltin({
+          id: "promise-probe",
+          setup: async ({ session }) => {
+            await session.send(id, { text: "hi" }).catch((error: Error) => promise.push(error))
+            await session.stop(id).catch((error: Error) => promise.push(error))
+          },
+        }),
+      ],
+      sessionStore: (store) => ({
+        ...store,
+        getSession: (key) => {
+          reads.push(key)
+
+          return store.getSession(key)
+        },
+      }),
+    })
+
+    yield* Effect.void.pipe(Effect.provide(layer))
+
+    for (const [send, stop] of [effect, promise]) {
+      assert.instanceOf(send, SessionSendFailed)
+      assert.instanceOf(stop, SessionStopFailed)
+      assert.strictEqual(send.message, `no session ${id}`)
+      assert.strictEqual(stop.message, `no session ${id}`)
+    }
+
+    assert.include(promise[0], { pluginId: "promise-probe", operation: "session.send" })
+    assert.include(promise[1], { pluginId: "promise-probe", operation: "session.stop" })
+    assert.isEmpty(reads)
+  }),
+)
 
 describe("plugins: event.subscribe", () => {
   test(

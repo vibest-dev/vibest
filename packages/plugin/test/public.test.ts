@@ -156,6 +156,8 @@ test("session.send and session.stop decode their input and name the wrong field;
         await ctx.session.send(id, { text: "hi" })
         await ctx.session.send(id, JSON.parse('{ "text": 42 }')).catch((e: Error) => outcomes.push(e.message))
         await ctx.session.stop("not-a-session").catch((e: Error) => outcomes.push(e.message))
+        await ctx.session.send("mb/ses_0123", { text: "hi" }).catch((e: Error) => outcomes.push(e.message))
+        await ctx.session.stop("mb/ses_0123").catch((e: Error) => outcomes.push(e.message))
         await Promise.resolve()
           .then(() => ctx.session.hook(JSON.parse('"end.after"'), () => {}))
           .catch((e: Error) => outcomes.push(e.message))
@@ -171,7 +173,9 @@ test("session.send and session.stop decode their input and name the wrong field;
   expect(outcomes[0]).toContain("session.send")
   expect(outcomes[0]).toContain('["input"]["text"]')
   expect(outcomes[1]).toContain('["sessionId"]')
-  expect(outcomes[2]).toContain('supported: session.hook("start.before")')
+  expect(outcomes[2]).toContain('["sessionId"]')
+  expect(outcomes[3]).toContain('["sessionId"]')
+  expect(outcomes[4]).toContain('supported: session.hook("start.before")')
 })
 
 class Internal extends Services.Service<Internal, { readonly secret: string }>()("vibest/Test/Internal") {}
