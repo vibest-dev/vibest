@@ -44,8 +44,8 @@ vibestd, herdr and herdr-core are never touched.
 ## 2. Layers
 
 **L0, already automated, no keys.** `pnpm test`;
-`pnpm verify` runs build, typecheck and test, installs vibest as a user does (install.sh from a release archive, and npm
-from the packed `@vibest/cli`, both while the unit tests run), then runs the gate on the curl install and, at the same
+`pnpm verify` runs build, typecheck and test in order, then installs vibest both ways in parallel (install.sh from a
+release archive and npm from the packed `@vibest/cli`). It runs the gate on the curl install and, at the same
 time, the install and launch checks on the npm install (`NPM_CHECKS` in tools/verify/src/verify.ts). A skip fails the
 run (tools/verify/README.md).
 

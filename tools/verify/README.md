@@ -23,8 +23,10 @@ verify's results as evidence.
 A failed build, typecheck, test, pack or install stops the run; a failed E2E leg does not stop the other leg, and the
 run fails at the end naming each failed leg:
 
-1. `pnpm run build` (Turborepo, cached), then at the same time: `pnpm run typecheck` and `pnpm run test` (skipped when
-   areas or ids are given), and each way a user installs vibest, into a temp directory, with nothing from this checkout:
+1. Run the selected gates in order: `build`, `typecheck`, `test`. Giving areas or ids skips typecheck and test.
+   Tests and packing can both rebuild `dist/library`, so packing waits for the gates even when `build` is omitted.
+   With `--no-cache`, packing reuses a successful build from this run. The two install paths run in parallel in
+   temporary directories:
    - **curl**: this platform's release archive (`script/build-archive.ts`), installed by `install.sh` run as
      `curl … | sh` with its internal arguments: `--from` the archive's folder, `--root` the temp directory, and `--releases`
      a `file://` stand-in that names this checkout's version as the latest, so the install's update check and

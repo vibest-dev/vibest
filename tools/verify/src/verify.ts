@@ -187,11 +187,13 @@ if (curlLeg && !has("archive") && !fs.existsSync(path.join(release, `vibest-${ta
   process.exit(1)
 }
 
-if (has("build") && !(await run("build", ["pnpm", "run", "build"], { env: gateEnv }))) process.exit(1)
+const gates = only.length === 0 ? ["build", "typecheck", "test"] : ["build"]
+
+for (const gate of gates) {
+  if (has(gate) && !(await run(gate, ["pnpm", "run", gate], { env: gateEnv }))) process.exit(1)
+}
 
 await all([
-  ...(only.length === 0 && has("typecheck") ? [run("typecheck", ["pnpm", "run", "typecheck"], { env: gateEnv })] : []),
-  ...(only.length === 0 && has("test") ? [run("test", ["pnpm", "run", "test"], { env: gateEnv })] : []),
   steps([...archiveSteps, ...curlSteps]),
   (async () => {
     if (has("pack") && !alreadyPacked) {
@@ -205,12 +207,12 @@ await all([
         ...(excludeArchive ? ["--exclude-archive", excludeArchive] : []),
       ]
 
-      const pack = (pkg: string, args: ReadonlyArray<string>) =>
-        run(`pack ${pkg}`, ["pnpm", "exec", "turbo", "run", "pack:npm", `--filter=${pkg}`, "--", ...args], {
-          env: gateEnv,
-        })
+      const reuseBuild = noCache && has("build") ? ["--only", "--cache=local:,remote:"] : []
 
-      if (!(await pack("@vibest/cli", cliPackArgs))) return false
+      const pack = (title: string, ...args: ReadonlyArray<string>) =>
+        run(`pack ${title}`, ["pnpm", "exec", "turbo", "run", "pack:npm", ...reuseBuild, ...args], { env: gateEnv })
+
+      if (!(await pack("@vibest/cli", "--filter=@vibest/cli", "--", ...cliPackArgs))) return false
       fs.cpSync(path.join(cliDist, "npm"), packs, { recursive: true })
 
       if (packAlsoBuildsArchives) fs.cpSync(path.join(cliDist, "github"), release, { recursive: true })
@@ -218,14 +220,7 @@ await all([
       if (releasePack) {
         const libraries = ["@vibest/schema", "@vibest/plugin"]
 
-        if (
-          !(await run(
-            "pack libraries",
-            ["pnpm", "exec", "turbo", "run", "pack:npm", ...libraries.flatMap((name) => ["--filter", name])],
-            { env: gateEnv },
-          ))
-        )
-          return false
+        if (!(await pack("libraries", ...libraries.flatMap((name) => ["--filter", name])))) return false
 
         for (const name of libraries)
           fs.cpSync(path.join(root, "packages", name.slice("@vibest/".length), "dist/npm"), packs, { recursive: true })
