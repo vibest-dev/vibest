@@ -31,7 +31,7 @@ export {
 
 export const SendInput = Session.SendInput
 
-export type SessionSend = typeof SendInput.Type
+export type SendInput = typeof SendInput.Type
 
 export type SessionStop = PluginContext.StopInput
 

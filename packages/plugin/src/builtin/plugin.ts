@@ -8,10 +8,10 @@ import type {
   MachineHooks,
   MachineNote,
   PluginOptions,
+  SendInput,
   Session,
   SessionFailures,
   SessionHooks,
-  SessionSend,
   SessionSendFailed,
   SessionStop,
   SessionStopFailed,
@@ -47,7 +47,7 @@ export interface SessionDomain {
   readonly get: (id: string) => Effect.Effect<Session.Info | undefined>
   readonly status: (id: string) => Effect.Effect<Session.Status | undefined>
   readonly sentIn: (sessionId: string, executionId: number) => Effect.Effect<number>
-  readonly send: (sessionId: string, input: SessionSend) => Effect.Effect<void, SessionSendFailed>
+  readonly send: (sessionId: string, input: SendInput) => Effect.Effect<void, SessionSendFailed>
   readonly stop: (id: string, options?: SessionStop) => Effect.Effect<boolean, SessionStopFailed>
 }
 

@@ -7240,6 +7240,22 @@ func (v *SessionStatus) UnmarshalJSON(data []byte) error {
 
 type SessionStatuses = map[string]json.RawMessage
 
+type Spilled struct {
+	Truncated  bool   `json:"truncated"`
+	OutputFile string `json:"outputFile"`
+	ByteCount  int64  `json:"byteCount"`
+	OutputType string `json:"outputType"`
+	ItemCount  *int64 `json:"itemCount,omitzero"`
+}
+
+func (v Spilled) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *Spilled) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type StoredEventDurable struct {
 	AggregateId string `json:"aggregateId"`
 	Seq         int64  `json:"seq"`

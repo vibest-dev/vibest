@@ -10,7 +10,8 @@ vibest means to keep; members under `experimental` may change or go in any relea
 ## A plugin
 
 A plugin is a module whose default export is `Plugin.define(...)` in one of two forms with the same capabilities:
-the Effect form `{ id, effect }`, which vibest prefers, or the Promise form `{ id, setup }`. The Promise form is
+the Effect form `{ id, effect }`, which vibest prefers, or the Promise form `{ id, setup }`. Exactly one of `effect`
+or `setup` is required: both together, or neither, is refused by `Plugin.define` and by the loader. The Promise form is
 built on the Effect form: every member, type, hook name and check on this page is the same in both, only the way a
 result comes back differs.
 
@@ -107,7 +108,7 @@ type Cleanup = () => Promise<void> | void
   `effect` (`effect` and `effect/<Module>` for each top-level module) and `@vibest/plugin`; do not bundle them. Any
   other dependency the plugin bundles or installs itself (a folder plugin may have its own `node_modules`). vibest's
   internal modules are not provided and fail to import.
-- A module whose default export is anything else is listed as failed with
+- A module whose default export is anything else, or that names both `effect` and `setup`, is listed as failed with
   `must export default Plugin.define({ id, effect }) or Plugin.define({ id, setup }) from @vibest/plugin`.
 
 ### Where the file goes and how it is enabled
@@ -144,15 +145,19 @@ interface Context {
       name: Name,
       callback: (event: SessionHooks[Name]) => Effect.Effect<void, SessionRefused>,
     ) => Effect.Effect<Registration, never, Scope.Scope>
-    readonly list: () => Effect.Effect<ReadonlyArray<SessionInfo>>
-    readonly get: (sessionId: string) => Effect.Effect<SessionInfo | undefined>
-    readonly send: (sessionId: string, input: SendInput) => Effect.Effect<void, SessionSendFailed>
+    readonly list: () => Effect.Effect<ReadonlyArray<Session.Info>>
+    readonly get: (sessionId: string) => Effect.Effect<Session.Info | undefined>
+    readonly send: (sessionId: string, input: Session.SendInput) => Effect.Effect<void, SessionSendFailed>
     readonly stop: (sessionId: string) => Effect.Effect<boolean, SessionStopFailed>
   }
   readonly event: {
-    readonly subscribe: <T extends EventType = EventType>(input?: {
-      readonly types?: ReadonlyArray<T>
-    }) => Stream.Stream<EventOf<T>>
+    readonly subscribe: {
+      (): Stream.Stream<EventOf<EventType>>
+      <const T extends readonly [EventType, ...ReadonlyArray<EventType>]>(input: {
+        readonly types: T
+      }): Stream.Stream<EventOf<T[number] & EventType>>
+      (input?: { readonly types?: ReadonlyArray<EventType> }): Stream.Stream<EventOf<EventType>>
+    }
   }
   readonly agent: {
     readonly hook: <Name extends keyof AgentHooks>(
@@ -286,7 +291,8 @@ an archived session is omitted. `get(sessionId)` answers one session, stopped or
 when the id is unknown.
 
 ```ts
-type SessionInfo = {
+// Session.Info
+{
   readonly sessionId: string
   readonly projectId: string
   readonly parentSessionId: string | null
@@ -324,7 +330,8 @@ type SessionInfo = {
 ### `session.send`
 
 ```ts
-type SendInput = {
+// Session.SendInput
+{
   readonly text: string
   readonly requestId?: string
 }
@@ -357,7 +364,9 @@ It can stop a root session. A session that is not running answers `false`. An ar
 
 ```ts
 subscribe(): Stream.Stream<EventOf<EventType>>
-subscribe<const T extends readonly [EventType, ...EventType[]]>(input: { readonly types: T }): Stream.Stream<EventOf<T[number]>>
+subscribe<const T extends readonly [EventType, ...ReadonlyArray<EventType>]>(input: {
+  readonly types: T
+}): Stream.Stream<EventOf<T[number] & EventType>>
 subscribe(input?: { readonly types?: ReadonlyArray<EventType> }): Stream.Stream<EventOf<EventType>>
 ```
 
@@ -372,9 +381,9 @@ Every fact has this envelope:
 
 ```ts
 type Event<T extends EventType> = {
-  readonly id: string
+  readonly eventId: string
   readonly type: T
-  readonly created: number
+  readonly createdAt: number
   readonly durable: { readonly aggregateId: string; readonly seq: number; readonly version: number }
   readonly data: /* the payload below */
 }
@@ -430,7 +439,8 @@ type Failure = { readonly message: string; readonly kind?: "limit"; readonly res
 | `machine.removed`                                | `name`                                                                                                             | it was removed                                |
 
 Optional fields (`?`) are left out when not set. Times are ms since the epoch; ids of executions and messages are
-integers.
+integers. A fact's own id is `eventId` and its time is `createdAt`, the same fields as `GET /api/event`. `id` and
+`created` are not on the fact; the stored event still uses them.
 
 The HTTP event stream (`GET /api/event`) carries the same events with the same payloads.
 
