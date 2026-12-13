@@ -17,12 +17,13 @@ import {
 } from "@vibest/plugin/builtin"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { toBuiltin } from "@vibest/plugin/public/adapter"
+import { Session as PublicSession } from "@vibest/schema"
 import { isPublicEventType, type PublicDurableEvent } from "@vibest/schema/durable-event-manifest"
 import { agentsLayer } from "@vibest/testkit/agents"
 import { memoryPluginHost } from "@vibest/testkit/bun"
 import * as Platform from "@vibest/testkit/platform"
 import { makePlugins } from "@vibest/testkit/session"
-import { makeRepository, testLayer, type TestOptions, type TestServices } from "@vibest/testkit/session"
+import { makeRepository, PluginHost, testLayer, type TestOptions, type TestServices } from "@vibest/testkit/session"
 import { Deferred, Effect, Exit, Fiber, FileSystem, Layer, Option, Path, type Scope, Stream } from "effect"
 import { TestClock } from "effect/testing"
 
@@ -625,6 +626,44 @@ const watcher = Plugin.define({
       Effect.asVoid,
     ),
 })
+
+test(
+  "public Effect and Promise session.list and get expose only the public session projection",
+  Effect.gen(function* () {
+    const sessions = yield* Session.Service
+    const { sessionId } = yield* sessions.run(yield* runInput(yield* makeRepository, { harness: "pi" }))
+    const internal = yield* until(sessions.get(sessionId), (s) => s.terminal !== null)
+    assert.isNotEmpty(internal.routing?.trace)
+    assert.isNotEmpty(internal.task)
+    const views: Array<PublicSession.Info | undefined> = []
+
+    yield* (yield* PluginHost).load([
+      toBuiltin({
+        id: "effect-views",
+        effect: ({ session }) =>
+          Effect.gen(function* () {
+            views.push((yield* session.list())[0], yield* session.get(sessionId))
+          }),
+      }),
+      toBuiltin({
+        id: "promise-views",
+        setup: async ({ session }) => {
+          views.push((await session.list())[0], await session.get(sessionId))
+        },
+      }),
+    ])
+
+    const keys = Object.keys(PublicSession.Info.fields)
+    assert.lengthOf(views, 4)
+
+    for (const view of views) {
+      assert.ok(view)
+      assert.strictEqual(view.sessionId, sessionId)
+      assert.sameMembers(Object.keys(view), keys)
+      assert.sameMembers(Object.keys(JSON.parse(JSON.stringify(view))), keys)
+    }
+  }),
+)
 
 it.effect("qualified session addresses fail as typed operations for both public plugin forms", () =>
   Effect.gen(function* () {
