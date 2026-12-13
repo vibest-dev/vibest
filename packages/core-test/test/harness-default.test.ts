@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
+import { Plugin } from "@vibest/plugin/builtin"
 import { agentsLayer } from "@vibest/testkit/agents"
 import { memoryPluginHost } from "@vibest/testkit/bun"
 import { makePlugins } from "@vibest/testkit/session"
@@ -7,6 +8,7 @@ import { Effect } from "effect"
 
 import { harnessesLayer, runtimesLayer, subscriptionsLayer } from "../../core/fakes/harnesses.ts"
 import { harnessDefaultPlugin } from "../../plugin-builtins/src/harness-default.ts"
+import { candidate, host } from "./plugin-host.ts"
 
 const event = (harness: string | undefined, claude: boolean) => ({
   directory: "/r",
@@ -52,6 +54,84 @@ const chosen = (harness: string | undefined, claude: boolean, saved?: string) =>
   )
 
 describe("vibest.harness-default", () => {
+  it.effect("routers see selections before parent and global defaults, in hook order", () =>
+    host((h) =>
+      Effect.gen(function* () {
+        const parent = { harness: "pi", provider: "first", model: "m1" }
+        const root = event(undefined, true)
+        const child = { ...root, parentSessionId: "ses_parent" }
+
+        const router = Plugin.define({
+          id: "router",
+          effect: (ctx) =>
+            ctx.session.hook("start.before", (e) =>
+              Effect.sync(() => {
+                if (e.prompt === "clear") e.model = undefined
+
+                if (e.harness !== undefined || e.provider !== undefined || e.model !== undefined) return
+
+                if (e.prompt === "switch") e.harness = "claude"
+
+                if (e.prompt === "same") e.harness = "pi"
+
+                if (e.prompt === "edit") e.provider = "second"
+              }),
+            ),
+        })
+
+        const later = Plugin.define({
+          id: "later",
+          effect: (ctx) =>
+            ctx.session.hook("start.before", (e) =>
+              Effect.sync(() => {
+                if (e.provider === "second") e.model = "m2"
+              }),
+            ),
+        })
+
+        yield* h.activate([
+          candidate("default", "1", harnessDefaultPlugin()),
+          candidate("router", "1", router),
+          candidate("later", "1", later),
+        ])
+
+        assert.deepInclude(yield* h.service.start(root), {
+          harness: "claude",
+          decisions: { harness: "vibest.harness-default" },
+        })
+        assert.deepInclude(yield* h.service.start({ ...root, prompt: "same" }), {
+          harness: "pi",
+          decisions: { harness: "router" },
+        })
+        assert.deepInclude(yield* h.service.start(child, parent), parent)
+        assert.deepInclude(yield* h.service.start({ ...child, provider: "other" }, parent), {
+          ...parent,
+          provider: "other",
+        })
+        assert.deepInclude(yield* h.service.start({ ...child, model: "m3" }, parent), { ...parent, model: "m3" })
+        assert.deepInclude(yield* h.service.start({ ...child, prompt: "clear", model: "m3" }, parent), {
+          ...parent,
+          model: undefined,
+        })
+        assert.deepInclude(yield* h.service.start({ ...child, prompt: "edit" }, parent), {
+          harness: "pi",
+          provider: "second",
+          model: "m2",
+          decisions: { provider: "router", model: "later" },
+        })
+
+        for (const [prompt, harness] of Object.entries({ switch: "claude", same: "pi" })) {
+          assert.deepInclude(yield* h.service.start({ ...child, prompt }, parent), {
+            harness,
+            provider: undefined,
+            model: undefined,
+            decisions: { harness: "router" },
+          })
+        }
+      }),
+    ),
+  )
+
   it.effect("chooses claude only when the harness is unset and claude is available", () =>
     Effect.gen(function* () {
       assert.strictEqual(yield* chosen(undefined, true), "claude")

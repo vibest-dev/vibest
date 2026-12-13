@@ -292,8 +292,8 @@ export const make = Effect.gen(function* () {
         input.harness === undefined && parent !== undefined
           ? {
               harness: harnessIdOf(parent),
-              provider: input.provider ?? parent.process?.provider ?? undefined,
-              model: input.model ?? parent.process?.model ?? undefined,
+              provider: parent.process?.provider ?? undefined,
+              model: parent.process?.model ?? undefined,
             }
           : undefined
 
@@ -367,10 +367,7 @@ export const make = Effect.gen(function* () {
         if (rt.splits !== true) return yield* refuseSplit(`${rt.id} has no split`)
       }
 
-      const inheritedFrom =
-        inherit !== undefined && Object.keys(decision.decisions).length === 0 && decision.harness === inherit.harness
-          ? parent?.id
-          : undefined
+      const inheritedFrom = inherit === undefined ? undefined : parent?.id
 
       const routed = (e: HarnessUnavailable) =>
         Effect.gen(function* () {
