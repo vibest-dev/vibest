@@ -183,16 +183,69 @@ func TestApiResolvesLocalPathsAgainstTheCallerDirectoryAndSendsMachine(t *testin
 	}
 }
 
+func TestApiOpenReadsForwardWithoutALocalProjectOrAWidenedSession(t *testing.T) {
+	h := newHarness(t, false)
+	issue := `{"issueId":"iss_1","projectId":"prj_1","number":1,"title":"Ship","status":"todo","sessions":[],"artifacts":[],"createdAt":1,"updatedAt":2}`
+	page := `{"data":[],"cursor":{}}`
+	bodies := map[string]string{
+		"issue.get":       `{"issue":` + issue + `,"sessions":[]}`,
+		"issue.list":      page,
+		"attention.list":  page,
+		"automation.list": page,
+		"worktree.list":   page,
+		"session.list":    `{"data":[],"cursor":{},"machines":[]}`,
+		"session.status":  `{}`,
+	}
+	run := func(env, id string) map[string]string {
+		_ = os.Remove(h.sock)
+		server := spawnScriptedServer(t, h.sock, ok200(pingReply(true)), ok200(bodies[id]))
+		args := []string{"api", id, "--machine", "mini"}
+		if id == "issue.get" {
+			args = append(args, "--issue-id", "iss_1")
+		}
+		var out outcome
+		if env == "" {
+			out = h.run(t, args)
+		} else {
+			out = h.run(t, args, env)
+		}
+		reqs := server.wait(t)
+		if out.Code != 0 || len(reqs) != 2 {
+			t.Fatalf("%s %q %+v requests %d", env, id, out, len(reqs))
+		}
+		return reqs[1].Headers
+	}
+	for id := range bodies {
+		headers := run("", id)
+		if headers["vibest-machine"] != "mini" || headers["vibest-project-id"] != "" || headers["vibest-session-id"] != "" {
+			t.Fatalf("user %s %+v", id, headers)
+		}
+	}
+	session := run("VIBEST_SESSION_ID=ses_caller", "session.list")
+	if session["vibest-machine"] != "mini" || session["vibest-project-id"] != "" || !strings.Contains(session["vibest-session-id"], "ses_caller") {
+		t.Fatalf("session %+v", session)
+	}
+	for _, args := range [][]string{
+		{"api", "issue.update", "--machine", "mini", "--issue-id", "iss_1"},
+		{"api", "attention.open", "--machine", "mini", "--summary", "Help"},
+	} {
+		_ = os.Remove(h.sock)
+		if out := h.run(t, args); out.Code != 2 {
+			t.Fatalf("%q %+v", args, out)
+		}
+	}
+}
+
 func TestApiOffersMachineOnlyWhenTheCallForwardsWithoutALocalProject(t *testing.T) {
 	c := readContract(t)
 	here := map[string]bool{}
-	project := map[string]bool{}
+	scoped := map[string]bool{}
 	for _, methods := range c.Paths {
 		for _, operation := range methods {
 			here[operation.ID] = operation.Here != ""
 			for _, parameter := range operation.Parameters {
-				if parameter.In == "header" && parameter.Name == "vibest-project-id" {
-					project[operation.ID] = true
+				if parameter.In == "header" && parameter.Name == "vibest-project-id" && operation.Project != "open" {
+					scoped[operation.ID] = true
 				}
 			}
 		}
@@ -204,7 +257,7 @@ func TestApiOffersMachineOnlyWhenTheCallForwardsWithoutALocalProject(t *testing.
 				own = true
 			}
 		}
-		want := !here[op.ID] && !project[op.ID] && !own
+		want := !here[op.ID] && !scoped[op.ID] && !own
 		if op.Machine != want {
 			t.Errorf("%s: Machine %v, want %v", op.ID, op.Machine, want)
 		}

@@ -17,6 +17,7 @@ import {
   Option,
   Ref,
   Result,
+  Schema,
   Semaphore,
 } from "effect"
 
@@ -34,7 +35,7 @@ import { SessionStore } from "../session/store.ts"
 import { ToolOutput } from "../tool-output.ts"
 import { AutomationCode } from "./code.ts"
 import { AutomationEventStream } from "./event.ts"
-import { FAILED_RETRY, LATE_AFTER, createExecutor } from "./execute.ts"
+import { type CheckedTarget, DeliverySessionId, FAILED_RETRY, LATE_AFTER, createExecutor } from "./execute.ts"
 import { AutomationNotice } from "./notice.ts"
 import {
   computeInitialDue,
@@ -69,6 +70,10 @@ const TICK_CONCURRENCY = 4
 const TIMER_KEY = "automation.next"
 
 const misfitReason = (problems: string) => `its script does not fit the current CodeMode API:\n${problems}`
+
+const checkedSend = (sessionId: DeliverySessionId): CheckedTarget => ({ type: "send", sessionId })
+
+const acceptSession = (id: string) => Schema.decodeUnknownEffect(DeliverySessionId)(id).pipe(Effect.orDie)
 
 export interface Interface {
   readonly create: (input: CreateRequest) => Effect.Effect<Automation.Info, Automation.InvalidError | ProjectNotFound>
@@ -124,10 +129,8 @@ export const make = Effect.gen(function* () {
   const checkTarget = Effect.fn("Automation.checkTarget")(function* (
     creator: string | undefined,
     projectId: string,
-    target: Automation.Target | undefined,
-  ) {
-    if (target === undefined) return
-
+    target: Automation.Target,
+  ): Effect.fn.Return<CheckedTarget, Automation.InvalidError> {
     if (target.type === "run") {
       if (creator === undefined)
         return yield* new Automation.InvalidError({
@@ -147,10 +150,10 @@ export const make = Effect.gen(function* () {
           message: `The session that created this automation (${creator}) moved to another project`,
         })
 
-      return
+      return target
     }
 
-    if (target.sessionId === creator) return
+    if (target.sessionId === creator) return checkedSend(yield* acceptSession(target.sessionId))
 
     const id = yield* sessionStore
       .resolveSession(target.sessionId)
@@ -160,6 +163,8 @@ export const make = Effect.gen(function* () {
       return yield* new Automation.InvalidError({
         message: `${id} belongs to another project; an automation sends only to a session of its own project (${projectId})`,
       })
+
+    return checkedSend(yield* acceptSession(id))
   })
 
   const notifyPaused = AutomationNotice.make({
@@ -167,7 +172,18 @@ export const make = Effect.gen(function* () {
     attention,
     projectOf: (info) => projectOfAutomation(info),
     projectOfSession: (sessionId) =>
-      sessionStore.sessionIdentity(sessionId).pipe(Effect.map((identity) => identity?.projectId)),
+      sessionStore.resolveSession(sessionId).pipe(
+        Effect.flatMap((id) =>
+          Effect.all({
+            identity: sessionStore.sessionIdentity(id),
+            sessionId: acceptSession(id),
+          }),
+        ),
+        Effect.map(({ identity, sessionId: resolved }) =>
+          identity === undefined ? undefined : { projectId: identity.projectId, sessionId: resolved },
+        ),
+        Effect.orElseSucceed(() => undefined),
+      ),
   })
 
   const folderOf = Effect.fn("Automation.folderOf")(function* (info: Automation.Info) {
@@ -354,7 +370,7 @@ export const make = Effect.gen(function* () {
 
     const { projectId } = input
 
-    yield* checkTarget(creator, projectId, input.target)
+    if (input.target !== undefined) yield* checkTarget(creator, projectId, input.target)
 
     if (input.trigger.type === "event") {
       yield* AutomationEventStream.validateEventTrigger(mcp, input.trigger).pipe(
@@ -506,7 +522,7 @@ export const make = Effect.gen(function* () {
 
       const target = input.target ?? info.target
 
-      yield* checkTarget(Automation.actorSessionId(info.actor), info.projectId, target)
+      if (target !== undefined) yield* checkTarget(Automation.actorSessionId(info.actor), info.projectId, target)
 
       const action: Automation.StoredAction =
         info.action.type === "code"

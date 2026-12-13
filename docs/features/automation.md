@@ -77,7 +77,7 @@ asking: `vibest mcp types` for the tools a script can call now, `vibest automati
 output, `vibest automation update <id> --code-file <file name>` with a fixed file in the codemode folder, or `vibest automation remove <id>`. Exactly one party is told,
 once, at the moment of the pause, in this order: (1) the creating session, when it is live or resumable (not archived);
 (2) only when the creator cannot be reached, the automation's target: a target session (`--send-to`) of the automation's project that is not archived
-receives the notice; (3) only when neither can take it (no creator, a target agent (`--run-agent`), which has no session to
+receives the notice at the session that target resolved to (an exact id or a unique prefix); (3) only when neither can take it (no creator, a target agent (`--run-agent`), which has no session to
 start it under, or the target session archived or gone), an item in the user's attention queue of the automation's project, so the
 user can hand it to a session. The automation stays paused in every case, so the target is activated once per pause, not
 on every failure, and a manual run of an automation that is already paused tells no one again; transient failures keep their backoff and reach this path only when they pause the automation. The reason of the pause chooses the steps the notice gives: a pause caused by the target (gone, archived, in another project, or an agent target whose creating session is gone) gives `vibest automation update <id> --send-to <session>` then `resume`, or removing it and creating it again from a living session; only the other pauses of a code automation give the script steps.
@@ -114,10 +114,7 @@ one the user created, and a session of another project is refused each of them.
 
 ## AUTO13. An automation sends only within its project, as the one who created it
 
-An automation's target session must be a session of the automation's own project. The target is checked when the
-automation is created and when it is updated (a target in another project is refused with `InvalidAutomation` and
-nothing is saved), and again by every delivery: a delivery that finds its target in another project, archived or gone
-pauses the automation, and AUTO10's notice goes out. That notice never goes to a session of another project, and the
+An automation's target session must be a session of the automation's own project. The saved target keeps the reference it was given, an exact session id or a unique prefix of a local one. That reference is resolved once at create, at update and on every delivery, and the send and the unread check use the session id that resolved, not the saved text. The target is checked when the automation is created and when it is updated (another project, an ambiguous prefix or an unknown reference is refused with `InvalidAutomation` and nothing is saved), and again by every delivery: a delivery that finds its target in another project, archived or gone pauses the automation, and AUTO10's notice goes out. That notice never goes to a session of another project, and the
 notice of a prompt automation never starts a session (it goes to the user side instead). A `--run-agent` target starts
 each run as a child of the session that created the automation, in that session's worktree, so every run checks that the
 creating session still exists, is not archived and is in the automation's project; otherwise the automation pauses with

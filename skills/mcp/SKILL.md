@@ -44,7 +44,7 @@ vibest mcp exec [--server <s1> ...] [--input '<json>'] --code-file <file name>
 
 ## Oversized Output Spills (`ToolOutput`)
 
-Tool and CodeMode outputs exceeding **2,000 lines** or **50 KiB** are automatically truncated at UTF-8/grapheme boundaries and spilled in full to a `spill_*` file in your project scratchpad (the exact file path is printed in the truncation notice). Search or slice that file with `rg`, `grep`, `sed`, or `head` instead of reading the entire file into context.
+Tool and CodeMode outputs exceeding **2,000 lines** or **50 KiB** are automatically truncated at UTF-8/grapheme boundaries and spilled in full to a `spill_*` file in your project scratchpad (the exact file path is printed in the truncation notice). Search or slice that file with `rg`, `grep`, `sed`, or `head` instead of reading the entire file into context. This cap is inside the tool result. A later CLI answer over 20 KiB may point at a JSON file that still contains the truncated result; `--full` prints that outer JSON only and does not expand this inner spill.
 
 ## Automations (`vibest automation`)
 

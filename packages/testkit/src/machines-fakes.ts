@@ -286,18 +286,24 @@ export const REMOTE = "git@example.com:o/r.git"
 export const COMMIT = "0123456789abcdef0123456789abcdef01234567"
 export const REPOSITORY = { origin: REMOTE, head: COMMIT, commits: [COMMIT] }
 
-export type Served = typeof served
+type DefaultServed = Layer.Success<ReturnType<typeof served>>
 
-export const repoStack = (net?: Net, options: TestOptions = {}, remote = REMOTE, makeServed: Served = served) =>
+export type Served<R extends DefaultServed = DefaultServed> = (options?: TestOptions) => Layer.Layer<R, any, any>
+
+export const repoStack = <R extends DefaultServed = DefaultServed>(
+  net?: Net,
+  options: TestOptions = {},
+  remote = REMOTE,
+  makeServed?: Served<R>,
+) =>
   Effect.gen(function* () {
     const runs: Array<RunInput> = []
     const transport = net === undefined ? {} : { transport: net.transport() }
+    const serve: Served<R> = makeServed ?? served
+    const layer = serve({ ...transport, ...options, sessions: options.sessions ?? fakeRuns(runs) })
+    const context = yield* Layer.build(layer)
 
-    const context = yield* Layer.build(
-      makeServed({ ...transport, ...options, sessions: options.sessions ?? fakeRuns(runs) }),
-    )
-
-    const run = <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.provideContext(effect, context)
+    const run = <A, E, Req>(effect: Effect.Effect<A, E, Req>) => Effect.provideContext(effect, context)
     const layout = yield* run(Layout)
 
     const db = {
@@ -351,7 +357,14 @@ export const repoStack = (net?: Net, options: TestOptions = {}, remote = REMOTE,
     return { run, db, raw, cli, as, start, runs, directory, project, layout, id: (yield* run(Identity.Service)).id }
   })
 
-export const entryOn = (stack: Effect.Success<ReturnType<typeof repoStack>>) =>
+export const entryOn = <
+  S extends {
+    readonly project: string
+    readonly db: Pick<Effect.Success<ReturnType<typeof repoStack>>["db"], "session">
+  },
+>(
+  stack: S,
+) =>
   Effect.gen(function* () {
     const started = yield* stack.db.session.startRoot(
       stack.project,
@@ -373,8 +386,8 @@ export const ssh = (destination: string) => ({ type: "ssh", destination }) as co
 
 export const onB = (address: string) => address.slice(address.indexOf("/") + 1)
 
-export const twoMachines = (
-  options: { readonly a?: TestOptions; readonly b?: TestOptions; readonly servedA?: Served } = {},
+export const twoMachines = <R extends DefaultServed = DefaultServed>(
+  options: { readonly a?: TestOptions; readonly b?: TestOptions; readonly servedA?: Served<R> } = {},
 ) =>
   Effect.gen(function* () {
     const net = new Net()

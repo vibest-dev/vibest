@@ -95,9 +95,13 @@ manages it. Items marked planned are not built.
   natively when the harness integration polls or subscribes, typed into the terminal otherwise. A row for the user
   is kept and read with `vibest inbox`. A harness that polls (Claude) or subscribes (Pi) pulls its batches when idle;
   any other harness (agy, grok) is typed into, whichever session it runs. Nothing is cleared before a typed
-  message, so a person's draft in the input box is kept; the harness definition's `clearKeys` (agy and grok name their own) are
-  sent only right after vibest interrupts an execution whose input it typed, to remove the cancelled prompt the harness
-  drew back. A row with no session to go to is dropped.
+  message. That does not keep a person's draft unsent: on herdr-core it is submitted with the message once the core's
+  hold after the last key ends, and on herdr and Rex at once. The harness definition's `clearKeys` (agy and grok name their own) follow the tracked open execution after an observed stop.
+  Tracking is `Typed.prompt` for a typed handoff, or `openFirst` for the launch's first message in argv (agy's `--prompt-interactive` included).
+  The stop is observed when the terminal has left working and blocked, or that execution succeeded, failed, or was interrupted, within the stop wait.
+  `session.interrupt`, a steered `session.send`, `session.stop`, and `session.archive` call that interrupt.
+  The keys remove the cancelled prompt the harness drew back, and can erase a draft the person typed during that execution.
+  An unobserved stop sends no keys. A row with no session to go to is dropped.
 - **Delivery is by recipient.** `vibest send <id>` from the user reaches any unfinished session of the same project, the entry session included. A session reaches only sessions it has a directed `session_edge` link to; when its creator has ended, a message goes to the nearest session above it that is still running, on this machine or another. An execution end writes `session.execution.succeeded` (or `session.execution.failed` / `session.execution.interrupted`), and the succeeded event carries the reply
   text, read as `execution.reply` with `vibest result`. vibest's own notices say only what an agent could
   not say itself, and go to its nearest living creator (its parent, else the parent's parent and so on; a creator on another machine through the
@@ -954,7 +958,7 @@ export default Plugin.define({
 `vibest.json` is one JSON document, comments and trailing commas included. Its keys are `plugins`,
 `concurrency` (a list of `{ "max" }` rules), `defaultRuntime` (the CLI's runtime for a `vibest` from a plain terminal,
 runtime-port §4), `defaultHarness` (read by `vibest.harness-default`), `providers` and `codemode`. A key vibest does
-not know is named by `vibest doctor` and ignored. A section that does not decode is named from the file as it is now,
+not know is named by `vibest doctor` and ignored. A provider field OpenCode defines and vibest does not read is named the same way, without its value, and the rest of that provider still applies. A section that does not decode is named from the file as it is now,
 and the other sections still apply. `plugins` and `concurrency` keep the last value that decoded. `codemode` keeps the
 last allowlist that decoded. `providers` fails that call (`InvalidRequest`) and does not apply the bad value.
 `defaultHarness` is unset, so `vibest.harness-default` uses its builtin default. A missing file is an empty config,
@@ -1059,7 +1063,7 @@ script under `${GROK_PLUGIN_ROOT}`: `SessionStart` records the process's own gro
 (`cancelledBy: user`). Prompts and turn ends of another session id (grok's subagents) are not posted, and a report
 naming `subagentType` is ignored. Every hook but the guard prints nothing and exits 0, because grok reads a printed
 decision or exit 2 as a block. vibest gives the session its id with `-s` and resumes it with `-r`; messages are
-typed after `Ctrl+A Ctrl+K` clears the draft (`Esc Esc` opens grok's rewind picker), and `Ctrl+C` interrupts.
+typed without clearing the box first. `Ctrl+A Ctrl+K` follows the tracked open execution (`Typed.prompt` or `openFirst`) after an observed stop (the terminal left working and blocked, or that execution succeeded, failed, or was interrupted, within the stop wait) from interrupt, a steered send, stop, or archive, and can erase a draft typed during that execution; an unobserved stop sends no keys (`Esc Esc` opens grok's rewind picker). Not clearing first does not keep a draft unsent. `Ctrl+C` interrupts.
 
 **OpenCode: a server plugin.** `@vibest/harness-opencode` is an OpenCode 2.4.5 plugin (`server.mjs`, `{ id, setup(ctx) }`)
 that every launch names in `OPENCODE_CONFIG_CONTENT` with the session's OpenCode id, the system prompt file as

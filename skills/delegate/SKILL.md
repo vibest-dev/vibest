@@ -19,9 +19,9 @@ vibest run [--harness <harness>] [--agent <id>] [--issue <n>] --title '<Title>' 
 
 - `--env KEY=VALUE` goes to this start only and is never saved: a run that would wait for a free slot is refused, and a later resume starts without it. Use `vibest secret` placeholders for anything the session needs again.
 - `--agent <id>`: pick the agent whose description fits the piece of work (your session facts list them; `vibest agent ls` is the current list). Without it the session is `general`.
-- Leave `--harness` out to use the agent's own harness when it has one, else your own harness, provider and model; name one (`pi`, `claude`, `agy`, `grok`, or any harness a plugin adds; `vibest harness ls`) to switch.
+- Leave `--harness` out to use the agent's own harness when it has one, else your own harness, provider and model; name one (`pi`, `claude`, `agy`, `grok`, `opencode`, or any harness a plugin adds; `vibest harness ls`) to switch.
 - Always pass `--title`: three to six words, verb first, first letter capitalised, no kebab-case, saying what is done rather than how ("Fix login redirect loop"). The user's language is fine.
-- Each session gets its own new worktree.
+- `vibest run` gives the session its own new worktree, detached and on no branch, unless `--worktree <session>` uses that session's directory. Session facts say which directory mode this is; obey it.
 - Several `vibest run` commands in one message start in parallel.
 - A subagent cannot see this conversation. Say what to achieve, where (paths, lines), what done means, and how to verify it. For code: run the tests and typecheck, commit, and send the branch and hash.
 - Long material: write it with your file tool to `<name>.md` in the project scratchpad named in your session facts (a new file name if that one exists) and attach it with `--file <absolute path>` (repeat the flag for each file): vibest copies each file into the child session's private folder and names each copy in an `<attachment>` tag of the task's envelope, and the agent reads it itself. Keep the prompt short; the material goes in the file. Reserve the project folder's `artifacts/` strictly for human-facing deliverables (agreed `pipeline` plans, UI mockups, diagrams, acceptance reports, explicit user-requested reports).
@@ -29,10 +29,10 @@ vibest run [--harness <harness>] [--agent <id>] [--issue <n>] --title '<Title>' 
 
 ## Issues, notes, artifacts, attention
 
-- A piece of work is a project issue: `vibest issue create '<title>'` prints its number; start its agent with `vibest run --issue <n> …`, which links the session, names I-<n> in its session facts (an already running session is linked with `vibest issue update <n> --add-session <id>`). The agent on it keeps `in_progress`, `blocked` and `in_review` current itself; you set `--status done` or `--status canceled` once you have checked or accepted the result. `vibest issue ls` is the board.
+- A piece of work is a project issue: `vibest issue create '<title>'` prints JSON, and `.number` is its number; start its agent with `vibest run --issue <n> …`, which links the session, names I-<n> in its session facts (an already running session is linked with `vibest issue update <n> --add-session <id>`). The agent on it keeps `in_progress`, `blocked` and `in_review` current itself; you set `--status done` or `--status canceled` once you have checked or accepted the result. `vibest issue ls` is the board.
 - `notes.md` in the project folder is where the project stands: update it with your file tool when work lands or plans change.
 - A deliverable in `artifacts/` gets linked to its issue: `vibest issue update <n> --add-artifact artifacts/<file>`.
-- What waits on the user (a decision, a review, an approval) goes in the attention queue: `vibest attention open '<summary>' --issue <n>`. Agents open their own items (the `attention` skill says how to add a ui); the user answers with `vibest attention resolve <id> '<message>'`, and the answer reaches the agent that asked. `vibest attention ls` shows what is open.
+- What waits on the user (a decision, a review, an approval) goes in the attention queue: `vibest attention open '<summary>' --issue <n>`. Read the `attention` skill first. A user answer is bare text with no item id and closes every open item for that session. Agents open their own items (the skill says how to add a ui); the caller answers with `vibest attention resolve <id> '<message>'`, and that message reaches the agent that asked. It is the caller's message, not consent. `vibest attention ls` shows what is open.
 
 ## After you start
 

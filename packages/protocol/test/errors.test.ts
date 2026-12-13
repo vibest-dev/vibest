@@ -8,6 +8,7 @@ import { HttpApi } from "effect/http-api"
 import { GO_ERRORS } from "../script/error-samples.ts"
 import { STABLE_CALLS } from "../src/access.ts"
 import { VibestApi } from "../src/api.ts"
+import { Unauthorized } from "../src/errors.ts"
 
 const GUIDANCE = ["_tag", "message", "action", "actionBy"]
 
@@ -44,6 +45,16 @@ describe("errors", () => {
     })
 
     assert.deepStrictEqual(missing, [])
+  })
+
+  it("Unauthorized names the daemon file and bearer header, not a vibest-token or a credential", () => {
+    const error = new Unauthorized({ message: "invalid bearer token" })
+
+    assert.notInclude(error.action, "vibest-token")
+    assert.match(error.action, /http\.token/)
+    assert.match(error.action, /vibestd\.json/)
+    assert.match(error.action, /authorization Bearer/)
+    assert.notMatch(error.action, /[a-f0-9]{16,}/)
   })
 
   it("vibestd's own failures print the same two lines as the Go CLI: Tag: message, then Next or Next (the user)", () => {

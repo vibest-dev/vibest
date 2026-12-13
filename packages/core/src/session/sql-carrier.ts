@@ -6,7 +6,6 @@ import type { Bus } from "../bus.ts"
 import type { ProcessStart } from "../database/rows.ts"
 import { HANDOFF_REQUEST, queueInbox } from "../inbox/sql.ts"
 import type { SessionLive } from "./live.ts"
-import { noticeEnvelope } from "./replies.ts"
 import { openExecution, type sessionSql } from "./sql.ts"
 
 export type CarrierChoice = Omit<SessionEvent.HandedOff["data"], "sessionId">
@@ -38,7 +37,7 @@ export const carrierSql = (
         yield* queueInbox(sql, publish, {
           recipient: id,
           sender: { type: "vibest" },
-          text: noticeEnvelope(input),
+          text: input,
           request: `${HANDOFF_REQUEST}${at}`,
           at,
         })

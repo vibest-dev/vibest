@@ -32,6 +32,7 @@ const endpoints = HttpApiGroup.make("server.automation").add(
     error: [Forbidden, ProjectNotFound, InvalidCursor],
   }).pipe(
     described("List automations", "agent", {
+      project: "open",
       codemode: "default",
       cli: {
         command: "automation ls",

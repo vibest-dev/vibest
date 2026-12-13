@@ -6,6 +6,7 @@ describe("forwarding to another machine", () => {
   it("every endpoint is forwarded and admits a remote vibestd, except the vibestd process's own and the machine link's", () => {
     assert.deepStrictEqual(Object.fromEntries([...HERE].toSorted(([a], [b]) => a.localeCompare(b))), {
       "debug.heapDump": "process",
+      "experimental.agent.restart": "process",
       "hook.executionEnd": "process",
       "hook.guard": "process",
       "hook.prompt": "process",

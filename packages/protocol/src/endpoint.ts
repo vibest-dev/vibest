@@ -34,6 +34,7 @@ interface Details {
   readonly cli?: Cli
   readonly here?: Here
   readonly raw?: false
+  readonly project?: "open"
 }
 
 export function described<const A extends AccessLevel>(
@@ -52,6 +53,7 @@ export function described(summary: string, access: AccessLevel, details: Details
           override: {
             "x-vibest-access": access,
             ...(details.raw === false && { "x-vibest-raw": false }),
+            ...(details.project === "open" && { "x-vibest-project": "open" }),
             ...(details.cli && { "x-cli": details.cli }),
           },
         }),
