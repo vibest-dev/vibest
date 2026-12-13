@@ -2,8 +2,9 @@ import { Schema } from "effect"
 
 import { GuidedError } from "./error.ts"
 import { ephemeral, PositiveInt } from "./event.ts"
-import { generatedId, ProjectId, SessionId } from "./id.ts"
+import { generatedId, ProjectId } from "./id.ts"
 import { ProjectFolder } from "./project-folder.ts"
+import { WireExact as SessionWireExact } from "./session-id.ts"
 import { Info as SessionInfo } from "./session.ts"
 
 export * as Issue from "./issue.ts"
@@ -55,7 +56,7 @@ export const Info = Schema.Struct({
   number: PositiveInt,
   title: Schema.NonEmptyString,
   status: Status,
-  sessions: Schema.Array(SessionId),
+  sessions: Schema.Array(SessionWireExact),
   artifacts: Schema.Array(Schema.NonEmptyString),
   createdAt: Schema.Number,
   updatedAt: Schema.Number,

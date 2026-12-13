@@ -1,8 +1,9 @@
 import { Schema } from "effect"
 
 import { GuidedError } from "./error.ts"
-import { generatedId, ProjectId, SessionId } from "./id.ts"
+import { generatedId, ProjectId } from "./id.ts"
 import { Issue } from "./issue.ts"
+import { WireExact as SessionWireExact } from "./session-id.ts"
 
 export * as Attention from "./attention.ts"
 
@@ -43,7 +44,7 @@ export type Messages = typeof Messages.Type
 export const Info = Schema.Struct({
   attentionId: ID,
   projectId: ProjectId,
-  sessionId: Schema.NullOr(SessionId),
+  sessionId: Schema.NullOr(SessionWireExact),
   issueId: Schema.NullOr(Issue.ID),
   summary: Schema.NonEmptyString,
   ui: Schema.NullOr(UI),

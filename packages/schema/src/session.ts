@@ -2,10 +2,14 @@ import { Schema } from "effect"
 
 import { GuidedError } from "./error.ts"
 import { Actor, ephemeral, ExecutionOutcome, SessionActor } from "./event.ts"
-import { address, MachineName, ProjectId, RequestId, SessionId } from "./id.ts"
+import { address, MachineName, ProjectId, RequestId } from "./id.ts"
 import { MachineNote } from "./machine.ts"
 import { Routing } from "./plugin.ts"
-import { Id as AcceptedSessionId, Reference as AcceptedSessionReference } from "./session-id.ts"
+import {
+  Id as AcceptedSessionId,
+  Reference as AcceptedSessionReference,
+  WireExact as AcceptedSessionWireExact,
+} from "./session-id.ts"
 import { SessionRef, Terminal } from "./terminal.ts"
 import { Text } from "./text.ts"
 
@@ -18,6 +22,10 @@ export type Id = typeof Id.Type
 export const Reference = AcceptedSessionReference
 
 export type Reference = typeof Reference.Type
+
+export const WireExact = AcceptedSessionWireExact
+
+export type WireExact = typeof WireExact.Type
 
 export const AgentStatus = Schema.Literals(["idle", "working", "blocked", "unseen_turn", "unknown"])
 
@@ -39,9 +47,9 @@ export const Execution = Schema.Struct({
 export type Execution = typeof Execution.Type
 
 export const Info = Schema.Struct({
-  sessionId: SessionId,
+  sessionId: WireExact,
   projectId: ProjectId,
-  parentSessionId: Schema.NullOr(SessionId),
+  parentSessionId: Schema.NullOr(WireExact),
   title: Schema.String,
   agent: Schema.String,
   harness: Schema.String,
@@ -76,7 +84,7 @@ export const Git = Schema.Union([
 export type Git = typeof Git.Type
 
 export const Status = Schema.Struct({
-  sessionId: SessionId,
+  sessionId: WireExact,
   machine: Schema.optional(MachineName),
   status: AgentStatus,
   finishedTurns: Schema.NullOr(Schema.Number),
@@ -85,7 +93,7 @@ export const Status = Schema.Struct({
 
 export type Status = typeof Status.Type
 
-export const Statuses = Schema.Record(SessionId, Status).annotate({ identifier: "SessionStatuses" })
+export const Statuses = Schema.Record(WireExact, Status).annotate({ identifier: "SessionStatuses" })
 
 export type Statuses = typeof Statuses.Type
 
@@ -108,7 +116,7 @@ export type Result = typeof Result.Type
 
 export const Event = {
   Updated: ephemeral({ type: "session.updated", schema: { session: Info } }),
-  Removed: ephemeral({ type: "session.removed", schema: { sessionId: SessionId, projectId: ProjectId } }),
+  Removed: ephemeral({ type: "session.removed", schema: { sessionId: WireExact, projectId: ProjectId } }),
   Status: ephemeral({ type: "session.status", schema: { status: Status } }),
 }
 
@@ -634,7 +642,7 @@ export type EdgeSpec = typeof EdgeSpec.Type
 export const LinkInput = Schema.Struct({ spec: EdgeSpec }).annotate({ identifier: "SessionLinkInput" })
 
 export const Ack = Schema.Struct({
-  sessionId: SessionId,
+  sessionId: Id,
   machine: Schema.optional(MachineName),
   message: Schema.optional(Schema.String),
   notes: Schema.optional(Schema.Array(MachineNote)),

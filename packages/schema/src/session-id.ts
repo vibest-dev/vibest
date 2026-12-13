@@ -1,10 +1,12 @@
 import { Schema } from "effect"
 
-import { generatedBody, qualified } from "./id-form.ts"
+import { generatedBody, generatedId, qualified } from "./id-form.ts"
 
-export const Id = Schema.String.check(Schema.isPattern(qualified(generatedBody("ses")))).pipe(
-  Schema.brand("Session.Id"),
-)
+export const WireExact = Schema.String.check(Schema.isPattern(qualified(generatedBody("ses"))))
+
+export type WireExact = typeof WireExact.Type
+
+export const Id = Schema.String.check(Schema.isPattern(generatedId("ses"))).pipe(Schema.brand("Session.Id"))
 
 export type Id = typeof Id.Type
 

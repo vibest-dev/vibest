@@ -16,9 +16,12 @@ const PROJECT = "prj_0123456789abABCDEFGHIJ0123"
 const hostile = ["..", ".", "", "ses_/..", "ses_x/../../a", "prj_/../x", "a%2Fb", "/etc", "a/b", `${SESSION}/..`]
 
 describe("ids are the whole generated form", () => {
-  it("a session id is a generated id, with an optional valid machine name before it", () => {
+  it("a session id is a bare generated id; a machine prefix is wire-exact and a reference, not an id", () => {
     assert.isTrue(Schema.is(SessionId)(SESSION))
-    assert.isTrue(Schema.is(SessionId)(`m1/${SESSION}`))
+    assert.isFalse(Schema.is(SessionId)(`m1/${SESSION}`))
+    assert.isTrue(Schema.is(Session.WireExact)(SESSION))
+    assert.isTrue(Schema.is(Session.WireExact)(`m1/${SESSION}`))
+    assert.isTrue(Schema.is(Session.Reference)(`m1/${SESSION}`))
 
     for (const id of [
       "ses_/..",
@@ -29,6 +32,7 @@ describe("ids are the whole generated form", () => {
       `${SESSION}/..`,
       "ses_%2F..",
       "ses_x",
+      `m1/${SESSION}`,
       "",
     ])
       assert.isFalse(Schema.is(SessionId)(id), id)
@@ -58,7 +62,10 @@ describe("domain ids are the accepted forms", () => {
     assert.strictEqual(Session.Id.make(SESSION), SESSION)
     assert.strictEqual(Machine.Name.make("rack-nerd_1.b"), "rack-nerd_1.b")
     assert.throws(() => Session.Id.make("ses_ab12"))
+    assert.throws(() => Session.Id.make("ses_abc"))
+    assert.throws(() => Session.Id.make(`m1/${SESSION}`))
     assert.throws(() => Project.Id.make("prj_"))
+    assert.throws(() => Project.Id.make("prj_abc"))
     assert.throws(() => Machine.Name.make(".."))
   })
 

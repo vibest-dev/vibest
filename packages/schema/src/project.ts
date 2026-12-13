@@ -2,11 +2,12 @@ import { Schema } from "effect"
 
 import { GuidedError } from "./error.ts"
 import { ephemeral } from "./event.ts"
-import { MachineName, ProjectId, SessionId } from "./id.ts"
+import { MachineName, ProjectId } from "./id.ts"
 import { LocalPath } from "./local-path.ts"
 import { MachineIncompatible, MachineUnavailable, MachineNotFound } from "./machine.ts"
 import { ProjectFolder } from "./project-folder.ts"
 import { Id as AcceptedProjectId } from "./project-id.ts"
+import { WireExact as SessionWireExact } from "./session-id.ts"
 import { SessionNotFound } from "./session.ts"
 
 export * as Project from "./project.ts"
@@ -123,7 +124,7 @@ export const ArchiveInput = Schema.Struct({ force: Schema.optional(Schema.Boolea
 
 export const Archived = Schema.Struct({
   projectId: ProjectId,
-  archivedSessionIds: Schema.Array(SessionId),
+  archivedSessionIds: Schema.Array(SessionWireExact),
   keptWorktrees: Schema.Array(Schema.String),
   pausedAutomationIds: Schema.Array(Schema.String),
 }).annotate({ identifier: "ProjectArchived" })
@@ -142,11 +143,11 @@ export class ProjectCreateFailed extends GuidedError<ProjectCreateFailed>()(
 export const ProjectArchiveReason = Schema.Union([
   Schema.Struct({
     type: Schema.tag("live_sessions"),
-    sessionIds: Schema.Array(SessionId),
+    sessionIds: Schema.Array(SessionWireExact),
   }),
   Schema.Struct({
     type: Schema.tag("session_archive_failed"),
-    sessionId: SessionId,
+    sessionId: SessionWireExact,
   }),
 ]).pipe(Schema.toTaggedUnion("type"), Schema.annotate({ identifier: "ProjectArchiveReason" }))
 

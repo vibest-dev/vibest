@@ -1,6 +1,7 @@
 import { Schema } from "effect"
 
-import { MachineName, SessionId } from "./id.ts"
+import { MachineName } from "./id.ts"
+import { WireExact as SessionWireExact } from "./session-id.ts"
 
 export const ArchivedBranch = Schema.Struct({
   repository: Schema.NonEmptyString,
@@ -10,7 +11,7 @@ export const ArchivedBranch = Schema.Struct({
 export type ArchivedBranch = typeof ArchivedBranch.Type
 
 export const ArchiveOutcome = Schema.Struct({
-  sessionId: SessionId,
+  sessionId: SessionWireExact,
   machine: Schema.optional(MachineName),
   processes: Schema.Literals(["exited", "alive", "unknown"]),
   pane: Schema.Literals(["closed", "kept", "none"]),

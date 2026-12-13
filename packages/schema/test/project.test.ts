@@ -5,7 +5,7 @@ import { ProjectArchiveRefused } from "../src/project.ts"
 import { Session } from "../src/session.ts"
 
 const LIVE = Session.Id.make("ses_0000000000000000000000Live")
-const HELD = Session.Id.make("other/ses_0000000000000000000000Held")
+const HELD = "other/ses_0000000000000000000000Held"
 
 const encode = Schema.encodeSync(ProjectArchiveRefused)
 const decode = Schema.decodeUnknownSync(ProjectArchiveRefused)

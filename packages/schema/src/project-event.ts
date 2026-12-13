@@ -2,8 +2,8 @@ import { Schema } from "effect"
 
 import { Attention } from "./attention.ts"
 import { Event, PositiveInt, Actor, StoredActor } from "./event.ts"
-import { SessionId } from "./id.ts"
 import { Issue } from "./issue.ts"
+import { WireExact as SessionWireExact } from "./session-id.ts"
 
 export * as ProjectEvent from "./project-event.ts"
 
@@ -76,7 +76,7 @@ export type Unarchived = Event.Payload<typeof Unarchived>
 
 export const Public = Event.inventory(Created, Moved, RepositoriesChanged, Archived, Unarchived)
 
-const Sessions = Schema.Array(SessionId)
+const Sessions = Schema.Array(SessionWireExact)
 const Artifacts = Schema.Array(Text)
 
 const issueCreated = {
@@ -121,7 +121,7 @@ export type IssueUpdated = Event.Payload<typeof IssueUpdated>
 const attentionOpened = {
   ...Base,
   attentionId: Attention.ID,
-  sessionId: optional(SessionId),
+  sessionId: optional(SessionWireExact),
   issueId: optional(Issue.ID),
   summary: Text,
   actor: Actor,
