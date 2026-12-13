@@ -33,9 +33,7 @@ jobs:
   # Linux runs the workspace build, including the darwin-arm64 cross-compile and the linux-x64 glibc package, and the
   # suite. The host binary is an ELF. These jobs do not execute the macOS binary or an installed linux package.
   # The turbo graph of build, typecheck, lint and test is split by package over parallel runners, so a cold run is
-  # bounded by its slowest part, not by the sum: the longest test packages get runners of their own (the root's oxlint
-  # rule tests alone, as they time out beside other suites), and the first part runs every other package. Together the
-  # parts name every package exactly once.
+  # bounded by its slowest part, not by the sum. The first part runs every package not assigned to the other parts.
   check-part:
     name: check · ${{ matrix.part.name }}
     if: >-
@@ -53,13 +51,12 @@ jobs:
         part:
           - name: workspace
             filter: >-
-              --filter=!// --filter=!@vibest/core-test --filter=!@vibest/server-test --filter=!@vibest/platform-bun-test
+              --filter=!@vibest/core-test --filter=!@vibest/server-test --filter=!@vibest/platform-bun-test
               --filter=!@vibest/cli --filter=!@vibest/harness-pi
           - { name: core-test, filter: --filter=@vibest/core-test }
           - name: server
             filter: >-
               --filter=@vibest/server-test --filter=@vibest/platform-bun-test --filter=@vibest/cli --filter=@vibest/harness-pi
-          - { name: root, filter: --filter=// }
     # Turborepo's Remote Cache (Vercel), shared across runs, branches and pull requests. Only the jobs and steps that run
     # turbo get the token: the check parts, e2e-build and e2e · rex's build step, never a step that runs harness binaries. RUNNER_OS
     # and RUNNER_ARCH are in every hash (turbo.json globalEnv), so Linux and macOS never replay each other's results.
@@ -80,7 +77,7 @@ jobs:
         run: pnpm run format:check
       - if: matrix.part.name == 'workspace' && github.ref != 'refs/heads/main'
         run: bun packages/protocol/script/compat.ts
-      - run: pnpm exec turbo run build typecheck lint lint:root test test:oxlint test:unit ${{ matrix.part.filter }}
+      - run: pnpm run check test:unit ${{ matrix.part.filter }}
       - if: matrix.part.name == 'workspace'
         run: pnpm exec turbo run pack:npm --filter=@vibest/schema --filter=@vibest/plugin --filter=@vibest/cli
 

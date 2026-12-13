@@ -6,6 +6,7 @@ packages:
   - tools/verify
   - tools/bench
   - tools/eval
+  - tools/oxlint
   - e2e
   - replay
   - skills

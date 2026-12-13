@@ -90,7 +90,7 @@
     },
     "@vibest/harness-claude#build": {
       "dependsOn": ["^build"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/cli/package.json"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/cli/package.json", "$TURBO_ROOT$/NOTICE"],
       "outputs": ["dist/**"]
     },
     "@vibest/harness-pi#build": {
@@ -104,15 +104,39 @@
       "outputs": ["dist/**"]
     },
     "lint": {
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/.oxlintrc.json", "$TURBO_ROOT$/tools/oxlint/**"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/.oxlintrc.json",
+        "$TURBO_ROOT$/tools/oxlint/**",
+        "!$TURBO_ROOT$/tools/oxlint/{.turbo,node_modules}/**"
+      ],
       "outputs": []
     },
     "//#lint:root": {
-      "inputs": ["$TURBO_DEFAULT$", "!docs/**", "!**/*.md"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!docs/**",
+        "!**/*.md",
+        "$TURBO_ROOT$/.oxlintrc.json",
+        "$TURBO_ROOT$/tools/oxlint/**",
+        "!$TURBO_ROOT$/tools/oxlint/{.turbo,node_modules}/**"
+      ],
       "outputs": []
     },
     "typecheck": {
       "dependsOn": ["^typecheck"]
+    },
+    "@vibest/harness-agy#typecheck": {
+      "dependsOn": ["^typecheck"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/cli/package.json"]
+    },
+    "@vibest/harness-grok#typecheck": {
+      "dependsOn": ["^typecheck"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/cli/package.json"]
+    },
+    "@vibest/harness-claude#typecheck": {
+      "dependsOn": ["^typecheck"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/cli/package.json"]
     },
     "test": {
       "dependsOn": ["^typecheck"],
@@ -158,8 +182,9 @@
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/cli/package.json"],
       "outputs": []
     },
-    "//#test:oxlint": {
-      "inputs": ["tools/oxlint/**", ".oxlintrc.json"],
+    "@vibest/oxlint#test": {
+      "dependsOn": ["^typecheck"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/.oxlintrc.json"],
       "outputs": []
     },
     "@vibest/e2e#test": {

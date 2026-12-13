@@ -4,7 +4,9 @@ import path from "node:path"
 
 const root = path.join(import.meta.dir, "../..")
 
-const text = Bun.spawnSync(["pnpm", "exec", "turbo", "run", "build", "--dry=json"], { cwd: root }).stdout.toString()
+const text = Bun.spawnSync(["pnpm", "exec", "turbo", "run", "build", "typecheck", "--dry=json"], {
+  cwd: root,
+}).stdout.toString()
 
 const dry: {
   globalCacheInputs: { files: Record<string, string> }
@@ -75,6 +77,13 @@ test("every harness build depends on the workspace packages it bundles", () => {
 test("the agy and grok build keys hold the shared harness file writer", () => {
   expect(Object.keys(task("@vibest/harness-agy#build").inputs)).toContain("../../tools/harness-files.ts")
   expect(Object.keys(task("@vibest/harness-grok#build").inputs)).toContain("../../tools/harness-files.ts")
+})
+
+test("harness keys include the CLI manifest imported by TypeScript and the notice copied by Claude", () => {
+  for (const harness of ["agy", "grok", "claude"])
+    expect(Object.keys(task(`@vibest/harness-${harness}#typecheck`).inputs)).toContain("../cli/package.json")
+
+  expect(Object.keys(task("@vibest/harness-claude#build").inputs)).toContain("../../NOTICE")
 })
 
 const lintText = Bun.spawnSync(["pnpm", "exec", "turbo", "run", "lint", "--dry=json"], { cwd: root }).stdout.toString()
