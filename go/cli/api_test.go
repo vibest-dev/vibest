@@ -159,9 +159,13 @@ func TestApiSearchListsTheOperationsMatchingEveryWord(t *testing.T) {
 
 func TestApiResolvesLocalPathsAgainstTheCallerDirectoryAndSendsEnvironment(t *testing.T) {
 	h := newHarness(t, false)
-	call := func(args ...string) []string {
+	call := func(routedPath bool, args ...string) []string {
 		_ = os.Remove(h.sock)
-		server := spawnScriptedServer(t, h.sock, ok200(pingReply(true)), malformed("200 OK", `{}`))
+		steps := []*mockStep{ok200(pingReply(true)), malformed("200 OK", `{}`)}
+		if routedPath {
+			steps = append([]*mockStep{ok200(localEnvironments)}, steps...)
+		}
+		server := spawnScriptedServer(t, h.sock, steps...)
 		out := h.run(t, args, "VIBEST_SESSION_ID=ses_caller")
 		reqs := server.wait(t)
 		last := reqs[len(reqs)-1]
@@ -174,20 +178,25 @@ func TestApiResolvesLocalPathsAgainstTheCallerDirectoryAndSendsEnvironment(t *te
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := call("api", "project.create", "--directory", "combo", "--repositories", "app", "--repositories", "/abs/sdk")
+	create := []string{"api", "project.create", "--directory", "combo", "--repositories", "app", "--repositories", "/abs/sdk"}
+	got := call(false, create...)
 	want := `{"directory":"` + filepath.Join(here, "combo") + `","repositories":["` + filepath.Join(here, "app") + `","/abs/sdk"]}`
 	if !sameJSON(t, got[1], want) || got[2] != "" {
 		t.Errorf("local: %q", got)
 	}
-	got = call("api", "harness.list", "--environment-id", peerEnvironmentID)
+	got = call(true, append(create, "--environment-id", localEnvironmentID)...)
+	if !sameJSON(t, got[1], want) || got[2] != localEnvironmentID {
+		t.Errorf("explicit local: %q", got)
+	}
+	got = call(false, "api", "harness.list", "--environment-id", peerEnvironmentID)
 	if got[0] != "/api/harness" || got[2] != peerEnvironmentID {
 		t.Errorf("environment: %q", got)
 	}
-	got = call("api", "experimental.environment.load", "--environment-id", peerEnvironmentID)
+	got = call(false, "api", "experimental.environment.load", "--environment-id", peerEnvironmentID)
 	if got[0] != "/api/experimental/environment/load" || got[2] != peerEnvironmentID {
 		t.Errorf("environment load: %q", got)
 	}
-	got = call("api", "project.add", "--directory", "repo", "--environment-id", peerEnvironmentID)
+	got = call(true, "api", "project.add", "--directory", "repo", "--environment-id", peerEnvironmentID)
 	if !sameJSON(t, got[1], `{"directory":"repo"}`) || got[2] != peerEnvironmentID {
 		t.Errorf("remote path: %q", got)
 	}
@@ -208,7 +217,11 @@ func TestApiOpenReadsForwardWithoutALocalProjectOrAWidenedSession(t *testing.T) 
 	}
 	run := func(env, id string) map[string]string {
 		_ = os.Remove(h.sock)
-		server := spawnScriptedServer(t, h.sock, ok200(pingReply(true)), ok200(bodies[id]))
+		steps := []*mockStep{ok200(pingReply(true)), ok200(bodies[id])}
+		if env == "" {
+			steps = append([]*mockStep{ok200(localEnvironments)}, steps...)
+		}
+		server := spawnScriptedServer(t, h.sock, steps...)
 		args := []string{"api", id, "--environment-id", peerEnvironmentID}
 		if id == "issue.get" {
 			args = append(args, "--issue-id", "iss_1")
@@ -220,10 +233,10 @@ func TestApiOpenReadsForwardWithoutALocalProjectOrAWidenedSession(t *testing.T) 
 			out = h.run(t, args, env)
 		}
 		reqs := server.wait(t)
-		if out.Code != 0 || len(reqs) != 2 {
+		if out.Code != 0 || len(reqs) != len(steps) {
 			t.Fatalf("%s %q %+v requests %d", env, id, out, len(reqs))
 		}
-		return reqs[1].Headers
+		return reqs[len(reqs)-1].Headers
 	}
 	for id := range bodies {
 		headers := run("", id)

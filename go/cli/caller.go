@@ -115,8 +115,40 @@ func (c CallerContext) apiHeaders() api.CallerHeaders {
 	return headers
 }
 
+func (c CallerContext) targetsLocal() (bool, error) {
+	target := c.EnvironmentID
+	if target == "" {
+		return true, nil
+	}
+	c.EnvironmentID = ""
+	c.Minimal = false
+	var data []byte
+	var err error
+	if c.isSession() {
+		data, err = requestAt(c, "GET", api.EndpointEnvironmentList.Path)
+	} else {
+		data, err = answerAutostart(c, "GET", api.EndpointEnvironmentList.Path, nil)
+	}
+	_, environments, err := answerAs[api.EnvironmentListResponse](data, err)
+	if err != nil {
+		return false, err
+	}
+	if environmentIDValue(environments.EnvironmentID) != nil {
+		return false, errors.New(unexpectedPayload)
+	}
+	return target == environments.EnvironmentID, nil
+}
+
 func (c *CallerContext) locateProject() bool {
-	if c.isSession() || c.ProjectID != "" || c.EnvironmentID != "" {
+	if c.isSession() || c.ProjectID != "" {
+		return true
+	}
+	local, err := c.targetsLocal()
+	if err != nil {
+		exitWith(err)
+		return false
+	}
+	if !local {
 		return true
 	}
 	found, err := locateProject(c.Cwd)

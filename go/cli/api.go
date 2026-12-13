@@ -324,6 +324,7 @@ func operationInput(op *Operation, m *Matches, caller CallerContext) (*sock.Obje
 			data.Set(field.Name, values[0])
 		}
 	}
+	var paths []string
 	for _, field := range op.Fields {
 		value, ok := data.Get(field.Name)
 		if !ok {
@@ -335,8 +336,8 @@ func operationInput(op *Operation, m *Matches, caller CallerContext) (*sock.Obje
 				return nil, usageError("InvalidInput: --environment-id: " + err.Error())
 			}
 		}
-		if field.LocalPath && caller.EnvironmentID == "" {
-			data.Set(field.Name, localValue(value, caller.Cwd))
+		if field.LocalPath {
+			paths = append(paths, field.Name)
 		}
 	}
 	for _, field := range op.Fields {
@@ -351,6 +352,18 @@ func operationInput(op *Operation, m *Matches, caller CallerContext) (*sock.Obje
 			return nil, usageError("InvalidInput: --" + flagName(field.Name) + " is required")
 		}
 		return nil, usageError("InvalidInput: " + field.Name + " is required; give it in --data")
+	}
+	if len(paths) > 0 {
+		local, err := caller.targetsLocal()
+		if err != nil {
+			return nil, err
+		}
+		if local {
+			for _, name := range paths {
+				value, _ := data.Get(name)
+				data.Set(name, localValue(value, caller.Cwd))
+			}
+		}
 	}
 	return data, nil
 }

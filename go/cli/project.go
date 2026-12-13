@@ -127,12 +127,18 @@ func projectClone(m *Matches) int {
 		return exitText(noCurrentDir)
 	}
 	directory := m.Optional("directory")
-	if directory != nil && caller.EnvironmentID == "" {
-		resolved, ok := resolveFromCwd(*directory)
-		if !ok {
-			return exitText(noCurrentDir)
+	if directory != nil {
+		local, err := caller.targetsLocal()
+		if err != nil {
+			return exitWith(err)
 		}
-		directory = &resolved
+		if local {
+			resolved, ok := resolveFromCwd(*directory)
+			if !ok {
+				return exitText(noCurrentDir)
+			}
+			directory = &resolved
+		}
 	}
 	payload := api.ProjectCloneRequest{Url: url, Directory: directory}
 	return runVibestWithHeaders(caller.apiHeaders(), !caller.isSession(), func(client *api.Client, ping api.PingResult) (int, error) {
