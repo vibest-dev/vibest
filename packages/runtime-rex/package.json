@@ -19,6 +19,8 @@
   },
   "devDependencies": {
     "@effect/platform-bun": "catalog:",
-    "@types/ws": "^8.18.2"
+    "@types/bun": "catalog:",
+    "@types/ws": "^8.18.2",
+    "@vibest/typescript": "workspace:*"
   }
 }

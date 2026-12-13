@@ -201,6 +201,9 @@ catalogs:
     '@opencode/schema':
       specifier: 2.4.4
       version: 2.4.4
+    '@types/bun':
+      specifier: 1.4.5
+      version: 1.4.5
 
 overrides:
   effect: 4.1.7
@@ -216,15 +219,9 @@ importers:
       '@oxlint/plugins':
         specifier: 1.96.0
         version: 1.96.0
-      '@types/bun':
-        specifier: 1.4.5
-        version: 1.4.5
       '@vibest/testkit':
         specifier: workspace:*
         version: link:packages/testkit
-      '@vibest/tsconfig':
-        specifier: workspace:*
-        version: link:tools/tsconfig
       bumpp:
         specifier: 12.3.0
         version: 12.3.0
@@ -264,6 +261,13 @@ importers:
       '@vibest/schema':
         specifier: workspace:*
         version: link:../../packages/schema
+    devDependencies:
+      '@types/bun':
+        specifier: 'catalog:'
+        version: 1.4.5
+      '@vibest/typescript':
+        specifier: workspace:*
+        version: link:../../tools/typescript
 
   apps/website:
     dependencies:
@@ -298,6 +302,13 @@ importers:
       effect:
         specifier: 4.1.7
         version: 4.1.7
+    devDependencies:
+      '@types/bun':
+        specifier: 'catalog:'
+        version: 1.4.5
+      '@vibest/typescript':
+        specifier: workspace:*
+        version: link:../tools/typescript
 
   packages/a2ui:
     dependencies:
@@ -310,9 +321,19 @@ importers:
       effect:
         specifier: 4.1.7
         version: 4.1.7
+    devDependencies:
+      '@types/bun':
+        specifier: 'catalog:'
+        version: 1.4.5
+      '@vibest/typescript':
+        specifier: workspace:*
+        version: link:../../tools/typescript
 
   packages/cli:
     devDependencies:
+      '@types/bun':
+        specifier: 'catalog:'
+        version: 1.4.5
       '@vibest/client':
         specifier: workspace:*
         version: link:../client
@@ -340,6 +361,9 @@ importers:
       '@vibest/testkit':
         specifier: workspace:*
         version: link:../testkit
+      '@vibest/typescript':
+        specifier: workspace:*
+        version: link:../../tools/typescript
       effect:
         specifier: 4.1.7
         version: 4.1.7
@@ -355,6 +379,13 @@ importers:
       effect:
         specifier: 4.1.7
         version: 4.1.7
+    devDependencies:
+      '@types/bun':
+        specifier: 'catalog:'
+        version: 1.4.5
+      '@vibest/typescript':
+        specifier: workspace:*
+        version: link:../../tools/typescript
 
   packages/codemode:
     dependencies:
@@ -380,6 +411,12 @@ importers:
       '@effect/vitest':
         specifier: 'catalog:'
         version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0)))
+      '@types/bun':
+        specifier: 'catalog:'
+        version: 1.4.5
+      '@vibest/typescript':
+        specifier: workspace:*
+        version: link:../../tools/typescript
 
   packages/core:
     dependencies:
@@ -408,6 +445,9 @@ importers:
       '@effect/sql-sqlite-bun':
         specifier: 'catalog:'
         version: 4.1.7(effect@4.1.7)
+      '@types/bun':
+        specifier: 'catalog:'
+        version: 1.4.5
       '@vibest/client':
         specifier: workspace:*
         version: link:../client
@@ -417,6 +457,9 @@ importers:
       '@vibest/runtime-herdr':
         specifier: workspace:*
         version: link:../runtime-herdr
+      '@vibest/typescript':
+        specifier: workspace:*
+        version: link:../../tools/typescript
 
   packages/core-test:
     devDependencies:
@@ -432,6 +475,9 @@ importers:
       '@opencode/ai':
         specifier: 'catalog:'
         version: 2.4.4
+      '@types/bun':
+        specifier: 'catalog:'
+        version: 1.4.5
       '@vibest/client':
         specifier: workspace:*
         version: link:../client
@@ -453,6 +499,9 @@ importers:
       '@vibest/testkit':
         specifier: workspace:*
         version: link:../testkit
+      '@vibest/typescript':
+        specifier: workspace:*
+        version: link:../../tools/typescript
       '@vibest/util':
         specifier: workspace:*
         version: link:../util
@@ -462,36 +511,54 @@ importers:
 
   packages/harness-agy:
     devDependencies:
+      '@types/bun':
+        specifier: 'catalog:'
+        version: 1.4.5
       '@vibest/schema':
         specifier: workspace:*
         version: link:../schema
       '@vibest/testkit':
         specifier: workspace:*
         version: link:../testkit
+      '@vibest/typescript':
+        specifier: workspace:*
+        version: link:../../tools/typescript
       '@vibest/util':
         specifier: workspace:*
         version: link:../util
 
   packages/harness-claude:
     devDependencies:
+      '@types/bun':
+        specifier: 'catalog:'
+        version: 1.4.5
       '@vibest/protocol':
         specifier: workspace:*
         version: link:../protocol
       '@vibest/schema':
         specifier: workspace:*
         version: link:../schema
+      '@vibest/typescript':
+        specifier: workspace:*
+        version: link:../../tools/typescript
       effect:
         specifier: 4.1.7
         version: 4.1.7
 
   packages/harness-grok:
     devDependencies:
+      '@types/bun':
+        specifier: 'catalog:'
+        version: 1.4.5
       '@vibest/schema':
         specifier: workspace:*
         version: link:../schema
       '@vibest/testkit':
         specifier: workspace:*
         version: link:../testkit
+      '@vibest/typescript':
+        specifier: workspace:*
+        version: link:../../tools/typescript
       '@vibest/util':
         specifier: workspace:*
         version: link:../util
@@ -510,6 +577,13 @@ importers:
       effect:
         specifier: 4.1.7
         version: 4.1.7
+    devDependencies:
+      '@types/bun':
+        specifier: 'catalog:'
+        version: 1.4.5
+      '@vibest/typescript':
+        specifier: workspace:*
+        version: link:../../tools/typescript
 
   packages/harness-pi:
     dependencies:
@@ -535,6 +609,9 @@ importers:
       '@earendil-works/pi-tui':
         specifier: 1.7.0
         version: 1.7.0
+      '@types/bun':
+        specifier: 'catalog:'
+        version: 1.4.5
       '@vibest/cli':
         specifier: workspace:*
         version: link:../cli
@@ -547,6 +624,9 @@ importers:
       '@vibest/server':
         specifier: workspace:*
         version: link:../server
+      '@vibest/typescript':
+        specifier: workspace:*
+        version: link:../../tools/typescript
 
   packages/herdr-core-sdk:
     dependencies:
@@ -557,6 +637,12 @@ importers:
       '@effect/platform-bun':
         specifier: 'catalog:'
         version: 4.1.7(effect@4.1.7)
+      '@types/bun':
+        specifier: 'catalog:'
+        version: 1.4.5
+      '@vibest/typescript':
+        specifier: workspace:*
+        version: link:../../tools/typescript
 
   packages/herdr-sdk:
     dependencies:
@@ -567,6 +653,12 @@ importers:
       '@effect/platform-bun':
         specifier: 'catalog:'
         version: 4.1.7(effect@4.1.7)
+      '@types/bun':
+        specifier: 'catalog:'
+        version: 1.4.5
+      '@vibest/typescript':
+        specifier: workspace:*
+        version: link:../../tools/typescript
 
   packages/mcp:
     dependencies:
@@ -595,6 +687,12 @@ importers:
       '@effect/platform-node-shared':
         specifier: 4.1.7
         version: 4.1.7(effect@4.1.7)
+      '@types/bun':
+        specifier: 'catalog:'
+        version: 1.4.5
+      '@vibest/typescript':
+        specifier: workspace:*
+        version: link:../../tools/typescript
 
   packages/platform-bun:
     dependencies:
@@ -641,6 +739,9 @@ importers:
         specifier: 4.1.7
         version: 4.1.7
     devDependencies:
+      '@types/bun':
+        specifier: 'catalog:'
+        version: 1.4.5
       '@vibest/protocol':
         specifier: workspace:*
         version: link:../protocol
@@ -650,6 +751,9 @@ importers:
       '@vibest/runtime-herdr-core':
         specifier: workspace:*
         version: link:../runtime-herdr-core
+      '@vibest/typescript':
+        specifier: workspace:*
+        version: link:../../tools/typescript
 
   packages/platform-bun-test:
     devDependencies:
@@ -659,6 +763,9 @@ importers:
       '@effect/sql-sqlite-bun':
         specifier: 'catalog:'
         version: 4.1.7(effect@4.1.7)
+      '@types/bun':
+        specifier: 'catalog:'
+        version: 1.4.5
       '@vibest/client':
         specifier: workspace:*
         version: link:../client
@@ -701,6 +808,9 @@ importers:
       '@vibest/testkit':
         specifier: workspace:*
         version: link:../testkit
+      '@vibest/typescript':
+        specifier: workspace:*
+        version: link:../../tools/typescript
       '@vibest/util':
         specifier: workspace:*
         version: link:../util
@@ -714,6 +824,12 @@ importers:
         specifier: workspace:*
         version: link:../schema
     devDependencies:
+      '@types/bun':
+        specifier: 'catalog:'
+        version: 1.4.5
+      '@vibest/typescript':
+        specifier: workspace:*
+        version: link:../../tools/typescript
       effect:
         specifier: 4.1.7
         version: 4.1.7
@@ -747,6 +863,10 @@ importers:
       yaml:
         specifier: ^2.9.1
         version: 2.9.1
+    devDependencies:
+      '@vibest/typescript':
+        specifier: workspace:*
+        version: link:../../tools/typescript
 
   packages/plugin-harnesses:
     dependencies:
@@ -760,15 +880,24 @@ importers:
         specifier: 4.1.7
         version: 4.1.7
     devDependencies:
+      '@types/bun':
+        specifier: 'catalog:'
+        version: 1.4.5
       '@vibest/core':
         specifier: workspace:*
         version: link:../core
+      '@vibest/typescript':
+        specifier: workspace:*
+        version: link:../../tools/typescript
       '@vibest/util':
         specifier: workspace:*
         version: link:../util
 
   packages/plugin-harnesses-test:
     devDependencies:
+      '@types/bun':
+        specifier: 'catalog:'
+        version: 1.4.5
       '@vibest/core':
         specifier: workspace:*
         version: link:../core
@@ -784,6 +913,9 @@ importers:
       '@vibest/testkit':
         specifier: workspace:*
         version: link:../testkit
+      '@vibest/typescript':
+        specifier: workspace:*
+        version: link:../../tools/typescript
       '@vibest/util':
         specifier: workspace:*
         version: link:../util
@@ -799,6 +931,10 @@ importers:
       effect:
         specifier: 4.1.7
         version: 4.1.7
+    devDependencies:
+      '@vibest/typescript':
+        specifier: workspace:*
+        version: link:../../tools/typescript
 
   packages/plugin-report-reminder:
     dependencies:
@@ -811,6 +947,10 @@ importers:
       effect:
         specifier: 4.1.7
         version: 4.1.7
+    devDependencies:
+      '@vibest/typescript':
+        specifier: workspace:*
+        version: link:../../tools/typescript
 
   packages/protocol:
     dependencies:
@@ -821,6 +961,12 @@ importers:
         specifier: 4.1.7
         version: 4.1.7
     devDependencies:
+      '@types/bun':
+        specifier: 'catalog:'
+        version: 1.4.5
+      '@vibest/typescript':
+        specifier: workspace:*
+        version: link:../../tools/typescript
       '@vibest/util':
         specifier: workspace:*
         version: link:../util
@@ -842,6 +988,10 @@ importers:
       effect:
         specifier: 4.1.7
         version: 4.1.7
+    devDependencies:
+      '@vibest/typescript':
+        specifier: workspace:*
+        version: link:../../tools/typescript
 
   packages/runtime-herdr-core:
     dependencies:
@@ -864,12 +1014,21 @@ importers:
       '@effect/platform-bun':
         specifier: 'catalog:'
         version: 4.1.7(effect@4.1.7)
+      '@types/bun':
+        specifier: 'catalog:'
+        version: 1.4.5
+      '@vibest/typescript':
+        specifier: workspace:*
+        version: link:../../tools/typescript
 
   packages/runtime-herdr-test:
     devDependencies:
       '@effect/platform-node-shared':
         specifier: 4.1.7
         version: 4.1.7(effect@4.1.7)
+      '@types/bun':
+        specifier: 'catalog:'
+        version: 1.4.5
       '@vibest/herdr-sdk':
         specifier: workspace:*
         version: link:../herdr-sdk
@@ -885,6 +1044,9 @@ importers:
       '@vibest/testkit':
         specifier: workspace:*
         version: link:../testkit
+      '@vibest/typescript':
+        specifier: workspace:*
+        version: link:../../tools/typescript
       effect:
         specifier: 4.1.7
         version: 4.1.7
@@ -907,9 +1069,15 @@ importers:
       '@effect/platform-bun':
         specifier: 'catalog:'
         version: 4.1.7(effect@4.1.7)
+      '@types/bun':
+        specifier: 'catalog:'
+        version: 1.4.5
       '@types/ws':
         specifier: ^8.18.2
         version: 8.18.2
+      '@vibest/typescript':
+        specifier: workspace:*
+        version: link:../../tools/typescript
 
   packages/schema:
     dependencies:
@@ -920,6 +1088,9 @@ importers:
       '@opencode/schema':
         specifier: 'catalog:'
         version: 2.4.4
+      '@vibest/typescript':
+        specifier: workspace:*
+        version: link:../../tools/typescript
 
   packages/server:
     dependencies:
@@ -948,18 +1119,27 @@ importers:
       '@effect/platform-bun':
         specifier: 'catalog:'
         version: 4.1.7(effect@4.1.7)
+      '@types/bun':
+        specifier: 'catalog:'
+        version: 1.4.5
       '@vibest/plugin-harnesses':
         specifier: workspace:*
         version: link:../plugin-harnesses
       '@vibest/runtime-herdr':
         specifier: workspace:*
         version: link:../runtime-herdr
+      '@vibest/typescript':
+        specifier: workspace:*
+        version: link:../../tools/typescript
 
   packages/server-test:
     devDependencies:
       '@effect/platform-bun':
         specifier: 'catalog:'
         version: 4.1.7(effect@4.1.7)
+      '@types/bun':
+        specifier: 'catalog:'
+        version: 1.4.5
       '@vibest/client':
         specifier: workspace:*
         version: link:../client
@@ -990,6 +1170,9 @@ importers:
       '@vibest/testkit':
         specifier: workspace:*
         version: link:../testkit
+      '@vibest/typescript':
+        specifier: workspace:*
+        version: link:../../tools/typescript
       '@vibest/util':
         specifier: workspace:*
         version: link:../util
@@ -1050,6 +1233,13 @@ importers:
       effect:
         specifier: 4.1.7
         version: 4.1.7
+    devDependencies:
+      '@types/bun':
+        specifier: 'catalog:'
+        version: 1.4.5
+      '@vibest/typescript':
+        specifier: workspace:*
+        version: link:../../tools/typescript
 
   packages/util:
     dependencies:
@@ -1060,6 +1250,12 @@ importers:
       '@effect/vitest':
         specifier: 'catalog:'
         version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0)))
+      '@types/bun':
+        specifier: 'catalog:'
+        version: 1.4.5
+      '@vibest/typescript':
+        specifier: workspace:*
+        version: link:../../tools/typescript
 
   replay:
     dependencies:
@@ -1078,6 +1274,13 @@ importers:
       effect:
         specifier: 4.1.7
         version: 4.1.7
+    devDependencies:
+      '@types/bun':
+        specifier: 'catalog:'
+        version: 1.4.5
+      '@vibest/typescript':
+        specifier: workspace:*
+        version: link:../tools/typescript
 
   skills: {}
 
@@ -1092,6 +1295,13 @@ importers:
       effect:
         specifier: 4.1.7
         version: 4.1.7
+    devDependencies:
+      '@types/bun':
+        specifier: 'catalog:'
+        version: 1.4.5
+      '@vibest/typescript':
+        specifier: workspace:*
+        version: link:../typescript
 
   tools/eval:
     devDependencies:
@@ -1107,6 +1317,9 @@ importers:
       '@vibest/schema':
         specifier: workspace:*
         version: link:../../packages/schema
+      '@vibest/typescript':
+        specifier: workspace:*
+        version: link:../typescript
       effect:
         specifier: 4.1.7
         version: 4.1.7
@@ -1120,7 +1333,7 @@ importers:
         specifier: 4.1.7
         version: 4.1.7
 
-  tools/tsconfig: {}
+  tools/typescript: {}
 
   tools/verify:
     devDependencies:
@@ -1130,6 +1343,9 @@ importers:
       '@vibest/cli':
         specifier: workspace:*
         version: link:../../packages/cli
+      '@vibest/typescript':
+        specifier: workspace:*
+        version: link:../typescript
       effect:
         specifier: 4.1.7
         version: 4.1.7

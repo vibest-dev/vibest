@@ -18,13 +18,15 @@
   "scripts": {
     "build": "bun script/build.ts",
     "prepack": "bun run build",
-    "typecheck": "bun script/prepare-claude-types.ts && tsrs --noEmit --fast && tsrs --noEmit --fast -p tsconfig.plugin.json",
+    "typecheck": "bun script/prepare-claude-types.ts && tsrs --noEmit --fast && tsrs --noEmit --fast -p tsconfig.check.json",
     "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/harness-claude",
     "lint": "cd ../.. && oxlint packages/harness-claude"
   },
   "devDependencies": {
+    "@types/bun": "catalog:",
     "@vibest/protocol": "workspace:*",
     "@vibest/schema": "workspace:*",
+    "@vibest/typescript": "workspace:*",
     "effect": "catalog:"
   }
 }

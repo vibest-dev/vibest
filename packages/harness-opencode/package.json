@@ -24,5 +24,9 @@
     "@vibest/client": "workspace:*",
     "@vibest/schema": "workspace:*",
     "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@types/bun": "catalog:",
+    "@vibest/typescript": "workspace:*"
   }
 }

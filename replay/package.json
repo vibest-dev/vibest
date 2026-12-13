@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "replay": "bun src/main.ts",
-    "typecheck": "tsrs --noEmit --fast -p tsconfig.json",
+    "typecheck": "tsrs --noEmit --fast",
     "test": "bun test test",
     "lint": "cd .. && oxlint replay"
   },
@@ -15,5 +15,9 @@
     "@vibest/e2e": "workspace:*",
     "@vibest/schema": "workspace:*",
     "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@types/bun": "catalog:",
+    "@vibest/typescript": "workspace:*"
   }
 }

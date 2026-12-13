@@ -1,5 +1,5 @@
 {
-  "extends": "../tools/tsconfig/base.json",
+  "extends": "@vibest/typescript/bun.json",
   "include": ["src", "test"],
   "exclude": ["src/fixtures"]
 }

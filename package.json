@@ -11,7 +11,7 @@
     "build": "turbo run build",
     "check": "turbo run build typecheck lint lint:root test",
     "lint": "turbo run lint lint:root",
-    "lint:root": "oxlint . --ignore-pattern 'packages/**' --ignore-pattern 'apps/**' --ignore-pattern 'e2e/**' --ignore-pattern 'skills/**' --ignore-pattern 'tools/eval/**' --ignore-pattern 'tools/verify/**' --ignore-pattern 'tools/bench/**' --ignore-pattern 'tools/tsconfig/**' --ignore-pattern 'tools/oxlint/**'",
+    "lint:root": "oxlint . --ignore-pattern 'packages/**' --ignore-pattern 'apps/**' --ignore-pattern 'e2e/**' --ignore-pattern 'skills/**' --ignore-pattern 'tools/eval/**' --ignore-pattern 'tools/verify/**' --ignore-pattern 'tools/bench/**' --ignore-pattern 'tools/typescript/**' --ignore-pattern 'tools/oxlint/**'",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "typecheck": "turbo run typecheck lint lint:root",
@@ -21,9 +21,7 @@
   "devDependencies": {
     "@effect/vitest": "catalog:",
     "@oxlint/plugins": "1.96.0",
-    "@types/bun": "1.4.5",
     "@vibest/testkit": "workspace:*",
-    "@vibest/tsconfig": "workspace:*",
     "bumpp": "12.3.0",
     "effect": "catalog:",
     "lint-staged": "17.6.3",

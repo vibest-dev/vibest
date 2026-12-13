@@ -1,0 +1,7 @@
+{
+  "extends": "./base.json",
+  "compilerOptions": {
+    "types": ["bun"],
+    "customConditions": ["bun"]
+  }
+}

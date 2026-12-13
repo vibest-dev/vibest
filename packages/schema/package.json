@@ -37,6 +37,7 @@
     "effect": "catalog:"
   },
   "devDependencies": {
-    "@opencode/schema": "catalog:"
+    "@opencode/schema": "catalog:",
+    "@vibest/typescript": "workspace:*"
   }
 }

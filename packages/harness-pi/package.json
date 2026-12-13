@@ -33,10 +33,12 @@
   "devDependencies": {
     "@earendil-works/pi-coding-agent": "catalog:",
     "@earendil-works/pi-tui": "1.7.0",
+    "@types/bun": "catalog:",
     "@vibest/cli": "workspace:*",
     "@vibest/core": "workspace:*",
     "@vibest/platform-bun": "workspace:*",
-    "@vibest/server": "workspace:*"
+    "@vibest/server": "workspace:*",
+    "@vibest/typescript": "workspace:*"
   },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "*",

@@ -21,5 +21,9 @@
     "@vibest/a2ui": "workspace:*",
     "@vibest/protocol": "workspace:*",
     "@vibest/schema": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/bun": "catalog:",
+    "@vibest/typescript": "workspace:*"
   }
 }

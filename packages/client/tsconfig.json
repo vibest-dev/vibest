@@ -1,5 +1,7 @@
 {
-  "extends": "@vibest/tsconfig/base.json",
-  "compilerOptions": { "customConditions": [] },
-  "include": ["src"]
+  "extends": "@vibest/typescript/bun.json",
+  "compilerOptions": {
+    "customConditions": []
+  },
+  "include": ["src", "test"]
 }

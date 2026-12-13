@@ -7,7 +7,7 @@
     "./*": "./src/*.ts"
   },
   "scripts": {
-    "typecheck": "tsrs --noEmit --fast && tsrs --noEmit --fast -p test/tsconfig.json",
+    "typecheck": "tsrs --noEmit --fast",
     "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/codemode",
     "lint": "cd ../.. && oxlint packages/codemode"
   },
@@ -20,6 +20,8 @@
   },
   "devDependencies": {
     "@effect/platform-bun": "catalog:",
-    "@effect/vitest": "catalog:"
+    "@effect/vitest": "catalog:",
+    "@types/bun": "catalog:",
+    "@vibest/typescript": "workspace:*"
   }
 }

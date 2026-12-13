@@ -7,7 +7,7 @@
     "./*": "./src/*.ts"
   },
   "scripts": {
-    "typecheck": "tsrs --noEmit --fast && tsrs --noEmit --fast -p test/tsconfig.json",
+    "typecheck": "tsrs --noEmit --fast",
     "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/mcp",
     "lint": "cd ../.. && oxlint packages/mcp"
   },
@@ -21,6 +21,8 @@
   },
   "devDependencies": {
     "@effect/platform-bun": "catalog:",
-    "@effect/platform-node-shared": "catalog:"
+    "@effect/platform-node-shared": "catalog:",
+    "@types/bun": "catalog:",
+    "@vibest/typescript": "workspace:*"
   }
 }

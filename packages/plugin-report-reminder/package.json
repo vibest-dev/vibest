@@ -15,5 +15,8 @@
     "@vibest/plugin": "workspace:*",
     "@vibest/schema": "workspace:*",
     "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@vibest/typescript": "workspace:*"
   }
 }

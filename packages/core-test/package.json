@@ -4,7 +4,7 @@
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {
-    "typecheck": "tsrs --noEmit --fast -p test/tsconfig.json",
+    "typecheck": "tsrs --noEmit --fast",
     "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/core-test/",
     "lint": "cd ../.. && oxlint packages/core-test"
   },
@@ -13,6 +13,7 @@
     "@effect/platform-node-shared": "catalog:",
     "@effect/sql-sqlite-bun": "catalog:",
     "@opencode/ai": "catalog:",
+    "@types/bun": "catalog:",
     "@vibest/client": "workspace:*",
     "@vibest/core": "workspace:*",
     "@vibest/plugin": "workspace:*",
@@ -20,6 +21,7 @@
     "@vibest/runtime-herdr": "workspace:*",
     "@vibest/schema": "workspace:*",
     "@vibest/testkit": "workspace:*",
+    "@vibest/typescript": "workspace:*",
     "@vibest/util": "workspace:*",
     "effect": "catalog:"
   }

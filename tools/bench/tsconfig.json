@@ -1,1 +1,4 @@
-{ "extends": "@vibest/tsconfig/base.json", "include": ["src"] }
+{
+  "extends": "@vibest/typescript/bun.json",
+  "include": ["src"]
+}

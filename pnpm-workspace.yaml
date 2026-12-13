@@ -2,7 +2,7 @@ packages:
   - apps/*
   - docs
   - packages/*
-  - tools/tsconfig
+  - tools/typescript
   - tools/verify
   - tools/bench
   - tools/eval
@@ -11,6 +11,7 @@ packages:
   - replay
   - skills
 catalog:
+  "@types/bun": 1.4.5
   # Effect v4 moves in lockstep: every `effect` / `@effect/*` package on one version, or two runtimes meet. Exact pins.
   effect: 4.1.7
   "@effect/platform-bun": 4.1.7

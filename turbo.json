@@ -10,9 +10,6 @@
   "globalPassThroughEnv": ["VITEST_MAX_WORKERS"],
   "globalDependencies": [
     "mise.toml",
-    "tools/tsconfig/base.json",
-    "tools/tsconfig/neutral.json",
-    "tools/tsconfig/web-globals.d.ts",
     "packages/testkit/src/**",
     "vitest.config.ts",
     "vitest.globalSetup.ts",
