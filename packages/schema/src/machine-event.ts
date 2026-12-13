@@ -1,6 +1,7 @@
 import { Schema, SchemaTransformation } from "effect"
 
 import { SessionActor, Event, PositiveInt, StoredUntaggedSessionActor } from "./event.ts"
+import { sessionSlot } from "./id.ts"
 import { Target } from "./machine.ts"
 
 export * as MachineEvent from "./machine-event.ts"
@@ -70,8 +71,8 @@ export type RemoteSeen = Event.Payload<typeof RemoteSeen>
 const outboxQueued = {
   machineId: Text,
   itemId: Text,
-  sessionId: Text,
-  recipientSessionId: optional(Text),
+  sessionId: sessionSlot(Text),
+  recipientSessionId: optional(sessionSlot(Text)),
   type: optional(Schema.Literals(["send", "notice"])),
   text: Schema.String,
   actor: optional(SessionActor),

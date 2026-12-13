@@ -1,6 +1,7 @@
 import { Schema } from "effect"
 
 import { Event, PositiveInt, ProcessEndReason, Actor, StoredActor } from "./event.ts"
+import { sessionSlot } from "./id.ts"
 import { Routing, StoredRouting } from "./plugin.ts"
 import { TerminalTarget } from "./terminal.ts"
 
@@ -9,7 +10,7 @@ export * as ProcessEvent from "./process-event.ts"
 const Text = Schema.NonEmptyString
 const optional = <S extends Schema.Top>(schema: S) => Schema.optionalKey(schema)
 
-const Base = { sessionId: Text, processId: PositiveInt }
+const Base = { sessionId: sessionSlot(Text), processId: PositiveInt }
 const Integration = Schema.Struct({ version: Text, protocol: Schema.Int })
 const options = { durable: { aggregate: "sessionId", version: 1 } } as const
 

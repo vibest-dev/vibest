@@ -4,7 +4,7 @@
     "title": "vibest HttpApi",
     "version": "61",
     "description": "On TCP, an Origin header is refused with 403 Forbidden, and a closing listener answers 503 ServerStopping. An unknown machine is 404 MachineNotFound. A local generation preflight that refuses the peer is MachineIncompatible; a peer that refuses the protocol answers 409 ProtocolRejected. A forwarded call returns the peer's status and body after caller-local id localization; prefer is not forwarded, and a Prefer: return=minimal spill is written on the caller. No HTTP answer is MachineUnavailable.",
-    "x-vibest-generation": 31
+    "x-vibest-generation": 32
   },
   "paths": {
     "/api/project/location": {
@@ -29511,28 +29511,7 @@
           "to": {
             "type": "array",
             "items": {
-              "type": "object",
-              "properties": {
-                "sessionId": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "machine": {
-                  "anyOf": [
-                    {
-                      "type": "string",
-                      "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                }
-              },
-              "required": [
-                "sessionId"
-              ],
-              "additionalProperties": false
+              "$ref": "#/components/schemas/SessionEdgeEnd"
             }
           },
           "task": {
@@ -29685,6 +29664,41 @@
         ],
         "additionalProperties": false
       },
+      "SessionEdgeEnd": {
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "machine": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "machineId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "Between machines: the id of the machine the session runs on, when it is not the machine called"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "sessionId"
+        ],
+        "additionalProperties": false
+      },
       "ProjectInfo": {
         "type": "object",
         "properties": {
@@ -29825,41 +29839,6 @@
         "required": [
           "from",
           "to"
-        ],
-        "additionalProperties": false
-      },
-      "SessionEdgeEnd": {
-        "type": "object",
-        "properties": {
-          "sessionId": {
-            "type": "string",
-            "minLength": 1
-          },
-          "machine": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "machineId": {
-            "anyOf": [
-              {
-                "type": "string",
-                "description": "Between machines: the id of the machine the session runs on, when it is not the machine called"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "required": [
-          "sessionId"
         ],
         "additionalProperties": false
       },

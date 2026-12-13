@@ -2,7 +2,7 @@ import { Schema } from "effect"
 
 import { GuidedError } from "./error.ts"
 import { ephemeral, SessionActor } from "./event.ts"
-import { MachineName } from "./id.ts"
+import { MachineName, sessionSlot } from "./id.ts"
 import { Name as AcceptedMachineName } from "./machine-name.ts"
 import { Runtime } from "./runtime.ts"
 
@@ -223,8 +223,8 @@ export class PromptTooLarge extends GuidedError<PromptTooLarge>()(
 
 export const OutboxItem = Schema.Struct({
   itemId: Schema.String,
-  sessionId: Schema.String,
-  recipientSessionId: Schema.String,
+  sessionId: sessionSlot(Schema.String),
+  recipientSessionId: sessionSlot(Schema.String),
   type: Schema.Literals(["send", "notice"]),
   text: Schema.String,
   actor: Schema.optional(SessionActor),

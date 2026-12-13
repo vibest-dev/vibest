@@ -331,7 +331,11 @@ copy. A machine's relayed `server.connected` is the signal to read its lists thr
 client keeps those rows while the
 machine is not connected, drawn with its state, as herdr-core keeps its mirror. Its rows name a session on another
 machine by its address, as `List` does: the row's `id`, its `parentId`, its `to` links and `session.removed` all carry
-`<machine>/<id>`, so a client acts on a row with the id it was shown. A client
+`<machine>/<id>`, so a client acts on a row with the id it was shown. From generation 32, `Session.Info.to` is
+`Session.EdgeEnd`: between machines a nonlocal link carries only `machineId` (never a peer's local alias or a UUID as
+`machine`); the receiving vibestd presents that end once—self by identity becomes bare, a known peer becomes that
+peer's local alias, and an unknown id keeps `machineId` so the link is not lost and is not shown as local. Call inputs
+and `SessionRef` stay unchanged. PROTOCOL stays 61; a peer on generation 31 is refused. A client
 that calls for a machine goes to its local vibestd with the `vibest-machine` header or an address; it opens no
 connection of its own to the other machine. The domain is in core, in `packages/core/src/machine/`: `machines.ts`
 (add, dial, the connection and outbox receiving), `remote.ts` (the run and the merged List), `inbound.ts` (B's side of

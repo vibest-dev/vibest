@@ -93,3 +93,8 @@ export const onMachine = (item: Item, machine: MachineName, session?: Session.In
       return { ...item, machine }
   }
 }
+
+export const withSession = (item: ItemOf<"session.updated">, session: Session.Info): ItemOf<"session.updated"> => ({
+  ...item,
+  data: { session },
+})

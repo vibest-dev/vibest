@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { dedupePairs, type EdgeSpec, expandEdgeSpec } from "@vibest/core/session/sql-edges"
+import { dedupePairs, type EdgeSpec, expandEdgeSpec, projectSessionRefs } from "@vibest/core/session/sql-edges"
 import { Effect } from "effect"
 
 const Spec = {
@@ -18,6 +18,40 @@ const pairs = (spec: EdgeSpec<string>) =>
     (id) => id,
     (message) => Effect.fail(message),
   )
+
+describe("projectSessionRefs ownership", () => {
+  const self = { id: "uuid-local", name: "host" }
+
+  const names = new Map([
+    ["uuid-local", "host"],
+    ["uuid-peer-c", "host"],
+    ["uuid-peer-b", "box-b"],
+  ])
+
+  it("explicit self machineId becomes bare once", () => {
+    assert.deepStrictEqual(projectSessionRefs([{ sessionId: "ses_1", machineId: "uuid-local" }], names, self), [
+      { sessionId: "ses_1" },
+    ])
+  })
+
+  it("a peer whose alias equals the local hostname keeps the alias, not bare ownership", () => {
+    assert.deepStrictEqual(projectSessionRefs([{ sessionId: "ses_2", machineId: "uuid-peer-c" }], names, self), [
+      { sessionId: "ses_2", machine: "host" },
+    ])
+  })
+
+  it("unknown machineId stays as machineId", () => {
+    assert.deepStrictEqual(projectSessionRefs([{ sessionId: "ses_3", machineId: "uuid-unknown" }], names, self), [
+      { sessionId: "ses_3", machineId: "uuid-unknown" },
+    ])
+  })
+
+  it("known peer presents as alias", () => {
+    assert.deepStrictEqual(projectSessionRefs([{ sessionId: "ses_4", machineId: "uuid-peer-b" }], names, self), [
+      { sessionId: "ses_4", machine: "box-b" },
+    ])
+  })
+})
 
 describe("edge expansion", () => {
   it("dedupePairs drops self-loops and repeated pairs, keeping first order", () => {

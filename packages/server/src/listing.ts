@@ -60,8 +60,10 @@ export const sessionListing = (deps: {
   const { projectStore, sessionStore, projects, sessions, harness, harnesses, issueStore } = deps
   const infos = projectInfos(projects, projectStore)
 
-  const onIssue = (projectId: string, ids: ReadonlyArray<string>, page?: PageRequest) =>
-    sessions.list({ projectId, stopped: true, ids, ...(page !== undefined && { page }) })
+  const onIssue = (projectId: string, ids: ReadonlyArray<string>, page?: PageRequest, remote = false) =>
+    sessions
+      .list({ projectId, stopped: true, ids, ...(page !== undefined && { page }) })
+      .pipe(Effect.flatMap((rows) => (remote ? Effect.succeed(rows) : sessions.present(rows))))
 
   const filterOf = (scope: ListScope) =>
     Predicate.isTagged(scope, "Remote")
@@ -73,7 +75,11 @@ export const sessionListing = (deps: {
         : {}
 
   const listed = (scope: ListScope, stopped: boolean, unarchived = false, page?: PageRequest) =>
-    sessions.list({ ...filterOf(scope), stopped, unarchived, ...(page !== undefined && { page }) })
+    sessions
+      .list({ ...filterOf(scope), stopped, unarchived, ...(page !== undefined && { page }) })
+      .pipe(
+        Effect.flatMap((rows) => (Predicate.isTagged(scope, "Remote") ? Effect.succeed(rows) : sessions.present(rows))),
+      )
 
   const watchSession = (id: string, info: boolean) =>
     Effect.gen(function* () {

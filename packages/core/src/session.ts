@@ -115,6 +115,7 @@ export interface Interface {
   >
   readonly get: (id: SessionSchema.Id) => Effect.Effect<SessionSchema.Info, SessionNotFound>
   readonly result: (id: SessionSchema.Id) => Effect.Effect<SessionSchema.Result, SessionNotFound>
+  readonly present: (rows: ReadonlyArray<SessionSchema.Info>) => Effect.Effect<ReadonlyArray<SessionSchema.Info>>
   readonly status: (id: SessionSchema.Id) => Effect.Effect<SessionSchema.Status, SessionNotFound>
   readonly statuses: (filter?: SessionFilter) => Effect.Effect<SessionSchema.Statuses>
   readonly read: (
@@ -142,7 +143,7 @@ export const make = Effect.gen(function* () {
   const runtimes = yield* Runtimes.Service
   const sessionLive = yield* SessionLive.Service
   const locks = yield* SessionLocks.Service
-  const { get, result, status, list, statuses } = yield* Infos.Service
+  const { get, result, status, list, statuses, present } = yield* Infos.Service
   const { send, admit, interrupt, userPrompt, typeTaken } = yield* Delivery.Service
   const reconcile = yield* Reconcile.Service
   const { run, handoff } = yield* Dispatch.Service
@@ -208,6 +209,7 @@ export const make = Effect.gen(function* () {
     stop,
     get,
     result,
+    present,
     status,
     statuses,
     list,

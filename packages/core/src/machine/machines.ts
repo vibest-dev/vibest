@@ -1,4 +1,5 @@
 import { type Runtime } from "@vibest/plugin/builtin"
+import { parseAddress } from "@vibest/schema/id"
 import {
   type Machine,
   Name as MachineName,
@@ -12,7 +13,8 @@ import {
   MachineNotFound,
 } from "@vibest/schema/machine"
 import type { Status as RuntimeStatus } from "@vibest/schema/runtime"
-import type { SessionRef, Terminal, TerminalTarget } from "@vibest/schema/terminal"
+import type { Session } from "@vibest/schema/session"
+import type { TerminalTarget } from "@vibest/schema/terminal"
 import { KeyedMutex } from "@vibest/util/keyed-mutex"
 import { LayerNode } from "@vibest/util/layer-node"
 import {
@@ -42,6 +44,7 @@ import { MachineInfo } from "../remote/machine-info.ts"
 import type { MachineRow } from "../remote/sql.ts"
 import { RemoteStore } from "../remote/store.ts"
 import { Runtimes } from "../runtime/registry.ts"
+import { projectSessionRefs } from "../session/sql-edges.ts"
 import { SessionStore } from "../session/store.ts"
 import { EXIT_WAIT, Link, MachineDown, type MachineRejected, unrejected } from "./link.ts"
 
@@ -485,11 +488,9 @@ const make = Effect.gen(function* () {
     ),
   )
 
-  const viewTerminals = (
-    name: string,
-    rows: ReadonlyArray<{ readonly sessionId: string; readonly terminal: Terminal | null }>,
-  ) =>
+  const viewTerminals = (name: MachineName, sessions: ReadonlyArray<Pick<Session.Info, "sessionId" | "terminal">>) =>
     Effect.gen(function* () {
+      const rows = sessions.map(({ sessionId, terminal }) => ({ sessionId: parseAddress(sessionId).id, terminal }))
       const shown = rows.filter((row) => row.terminal !== null)
       const kinds = [...new Set(shown.map((row) => row.terminal!.runtime))]
 
@@ -528,24 +529,20 @@ const make = Effect.gen(function* () {
       })
     })
 
-  const viewSessions = <
-    R extends {
-      readonly sessionId: string
-      readonly terminal: Terminal | null
-      readonly to: ReadonlyArray<SessionRef>
-    },
-  >(
-    name: string,
-    rows: ReadonlyArray<R>,
-  ) =>
-    Effect.map(viewTerminals(name, rows), (placed) =>
-      rows.map((row, i): R => ({
-        ...row,
-        machine: name,
-        terminal: placed[i]!.terminal,
-        to: row.to.map((ref) => (ref.machine === self.id ? { sessionId: ref.sessionId } : ref)),
-      })),
-    )
+  const viewSessions = Effect.fn("Machines.viewSessions")(function* (
+    name: MachineName,
+    rows: ReadonlyArray<Session.Info>,
+  ) {
+    const placed = yield* viewTerminals(name, rows)
+    const names = new Map((yield* remoteStore.machines).map((row) => [row.machineId, row.name]))
+
+    return rows.map((row, i): Session.Info => ({
+      ...row,
+      machine: name,
+      terminal: placed[i]!.terminal,
+      to: projectSessionRefs(row.to, names, self),
+    }))
+  })
 
   const offers = (link: Link.Link, op: string) =>
     link.offered.has(op)

@@ -13,6 +13,10 @@ import { InvalidCursor, Page, PageQuery } from "../page.ts"
 import { ProjectHeaders } from "../protocol.ts"
 import { BooleanFromQuery } from "../schemas.ts"
 
+const ProjectPage = Page("ProjectPage", Project.Info)
+
+export { ProjectPage }
+
 const endpoints = HttpApiGroup.make("server.project").add(
   HttpApiEndpoint.post("project.add", "/api/project/location", {
     payload: Project.AddInput,
@@ -44,7 +48,7 @@ const endpoints = HttpApiGroup.make("server.project").add(
   }).pipe(described("Archive project", "agent")),
   HttpApiEndpoint.get("project.list", "/api/project", {
     query: Schema.Struct({ archived: Schema.optional(BooleanFromQuery), ...PageQuery }),
-    success: Page("ProjectPage", Project.Info),
+    success: ProjectPage,
     error: [Forbidden, InvalidCursor],
   }).pipe(described("List projects", "agent")),
   HttpApiEndpoint.get("project.current", "/api/project/current", {

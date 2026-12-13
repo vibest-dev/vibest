@@ -1,13 +1,26 @@
 import { assert, describe, it } from "@effect/vitest"
+import { cliHeaders } from "@vibest/client/client"
 import { withHeaders } from "@vibest/client/unix-http"
 import { Bus, SessionChanged } from "@vibest/core/bus"
 import { Identity } from "@vibest/core/identity"
 import { RemoteStore } from "@vibest/core/remote/store"
 import { sessionHeaders } from "@vibest/protocol/protocol"
 import type { EventStream } from "@vibest/schema/event-stream"
+import { MACHINE_HEADER } from "@vibest/schema/headers"
 import { EdgeDirected, EdgeMutual } from "@vibest/schema/session"
 import { FakeRuntime, newSessionId, until } from "@vibest/testkit/fakes"
-import { inboxOf, MB, MC, onB, outboxRows, peerRow, repoStack, twoMachines, ssh } from "@vibest/testkit/machines-fakes"
+import {
+  inboxOf,
+  machineName,
+  MB,
+  MC,
+  onB,
+  outboxRows,
+  peerRow,
+  repoStack,
+  twoMachines,
+  ssh,
+} from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
 import type { TestOptions } from "@vibest/testkit/session"
 import { Cause, Effect, Exit, Predicate, Stream } from "effect"
@@ -21,7 +34,7 @@ const threeMachinesLinked = (
   options: { readonly a?: TestOptions; readonly b?: TestOptions; readonly c?: TestOptions } = {},
 ) =>
   Effect.gen(function* () {
-    const { net, a, b, asEntry } = yield* twoMachines(options)
+    const { net, a, b, entryId, asEntry } = yield* twoMachines(options)
     const c = yield* repoStack(net, options.c)
     net.route("c-host", c.layout.socket)
     yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: MC, target: ssh("c-host") } }))
@@ -56,7 +69,7 @@ const threeMachinesLinked = (
       }),
     )
 
-    return { net, a, b, c, rbId, rcId, asEntry }
+    return { net, a, b, c, rbId, rcId, asEntry, entryId }
   })
 
 describe("cross-machine directed session graph", () => {
@@ -611,6 +624,223 @@ describe("cross-machine directed session graph", () => {
           { from: { sessionId: peer.sessionId }, to: { sessionId: remoteCollidingId, machine: MB } },
         ])
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
+
+  it.effect("A reads B's link to C as that machine and the bare session id", () =>
+    Effect.gen(function* () {
+      const { a, asEntry, entryId, rbId, rcId } = yield* threeMachinesLinked()
+
+      const got = yield* a.cli(a.raw["server.session"]["session.get"]({ params: { sessionId: `mb/${rbId}` } }))
+
+      const toC = got.session.to.find((ref) => ref.sessionId === rcId)
+
+      const byId = (left: { readonly sessionId: string }, right: { readonly sessionId: string }) =>
+        left.sessionId.localeCompare(right.sessionId)
+
+      assert.strictEqual(got.session.sessionId, `mb/${rbId}`)
+      assert.deepStrictEqual(
+        [...got.session.to].sort(byId),
+        [{ sessionId: entryId }, { sessionId: rcId, machine: "mc" }].sort(byId),
+      )
+      assert.deepStrictEqual(toC, { sessionId: rcId, machine: "mc" })
+
+      if (toC === undefined) return
+
+      const round = yield* asEntry(
+        a.raw["server.session"]["session.link"]({
+          headers: {},
+          payload: {
+            spec: EdgeDirected.make({
+              from: [{ sessionId: rbId, machine: MB }],
+              to: [toC],
+            }),
+          },
+        }),
+      )
+
+      assert.deepStrictEqual(round.edges, [
+        { from: { sessionId: rbId, machine: "mb" }, to: { sessionId: rcId, machine: "mc" } },
+      ])
+    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
+
+  it.effect("a remote child keeps its origin link to A and its link to C", () =>
+    Effect.gen(function* () {
+      const { a, b, c, asEntry, entryId, rcId } = yield* threeMachinesLinked()
+      const child = newSessionId()
+      const cId = (yield* c.run(Identity.Service)).id
+      const at = Date.now()
+
+      const byId = (left: { readonly sessionId: string }, right: { readonly sessionId: string }) =>
+        left.sessionId.localeCompare(right.sessionId)
+
+      yield* b.db.session.insertSession(
+        peerRow(child, { name: "child of A", createdAt: at, lastActiveAt: at }),
+        b.project,
+        { origin: { machineId: a.id, projectId: a.project, sessionId: entryId } },
+      )
+      yield* b.db.session.linkSessions([{ from: child, to: rcId, machineId: cId }])
+
+      const got = yield* a.cli(a.raw["server.session"]["session.get"]({ params: { sessionId: `mb/${child}` } }))
+
+      assert.strictEqual(got.session.sessionId, `mb/${child}`)
+      assert.isNull(got.session.parentSessionId)
+      assert.deepStrictEqual(
+        [...got.session.to].sort(byId),
+        [{ sessionId: entryId }, { sessionId: rcId, machine: "mc" }].sort(byId),
+      )
+      assert.isUndefined(got.session.to.find((ref) => ref.sessionId === `mb/${entryId}` || ref.machine === "mb"))
+
+      const round = yield* asEntry(
+        a.raw["server.session"]["session.link"]({
+          headers: {},
+          payload: {
+            spec: EdgeDirected.make({
+              from: [{ sessionId: child, machine: MB }],
+              to: [{ sessionId: rcId, machine: MC }],
+            }),
+          },
+        }),
+      )
+
+      assert.deepStrictEqual(round.edges, [
+        { from: { sessionId: child, machine: "mb" }, to: { sessionId: rcId, machine: "mc" } },
+      ])
+    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
+
+  it.effect("A maps B's aliases for C and A to A's names across get, list, issue.get and session.updated", () =>
+    Effect.gen(function* () {
+      const { a, b, c, asEntry, entryId, rbId, rcId } = yield* threeMachinesLinked()
+      const cId = (yield* c.run(Identity.Service)).id
+      const child = newSessionId()
+      const at = Date.now()
+      const qualified = `mb/${child}`
+
+      const byId = (left: { readonly sessionId: string }, right: { readonly sessionId: string }) =>
+        left.sessionId.localeCompare(right.sessionId)
+
+      const expectedTo = [{ sessionId: entryId }, { sessionId: rcId, machine: "mc" }, { sessionId: `mb/${rbId}` }].sort(
+        byId,
+      )
+
+      const assertMapped = (row: {
+        readonly parentSessionId: string | null
+        readonly to: ReadonlyArray<{
+          readonly sessionId: string
+          readonly machine?: string | undefined
+          readonly machineId?: string | undefined
+        }>
+      }) => {
+        assert.isNull(row.parentSessionId)
+        assert.deepStrictEqual([...row.to].sort(byId), expectedTo)
+        assert.isUndefined(
+          row.to.find((ref) => ref.machine === "worker" || ref.machine === "origin" || ref.machineId !== undefined),
+        )
+      }
+
+      yield* b.cli(
+        b.raw["server.machine"]["machine.add"]({ payload: { name: machineName("worker"), target: ssh("c-host") } }),
+      )
+      yield* until(b.cli(b.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))), (rows) =>
+        rows.some((row) => row.name === "worker" && row.status === "connected"),
+      )
+      yield* b.db.remote.noteRemote({ id: a.id, name: "origin", callsMe: "mb" })
+
+      yield* b.db.session.insertSession(
+        peerRow(child, { name: "aliased child", createdAt: at, lastActiveAt: at }),
+        b.project,
+        { origin: { machineId: a.id, projectId: a.project, sessionId: entryId } },
+      )
+      yield* b.db.session.linkSessions([
+        { from: child, to: rcId, machineId: cId },
+        { from: child, to: rbId },
+      ])
+
+      const created = yield* asSession(
+        rbId,
+        b.project,
+      )(
+        b.raw["server.issue"]["issue.create"]({
+          headers: {},
+          payload: { title: "alias map", sessions: [child] },
+        }),
+      )
+
+      const seen: Array<EventStream.Item> = []
+      yield* a.cli(a.raw["server.event"]["event.subscribe"]({ query: {} })).pipe(
+        Effect.flatMap((stream) => stream.pipe(Stream.runForEach((event) => Effect.sync(() => seen.push(event))))),
+        Effect.forkScoped,
+      )
+      yield* until(
+        Effect.sync(() => seen.flatMap((event) => (event.type === "server.connected" ? [event.machine] : []))),
+        (machines) => machines.includes(undefined) && machines.includes(MB),
+      )
+
+      const direct: Array<EventStream.Item> = []
+      yield* withHeaders(a.raw["server.event"]["event.subscribe"]({ query: {} }), {
+        ...cliHeaders(),
+        [MACHINE_HEADER]: "mb",
+      }).pipe(
+        Effect.flatMap((stream) => stream.pipe(Stream.runForEach((event) => Effect.sync(() => direct.push(event))))),
+        Effect.forkScoped,
+      )
+      yield* until(
+        Effect.sync(() => direct.some((event) => event.type === "server.connected")),
+        (ready) => ready,
+      )
+
+      yield* b.run(Effect.flatMap(Bus.Service, (bus) => bus.publish(SessionChanged, { sessionId: child })))
+
+      const updated = yield* until(
+        Effect.sync(() =>
+          seen.find(
+            (event) =>
+              event.type === "session.updated" && event.machine === "mb" && event.data.session.sessionId === qualified,
+          ),
+        ),
+        (event) => event !== undefined,
+      )
+
+      const forwarded = yield* until(
+        Effect.sync(() =>
+          direct.find((event) => event.type === "session.updated" && event.data.session.sessionId === qualified),
+        ),
+        (event) => event !== undefined,
+      )
+
+      const got = yield* a.cli(a.raw["server.session"]["session.get"]({ params: { sessionId: qualified } }))
+
+      const listed = yield* withHeaders(
+        a.raw["server.session"]["session.list"]({ headers: {}, query: { allProjects: true } }),
+        { ...cliHeaders(), [MACHINE_HEADER]: "mb" },
+      )
+
+      const listedRow = listed.data.find((session) => session.sessionId === qualified)
+      const merged = yield* asEntry(a.raw["server.session"]["session.list"]({ headers: {}, query: {} }))
+      const mergedRow = merged.data.find((session) => session.sessionId === qualified)
+
+      const issue = yield* withHeaders(
+        a.raw["server.issue"]["issue.get"]({ headers: {}, params: { issueId: created.issueId } }),
+        { ...cliHeaders(), [MACHINE_HEADER]: "mb" },
+      )
+
+      const issueRow = issue.sessions.find((session) => session.sessionId === qualified)
+
+      assert.isDefined(listedRow)
+      assert.isDefined(mergedRow)
+      assert.isDefined(issueRow)
+      assert.isDefined(updated)
+      assert.isDefined(forwarded)
+      assertMapped(got.session)
+      assertMapped(listedRow)
+      assertMapped(mergedRow)
+      assertMapped(issueRow)
+
+      if (updated.type === "session.updated") assertMapped(updated.data.session)
+
+      if (forwarded.type === "session.updated") assertMapped(forwarded.data.session)
+    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
   it.effect("a session on mb sending to a session on mc is refused on mb: nothing goes through A to mc", () =>

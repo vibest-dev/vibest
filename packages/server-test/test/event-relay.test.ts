@@ -36,8 +36,8 @@ import { CallerGuardsLive } from "@vibest/server/gates"
 import { makeRepository, newSessionId, projectOf, tempDirectory, until, untilVirtual } from "@vibest/testkit/fakes"
 import { machineName, Net, served, ssh } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
-import { Deferred, Effect, Layer, Queue, Schema, Stream } from "effect"
-import { Etag, HttpPlatform, HttpRouter } from "effect/http"
+import { Deferred, Effect, FileSystem, Layer, Queue, Schema, Stream } from "effect"
+import { Etag, HttpPlatform, HttpRouter, HttpServerResponse } from "effect/http"
 import { HttpApi, HttpApiBuilder } from "effect/http-api"
 
 const makeStack = (net: Net, plugins: ReadonlyArray<Plugin.Plugin> = []) =>
@@ -124,6 +124,7 @@ const fakeRemoteSocket = (options: {
   readonly events?: boolean
   readonly id?: string
   readonly subscribe?: () => Stream.Stream<Item, EventDeliveryFailed>
+  readonly harness?: (name: string) => HttpServerResponse.HttpServerResponse
 }) =>
   Effect.gen(function* () {
     const dir = yield* tempDirectory("vibest-fake-remote-")
@@ -163,7 +164,9 @@ const fakeRemoteSocket = (options: {
     const harnessHandlers = HttpApiBuilder.group(FakeRemoteApi, "server.harness", (handlers) =>
       handlers
         .handle("harness.list", () => Effect.die("unused"))
-        .handle("harness.get", () => Effect.die("unused"))
+        .handle("harness.get", ({ params }) =>
+          options.harness === undefined ? Effect.die("unused") : Effect.succeed(options.harness(params.harness)),
+        )
         .handle("harness.models", () => Effect.die("unused"))
         .handle("experimental.harness.setup", () => Effect.die("unused"))
         .handle("experimental.harness.install", () => Effect.die("unused")),
@@ -277,7 +280,7 @@ describe("the event stream with remote machines", () => {
                 agent: "general",
                 harnessId: "pi",
                 harnessSessionId: null,
-                name: "remote-worker",
+                name: bSub,
                 runtime: "herdr",
                 terminal: { id: "b/p2" },
                 status: "working",
@@ -305,6 +308,7 @@ describe("the event stream with remote machines", () => {
         )
 
         assert.strictEqual(added.data.session.projectId, bProject)
+        assert.strictEqual(added.data.session.title, bSub)
 
         const aStarted = newSessionId()
         const aChild = newSessionId()
@@ -350,6 +354,7 @@ describe("the event stream with remote machines", () => {
           [bEntry.sessionId, bSub, aStarted, aChild].map((id) => `box2/${id}`).sort(),
         )
         assert.isTrue(forwarded.data.every((session) => session.machine === "box2"))
+        assert.strictEqual(forwarded.data.find((session) => session.sessionId === `box2/${bSub}`)?.title, bSub)
 
         const statuses = yield* withHeaders(a.raw["server.session"]["session.status"]({ headers: {} }), {
           ...cliHeaders(),
@@ -371,6 +376,28 @@ describe("the event stream with remote machines", () => {
 
         assert.strictEqual(archived.durable.aggregateId, `box2/${bSub}`)
 
+        const aRepo = yield* a.run(makeRepository)
+        const aProject = yield* a.run(projectOf(aRepo))
+        const memoryDir = `${a.layout.project(aProject)}/memory`
+        yield* a.run(
+          Effect.flatMap(FileSystem.FileSystem, (fs) =>
+            Effect.gen(function* () {
+              yield* fs.makeDirectory(memoryDir, { recursive: true })
+              yield* fs.writeFileString(`${memoryDir}/note.md`, "scoped-hit-marker for project search\n")
+            }),
+          ),
+        )
+
+        const searched = yield* withHeaders(
+          a.raw["server.project"]["project.search"]({
+            headers: {},
+            query: { query: "scoped-hit-marker" },
+          }),
+          cliHeaders(aProject),
+        )
+
+        assert.isTrue(searched.data.some((hit) => hit.includes("scoped-hit-marker")))
+
         yield* a.cli(a.raw["server.machine"]["machine.remove"]({ params: { machine: machineName("box2") } }))
 
         const removed = yield* cli.next(
@@ -379,6 +406,48 @@ describe("the event stream with remote machines", () => {
 
         assert.isUndefined(removed.machine)
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
+
+  it.effect("forwarding preserves the exact bytes of undeclared, non-JSON and empty responses", () =>
+    Effect.gen(function* () {
+      const net = new Net()
+      const a = yield* makeStack(net)
+      const escaped = new TextEncoder().encode('  { "text" : "\\u0061" }\n')
+
+      const replies = [
+        { status: 418, contentType: "application/json", bytes: escaped },
+        { status: 200, contentType: "text/plain", bytes: escaped },
+        { status: 200, contentType: "application/octet-stream", bytes: new Uint8Array([0, 128, 255]) },
+        { status: 200, contentType: "application/json", bytes: new Uint8Array([34, 255, 34]) },
+        { status: 200, contentType: "application/json", bytes: new Uint8Array() },
+      ]
+
+      const remote = yield* fakeRemoteSocket({
+        generation: GENERATION,
+        version: "0.0.2-dev",
+        events: true,
+        harness: (index) => {
+          const { status, contentType, bytes } = replies[Number(index)]!
+
+          return HttpServerResponse.uint8Array(bytes, { status, contentType })
+        },
+      })
+
+      net.route("b-host", remote.socket)
+      yield* a.cli(
+        a.raw["server.machine"]["machine.add"]({ payload: { name: machineName("mb"), target: ssh("b-host") } }),
+      )
+
+      for (const [index, expected] of replies.entries()) {
+        const response = yield* withHeaders(
+          a.raw["server.harness"]["harness.get"]({ params: { harness: String(index) }, responseMode: "response-only" }),
+          { ...cliHeaders(), [MACHINE_HEADER]: "mb" },
+        )
+
+        assert.strictEqual(response.status, expected.status)
+        assert.deepStrictEqual(new Uint8Array(yield* response.arrayBuffer), expected.bytes)
+      }
+    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
   it.effect("a connected machine whose stream never answers does not hold back the local server.connected", () =>
@@ -480,6 +549,24 @@ describe("the event stream with remote machines", () => {
         )
 
         assert.include(mismatched.data.machine.why ?? "", `this machine ${GENERATION}`)
+
+        const gen31 = yield* fakeRemoteSocket({ generation: 31, version: "0.0.2-gen31", events: true })
+        net.route("old-host", gen31.socket)
+        yield* net.cutAll("old-host")
+        yield* untilVirtual(
+          a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
+          (rows) => rows[0]?.status === "needs_upgrade" && (rows[0]?.why ?? "").includes("generation 31"),
+        )
+
+        const refused31 = yield* events.next(
+          (e): e is Of<"machine.updated"> =>
+            e.type === "machine.updated" &&
+            e.data.machine.name === "old-box" &&
+            e.data.machine.status === "needs_upgrade" &&
+            (e.data.machine.why ?? "").includes("generation 31"),
+        )
+
+        assert.include(refused31.data.machine.why ?? "", `this machine ${GENERATION}`)
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
@@ -611,6 +698,8 @@ describe("the event stream with remote machines", () => {
         const net = new Net()
         const unused = () => Effect.die(new Error("unused"))
 
+        const bRemoteId = newSessionId()
+
         const fakeHcPlugin = (id: string, coreId: string, mirrorName?: string) =>
           Plugin.define({
             id: `fake-hc-${id}`,
@@ -626,21 +715,18 @@ describe("the event stream with remote machines", () => {
                   close: unused,
                   events: Stream.never,
                   link: () => Effect.succeed({ core: coreId }),
-                  locate: (_peer, sessions) =>
-                    Effect.succeed(
-                      mirrorName === undefined
-                        ? { missing: true, terminals: new Map() }
-                        : {
-                            missing: false,
-                            as: mirrorName,
-                            terminals: new Map(
-                              [...sessions.entries()].map(([sessionId, remoteTarget]) => [
-                                sessionId,
-                                { address: `${mirrorName}/${remoteTarget["address"]}` },
-                              ]),
-                            ),
-                          },
-                    ),
+                  locate: (_peer, sessions) => {
+                    if (mirrorName === undefined) return Effect.succeed({ missing: true, terminals: new Map() })
+                    const target = sessions.get(bRemoteId)
+
+                    return Effect.succeed({
+                      missing: false,
+                      as: mirrorName,
+                      terminals: new Map(
+                        target === undefined ? [] : [[bRemoteId, { address: `${mirrorName}/${target["address"]}` }]],
+                      ),
+                    })
+                  },
                 }),
               ),
           })
@@ -694,7 +780,6 @@ describe("the event stream with remote machines", () => {
         const bRepo = yield* b.run(makeRepository)
         const bProject = yield* b.run(projectOf(bRepo))
 
-        const bRemoteId = newSessionId()
         yield* b.run(
           Effect.flatMap(SessionStore.Service, (sessionStore) =>
             sessionStore.insertSession(
@@ -729,12 +814,14 @@ describe("the event stream with remote machines", () => {
         const events = yield* eventStream(a.raw, cliHeaders())
         yield* events.next(connectedFrom(undefined))
         yield* events.next(connectedFrom("mac-mini"))
+        const direct = yield* eventStream(a.raw, { ...cliHeaders(), [MACHINE_HEADER]: "mac-mini" })
+        yield* direct.next(connectedFrom("mac-mini"))
 
         const touch = (stack: typeof a, sessionId: string) =>
           stack.run(Effect.flatMap(Bus.Service, (bus) => bus.publish(SessionChanged, { sessionId })))
 
-        const row = (sessionId: string) =>
-          events.next(
+        const row = (sessionId: string, source = events) =>
+          source.next(
             (e): e is Of<"session.updated"> =>
               e.type === "session.updated" &&
               e.data.session.sessionId === sessionId &&
@@ -747,6 +834,7 @@ describe("the event stream with remote machines", () => {
         const secondaryRow = yield* row(aSecondaryId)
         yield* touch(b, bRemoteId)
         const remoteRow = yield* row(`mac-mini/${bRemoteId}`)
+        const directRow = yield* row(`mac-mini/${bRemoteId}`, direct)
         const sessions = [localRow, secondaryRow, remoteRow].map((e) => e.data.session)
 
         const listed = yield* withHeaders(
@@ -785,6 +873,7 @@ describe("the event stream with remote machines", () => {
           expectedRemote,
         )
         assert.deepStrictEqual(gotRemote?.session.terminal, expectedRemote)
+        assert.deepStrictEqual(directRow.data.session.terminal, expectedRemote)
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 })

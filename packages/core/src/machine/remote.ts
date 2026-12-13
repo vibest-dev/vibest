@@ -6,7 +6,7 @@ import { ProjectCloneFailed } from "@vibest/schema/project"
 import { Session } from "@vibest/schema/session"
 import type { SessionStart } from "@vibest/schema/session-event"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Context, Data, Duration, Effect, FileSystem, Layer, Option, Path, Predicate, Stream } from "effect"
+import { Context, Data, Duration, Effect, FileSystem, Layer, Option, Path, Predicate, Schema, Stream } from "effect"
 
 import { callerKind } from "../caller.ts"
 import { PlatformNode } from "../effect/platform.ts"
@@ -103,7 +103,9 @@ const make = Effect.gen(function* () {
     )
 
   const view = (name: string, rows: ReadonlyArray<Session.Info>) =>
-    Effect.flatMap(machines.viewSessions(name, rows), (shown) => Address.localized(sessionStore, name, shown))
+    Effect.flatMap(Address.localized(sessionStore, name, Schema.Array(Session.Info), rows), (localized) =>
+      machines.viewSessions(Machine.Name.make(name), localized),
+    )
 
   const pin = Effect.fn("Remote.pin")(
     function* (projectId: string) {

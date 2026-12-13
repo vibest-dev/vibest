@@ -6668,19 +6668,6 @@ func (v *SessionInfoTerminal) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type SessionInfoToItem struct {
-	SessionId string  `json:"sessionId"`
-	Machine   *string `json:"machine,omitzero"`
-}
-
-func (v SessionInfoToItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *SessionInfoToItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionInfo struct {
 	SessionId       string               `json:"sessionId"`
 	ProjectId       string               `json:"projectId"`
@@ -6695,7 +6682,7 @@ type SessionInfo struct {
 	Directory       string               `json:"directory"`
 	Terminal        *SessionInfoTerminal `json:"terminal" vibest:"nullable"`
 	Machine         *string              `json:"machine,omitzero"`
-	To              []SessionInfoToItem  `json:"to"`
+	To              []SessionEdgeEnd     `json:"to"`
 	Task            *string              `json:"task" vibest:"nullable"`
 	Execution       *SessionExecution    `json:"execution" vibest:"nullable"`
 	State           SessionState         `json:"state"`

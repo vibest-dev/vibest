@@ -14,6 +14,17 @@ export const RequestId = Schema.NonEmptyString.check(Schema.isMaxLength(256)).an
 
 export { generatedId, MachineNamePattern }
 
+export {
+  boundSession,
+  isSessionReference,
+  SESSION_BOUND_BY,
+  SESSION_REFERENCE,
+  SessionEdit,
+  type SessionEditFn,
+  sessionSlot,
+  whenUnbound,
+} from "./session-edit.ts"
+
 export const ProjectId = ProjectIdSchema
 
 export type ProjectId = typeof ProjectId.Type
