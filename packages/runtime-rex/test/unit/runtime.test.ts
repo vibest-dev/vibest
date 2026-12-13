@@ -3,8 +3,8 @@ import type * as VibestPlugin from "@vibest/plugin/builtin"
 import { Effect, Queue, Ref, Stream } from "effect"
 import { TestClock } from "effect/testing"
 
-import { type Connection, type Pushed, RexError } from "../src/client.ts"
-import { make } from "../src/terminal-runtime.ts"
+import { type Connection, type Pushed, RexError } from "../../src/client.ts"
+import { make } from "../../src/terminal-runtime.ts"
 
 const terminal = { session: "session:s", block: "block:b" }
 

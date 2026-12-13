@@ -7,8 +7,8 @@ import path from "node:path"
 import { assert, describe, it } from "@effect/vitest"
 import { Effect, Stream } from "effect"
 
-import { connect } from "../src/client.ts"
-import { make } from "../src/terminal-runtime.ts"
+import { connect } from "../../src/client.ts"
+import { make } from "../../src/terminal-runtime.ts"
 
 const OPCODE = { continuation: 0, text: 1, close: 8, ping: 9, pong: 10 } as const
 

@@ -302,6 +302,7 @@ jobs:
       - uses: ./.github/actions/setup
       - uses: ./.github/actions/e2e-tools
       - run: pnpm run verify --no-cache --stage build,test
+      - run: pnpm exec turbo run test:unit --force --filter=@vibest/runtime-rex
       - uses: ./.github/actions/tree-unchanged
 
   # Curl and npm E2E (.github/workflows/e2e.yml). Publish waits for this call, so both matrices stay on the gate.
