@@ -57,6 +57,15 @@ const stack = (net: Net) =>
     return { context, run, layout, raw, cli, on, id: (yield* run(Identity.Service)).id }
   })
 
+const routedPair = Effect.gen(function* () {
+  const net = new Net()
+  const a = yield* stack(net)
+  const b = yield* stack(net)
+  net.route("b-host", b.layout.socket)
+
+  return { net, a, b }
+})
+
 const pipeToSocket = (path: string) =>
   Effect.gen(function* () {
     const c2s = new stream.PassThrough()
@@ -176,10 +185,7 @@ describe("machine add, ls and rm", () => {
     "add records B's id and keeps the connection; B records A as a peer; the same B under another name is refused",
     () =>
       Effect.gen(function* () {
-        const net = new Net()
-        const a = yield* stack(net)
-        const b = yield* stack(net)
-        net.route("b-host", b.layout.socket)
+        const { net, a, b } = yield* routedPair
 
         const added = yield* a.cli(
           a.raw["server.machine"]["machine.add"]({ payload: { name: MB, target: ssh("b-host") } }),
@@ -217,10 +223,7 @@ describe("machine add, ls and rm", () => {
 
   it.effect("harness ls --machine asks B's vibestd; a peer is not passed on; an unknown machine is named", () =>
     Effect.gen(function* () {
-      const net = new Net()
-      const a = yield* stack(net)
-      const b = yield* stack(net)
-      net.route("b-host", b.layout.socket)
+      const { a, b } = yield* routedPair
       yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: MB, target: ssh("b-host") } }))
       const there = yield* b.cli(b.raw["server.harness"]["harness.list"]())
       assert.deepStrictEqual(yield* a.on("mb", a.raw["server.harness"]["harness.list"]()), there)
@@ -303,10 +306,7 @@ describe("machine add, ls and rm", () => {
 
   it.effect("a cut pipe goes unreachable with the reason and reconnects; connected_at and the peer row follow", () =>
     Effect.gen(function* () {
-      const net = new Net()
-      const a = yield* stack(net)
-      const b = yield* stack(net)
-      net.route("b-host", b.layout.socket)
+      const { net, a, b } = yield* routedPair
       yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: MB, target: ssh("b-host") } }))
 
       yield* until(
@@ -336,10 +336,7 @@ describe("machine add, ls and rm", () => {
 
   it.effect("output printed before the handshake is named, leaves the machine unreachable, and is retried", () =>
     Effect.gen(function* () {
-      const net = new Net()
-      const a = yield* stack(net)
-      const b = yield* stack(net)
-      net.route("b-host", b.layout.socket)
+      const { net, a } = yield* routedPair
       net.banner("b-host", "nvm: node 22 is now in use\n")
 
       const refused = yield* Effect.flip(
@@ -374,10 +371,7 @@ describe("machine add, ls and rm", () => {
     "a cut connection is dialed again at once, then retried on herdr-core's ladder: 250 ms doubling to 30 s",
     () =>
       Effect.gen(function* () {
-        const net = new Net()
-        const a = yield* stack(net)
-        const b = yield* stack(net)
-        net.route("b-host", b.layout.socket)
+        const { net, a } = yield* routedPair
         yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: MB, target: ssh("b-host") } }))
         yield* until(
           a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
@@ -413,10 +407,7 @@ describe("machine add, ls and rm", () => {
     "ssh refusing the key is needs_login, retried after 2, 5 and then every 10 minutes; machine.connect dials at once",
     () =>
       Effect.gen(function* () {
-        const net = new Net()
-        const a = yield* stack(net)
-        const b = yield* stack(net)
-        net.route("b-host", b.layout.socket)
+        const { net, a, b } = yield* routedPair
         yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: MB, target: ssh("b-host") } }))
         yield* until(
           a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
@@ -501,10 +492,7 @@ describe("machine add, ls and rm", () => {
     "a call while the line is being dialed waits for it up to 30 s, then fails as still connecting; a load reading only 3 s",
     () =>
       Effect.gen(function* () {
-        const net = new Net()
-        const a = yield* stack(net)
-        const b = yield* stack(net)
-        net.route("b-host", b.layout.socket)
+        const { net, a } = yield* routedPair
         yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: MB, target: ssh("b-host") } }))
         yield* until(
           a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
