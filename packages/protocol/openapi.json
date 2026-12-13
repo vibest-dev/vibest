@@ -3,6 +3,7 @@
   "info": {
     "title": "vibest HttpApi",
     "version": "61",
+    "description": "On TCP, an Origin header is refused with 403 Forbidden, and a closing listener answers 503 ServerStopping. An unknown machine is 404 MachineNotFound. A local generation preflight that refuses the peer is MachineIncompatible; a peer that refuses the protocol answers 409 ProtocolRejected. A forwarded call returns the peer's status and body after caller-local id localization; prefer is not forwarded, and a Prefer: return=minimal spill is written on the caller. No HTTP answer is MachineUnavailable.",
     "x-vibest-generation": 31
   },
   "paths": {
@@ -53,7 +54,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -81,6 +82,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -285,7 +295,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -313,6 +323,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -481,7 +500,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -509,6 +528,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -689,7 +717,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -717,6 +745,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -933,7 +970,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -961,6 +998,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -1133,7 +1179,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -1161,6 +1207,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -1346,7 +1401,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -1374,6 +1429,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -1562,7 +1626,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -1590,6 +1654,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -1750,7 +1823,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -2381,7 +2454,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -2409,6 +2482,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -2634,7 +2716,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -2662,6 +2744,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -2865,7 +2956,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -2893,6 +2984,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -3070,7 +3170,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -3098,6 +3198,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -3308,7 +3417,16 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -3583,7 +3701,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -3611,6 +3729,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -3835,7 +3962,16 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -4041,7 +4177,16 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -4273,7 +4418,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -4301,6 +4446,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -4546,7 +4700,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -4574,6 +4728,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -4792,7 +4955,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -4820,6 +4983,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -5039,7 +5211,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -5067,6 +5239,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -5333,7 +5514,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -5361,6 +5542,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -5683,7 +5873,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -5711,6 +5901,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -5919,7 +6118,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -5947,6 +6146,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -6155,7 +6363,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -6394,7 +6602,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -6422,6 +6630,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -6600,7 +6817,16 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -6897,7 +7123,16 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -7072,7 +7307,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -7330,7 +7565,16 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -7499,7 +7743,16 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -7697,7 +7950,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -7873,7 +8126,16 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -8051,7 +8313,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -8079,6 +8341,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -8260,7 +8531,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -8288,6 +8559,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -8462,7 +8742,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -8490,6 +8770,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -8647,7 +8936,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -8800,7 +9089,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -8828,6 +9117,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -9010,7 +9308,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -9038,6 +9336,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -9231,7 +9538,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -9259,6 +9566,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -9464,7 +9780,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -9492,6 +9808,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -9665,7 +9990,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -9863,7 +10188,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -9891,6 +10216,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -10044,7 +10378,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -10072,6 +10406,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -10215,7 +10558,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -10243,6 +10586,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -10408,7 +10760,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -10436,6 +10788,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -10616,7 +10977,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -10812,7 +11173,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -10840,6 +11201,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -11008,7 +11378,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -11197,7 +11567,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -11225,6 +11595,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -11393,7 +11772,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -11421,6 +11800,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -11594,7 +11982,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -11622,6 +12010,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -11801,7 +12198,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -11829,6 +12226,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -12027,7 +12433,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -12055,6 +12461,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -12233,7 +12648,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -12261,6 +12676,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -12439,7 +12863,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -12467,6 +12891,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -12665,7 +13098,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -12693,6 +13126,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -12874,7 +13316,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -12902,6 +13344,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -13067,7 +13518,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -13095,6 +13546,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -13320,7 +13780,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -13348,6 +13808,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -13544,7 +14013,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -13572,6 +14041,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -13754,7 +14232,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -13782,6 +14260,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -13969,7 +14456,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -14176,7 +14663,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -14204,6 +14691,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -14387,7 +14883,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -14415,6 +14911,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -14605,7 +15110,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -14633,6 +15138,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -14815,7 +15329,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -14843,6 +15357,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -15019,7 +15542,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -15229,7 +15752,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -15257,6 +15780,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -15447,7 +15979,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -15475,6 +16007,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -15650,7 +16191,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -15845,7 +16386,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -16037,7 +16578,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -16065,6 +16606,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -16241,7 +16791,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -16438,7 +16988,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -16627,7 +17177,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -16655,6 +17205,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -16831,7 +17390,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -16859,6 +17418,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -17036,7 +17604,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -17241,7 +17809,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -17433,7 +18001,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -17461,6 +18029,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -17639,7 +18216,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -17667,6 +18244,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -17845,7 +18431,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -17873,6 +18459,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -18082,7 +18677,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -18110,6 +18705,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -18347,7 +18951,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -18375,6 +18979,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -18575,7 +19188,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -18603,6 +19216,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -18845,7 +19467,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -18873,6 +19495,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -19077,7 +19708,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -19105,6 +19736,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -19349,7 +19989,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -19377,6 +20017,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -19581,7 +20230,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -19609,6 +20258,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -19798,7 +20456,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -19826,6 +20484,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -20046,7 +20713,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -20074,6 +20741,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -20217,7 +20893,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -20245,6 +20921,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -20400,7 +21085,16 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -20599,7 +21293,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -20627,6 +21321,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -20944,7 +21647,16 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -21106,7 +21818,16 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -21250,7 +21971,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -21269,6 +21990,15 @@
             "in": "header",
             "required": true,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -21419,7 +22149,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -21438,6 +22168,15 @@
             "in": "header",
             "required": true,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -21660,7 +22399,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -21986,7 +22725,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -22148,7 +22887,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -22167,6 +22906,15 @@
             "in": "header",
             "required": true,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -22334,7 +23082,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -22353,6 +23101,15 @@
             "in": "header",
             "required": true,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -22616,7 +23373,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -26105,7 +26862,16 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -26326,7 +27092,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -26354,6 +27120,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -26497,7 +27272,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -26525,6 +27300,15 @@
             "in": "header",
             "required": false,
             "description": "1.1 <machineId>: the machine a call between machines comes from",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
             "schema": {
               "type": "string"
             }
@@ -26659,7 +27443,7 @@
             "name": "vibest-directory",
             "in": "header",
             "required": false,
-            "description": "The caller's folder, percent-encoded UTF-8",
+            "description": "The caller's folder as raw UTF-8 bytes, not percent-encoded",
             "schema": {
               "type": "string"
             }
@@ -38448,13 +39232,52 @@
           "directory"
         ],
         "additionalProperties": false
+      },
+      "Spilled": {
+        "type": "object",
+        "properties": {
+          "truncated": {
+            "type": "boolean",
+            "enum": [
+              true
+            ],
+            "description": "The answer was too large to return; the file holds it"
+          },
+          "outputFile": {
+            "type": "string",
+            "description": "Absolute path of the file that holds the whole answer as JSON"
+          },
+          "byteCount": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Size of the file in bytes"
+          },
+          "outputType": {
+            "type": "string",
+            "description": "The TypeScript type of the JSON in the file"
+          },
+          "itemCount": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "How many items the answer's list holds: a page's data, or the array itself"
+          }
+        },
+        "required": [
+          "truncated",
+          "outputFile",
+          "byteCount",
+          "outputType"
+        ],
+        "additionalProperties": false
       }
     },
     "securitySchemes": {
       "bearer": {
         "type": "http",
         "scheme": "bearer",
-        "description": "Bearer token vibestd wrote at its start; on the TCP listener only; vibest.sock takes no authorization"
+        "description": "Bearer token vibestd wrote at its start; required on the TCP listener, not used on the Unix socket (401 Unauthorized, WWW-Authenticate: Bearer)"
       }
     }
   },

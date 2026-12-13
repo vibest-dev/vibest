@@ -286,13 +286,15 @@ export const REMOTE = "git@example.com:o/r.git"
 export const COMMIT = "0123456789abcdef0123456789abcdef01234567"
 export const REPOSITORY = { origin: REMOTE, head: COMMIT, commits: [COMMIT] }
 
-export const repoStack = (net?: Net, options: TestOptions = {}, remote = REMOTE) =>
+export type Served = typeof served
+
+export const repoStack = (net?: Net, options: TestOptions = {}, remote = REMOTE, makeServed: Served = served) =>
   Effect.gen(function* () {
     const runs: Array<RunInput> = []
     const transport = net === undefined ? {} : { transport: net.transport() }
 
     const context = yield* Layer.build(
-      served({ ...transport, ...options, sessions: options.sessions ?? fakeRuns(runs) }),
+      makeServed({ ...transport, ...options, sessions: options.sessions ?? fakeRuns(runs) }),
     )
 
     const run = <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.provideContext(effect, context)
@@ -371,10 +373,12 @@ export const ssh = (destination: string) => ({ type: "ssh", destination }) as co
 
 export const onB = (address: string) => address.slice(address.indexOf("/") + 1)
 
-export const twoMachines = (options: { readonly a?: TestOptions; readonly b?: TestOptions } = {}) =>
+export const twoMachines = (
+  options: { readonly a?: TestOptions; readonly b?: TestOptions; readonly servedA?: Served } = {},
+) =>
   Effect.gen(function* () {
     const net = new Net()
-    const a = yield* repoStack(net, options.a)
+    const a = yield* repoStack(net, options.a, REMOTE, options.servedA)
     const b = yield* repoStack(net, options.b)
     net.route("b-host", b.layout.socket)
     const { entryId, asEntry } = yield* entryOn(a)

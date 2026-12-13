@@ -11684,13 +11684,52 @@
           "directory"
         ],
         "additionalProperties": false
+      },
+      "Spilled": {
+        "type": "object",
+        "properties": {
+          "truncated": {
+            "type": "boolean",
+            "enum": [
+              true
+            ],
+            "description": "The answer was too large to return; the file holds it"
+          },
+          "outputFile": {
+            "type": "string",
+            "description": "Absolute path of the file that holds the whole answer as JSON"
+          },
+          "byteCount": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Size of the file in bytes"
+          },
+          "outputType": {
+            "type": "string",
+            "description": "The TypeScript type of the JSON in the file"
+          },
+          "itemCount": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "How many items the answer's list holds: a page's data, or the array itself"
+          }
+        },
+        "required": [
+          "truncated",
+          "outputFile",
+          "byteCount",
+          "outputType"
+        ],
+        "additionalProperties": false
       }
     },
     "securitySchemes": {
       "bearer": {
         "type": "http",
         "scheme": "bearer",
-        "description": "Bearer token vibestd wrote at its start; on the TCP listener only; vibest.sock takes no authorization"
+        "description": "Bearer token vibestd wrote at its start; required on the TCP listener, not used on the Unix socket (401 Unauthorized, WWW-Authenticate: Bearer)"
       }
     }
   },
