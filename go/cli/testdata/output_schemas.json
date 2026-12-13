@@ -1963,28 +1963,7 @@
           "to": {
             "type": "array",
             "items": {
-              "type": "object",
-              "properties": {
-                "sessionId": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "machine": {
-                  "anyOf": [
-                    {
-                      "type": "string",
-                      "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                }
-              },
-              "required": [
-                "sessionId"
-              ],
-              "additionalProperties": false
+              "$ref": "#/components/schemas/SessionEdgeEnd"
             }
           },
           "task": {
@@ -2137,6 +2116,41 @@
         ],
         "additionalProperties": false
       },
+      "SessionEdgeEnd": {
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "machine": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "machineId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "Between machines: the id of the machine the session runs on, when it is not the machine called"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "sessionId"
+        ],
+        "additionalProperties": false
+      },
       "ProjectInfo": {
         "type": "object",
         "properties": {
@@ -2277,41 +2291,6 @@
         "required": [
           "from",
           "to"
-        ],
-        "additionalProperties": false
-      },
-      "SessionEdgeEnd": {
-        "type": "object",
-        "properties": {
-          "sessionId": {
-            "type": "string",
-            "minLength": 1
-          },
-          "machine": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^(?!\\.\\.?(?:\\/|$))[A-Za-z0-9._-]+$"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "machineId": {
-            "anyOf": [
-              {
-                "type": "string",
-                "description": "Between machines: the id of the machine the session runs on, when it is not the machine called"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "required": [
-          "sessionId"
         ],
         "additionalProperties": false
       },
