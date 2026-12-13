@@ -7,18 +7,16 @@ import type { Machines } from "./machines.ts"
 
 export * as PeerEvent from "./peer-event.ts"
 
-export const project = (
+export const project = Effect.fn("PeerEvent.project")(function* (
   machines: Machines.Interface,
   sessionStore: Pick<SessionStore.Interface, "sessionParents">,
   name: string,
   item: EventStream.Item,
-): Effect.Effect<EventStream.Item> =>
-  Effect.gen(function* () {
-    const input = EventStream.onMachine(item, name)
-    const localized: EventStream.Item = yield* Address.localized(sessionStore, name, EventStream.Item, input)
+) {
+  const localized = yield* Address.localizedEvent(sessionStore, name, item)
 
-    if (localized.type !== "session.updated") return localized
-    const [session] = yield* machines.viewSessions(name, [localized.data.session])
+  if (localized.type !== "session.updated") return EventStream.onMachine(localized, name)
+  const [session] = yield* machines.viewSessions(name, [localized.data.session])
 
-    return EventStream.onMachine(localized, name, session)
-  })
+  return EventStream.onMachine(localized, name, session)
+})
