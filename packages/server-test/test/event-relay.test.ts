@@ -35,7 +35,7 @@ import { makeRepository, newSessionId, projectOf, tempDirectory, until, untilVir
 import { Net, served, ssh } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
 import { Deferred, Effect, FileSystem, Layer, Queue, Schema, Stream } from "effect"
-import { Etag, HttpPlatform, HttpRouter } from "effect/http"
+import { Etag, HttpPlatform, HttpRouter, HttpServerResponse } from "effect/http"
 import { HttpApi, HttpApiBuilder } from "effect/http-api"
 
 const makeStack = (net: Net, plugins: ReadonlyArray<Plugin.Plugin> = []) =>
@@ -122,6 +122,7 @@ const fakeRemoteSocket = (options: {
   readonly events?: boolean
   readonly id?: string
   readonly subscribe?: () => Stream.Stream<Item, EventDeliveryFailed>
+  readonly harness?: (name: string) => HttpServerResponse.HttpServerResponse
 }) =>
   Effect.gen(function* () {
     const dir = yield* tempDirectory("vibest-fake-remote-")
@@ -161,7 +162,9 @@ const fakeRemoteSocket = (options: {
     const harnessHandlers = HttpApiBuilder.group(FakeRemoteApi, "server.harness", (handlers) =>
       handlers
         .handle("harness.list", () => Effect.die("unused"))
-        .handle("harness.get", () => Effect.die("unused"))
+        .handle("harness.get", ({ params }) =>
+          options.harness === undefined ? Effect.die("unused") : Effect.succeed(options.harness(params.harness)),
+        )
         .handle("harness.models", () => Effect.die("unused"))
         .handle("experimental.harness.setup", () => Effect.die("unused"))
         .handle("experimental.harness.install", () => Effect.die("unused")),
@@ -397,6 +400,46 @@ describe("the event stream with remote machines", () => {
 
         assert.isUndefined(removed.machine)
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
+
+  it.effect("forwarding preserves the exact bytes of undeclared, non-JSON and empty responses", () =>
+    Effect.gen(function* () {
+      const net = new Net()
+      const a = yield* makeStack(net)
+      const escaped = new TextEncoder().encode('  { "text" : "\\u0061" }\n')
+
+      const replies = [
+        { status: 418, contentType: "application/json", bytes: escaped },
+        { status: 200, contentType: "text/plain", bytes: escaped },
+        { status: 200, contentType: "application/octet-stream", bytes: new Uint8Array([0, 128, 255]) },
+        { status: 200, contentType: "application/json", bytes: new Uint8Array([34, 255, 34]) },
+        { status: 200, contentType: "application/json", bytes: new Uint8Array() },
+      ]
+
+      const remote = yield* fakeRemoteSocket({
+        generation: GENERATION,
+        version: "0.0.2-dev",
+        events: true,
+        harness: (index) => {
+          const { status, contentType, bytes } = replies[Number(index)]!
+
+          return HttpServerResponse.uint8Array(bytes, { status, contentType })
+        },
+      })
+
+      net.route("b-host", remote.socket)
+      yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: ssh("b-host") } }))
+
+      for (const [index, expected] of replies.entries()) {
+        const response = yield* withHeaders(
+          a.raw["server.harness"]["harness.get"]({ params: { harness: String(index) }, responseMode: "response-only" }),
+          { ...cliHeaders(), [MACHINE_HEADER]: "mb" },
+        )
+
+        assert.strictEqual(response.status, expected.status)
+        assert.deepStrictEqual(new Uint8Array(yield* response.arrayBuffer), expected.bytes)
+      }
+    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
   it.effect("a connected machine whose stream never answers does not hold back the local server.connected", () =>

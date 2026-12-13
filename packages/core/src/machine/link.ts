@@ -80,7 +80,7 @@ export type SessionPage = {
 export interface Answer {
   readonly status: number
   readonly headers: Headers.Headers
-  readonly text: Effect.Effect<string, Lost>
+  readonly arrayBuffer: Effect.Effect<ArrayBuffer, Lost>
   readonly json: Effect.Effect<unknown, Lost>
   readonly stream: Stream.Stream<Uint8Array, MachineUnavailable | MachineIncompatible>
 }

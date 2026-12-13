@@ -278,7 +278,7 @@ const make = Effect.gen(function* () {
           Effect.map(call(http.execute(request)), (response) => ({
             status: response.status,
             headers: response.headers,
-            text: call(response.text),
+            arrayBuffer: call(response.arrayBuffer),
             json: call(response.json),
             stream: stream(response.stream),
           })),

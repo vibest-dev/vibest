@@ -56,6 +56,8 @@ const refused = (e: Refusal) =>
 
 const decoded = Option.liftThrowable(decodeURIComponent)
 
+const utf8 = Option.liftThrowable((bytes: Uint8Array) => new TextDecoder("utf-8", { fatal: true }).decode(bytes))
+
 const parsed = Schema.decodeOption(Schema.fromJsonString(Schema.Json))
 
 const decodeResult = Schema.decodeUnknownEffect(Session.Result)
@@ -241,32 +243,34 @@ const make = (callerOf: CallerOf) =>
       ) =>
         Effect.gen(function* () {
           const contentType = Option.getOrUndefined(Headers.get(response.headers, "content-type"))
+          const { status } = response
+          const options = { status, ...(contentType !== undefined && { contentType }) }
 
-          if (contentType !== undefined && STREAMED.test(contentType))
+          if (contentType !== undefined && STREAMED.test(contentType)) {
+            if (status !== 200 || endpoint.identifier !== "event.subscribe")
+              return HttpServerResponse.stream(response.stream, options)
+
             return HttpServerResponse.stream(
               response.stream.pipe(
                 Stream.decodeText,
                 Stream.splitLines,
-                Stream.mapEffect((line) =>
-                  endpoint.identifier === "event.subscribe" ? localizeEventLine(name, line) : Effect.succeed(line),
-                ),
+                Stream.mapEffect((line) => localizeEventLine(name, line)),
                 Stream.map((line) => `${line}\n`),
                 Stream.encodeText,
               ),
-              { status: response.status, contentType },
+              options,
             )
+          }
 
-          const text = yield* response.text
-          const { status } = response
-          const options = { status, ...(contentType !== undefined && { contentType }) }
+          const bytes = new Uint8Array(yield* response.arrayBuffer)
           const codec = endpoint.responses.get(status)
 
-          if (codec === undefined || text === "" || contentType === undefined || !JSON_TYPE.test(contentType))
-            return HttpServerResponse.text(text, options)
+          if (codec === undefined || bytes.byteLength === 0 || !JSON_TYPE.test(contentType ?? ""))
+            return HttpServerResponse.uint8Array(bytes, options)
 
-          const value = parsed(text)
+          const value = Option.flatMap(utf8(bytes), parsed)
 
-          if (Option.isNone(value)) return HttpServerResponse.text(text, options)
+          if (Option.isNone(value)) return HttpServerResponse.uint8Array(bytes, options)
           const success = status === 200 ? endpoint.identifier : undefined
           const shown = yield* projectResponse(name, success, codec, value.value, get).pipe(Effect.orDie)
 
