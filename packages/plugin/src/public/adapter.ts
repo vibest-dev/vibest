@@ -1,3 +1,4 @@
+import { Session } from "@vibest/schema"
 import { SessionId } from "@vibest/schema/id"
 import {
   Cause,
@@ -15,15 +16,7 @@ import {
 } from "effect"
 
 import type { Context as BuiltinContext } from "../builtin/index.ts"
-import {
-  ChooseBefore,
-  ChooseWrites,
-  ExecuteBefore,
-  SendInput,
-  SessionInfo,
-  StartBefore,
-  StartWrites,
-} from "./events.ts"
+import { ChooseBefore, ChooseWrites, ExecuteBefore, SendInput, StartBefore, StartWrites } from "./events.ts"
 import type { SessionRefused, SessionSendFailed, SessionStopFailed, ToolRefused } from "./failures.ts"
 import type {
   Cleanup,
@@ -137,7 +130,7 @@ const sendCall = Schema.decodeUnknownSync(Schema.Struct({ sessionId: SessionId, 
 
 const stopCall = Schema.decodeUnknownSync(Schema.Struct({ sessionId: SessionId }))
 
-const info = Schema.decodeUnknownSync(SessionInfo)
+const info = Schema.decodeUnknownSync(Session.Info)
 
 const subscribeStream = (subscribe: BuiltinContext["event"]["subscribe"]): Context["event"]["subscribe"] => {
   function adapted(): Stream.Stream<EventOf<EventType>>
@@ -339,7 +332,10 @@ const isolation = (host: BuiltinContext) =>
     ),
   )
 
-const isEffectPlugin = (plugin: Plugin | PromisePlugin): plugin is Plugin => "effect" in plugin
+const isEffectPlugin = (plugin: Plugin | PromisePlugin): plugin is Plugin =>
+  Predicate.hasProperty(plugin, "effect") &&
+  Predicate.isFunction(plugin.effect) &&
+  !(Predicate.hasProperty(plugin, "setup") && Predicate.isFunction(plugin.setup))
 
 export const fromPublic =
   (plugin: Plugin | PromisePlugin) =>

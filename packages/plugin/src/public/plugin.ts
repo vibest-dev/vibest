@@ -1,11 +1,10 @@
 import type { PublicEventOf as EventOf, PublicEventType as EventType, Session } from "@vibest/schema"
-import type { Effect, Scope, Stream } from "effect"
+import { Predicate, type Effect, type Scope, type Stream } from "effect"
 
 import type {
   ChooseBefore as Choose,
   ChooseWrites,
   ExecuteBefore as Execute,
-  SessionInfo as Info,
   StartBefore as Start,
   StartWrites,
 } from "./events.ts"
@@ -21,15 +20,11 @@ import type {
 
 export type { EventOf, EventType }
 
-type SessionSend = Session.SendInput
-
 export type StartBefore = Writable<typeof Start.Type, keyof typeof StartWrites.fields>
 
 export type ChooseBefore = Writable<typeof Choose.Type, keyof typeof ChooseWrites.fields>
 
 export type ExecuteBefore = typeof Execute.Type
-
-export type SessionInfo = typeof Info.Type
 
 export interface SessionHooks {
   readonly "start.before": StartBefore
@@ -68,9 +63,9 @@ export interface Context {
   readonly options: PluginOptions
   readonly session: {
     readonly hook: Hook<SessionHooks, SessionFailures>
-    readonly list: () => Effect.Effect<ReadonlyArray<SessionInfo>>
-    readonly get: (sessionId: string) => Effect.Effect<SessionInfo | undefined>
-    readonly send: (sessionId: string, input: SessionSend) => Effect.Effect<void, SessionSendFailed>
+    readonly list: () => Effect.Effect<ReadonlyArray<Session.Info>>
+    readonly get: (sessionId: string) => Effect.Effect<Session.Info | undefined>
+    readonly send: (sessionId: string, input: Session.SendInput) => Effect.Effect<void, SessionSendFailed>
     readonly stop: (sessionId: string) => Effect.Effect<boolean, SessionStopFailed>
   }
   readonly event: {
@@ -111,9 +106,9 @@ export interface PromiseContext {
   }
   readonly session: {
     readonly hook: PromiseHook<SessionHooks>
-    readonly list: () => Promise<ReadonlyArray<SessionInfo>>
-    readonly get: (sessionId: string) => Promise<SessionInfo | undefined>
-    readonly send: (sessionId: string, input: SessionSend) => Promise<void>
+    readonly list: () => Promise<ReadonlyArray<Session.Info>>
+    readonly get: (sessionId: string) => Promise<Session.Info | undefined>
+    readonly send: (sessionId: string, input: Session.SendInput) => Promise<void>
     readonly stop: (sessionId: string) => Promise<boolean>
   }
   readonly event: {
@@ -135,4 +130,19 @@ export interface PromisePlugin {
   readonly setup: (context: PromiseContext) => Promise<Cleanup | void> | Cleanup | void
 }
 
-export const define = <P extends Plugin | PromisePlugin>(plugin: P): P => plugin
+type EffectOnly = Plugin & { readonly setup?: never }
+
+type SetupOnly = PromisePlugin & { readonly effect?: never }
+
+export function define<const P extends EffectOnly>(plugin: P): P
+export function define<const P extends SetupOnly>(plugin: P): P
+export function define(plugin: EffectOnly | SetupOnly) {
+  const effect = Predicate.hasProperty(plugin, "effect") && Predicate.isFunction(plugin.effect)
+  const setup = Predicate.hasProperty(plugin, "setup") && Predicate.isFunction(plugin.setup)
+
+  if (effect === setup) {
+    throw new Error("Plugin.define requires exactly one of effect or setup")
+  }
+
+  return plugin
+}

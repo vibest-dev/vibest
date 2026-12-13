@@ -10,7 +10,8 @@ vibest means to keep; members under `experimental` may change or go in any relea
 ## A plugin
 
 A plugin is a module whose default export is `Plugin.define(...)` in one of two forms with the same capabilities:
-the Effect form `{ id, effect }`, which vibest prefers, or the Promise form `{ id, setup }`. The Promise form is
+the Effect form `{ id, effect }`, which vibest prefers, or the Promise form `{ id, setup }`. Exactly one of `effect`
+or `setup` is required: both together, or neither, is refused by `Plugin.define` and by the loader. The Promise form is
 built on the Effect form: every member, type, hook name and check on this page is the same in both, only the way a
 result comes back differs.
 
@@ -107,7 +108,7 @@ type Cleanup = () => Promise<void> | void
   `effect` (`effect` and `effect/<Module>` for each top-level module) and `@vibest/plugin`; do not bundle them. Any
   other dependency the plugin bundles or installs itself (a folder plugin may have its own `node_modules`). vibest's
   internal modules are not provided and fail to import.
-- A module whose default export is anything else is listed as failed with
+- A module whose default export is anything else, or that names both `effect` and `setup`, is listed as failed with
   `must export default Plugin.define({ id, effect }) or Plugin.define({ id, setup }) from @vibest/plugin`.
 
 ### Where the file goes and how it is enabled
@@ -144,9 +145,9 @@ interface Context {
       name: Name,
       callback: (event: SessionHooks[Name]) => Effect.Effect<void, SessionRefused>,
     ) => Effect.Effect<Registration, never, Scope.Scope>
-    readonly list: () => Effect.Effect<ReadonlyArray<SessionInfo>>
-    readonly get: (sessionId: string) => Effect.Effect<SessionInfo | undefined>
-    readonly send: (sessionId: string, input: SendInput) => Effect.Effect<void, SessionSendFailed>
+    readonly list: () => Effect.Effect<ReadonlyArray<Session.Info>>
+    readonly get: (sessionId: string) => Effect.Effect<Session.Info | undefined>
+    readonly send: (sessionId: string, input: Session.SendInput) => Effect.Effect<void, SessionSendFailed>
     readonly stop: (sessionId: string) => Effect.Effect<boolean, SessionStopFailed>
   }
   readonly event: {
@@ -290,7 +291,8 @@ an archived session is omitted. `get(sessionId)` answers one session, stopped or
 when the id is unknown.
 
 ```ts
-type SessionInfo = {
+// Session.Info
+{
   readonly sessionId: string
   readonly projectId: string
   readonly parentSessionId: string | null
@@ -328,7 +330,8 @@ type SessionInfo = {
 ### `session.send`
 
 ```ts
-type SendInput = {
+// Session.SendInput
+{
   readonly text: string
   readonly requestId?: string
 }

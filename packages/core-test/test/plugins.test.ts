@@ -493,6 +493,10 @@ const loadingFixture = Effect.gen(function* () {
   yield* fs.makeDirectory(path.join(plugins, "empty"))
   yield* fs.makeDirectory(path.join(plugins, "node_modules"))
   yield* fs.writeFileString(path.join(plugins, "broken.ts"), "export default 42\n")
+  yield* fs.writeFileString(
+    path.join(plugins, "both.ts"),
+    'export default { id: "both", effect: () => {}, setup: () => {} }\n',
+  )
 
   for (const name of ["x", "y"]) {
     yield* fs.makeDirectory(path.join(dir, name))
@@ -524,6 +528,7 @@ describe("plugins: loading", () => {
           (yield* first.list).map((p) => [p.pluginId, p.status]),
           [
             ["a", "active"],
+            [path.join(plugins, "both.ts"), "failed"],
             [path.join(plugins, "broken.ts"), "failed"],
             ["x", "active"],
             ["y", "active"],
@@ -532,6 +537,7 @@ describe("plugins: loading", () => {
         )
         const listed = yield* first.list
         assert.include(listed.find((p) => p.pluginId.endsWith("broken.ts"))!.error, "Plugin.define")
+        assert.include(listed.find((p) => p.pluginId.endsWith("both.ts"))!.error, "Plugin.define")
         assert.ok(
           (yield* first.configProblems).some(
             (problem) => problem.includes("vibest-plugin-npm@1.0.0") && problem.includes("npm plugins are not loaded"),

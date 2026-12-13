@@ -52,14 +52,17 @@ const PackageManifest = Schema.fromJsonString(Schema.Struct({ name: Schema.Strin
 
 export type AnyPlugin = EffectPlugin.Plugin
 
-const isPlugin = (u: unknown): u is PublicPlugin.Plugin | PublicPlugin.PromisePlugin =>
-  Predicate.isObjectOrArray(u) &&
-  Predicate.hasProperty(u, "id") &&
-  Predicate.isString(u.id) &&
-  ((Predicate.hasProperty(u, "effect") && Predicate.isFunction(u.effect)) ||
-    (Predicate.hasProperty(u, "setup") && Predicate.isFunction(u.setup)))
+const isPlugin = (u: unknown): u is PublicPlugin.Plugin | PublicPlugin.PromisePlugin => {
+  if (!Predicate.isObjectOrArray(u) || !Predicate.hasProperty(u, "id") || !Predicate.isString(u.id)) return false
 
-const isBuiltinForm = (u: unknown): u is AnyPlugin => isPlugin(u) && "effect" in u
+  const effect = Predicate.hasProperty(u, "effect") && Predicate.isFunction(u.effect)
+  const setup = Predicate.hasProperty(u, "setup") && Predicate.isFunction(u.setup)
+
+  return effect !== setup
+}
+
+const isBuiltinForm = (u: unknown): u is AnyPlugin =>
+  isPlugin(u) && Predicate.hasProperty(u, "effect") && Predicate.isFunction(u.effect)
 
 const PluginModule = Schema.Struct({
   default: Schema.declare(isPlugin),

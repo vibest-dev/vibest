@@ -1,3 +1,4 @@
+import type { Session } from "@vibest/schema"
 import type { Stream } from "effect"
 
 import type { Context, EventOf, EventType, PromiseContext } from "../src/public/plugin.ts"
@@ -44,6 +45,10 @@ type PublicEnvelope = [CreatedFact] extends [never]
           : false
         : false
 
+type Listed = ReturnType<Context["session"]["list"]> extends import("effect").Effect.Effect<infer A> ? A : never
+
+type Sent = Parameters<Context["session"]["send"]>[1]
+
 export type SubscribeChecks = [
   Must<PublicEnvelope>,
   Must<Equal<Yield<typeof created>, EventOf<"session.created">>>,
@@ -53,4 +58,6 @@ export type SubscribeChecks = [
   Must<Equal<Yield<typeof dynamic>, EventOf<EventType>>>,
   Must<Equal<Yield<typeof listed>, EventOf<"session.execution.failed">>>,
   Must<Equal<Yield<typeof listedDynamic>, EventOf<EventType>>>,
+  Must<Equal<Listed, ReadonlyArray<Session.Info>>>,
+  Must<Equal<Sent, Session.SendInput>>,
 ]

@@ -4,7 +4,7 @@ import { expect, test } from "vitest"
 import type { Context } from "../src/builtin/index.ts"
 import { SessionRefused, SessionSendFailed, SessionStopFailed, type SessionStartBefore } from "../src/domain.ts"
 import { fromPublic } from "../src/public/adapter.ts"
-import type { Plugin, StartBefore } from "../src/public/plugin.ts"
+import { define, type Plugin, type StartBefore } from "../src/public/plugin.ts"
 
 const registration = { dispose: Effect.void }
 
@@ -407,4 +407,17 @@ test("the Effect form yields SessionSendFailed and the Promise form keeps that t
     operation: "session.stop",
     pluginId: "promise-plugin",
   })
+})
+
+test("Plugin.define accepts exactly one of effect or setup", () => {
+  expect(() => define({ id: "effect-only", effect: () => Effect.void })).not.toThrow()
+  expect(() => define({ id: "setup-only", setup: () => undefined })).not.toThrow()
+  expect(() =>
+    define({
+      id: "both",
+      effect: () => Effect.void,
+      setup: () => undefined,
+    } as never),
+  ).toThrow(/exactly one of effect or setup/)
+  expect(() => define({ id: "neither" } as never)).toThrow(/exactly one of effect or setup/)
 })
