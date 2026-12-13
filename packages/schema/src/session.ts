@@ -642,7 +642,7 @@ export type EdgeSpec = typeof EdgeSpec.Type
 export const LinkInput = Schema.Struct({ spec: EdgeSpec }).annotate({ identifier: "SessionLinkInput" })
 
 export const Ack = Schema.Struct({
-  sessionId: Id,
+  sessionId: WireExact,
   machine: Schema.optional(MachineName),
   message: Schema.optional(Schema.String),
   notes: Schema.optional(Schema.Array(MachineNote)),

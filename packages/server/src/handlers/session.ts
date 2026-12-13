@@ -235,7 +235,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
             yield* actor,
           )
 
-          return { ...ran, sessionId: SessionId.make(ran.sessionId) }
+          return ran
         }),
       )
       .handle("session.launch", ({ payload: input }) =>

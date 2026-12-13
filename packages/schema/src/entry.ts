@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 
 import { ProjectId } from "./id.ts"
-import { Id as SessionId } from "./session-id.ts"
+import { WireExact as SessionWireExact } from "./session-id.ts"
 import { TerminalTarget } from "./terminal.ts"
 
 export * as Entry from "./entry.ts"
@@ -30,7 +30,7 @@ export const LaunchInput = Schema.Struct({
 export type LaunchInput = typeof LaunchInput.Type
 
 export const Launched = Schema.Struct({
-  sessionId: SessionId,
+  sessionId: SessionWireExact,
   projectId: ProjectId,
   runtime: Schema.String,
   terminal: TerminalTarget,
@@ -68,7 +68,7 @@ export const Attached = Schema.Struct({
   ]),
   running: Schema.NullOr(
     Schema.Struct({
-      sessionId: SessionId,
+      sessionId: SessionWireExact,
       harness: Schema.String,
       location: Schema.String,
       runtime: Schema.String,
@@ -94,7 +94,7 @@ export const ClaimInput = Schema.Struct({
 export type ClaimInput = typeof ClaimInput.Type
 
 export const Claimed = Schema.Struct({
-  sessionId: SessionId,
+  sessionId: SessionWireExact,
   directory: Schema.String,
   harnessSessionId: Schema.NullOr(Schema.String),
   projectId: ProjectId,

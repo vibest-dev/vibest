@@ -358,7 +358,7 @@ const make = Effect.gen(function* () {
       )
 
       return {
-        sessionId: Session.Id.make(address(machine, ran.sessionId)),
+        sessionId: address(machine, ran.sessionId),
         machine: Machine.Name.make(machine),
         ...(ready?.note !== undefined && { notes: [{ message: ready.note }] }),
       }
