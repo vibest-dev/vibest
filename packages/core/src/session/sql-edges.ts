@@ -1,5 +1,6 @@
 import type { Actor } from "@vibest/schema/event"
 import { SessionPrefix } from "@vibest/schema/id"
+import type { Session } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
 import type { SessionRef } from "@vibest/schema/terminal"
 import { Effect } from "effect"
@@ -26,25 +27,31 @@ export type EdgeSpec<R = SessionRef> =
 
 export const resolveEdgeRefs = (
   edges: ReadonlyArray<{ readonly id: string; readonly remote?: string }>,
-): ReadonlyArray<SessionRef> =>
+): ReadonlyArray<Session.EdgeEnd> =>
   edges.map((edge) =>
-    edge.remote === undefined ? { sessionId: edge.id } : { sessionId: edge.id, machine: edge.remote },
+    edge.remote === undefined ? { sessionId: edge.id } : { sessionId: edge.id, machineId: edge.remote },
   )
 
 export const projectSessionRefs = (
-  refs: ReadonlyArray<SessionRef>,
+  refs: ReadonlyArray<Session.EdgeEnd>,
   names: ReadonlyMap<string, string>,
   self: { readonly id: string; readonly name: string },
-): ReadonlyArray<SessionRef> =>
+): ReadonlyArray<Session.EdgeEnd> =>
   refs.map((ref) => {
-    if (ref.machine === undefined) return ref
+    if (ref.machineId === undefined) {
+      if (ref.machine === undefined || ref.machine === self.name) return { sessionId: ref.sessionId }
 
-    if (ref.machine === self.id) return { sessionId: ref.sessionId }
-    const name = names.get(ref.machine)
+      return { sessionId: ref.sessionId, machine: ref.machine }
+    }
 
-    if (name === undefined) return ref
+    if (ref.machineId === self.id) return { sessionId: ref.sessionId }
+    const name = names.get(ref.machineId)
 
-    return name === self.name ? { sessionId: ref.sessionId } : { sessionId: ref.sessionId, machine: name }
+    if (name === undefined) return { sessionId: ref.sessionId, machineId: ref.machineId }
+
+    if (name === self.name) return { sessionId: ref.sessionId }
+
+    return { sessionId: ref.sessionId, machine: name }
   })
 
 export const dedupePairs = <T>(

@@ -12,7 +12,8 @@ import {
   MachineNotFound,
 } from "@vibest/schema/machine"
 import type { Status as RuntimeStatus } from "@vibest/schema/runtime"
-import type { SessionRef, Terminal, TerminalTarget } from "@vibest/schema/terminal"
+import type { Session } from "@vibest/schema/session"
+import type { Terminal, TerminalTarget } from "@vibest/schema/terminal"
 import { KeyedMutex } from "@vibest/util/keyed-mutex"
 import { LayerNode } from "@vibest/util/layer-node"
 import {
@@ -532,7 +533,7 @@ const make = Effect.gen(function* () {
     R extends {
       readonly sessionId: string
       readonly terminal: Terminal | null
-      readonly to: ReadonlyArray<SessionRef>
+      readonly to: ReadonlyArray<Session.EdgeEnd>
     },
   >(
     name: string,
@@ -548,7 +549,7 @@ const make = Effect.gen(function* () {
         terminal: placed[i]!.terminal,
         to: projectSessionRefs(
           row.to.map((ref) => {
-            if (ref.machine !== undefined) return ref
+            if (ref.machineId !== undefined || ref.machine !== undefined) return ref
             const parsed = parseAddress(ref.sessionId)
 
             return { sessionId: parsed.machine === undefined ? address(name, ref.sessionId) : ref.sessionId }

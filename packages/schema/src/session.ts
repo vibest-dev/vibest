@@ -29,6 +29,17 @@ export const Execution = Schema.Struct({
 
 export type Execution = typeof Execution.Type
 
+export const EdgeEnd = Schema.Struct({
+  ...SessionRef.fields,
+  machineId: Schema.optional(
+    Schema.String.annotate({
+      description: "Between machines: the id of the machine the session runs on, when it is not the machine called",
+    }),
+  ),
+}).annotate({ identifier: "SessionEdgeEnd" })
+
+export type EdgeEnd = typeof EdgeEnd.Type
+
 export const Info = Schema.Struct({
   sessionId: SessionId,
   projectId: ProjectId,
@@ -43,7 +54,7 @@ export const Info = Schema.Struct({
   directory: Schema.String,
   terminal: Schema.NullOr(Terminal),
   machine: Schema.optional(MachineName),
-  to: Schema.Array(SessionRef),
+  to: Schema.Array(EdgeEnd),
   task: Schema.NullOr(Schema.String),
   execution: Schema.NullOr(Execution),
   state: State,
@@ -632,17 +643,6 @@ export const Ack = Schema.Struct({
 }).annotate({ identifier: "SessionAck" })
 
 export type Ack = typeof Ack.Type
-
-export const EdgeEnd = Schema.Struct({
-  ...SessionRef.fields,
-  machineId: Schema.optional(
-    Schema.String.annotate({
-      description: "Between machines: the id of the machine the session runs on, when it is not the machine called",
-    }),
-  ),
-}).annotate({ identifier: "SessionEdgeEnd" })
-
-export type EdgeEnd = typeof EdgeEnd.Type
 
 export const Edge = Schema.Struct({ from: EdgeEnd, to: EdgeEnd }).annotate({ identifier: "SessionEdge" })
 
