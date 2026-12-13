@@ -1,9 +1,9 @@
 import { SessionPrefix } from "@vibest/schema/id"
 import { AmbiguousSession, Session, SessionNotFound } from "@vibest/schema/session"
-import { Effect, Match } from "effect"
+import { Effect, Match, Schema } from "effect"
 import type { SqlClient } from "effect/sql"
 
-import { decodeRoutingJson, type RunBefore } from "../database/rows.ts"
+import { decodeRoutingJson, type RunBefore, SessionRow } from "../database/rows.ts"
 import { HANDOFF_REQUEST } from "../inbox/sql.ts"
 import { ofRemote, type RemoteScope } from "../remote/sql.ts"
 import { creatorOf, nearestAlive } from "./sql.ts"
@@ -38,6 +38,17 @@ export const actorLabel = (sender: {
     Match.when("plugin", () => `plugin ${sender.plugin ?? ""}`),
     Match.orElse((type) => `the ${type}`),
   )
+
+const Identity = Schema.Struct({
+  id: SessionRow.fields.id,
+  projectId: SessionRow.fields.projectId,
+  agent: SessionRow.fields.agent,
+  directory: Schema.String,
+  harness: Schema.String,
+  parentSessionId: SessionRow.fields.parentSessionId,
+})
+
+const decodeIdentity = Schema.decodeSync(Schema.UndefinedOr(Identity))
 
 export const sessionReads = (sql: SqlClient.SqlClient) => ({
   resolveSession: Effect.fn("SessionStore.resolveSession")((input: string, scope?: RemoteScope) =>
@@ -248,20 +259,13 @@ export const sessionReads = (sql: SqlClient.SqlClient) => ({
   ),
 
   sessionIdentity: Effect.fn("SessionStore.sessionIdentity")((id: string) =>
-    sql<{
-      id: string
-      projectId: string
-      agent: string
-      directory: string
-      harness: string
-      parentSessionId: string | null
-    }>`SELECT a.id, a.project_id, a.agent, a.directory,
+    sql<typeof Identity.Encoded>`SELECT a.id, a.project_id, a.agent, a.directory,
           coalesce(p.harness, '') AS harness,
           a.parent_session_id
         FROM session a
         LEFT JOIN process p ON p.session_id = a.id AND p.id = a.process_id
         WHERE a.id = ${id}`.pipe(
-      Effect.map((rows) => rows[0]),
+      Effect.map(([row]) => decodeIdentity(row)),
       Effect.orDie,
     ),
   ),

@@ -1,6 +1,6 @@
 import os from "node:os"
 
-import { Project } from "@vibest/schema/project"
+import type { Project } from "@vibest/schema/project"
 import { Effect, FileSystem } from "effect"
 
 import { InboxStore } from "../src/inbox/store.ts"
@@ -12,7 +12,7 @@ export const projectOf = (directory: string) =>
     const projectStore = yield* ProjectStore.Service
     const at = yield* projectStore.projectAt(directory)
 
-    return at === undefined ? yield* projectStore.createProject(directory, []) : Project.Id.make(at.id)
+    return at === undefined ? yield* projectStore.createProject(directory, []) : at.id
   })
 
 export const tempDirectory = (prefix: string) =>
@@ -25,7 +25,7 @@ export const tempDirectory = (prefix: string) =>
 export const rootPending = (
   sessionStore: SessionStore.Interface,
   inboxStore: InboxStore.Interface,
-  projectId: string,
+  projectId: Project.Id,
 ) =>
   Effect.flatMap(sessionStore.lastOpenedRoot(projectId), (entry) =>
     entry === undefined ? Effect.succeed([]) : inboxStore.pendingInbox(entry.id),

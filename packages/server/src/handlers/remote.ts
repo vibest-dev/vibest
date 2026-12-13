@@ -9,7 +9,6 @@ import { VibestApi } from "@vibest/protocol/api"
 import { Forbidden } from "@vibest/protocol/errors"
 import { Caller, type CallerIdentity } from "@vibest/protocol/middleware"
 import { PROJECT_HEADER } from "@vibest/schema/headers"
-import { SessionId } from "@vibest/schema/id"
 import { Context, Effect, Layer, Predicate } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 
@@ -106,7 +105,7 @@ export const RemoteHandler = HttpApiBuilder.group(VibestApi, "server.remote", (h
 
           const ran = yield* inbound.run(scope.remote, scope.project, scope.session, payload)
 
-          return { sessionId: SessionId.make(ran.sessionId) }
+          return { sessionId: ran.sessionId }
         }),
       )
       .handle("remote.outbox", () => Effect.map(remoteOf("remote.outbox"), (id) => inbound.outbox(id)))

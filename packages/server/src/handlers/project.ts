@@ -10,7 +10,7 @@ import { VibestApi } from "@vibest/protocol/api"
 import { Forbidden } from "@vibest/protocol/errors"
 import { Caller } from "@vibest/protocol/middleware"
 import { PROJECT_HEADER } from "@vibest/schema/headers"
-import { ProjectId, ProjectPrefix } from "@vibest/schema/id"
+import { type ProjectId, ProjectPrefix } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import { pageReply, pageRequest } from "@vibest/schema/page"
 import { ProjectNotFound } from "@vibest/schema/project"
@@ -32,8 +32,8 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
     const archives = yield* ProjectArchive.Service
     const infos = projectInfos(project, projectStore)
 
-    const infoOf = (id: string) =>
-      Effect.flatMap(projectStore.projectRow(ProjectId.make(id)), (row) =>
+    const infoOf = (id: ProjectId) =>
+      Effect.flatMap(projectStore.projectRow(id), (row) =>
         Effect.map(infos(row === undefined ? [] : [row]), ([info]) => info!),
       )
 
@@ -86,7 +86,7 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
           )
 
           return {
-            projectId: ProjectId.make(moved.id),
+            projectId: moved.id,
             from: moved.from,
             to: moved.directory,
             repaired: moved.repaired,
@@ -111,7 +111,7 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
           const own = yield* ownProject
 
           if (own !== undefined) {
-            const row = own === null ? undefined : yield* projectStore.projectRow(ProjectId.make(own))
+            const row = own === null ? undefined : yield* projectStore.projectRow(own)
             const shown = row !== undefined && (query.archived === true || row.archivedAt === null)
 
             return pageReply({ data: yield* infos(shown ? [row] : []) })

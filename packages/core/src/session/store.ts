@@ -311,7 +311,7 @@ export const make = Effect.gen(function* () {
 
     isRoot: Effect.fn("SessionStore.isRoot")(isRoot, Effect.orDie),
 
-    lastOpenedRoot: Effect.fn("SessionStore.lastOpenedRoot")((projectIdValue: string) =>
+    lastOpenedRoot: Effect.fn("SessionStore.lastOpenedRoot")((projectIdValue: Project.Id) =>
       lastOpenedRoot(projectIdValue).pipe(
         Effect.map((row) =>
           row !== undefined && moving.has(row.id) && row.process !== null
@@ -457,14 +457,7 @@ export const make = Effect.gen(function* () {
                 process,
                 ...(execution !== undefined && { execution }),
                 firstInput: resume === undefined ? start.firstInput : undefined,
-              } as const satisfies {
-                readonly sessionId: Session.Id
-                readonly harnessSessionId: string | null
-                readonly projectId: Project.Id
-                readonly process: number
-                readonly execution?: number
-                readonly firstInput: string | undefined
-              }
+              } as const
             }),
           )
         }).pipe(Effect.orDie),
@@ -927,7 +920,7 @@ export const make = Effect.gen(function* () {
 
     projectOfSession: Effect.fn("SessionStore.projectOfSession")((sessionId: string) =>
       sql<{ project: string }>`SELECT project_id AS project FROM session WHERE id = ${sessionId}`.pipe(
-        Effect.map((rows) => rows[0]?.project),
+        Effect.map(([row]) => (row === undefined ? undefined : Project.Id.make(row.project))),
         Effect.orDie,
       ),
     ),

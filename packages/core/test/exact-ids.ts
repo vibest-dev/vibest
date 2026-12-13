@@ -1,6 +1,7 @@
 import type { Id as HarnessId } from "@vibest/schema/harness"
 import { Project } from "@vibest/schema/project"
 import { Session } from "@vibest/schema/session"
+import type { Effect } from "effect"
 
 import type { NewSession } from "../src/database/rows.ts"
 import type { HarnessesDomain } from "../src/plugin/domains.ts"
@@ -84,6 +85,23 @@ sessionStore.insertSession(
   // @ts-expect-error insertSession refuses an unbranded project id
   project,
 )
+
+declare const identity: NonNullable<Effect.Success<ReturnType<typeof sessionStore.sessionIdentity>>>
+declare const projectAt: NonNullable<Effect.Success<ReturnType<typeof projectStore.projectAt>>>
+declare const projects: Effect.Success<ReturnType<typeof projectStore.listProjects>>
+declare const root: Effect.Success<ReturnType<typeof sessionStore.startRoot>>
+
+projectStore.projectRow(identity.projectId)
+
+projectStore.projectRow(projectAt.id)
+
+projectStore.projectRow(projects[0]!.id)
+
+projectStore.projectRow(root.projectId)
+
+sessions.stop(identity.id, { type: "user" })
+
+sessions.stop(root.sessionId, { type: "user" })
 
 const harnessId = harnesses.all[0]?.id
 const rawHarness: string | undefined = harnessId

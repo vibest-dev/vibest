@@ -8,6 +8,7 @@ import { Identifier } from "@vibest/schema/identifier"
 import type { PageRequest } from "@vibest/schema/page"
 import { Routing } from "@vibest/schema/plugin"
 import { ProcessEvent } from "@vibest/schema/process-event"
+import type { Project } from "@vibest/schema/project"
 import { type AgentStatus, Session, SessionNotFound } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
 import { canonicalTarget, TerminalTarget } from "@vibest/schema/terminal"
@@ -371,7 +372,7 @@ export const sessionSql = (
       Effect.map((rows) => (rows[0] === undefined ? undefined : currentOf(rows[0]))),
     )
 
-  const lastOpenedRoot = (project: string) =>
+  const lastOpenedRoot = (project: Project.Id) =>
     sql<{ id: string }>`SELECT s.id FROM session s JOIN process p ON p.session_id = s.id
       WHERE s.project_id = ${project} AND s.parent_session_id IS NULL AND s.origin_machine_id IS NULL
         AND s.ended_at IS NULL AND p.placed_at = p.started_at

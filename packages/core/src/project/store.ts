@@ -14,6 +14,10 @@ import { projectSql, repositoriesOf, unarchive } from "./sql.ts"
 
 export * as ProjectStore from "./store.ts"
 
+type StoredProject = { readonly id: string; readonly directory: string; readonly archivedAt: number | null }
+
+const projectFrom = (row: StoredProject) => ({ ...row, id: Project.Id.make(row.id) })
+
 export const make = Effect.gen(function* () {
   const { sql } = yield* Database.Service
   const { publish, transaction: tx } = yield* Bus.Service
@@ -22,11 +26,11 @@ export const make = Effect.gen(function* () {
 
   return {
     projectAt: Effect.fn("ProjectStore.projectAt")((root: string) =>
-      sql<{ id: string; directory: string; archivedAt: number | null }>`SELECT id, directory, archived_at
+      sql<StoredProject>`SELECT id, directory, archived_at
         FROM project WHERE directory = ${root}
         UNION ALL SELECT p.id, p.directory, p.archived_at FROM project_repository r JOIN project p ON p.id = r.project_id
           WHERE r.path = ${root} LIMIT 1`.pipe(
-        Effect.map((rows) => rows[0]),
+        Effect.map(([row]) => (row === undefined ? undefined : projectFrom(row))),
         Effect.orDie,
       ),
     ),
@@ -62,7 +66,7 @@ export const make = Effect.gen(function* () {
     ),
 
     refreshRepositories: Effect.fn("ProjectStore.refreshRepositories")(
-      (id: string, repositories: ReadonlyArray<RepositoryRow>) =>
+      (id: Project.Id, repositories: ReadonlyArray<RepositoryRow>) =>
         tx(
           Effect.gen(function* () {
             const changed = yield* changedRepositories(id, repositories)
@@ -74,7 +78,7 @@ export const make = Effect.gen(function* () {
     ),
 
     moveProject: Effect.fn("ProjectStore.moveProject")(
-      (id: string, to: string, repositories: ReadonlyArray<RepositoryRow>) =>
+      (id: Project.Id, to: string, repositories: ReadonlyArray<RepositoryRow>) =>
         tx(
           Effect.gen(function* () {
             const [row] = yield* sql<{ directory: string }>`SELECT directory FROM project WHERE id = ${id}`
@@ -97,9 +101,12 @@ export const make = Effect.gen(function* () {
     ),
 
     listProjects: Effect.fn("ProjectStore.listProjects")((options: { readonly includeArchived?: boolean } = {}) =>
-      sql<{ id: string; directory: string; archivedAt: number | null }>`SELECT id, directory, archived_at
+      sql<StoredProject>`SELECT id, directory, archived_at
         FROM project WHERE directory IS NOT NULL ${options.includeArchived === true ? sql`` : sql`AND archived_at IS NULL`}
-        ORDER BY rowid`.pipe(Effect.orDie),
+        ORDER BY rowid`.pipe(
+        Effect.map((rows) => rows.map(projectFrom)),
+        Effect.orDie,
+      ),
     ),
 
     pageProjects: Effect.fn("ProjectStore.pageProjects")((includeArchived: boolean, page: PageRequest) =>
@@ -116,7 +123,7 @@ export const make = Effect.gen(function* () {
       ),
     ),
 
-    setArchived: Effect.fn("ProjectStore.setArchived")((projectId: string, archived: boolean) =>
+    setArchived: Effect.fn("ProjectStore.setArchived")((projectId: Project.Id, archived: boolean) =>
       tx(
         archived
           ? Effect.gen(function* () {

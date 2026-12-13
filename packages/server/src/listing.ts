@@ -10,7 +10,7 @@ import { ProjectStore } from "@vibest/core/project/store"
 import { Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import type { EventStream } from "@vibest/schema/event-stream"
-import { ProjectId, SessionId } from "@vibest/schema/id"
+import { ProjectId } from "@vibest/schema/id"
 import { pageOf, sessionTie, type PageRequest, type Paged } from "@vibest/schema/page"
 import { canonicalTarget, type TerminalTarget } from "@vibest/schema/terminal"
 import { LayerNode } from "@vibest/util/layer-node"
@@ -83,26 +83,26 @@ export const sessionListing = (deps: {
 
       const removed = change({
         type: "session.removed",
-        data: { sessionId: SessionId.make(id), projectId: ProjectId.make(identity.projectId) },
+        data: { sessionId: identity.id, projectId: identity.projectId },
       })
 
-      const row = yield* sessionStore.getSession(id)
+      const row = yield* sessionStore.getSession(identity.id)
 
       if (row === undefined || archived(row)) return [removed]
 
-      const status = change({ type: "session.status", data: { status: yield* sessions.status(id) } })
+      const status = change({ type: "session.status", data: { status: yield* sessions.status(identity.id) } })
 
       if (!info) return [status]
-      const [session] = yield* sessions.list({ ids: [id], stopped: true })
+      const [session] = yield* sessions.list({ ids: [identity.id], stopped: true })
 
       return session === undefined ? [status] : [change({ type: "session.updated", data: { session } }), status]
     }).pipe(Effect.catchTag("SessionNotFound", () => Effect.succeed([])))
 
-  const watchProject = (id: string) =>
+  const watchProject = (id: ProjectId) =>
     Effect.gen(function* () {
-      const [project] = yield* Effect.flatMap(projectStore.activeProjects(ProjectId.make(id)), infos)
+      const [project] = yield* Effect.flatMap(projectStore.activeProjects(id), infos)
 
-      if (project === undefined) return [change({ type: "project.removed", data: { projectId: ProjectId.make(id) } })]
+      if (project === undefined) return [change({ type: "project.removed", data: { projectId: id } })]
 
       return [change({ type: "project.updated", data: { project } })]
     })
@@ -138,7 +138,7 @@ export const sessionListing = (deps: {
 
   const watchDeltas = (events: ReadonlyArray<BusEvent>) =>
     Effect.gen(function* () {
-      const projectIds = new Set<string>()
+      const projectIds = new Set<ProjectId>()
       const sessionIds = new Set<string>()
       const statusIds = new Set<string>()
       const harnessIds = new Set<string>()
@@ -149,7 +149,7 @@ export const sessionListing = (deps: {
           issues.set(event.data.issueId, event.data)
         else if (event.type === "session.changed") sessionIds.add(event.data.sessionId)
         else if (event.type === "harness.changed") harnessIds.add(event.data.harness)
-        else if (event.type === "project.changed") projectIds.add(event.data.projectId)
+        else if (event.type === "project.changed") projectIds.add(ProjectId.make(event.data.projectId))
         else if (event.type === "terminal.exited")
           for (const id of yield* sessionsAt(event.data.runtime, event.data.terminal)) sessionIds.add(id)
         else if (event.type === "terminal.state" || event.type === "terminal.seen")

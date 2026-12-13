@@ -17,7 +17,7 @@ import { Forbidden } from "@vibest/protocol/errors"
 import { Caller, type CallerIdentity } from "@vibest/protocol/middleware"
 import type { SessionActor, UserActor } from "@vibest/schema/event"
 import { PROJECT_HEADER } from "@vibest/schema/headers"
-import { ProjectNotFound } from "@vibest/schema/project"
+import { Project, ProjectNotFound } from "@vibest/schema/project"
 import { AmbiguousSession } from "@vibest/schema/session"
 import { Context, Effect, FileSystem, Layer, Option, Path, Predicate, type Result } from "effect"
 
@@ -110,7 +110,8 @@ export const make = Effect.gen(function* () {
 
   const project = (method: MethodOf<"agent" | "owner" | "cli">) =>
     Effect.gen(function* () {
-      const id = projectOf(yield* Caller)
+      const caller = yield* Caller
+      const id = projectOf(caller)
 
       if (id === undefined)
         return yield* new Forbidden({
@@ -121,7 +122,7 @@ export const make = Effect.gen(function* () {
 
       if (directory === undefined) return yield* new ProjectNotFound({ projectId: id })
 
-      return { id, directory }
+      return { id: Predicate.isTagged(caller, "Session") ? caller.projectId : Project.Id.make(id), directory }
     })
 
   const readProject = (method: MethodOf<"agent" | "owner">) =>
