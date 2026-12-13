@@ -319,12 +319,11 @@ describe.concurrent("Session", () => {
       yield* writeEnd(id, "pi", { reply: "status: completed\nsummary: landed" }, 5_000)
       yield* held.release("busy")
 
-      const done = yield* until(
+      yield* until(
         sessionStore.getSession(id),
         (w): w is NonNullable<typeof w> => (w ? executionStateOf(w) : undefined) === "succeeded",
       )
 
-      assert.strictEqual(executionStateOf(done), "succeeded")
       yield* settled
       assert.deepStrictEqual(
         yield* sql<{
@@ -350,8 +349,7 @@ describe.concurrent("Session", () => {
       yield* sessions.send(id, "next")
       yield* held.reached
       yield* held.release("busy")
-      const notices = yield* until(sqlNotices(id), (all) => all.at(-1)?.includes("send: busy") === true)
-      assert.include(notices.at(-1)!, "send: busy")
+      yield* until(sqlNotices(id), (all) => all.at(-1)?.includes("send: busy") === true)
       assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "not_started")
       assert.deepStrictEqual(
         yield* sql<{

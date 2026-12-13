@@ -197,7 +197,7 @@ describe("projectText: preferences.md and the curated memory/MEMORY.md index inj
         assert.include(warning, "105 lines")
         assert.include(warning, `${new TextEncoder().encode(allLines.join("\n")).byteLength} bytes`)
         assert.include(warning, "100 lines / 8000 bytes")
-        assert.include(warning, "5 lines")
+        assert.match(warning, /\b5 lines \(\d+ bytes\) cut off/)
         assert.include(warning, "70 lines")
         assert.include(warning, "topic files")
       }).pipe(Effect.provide(Platform.services)),
