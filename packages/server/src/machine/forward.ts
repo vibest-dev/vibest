@@ -4,10 +4,12 @@ import { Identity } from "@vibest/core/identity"
 import { Address } from "@vibest/core/machine/address"
 import type { Link } from "@vibest/core/machine/link"
 import { Machines } from "@vibest/core/machine/machines"
+import { PeerEvent } from "@vibest/core/machine/peer-event"
 import { onMachine } from "@vibest/core/project/info"
 import { RemoteStore } from "@vibest/core/remote/store"
 import { SessionStore } from "@vibest/core/session/store"
 import { forwarded } from "@vibest/protocol/access"
+import { VibestApi } from "@vibest/protocol/api"
 import { Forbidden, InvalidCaller, ProtocolRejected } from "@vibest/protocol/errors"
 import type { CallerIdentity } from "@vibest/protocol/middleware"
 import { peerHeaders } from "@vibest/protocol/protocol"
@@ -15,8 +17,8 @@ import { EventStream } from "@vibest/schema/event-stream"
 import { HEADERS, MACHINE_HEADER, VIA_HEADER } from "@vibest/schema/headers"
 import { address, isSessionReference, parseAddress, SessionReference } from "@vibest/schema/id"
 import { Issue } from "@vibest/schema/issue"
-import { MachineIncompatible, MachineUnavailable, MachineNotFound, OutboxItem } from "@vibest/schema/machine"
-import { CloneStep, Project } from "@vibest/schema/project"
+import { MachineIncompatible, MachineUnavailable, MachineNotFound } from "@vibest/schema/machine"
+import { Project } from "@vibest/schema/project"
 import { HandoffRefused, Session, SessionNotFound } from "@vibest/schema/session"
 import { Data, Effect, Option, Predicate, Schema, SchemaAST, Stream } from "effect"
 import { HttpBody, HttpClientRequest, HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
@@ -69,6 +71,10 @@ const decodeIssueResult = Schema.decodeUnknownEffect(Issue.Result)
 
 const decodeProjects = Schema.decodeUnknownEffect(Schema.Array(Project.Info))
 
+const decodeEventItem = Schema.decodeUnknownOption(Schema.toCodecJson(EventStream.Item))
+
+const encodeEventItem = Schema.encodeUnknownSync(Schema.toCodecJson(EventStream.Item))
+
 const isAddress = Schema.is(SessionReference)
 
 const referenceFields = (schema: Schema.Top | undefined) => {
@@ -80,25 +86,15 @@ const referenceFields = (schema: Schema.Top | undefined) => {
     : new Set<string>()
 }
 
-const streamItem = (method: string): Schema.Top | undefined => {
-  switch (method) {
-    case "event.subscribe":
-      return EventStream.Item
-    case "inbox.subscribe":
-      return Session.InboxSignal
-    case "project.clone":
-      return CloneStep
-    case "remote.outbox":
-      return OutboxItem
-    default:
-      return undefined
-  }
-}
-
 const STREAM_TAGS = new Set(["StreamSse", "StreamUint8Array", "StreamNdjson"])
 
 const isStream = (schema: Schema.Top) =>
   Predicate.hasProperty(schema, "_tag") && Predicate.isString(schema._tag) && STREAM_TAGS.has(schema._tag)
+
+const eventSubscribeSuccess = VibestApi.groups["server.event"].endpoints["event.subscribe"].success
+
+const isEventSse = (endpoint: NonNullable<ReturnType<typeof Requests.endpointOf>>) =>
+  endpoint.success === eventSubscribeSuccess
 
 export const target = (method: string, url: string, header: string | undefined) => {
   const endpoint = Requests.endpointOf(method, url)
@@ -204,7 +200,7 @@ const make = (callerOf: CallerOf) =>
           return next === value ? text : JSON.stringify(next)
         })
 
-      const localizeLine = (name: string, method: string, schemas: ReadonlyArray<Schema.Top>, line: string) =>
+      const localizeEventLine = (name: string, line: string) =>
         Effect.gen(function* () {
           const marker = "data:"
           const at = line.indexOf(marker)
@@ -217,13 +213,13 @@ const make = (callerOf: CallerOf) =>
           const value = parsed(trimmed)
 
           if (value === undefined) return line
-          const item = streamItem(method)
-          const next = yield* localizeValue(name, item === undefined ? schemas : [item, ...schemas], value)
+          const item = Option.getOrUndefined(decodeEventItem(value))
 
-          if (next === value) return line
+          if (item === undefined) return line
+          const next = yield* PeerEvent.project(machines, sessionStore, name, item)
           const space = rest.startsWith(" ") ? " " : ""
 
-          return `${line.slice(0, at + marker.length)}${space}${JSON.stringify(next)}`
+          return `${line.slice(0, at + marker.length)}${space}${JSON.stringify(encodeEventItem(next))}`
         })
 
       const answer = (
@@ -237,15 +233,14 @@ const make = (callerOf: CallerOf) =>
           const contentType = Option.getOrUndefined(Headers.get(response.headers, "content-type"))
           const schemas = schemasOf(endpoint, response.status)
 
-          const streamed =
-            response.status >= 200 && response.status < 300 ? [...schemas, ...schemasOf(endpoint, 500)] : schemas
-
           if (contentType !== undefined && STREAMED.test(contentType))
             return HttpServerResponse.stream(
               response.stream.pipe(
                 Stream.decodeText,
                 Stream.splitLines,
-                Stream.mapEffect((line) => localizeLine(name, method, streamed, line)),
+                Stream.mapEffect((line) =>
+                  isEventSse(endpoint) ? localizeEventLine(name, line) : Effect.succeed(line),
+                ),
                 Stream.map((line) => `${line}\n`),
                 Stream.encodeText,
               ),

@@ -1,6 +1,6 @@
-import { Address } from "@vibest/core/machine/address"
 import type { Link } from "@vibest/core/machine/link"
 import { Machines } from "@vibest/core/machine/machines"
+import { PeerEvent } from "@vibest/core/machine/peer-event"
 import { SessionStore } from "@vibest/core/session/store"
 import { Host } from "@vibest/plugin/host"
 import { EventStream } from "@vibest/schema/event-stream"
@@ -29,17 +29,8 @@ const make = Effect.gen(function* () {
   const machines = yield* Machines.Service
   const sessionStore = yield* SessionStore.Service
 
-  const viewed = (name: string, item: EventStream.Item) =>
-    item.type === "session.updated"
-      ? Effect.map(machines.viewSessions(name, [item.data.session]), ([session]) =>
-          EventStream.onMachine(item, name, session),
-        )
-      : Effect.succeed(EventStream.onMachine(item, name))
-
   const relayed = (name: string, item: EventStream.Item): Effect.Effect<EventStream.Item | undefined> =>
-    item.type.startsWith("machine.")
-      ? Effect.succeed(undefined)
-      : Effect.flatMap(viewed(name, item), (shown) => Address.localized(sessionStore, name, EventStream.Item, shown))
+    item.type.startsWith("machine.") ? Effect.succeed(undefined) : PeerEvent.project(machines, sessionStore, name, item)
 
   const open = (
     item: (change: EventStream.Change) => Effect.Effect<EventStream.Item>,
