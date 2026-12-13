@@ -3694,7 +3694,8 @@
           "type",
           "source"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "JSON {\"type\":\"a2ui\",\"source\":\"<source>\"}: the A2UI Express the agent wrote"
       },
       "AttentionId": {
         "type": "string",
@@ -10111,7 +10112,8 @@
         "type": "object",
         "properties": {
           "text": {
-            "type": "string"
+            "type": "string",
+            "description": "The message text, taken literally"
           },
           "requestId": {
             "anyOf": [

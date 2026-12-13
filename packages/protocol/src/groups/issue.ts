@@ -9,17 +9,16 @@ import { CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
 import { InvalidCursor, Page, PAGE_FIELDS, PageQuery } from "../page.ts"
 import { ProjectHeaders } from "../protocol.ts"
 
-const refParam = {
-  issueId: Schema.String.annotate({
-    description:
-      "An issue: its number (1 or I-1) in this project, its id (iss_…), or a unique prefix of the id; outside a project only the id or its prefix",
-  }),
-}
+const issueRef = (description: string) => ({
+  issueId: Schema.String.annotate({ description }),
+})
 
-const ISSUE_REF = {
-  name: "id",
-  help: "An issue: its number (1 or I-1) in this project, its id (iss_…), or a unique prefix of the id; outside a project only the id or its prefix",
-}
+const ISSUE_ANYWHERE =
+  "An issue: its number (1 or I-1) in this project, its id (iss_…), or a unique prefix of the id; outside a project only the id or its prefix"
+
+const ISSUE_IN_PROJECT = "An issue in this project: its number (1 or I-1), its id (iss_…), or a unique prefix of the id"
+
+const ISSUE_REF = { name: "id", help: ISSUE_ANYWHERE }
 
 const ARTIFACT_HELP = "artifacts/<path> in the project folder, or an http(s) URL. Repeat for each"
 
@@ -49,7 +48,7 @@ const endpoints = HttpApiGroup.make("server.issue").add(
     }),
   ),
   HttpApiEndpoint.patch("issue.update", "/api/issue/:issueId", {
-    params: refParam,
+    params: issueRef(ISSUE_IN_PROJECT),
     headers: ProjectHeaders,
     payload: Issue.UpdateInput,
     success: Issue.Info,
@@ -62,7 +61,7 @@ const endpoints = HttpApiGroup.make("server.issue").add(
         about: "Change an issue's title, status, sessions or artifacts. An issue changes only when told",
         args: ["issueId"],
         fields: {
-          issueId: { ...ISSUE_REF, nonEmpty: false },
+          issueId: { name: "id", help: ISSUE_IN_PROJECT, nonEmpty: false },
           title: "Its new title",
           status: "Its new status",
           addSessions: { name: "add-session", help: "Link a session to it. Repeat for each", default: [] },
@@ -83,6 +82,7 @@ const endpoints = HttpApiGroup.make("server.issue").add(
     error: [Forbidden, ProjectNotFound, InvalidCursor],
   }).pipe(
     described("List issues", "agent", {
+      project: "open",
       cli: {
         command: "issue ls",
         output: "page",
@@ -92,12 +92,13 @@ const endpoints = HttpApiGroup.make("server.issue").add(
     }),
   ),
   HttpApiEndpoint.get("issue.get", "/api/issue/:issueId", {
-    params: refParam,
+    params: issueRef(ISSUE_ANYWHERE),
     headers: ProjectHeaders,
     success: Issue.Result,
     error: [Forbidden, ProjectNotFound, Issue.IssueNotFound, Issue.AmbiguousIssue, Issue.InvalidIssue],
   }).pipe(
     described("Get one issue and its sessions", "agent", {
+      project: "open",
       cli: {
         command: "issue get",
         output: "object",
