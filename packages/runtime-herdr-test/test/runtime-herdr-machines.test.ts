@@ -253,7 +253,7 @@ describe("runtime-herdr machines: remove", () => {
       const gone = event({ session: "vibest" })
       yield* remove(fake().cli, gone)
       assert.deepStrictEqual(gone.noted, [])
-      const hcOnly = fake({}, [profile()])
+      const hcOnly = fake({}, [profile({ session: "default" })])
       yield* remove(hcOnly.cli, event(undefined, { runtimes: [{ runtime: "hc", status: "online" }] }))
       assert.strictEqual(hcOnly.catalog.length, 1)
     }),

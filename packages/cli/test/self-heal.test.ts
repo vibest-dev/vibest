@@ -1,5 +1,4 @@
 import http from "node:http"
-import type net from "node:net"
 import path from "node:path"
 
 import { assert, layer } from "@effect/vitest"
@@ -15,88 +14,13 @@ import { Session } from "@vibest/schema/session"
 import { PROTOCOL } from "@vibest/schema/version"
 import { pingOf, projectOf, runVibest, runVibestd, stopRecorded, tempDirectory } from "@vibest/testkit/fakes"
 import { database, testIdentity } from "@vibest/testkit/unit-helpers"
-import { Effect, Exit, Fiber, FileSystem, Option, Predicate, Schedule, type Schema } from "effect"
+import { Effect, Exit, Fiber, FileSystem, Option, Schedule } from "effect"
 import { TestClock } from "effect/testing"
 
 import * as Platform from "#platform"
 
 import { VERSION } from "../src/version.ts"
-
-const fakeVibestd = (socket: string, ping: Schema.JsonObject, pauseAcceptedSocketUntil?: Promise<void>) =>
-  Effect.acquireRelease(
-    Effect.callback<{
-      readonly server: http.Server
-      readonly methods: Array<string>
-      readonly sockets: Array<net.Socket>
-      readonly pingReply: Promise<{ readonly code: string }> | undefined
-    }>((resume) => {
-      const methods: Array<string> = []
-      const sockets: Array<net.Socket> = []
-      let finishPing: (code: string) => void = () => {}
-
-      const pingReply =
-        pauseAcceptedSocketUntil === undefined
-          ? undefined
-          : new Promise<{ readonly code: string }>((resolve) => {
-              finishPing = (code) => {
-                finishPing = () => {}
-
-                resolve({ code })
-              }
-            })
-
-      const server = http.createServer((req, res) => {
-        const url = new URL(req.url ?? "/", "http://vibest")
-
-        if (req.method === "GET" && url.pathname === "/api/server/ping") {
-          methods.push("Ping")
-          const body = JSON.stringify(ping)
-
-          const reply = () => {
-            if (res.socket?.destroyed) {
-              finishPing("EPIPE")
-
-              return
-            }
-
-            res.writeHead(200, {
-              "content-type": "application/json",
-              "content-length": String(Buffer.byteLength(body)),
-            })
-            res.end(body)
-          }
-
-          if (pauseAcceptedSocketUntil === undefined) reply()
-          else void pauseAcceptedSocketUntil.then(reply)
-
-          return
-        }
-
-        res.writeHead(404).end()
-      })
-
-      server.on("connection", (sock) => {
-        sockets.push(sock)
-        sock.on("error", (err) => {
-          const code = Predicate.hasProperty(err, "code") ? err.code : undefined
-
-          if (code === "EPIPE") finishPing("EPIPE")
-          else if (code !== "ECONNRESET") throw err
-        })
-
-        if (pauseAcceptedSocketUntil !== undefined) {
-          sock.once("close", () => finishPing("EPIPE"))
-        }
-      })
-
-      server.listen(socket, () => resume(Effect.succeed({ server, methods, sockets, pingReply })))
-    }),
-    ({ server, sockets }) =>
-      Effect.sync(() => {
-        for (const sock of sockets) sock.destroy()
-        server.close()
-      }),
-  )
+import { replyJson } from "./fake-vibestd.ts"
 
 layer(Platform.services)("server stop and ping socket handling", (it) => {
   it.effect(
@@ -189,27 +113,35 @@ layer(Platform.services)("server stop and ping socket handling", (it) => {
     "a Ping left unread until readPing times out is the client closing, and the late reply is not an uncaught EPIPE",
     () =>
       Effect.gen(function* () {
-        let release = () => {}
+        const socket = path.join(yield* tempDirectory("vibest-sock-"), "vibest.sock")
+        const ping = Promise.withResolvers<http.ServerResponse>()
+        const closed = Promise.withResolvers<void>()
 
-        const pauseAcceptedSocketUntil = new Promise<void>((resolve) => {
-          release = resolve
+        const onError = (error: NodeJS.ErrnoException) => {
+          if (error.code !== "EPIPE" && error.code !== "ECONNRESET") throw error
+        }
+
+        const server = http.createServer((req, res) => {
+          req.socket.once("close", () => closed.resolve())
+          req.socket.on("error", onError)
+          res.on("error", onError)
+          ping.resolve(res)
         })
 
-        const dir = yield* tempDirectory("vibest-sock-")
-        const socket = path.join(dir, "vibest.sock")
-
-        const server = yield* fakeVibestd(
-          socket,
-          { version: VERSION, protocol: PROTOCOL, runtimeSessions: [], runtimes: [] },
-          pauseAcceptedSocketUntil,
+        yield* Effect.acquireRelease(
+          Effect.callback<void>((resume) => void server.listen(socket, () => resume(Effect.void))),
+          () =>
+            Effect.sync(() => {
+              server.close()
+              server.closeAllConnections()
+            }),
         )
-
         assert.isTrue(Option.isNone(yield* readPing(socket)))
-        assert.isDefined(server.pingReply)
-        release()
-        const reply = yield* Effect.promise(() => server.pingReply!)
-        assert.strictEqual(reply.code, "EPIPE")
-        assert.ok(server.methods.includes("Ping"))
+        const res = yield* Effect.promise(() => ping.promise)
+        assert.strictEqual(res.req.method, "GET")
+        assert.strictEqual(res.req.url, "/api/server/ping")
+        yield* Effect.promise(() => closed.promise)
+        replyJson(res, { version: VERSION, protocol: PROTOCOL, runtimeSessions: [], runtimes: [] })
       }).pipe(Effect.scoped, Effect.timeout("10 seconds"), TestClock.withLive),
     15_000,
   )

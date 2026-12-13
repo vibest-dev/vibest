@@ -8,7 +8,7 @@ import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { Environment } from "@vibest/schema/environment"
 import { SessionId } from "@vibest/schema/id"
 import { makeRepository, restartSessions } from "@vibest/testkit/session"
-import { runInput, test as plainTest } from "@vibest/testkit/sessions-helpers"
+import { idleSession, runInput, test as plainTest } from "@vibest/testkit/sessions-helpers"
 import { Effect, Fiber, FileSystem } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
@@ -349,7 +349,7 @@ describe.concurrent("an idle session takes its next batch", () => {
   }
 
   test(
-    "only a pulling session takes: a typed session's take is empty and leaves its rows pending, and a pulling session's rows are never typed",
+    "a pulling session's rows are never typed and stay pending until taken",
     Effect.gen(function* () {
       const { sessions, inbox, entryId, sender } = yield* entryAsked
       const herdr = yield* FakeRuntime
@@ -364,6 +364,23 @@ describe.concurrent("an idle session takes its next batch", () => {
       assert.deepStrictEqual(yield* inboxStatuses(sender), ["pending"])
       assert.isDefined(yield* inbox.take(entryId, undefined))
       assert.isUndefined(yield* inbox.take(sender, undefined))
+    }),
+  )
+
+  test(
+    "an idle typed session cannot take its ready batch and leaves it pending",
+    Effect.gen(function* () {
+      const { id, sessionStore, inboxStore } = yield* idleSession(yield* makeRepository)
+      const inbox = yield* Inbox.Service
+      const held = yield* (yield* FakeRuntime).hold("state", id)
+      const row = yield* inboxStore.insertSend(id, "for typing")
+      yield* held.reached
+
+      assert.strictEqual((yield* sessionStore.getSession(id))?.status, "idle")
+      assert.isTrue(yield* inboxStore.inboxReady(id, undefined))
+      assert.isUndefined(yield* inbox.take(id, undefined))
+      assert.deepStrictEqual(yield* inboxStore.pendingInbox(id), [row])
+      yield* held.release()
     }),
   )
 

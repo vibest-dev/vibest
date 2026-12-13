@@ -247,10 +247,10 @@ describe("@vibest/eval zero-hint real user stories", () => {
   it("hides the checkout and then allows the built CLI", () => {
     const dist = "/Users/dinq/.vibest/worktrees/vibest/d9a2/packages/cli/dist"
     const profile = seatbeltProfile(["/Users/dinq/.vibest", "/Volumes/SSD/GitHub/vibest-dev/vibest"], [dist])
-    assert.ok(
-      profile.indexOf('(deny file-read* (subpath "/Users/dinq/.vibest"))') <
-        profile.indexOf(`(allow file-read* (subpath "${dist}"))`),
-    )
+    const denyIndex = profile.indexOf('(deny file-read* (subpath "/Users/dinq/.vibest"))')
+    const allowIndex = profile.indexOf(`(allow file-read* (subpath "${dist}"))`)
+    assert.isAtLeast(denyIndex, 0)
+    assert.isBelow(denyIndex, allowIndex)
     assert.strictEqual(profile.startsWith("(version 1)\n(allow default)\n"), true)
 
     assert.deepStrictEqual(seatbeltCommand("/tmp/seatbelt.sb", ["hc", "server", "start"]), [

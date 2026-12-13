@@ -41,9 +41,11 @@ test("a replaced read and another environment's rows and events cannot overwrite
   view.answer(fresh, { sessions: [session, { ...session, environmentId: peer, projectId: "p2" }], statuses: [] })
   expect(view.sessions.get("s1")).toEqual(session)
   expect(view.statuses.size).toBe(0)
+  view.arrive(status("working"))
   const removed = { type: "session.removed", environmentId, data: { sessionId: "s1" } }
   view.arrive({ ...removed, environmentId: peer })
   expect(view.sessions.size).toBe(1)
+  expect(view.statuses.get("s1")).toEqual({ environmentId, sessionId: "s1", status: "working", finishedTurns: 0 })
   view.arrive(removed)
 
   expect(view.sessions.size).toBe(0)

@@ -31,7 +31,7 @@ import {
   served,
   ssh,
 } from "@vibest/testkit/machines-fakes"
-import { Cause, Clock, type Context, Duration, Effect, Exit, Fiber, Latch, Layer, Option, Queue, Stream } from "effect"
+import { Cause, Clock, type Context, Duration, Effect, Exit, Fiber, Latch, Layer, Queue, Stream } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 
@@ -753,24 +753,17 @@ describe("another environment's vibestd runs agents here", () => {
       const a2 = yield* b.as(randomId(), "p2")
       const { sessionId: session } = yield* b.start(a1)
       yield* finish(b.db, session, "for a1")
-      assert.lengthOf(yield* a1.outbox.pipe(Stream.take(1), Stream.runCollect), 1)
-      const waiting = yield* a2.outbox.pipe(Stream.runCollect, Effect.timeoutOption("300 millis"), Effect.forkScoped)
-      yield* a2(b.raw["server.session"]["session.list"]({ headers: {}, query: {} }))
-      yield* yieldToIo
-      yield* TestClock.adjust("300 millis")
-      assert.isTrue(Option.isNone(yield* Fiber.join(waiting)), "a2's stream stays empty")
+      const list = b.raw["server.session"]["session.list"]({ headers: {}, query: {} })
       assert.deepStrictEqual(
-        (yield* a1(b.raw["server.session"]["session.list"]({ headers: {}, query: {} }))).data.map((r) => r.sessionId),
+        (yield* a1(list)).data.map((r) => r.sessionId),
         [session],
       )
-      assert.deepStrictEqual(yield* a2(b.raw["server.session"]["session.list"]({ headers: {}, query: {} })), {
-        data: [],
-        cursor: {},
-        environments: [],
-      })
+      assert.deepStrictEqual(yield* a2(list), { data: [], cursor: {}, environments: [] })
+
+      const get = b.raw["server.session"]["session.get"]({ params: { sessionId: session } })
 
       for (const call of [
-        b.raw["server.session"]["session.get"]({ params: { sessionId: session } }),
+        get,
         b.raw["server.session"]["session.send"]({
           headers: {},
           params: { sessionId: session },
@@ -782,14 +775,22 @@ describe("another environment's vibestd runs agents here", () => {
       ] as ReadonlyArray<Effect.Effect<unknown, unknown>>)
         assert.strictEqual(failureTag(yield* Effect.exit(a2(call))), "SessionNotFound")
       const sameProjectOtherPeer = yield* b.as(randomId(), "p1")
-      assert.strictEqual(
-        failureTag(
-          yield* Effect.exit(
-            sameProjectOtherPeer(b.raw["server.session"]["session.get"]({ params: { sessionId: session } })),
-          ),
-        ),
-        "SessionNotFound",
-      )
+      assert.strictEqual(failureTag(yield* Effect.exit(sameProjectOtherPeer(get))), "SessionNotFound")
+
+      const { sessionId: other } = yield* b.start(a2)
+      yield* finish(b.db, other, "for a2")
+      yield* finish(b.db, session, "again for a1")
+      yield* finish(b.db, other, "again for a2")
+
+      const messages = (peer: typeof a1) =>
+        peer.outbox.pipe(
+          Stream.take(2),
+          Stream.map((item) => item.text),
+          Stream.runCollect,
+        )
+
+      assert.deepStrictEqual(yield* messages(a2), ["for a2", "again for a2"])
+      assert.deepStrictEqual(yield* messages(a1), ["for a1", "again for a1"])
       assert.strictEqual(
         (yield* a1(b.raw["server.session"]["session.get"]({ params: { sessionId: session.slice(0, 20) } }))).session
           .sessionId,

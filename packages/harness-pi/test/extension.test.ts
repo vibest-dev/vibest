@@ -231,6 +231,7 @@ describe("pi-vibest", () => {
         )
 
         yield* inboxStore.insertNoticeTo(coord.sessionId, "survives the gap")
+        const [notice] = yield* inboxStore.pendingInbox(coord.sessionId)
         const notes: Array<string> = []
 
         const s = yield* session({
@@ -254,13 +255,12 @@ describe("pi-vibest", () => {
           Effect.sync(() => s.messages.length),
           (n) => n === 1,
         )
-        assert.lengthOf(idsOf(s.messages[0]!.message), 1)
         assert.deepInclude(s.messages[0]?.message, {
           customType: "vibest",
           content: noticeEnvelope("survives the gap"),
           display: true,
           details: {
-            ids: idsOf(s.messages[0]!.message),
+            ids: [notice!.id],
             detail: [{ sender: { type: "vibest" }, text: "survives the gap" }],
           },
         })
@@ -472,15 +472,6 @@ describe("pi-vibest", () => {
       const s = yield* session({})
       assert.deepStrictEqual([...s.handlers.keys()], ["session_shutdown"])
       assert.deepStrictEqual(s.renderers, [])
-      assert.deepStrictEqual(
-        yield* s.emit("resources_discover", { type: "resources_discover", cwd: "/", reason: "startup" }),
-        [],
-      )
-      assert.isFalse(
-        ["message_update", "tool_execution_end", "session_compact", "session_tree", "agent_start"].some((e) =>
-          s.handlers.has(e),
-        ),
-      )
     }),
   )
 
