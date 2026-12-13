@@ -68,9 +68,11 @@ describe("systemPrompt: the definition body first, then facts that name the chan
     assert.notInclude(prompt, "<title>")
     assert.include(prompt, "`<vibest-message>`")
     assert.include(prompt, "Text with no wrapper is from the user")
-    assert.include(prompt, "MCP servers, the CodeMode JS sandbox, and background automations run through `vibest mcp`")
-    assert.include(prompt, "and `vibest automation`")
-    assert.include(prompt, "read the `mcp` skill when using them.")
+    assert.include(
+      prompt,
+      "MCP and automations: `vibest skill get mcp`. Other operations: `vibest api --search '<words>'`.",
+    )
+    assert.notInclude(prompt, "`vibest mcp` (`ls`")
     assert.notInclude(prompt, "Configured MCP servers in this workspace:")
   })
 
@@ -82,10 +84,7 @@ describe("systemPrompt: the definition body first, then facts that name the chan
       ],
     })
 
-    assert.include(
-      prompt,
-      "Configured MCP servers in this workspace: context7 (remote), team_kb (local) (inspect tools with `vibest mcp get <server>` or `vibest mcp search <query>`; batch multi-tool calls with `vibest mcp exec`).",
-    )
+    assert.include(prompt, "Configured MCP servers in this workspace: context7 (remote), team_kb (local).")
   })
 
   it.effect("configuredMcpServers lists ~/.vibest/mcp.json and skips disabled servers", () =>

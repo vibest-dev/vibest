@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Machines } from "@vibest/core/machine/machines"
 import { until } from "@vibest/testkit/fakes"
-import { twoMachines } from "@vibest/testkit/machines-fakes"
+import { MB, twoMachines } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
 import { Effect } from "effect"
 
@@ -20,7 +20,7 @@ describe("machine.connect", () => {
       const machines = yield* a.run(Machines.Service)
 
       const all = yield* Effect.all(
-        Array.from({ length: 8 }, () => machines.connect("mb")),
+        Array.from({ length: 8 }, () => machines.connect(MB)),
         { concurrency: "unbounded" },
       )
 
@@ -28,7 +28,7 @@ describe("machine.connect", () => {
         all.map((m) => m.status),
         Array.from({ length: 8 }, () => "connected"),
       )
-      yield* a.cli(a.raw["server.machine"]["machine.remove"]({ params: { machine: "mb" } }))
+      yield* a.cli(a.raw["server.machine"]["machine.remove"]({ params: { machine: MB } }))
       const dialed = net.argv.length
       yield* Effect.sleep("300 millis")
       assert.strictEqual(net.open("b-host"), 0)

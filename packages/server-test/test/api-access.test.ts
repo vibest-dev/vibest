@@ -9,6 +9,7 @@ import { RemoteCallsMiddleware } from "@vibest/protocol/middleware"
 import { GENERATION, peerHeaders, sessionHeaders } from "@vibest/protocol/protocol"
 import { GENERATION_HEADER, PROJECT_HEADER } from "@vibest/schema/headers"
 import { randomId } from "@vibest/schema/id"
+import { Machine } from "@vibest/schema/machine"
 import { Credential, Generate, Integration } from "@vibest/schema/provider"
 import { EdgeMutual } from "@vibest/schema/session"
 import { PROTOCOL } from "@vibest/schema/version"
@@ -161,12 +162,14 @@ describe("vibest.sock access and endpoint coverage", () => {
         ["remote.hello", c["server.remote"]["remote.hello"]({ payload: { machineId: id, name: "x", callsMe: "y" } })],
         [
           "machine.add",
-          c["server.machine"]["machine.add"]({ payload: { name: "m", target: { type: "ssh", destination: "h" } } }),
+          c["server.machine"]["machine.add"]({
+            payload: { name: Machine.Name.make("m"), target: { type: "ssh", destination: "h" } },
+          }),
         ],
         ["experimental.machine.load", c["server.machine"]["experimental.machine.load"]({ query: {} })],
         ["machine.list", c["server.machine"]["machine.list"]({})],
-        ["machine.connect", c["server.machine"]["machine.connect"]({ params: { machine: "m" } })],
-        ["machine.remove", c["server.machine"]["machine.remove"]({ params: { machine: "m" } })],
+        ["machine.connect", c["server.machine"]["machine.connect"]({ params: { machine: Machine.Name.make("m") } })],
+        ["machine.remove", c["server.machine"]["machine.remove"]({ params: { machine: Machine.Name.make("m") } })],
         [
           "remote.run",
           c["server.remote"]["remote.run"]({

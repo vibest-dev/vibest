@@ -9,6 +9,7 @@ import { SessionLive } from "@vibest/core/session/live"
 import { SessionStore } from "@vibest/core/session/store"
 import * as Platform from "@vibest/platform-bun/bun"
 import { KIND as RUNTIME } from "@vibest/runtime-herdr/terminal-runtime"
+import { Session } from "@vibest/schema/session"
 import { Layer } from "effect"
 
 export const memoryBus = Bus.layer.pipe(Layer.provide(Platform.sqlite(":memory:")))
@@ -40,7 +41,6 @@ export const session = (
   id: string,
   patch: Partial<Omit<NewSession, "projectId">> = {},
 ): Omit<NewSession, "projectId"> => ({
-  id,
   agent: "general",
   name: "n",
   harnessId: "pi",
@@ -57,6 +57,7 @@ export const session = (
   createdAt: 1,
   lastActiveAt: 1,
   ...patch,
+  id: Session.Id.make(patch.id ?? id),
 })
 
 export const place = { runtime: RUNTIME, target: { id: "test/p1" } }

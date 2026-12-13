@@ -184,8 +184,13 @@ Any call a client makes to its local vibestd can name another machine with the `
 address), and is answered by that machine under its own rules for the one who made it: the user on A reads B's issues,
 attention queue and project, replies to an attention item of a session on B, marks that session seen and reads its
 events, as the user on B would. B answers a session on A as it answers a session of its own, which answers that item
-too. The calls about a vibestd itself (`server.stop`) and about the machine link (`machine add`,
-`rm`, `connect`) are not sent on, and a call that arrived from another machine is not sent further.
+too. `experimental.machine.load` names the machine in its own query and is answered there; it is not sent on again.
+
+These stay on the machine asked. This vibestd's own process: `server.ping` and `server.stop` (those two keep their
+names and payloads), the harness `hook.*` and `inbox.*` calls, `session.attach`, `session.claim` and `session.run`
+(`session.run` still starts the new session on the machine named in its body), `debug.heapDump`, and
+`experimental.agent.restart` (`afterPid` is this process). The machine link: `machine add`, `connect` and `rm`, and
+the `remote.*` calls that keep the link. A call that arrived from another machine is not sent further.
 
 ## M20. A handoff stays on the session's machine
 

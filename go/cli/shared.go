@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"syscall"
 	"time"
@@ -24,21 +25,39 @@ func isEmptyInput(text string) bool {
 	return strings.TrimFunc(text, isJSWhitespace) == ""
 }
 
-func readTextInput(raw, what string) (string, bool) {
+type textInputKind int
+
+const (
+	textInputEmpty textInputKind = iota
+	textInputStdin
+)
+
+type textInputError struct {
+	kind  textInputKind
+	what  string
+	cause error
+}
+
+func (e *textInputError) Error() string {
+	if e.kind == textInputStdin {
+		return "StdinReadFailed: " + sock.OSErrorText(e.cause)
+	}
+	return guidance("InvalidInput", "the "+e.what+" is empty", "Give the "+e.what+"; nothing was sent.", "caller")
+}
+
+func readTextInput(raw, what string) (string, error) {
 	text := raw
 	if raw == "-" {
 		data, err := io.ReadAll(os.Stdin)
 		if err != nil {
-			exitText("StdinReadFailed: " + sock.OSErrorText(err))
-			return "", false
+			return "", &textInputError{kind: textInputStdin, what: what, cause: err}
 		}
 		text = lossyString(data)
 	}
 	if isEmptyInput(text) {
-		exitText(guidance("InvalidInput", "the "+what+" is empty", "Give the "+what+"; nothing was sent.", "caller"))
-		return "", false
+		return "", &textInputError{kind: textInputEmpty, what: what}
 	}
-	return text, true
+	return text, nil
 }
 
 func lossyString(data []byte) string {
@@ -106,17 +125,10 @@ func resolveFromCwd(raw string) (string, bool) {
 	return resolved, utf8.ValidString(resolved)
 }
 
+var projectPrefix = regexp.MustCompile(sock.ProjectPrefix)
+
 func isProjectPrefix(value string) bool {
-	rest, ok := strings.CutPrefix(value, "prj_")
-	if !ok || len(rest) < 8 || len(rest) > 26 {
-		return false
-	}
-	for i := 0; i < len(rest); i++ {
-		if !isASCIIAlnum(rest[i]) {
-			return false
-		}
-	}
-	return true
+	return projectPrefix.MatchString(value)
 }
 
 func isASCIIAlnum(b byte) bool {

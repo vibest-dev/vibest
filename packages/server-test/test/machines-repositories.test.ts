@@ -5,11 +5,13 @@ import { Inbound } from "@vibest/core/machine/inbound"
 import { caseFoldedWorktrees } from "@vibest/core/paths"
 import { RepositoryUrl } from "@vibest/core/project/repository-url"
 import { ProjectStore } from "@vibest/core/project/store"
-import { type RunInput, Session } from "@vibest/core/session"
+import { type RunInput, Session as CoreSession } from "@vibest/core/session"
 import { randomId } from "@vibest/schema/id"
+import { Project } from "@vibest/schema/project"
+import { Session } from "@vibest/schema/session"
 import type { SessionStart } from "@vibest/schema/session-event"
 import { newSessionId, tempDirectory } from "@vibest/testkit/fakes"
-import { COMMIT, entryOn, REMOTE, REPOSITORY, twoMachines } from "@vibest/testkit/machines-fakes"
+import { COMMIT, entryOn, MB, REMOTE, REPOSITORY, twoMachines } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
 import { databaseWithBusAndSql } from "@vibest/testkit/unit-helpers"
 import { Effect, FileSystem, Layer } from "effect"
@@ -17,13 +19,13 @@ import { Effect, FileSystem, Layer } from "effect"
 const inboundOn = Effect.gen(function* () {
   const runs: Array<RunInput> = []
 
-  const sessions = Layer.mock(Session.Service, {
+  const sessions = Layer.mock(CoreSession.Service, {
     run: (input: RunInput) =>
       Effect.sync(() => {
         runs.push(input)
 
         return {
-          sessionId: input.id ?? newSessionId(),
+          sessionId: Session.Id.make(input.id ?? newSessionId()),
           harness: "pi" as const,
           provider: undefined,
           model: undefined,
@@ -272,14 +274,14 @@ describe("A sends the project's repositories", () => {
             return { path, url: origin }
           })
 
-        const project = yield* a.db.project.createProject(root, [yield* add("r", REMOTE)])
+        const project = Project.Id.make(yield* a.db.project.createProject(root, [yield* add("r", REMOTE)]))
         const { asEntry } = yield* entryOn({ ...a, project, directory: root })
         yield* add("s", "https://host/o/s")
 
         const refused = yield* Effect.flip(
           asEntry(
             a.raw["server.session"]["session.run"]({
-              payload: { agent: "general", machine: "mb", prompt: "x", callerEnv: {} },
+              payload: { agent: "general", machine: MB, prompt: "x", callerEnv: {} },
             }),
           ),
         )
@@ -300,11 +302,13 @@ describe("A sends the project's repositories", () => {
         const child = `${root}/shop`
         yield* fs.makeDirectory(child)
         yield* (yield* a.run(FakeGit)).repository(child, { ...REPOSITORY, origin: REMOTE })
-        const project = yield* a.db.project.createProject(root, [{ path: child, url: REMOTE }])
+
+        const project = Project.Id.make(yield* a.db.project.createProject(root, [{ path: child, url: REMOTE }]))
+
         const { asEntry } = yield* entryOn({ ...a, project, directory: root })
         yield* asEntry(
           a.raw["server.session"]["session.run"]({
-            payload: { agent: "general", machine: "mb", prompt: "x", callerEnv: {} },
+            payload: { agent: "general", machine: MB, prompt: "x", callerEnv: {} },
           }),
         )
         assert.strictEqual(b.runs.at(-1)!.commit, COMMIT)

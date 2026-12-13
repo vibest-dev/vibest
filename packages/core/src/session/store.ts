@@ -4,7 +4,7 @@ import type { PageRequest } from "@vibest/schema/page"
 import type { Routing } from "@vibest/schema/plugin"
 import { ProcessEvent } from "@vibest/schema/process-event"
 import { Project } from "@vibest/schema/project"
-import { type ExecutionState, type HarnessId } from "@vibest/schema/session"
+import { Session, type ExecutionState, type HarnessId } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
 import type { TerminalTarget } from "@vibest/schema/terminal"
 import { LayerNode } from "@vibest/util/layer-node"
@@ -340,7 +340,7 @@ export const make = Effect.gen(function* () {
         },
       ) =>
         Effect.gen(function* () {
-          const allocated = start.sessionId ?? (yield* unusedId)
+          const allocated = start.sessionId === undefined ? yield* unusedId : Session.Id.make(start.sessionId)
 
           return yield* tx(
             Effect.gen(function* () {

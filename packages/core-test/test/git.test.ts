@@ -12,6 +12,7 @@ import { SessionStore } from "@vibest/core/session/store"
 import { copyIncluded, gitState, mainCheckout } from "@vibest/core/worktree"
 import { Git, GIT_CONCURRENCY } from "@vibest/core/worktree/git"
 import { Layout } from "@vibest/schema/layout"
+import { Project } from "@vibest/schema/project"
 import { tempDirectory } from "@vibest/testkit/fakes"
 import * as Platform from "@vibest/testkit/platform"
 import { database, session } from "@vibest/testkit/unit-helpers"
@@ -486,11 +487,15 @@ layer(live)("git, the live layer: state, paths, included files and its worktree 
           yield* sh(repo, "commit", "-q", "--allow-empty", "-m", "i")
           yield* sh(repo, "remote", "add", "origin", "git@github.com:O/R.git")
           const first = yield* resolve(repo)
-          yield* db.session.insertSession(session("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"), first.id, { cwd: repo })
-          yield* db.session.insertSession(session("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"), first.id, {
+          const gitMoveA = "ses_aaaaaaaaaaaaGitMoveSessA01"
+          const gitMoveB = "ses_bbbbbbbbbbbbGitMoveSessB01"
+          const gitMoveC = "ses_ccccccccccccGitMoveSessC01"
+          const projectId = Project.Id.make(first.id)
+          yield* db.session.insertSession(session(gitMoveA), projectId, { cwd: repo })
+          yield* db.session.insertSession(session(gitMoveB), projectId, {
             cwd: `${repo}/sub`,
           })
-          yield* db.session.insertSession(session("cccccccc-cccc-4ccc-8ccc-cccccccccccc"), first.id, {
+          yield* db.session.insertSession(session(gitMoveC), projectId, {
             cwd: `${repo}-other`,
           })
           const ours = layout.allocationWorktree("repo", "ab12")
@@ -526,12 +531,9 @@ layer(live)("git, the live layer: state, paths, included files and its worktree 
             directory: moved,
             archivedAt: null,
           })
-          assert.strictEqual(yield* db.session.sessionDirectory("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"), moved)
-          assert.strictEqual(yield* db.session.sessionDirectory("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"), `${moved}/sub`)
-          assert.strictEqual(
-            yield* db.session.sessionDirectory("cccccccc-cccc-4ccc-8ccc-cccccccccccc"),
-            `${repo}-other`,
-          )
+          assert.strictEqual(yield* db.session.sessionDirectory(gitMoveA), moved)
+          assert.strictEqual(yield* db.session.sessionDirectory(gitMoveB), `${moved}/sub`)
+          assert.strictEqual(yield* db.session.sessionDirectory(gitMoveC), `${repo}-other`)
           assert.strictEqual(yield* sh(ours, "rev-parse", "--show-toplevel"), yield* fs.realPath(ours))
           assert.strictEqual(yield* fs.readFileString(path.join(theirs, ".git")), theirsGit)
           const again = path.join(dir, "c")

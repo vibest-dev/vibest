@@ -2,7 +2,7 @@ import { Cause, Context as Services, Effect, Exit, Fiber, Logger, Option, Refere
 import { expect, test } from "vitest"
 
 import type { Context } from "../src/builtin/index.ts"
-import { SessionRefused, SessionSendFailed, type SessionStartBefore } from "../src/domain.ts"
+import { SessionRefused, SessionSendFailed, SessionStopFailed, type SessionStartBefore } from "../src/domain.ts"
 import { fromPublic } from "../src/public/adapter.ts"
 import type { Plugin, StartBefore } from "../src/public/plugin.ts"
 
@@ -290,4 +290,121 @@ test("the Promise form logs through the same loggers as the Effect form", async 
   )
 
   expect(logged).toEqual(["Info ready", "Warn slow"])
+})
+
+test("a promise plugin closes event iterators before it awaits the author's cleanup", async () => {
+  const order: Array<string> = []
+  const scope = Scope.makeUnsafe()
+
+  await Effect.runPromise(
+    fromPublic({
+      id: "t",
+      setup: (ctx) => {
+        const consumed = (async () => {
+          try {
+            for await (const _event of ctx.event.subscribe()) order.push("event")
+          } finally {
+            order.push("drained")
+          }
+        })()
+
+        return async () => {
+          order.push("cleanup")
+          await consumed
+          order.push("cleanup-done")
+        }
+      },
+    })(hostWith(() => {})).pipe(Scope.provide(scope)),
+  )
+  await Effect.runPromise(Scope.close(scope, Exit.void))
+
+  expect(order).toEqual(["cleanup", "drained", "cleanup-done"])
+}, 5_000)
+
+test("a promise plugin that fails during setup still closes its event iterators", async () => {
+  let returned = 0
+  const scope = Scope.makeUnsafe()
+
+  const exit = await Effect.runPromiseExit(
+    fromPublic({
+      id: "t",
+      setup: async (ctx) => {
+        const iterator = ctx.event.subscribe()[Symbol.asyncIterator]()
+        const close = iterator.return!
+
+        iterator.return = () => {
+          returned++
+
+          return close()
+        }
+
+        throw new Error("setup broke")
+      },
+    })(hostWith(() => {})).pipe(Scope.provide(scope)),
+  )
+
+  await Effect.runPromise(Scope.close(scope, Exit.void))
+
+  expect(Exit.isFailure(exit)).toBe(true)
+  expect(returned).toBe(1)
+})
+
+const failingHost = () => {
+  const host = hostWith(() => {})
+
+  return {
+    ...host,
+    session: {
+      ...host.session,
+      send: () => Effect.fail(new SessionSendFailed({ message: "no such session" })),
+      stop: () => Effect.fail(new SessionStopFailed({ message: "was archived" })),
+    },
+  }
+}
+
+test("the Effect form yields SessionSendFailed and the Promise form keeps that tag, naming the plugin", async () => {
+  const effectSeen: Array<unknown> = []
+  await Effect.runPromise(
+    fromPublic({
+      id: "effect-plugin",
+      effect: ({ session }) =>
+        session
+          .send("ses_0123456789abABCDEFGHIJKLMN", { text: "hi" })
+          .pipe(Effect.catch((error) => Effect.sync(() => void effectSeen.push(error)))),
+    })(failingHost()).pipe(Effect.scoped),
+  )
+
+  const promiseSeen: Array<unknown> = []
+  const scope = Scope.makeUnsafe()
+  await Effect.runPromise(
+    fromPublic({
+      id: "promise-plugin",
+      setup: async (ctx) => {
+        await ctx.session.send("ses_0123456789abABCDEFGHIJKLMN", { text: "hi" }).then(
+          () => promiseSeen.push("ok"),
+          (cause: unknown) => promiseSeen.push(cause),
+        )
+        await ctx.session.stop("ses_0123456789abABCDEFGHIJKLMN").then(
+          () => promiseSeen.push("ok"),
+          (cause: unknown) => promiseSeen.push(cause),
+        )
+      },
+    })(failingHost()).pipe(Scope.provide(scope)),
+  )
+  await Effect.runPromise(Scope.close(scope, Exit.void))
+
+  expect(effectSeen[0]).toBeInstanceOf(SessionSendFailed)
+  expect(effectSeen[0]).toMatchObject({ message: "no such session" })
+  expect(promiseSeen[0]).toBeInstanceOf(SessionSendFailed)
+  expect(promiseSeen[0]).toMatchObject({
+    message: "no such session",
+    operation: "session.send",
+    pluginId: "promise-plugin",
+  })
+  expect(promiseSeen[1]).toBeInstanceOf(SessionStopFailed)
+  expect(promiseSeen[1]).toMatchObject({
+    message: "was archived",
+    operation: "session.stop",
+    pluginId: "promise-plugin",
+  })
 })

@@ -2,6 +2,7 @@ import { assert, describe } from "@effect/vitest"
 import { Launcher } from "@vibest/core/session/launcher"
 import { SessionStore } from "@vibest/core/session/store"
 import { peerHeaders } from "@vibest/protocol/protocol"
+import { Machine } from "@vibest/schema/machine"
 import { EdgeChain, EdgeDirected, EdgeMutual } from "@vibest/schema/session"
 import { authed, makeRepository } from "@vibest/testkit/fakes"
 import { asCli, asEntry, asSession, client, test } from "@vibest/testkit/rpc-helpers"
@@ -202,7 +203,7 @@ describe("Session graph links RPC", () => {
             callerEnv: {},
             harness: "pi",
             prompt: "remote",
-            machine: "box",
+            machine: Machine.Name.make("box"),
             with: [refA],
           },
         }),
@@ -268,15 +269,15 @@ describe("Session graph links RPC", () => {
       assert.notInclude(promptAfter, `vibest send ${entryId.slice(0, 8)}`)
       assert.include(promptAfter, "not linked to message it directly")
 
-      const remoteCreatorId = "99999999-9999-4999-8999-999999999999"
-      const remoteSessionId = "88888888-8888-4888-8888-888888888888"
+      const remoteCreatorId = "ses_999999999999RemoteCreator0"
+      const remoteSessionId = "ses_888888888888RemoteSession0"
 
       yield* sessionStore.insertSession(draftSession(remoteSessionId), opened.projectId, {
         cwd: repo,
         task: "remote task",
         origin: {
           machineId: "remote-1",
-          projectId: "77777777-7777-4777-8777-777777777777",
+          projectId: "prj_777777777777RemoteProject01",
           sessionId: remoteCreatorId,
         },
       })

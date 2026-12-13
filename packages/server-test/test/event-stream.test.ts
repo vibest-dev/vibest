@@ -318,7 +318,7 @@ describe("the event stream", () => {
       const read = projectStore.activeProjects
       let failing = true
       Object.assign(projectStore, {
-        activeProjects: (id?: string) => (failing ? Effect.die("unreadable") : read(id)),
+        activeProjects: (id?: Parameters<typeof read>[0]) => (failing ? Effect.die("unreadable") : read(id)),
       })
       yield* bus.publish(ProjectChanged, { projectId: project })
       const ended = yield* Effect.flip(Stream.runDrain(before))

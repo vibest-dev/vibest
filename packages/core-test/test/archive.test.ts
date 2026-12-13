@@ -10,6 +10,7 @@ import {
 } from "@vibest/core/runtime/processes"
 import { Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
+import { Session as SessionSchema } from "@vibest/schema/session"
 import {
   eventsOf,
   FakeRuntime,
@@ -80,7 +81,7 @@ const idleSession = Effect.gen(function* () {
 
 const removeAdvancingClock = (sessions: Session.Interface, id: string) =>
   Effect.gen(function* () {
-    const fiber = yield* Effect.forkChild(sessions.archive(id))
+    const fiber = yield* Effect.forkChild(sessions.archive(SessionSchema.Id.make(id)))
     yield* untilVirtual(
       Effect.sync(() => fiber.pollUnsafe()),
       (exit) => exit !== undefined,
@@ -92,7 +93,7 @@ const removeAdvancingClock = (sessions: Session.Interface, id: string) =>
 const removeTimingCwd = (sessions: Session.Interface, id: string) =>
   Effect.gen(function* () {
     const held = yield* (yield* FakeProcesses).holdCwd()
-    const fiber = yield* Effect.forkChild(sessions.archive(id))
+    const fiber = yield* Effect.forkChild(sessions.archive(SessionSchema.Id.make(id)))
     yield* held.reached
     const started = yield* Clock.currentTimeMillis
     yield* held.release()

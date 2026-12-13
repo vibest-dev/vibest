@@ -44,9 +44,10 @@ const draft = {
   lastActiveAt: 0,
 }
 
-const asDraft = (row: Omit<NewSession, "projectId">) => row
-
-const insert = (row: Omit<NewSession, "projectId">, projectId: Project.Id) => sessionStore.insertSession(row, projectId)
+const branded = {
+  ...draft,
+  id: Session.Id.make(session),
+} satisfies Omit<NewSession, "projectId">
 
 // @ts-expect-error a session reference is not an exact session id
 sessions.archive(reference)
@@ -74,21 +75,12 @@ projectStore.activeProjects(Project.Id.make(project))
 onMachine(info, "rack-1")
 
 // @ts-expect-error a new session draft needs an exact session id
-asDraft(draft)
+sessionStore.insertSession(draft, Project.Id.make(project))
 
-insert(
-  {
-    ...draft,
-    id: Session.Id.make(session),
-  },
-  Project.Id.make(project),
-)
+sessionStore.insertSession(branded, Project.Id.make(project))
 
-insert(
-  {
-    ...draft,
-    id: Session.Id.make(session),
-  },
+sessionStore.insertSession(
+  branded,
   // @ts-expect-error insertSession refuses an unbranded project id
   project,
 )

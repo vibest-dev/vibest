@@ -50,6 +50,10 @@ func doctorProblem(text, fix string) update.Finding {
 	return update.Finding{Mark: update.MarkProblem, Text: text, Fix: fix}
 }
 
+func unanswered(what string) update.Finding {
+	return doctorProblem("not checked: "+what, "")
+}
+
 func doctorOK(text string) update.Finding {
 	return update.Finding{Mark: update.MarkOK, Text: text}
 }
@@ -127,7 +131,7 @@ func requestFindings(rows api.ExperimentalServerRequestsResponse) []update.Findi
 
 func pluginFindings(loaded *api.PluginListResponse, configPath string) []update.Finding {
 	if loaded == nil {
-		return []update.Finding{doctorNote("vibestd did not list its plugins")}
+		return []update.Finding{unanswered("vibestd did not list its plugins")}
 	}
 	var findings []update.Finding
 	var active []string
@@ -207,7 +211,7 @@ func checkHarnesses(client *api.Client, ping *api.PingResult, talks bool) (docto
 	}
 	var rows api.HarnessListResponse
 	if err := client.GetJSON(api.EndpointHarnessList.Path, &rows); err != nil {
-		section.Findings = []update.Finding{doctorNote("not checked: vibestd did not answer")}
+		section.Findings = []update.Finding{unanswered("vibestd did not answer the harness list")}
 		return section, usable, width
 	}
 	for _, row := range rows.Data {
@@ -298,29 +302,38 @@ func serverSections(home string, replies doctorReplies, width int) []doctorSecti
 		sections = append(sections, runtimeSections(replies.runtimes.Data, width)...)
 	}
 	configPath := home + "/vibest.json"
-	if concurrency := replies.concurrency; concurrency != nil {
+	switch {
+	case replies.concurrency == nil:
+		sections = append(sections, doctorSection{Title: "Concurrency (vibest.json)", Findings: []update.Finding{unanswered("vibestd did not answer the concurrency check")}})
+	default:
 		var findings []update.Finding
-		if concurrency.Max != nil {
-			findings = append(findings, doctorOK("at most "+formatNumber(float64(*concurrency.Max))+" live harness processes on this machine"))
+		if replies.concurrency.Max != nil {
+			findings = append(findings, doctorOK("at most "+formatNumber(float64(*replies.concurrency.Max))+" live harness processes on this machine"))
 		}
-		for _, text := range concurrency.Problems {
+		for _, text := range replies.concurrency.Problems {
 			findings = append(findings, doctorProblem(text, "fix the rule in "+configPath))
 		}
-		for _, text := range concurrency.Unsupported {
+		for _, text := range replies.concurrency.Unsupported {
 			findings = append(findings, doctorNote(text))
 		}
 		if len(findings) > 0 {
 			sections = append(sections, doctorSection{Title: "Concurrency (vibest.json)", Findings: findings})
 		}
 	}
-	if replies.codemode != nil && len(replies.codemode.Problems) > 0 {
+	switch {
+	case replies.codemode == nil:
+		sections = append(sections, doctorSection{Title: "CodeMode (vibest.json)", Findings: []update.Finding{unanswered("vibestd did not answer the CodeMode check")}})
+	case len(replies.codemode.Problems) > 0:
 		var findings []update.Finding
 		for _, text := range replies.codemode.Problems {
 			findings = append(findings, doctorProblem(text, "fix codemode.vibest in "+configPath))
 		}
 		sections = append(sections, doctorSection{Title: "CodeMode (vibest.json)", Findings: findings})
 	}
-	if replies.mcp != nil && len(replies.mcp.Problems) > 0 {
+	switch {
+	case replies.mcp == nil:
+		sections = append(sections, doctorSection{Title: "MCP servers (mcp.json)", Findings: []update.Finding{unanswered("vibestd did not list its MCP servers")}})
+	case len(replies.mcp.Problems) > 0:
 		var findings []update.Finding
 		for _, text := range replies.mcp.Problems {
 			findings = append(findings, doctorProblem(text, "edit "+home+"/mcp.json"))
@@ -331,7 +344,10 @@ func serverSections(home string, replies doctorReplies, width int) []doctorSecti
 		doctorSection{Title: "Agent definitions", Findings: agentDefinitionFindings(replies.agents)},
 		doctorSection{Title: "Plugins", Findings: pluginFindings(replies.plugins, configPath)},
 	)
-	if replies.requests != nil && len(replies.requests.Data) > 0 {
+	switch {
+	case replies.requests == nil:
+		sections = append(sections, doctorSection{Title: "Requests since vibestd started (most frequent)", Findings: []update.Finding{unanswered("vibestd did not list recent requests")}})
+	case len(replies.requests.Data) > 0:
 		sections = append(sections, doctorSection{Title: "Requests since vibestd started (most frequent)", Findings: requestFindings(*replies.requests)})
 	}
 	return sections
@@ -476,7 +492,7 @@ func runtimeSections(rows []api.RuntimeCheck, width int) []doctorSection {
 
 func agentDefinitionFindings(listing *api.AgentListResponse) []update.Finding {
 	if listing == nil {
-		return []update.Finding{doctorNote("vibestd did not list its agent definitions")}
+		return []update.Finding{unanswered("vibestd did not list its agent definitions")}
 	}
 	ids := make([]string, len(listing.Data))
 	for i, agent := range listing.Data {

@@ -51,9 +51,9 @@ func runRun(m *Matches) int {
 		return exitText(noCallingSession)
 	}
 	given, _ := m.Value("prompt")
-	prompt, ok := readTextInput(given, "prompt")
-	if !ok {
-		return 1
+	prompt, err := readTextInput(given, "prompt")
+	if err != nil {
+		return exitWith(err)
 	}
 	cwd, err := syscall.Getwd()
 	if err != nil {

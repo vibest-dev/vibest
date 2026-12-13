@@ -7,7 +7,7 @@ import { sessionHeaders } from "@vibest/protocol/protocol"
 import type { EventStream } from "@vibest/schema/event-stream"
 import { EdgeDirected, EdgeMutual } from "@vibest/schema/session"
 import { FakeRuntime, newSessionId, until } from "@vibest/testkit/fakes"
-import { inboxOf, onB, outboxRows, peerSession, repoStack, twoMachines, ssh } from "@vibest/testkit/machines-fakes"
+import { inboxOf, MB, MC, onB, outboxRows, peerRow, repoStack, twoMachines, ssh } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
 import type { TestOptions } from "@vibest/testkit/session"
 import { Cause, Effect, Exit, Predicate, Stream } from "effect"
@@ -24,20 +24,20 @@ const threeMachinesLinked = (
     const { net, a, b, asEntry } = yield* twoMachines(options)
     const c = yield* repoStack(net, options.c)
     net.route("c-host", c.layout.socket)
-    yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mc", target: ssh("c-host") } }))
+    yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: MC, target: ssh("c-host") } }))
     yield* until(a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))), (rows) =>
       rows.every((r) => r.status === "connected"),
     )
 
     const onMb = yield* asEntry(
       a.raw["server.session"]["session.run"]({
-        payload: { agent: "general", machine: "mb", prompt: "on b", callerEnv: {} },
+        payload: { agent: "general", machine: MB, prompt: "on b", callerEnv: {} },
       }),
     )
 
     const onMc = yield* asEntry(
       a.raw["server.session"]["session.run"]({
-        payload: { agent: "general", machine: "mc", prompt: "on c", callerEnv: {} },
+        payload: { agent: "general", machine: MC, prompt: "on c", callerEnv: {} },
       }),
     )
 
@@ -49,8 +49,8 @@ const threeMachinesLinked = (
         headers: {},
         payload: {
           spec: EdgeDirected.make({
-            from: [{ sessionId: rbId, machine: "mb" }],
-            to: [{ sessionId: rcId, machine: "mc" }],
+            from: [{ sessionId: rbId, machine: MB }],
+            to: [{ sessionId: rcId, machine: MC }],
           }),
         },
       }),
@@ -74,12 +74,12 @@ describe("cross-machine directed session graph", () => {
 
         const remote = yield* asEntry(
           a.raw["server.session"]["session.run"]({
-            payload: { agent: "general", machine: "mb", prompt: "remote worker", callerEnv: {} },
+            payload: { agent: "general", machine: MB, prompt: "remote worker", callerEnv: {} },
           }),
         )
 
         const remoteId = onB(remote.sessionId)
-        const remoteRef = { sessionId: remote.sessionId, machine: "mb" }
+        const remoteRef = { sessionId: remote.sessionId, machine: MB }
         const localRef = { sessionId: local.sessionId }
         const asLocal = asSession(local.sessionId, a.project)
         const asRemote = asSession(remoteId, b.project)
@@ -163,7 +163,7 @@ describe("cross-machine directed session graph", () => {
         )
         yield* until(
           Effect.sync(() => seen.flatMap((e) => (e.type === "server.connected" ? [e.machine] : []))),
-          (machines) => machines.includes(undefined) && machines.includes("mb"),
+          (machines) => machines.includes(undefined) && machines.includes(MB),
         )
         yield* a.run(Effect.flatMap(Bus.Service, (bus) => bus.publish(SessionChanged, { sessionId: local.sessionId })))
         yield* b.run(Effect.flatMap(Bus.Service, (bus) => bus.publish(SessionChanged, { sessionId: remoteId })))
@@ -220,7 +220,7 @@ describe("cross-machine directed session graph", () => {
         a.raw["server.session"]["session.run"]({
           payload: {
             agent: "general",
-            machine: "mb",
+            machine: MB,
             prompt: "remote sibling",
             with: [{ sessionId: local.sessionId }],
             callerEnv: {},
@@ -267,7 +267,7 @@ describe("cross-machine directed session graph", () => {
             a.raw["server.session"]["session.run"]({
               payload: {
                 agent: "general",
-                machine: "mb",
+                machine: MB,
                 prompt: "should not start",
                 with: [{ sessionId: "ses_00000000000000000000000000" }],
                 callerEnv: {},
@@ -281,12 +281,12 @@ describe("cross-machine directed session graph", () => {
 
         const remote = yield* asEntry(
           a.raw["server.session"]["session.run"]({
-            payload: { agent: "general", machine: "mb", prompt: "r1", callerEnv: {} },
+            payload: { agent: "general", machine: MB, prompt: "r1", callerEnv: {} },
           }),
         )
 
         const remoteId = onB(remote.sessionId)
-        const remoteRef = { sessionId: remoteId, machine: "mb" }
+        const remoteRef = { sessionId: remoteId, machine: MB }
         yield* asEntry(
           a.raw["server.session"]["session.link"]({
             headers: {},
@@ -312,7 +312,7 @@ describe("cross-machine directed session graph", () => {
             a.raw["server.session"]["session.link"]({
               headers: {},
               payload: {
-                spec: EdgeDirected.make({ from: [r1], to: [{ sessionId: remoteId.slice(0, 4), machine: "mb" }] }),
+                spec: EdgeDirected.make({ from: [r1], to: [{ sessionId: remoteId.slice(0, 4), machine: MB }] }),
               },
             }),
           ),
@@ -344,7 +344,7 @@ describe("cross-machine directed session graph", () => {
       const cId = (yield* c.run(Identity.Service)).id
 
       yield* b.db.session.insertSession(
-        { ...peerSession, id: child, name: "local child", createdAt: at, lastActiveAt: at },
+        peerRow(child, { name: "local child", createdAt: at, lastActiveAt: at }),
         b.project,
         { parentSessionId: rbId },
       )
@@ -383,17 +383,10 @@ describe("cross-machine directed session graph", () => {
         for (const id of [r1Id, r2Id]) {
           const pane = `p-${id.slice(12, 16)}`
           yield* bRuntime.seedAgent(pane)
-          yield* b.db.session.insertSession(
-            {
-              ...peerSession,
-              id,
-              name: "remote-worker",
-              createdAt: 1,
-              lastActiveAt: 1,
-            },
-            b.project,
-            { cwd: b.directory, origin: { machineId: a.id, projectId: a.project } },
-          )
+          yield* b.db.session.insertSession(peerRow(id, { name: "remote-worker" }), b.project, {
+            cwd: b.directory,
+            origin: { machineId: a.id, projectId: a.project },
+          })
           yield* b.db.session.startProcess(id, {
             harness: "pi",
             runtime: "herdr",
@@ -441,7 +434,7 @@ describe("cross-machine directed session graph", () => {
         )
 
         assert.deepStrictEqual(linked1.edges, [
-          { from: { sessionId: local.sessionId }, to: { sessionId: r1Id, machine: "mb" } },
+          { from: { sessionId: local.sessionId }, to: { sessionId: r1Id, machine: MB } },
         ])
 
         const targets = yield* a.db.session.linkedTargets(local.sessionId)
@@ -518,11 +511,9 @@ describe("cross-machine directed session graph", () => {
         const bRuntime = yield* b.run(FakeRuntime)
 
         yield* aRuntime.seedAgent("p-local-col")
-        yield* a.db.session.insertSession(
-          { ...peerSession, id: localCollidingId, name: "local-col", createdAt: 1, lastActiveAt: 1 },
-          a.project,
-          { cwd: a.directory },
-        )
+        yield* a.db.session.insertSession(peerRow(localCollidingId, { name: "local-col" }), a.project, {
+          cwd: a.directory,
+        })
         yield* a.db.session.startProcess(localCollidingId, {
           harness: "pi",
           runtime: "herdr",
@@ -530,11 +521,10 @@ describe("cross-machine directed session graph", () => {
         })
 
         yield* bRuntime.seedAgent("p-remote-col")
-        yield* b.db.session.insertSession(
-          { ...peerSession, id: remoteCollidingId, name: "remote-col", createdAt: 1, lastActiveAt: 1 },
-          b.project,
-          { cwd: b.directory, origin: { machineId: a.id, projectId: a.project } },
-        )
+        yield* b.db.session.insertSession(peerRow(remoteCollidingId, { name: "remote-col" }), b.project, {
+          cwd: b.directory,
+          origin: { machineId: a.id, projectId: a.project },
+        })
         yield* b.db.session.startProcess(remoteCollidingId, {
           harness: "pi",
           runtime: "herdr",
@@ -617,7 +607,7 @@ describe("cross-machine directed session graph", () => {
         )
 
         assert.deepStrictEqual(completedRemote.edges, [
-          { from: { sessionId: peer.sessionId }, to: { sessionId: remoteCollidingId, machine: "mb" } },
+          { from: { sessionId: peer.sessionId }, to: { sessionId: remoteCollidingId, machine: MB } },
         ])
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
@@ -652,7 +642,7 @@ describe("cross-machine directed session graph", () => {
 
       const remote = yield* asEntry(
         a.raw["server.session"]["session.run"]({
-          payload: { agent: "general", machine: "mb", prompt: "remote worker", callerEnv: {} },
+          payload: { agent: "general", machine: MB, prompt: "remote worker", callerEnv: {} },
         }),
       )
 
@@ -661,7 +651,7 @@ describe("cross-machine directed session graph", () => {
           headers: {},
           payload: {
             spec: EdgeDirected.make({
-              from: [{ sessionId: remote.sessionId, machine: "mb" }],
+              from: [{ sessionId: remote.sessionId, machine: MB }],
               to: [{ sessionId: local.sessionId }],
             }),
           },
@@ -697,7 +687,7 @@ describe("cross-machine directed session graph", () => {
 
         const remote = yield* asEntry(
           a.raw["server.session"]["session.run"]({
-            payload: { agent: "general", machine: "mb", prompt: "remote worker", callerEnv: {} },
+            payload: { agent: "general", machine: MB, prompt: "remote worker", callerEnv: {} },
           }),
         )
 

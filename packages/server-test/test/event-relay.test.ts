@@ -28,11 +28,13 @@ import { EventStream } from "@vibest/schema/event-stream"
 import { MACHINE_HEADER, PROTOCOL_HEADER } from "@vibest/schema/headers"
 import { randomId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
+import { Project } from "@vibest/schema/project"
 import type { HarnessInfo } from "@vibest/schema/session"
+import { Session } from "@vibest/schema/session"
 import { PROTOCOL } from "@vibest/schema/version"
 import { CallerGuardsLive } from "@vibest/server/gates"
 import { makeRepository, newSessionId, projectOf, tempDirectory, until, untilVirtual } from "@vibest/testkit/fakes"
-import { Net, served, ssh } from "@vibest/testkit/machines-fakes"
+import { machineName, Net, served, ssh } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
 import { Deferred, Effect, Layer, Queue, Schema, Stream } from "effect"
 import { Etag, HttpPlatform, HttpRouter } from "effect/http"
@@ -86,8 +88,8 @@ const item = <T extends Item["type"]>(type: T, data: Of<T>["data"]): Item =>
   decodeItem({ eventId: "evt_00000000000aRelayed0000000", createdAt: 1000, type, data })
 
 const remoteSession = (sessionId: string, projectId: string, name: string) => ({
-  sessionId,
-  projectId,
+  sessionId: Session.Id.make(sessionId),
+  projectId: Project.Id.make(projectId),
   parentSessionId: null,
   title: name,
   agent: "general",
@@ -233,8 +235,12 @@ describe("the event stream with remote machines", () => {
           ),
         )
 
-        yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "box2", target: ssh("b-host") } }))
-        yield* b.cli(b.raw["server.machine"]["machine.add"]({ payload: { name: "box1", target: ssh("a-host") } }))
+        yield* a.cli(
+          a.raw["server.machine"]["machine.add"]({ payload: { name: machineName("box2"), target: ssh("b-host") } }),
+        )
+        yield* b.cli(
+          b.raw["server.machine"]["machine.add"]({ payload: { name: machineName("box1"), target: ssh("a-host") } }),
+        )
         yield* until(a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))), (rows) =>
           rows.some((row) => row.name === "box2" && row.status === "connected"),
         )
@@ -267,7 +273,7 @@ describe("the event stream with remote machines", () => {
           Effect.flatMap(SessionStore.Service, (sessionStore) =>
             sessionStore.insertSession(
               {
-                id: bSub,
+                id: Session.Id.make(bSub),
                 agent: "general",
                 harnessId: "pi",
                 harnessSessionId: null,
@@ -308,7 +314,7 @@ describe("the event stream with remote machines", () => {
             Effect.flatMap(SessionStore.Service, (sessionStore) =>
               sessionStore.insertSession(
                 {
-                  id,
+                  id: Session.Id.make(id),
                   agent: "general",
                   harnessId: "pi",
                   harnessSessionId: null,
@@ -365,7 +371,7 @@ describe("the event stream with remote machines", () => {
 
         assert.strictEqual(archived.durable.aggregateId, `box2/${bSub}`)
 
-        yield* a.cli(a.raw["server.machine"]["machine.remove"]({ params: { machine: "box2" } }))
+        yield* a.cli(a.raw["server.machine"]["machine.remove"]({ params: { machine: machineName("box2") } }))
 
         const removed = yield* cli.next(
           (e): e is Of<"machine.removed"> => e.type === "machine.removed" && e.data.name === "box2",
@@ -389,7 +395,11 @@ describe("the event stream with remote machines", () => {
       })
 
       net.route("hung-host", remote.socket)
-      yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "hung-box", target: ssh("hung-host") } }))
+      yield* a.cli(
+        a.raw["server.machine"]["machine.add"]({
+          payload: { name: machineName("hung-box"), target: ssh("hung-host") },
+        }),
+      )
 
       const events = yield* eventStream(a.raw, cliHeaders())
       const connected = yield* events.next(isConnected)
@@ -406,7 +416,9 @@ describe("the event stream with remote machines", () => {
       const remote = yield* fakeRemoteSocket({ generation: GENERATION, version: "0.0.2-dev", events: true })
       net.route("offline-host", remote.socket)
       yield* a.cli(
-        a.raw["server.machine"]["machine.add"]({ payload: { name: "offline-box", target: ssh("offline-host") } }),
+        a.raw["server.machine"]["machine.add"]({
+          payload: { name: machineName("offline-box"), target: ssh("offline-host") },
+        }),
       )
 
       net.fail("offline-host", 255, "ssh: connect to host offline-host port 22: Connection refused")
@@ -435,7 +447,11 @@ describe("the event stream with remote machines", () => {
         const oldRemote = yield* fakeRemoteSocket({ generation: GENERATION, version: "0.0.0-alpha", events: false })
 
         net.route("old-host", oldRemote.socket)
-        yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "old-box", target: ssh("old-host") } }))
+        yield* a.cli(
+          a.raw["server.machine"]["machine.add"]({
+            payload: { name: machineName("old-box"), target: ssh("old-host") },
+          }),
+        )
 
         const events = yield* eventStream(a.raw, cliHeaders())
         yield* events.next(isConnected)
@@ -518,7 +534,9 @@ describe("the event stream with remote machines", () => {
 
         net.route("laggy-host", remote.socket)
         yield* a.cli(
-          a.raw["server.machine"]["machine.add"]({ payload: { name: "laggy-box", target: ssh("laggy-host") } }),
+          a.raw["server.machine"]["machine.add"]({
+            payload: { name: machineName("laggy-box"), target: ssh("laggy-host") },
+          }),
         )
         yield* untilVirtual(shown, (rows) => rows.length === 4)
         assert.deepStrictEqual(yield* shown, ["connected", `laggy-box/${s1}`, "connected", `laggy-box/${s2}`])
@@ -569,7 +587,9 @@ describe("the event stream with remote machines", () => {
           )
 
         net.route("hb-host", remote.socket)
-        yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "hb", target: ssh("hb-host") } }))
+        yield* a.cli(
+          a.raw["server.machine"]["machine.add"]({ payload: { name: machineName("hb"), target: ssh("hb-host") } }),
+        )
         yield* untilVirtual(harnessRows, (rows) => rows.length === 2)
         assert.deepStrictEqual(yield* harnessRows, ["pi 1", "pi 100"])
 
@@ -648,7 +668,7 @@ describe("the event stream with remote machines", () => {
           Effect.flatMap(SessionStore.Service, (sessionStore) =>
             sessionStore.insertSession(
               {
-                id: aSecondaryId,
+                id: Session.Id.make(aSecondaryId),
                 agent: "general",
                 harnessId: "pi",
                 harnessSessionId: null,
@@ -679,7 +699,7 @@ describe("the event stream with remote machines", () => {
           Effect.flatMap(SessionStore.Service, (sessionStore) =>
             sessionStore.insertSession(
               {
-                id: bRemoteId,
+                id: Session.Id.make(bRemoteId),
                 agent: "general",
                 harnessId: "pi",
                 harnessSessionId: null,
@@ -702,7 +722,9 @@ describe("the event stream with remote machines", () => {
           ),
         )
 
-        yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mac-mini", target: ssh("b-host") } }))
+        yield* a.cli(
+          a.raw["server.machine"]["machine.add"]({ payload: { name: machineName("mac-mini"), target: ssh("b-host") } }),
+        )
 
         const events = yield* eventStream(a.raw, cliHeaders())
         yield* events.next(connectedFrom(undefined))

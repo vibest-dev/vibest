@@ -7,6 +7,7 @@ import { Bus } from "@vibest/core/bus"
 import { Database } from "@vibest/core/database/database"
 import { sessionHeaders } from "@vibest/protocol/protocol"
 import { Layout } from "@vibest/schema/layout"
+import { Session } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
 import { authed, makeRepository, writeCodeFile } from "@vibest/testkit/fakes"
 import { asCli, servedOnTestLayer } from "@vibest/testkit/rpc-helpers"
@@ -368,7 +369,7 @@ describe("vibestd /api/automation endpoints", () => {
             name: "by-user",
             trigger,
             action: { type: "prompt", prompt: "tock" },
-            target: { type: "send", sessionId: creator.sessionId },
+            target: { type: "send", sessionId: Session.Reference.make(creator.sessionId) },
           },
         })
 
@@ -446,7 +447,7 @@ describe("vibestd /api/automation endpoints", () => {
               name: "cross",
               trigger: { type: "every", every: "5 minutes" },
               action: { type: "prompt", prompt: "from the creator" },
-              target: { type: "send", sessionId: foreign.sessionId },
+              target: { type: "send", sessionId: Session.Reference.make(foreign.sessionId) },
             },
           }),
         )
@@ -460,7 +461,7 @@ describe("vibestd /api/automation endpoints", () => {
             name: "same",
             trigger: { type: "every", every: "5 minutes" },
             action: { type: "prompt", prompt: "from the creator" },
-            target: { type: "send", sessionId: target.sessionId },
+            target: { type: "send", sessionId: Session.Reference.make(target.sessionId) },
           },
         })
 
@@ -469,7 +470,7 @@ describe("vibestd /api/automation endpoints", () => {
         const retargeted = yield* Effect.flip(
           automation["automation.update"]({
             ...params,
-            payload: { target: { type: "send", sessionId: foreign.sessionId } },
+            payload: { target: { type: "send", sessionId: Session.Reference.make(foreign.sessionId) } },
           }),
         )
 
@@ -506,7 +507,7 @@ describe("vibestd /api/automation endpoints", () => {
 
         yield* automation["automation.update"]({
           ...params,
-          payload: { target: { type: "send", sessionId: target.sessionId } },
+          payload: { target: { type: "send", sessionId: Session.Reference.make(target.sessionId) } },
         })
         yield* automation["automation.resume"](params)
         yield* bus.transaction(bus.publish(SessionEvent.Archived, { sessionId: creator.sessionId }))

@@ -412,18 +412,29 @@ const compareOutputs = (walk: Walk, old: Content | undefined, next: Content | un
 
 const success = (code: string) => code.startsWith("2")
 
-const errors = (operation: Operation, doc: Contract) =>
-  new Map(
-    Object.entries(operation.responses)
-      .filter(([code]) => !success(code))
-      .flatMap(([code, part]) =>
-        [...bodies(part).values()].flatMap((schema) =>
-          members(schema, doc).map(
-            (member) => [String(member.properties?._tag?.enum?.[0] ?? `status ${code}`), member] as const,
-          ),
-        ),
-      ),
-  )
+const errorKey = (code: string, member: Schema) => {
+  const tag = member.properties?._tag?.enum?.[0]
+
+  return tag === undefined ? `status ${code}` : `${code} ${String(tag)}`
+}
+
+const errors = (operation: Operation, doc: Contract) => {
+  const found = new Map<string, Schema>()
+
+  for (const [code, part] of Object.entries(operation.responses)) {
+    if (success(code)) continue
+
+    for (const schema of bodies(part).values())
+      for (const member of members(schema, doc)) {
+        const base = errorKey(code, member)
+        const key = found.has(base) ? `${base} #${found.size}` : base
+
+        found.set(key, member)
+      }
+  }
+
+  return found
+}
 
 const compareResponses = (walk: Walk, old: Operation, next: Operation) => {
   for (const [code, part] of Object.entries(old.responses).filter(([code]) => success(code))) {

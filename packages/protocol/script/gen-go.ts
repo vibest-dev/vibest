@@ -4,6 +4,7 @@ import { CALLER_ENV_KEYS, SESSION_ENV_KEYS } from "@vibest/schema/caller-env"
 import { CLI_OUTPUTS } from "@vibest/schema/cli-output"
 import { ConfigDefaults } from "@vibest/schema/config-file"
 import { MINIMAL_ANSWER, PROJECT_HEADER } from "@vibest/schema/headers"
+import { ProjectPrefix } from "@vibest/schema/id"
 import { LOCAL_PATH_FORMAT } from "@vibest/schema/local-path"
 import { SPILL_BYTES } from "@vibest/schema/spill"
 import { PROTOCOL } from "@vibest/schema/version"
@@ -13,6 +14,7 @@ import { OpenApi } from "effect/http-api"
 
 import { VibestApi } from "../src/api.ts"
 import { Output } from "../src/output.ts"
+import { commandExample, type ExampleField } from "./cli-example.ts"
 import { endpointLines, type GoEndpoint } from "./go-endpoints.ts"
 import {
   COMPONENT_REF_PREFIX,
@@ -40,7 +42,7 @@ export const GO_ENDPOINTS = path.resolve(PACKAGE_DIR, "../../go/cli/endpoints.ge
 export const GO_PROTOCOL = path.resolve(PACKAGE_DIR, "../../go/sock/protocol.gen.go")
 
 export const renderGoProtocol = (): string =>
-  `package sock\n\nconst Protocol = "${PROTOCOL}"\n\n${HEADER_CONSTANTS.map(([name, value]) => `const Header${toPascalCase(name)} = ${JSON.stringify(value)}\n`).join("")}\nconst MinimalAnswer = ${JSON.stringify(MINIMAL_ANSWER)}\n\nvar CallerEnvKeys = []string{${CALLER_ENV_KEYS.map((key) => JSON.stringify(key)).join(", ")}}\n\nvar SessionEnvKeys = []string{${SESSION_ENV_KEYS.map((key) => JSON.stringify(key)).join(", ")}}\n`
+  `package sock\n\nconst Protocol = "${PROTOCOL}"\n\n${HEADER_CONSTANTS.map(([name, value]) => `const Header${toPascalCase(name)} = ${JSON.stringify(value)}\n`).join("")}\nconst MinimalAnswer = ${JSON.stringify(MINIMAL_ANSWER)}\n\nvar CallerEnvKeys = []string{${CALLER_ENV_KEYS.map((key) => JSON.stringify(key)).join(", ")}}\n\nvar SessionEnvKeys = []string{${SESSION_ENV_KEYS.map((key) => JSON.stringify(key)).join(", ")}}\n\nconst ProjectPrefix = ${JSON.stringify(ProjectPrefix.source)}\n`
 
 const RAW = "json.RawMessage"
 
@@ -674,14 +676,22 @@ const renderParam = (root: Json, cli: Json, args: ReadonlyArray<string>, input: 
   return `{${parts.join(", ")}}`
 }
 
+const projectHeader = (parameters: ReadonlyArray<Json>): boolean =>
+  parameters.some(
+    (parameter) => member(parameter, "in") === "header" && text(member(parameter, "name")) === PROJECT_HEADER,
+  )
+
+const machineEligible = (operation: Json, parameters: ReadonlyArray<Json>, fields: ReadonlySet<string>): boolean =>
+  member(operation, "x-vibest-here") === undefined &&
+  !fields.has("machine") &&
+  !(projectHeader(parameters) && member(operation, "x-vibest-project") !== "open")
+
 const renderEndpoint = (root: Json, routePath: string, method: string, operation: Json): string => {
   const cli = member(operation, "x-cli")!
 
   const parameters = items(member(operation, "parameters"))
 
-  const scoped = parameters.some(
-    (parameter) => member(parameter, "in") === "header" && text(member(parameter, "name")) === PROJECT_HEADER,
-  )
+  const scoped = projectHeader(parameters)
 
   const fields: Array<CliField> = parameters
     .filter((parameter) => member(parameter, "in") !== "header")
@@ -745,6 +755,9 @@ const NON_FINITE: ReadonlyArray<string> = ["Infinity", "-Infinity", "NaN"]
 
 const callableFromCli = (access: Json | undefined): boolean =>
   [access].flat().some((kind) => Predicate.isString(kind) && CLI_CALLERS.includes(kind))
+
+const listed = (operation: Json): boolean =>
+  callableFromCli(member(operation, "x-vibest-access")) && member(operation, "x-vibest-raw") !== false
 
 const localPath = (root: Json, schema: Json | undefined): boolean => {
   const resolved = nonNull(root, schema)
@@ -845,6 +858,8 @@ const described = (root: Json, schema: Json | undefined): string | undefined =>
 const cliHelp = (operation: Json, name: string): string | undefined => {
   const entry = member(member(member(operation, "x-cli"), "fields"), name)
 
+  if (member(entry, "stdin") === true || member(entry, "file") === true) return undefined
+
   return text(entry) ?? text(member(entry, "help"))
 }
 
@@ -852,6 +867,7 @@ const renderOperation = (root: Json, routePath: string, method: string, operatio
   const id = text(member(operation, "operationId"))!
   const parameters = items(member(operation, "parameters"))
   const fields: Array<string> = []
+  const shown: Array<ExampleField> = []
   const names = new Set<string>()
 
   const add = (
@@ -863,6 +879,8 @@ const renderOperation = (root: Json, routePath: string, method: string, operatio
   ) => {
     if (names.has(name)) throw new Error(`${id} has two fields named ${name}`)
     names.add(name)
+    const scalar = scalarField(root, schema)
+    shown.push({ name, required, schema, kind: scalar.kind, list: scalar.list, choices: scalar.choices })
     fields.push(renderOperationField(root, name, place, required, schema, about))
   }
 
@@ -882,7 +900,8 @@ const renderOperation = (root: Json, routePath: string, method: string, operatio
   }
 
   const content = member(member(operation, "requestBody"), "content")
-  const body = nonNull(root, member(member(content, "application/json"), "schema"))
+  const bodySchema = member(member(content, "application/json"), "schema")
+  const body = nonNull(root, bodySchema)
   const required = texts(member(body, "required"))
 
   for (const [name, schema] of entries(member(body, "properties"))) {
@@ -905,12 +924,10 @@ const renderOperation = (root: Json, routePath: string, method: string, operatio
       : [`About: ${JSON.stringify(text(member(operation, "description")))}`]),
     ...(member(success, "text/event-stream") === undefined ? [] : ["Stream: true"]),
     ...(member(operation, "requestBody") === undefined ? [] : ["HasBody: true"]),
-    ...(parameters.some(
-      (parameter) => member(parameter, "in") === "header" && text(member(parameter, "name")) === PROJECT_HEADER,
-    )
-      ? ["Project: true"]
-      : []),
-    ...(member(operation, "x-vibest-here") === undefined && !names.has("machine") ? ["Machine: true"] : []),
+    ...(projectHeader(parameters) ? ["Project: true"] : []),
+    ...(machineEligible(operation, parameters, names) ? ["Machine: true"] : []),
+    ...(member(operation, "x-vibest-raw") === false ? [] : ["Raw: true"]),
+    `Example: ${JSON.stringify(commandExample(root, id, shown, bodySchema))}`,
     ...(fields.length > 0 ? [`Fields: []Field{${fields.join(", ")}}`] : []),
     ...(returned === undefined ? [] : [`Returns: ${JSON.stringify(SchemaType.text(returned))}`]),
     ...(stated.paged ? ["Paged: true"] : []),
@@ -954,7 +971,7 @@ export const renderGoEndpoints = (root: Json): string => {
 
     if (about === undefined) throw new Error(`the ${name} group has no description`)
 
-    if (operationsTagged(root, name).some((operation) => callableFromCli(member(operation, "x-vibest-access"))))
+    if (operationsTagged(root, name).some(listed))
       lines.push(`\t{Name: ${JSON.stringify(name)}, About: ${JSON.stringify(about)}},`)
   }
 

@@ -6,13 +6,13 @@ import { PlatformNode } from "@vibest/core/effect/platform"
 import { Mcp } from "@vibest/core/mcp"
 import { ProjectStore } from "@vibest/core/project/store"
 import { Secret } from "@vibest/core/secret/secret"
-import { Session } from "@vibest/core/session"
+import { Session as CoreSession } from "@vibest/core/session"
 import { Git } from "@vibest/core/worktree/git"
 import type { CodeMode as CodeModeSchema } from "@vibest/schema/codemode"
 import type { Actor } from "@vibest/schema/event"
 import { Layout } from "@vibest/schema/layout"
 import { Mcp as McpSchema } from "@vibest/schema/mcp"
-import { SessionNotFound } from "@vibest/schema/session"
+import { Session, SessionNotFound } from "@vibest/schema/session"
 import { memorySqlite, services as bunServices } from "@vibest/testkit/bun"
 import { inertSecret, tempDirectory } from "@vibest/testkit/fakes"
 import { LayerNode } from "@vibest/util/layer-node"
@@ -23,6 +23,9 @@ import { FakeGit } from "../../core/fakes/fake-git.ts"
 export const SESSION_ID = "ses_000000000001SessionLeadAAA"
 export const PROJECT_ID = "prj_000000000001ProjectAAAAAAA"
 export const VAULT = "vault-value-7f3a9c2e5b1d"
+
+export const sendTarget = (sessionId: string) =>
+  ({ type: "send", sessionId: Session.Reference.make(sessionId) }) as const
 
 interface FakeSentMessage {
   readonly id: string
@@ -103,7 +106,7 @@ export const makeHarness = (options: HarnessOptions = {}) => {
     declarations: () => Effect.succeed({ declarations: "", servers: [], toolCount: 0, problems: [] }),
   }
 
-  const fakeSession: Session.Interface = {
+  const fakeSession: CoreSession.Interface = {
     run: (input) =>
       options.failRun
         ? Effect.fail(new SessionNotFound({ sessionId: "", message: "the run failed" }))
@@ -111,7 +114,7 @@ export const makeHarness = (options: HarnessOptions = {}) => {
             ran.push({ agent: input.agent, root: input.root, prompt: input.prompt, request: input.request })
 
             return {
-              sessionId: `child-${ran.length}`,
+              sessionId: Session.Id.make(`ses_0000000000aaChildRun${String(ran.length).padStart(6, "0")}`),
               harness: "claude",
               provider: undefined,
               model: undefined,
@@ -165,7 +168,7 @@ export const makeHarness = (options: HarnessOptions = {}) => {
         Mcp.node.replace(Layer.succeed(Mcp.Service, fakeMcp)),
         Git.node.replace(FakeGit.layers.pipe(Layer.provide(bunServices))),
         CodeMode.node.replace(Layer.succeed(CodeMode.Service, fakeCodeMode)),
-        Session.node.replace(Layer.succeed(Session.Service, fakeSession)),
+        CoreSession.node.replace(Layer.succeed(CoreSession.Service, fakeSession)),
         PlatformNode.path.replace(bunServices),
         PlatformNode.fileSystem.replace(bunServices),
         PlatformNode.digest.replace(bunServices),

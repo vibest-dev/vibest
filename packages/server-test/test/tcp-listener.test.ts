@@ -44,7 +44,7 @@ const servedWithListener = () => {
   return Layer.merge(TcpListener.layer.pipe(Layer.provide(listenerDeps), Layer.provide(base)), base)
 }
 
-type RequestBody = Schema.JsonObject | { readonly spec: typeof EdgeMutual.Type }
+type RequestBody = Schema.JsonObject | { readonly spec: typeof EdgeMutual.Encoded }
 
 const httpReq = (port: number, method: string, path: string, headers: Record<string, string>, body?: RequestBody) =>
   Effect.promise(

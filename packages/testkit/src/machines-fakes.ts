@@ -16,6 +16,9 @@ import { peerHeaders, sessionHeaders } from "@vibest/protocol/protocol"
 import { Actor } from "@vibest/schema/event"
 import { randomId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
+import { Machine } from "@vibest/schema/machine"
+import { Project } from "@vibest/schema/project"
+import { Session as DomainSession } from "@vibest/schema/session"
 import type { Line } from "@vibest/server/machine/line"
 import { Array as Arr, Cause, Clock, Deferred, Effect, Exit, Layer, Option, Predicate, Schema, Stream } from "effect"
 import * as Socket from "effect/socket/Socket"
@@ -225,6 +228,21 @@ export const peerSession = {
   executionPromptedAt: 0,
 }
 
+export const machineName = Machine.Name.make
+export const MB = machineName("mb")
+export const MC = machineName("mc")
+
+export const peerRow = (
+  id: string,
+  patch: { readonly name?: string; readonly createdAt?: number; readonly lastActiveAt?: number } = {},
+) => ({
+  ...peerSession,
+  id: DomainSession.Id.make(id),
+  name: patch.name ?? id,
+  createdAt: patch.createdAt ?? 1,
+  lastActiveAt: patch.lastActiveAt ?? patch.createdAt ?? 1,
+})
+
 export const fakeRuns =
   (runs: Array<RunInput>, terminal: (input: RunInput, id: string) => string = () => "") =>
   (sessions: Session.Interface, sessionStore: SessionStore.Interface, bus: Bus.Interface) => ({
@@ -242,14 +260,14 @@ export const fakeRuns =
               const written = yield* sessionStore.insertSession(
                 {
                   ...peerSession,
-                  id,
+                  id: DomainSession.Id.make(id),
                   name: input.name,
                   createdAt: at,
                   lastActiveAt: at,
                   runtime: input.runtime ?? peerSession.runtime,
                   terminal: t === "" ? null : { id: t },
                 },
-                input.projectId,
+                Project.Id.make(input.projectId),
                 {
                   cwd: input.root,
                   task: input.prompt,
@@ -270,7 +288,7 @@ export const fakeRuns =
         const before = Predicate.isObject(inserted) && "id" in inserted ? inserted : undefined
 
         return {
-          sessionId: before?.id ?? id,
+          sessionId: before?.id ?? DomainSession.Id.make(id),
           harness: "pi" as const,
           provider: undefined,
           model: undefined,
@@ -307,7 +325,9 @@ export const repoStack = (net?: Net, options: TestOptions = {}, remote = REMOTE)
 
     const directory = yield* tempDirectory("vibest-b-checkout-")
     yield* (yield* run(FakeGit)).repository(directory, { ...REPOSITORY, origin: remote })
-    const project = yield* db.project.createProject(directory, [{ path: directory, url: remote }])
+
+    const project = Project.Id.make(yield* db.project.createProject(directory, [{ path: directory, url: remote }]))
+
     const raw = yield* connect(layout.socket)
     const cli = <A, E>(effect: Effect.Effect<A, E>) => withHeaders(effect, cliHeaders())
 
@@ -380,7 +400,7 @@ export const twoMachines = (options: { readonly a?: TestOptions; readonly b?: Te
     const { entryId, asEntry } = yield* entryOn(a)
     yield* a.cli(
       a.raw["server.machine"]["machine.add"]({
-        payload: { name: "mb", target: ssh("b-host") },
+        payload: { name: Machine.Name.make("mb"), target: ssh("b-host") },
       }),
     )
     yield* until(

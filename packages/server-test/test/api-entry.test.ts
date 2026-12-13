@@ -457,4 +457,23 @@ describe("vibest.sock", () => {
       assert.deepStrictEqual(detached.place, { type: "launch", runtime: "herdr" })
     }),
   )
+
+  test(
+    "session.attach with no detected runtime is NoRuntime",
+    Effect.gen(function* () {
+      const repo = yield* makeRepository
+      const c = yield* asCli(yield* client, repo)
+
+      const failed = yield* Effect.flip(
+        c["server.session"]["session.attach"]({
+          headers: {},
+          payload: { callerEnv: {} },
+        }),
+      )
+
+      assert.strictEqual(failed._tag, "NoRuntime")
+
+      if (Predicate.isTagged(failed, "NoRuntime")) assert.match(failed.message, /no runtime was detected/)
+    }),
+  )
 })

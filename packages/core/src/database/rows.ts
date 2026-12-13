@@ -143,7 +143,7 @@ export type NewInboxRow = {
 }
 
 export type RunBefore = {
-  readonly id: string
+  readonly id: SessionId
   readonly harness: string
   readonly provider: string | undefined
   readonly model: string | undefined

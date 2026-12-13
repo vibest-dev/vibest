@@ -1,11 +1,19 @@
 import { assert, describe, it } from "@effect/vitest"
 import type { Context } from "@vibest/plugin/builtin"
-import { Effect, Stream } from "effect"
+import { Brand, Effect, Stream } from "effect"
 
 import reminder from "../src/index.ts"
 
-const S = "33333333-3333-4333-8333-333333333333"
-const E = "22222222-2222-4222-8222-222222222222"
+type SessionId = string & Brand.Brand<"Session.Id">
+
+type ProjectId = string & Brand.Brand<"Project.Id">
+
+const sessionId = Brand.nominal<SessionId>()
+const projectId = Brand.nominal<ProjectId>()
+
+const S = "ses_333333333333SessionUnder001"
+const E = "ses_222222222222EntrySess000001"
+const PROJECT = "prj_111111111111ProjectUnder001"
 
 const succeeded = (execution: number) => ({
   aggregate: S,
@@ -57,9 +65,9 @@ describe("vibest.report-reminder", () => {
             list: () => Effect.succeed([]),
             get: () =>
               Effect.succeed({
-                sessionId: S,
-                projectId: "p1",
-                parentSessionId: E,
+                sessionId: sessionId(S),
+                projectId: projectId(PROJECT),
+                parentSessionId: sessionId(E),
                 title: "sub",
                 agent: "general",
                 harness: "pi",

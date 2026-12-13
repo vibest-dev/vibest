@@ -4,7 +4,7 @@ import { Inbound } from "@vibest/core/machine/inbound"
 import { sessionHeaders } from "@vibest/protocol/protocol"
 import { randomId } from "@vibest/schema/id"
 import { until } from "@vibest/testkit/fakes"
-import { onB, peerSession, repoStack, twoMachines } from "@vibest/testkit/machines-fakes"
+import { MB, onB, peerRow, repoStack, twoMachines } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
 import { Effect, Stream } from "effect"
 import { SqlClient, Statement } from "effect/sql"
@@ -25,19 +25,15 @@ describe("a Send retried with the same request across machines", () => {
 
       const ran = yield* asEntry(
         a.raw["server.session"]["session.run"]({
-          payload: { agent: "general", machine: "mb", prompt: "ask me", callerEnv: {} },
+          payload: { agent: "general", machine: MB, prompt: "ask me", callerEnv: {} },
         }),
       )
 
       const middle = onB(ran.sessionId)
-      const child = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
-      yield* b.db.session.insertSession(
-        { ...peerSession, id: child, name: "child", createdAt: 1, lastActiveAt: 1 },
-        b.project,
-        {
-          parentSessionId: middle,
-        },
-      )
+      const child = "ses_cccccccccccccccccccccccccc"
+      yield* b.db.session.insertSession(peerRow(child, { name: "child" }), b.project, {
+        parentSessionId: middle,
+      })
 
       const asB =
         (sessionId: string) =>

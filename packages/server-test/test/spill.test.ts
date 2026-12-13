@@ -14,7 +14,7 @@ import { SPILL_BYTES } from "@vibest/schema/spill"
 import { PROTOCOL } from "@vibest/schema/version"
 import * as Server from "@vibest/server/server"
 import { CLAUDE, makeRepository, newSessionId, projectOf, testLayer } from "@vibest/testkit/fakes"
-import { peerSession, twoMachines } from "@vibest/testkit/machines-fakes"
+import { peerRow, twoMachines } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
 import { SchemaType } from "@vibest/util/schema-type"
 import { Effect, Layer } from "effect"
@@ -103,13 +103,7 @@ describe("an answer over SPILL_BYTES", () => {
 
       yield* Effect.flatMap(SessionStore.Service, (sessionStore) =>
         sessionStore.insertSession(
-          {
-            ...peerSession,
-            id: sessionId,
-            name: "asker",
-            createdAt: 1000,
-            lastActiveAt: 1000,
-          },
+          peerRow(sessionId, { name: "asker", createdAt: 1000, lastActiveAt: 1000 }),
           ProjectId.make(projectId),
           {},
         ),

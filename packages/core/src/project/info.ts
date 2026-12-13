@@ -12,9 +12,9 @@ export type StoredProjectRow = {
 }
 
 export const ProjectRow = Schema.Struct({
-  projectId: Project.Id,
-  directory: Schema.String,
-  archivedAt: Schema.NullOr(Schema.Number),
+  projectId: Project.Info.fields.projectId,
+  directory: Project.Info.fields.directory,
+  archivedAt: Project.Info.fields.archivedAt,
 })
 
 export type ProjectRow = typeof ProjectRow.Type

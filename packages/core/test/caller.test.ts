@@ -6,8 +6,8 @@ describe("where the root session runs", () => {
   const herdr = { id: "herdr", terminal: { session: "vibest", pane: "p1" } } satisfies CallerHit
   it("no detected runtime is refused, and --runtime launches one", () => {
     const refused = attachPlace({ runtime: undefined, hits: [] })
-    assert.strictEqual(refused.type, "refused")
-    assert.match(refused.type === "refused" ? refused.message : "", /pass --runtime/)
+    assert.strictEqual(refused.type, "undetected")
+    assert.match(refused.type === "undetected" ? refused.message : "", /pass --runtime/)
     assert.deepStrictEqual(attachPlace({ runtime: "herdr", hits: [] }), {
       type: "launch",
       runtime: "herdr",
@@ -60,7 +60,7 @@ describe("where the root session runs", () => {
       type: "launch",
       runtime: "hc",
     })
-    assert.strictEqual(attachPlace({ runtime: undefined, hits: [], detach: true }).type, "refused")
+    assert.strictEqual(attachPlace({ runtime: undefined, hits: [], detach: true }).type, "undetected")
   })
 })
 

@@ -136,6 +136,38 @@ func TestDoctorQueriesServerFormatsAllSectionsAndEmitsUpdateNotice(t *testing.T)
 	}
 }
 
+func TestDoctorDoesNotSayReadyWhenACheckDidNotAnswer(t *testing.T) {
+	version, err := packageVersion()
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := harnessWithHomeAndWorkdir(t)
+	routes := map[string]string{
+		"GET /api/server/ping":                                      `{"protocol":` + sock.Protocol + `,"version":"` + version + `","pid":1,"instance":"inst","capabilities":{"agents":true}}`,
+		"GET /api/harness":                                          `{"data":[{"harnessId":"pi","binary":"pi","status":{"type":"available"},"listing":{"type":"listed","listedAt":1}}],"cursor":{}}`,
+		"GET /api/harness/pi/model":                                 `{"data":[{"modelId":"m","name":"M","default":true}],"cursor":{}}`,
+		"POST /api/experimental/runtime/doctor":                     `{"data":[{"runtime":"hc","status":"online","name":"herdr-core 0.1.22","checks":[]}],"cursor":{}}`,
+		"GET /api/agent":                                            `{"data":[{"agentId":"general","description":"work","plugin":"builtin","system":""}],"cursor":{},"invalid":[]}`,
+		"GET /api/experimental/codemode/declarations?server=vibest": `{"declarations":"","servers":[],"toolCount":0,"problems":[]}`,
+		"GET /api/plugin":                                           `{"data":[],"cursor":{},"problems":[]}`,
+		"GET /api/mcp":                                              `{"data":[],"cursor":{},"problems":[]}`,
+		"GET /api/experimental/server/requests":                     `{"data":[],"cursor":{}}`,
+	}
+	startOnboardServer(t, h.home, func(method, path, _ string) (int, string) {
+		if body, ok := routes[method+" "+path]; ok {
+			return 200, body
+		}
+		return 404, "{}"
+	})
+	out := h.run(t, []string{"doctor"}, "PATH=/usr/bin:/bin")
+	if out.Code != 0 || h.sentinelRan() {
+		t.Fatalf("%+v", out)
+	}
+	if strings.Contains(out.Stdout, "Ready.") || !strings.Contains(out.Stdout, "not checked: vibestd did not answer the concurrency check") {
+		t.Fatal(out.Stdout)
+	}
+}
+
 func TestDoctorNotesTestBuiltins(t *testing.T) {
 	if got := testBuiltinsFindings(""); got != nil {
 		t.Fatal(got)

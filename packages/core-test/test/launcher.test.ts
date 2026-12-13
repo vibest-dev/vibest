@@ -5,6 +5,7 @@ import { SessionLaunch } from "@vibest/core/session/entry"
 import { Launcher } from "@vibest/core/session/launcher"
 import { SessionStore } from "@vibest/core/session/store"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
+import { Project } from "@vibest/schema/project"
 import { makeRepository } from "@vibest/testkit/session"
 import { test } from "@vibest/testkit/sessions-helpers"
 import { database, session } from "@vibest/testkit/unit-helpers"
@@ -19,7 +20,7 @@ const insertTopLevel = (projectId: string, name: string, cwd: string) =>
 
     yield* sessionStore.insertSession(
       session(id, { name, terminal: null, createdAt: Date.now(), lastActiveAt: Date.now() }),
-      projectId,
+      Project.Id.make(projectId),
       { cwd },
     )
 

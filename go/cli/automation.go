@@ -15,8 +15,8 @@ type automationCreateOptions struct {
 	sendTo, runAgent                               *string
 }
 
-func automationInvalid(message string) int {
-	return exitText("InvalidAutomation: " + message)
+func automationInvalid(m *Matches, message string) int {
+	return localUsage(m, "InvalidAutomation: "+message)
 }
 
 func automationTarget(sendTo, runAgent *string) (*api.AutomationTarget, error) {
@@ -40,13 +40,20 @@ func automationCodeArgs(codeArgs *string) (json.RawMessage, error) {
 	return args, nil
 }
 
-func automationPrompt(m *Matches) (*string, bool) {
+func automationPrompt(m *Matches) (*string, int) {
 	raw := m.Optional("prompt")
 	if raw == nil {
-		return nil, true
+		return nil, 0
 	}
-	text, ok := readTextInput(*raw, "prompt")
-	return &text, ok
+	text, err := readTextInput(*raw, "prompt")
+	if err == nil {
+		return &text, 0
+	}
+	var rejected *textInputError
+	if errors.As(err, &rejected) && rejected.kind == textInputStdin {
+		return nil, exitWith(rejected)
+	}
+	return nil, localUsage(m, err.Error())
 }
 
 func countSet(flags ...bool) int {
@@ -121,9 +128,9 @@ func automationCreate(m *Matches) int {
 	if !ok {
 		return exitText(noCurrentDir)
 	}
-	prompt, ok := automationPrompt(m)
-	if !ok {
-		return 1
+	prompt, code := automationPrompt(m)
+	if code != 0 {
+		return code
 	}
 	name, _ := m.Value("name")
 	opts := automationCreateOptions{
@@ -136,7 +143,7 @@ func automationCreate(m *Matches) int {
 	}
 	payload, err := buildCreateInput(opts)
 	if err != nil {
-		return automationInvalid(err.Error())
+		return automationInvalid(m, err.Error())
 	}
 	if !caller.locateProject() {
 		return 1
@@ -184,9 +191,9 @@ func buildUpdateInput(opts automationUpdateOptions) (api.AutomationUpdateInput, 
 }
 
 func automationUpdate(m *Matches) int {
-	prompt, ok := automationPrompt(m)
-	if !ok {
-		return 1
+	prompt, code := automationPrompt(m)
+	if code != 0 {
+		return code
 	}
 	opts := automationUpdateOptions{
 		at: m.Optional("at"), every: m.Optional("every"), cron: m.Optional("cron"), timeZone: m.Optional("time_zone"),
@@ -195,7 +202,7 @@ func automationUpdate(m *Matches) int {
 	}
 	payload, err := buildUpdateInput(opts)
 	if err != nil {
-		return automationInvalid(err.Error())
+		return automationInvalid(m, err.Error())
 	}
 	id, _ := m.Value("id")
 	route := "/api/automation/" + sock.EncodeURIComponent(id)

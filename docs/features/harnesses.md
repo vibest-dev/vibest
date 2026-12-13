@@ -23,7 +23,7 @@ after a failure) and lists again in the background when someone asks after that;
 problem under it, and ends with a verdict: one line per harness, and a herdr line for each harness that can run. Each
 runtime shows its name and version (`herdr 0.9.5`, `herdr-core 0.1.22`). When one runtime is online with nothing failing,
 a runtime that is not installed or not started is a note, not a problem, so a machine with only one of them is
-`Ready.`; with none online, each is a problem.
+`Ready.`; with none online, each is a problem. A check vibestd does not answer is named as not checked, and that report does not end `Ready.`. The command still exits 0; the verdict is the last line of the report.
 
 ## H5. A run inherits the caller's harness
 
@@ -87,8 +87,8 @@ its terminal is gone, a message resumes the same conversation with that message 
 ## H12. An agy root session takes messages
 
 With agy as the root session (`vibest --harness agy`) on herdr, a message sent while it is idle is typed into agy and
-completes as an execution of the root session. A draft the user left in its input box is not erased when a message is
-typed, and the message arrives. A prompt the user types in the pane opens an execution at agy's first model call;
+completes as an execution of the root session. Nothing is cleared before that message. That does not keep a draft
+in the box unsent: on herdr the message is typed after the draft and submitted with it. A prompt the user types in the pane opens an execution at agy's first model call;
 a message sent while it works waits for its `Stop`.
 
 ## H14. vibest's guard checks agy's tool calls
@@ -130,7 +130,7 @@ session state). The `--plugin-dir` value is vibest's grok plugin directory (base
 `--add-dir`, so no other folder is added to the session. grok loads only the hooks of vibest's plugin, not skills: a grok
 agent reads vibest's skills with `vibest skill get <name>`. The execution completes at grok's `Stop` with its last reply, fails
 at `StopFailure` naming the error, and is interrupted at a `StopCancelled` the user caused (`vibest interrupt` sends
-`Ctrl+C`). A `vibest send` while it is idle is typed as the next execution; a draft in the box is not cleared (`Ctrl+A Ctrl+K`, sent only after vibest interrupts an execution it typed, empties the box; `Esc Esc` would open grok's rewind picker). When its
+`Ctrl+C`). A `vibest send` while it is idle is typed as the next execution and the box is not cleared first (`Ctrl+A Ctrl+K` follows the tracked open execution (`Typed.prompt` or `openFirst`) after an observed stop (the terminal left working and blocked, or that execution succeeded, failed, or was interrupted, within the stop wait); interrupt, a steered send, stop, and archive call that interrupt, and the keys can erase a draft typed during that execution. An unobserved stop sends no keys; `Esc Esc` would open grok's rewind picker). Not clearing first does not keep a draft unsent: the runtime may submit it with the message. When its
 pane closes, the next send resumes the same grok harness session with `grok -r <id>`. A tool call vibest's guard refuses does not
 run. Prompts and turn ends of grok's own subagents are not reported as the session's.
 

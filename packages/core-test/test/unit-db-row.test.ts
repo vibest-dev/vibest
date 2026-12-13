@@ -9,7 +9,7 @@ it.effect("a session row's open execution is the newest one and its last executi
   Effect.gen(function* () {
     const sessionStore = yield* SessionStore.Service
     const project = yield* projectOf("r")
-    const child = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+    const child = "ses_aaaaaaaaaaaaChildSession01"
     const parent = (yield* sessionStore.startRoot(project, "pi", place, { agent: "coordinator" })).sessionId
     yield* sessionStore.insertSession(session(child, { terminal: null }), project, {
       parentSessionId: parent,
@@ -33,21 +33,21 @@ it.effect("processesAt binds the live processes at that runtime and terminal", (
   Effect.gen(function* () {
     const sessionStore = yield* SessionStore.Service
     const project = yield* projectOf("r")
-    const here = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+    const here = "ses_aaaaaaaaaaaaLiveSession001"
     const terminal = { id: "pane-a" }
     yield* sessionStore.insertSession(
-      session("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", {
+      session("ses_bbbbbbbbbbbbPaneBSession01", {
         terminal: { id: "pane-b" },
         createdAt: 0,
       }),
       project,
     )
     yield* sessionStore.insertSession(
-      session("cccccccc-cccc-4ccc-8ccc-cccccccccccc", { runtime: "other", terminal, createdAt: 0 }),
+      session("ses_ccccccccccccOtherRuntime01", { runtime: "other", terminal, createdAt: 0 }),
       project,
     )
     yield* sessionStore.insertSession(
-      session("eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", { terminal, exitedAt: 5, createdAt: 0 }),
+      session("ses_eeeeeeeeeeeeExitedSess0001", { terminal, exitedAt: 5, createdAt: 0 }),
       project,
     )
     yield* sessionStore.insertSession(session(here, { terminal, createdAt: 1 }), project)

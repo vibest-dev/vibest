@@ -4,7 +4,7 @@ import { MACHINE_TIMEOUT } from "@vibest/core/plugin"
 import type { RunInput } from "@vibest/core/session"
 import { type Machine, Plugin } from "@vibest/plugin/builtin"
 import { FakeRuntime, PluginHost, until, untilVirtual, yieldToIo } from "@vibest/testkit/fakes"
-import { entryOn, fakeRuns, Net, onB, repoStack, ssh } from "@vibest/testkit/machines-fakes"
+import { entryOn, fakeRuns, MB, Net, onB, repoStack, ssh } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
 import { Duration, Effect, Fiber, PubSub, Stream } from "effect"
 import { TestClock } from "effect/testing"
@@ -120,9 +120,7 @@ const pair = (extra: ReadonlyArray<Plugin.Plugin> = [], options: { readonly late
 
     net.route("b-host", b.layout.socket)
 
-    const added = yield* a.cli(
-      a.raw["server.machine"]["machine.add"]({ payload: { name: "mb", target: ssh("b-host") } }),
-    )
+    const added = yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: MB, target: ssh("b-host") } }))
 
     yield* until(
       a.cli(a.raw["server.machine"]["machine.list"]({}).pipe(Effect.map((page) => page.data))),
@@ -133,7 +131,7 @@ const pair = (extra: ReadonlyArray<Plugin.Plugin> = [], options: { readonly late
     const runOnB = (runtime = "view") =>
       here(
         a.raw["server.session"]["session.run"]({
-          payload: { agent: "general", machine: "mb", prompt: "x", callerEnv: {}, runtime },
+          payload: { agent: "general", machine: MB, prompt: "x", callerEnv: {}, runtime },
         }),
       )
 
@@ -225,7 +223,7 @@ describe("another machine's terminals here", () => {
         const plain = yield* listed(other.sessionId)
         assert.deepStrictEqual(plain.terminal, {
           runtime: "herdr",
-          machine: "mb",
+          machine: MB,
           target: { id: `t-${onB(other.sessionId)}` },
         })
 
@@ -308,7 +306,7 @@ describe("another machine's terminals here", () => {
         const row = yield* listed(ran.sessionId)
         assert.deepStrictEqual(row.terminal, {
           runtime: "view",
-          machine: "mb",
+          machine: MB,
           target: { id: `t-${onB(ran.sessionId)}` },
         })
         assert.lengthOf(A.connects, 2)
@@ -342,7 +340,7 @@ describe("another machine's terminals here", () => {
         )
 
         assert.deepStrictEqual(row!.notes, [], "the last connect left no note")
-        const removed = yield* a.cli(a.raw["server.machine"]["machine.remove"]({ params: { machine: "mb" } }))
+        const removed = yield* a.cli(a.raw["server.machine"]["machine.remove"]({ params: { machine: MB } }))
         assert.lengthOf(A.removes, 1)
         assert.deepStrictEqual(A.removes[0]!.runtimes?.find((r) => r.runtime === "view")?.link, { core: "core-b" })
         assert.strictEqual(A.mirror.size, 0)

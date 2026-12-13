@@ -108,7 +108,7 @@ export interface RunInput {
 }
 
 export interface Accepted extends Routing {
-  readonly sessionId: string
+  readonly sessionId: Session.Id
   readonly harness: HarnessId
   readonly provider: string | undefined
   readonly model: string | undefined

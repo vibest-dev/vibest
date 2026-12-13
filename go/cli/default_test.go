@@ -173,7 +173,7 @@ func TestDefaultNoRuntimeDetectedFallsBackToChooseRuntimeAndHarness(t *testing.T
 		case method == "POST" && path == "/api/session/attach":
 			runtime, ok := parsedBody(t, body).Get("runtime")
 			if !ok {
-				return 500, `{"_tag":"SessionLaunchFailed","message":"` + noRuntimeDetected + `"}`
+				return 503, `{"_tag":"NoRuntime","message":"no runtime was detected in this environment"}`
 			}
 			return 200, `{"projectId":"prj_1","directory":"/repo/root","place":{"type":"launch","runtime":` + sock.JSON(runtime) + `},"running":null}`
 		case method == "POST" && path == "/api/experimental/runtime/doctor":
@@ -210,6 +210,27 @@ func TestDefaultNoRuntimeDetectedFallsBackToChooseRuntimeAndHarness(t *testing.T
 	}
 	if harness, _ := launch.Get("harness"); harness != "pi" {
 		t.Fatalf("harness %v", harness)
+	}
+}
+
+func TestDefaultSessionLaunchFailedDoesNotStartOnboarding(t *testing.T) {
+	dir := testkit.TempDir(t)
+	doctors := 0
+	socket := startOnboardServer(t, dir, func(method, path, _ string) (int, string) {
+		switch {
+		case method == "POST" && path == "/api/session/attach":
+			return 500, `{"_tag":"SessionLaunchFailed","message":"no runtime was detected in this environment; pass --runtime"}`
+		case method == "POST" && path == "/api/experimental/runtime/doctor":
+			doctors++
+			return 200, `{"data":[],"cursor":{}}`
+		}
+		return 404, "{}"
+	})
+	env := onboardEnvIn(dir, "http://127.0.0.1:1")
+	ctx := entryContext{Here: "/repo/root", CallerEnv: map[string]string{}, Env: env, SuppressUpdateNotice: true, Pid: 1}
+	_, err := runDefaultWith(onboardClient(socket), samplePing(""), entryArgs{}, newOnboardUI(true, "1\ny\n"), ctx)
+	if err == nil || !strings.Contains(err.Error(), "SessionLaunchFailed") || doctors != 0 {
+		t.Fatalf("doctors %d: %v", doctors, err)
 	}
 }
 

@@ -1,5 +1,6 @@
 import os from "node:os"
 
+import { Project } from "@vibest/schema/project"
 import { Effect, FileSystem } from "effect"
 
 import { InboxStore } from "../src/inbox/store.ts"
@@ -10,7 +11,9 @@ export const projectOf = (directory: string) =>
   Effect.gen(function* () {
     const projectStore = yield* ProjectStore.Service
 
-    return (yield* projectStore.projectAt(directory))?.id ?? (yield* projectStore.createProject(directory, []))
+    const id = (yield* projectStore.projectAt(directory))?.id ?? (yield* projectStore.createProject(directory, []))
+
+    return Project.Id.make(id)
   })
 
 export const tempDirectory = (prefix: string) =>

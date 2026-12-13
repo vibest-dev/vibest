@@ -1,6 +1,6 @@
 package sock
 
-const Protocol = "60"
+const Protocol = "61"
 
 const HeaderProtocol = "vibest-protocol"
 const HeaderGeneration = "vibest-generation"
@@ -20,3 +20,5 @@ const MinimalAnswer = "return=minimal"
 var CallerEnvKeys = []string{"HC_TERMINAL_ID", "HC_TERMINAL_SOCKET", "HERDR_PANE_ID", "HERDR_SOCKET_PATH", "REX_BLOCK"}
 
 var SessionEnvKeys = []string{"VIBEST_SESSION_ID", "VIBEST_PROCESS_ID"}
+
+const ProjectPrefix = "^prj_[0-9A-Za-z]{8,26}$"
