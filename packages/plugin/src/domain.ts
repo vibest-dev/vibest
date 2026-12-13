@@ -31,6 +31,8 @@ export {
 
 export const SendInput = Session.SendInput
 
+export type SendInput = typeof SendInput.Type
+
 export type SessionStop = PluginContext.StopInput
 
 export interface SubscriptionReport {

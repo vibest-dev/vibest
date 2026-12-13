@@ -1,4 +1,4 @@
 {
   "extends": "../tsconfig.json",
-  "include": ["subscribe-types.ts"]
+  "include": ["subscribe-types.ts", "builtin-send-types.ts"]
 }
