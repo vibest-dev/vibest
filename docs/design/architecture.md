@@ -302,14 +302,12 @@ is `kept`). An Agent is reused by its id; one that may be needed again should be
 **Idle:** vibest does not model the CLI agent's internal loop. A piece of work ends
 when its integration reports the end of its work (Claude `Stop`, Pi `agent_settled`, …) and its inbox is empty;
 that is when the execution ends and the next Message is delivered. Every harness
-reports its execution end. The one exception, a fallback until the integrations report interrupts through a hook:
-the runtime reporting an accepted execution's terminal at rest with no hook result for 10 s makes it `lost` (a reason
-and the `vibest read <id>` command, never screen text; see runtime-port.md §5). A harness whose readiness is the runtime's is ready for a message once the
+reports its execution end; none is ended by the runtime's status. A harness whose readiness is the runtime's is ready for a message once the
 runtime shows its terminal at rest (`idle`, `done` or `error`; not blocked on a login or a dialog); until then its definition's startup step answers the dialogs it knows. An entry session whose harness does not pull its own inbox (agy, grok) takes
 queued messages by typing, like any other session of that harness.
 
 **Outcome of a task or message** (omac's execution states, copied): a Message vibest delivered is `completed` or
-`failed` by its execution, `lost` when its process exited with it open or the status fallback gave it up, `not_started` when delivery could not be confirmed (§3.2), `interrupted`
+`failed` by its execution, `lost` when its process exited with it open, `not_started` when delivery could not be confirmed (§3.2), `interrupted`
 by `vibest interrupt`. Text the user types into a subagent's pane is recorded as its own execution and
 opens no such Message; when that execution ends, the user's text and the subagent's reply go to the entry session as one
 `notice` (information, delivered with its next input, never a task it must act on).
@@ -475,8 +473,7 @@ How these modules keep the rules:
   check leaves an entry session alone while it moves. The event or the check is handled later, and by then `vibest`
   typed in the same pane may have started the entry session again, whose new process must keep running. A late exit bound to a
   process an in-place restart or move just started there only wakes that check, which finds the new harness running. An execution counts
-  as worked when its prompt hook accepted it or it was typed. One the prompt hook never accepted ends `not_started` after the confirm timeout. An accepted one whose terminal is at rest with no end hook
-  for the hook grace ends `lost`: the one remaining status-to-execution path (runtime-port.md §5). A prompt that failed part way closes the execution so the queue moves again.
+  as worked when its prompt hook accepted it or it was typed. One the prompt hook never accepted ends `not_started` after the confirm timeout; a status report never closes one. A prompt that failed part way closes the execution so the queue moves again.
 - A Message stays queued only for what a retry can fix (the runtime unreachable, vibestd stopping); a refused start
   is final. A message to a session whose process is recorded as ended is pending input that Dispatch resumes it with; no runtime state is read to decide that, because a terminal left at
   its shell can still look busy.

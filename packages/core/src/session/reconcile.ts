@@ -25,7 +25,6 @@ import { Processes } from "../runtime/processes.ts"
 import { agentState, alive, busy, Runtimes, stateOf } from "../runtime/registry.ts"
 import { Archive } from "./archive.ts"
 import { Delivery } from "./delivery.ts"
-import { HOOK_GRACE } from "./executions.ts"
 import { Exits } from "./exits.ts"
 import { Launcher } from "./launcher.ts"
 import { SessionLive } from "./live.ts"
@@ -66,7 +65,6 @@ export const make = Effect.gen(function* () {
     locks.withLock(id)(
       Effect.gen(function* () {
         if (!sessionEnded(yield* sessionStore.getSession(id))) return
-        yield* reactor.cancel(`grace:${id}`)
         yield* reactor.cancel(`miss:${id}`)
         yield* reactor.cancel(`claim:${id}`)
         yield* sessionLive.forget(id)
@@ -141,40 +139,22 @@ export const make = Effect.gen(function* () {
 
     const verdict = yield* sessionStore.observeExecution(id, {
       type: "observed",
-      state: state ?? "unknown",
       needsReady: pulls(adapter),
       at: yield* Clock.currentTimeMillis,
       confirmWithin: Duration.toMillis(CONFIRM_TIMEOUT),
-      hookGrace: Duration.toMillis(HOOK_GRACE),
-      idleSeen: yield* Ref.get(r.idleSeen),
     })
 
-    if (verdict.kind !== "watching" && verdict.kind !== "expired") return
-    yield* Ref.set(r.idleSeen, verdict.idleSeen)
-
     if (verdict.kind === "expired") {
-      if (verdict.outcome === "not_started") {
-        const message = yield* notStarted(session, "if it starts late, that reply is not collected")
+      const message = yield* notStarted(session, "if it starts late, that reply is not collected")
 
-        if (yield* closeWithNotice(session, verdict.execution, "not_started", { message }, message))
-          yield* deliverQueued(h, { ...session, openExecution: null }, terminal)
+      if (yield* closeWithNotice(session, verdict.execution, "not_started", { message }, message))
+        yield* deliverQueued(h, { ...session, openExecution: null }, terminal)
 
-        return
-      }
-
-      const failure = `its terminal runtime reported it idle and no execution-end hook came within ${Duration.format(HOOK_GRACE)}`
-
-      return yield* closeWithNotice(
-        session,
-        verdict.execution,
-        "lost",
-        { message: failure },
-        `${sessionLabel(session)} ended its execution with an error: ${failure}`,
-      )
+      return
     }
 
-    if (verdict.due !== undefined)
-      yield* reactor.arm(`${verdict.due.timer}:${id}`, Duration.millis(verdict.due.after), checkSession(id))
+    if (verdict.kind === "watching" && verdict.due !== undefined)
+      yield* reactor.arm(`miss:${id}`, Duration.millis(verdict.due.after), checkSession(id))
 
     if (state !== "blocked") return yield* Ref.set(r.blockedNotified, undefined)
 

@@ -155,11 +155,9 @@ the runtime owns its connections to its product.
 - Status and execution are two fields with one writer each: `status` is what the terminal last reported through OSC 7501
   (the runtime's `agentStatus`, passed through), and the execution is opened by the prompt hook and closed by the
   execution-end hook. An execution event never changes the status, and a status report never opens or accepts an
-  execution. One status-to-execution path remains, as a fallback: an execution its prompt hook accepted, whose terminal
-  then reports `idle`, `done` or `error` with no execution-end hook within 10 s (`HOOK_GRACE`), is closed `lost`
-  (`statusFallbackLost` in `session/transition.ts`). Harnesses miss the end hook on the ordinary path (an Esc interrupt
-  in Claude sends no `Stop`), and without it the execution stays open and the queue never drains. It is removed once
-  the harness integrations report interrupts through a hook. Reconciliation cannot reconstruct a missing reply. A [late report](../features/sessions.md#s5-reading-sessions) naming that
+  execution. Executions open and close only through hooks, an interrupt and the process exit: no status report
+  opens, accepts or closes one. A harness that misses its end hook (Claude sends no `Stop` after an Esc) leaves the
+  execution open until its next end hook, an interrupt or the process exit, and queued messages wait for it. Reconciliation cannot reconstruct a missing reply. A [late report](../features/sessions.md#s5-reading-sessions) naming that
   execution can settle it, never a newer one. Core [does not guess](../../packages/core/src/session/transition.ts) when
   a report without an execution id could belong to an earlier unresolved execution of the same process.
 - First input in the launch: a harness definition's `promptArgs` are the arguments after which the first message always comes last. `Harness.harnessArgv` (`@vibest/plugin`) is the only
@@ -225,7 +223,7 @@ reply rather than the wrong text. `vibest read` still shows the terminal. Hooks 
 subagents, which run their own conversations in the same process: `hook.sh`
 forwards `prompt` and `stop` only for the first conversation the process reports (kept in
 `$TMPDIR/vibest-<uid>/agy-<session>-<process>`). agy fires no `Stop` when the person presses Esc; on herdr the execution then
-becomes `lost` after 10 s of idle (the status fallback above); on herdr-core, where agy writes no status, it stays open until the next `Stop`, `vibest interrupt`, or the process exit. vibest writes
+stays open until the next `Stop`, `vibest interrupt`, or the process exit. vibest writes
 nothing to the terminal for agy and sets no `--settings`: classic herdr detects agy's state from its screen (it finds agy by
 process name: vibest types every command line), and on herdr-core agy writes no OSC 7501, so its status is `unknown` and its
 `execution` alone says whether it works. The added folder shows in agy's workspace list and the agent can read it, as Claude's `--plugin-dir`
