@@ -582,8 +582,22 @@ export interface Verdict {
   readonly fails: boolean
 }
 
+const FROZEN: ReadonlyMap<string, ReadonlyArray<string>> = new Map([
+  ["server.ping", ["version", "protocol", "pid", "instance", "command", "capabilities", "update.latest"]],
+  ["server.stop", []],
+])
+
+const frozen = ({ endpoint, where }: Finding) => {
+  if (!where.startsWith("output.")) return true
+  const field = where.slice("output.".length).replaceAll(/\[[^\]]*\]/gu, "")
+
+  return (FROZEN.get(endpoint) ?? []).some(
+    (kept) => field === kept || field.startsWith(`${kept}.`) || kept.startsWith(`${field}.`),
+  )
+}
+
 const forbidden = (finding: Finding) =>
-  STABLE_CALLS.has(finding.endpoint) && finding.change !== ADDED && !finding.newOptionalField
+  STABLE_CALLS.has(finding.endpoint) && finding.change !== ADDED && !finding.newOptionalField && frozen(finding)
 
 const remote = (contract: Contract, endpoint: string) => accessOf(contract, endpoint).includes("remote")
 
@@ -622,7 +636,7 @@ export const report = (old: Contract, next: Contract, { findings, fails }: Verdi
     )
 
   const verdict = findings.some(forbidden)
-    ? "FAIL: server.ping and server.stop are stable; only a new optional field may be added to them, even with a PROTOCOL bump."
+    ? "FAIL: a part of server.ping or server.stop that an older release decides on changed (FROZEN; .agents/rules/protocol-versioning.md rule 4); only a new optional field may be added there, even with a PROTOCOL bump."
     : breaking.length > 0 && !bumped
       ? "FAIL: breaking differences without a PROTOCOL bump. Make the change additive, or bump PROTOCOL in packages/schema/src/version.ts, run pnpm --filter @vibest/protocol contract and list these differences in the pull request."
       : fails
