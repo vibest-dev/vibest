@@ -10,10 +10,12 @@ import { Database } from "@vibest/core/database/database"
 import { PlatformNode } from "@vibest/core/effect/platform"
 import { Link } from "@vibest/core/environment/link"
 import { tempDirectory } from "@vibest/core/fakes/directory"
-import { FakeGit } from "@vibest/core/fakes/fake-git"
 import { FakeProcesses } from "@vibest/core/fakes/fake-processes"
 import { harnessLayer, harnessesLayer, noHostEnv } from "@vibest/core/fakes/harnesses"
+import { newUuid } from "@vibest/core/fakes/ids"
 import { until } from "@vibest/core/fakes/observe"
+import { makeRepository } from "@vibest/core/fakes/repository"
+import { onlineEvents, unusedRuntime } from "@vibest/core/fakes/runtime"
 import { Harness } from "@vibest/core/harness"
 import { Harnesses } from "@vibest/core/harness/registry"
 import { Subscriptions } from "@vibest/core/harness/subscriptions"
@@ -72,14 +74,14 @@ import {
   Path,
   Ref,
   type Schema,
-  Stream,
 } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { ChildProcessSpawner } from "effect/process"
 
 import { services as platformServices } from "./bun.ts"
-import { newUuid } from "./ids.ts"
 import { compile, fakeGit, fakeProcesses, fakeRuntime, platform } from "./layers.ts"
+
+export { makeRepository, onlineEvents, unusedRuntime }
 
 export const runtimeNode = fakeRuntime()
 
@@ -357,17 +359,6 @@ export const scriptedLeaves = (leaves: ReadonlyArray<string>) => {
   })
 }
 
-export const makeRepository = Effect.gen(function* () {
-  const fs = yield* FileSystem.FileSystem
-  const path = yield* Path.Path
-  const root = yield* tempDirectory("vibest-repo-")
-  yield* fs.writeFileString(path.join(root, "README.md"), "hi\n")
-  yield* fs.writeFileString(path.join(root, "CLAUDE.md"), "local rules\n")
-  yield* (yield* FakeGit).repository(root, { files: { "README.md": "hi\n" } })
-
-  return root
-}).pipe(Effect.orDie)
-
 export const sessionLayer = (replacements: LayerNode.Replacements = [], plugins = pluginsHost()) =>
   compile(
     LayerNode.group([
@@ -466,30 +457,6 @@ export interface TestOptions extends FakeRuntimeOptions {
   readonly identity?: Server.Identity
   readonly version?: string
   readonly kind?: EnvironmentKind
-}
-
-const online: VibestPlugin.Runtime.RuntimeEvent = { type: "runtime", status: { status: "online" } }
-
-export const onlineEvents = Stream.make(online).pipe(Stream.concat(Stream.never))
-
-export const unusedRuntime = (
-  id: string,
-  caller: VibestPlugin.Runtime.RuntimeCaller | undefined,
-  overrides: Partial<VibestPlugin.Runtime.RuntimeDefinition> = {},
-): VibestPlugin.Runtime.RuntimeDefinition => {
-  const unused = () => Effect.die(new Error(`runtime ${id} is only a caller`))
-
-  return {
-    id,
-    ...(caller !== undefined && { caller }),
-    open: unused,
-    send: unused,
-    read: unused,
-    process: unused,
-    close: unused,
-    events: onlineEvents,
-    ...overrides,
-  }
 }
 
 export const callerPlugin = (id: string, caller: VibestPlugin.Runtime.RuntimeCaller) =>

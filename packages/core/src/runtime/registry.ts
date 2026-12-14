@@ -219,6 +219,8 @@ export const make: Effect.Effect<
         yield* Effect.scoped(
           Effect.gen(function* () {
             const changes = yield* bus.subscribe([RuntimeChanged])
+
+            if (statusOf(rowOf(runtime)).status === "online") return
             yield* runtime.recheck!()
             yield* Stream.fromSubscription(changes).pipe(
               Stream.filter((event) => event.data.environmentId === self.id && event.data.runtime === runtime.id),
