@@ -1,6 +1,7 @@
 {
   "id": "root",
   "type": "row",
+  "title": "Vibest",
   "titlebar": "none",
   "theme": {
     "light": "vibest-light",

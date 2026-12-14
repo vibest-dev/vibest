@@ -1,6 +1,6 @@
 import { loginCommand, type VibestEnvironment } from "../../shared/vibest-model.ts"
 
-type Disconnected = Exclude<VibestEnvironment["status"], "connected">
+type Shown = Exclude<VibestEnvironment["status"], "connected" | "unreachable">
 
 export interface MachineLinkRow {
   readonly environmentId: string
@@ -15,19 +15,17 @@ const NOTES = {
   connecting: "Connecting…",
   needs_login: "Needs a login",
   needs_upgrade: "Runs another vibest version",
-  unreachable: "Can't be reached",
-} as const satisfies Record<Disconnected, string>
+} as const satisfies Record<Shown, string>
 
 const BADGES = {
   connecting: "Connecting…",
   needs_login: "",
   needs_upgrade: "Update vibest",
-  unreachable: "Offline",
-} as const satisfies Record<Disconnected, string>
+} as const satisfies Record<Shown, string>
 
 export const machineLinkRows = (environments: readonly VibestEnvironment[]): MachineLinkRow[] =>
   environments.flatMap(({ environmentId, name, status, why }): MachineLinkRow[] =>
-    status === "connected"
+    status === "connected" || status === "unreachable"
       ? []
       : [
           {

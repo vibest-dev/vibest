@@ -4,19 +4,20 @@ import { environmentOf } from "../../shared/vibest-mock.ts"
 import { machineLinkRows } from "./machine-links.ts"
 
 describe("machineLinkRows", () => {
-  it("shows no row for a connected environment", () => {
-    expect(machineLinkRows([environmentOf("id-a", "a", "connected")])).toEqual([])
+  it("shows no row for a connected or an offline environment", () => {
+    expect(
+      machineLinkRows([environmentOf("id-a", "a", "connected"), environmentOf("id-b", "b", "unreachable")]),
+    ).toEqual([])
   })
 
   it("words each state vibest reports with a compact badge and a full tooltip note", () => {
     const rows = machineLinkRows([
       environmentOf("id-a", "a", "connecting"),
-      environmentOf("id-b", "b", "unreachable"),
       environmentOf("id-c", "c", "needs_upgrade"),
     ])
 
-    expect(rows.map((row) => row.badge)).toEqual(["Connecting…", "Offline", "Update vibest"])
-    expect(rows.map((row) => row.note)).toEqual(["Connecting…", "Can't be reached", "Runs another vibest version"])
+    expect(rows.map((row) => row.badge)).toEqual(["Connecting…", "Update vibest"])
+    expect(rows.map((row) => row.note)).toEqual(["Connecting…", "Runs another vibest version"])
     expect(rows.every((row) => row.login === null)).toBe(true)
   })
 
@@ -34,7 +35,7 @@ describe("machineLinkRows", () => {
   })
 
   it("keeps two environments with the same name apart", () => {
-    const rows = machineLinkRows([environmentOf("a", "box", "unreachable"), environmentOf("b", "box", "unreachable")])
+    const rows = machineLinkRows([environmentOf("a", "box", "connecting"), environmentOf("b", "box", "connecting")])
 
     expect(rows.map((row) => row.environmentId)).toEqual(["a", "b"])
   })

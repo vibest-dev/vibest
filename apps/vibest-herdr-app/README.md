@@ -12,7 +12,8 @@ Vibest's own interface for [herdr-app](https://herdr.dev) 0.1.21. Private: not p
 - **The middle**: the conversation's terminal, its replies, or the start page where you pick a harness.
 - **The right panel**: Overview, Agents, Issues, Notes, Changes and Files.
 
-An environment vibestd cannot reach shows under the project list with the state vibestd reports.
+An environment that is connecting, needs a login or runs another vibest version shows under the project list with
+the state vibestd reports; an offline one is left out, and so is an offline machine under Spaces.
 Settings > Look > Marks (`settings.json` `layouts.vibest.space_marks`, as in herdr's own layout) marks projects and
 spaces with a color dot (default) or a colored square with letters; a project's favicon shows in the letter style.
 
@@ -193,8 +194,8 @@ stays apart from its upstream; a project with several repositories uses all of t
 own (`environment:environmentId:directory`). This computer comes first and is where a click on the project goes.
 
 Other environments' projects arrive through the local vibestd (`vibest environment add`); vibestd connects and
-reconnects them on its own. The Projects sidebar reads only `environment.list`: it shows each environment that is not
-connected with the state vibestd reports (`machine-links.ts`) and, for one that needs a login, the command to run.
+reconnects them on its own. The Projects sidebar reads only `environment.list`: it shows each environment that is neither
+connected nor offline with the state vibestd reports (`machine-links.ts`) and, for one that needs a login, the command to run.
 It never reads herdr's machines or adds an environment itself. The rows show only while the event stream is live.
 
 ## Build, test, install
