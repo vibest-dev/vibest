@@ -24,7 +24,7 @@ import { Secret } from "@vibest/core/secret/secret"
 import { messageOf } from "@vibest/schema/error"
 import { Mcp } from "@vibest/schema/mcp"
 import type { Credential as Schemas } from "@vibest/schema/provider"
-import { Clock, Deferred, Duration, Effect, Schema, Scope } from "effect"
+import { Clock, Deferred, Duration, Effect, FiberSet, Schema, Scope } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { Base64Url } from "effect/encoding"
 import { FetchHttpClient } from "effect/http"
@@ -32,7 +32,7 @@ import { ChildProcessSpawner } from "effect/process"
 
 import { McpCredential } from "./credential.ts"
 import { OAuthFlowError } from "./errors.ts"
-import { startLoopbackListener } from "./oauth-callback.ts"
+import { McpOAuthCallback } from "./oauth-callback.ts"
 import { createScopedFetch, loggedFetch, MAX_HTTP_RESPONSE_BYTES } from "./oauth-fetch.ts"
 import { McpSecrets } from "./secrets.ts"
 
@@ -281,13 +281,16 @@ export const connectProvider = Effect.fn("McpOAuth.connectProvider")(function* (
 }): Effect.fn.Return<
   AuthProvider,
   never,
-  Credential.Service | ChildProcessSpawner.ChildProcessSpawner | Secret.Service | SecureRandom.SecureRandom
+  | Credential.Service
+  | ChildProcessSpawner.ChildProcessSpawner
+  | Secret.Service
+  | SecureRandom.SecureRandom
+  | Scope.Scope
 > {
   const credentials = yield* Credential.Service
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
   const secrets = yield* Secret.Service
-  const context = yield* Effect.context()
-  const run = Effect.runPromiseWith(context)
+  const run = yield* FiberSet.makeRuntimePromise()
 
   if (input.config.bearerToken !== undefined) {
     const rawBearer = input.config.bearerToken
@@ -445,8 +448,8 @@ const redirectParts = (server: string, redirect: string) =>
 
 export const makeAuthorizer = Effect.fn("McpOAuth.makeAuthorizer")(function* (options?: {
   readonly baseFetch?: FetchLike | undefined
-  readonly enableLoopback?: boolean | undefined
 }) {
+  const callbacks = yield* McpOAuthCallback.Service
   const credentials = yield* Credential.Service
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
   const secrets = yield* Secret.Service
@@ -561,22 +564,16 @@ export const makeAuthorizer = Effect.fn("McpOAuth.makeAuthorizer")(function* (op
     const redirectPath = redirectParsed?.pathname ?? "/callback"
     const callbackHost = { reached: "127.0.0.1" }
 
-    const loopback =
-      options?.enableLoopback !== false
-        ? yield* Effect.acquireRelease(
-            startLoopbackListener({
-              redirectPath,
-              requestedPort: oauth?.callbackPort ?? (Number(redirectParsed?.port) || 0),
-              expectedState: state,
-              onCallback: (code, iss, host) => {
-                callbackHost.reached = host
+    const loopback = yield* callbacks.listen({
+      redirectPath,
+      requestedPort: oauth?.callbackPort ?? (Number(redirectParsed?.port) || 0),
+      expectedState: state,
+      onCallback: (code, iss, host) => {
+        callbackHost.reached = host
 
-                return finish(code, iss)
-              },
-            }),
-            (handle) => Effect.sync(() => handle?.close()),
-          )
-        : undefined
+        return finish(code, iss)
+      },
+    })
 
     const challenge = yield* Effect.tryPromise({
       try: () =>

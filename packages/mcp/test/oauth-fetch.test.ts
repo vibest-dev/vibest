@@ -34,24 +34,27 @@ it("uses a new request UUID and the captured clock on each SDK invocation", asyn
   const serverUrl = "https://example.invalid/mcp"
   const failure = new Error("offline")
 
-  const request = await Effect.runPromise(
-    loggedFetch({
-      server: "example",
-      serverUrl,
-      baseFetch: async () => {
-        now += 17
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      const request = yield* loggedFetch({
+        server: "example",
+        serverUrl,
+        baseFetch: async () => {
+          now += 17
 
-        if (draws.length === 2) throw failure
+          if (draws.length === 2) throw failure
 
-        return new Response(null, { status: 401 })
-      },
-    }).pipe(Effect.provide([clock, random, Logger.layer([logger])])),
+          return new Response(null, { status: 401 })
+        },
+      })
+
+      expect(draws).toEqual([])
+      expect((yield* Effect.promise(() => request(serverUrl))).status).toBe(401)
+      yield* Effect.promise(() => expect(request(serverUrl)).rejects.toThrow("offline"))
+      yield* Effect.promise(() => expect(request(serverUrl)).rejects.toThrow("entropy unavailable"))
+    }).pipe(Effect.scoped, Effect.provide([clock, random, Logger.layer([logger])])),
   )
 
-  expect(draws).toEqual([])
-  expect((await request(serverUrl)).status).toBe(401)
-  await expect(request(serverUrl)).rejects.toThrow("offline")
-  await expect(request(serverUrl)).rejects.toThrow("entropy unavailable")
   expect(now).toBe(134)
   expect(draws).toEqual([16, 16, 16])
   expect(logs).toEqual([

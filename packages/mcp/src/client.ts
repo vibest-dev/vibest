@@ -35,6 +35,7 @@ import {
   Duration,
   Effect,
   Exit,
+  FiberSet,
   Option,
   PlatformError,
   Predicate,
@@ -335,7 +336,7 @@ export const connect = Effect.fn("McpClient.connect")(function* (options: Connec
     onChanged: () => changed[key](),
   })
 
-  const runFork = Effect.runForkWith(yield* Effect.context())
+  const runFork = yield* FiberSet.makeRuntime<never, void, never>()
   const streams = new Map<string, Queue.Queue<Mcp.EventMessage, Error | Cause.Done>>()
   const pendingEventQueues: Array<Queue.Queue<Mcp.EventMessage, Error | Cause.Done>> = []
   const errorState: ClientErrorState = { lastError: undefined, requiredScope: undefined }

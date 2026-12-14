@@ -14,6 +14,8 @@ import { Builtins, builtinsNode, DefaultHarness, defaultHarnessNode, pluginLoade
 import { Processes } from "@vibest/core/runtime/processes"
 import { Runtimes } from "@vibest/core/runtime/registry"
 import { Mcp } from "@vibest/mcp/index"
+import { McpOAuthCallback } from "@vibest/mcp/oauth-callback"
+import * as McpOAuthCallbackNode from "@vibest/mcp/oauth-callback.node"
 import { pre } from "@vibest/plugin-builtins"
 import { diagnose, parseConfigText } from "@vibest/schema/config-file"
 import { Rendered, renderError } from "@vibest/schema/guided-error"
@@ -98,6 +100,7 @@ export const replacements: LayerNode.Replacements = [
   ),
   Runtimes.hostEnvNode.replace(Layer.succeed(Runtimes.HostEnv, { drop: dropEnv })),
   Processes.processPlatformNode.replace(Layer.succeed(Processes.ProcessPlatform, processes)),
+  McpOAuthCallback.node.replace(McpOAuthCallbackNode.layer),
   Server.httpServerLayer.replace(
     LayerNode.make({
       name: "vibest/HttpServer/unix",

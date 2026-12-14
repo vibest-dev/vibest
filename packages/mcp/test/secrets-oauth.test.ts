@@ -109,7 +109,7 @@ describe("McpOAuth PKCE 2-step headless flow, origin-locked headers, and 403 ins
         await Effect.runPromise(
           Effect.scoped(
             Effect.gen(function* () {
-              const authorize = yield* McpOAuth.makeAuthorizer({ enableLoopback: false })
+              const authorize = yield* McpOAuth.makeAuthorizer()
 
               const config: McpSchema.RemoteServerConfig = {
                 type: "remote",
@@ -243,7 +243,7 @@ describe("McpOAuth PKCE 2-step headless flow, origin-locked headers, and 403 ins
       const badUrlExit = await Effect.runPromiseExit(
         Effect.scoped(
           Effect.gen(function* () {
-            const authorize = yield* McpOAuth.makeAuthorizer({ enableLoopback: false })
+            const authorize = yield* McpOAuth.makeAuthorizer()
 
             return yield* authorize("bad", { type: "remote", url: "not-a-valid-url" })
           }),

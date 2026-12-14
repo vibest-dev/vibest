@@ -36,7 +36,7 @@ export const DEFAULT_WORKSPACE_IDLE_TIMEOUT_MS = 60_000
 
 export interface Selection {
   readonly key: string
-  readonly authProvider: Effect.Effect<AuthProvider | undefined>
+  readonly authProvider: Effect.Effect<AuthProvider | undefined, never, Scope.Scope>
 }
 
 export interface Input extends Omit<McpConnection.Input, "services" | "endpointLocks"> {
@@ -97,7 +97,7 @@ export const defaultIdleTimeoutMs = (config: Mcp.ServerConfig): number => {
 }
 
 interface Holder {
-  readonly authProvider: Effect.Effect<AuthProvider | undefined>
+  readonly authProvider: Effect.Effect<AuthProvider | undefined, never, Scope.Scope>
   readonly closed: (reason: string) => void
   readonly changed: (kind: McpConnection.Kind) => void
 }
@@ -108,7 +108,7 @@ class SlotKey implements Equal.Equal {
   constructor(
     readonly key: string,
     readonly input: Input,
-    readonly authProvider: Effect.Effect<AuthProvider | undefined>,
+    readonly authProvider: Effect.Effect<AuthProvider | undefined, never, Scope.Scope>,
   ) {}
 
   [Equal.symbol](that: Equal.Equal): boolean {

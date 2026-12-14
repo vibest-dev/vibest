@@ -17,6 +17,7 @@ import { Effect, Layer } from "effect"
 import { Digest } from "effect/crypto"
 
 import { McpMetadataCache } from "../src/metadata-cache.ts"
+import { McpOAuthCallback } from "../src/oauth-callback.ts"
 import { McpPool } from "../src/pool.ts"
 
 export const withTempDirAsync = async <A>(prefix: string, fn: (dir: string) => Promise<A>): Promise<A> => {
@@ -91,7 +92,15 @@ export const withoutSecrets = Layer.mergeAll(BunServices.layer, noSecrets, testA
 
 export const testMcpEnv = (vibestHome: string) => {
   const layoutLayer = Layer.effect(Layout, Layout.make(vibestHome)).pipe(Layer.provide(BunServices.layer))
-  const base = Layer.mergeAll(BunServices.layer, layoutLayer, noopBusLayer, fakeRandom, testProcesses)
+
+  const base = Layer.mergeAll(
+    BunServices.layer,
+    layoutLayer,
+    noopBusLayer,
+    fakeRandom,
+    testProcesses,
+    McpOAuthCallback.none,
+  )
 
   const secrets = Secret.layer.pipe(
     Layer.provideMerge(Credential.layer),

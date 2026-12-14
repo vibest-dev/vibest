@@ -1,5 +1,5 @@
 import { parseErrorResponse, type FetchLike } from "@modelcontextprotocol/client"
-import { Cause, Clock, Effect, Match } from "effect"
+import { Cause, Clock, Effect, FiberSet, Match } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { FetchHttpClient } from "effect/http"
 
@@ -131,7 +131,7 @@ export const loggedFetch = (fields: {
   Effect.gen(function* () {
     const random = yield* SecureRandom.SecureRandom
     const clock = yield* Clock.Clock
-    const run = Effect.runPromiseWith(yield* Effect.context())
+    const run = yield* FiberSet.makeRuntimePromise()
     const contextFetch = yield* FetchHttpClient.Fetch
     const base: FetchLike = fields.baseFetch ?? ((input, init) => contextFetch(input, init))
 

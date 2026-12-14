@@ -38,6 +38,7 @@ import {
 } from "./entry.ts"
 import { decodeServerName, deleteServer, insertServer, parseServerName, verifySkillDigest } from "./helpers.ts"
 import { McpMetadataCache } from "./metadata-cache.ts"
+import { McpOAuthCallback } from "./oauth-callback.ts"
 import { McpOAuth } from "./oauth.ts"
 import { McpPool } from "./pool.ts"
 import { McpStdio } from "./stdio.ts"
@@ -633,5 +634,6 @@ export const node = LayerNode.make({
     Secret.node,
     Integrations.node,
     McpMetadataCache.node,
+    McpOAuthCallback.node,
   ],
 })
