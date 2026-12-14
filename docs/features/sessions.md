@@ -65,6 +65,11 @@ keep it. Uncommitted changes, or commits on no branch, keep the worktree and say
 worktree go and the branch keeps them. `--keep-worktree` keeps a clean worktree and says it was asked to. A worktree kept
 because another live session still works in it (`--worktree`), or because some other process works in it, is named in the
 reasons, and the archive is still finished: the session counts as ended, and nothing about it comes back later.
+`vibest archive` of a session with queued messages it has not taken (pending messages, or a task it was given and has
+not started) is refused with `SessionArchiveRefused`, which lists each one's sender and first line and says to pass
+`--yes`; nothing is archived. `vibest archive --yes` archives it and ends those messages `dropped` without a notice to
+anyone. `vibest project archive --force` and the sweep of projects whose directory is gone archive their sessions as
+`--yes` does. Check `S9-archived` covers both.
 
 ## S9. A limit on running harnesses
 
@@ -74,9 +79,9 @@ applies without a restart. When the limit is reached, `vibest run` still records
 at once, but its harness starts only when a running harness on this environment ends (it exits, is stopped or archived) or
 the limit is raised or removed, first come first served; meanwhile `vibest ls` and `vibest result` show its state as
 `waiting`. A send to a session whose harness has exited waits the same way. Root sessions always open,
-and their harnesses count toward the limit. Archiving a session that waits takes it out of the line at once: it never starts, not when a slot frees and not
-after vibestd restarts, its task is dropped, and the session that gave the task gets one notice that holds it; `vibest
-stop` refuses it (S66). Sessions still waiting when vibestd restarts start after it is back, in the order they were
+and their harnesses count toward the limit. Archiving a session that waits is refused because its task is queued (S6); `vibest archive --yes` takes it out of the
+line at once: it never starts, not when a slot frees and not after vibestd restarts, and its task is dropped without a
+notice; `vibest stop` refuses it (S66). Sessions still waiting when vibestd restarts start after it is back, in the order they were
 accepted and with the harness, provider and model they were accepted with. A run with `--env` is refused when it
 would have to wait (S1). A running session takes messages as usual whatever the limit. `vibest doctor` shows the limit. A rule with `harness` or `agent`, an unknown field, or a `max` that is not a
 positive integer is a problem and is not applied. A `concurrency` value that is not a list is a problem too, and the
@@ -227,7 +232,7 @@ directly with `vibest send`.
 working session is interrupted first, as `vibest archive` does. The execution ends interrupted only once that stop is confirmed (the harness leaves working, or it reports the interrupt). Closing the terminal without that confirmation leaves the result unknown (`lost` if it had started, `not_started` if it had not) and does not block the next send. The session, its
 worktree and branch, and its messages stay: `vibest ls --stopped` lists it as exited, and the next `vibest send` to it
 resumes the same conversation in a new terminal, where the message is answered; a message that arrived before the stop does not wake it. A session with no live process is refused: one that
-still waits to start with `<id> is not running; archive it to cancel the queued start`, one whose harness exited with
+still waits to start with `<id> is not running; archive it with --yes to cancel the queued start`, one whose harness exited with
 `<id> is not running; a message resumes it`. If its terminal does not close, the stop fails and the session keeps running with its
 execution as it was. The event log records the process's end as `stopped` and who stopped it. The root session
 and an archived session are refused. `vibest stop <id> --environment-id <uuid>` reaches a session in another environment; the stop fails while that peer is disconnected. A plugin stops a session with

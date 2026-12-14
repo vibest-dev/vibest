@@ -30,6 +30,7 @@ import {
   NotInRepository,
   RuntimeIncompatible,
   RuntimeUnreachable,
+  SessionArchiveRefused,
   SessionBusy,
   AgentNotFound,
   Session,
@@ -371,7 +372,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
     params: Schema.Struct({ sessionId: sessionParam }),
     payload: Session.ArchiveInput,
     success: ArchiveOutcome,
-    error: [...PROCESS_ERRORS],
+    error: [...PROCESS_ERRORS, SessionArchiveRefused],
   })
     .middleware(AdmissionMiddleware)
     .pipe(
@@ -385,6 +386,10 @@ const endpoints = HttpApiGroup.make("server.session").add(
           fields: {
             sessionId: SESSION_ID,
             keepWorktree: { help: "End the session and keep its worktree", default: false },
+            yes: {
+              help: "Archive even when it has queued messages it has not taken, and drop them without telling their senders",
+              default: false,
+            },
           },
         },
       }),

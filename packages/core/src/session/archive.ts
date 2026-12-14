@@ -1,7 +1,14 @@
 import type { Actor } from "@vibest/schema/event"
 import { sessionLabel } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
-import { Session, SessionNotFound, RuntimeUnreachable, SessionBusy } from "@vibest/schema/session"
+import {
+  Session,
+  SessionArchiveRefused,
+  SessionNotFound,
+  queuedEntry,
+  RuntimeUnreachable,
+  SessionBusy,
+} from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Duration, Effect, FileSystem, Layer } from "effect"
 
@@ -18,11 +25,16 @@ import { Launcher } from "./launcher.ts"
 import { SessionLive } from "./live.ts"
 import { directoryLock, SessionLocks } from "./locks.ts"
 import * as Release from "./release.ts"
+import { unwrapped } from "./replies.ts"
 import { SessionStore, requireSession } from "./store.ts"
 
 export * as Archive from "./archive.ts"
 
-export type ArchiveOptions = { readonly keepWorktree?: boolean | undefined; readonly actor?: Actor | undefined }
+export type ArchiveOptions = {
+  readonly keepWorktree?: boolean | undefined
+  readonly actor?: Actor | undefined
+  readonly yes?: boolean | undefined
+}
 
 const interruptNote = (stopped: boolean) =>
   stopped
@@ -52,6 +64,17 @@ export const make = Effect.gen(function* () {
   const archiveOwned = (id: Session.Id, options: ArchiveOptions) =>
     Effect.gen(function* () {
       let session = yield* requireSession(sessionStore, id)
+
+      if (!archived(session) && options.yes !== true) {
+        const queued = [...(yield* inboxStore.pendingInbox(id)), ...(yield* inboxStore.unsentDelegation(id))]
+
+        if (queued.length > 0)
+          return yield* new SessionArchiveRefused({
+            sessionId: id,
+            queued: queued.map(({ sender, text }) => queuedEntry({ sender, text: unwrapped(text) })),
+          })
+      }
+
       const h = session.process === null ? undefined : yield* live(session)
       const owned = terminalOf(session)?.target
       const reasons: Array<string> = []
@@ -79,7 +102,9 @@ export const make = Effect.gen(function* () {
 
       if (!archived(session)) {
         yield* sessionStore.archive(id, options.actor)
-        yield* dropQueue(session, "it was archived")
+
+        if (options.yes === true) yield* inboxStore.dropQueued(id, "it was archived")
+        else yield* dropQueue(session, "it was archived")
 
         session = yield* requireSession(sessionStore, id)
       }
@@ -138,7 +163,7 @@ export const make = Effect.gen(function* () {
             stopped: false,
             message:
               (yield* sessionStore.waitQueue(id)).length > 0
-                ? `${id} is not running; archive it to cancel the queued start`
+                ? `${id} is not running; archive it with --yes to cancel the queued start`
                 : `${id} is not running; a message resumes it`,
           }
         const h = yield* live(session)

@@ -5752,7 +5752,7 @@
             }
           },
           "409": {
-            "description": "AmbiguousSession | SessionBusy | EnvironmentIncompatible | ProtocolRejected",
+            "description": "AmbiguousSession | SessionBusy | EnvironmentIncompatible | SessionArchiveRefused | ProtocolRejected",
             "content": {
               "application/json": {
                 "schema": {
@@ -5765,6 +5765,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/EnvironmentIncompatibleEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SessionArchiveRefusedEncoded"
                     },
                     {
                       "$ref": "#/components/schemas/ProtocolRejectedEncoded"
@@ -5844,6 +5847,10 @@
             },
             "keepWorktree": {
               "help": "End the session and keep its worktree",
+              "default": false
+            },
+            "yes": {
+              "help": "Archive even when it has queued messages it has not taken, and drop them without telling their senders",
               "default": false
             }
           }
@@ -37362,6 +37369,54 @@
         ],
         "additionalProperties": false
       },
+      "SessionArchiveRefusedEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "SessionArchiveRefused"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "actionBy": {
+            "$ref": "#/components/schemas/Error.ActionBy"
+          },
+          "sessionId": {
+            "type": "string"
+          },
+          "queued": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "sender": {
+                  "type": "string"
+                },
+                "excerpt": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "sender",
+                "excerpt"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "_tag",
+          "sessionId",
+          "queued"
+        ],
+        "additionalProperties": false
+      },
       "SessionBusyEncoded": {
         "type": "object",
         "properties": {
@@ -37395,6 +37450,16 @@
         "type": "object",
         "properties": {
           "keepWorktree": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "yes": {
             "anyOf": [
               {
                 "type": "boolean"

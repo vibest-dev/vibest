@@ -168,6 +168,17 @@ export const make = Effect.gen(function* () {
       dropUnsent(sql, bus, sessionId, reason).pipe(Effect.asVoid, Effect.orDie),
     ),
 
+    dropQueued: Effect.fn("InboxStore.dropQueued")((sessionId: string, reason: string) =>
+      moveInbox(
+        sql,
+        bus,
+        sql`recipient_session_id = ${sessionId} AND (status = 'pending'
+          OR (status = 'delivering' AND id = (SELECT message_id FROM session WHERE id = ${sessionId})))`,
+        "dropped",
+        { reason },
+      ).pipe(Effect.asVoid, Effect.orDie),
+    ),
+
     unsentDelegation: Effect.fn("InboxStore.unsentDelegation")((sessionId: string) =>
       inboxWhere(
         sql,

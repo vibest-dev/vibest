@@ -10,6 +10,7 @@ import { Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { KIND as RUNTIME } from "@vibest/runtime-herdr/terminal-runtime"
+import { SessionArchiveRefused } from "@vibest/schema/session"
 import { makeRepository } from "@vibest/testkit/session"
 import { idleSession, runInput, test } from "@vibest/testkit/sessions-helpers"
 import { Effect } from "effect"
@@ -119,7 +120,7 @@ test(
 )
 
 test(
-  "archiving a session that has not launched ends its unsent message",
+  "archive refuses a session that has not launched and lists its task; --yes ends the task dropped without a notice",
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient
     const sessions = yield* Session.Service
@@ -129,7 +130,10 @@ test(
     yield* (yield* Admission.Service).configure([{ max: 1 }])
     const second = yield* sessions.run(input)
     yield* until((yield* SessionStore.Service).waitQueue(second.sessionId), (ids) => ids.length === 1)
-    yield* sessions.archive(second.sessionId)
+    const refused = yield* Effect.flip(sessions.archive(second.sessionId))
+    assert.instanceOf(refused, SessionArchiveRefused)
+    assert.lengthOf(refused.queued, 1)
+    yield* sessions.archive(second.sessionId, { yes: true })
 
     const task = yield* sql<{ status: string }>`SELECT i.status AS status FROM inbox i
       JOIN session s ON s.id = i.recipient_session_id AND s.message_id = i.id WHERE s.id = ${second.sessionId}`
@@ -138,6 +142,10 @@ test(
     assert.isFalse(
       (yield* sql<{ id: number }>`SELECT id FROM inbox
           WHERE recipient_session_id = ${second.sessionId} AND status IN ('pending', 'delivering')`).length > 0,
+    )
+    assert.deepStrictEqual(
+      yield* sql`SELECT id FROM inbox WHERE sender_type = 'vibest' AND instr(text, 'was not delivered') > 0`,
+      [],
     )
   }),
   { hooked: ["pi"] },

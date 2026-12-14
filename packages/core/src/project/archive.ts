@@ -36,7 +36,7 @@ export const make = Effect.gen(function* () {
 
   const archive = Effect.fn("ProjectArchive.archive")(function* (
     projectId: Project.Id,
-    options: { readonly force?: boolean | undefined } = {},
+    options: { readonly force?: boolean | undefined; readonly sweep?: boolean | undefined } = {},
   ) {
     const unarchived = yield* sessionStore.listSessions({ projectId, unarchived: true })
     const live = unarchived.filter((row) => !sessionEnded(row)).map((row) => row.id)
@@ -51,7 +51,7 @@ export const make = Effect.gen(function* () {
     const keptWorktrees: Array<string> = []
 
     for (const id of archivedSessions) {
-      const outcome = yield* sessions.archive(id).pipe(
+      const outcome = yield* sessions.archive(id, { yes: options.force === true || options.sweep === true }).pipe(
         Effect.mapError(
           (e) =>
             new ProjectArchiveRefused({
@@ -90,7 +90,7 @@ export const make = Effect.gen(function* () {
       if (!(yield* gone(project.directory))) continue
 
       if (
-        yield* archive(project.id).pipe(
+        yield* archive(project.id, { sweep: true }).pipe(
           Effect.as(true),
           Effect.catchTag("ProjectArchiveRefused", () => Effect.succeed(false)),
         )

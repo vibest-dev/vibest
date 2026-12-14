@@ -275,7 +275,7 @@ describe("vibest.sock", () => {
         payload: { text: "more", requestId: "6f1c2a3e-8b7d-4c5a-9e10-2d3f4a5b6c7d" },
       })
 
-      yield* c["server.session"]["session.archive"]({ params: { sessionId: first.sessionId }, payload: {} })
+      yield* c["server.session"]["session.archive"]({ params: { sessionId: first.sessionId }, payload: { yes: true } })
       assert.deepStrictEqual(
         yield* c["server.session"]["session.send"]({
           headers: {},
@@ -859,7 +859,9 @@ describe("vibest.sock", () => {
       )
       assert.strictEqual(
         failureTag(
-          yield* Effect.exit(user["server.session"]["session.archive"]({ params: { sessionId: id }, payload: {} })),
+          yield* Effect.exit(
+            user["server.session"]["session.archive"]({ params: { sessionId: id }, payload: { yes: true } }),
+          ),
         ),
         "success",
         "the user's command line archives it even while it works",
