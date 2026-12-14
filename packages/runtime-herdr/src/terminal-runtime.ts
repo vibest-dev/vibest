@@ -7,7 +7,7 @@ import { Cause, Clock, Config, Duration, Effect, Option, Predicate, Schedule, Sc
 import { FileSystem, Path } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 
-import type { HerdrPool } from "./pool.ts"
+import { HerdrPool } from "./pool.ts"
 
 export const HerdrTerminal = Schema.Struct({
   session: Schema.NonEmptyString,
@@ -151,18 +151,23 @@ const onPath = (name: string) =>
     return false
   }).pipe(Effect.orDie)
 
-export interface PoolDeps {
-  readonly pool: HerdrPool["Service"]
-  readonly spawner: ChildProcessSpawner.ChildProcessSpawner["Service"]
-  readonly scope: Scope.Scope
+export interface RuntimeOptions {
   readonly caller?: VibestPlugin.Runtime.RuntimeCaller<HerdrTerminal>
   readonly link?: VibestPlugin.Runtime.RuntimeDefinition<HerdrTerminal>["link"]
   readonly locate?: VibestPlugin.Runtime.RuntimeDefinition<HerdrTerminal>["locate"]
 }
 
-export const fromPool = (deps: PoolDeps): Effect.Effect<Runtime, never, FileSystem.FileSystem | Path.Path> =>
+export const fromPool = (
+  options: RuntimeOptions = {},
+): Effect.Effect<
+  Runtime,
+  never,
+  HerdrPool | ChildProcessSpawner.ChildProcessSpawner | Scope.Scope | FileSystem.FileSystem | Path.Path
+> =>
   Effect.gen(function* () {
-    const { pool, spawner, scope } = deps
+    const pool = yield* HerdrPool
+    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+    const scope = yield* Effect.scope
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
 
@@ -727,9 +732,9 @@ export const fromPool = (deps: PoolDeps): Effect.Effect<Runtime, never, FileSyst
     return RuntimeApi.define({
       id: KIND,
       splits: true,
-      ...(deps.caller !== undefined && { caller: deps.caller }),
-      ...(deps.link !== undefined && { link: deps.link }),
-      ...(deps.locate !== undefined && { locate: deps.locate }),
+      ...(options.caller !== undefined && { caller: options.caller }),
+      ...(options.link !== undefined && { link: options.link }),
+      ...(options.locate !== undefined && { locate: options.locate }),
       terminal: HerdrTerminal,
       format: formatHerdrTerminal,
       open,

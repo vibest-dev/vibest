@@ -7,7 +7,6 @@ import * as TerminalRuntime from "@vibest/runtime-herdr/terminal-runtime"
 import { fromPool } from "@vibest/runtime-herdr/terminal-runtime"
 import { RuntimeUnreachable } from "@vibest/schema/session"
 import { Cause, Deferred, Effect, Fiber, Logger, Queue, Stream } from "effect"
-import { ChildProcessSpawner } from "effect/process"
 import { TestClock } from "effect/testing"
 
 type Scripted = (method: string, params: ParamsOf<Method>) => Effect.Effect<unknown, HerdrError>
@@ -39,11 +38,7 @@ const scriptedRuntime = (answer: Scripted, pushed: Stream.Stream<PushFrame> = St
       sessions: Effect.succeed(["s"]),
     })
 
-    const runtime = yield* fromPool({
-      pool,
-      spawner: yield* ChildProcessSpawner.ChildProcessSpawner,
-      scope: yield* Effect.scope,
-    })
+    const runtime = yield* fromPool().pipe(Effect.provideService(HerdrPool, pool))
 
     return { runtime, calls, resolved }
   })
@@ -194,11 +189,7 @@ describe("herdr event stream", () => {
         sessions: Effect.succeed([]),
       })
 
-      const runtime = yield* fromPool({
-        pool,
-        spawner: yield* ChildProcessSpawner.ChildProcessSpawner,
-        scope: yield* Effect.scope,
-      })
+      const runtime = yield* fromPool().pipe(Effect.provideService(HerdrPool, pool))
 
       const seen = yield* Queue.unbounded<Runtime.RuntimeEvent>()
       yield* runtime.events.pipe(
@@ -297,11 +288,7 @@ describe("open with stale near", () => {
         sessions: Effect.succeed(["vibest"]),
       })
 
-      const runtime = yield* fromPool({
-        pool,
-        spawner: yield* ChildProcessSpawner.ChildProcessSpawner,
-        scope: yield* Effect.scope,
-      })
+      const runtime = yield* fromPool().pipe(Effect.provideService(HerdrPool, pool))
 
       const opened = yield* runtime.open({
         directory: "/work/demo",

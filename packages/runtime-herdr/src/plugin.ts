@@ -31,13 +31,10 @@ export const plugin = Effect.gen(function* () {
         const cli = Machines.cliOf(spawner)
 
         const definition = yield* fromPool({
-          pool,
-          spawner,
-          scope: yield* Effect.scope,
           caller,
           link: () => Machines.link(pool),
           locate: (remote, sessions) => Machines.locate(cli, remote, sessions),
-        })
+        }).pipe(Effect.provideService(HerdrPool, pool))
 
         yield* context.runtime.transform((editor) => editor.add(definition))
         yield* Mirror.mirror(context.environment, cli)
