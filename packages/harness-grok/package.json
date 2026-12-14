@@ -28,7 +28,6 @@
     "@types/bun": "catalog:",
     "@vibest/harness-build": "workspace:*",
     "@vibest/schema": "workspace:*",
-    "@vibest/testkit": "workspace:*",
     "@vibest/typescript": "workspace:*",
     "@vibest/util": "workspace:*",
     "@vibest/vitest": "workspace:*",

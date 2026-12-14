@@ -1,10 +1,10 @@
+import { BunServices } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
-import { services } from "@vibest/cli/vibestd/platform.bun"
+import { harnessesLayer } from "@vibest/core/fakes/harnesses"
+import { memoryBus } from "@vibest/core/fakes/sqlite"
 import { Harness } from "@vibest/core/harness"
 import { pi } from "@vibest/plugin-harnesses"
 import { VibestCommand } from "@vibest/schema/layout"
-import { harnessesLayer } from "@vibest/testkit/fakes"
-import { memoryBus } from "@vibest/testkit/unit-helpers"
 import { fakeHandle } from "@vibest/util/fakes/fake-handle"
 import { ConfigProvider, Duration, Effect, Fiber, FileSystem, Layer, Path, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
@@ -35,7 +35,7 @@ const lister = (delay: (spawn: number) => Duration.Input) => {
     Layer.provide(memoryBus),
     Layer.provide(harnessesLayer([definition])),
     Layer.provide(Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, spawner)),
-    Layer.provide(services),
+    Layer.provide(BunServices.layer),
     Layer.provide(Layer.succeed(VibestCommand, ["vibest"])),
     Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: "/nowhere", PATH: "" }))),
   )
@@ -105,7 +105,7 @@ describe("Harness.models keeps a model list per harness, provider and environmen
             Harness.layer.pipe(
               Layer.provide(memoryBus),
               Layer.provide(harnessesLayer([pi])),
-              Layer.provide(services),
+              Layer.provide(BunServices.layer),
               Layer.provide(Layer.succeed(VibestCommand, ["vibest"])),
               Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: "/nowhere", PATH: dir }))),
             ),
@@ -122,6 +122,6 @@ describe("Harness.models keeps a model list per harness, provider and environmen
         assert.isFalse(yield* available)
         yield* fs.chmod(binary, 0o755)
         assert.isTrue(yield* available)
-      }).pipe(Effect.provide(services)),
+      }).pipe(Effect.provide(BunServices.layer)),
   )
 })

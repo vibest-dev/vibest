@@ -1,9 +1,9 @@
 import { assert, describe, it } from "@effect/vitest"
+import { database, session } from "@vibest/core/fakes/db"
+import { projectOf } from "@vibest/core/fakes/directory"
+import { memorySqlOnly } from "@vibest/core/fakes/sqlite"
 import { SessionStore } from "@vibest/core/session/store"
 import { HostSample, Load } from "@vibest/server/environment/load"
-import { memorySqlOnly } from "@vibest/testkit/bun"
-import { projectOf } from "@vibest/testkit/fakes"
-import { database, session } from "@vibest/testkit/unit-helpers"
 import { Effect, Layer } from "effect"
 import { TestClock } from "effect/testing"
 
