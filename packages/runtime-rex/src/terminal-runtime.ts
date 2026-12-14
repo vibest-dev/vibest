@@ -12,7 +12,6 @@ import {
   type FileSystem,
   Option,
   type Path,
-  PubSub,
   Schedule,
   Schema,
   type Scope,
@@ -223,7 +222,6 @@ export const make = (deps: {
 }): Effect.Effect<Runtime> =>
   Effect.gen(function* () {
     const typedLaunchMs = Duration.toMillis(deps.typedLaunch ?? Duration.millis(TYPED_LAUNCH_MS))
-    const events = yield* PubSub.unbounded<RuntimeEvent>()
     const busy = new Set<string>()
     const known = new Map<string, RexTerminal>()
     const typedAt = new Map<string, number>()
@@ -242,6 +240,19 @@ export const make = (deps: {
       return connection
     })
 
+    const offline: VibestPlugin.Runtime.RuntimeStatus = {
+      status: "offline",
+      reason: `no Rex server answers at ${deps.socket} (open Rex, or run rex server start)`,
+    }
+
+    const statusOf = (e: RuntimeApi.RuntimeError): VibestPlugin.Runtime.RuntimeStatus =>
+      e.code === "incompatible" ? { status: "blocked", reason: e.message } : offline
+
+    const events = yield* RuntimeApi.makeEvents<RexTerminal>({
+      status: "offline",
+      reason: `connecting to the Rex server at ${deps.socket}`,
+    })
+
     const wake = (key: string) =>
       Effect.forEach(waiting.get(key) ?? [], (waiter) => Deferred.succeed(waiter, undefined), { discard: true })
 
@@ -250,7 +261,7 @@ export const make = (deps: {
       busy.delete(key)
       typedAt.delete(key)
 
-      return wake(key).pipe(Effect.andThen(PubSub.publish(events, { type: "exited", terminal })))
+      return wake(key).pipe(Effect.andThen(events.publish({ type: "exited", terminal })))
     }
 
     const foregroundChanged = (terminal: RexTerminal, foreground: Foreground | null | undefined) => {
@@ -284,7 +295,7 @@ export const make = (deps: {
 
         if (Option.isNone(changed) || (changed.value.id ?? "") !== "") return Effect.void
 
-        return PubSub.publish(events, {
+        return events.publish({
           type: "status",
           terminal,
           status: agentStateOf(changed.value.record.state),
@@ -342,9 +353,16 @@ export const make = (deps: {
         const connection = yield* compatible
         yield* connection.call("session.attach_all", { event_scope: "all" }).pipe(Effect.mapError(failure))
         subscribed()
-        yield* PubSub.publish(events, { type: "reset" })
+        yield* events.status({ status: "online" })
         yield* connection.pushed.pipe(Stream.runForEach(onPushed), Effect.mapError(failure))
-      }).pipe(Effect.scoped, Effect.ignore)
+      }).pipe(
+        Effect.scoped,
+        Effect.match({
+          onSuccess: () => offline,
+          onFailure: statusOf,
+        }),
+        Effect.flatMap(events.status),
+      )
 
     const follow = Effect.gen(function* () {
       let step = yield* Schedule.toStep(FOLLOW_BACKOFF)
@@ -355,13 +373,10 @@ export const make = (deps: {
           subscribed = true
         })
 
-        if (subscribed) {
-          yield* PubSub.publish(events, { type: "reset" })
-          step = yield* Schedule.toStep(FOLLOW_BACKOFF)
-        }
+        if (subscribed) step = yield* Schedule.toStep(FOLLOW_BACKOFF)
 
         const [, delay] = yield* Effect.orDie(step(yield* Clock.currentTimeMillis, undefined))
-        yield* Effect.sleep(delay)
+        yield* events.pause(delay)
       }
     }).pipe(Effect.ensuring(Effect.sync(() => (following = false))))
 
@@ -387,28 +402,6 @@ export const make = (deps: {
 
     const blockMethod = (connection: Connection, terminal: RexTerminal, method: string, args: Schema.JsonObject = {}) =>
       call(connection, "block.method", { session_id: terminal.session, block_id: terminal.block, method, args })
-
-    const status: Runtime["status"] = () =>
-      Effect.scoped(deps.connect).pipe(
-        Effect.map((connection): VibestPlugin.Runtime.RuntimeStatus =>
-          connection.revision < MIN_API_REVISION
-            ? { status: "blocked", reason: tooOld(connection.revision) }
-            : { status: "online" },
-        ),
-        Effect.catch((e): Effect.Effect<VibestPlugin.Runtime.RuntimeStatus> =>
-          Effect.succeed(
-            e.code === "incompatible"
-              ? {
-                  status: "blocked",
-                  reason: `${e.message}: restart Rex Server (quit Rex and open it again) or update Rex`,
-                }
-              : {
-                  status: "offline",
-                  reason: `no Rex server answers at ${deps.socket} (open Rex, or run rex server start)`,
-                },
-          ),
-        ),
-      )
 
     const written = <A>(line: Effect.Effect<A, { readonly message: string }, FileSystem.FileSystem | Path.Path>) =>
       line.pipe(
@@ -802,13 +795,14 @@ export const make = (deps: {
         })),
       )
 
+    yield* startFollowing
+
     return RuntimeApi.define({
       id: KIND,
       splits: true,
       caller,
       terminal: RexTerminal,
       format: formatRexTerminal,
-      status,
       open,
       send,
       read,
@@ -821,6 +815,7 @@ export const make = (deps: {
       doctor,
       link,
       locate,
-      events: RuntimeApi.eventsFrom(events),
+      events: events.events,
+      recheck: () => events.recheck,
     })
   })

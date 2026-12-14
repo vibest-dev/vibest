@@ -15,7 +15,7 @@ import { harnessLayer, harnessesLayer, noHostEnv } from "@vibest/core/fakes/harn
 import { newUuid } from "@vibest/core/fakes/ids"
 import { until } from "@vibest/core/fakes/observe"
 import { makeRepository } from "@vibest/core/fakes/repository"
-import { unusedRuntime } from "@vibest/core/fakes/runtime"
+import { onlineEvents, unusedRuntime } from "@vibest/core/fakes/runtime"
 import { Harness } from "@vibest/core/harness"
 import { Harnesses } from "@vibest/core/harness/registry"
 import { Subscriptions } from "@vibest/core/harness/subscriptions"
@@ -81,7 +81,7 @@ import { ChildProcessSpawner } from "effect/process"
 import { services as platformServices } from "./bun.ts"
 import { compile, fakeGit, fakeProcesses, fakeRuntime, platform } from "./layers.ts"
 
-export { makeRepository, unusedRuntime }
+export { makeRepository, onlineEvents, unusedRuntime }
 
 export const runtimeNode = fakeRuntime()
 
@@ -114,7 +114,7 @@ const runtimes = LayerNode.make({
     Runtimes.Service,
     Effect.flatMap(FakeRuntime, (fake) => runtimesFrom([fake.runtime])),
   ),
-  deps: [runtimeNode, Bus.node, Runtimes.hostEnvNode, Runtimes.terminalProcessesNode],
+  deps: [runtimeNode, Bus.node, Runtimes.hostEnvNode, Runtimes.terminalProcessesNode, Identity.node],
 })
 
 const subscriptions = LayerNode.make({
@@ -599,7 +599,7 @@ export const restartWithRuntimePlugin = (activates: Effect.Effect<void>) =>
     const emptyRuntimes = LayerNode.make({
       service: Runtimes.Service,
       layer: Layer.effect(Runtimes.Service, makeRuntimes),
-      deps: [Bus.node, Runtimes.hostEnvNode, Runtimes.terminalProcessesNode],
+      deps: [Bus.node, Runtimes.hostEnvNode, Runtimes.terminalProcessesNode, Identity.node],
     })
 
     const held = [

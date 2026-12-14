@@ -323,7 +323,7 @@ The hc plugin (`runtime-herdr-core/src/machines.ts`) identifies a mirror by hc c
 name. It uses `machine.list`, `machine.add` and `machine.rm`, and the hc session from the link. It accepts an
 existing core under another name. An unknown socket session, conflicting name or ambiguous removal can produce
 a note instead of a write. It tracks registrations by environment ID, checks shared use before replacement or
-removal and reconciles held registrations on core reset. `locate` matches `vibest.session` under the core's hc
+removal and reconciles held registrations each time the core comes online. `locate` matches `vibest.session` under the core's hc
 machine name. A native address like `build/t7` is not a session selector.
 
 The herdr plugin (`runtime-herdr/src/machines.ts`) uses herdr's saved SSH machines, which live on the client side

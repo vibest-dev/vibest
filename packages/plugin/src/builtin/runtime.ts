@@ -1,6 +1,6 @@
 import { AgentStatus } from "@vibest/schema/session"
 import { formatTerminalTarget } from "@vibest/schema/terminal"
-import { Effect, Option, PubSub, Schema, Stream } from "effect"
+import { type Duration, Effect, Option, PubSub, Queue, Ref, Schema, Stream } from "effect"
 
 import type { Transform } from "./registration.ts"
 
@@ -61,18 +61,48 @@ export interface RuntimeReport {
 export type RuntimeEvent<T = TerminalTarget> =
   | { readonly type: "exited"; readonly terminal: T }
   | { readonly type: "status"; readonly terminal: T; readonly status: AgentStatus }
-  | { readonly type: "reset" }
+  | { readonly type: "runtime"; readonly status: RuntimeStatus }
 
-export const eventsFrom = <T = TerminalTarget>(
-  pubsub: PubSub.PubSub<RuntimeEvent<T>>,
-): Stream.Stream<RuntimeEvent<T>> =>
-  Stream.unwrap(
-    PubSub.subscribe(pubsub).pipe(
-      Effect.map((subscription) =>
-        Stream.succeed<RuntimeEvent<T>>({ type: "reset" }).pipe(Stream.concat(Stream.fromSubscription(subscription))),
+const sameStatus = (a: RuntimeStatus, b: RuntimeStatus) =>
+  a.status === b.status && ("reason" in a ? a.reason : undefined) === ("reason" in b ? b.reason : undefined)
+
+export interface RuntimeEvents<T = TerminalTarget> {
+  readonly events: Stream.Stream<RuntimeEvent<T>>
+  readonly publish: (event: Exclude<RuntimeEvent<T>, { readonly type: "runtime" }>) => Effect.Effect<void>
+  readonly status: (status: RuntimeStatus) => Effect.Effect<void>
+  readonly recheck: Effect.Effect<void>
+  readonly pause: (delay: Duration.Input) => Effect.Effect<void>
+}
+
+export const makeEvents = <T = TerminalTarget>(initial: RuntimeStatus): Effect.Effect<RuntimeEvents<T>> =>
+  Effect.gen(function* () {
+    const pubsub = yield* PubSub.unbounded<RuntimeEvent<T>>()
+    const current = yield* Ref.make(initial)
+    const wake = yield* Queue.sliding<void>(1)
+
+    return {
+      events: Stream.unwrap(
+        PubSub.subscribe(pubsub).pipe(
+          Effect.flatMap((subscription) =>
+            Effect.map(Ref.get(current), (status) =>
+              Stream.succeed<RuntimeEvent<T>>({ type: "runtime", status }).pipe(
+                Stream.concat(Stream.fromSubscription(subscription)),
+              ),
+            ),
+          ),
+        ),
       ),
-    ),
-  )
+      publish: (event) => Effect.asVoid(PubSub.publish(pubsub, event)),
+      status: (next) =>
+        Ref.modify(current, (before) => [!sameStatus(before, next), next] as const).pipe(
+          Effect.flatMap((changed) =>
+            changed ? Effect.asVoid(PubSub.publish(pubsub, { type: "runtime", status: next })) : Effect.void,
+          ),
+        ),
+      recheck: Effect.asVoid(Queue.offer(wake, undefined)),
+      pause: (delay) => Effect.raceFirst(Effect.sleep(delay), Queue.take(wake)),
+    }
+  })
 
 type CallerValues = Readonly<Record<string, string | undefined>>
 
@@ -102,7 +132,6 @@ export interface RuntimeDefinition<T = TerminalTarget> {
   readonly id: string
   readonly name?: string
   readonly caller?: RuntimeCaller<T>
-  readonly status: () => Effect.Effect<RuntimeStatus>
   readonly format?: (terminal: T) => string
 
   readonly open: (input: OpenInput<T>) => Effect.Effect<T, RuntimeError>
@@ -125,6 +154,7 @@ export interface RuntimeDefinition<T = TerminalTarget> {
   readonly doctor?: (harnesses: ReadonlyArray<string>) => Effect.Effect<RuntimeReport>
   readonly attach?: (target: string | undefined, terminal?: T) => ReadonlyArray<string>
   readonly link?: () => Effect.Effect<Readonly<Record<string, string>> | undefined>
+  readonly recheck?: () => Effect.Effect<void>
   readonly locate?: (remote: Remote, sessions: ReadonlyMap<string, T>) => Effect.Effect<Located<T>>
   readonly splits?: boolean
 }
@@ -168,7 +198,6 @@ export const define = <T>(spec: TypedRuntimeDefinition<T>): RuntimeDefinition =>
     id: spec.id,
     ...(spec.name !== undefined && { name: spec.name }),
     ...(caller !== undefined && { caller }),
-    status: spec.status,
     ...(spec.format !== undefined && {
       format: (raw: TerminalTarget) => {
         const parsed = decodeOpt(raw)
@@ -203,7 +232,7 @@ export const define = <T>(spec: TypedRuntimeDefinition<T>): RuntimeDefinition =>
     close: wrap(spec.close),
     events: spec.events.pipe(
       Stream.map((event): RuntimeEvent =>
-        event.type === "reset" ? event : { ...event, terminal: encode(event.terminal) },
+        event.type === "runtime" ? event : { ...event, terminal: encode(event.terminal) },
       ),
     ),
     ...(spec.agentStatus !== undefined && { agentStatus: wrap(spec.agentStatus) }),
@@ -222,6 +251,7 @@ export const define = <T>(spec: TypedRuntimeDefinition<T>): RuntimeDefinition =>
       },
     }),
     ...(spec.link !== undefined && { link: spec.link }),
+    ...(spec.recheck !== undefined && { recheck: spec.recheck }),
     ...(spec.splits === true && { splits: true }),
     ...(spec.locate !== undefined && {
       locate: (remote, sessions) =>

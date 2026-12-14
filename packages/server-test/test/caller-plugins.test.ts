@@ -4,6 +4,7 @@ import { server } from "@vibest/cli/vibestd/host.bun"
 import { services } from "@vibest/cli/vibestd/platform.bun"
 import { Bus, DrainReleased } from "@vibest/core/bus"
 import { attachPlace, specHits } from "@vibest/core/caller"
+import { hereIdentity } from "@vibest/core/fakes/harnesses"
 import { Builtins, builtinsNode } from "@vibest/core/plugin"
 import type { Caller } from "@vibest/core/plugin/domains"
 import { Runtimes, make as makeRuntimes, type RuntimeEvent } from "@vibest/core/runtime/registry"
@@ -51,6 +52,7 @@ describe("the runtime registry", () => {
         const runtimes = yield* makeRuntimes.pipe(
           Effect.provideService(Runtimes.HostEnv, { drop: (names) => void dropped.push(...names) }),
           Effect.provideService(Runtimes.TerminalProcesses, () => Effect.succeed([])),
+          Effect.provide(hereIdentity),
         )
 
         const queue = yield* Queue.unbounded<RuntimeEvent>()
@@ -217,7 +219,12 @@ describe("caller runtimes", () => {
                   unusedRuntime(
                     "user",
                     { env: [key], terminal: () => Effect.succeed(undefined) },
-                    { status: () => Effect.succeed({ status: "offline", reason: "test" }), events: Stream.never },
+                    {
+                      events: Stream.make({
+                        type: "runtime" as const,
+                        status: { status: "offline" as const, reason: "test" },
+                      }).pipe(Stream.concat(Stream.never)),
+                    },
                   ),
                 ),
               )

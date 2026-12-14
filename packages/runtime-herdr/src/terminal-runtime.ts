@@ -3,20 +3,7 @@ import type * as VibestPlugin from "@vibest/plugin/builtin"
 import { Runtime as RuntimeApi } from "@vibest/plugin/builtin"
 import { typedLine } from "@vibest/plugin/builtin/launch"
 import type { RuntimeLocation, RuntimeUnreachable } from "@vibest/schema/session"
-import {
-  Cause,
-  Clock,
-  Config,
-  Duration,
-  Effect,
-  Option,
-  Predicate,
-  PubSub,
-  Schedule,
-  Schema,
-  type Scope,
-  Stream,
-} from "effect"
+import { Cause, Clock, Config, Duration, Effect, Option, Predicate, Schedule, Schema, type Scope, Stream } from "effect"
 import { FileSystem, Path } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 
@@ -182,13 +169,15 @@ export const fromPool = (deps: PoolDeps): Effect.Effect<Runtime, never, FileSyst
     const withPlatform = <A, E>(effect: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path>) =>
       effect.pipe(Effect.provideService(FileSystem.FileSystem, fs), Effect.provideService(Path.Path, path))
 
-    const events = yield* PubSub.unbounded<RuntimeEvent>()
+    const events = yield* RuntimeApi.makeEvents<HerdrTerminal>(
+      (yield* withPlatform(onPath("herdr")))
+        ? { status: "online" }
+        : { status: "blocked", reason: "herdr is not on PATH" },
+    )
 
     const logStreamEnd = (what: string) =>
       Effect.catchCause((cause: Cause.Cause<unknown>) =>
-        Cause.hasInterruptsOnly(cause)
-          ? Effect.void
-          : Effect.logError(what, cause).pipe(Effect.andThen(PubSub.publish(events, { type: "reset" }))),
+        Cause.hasInterruptsOnly(cause) ? Effect.void : Effect.logError(what, cause),
       )
 
     const subscribedPanes = new Set<string>()
@@ -237,14 +226,14 @@ export const fromPool = (deps: PoolDeps): Effect.Effect<Runtime, never, FileSyst
                 const data = decoded.value
 
                 if (frame.event === "pane.agent_status_changed" && data.agent_status)
-                  return PubSub.publish(events, {
+                  return events.publish({
                     type: "status",
                     terminal: terminalOf(session, paneId, agentNameByPane.get(key)),
                     status: data.agent_status,
                   })
 
                 if (data.type === "pane_agent_detected" && data.pane_id === paneId && data.agent === null)
-                  return PubSub.publish(events, {
+                  return events.publish({
                     type: "exited",
                     terminal: terminalOf(session, paneId, agentNameByPane.get(key)),
                   })
@@ -268,7 +257,7 @@ export const fromPool = (deps: PoolDeps): Effect.Effect<Runtime, never, FileSyst
         const data = decoded.value
 
         return data.pane_id && (data.type === "pane_closed" || data.type === "pane_exited")
-          ? PubSub.publish(events, {
+          ? events.publish({
               type: "exited",
               terminal: terminalOf(session, data.pane_id, agentNameByPane.get(`${session}/${data.pane_id}`)),
             })
@@ -278,17 +267,14 @@ export const fromPool = (deps: PoolDeps): Effect.Effect<Runtime, never, FileSyst
       Effect.forkIn(scope),
     )
     yield* pool.restarts.pipe(
-      Stream.runForEach((_session) => PubSub.publish(events, { type: "reset" })),
+      Stream.runForEach((session) =>
+        events
+          .status({ status: "offline", reason: `herdr session ${session} restarted` })
+          .pipe(Effect.andThen(events.status({ status: "online" }))),
+      ),
       logStreamEnd("herdr restarts"),
       Effect.forkIn(scope),
     )
-
-    const status: Runtime["status"] = () =>
-      withPlatform(onPath("herdr")).pipe(
-        Effect.map((found) =>
-          found ? { status: "online" as const } : { status: "blocked" as const, reason: "herdr is not on PATH" },
-        ),
-      )
 
     const doctor: NonNullable<Runtime["doctor"]> = (harnesses) => {
       const herdr = (args: ReadonlyArray<string>) =>
@@ -746,7 +732,6 @@ export const fromPool = (deps: PoolDeps): Effect.Effect<Runtime, never, FileSyst
       ...(deps.locate !== undefined && { locate: deps.locate }),
       terminal: HerdrTerminal,
       format: formatHerdrTerminal,
-      status,
       open,
       send,
       read,
@@ -756,7 +741,7 @@ export const fromPool = (deps: PoolDeps): Effect.Effect<Runtime, never, FileSyst
       run,
       agentStatus,
       harnessSessionId,
-      events: RuntimeApi.eventsFrom(events),
+      events: events.events,
       present,
       doctor,
       attach: (target, terminal) => {

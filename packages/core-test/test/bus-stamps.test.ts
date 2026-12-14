@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { Bus, RuntimeReset } from "@vibest/core/bus"
+import { Bus, DrainReleased } from "@vibest/core/bus"
 import { open } from "@vibest/core/database/migration"
 import { Projectors } from "@vibest/core/reactor"
 import { EnvironmentEvent } from "@vibest/schema/environment-event"
@@ -82,14 +82,14 @@ describe("bus stamps", () => {
       )
 
       yield* Deferred.await(pending)
-      const second = yield* Effect.forkChild(bus.publish(RuntimeReset, { runtime: "test" }))
+      const second = yield* Effect.forkChild(bus.publish(DrainReleased, {}))
       yield* Deferred.await(later)
       yield* Deferred.succeed(resume, undefined)
       yield* Fiber.join(first)
       yield* Fiber.join(second)
       assert.deepStrictEqual(
         (yield* PubSub.takeAll(events)).map((event) => event.type),
-        ["project.created", "project.changed", "runtime.reset"],
+        ["project.created", "project.changed", "drain.released"],
       )
     }).pipe(Effect.scoped),
   )

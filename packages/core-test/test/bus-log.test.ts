@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { Bus, RuntimeReset, TerminalExited } from "@vibest/core/bus"
+import { Bus, DrainReleased, TerminalExited } from "@vibest/core/bus"
 import { installBaseline } from "@vibest/core/database/migration"
 import { Projectors } from "@vibest/core/reactor"
 import { ProjectEvent } from "@vibest/schema/project-event"
@@ -57,19 +57,19 @@ describe("log", () => {
 })
 
 const exited = { runtime: "r", terminal: { id: "t" }, processes: [] } as const
-const released = { runtime: "r" } as const
+const released = {} as const
 
 describe("subscribe", () => {
   it.effect("a subscriber of one type retains no other type, and several types keep publish order", () =>
     Effect.gen(function* () {
       const bus = yield* Bus.Service
       const one = yield* bus.subscribe([TerminalExited])
-      const both = yield* bus.subscribe([TerminalExited, RuntimeReset])
+      const both = yield* bus.subscribe([TerminalExited, DrainReleased])
       const all = yield* bus.subscribe()
-      const r1 = yield* bus.publish(RuntimeReset, released)
-      const r2 = yield* bus.publish(RuntimeReset, released)
+      const r1 = yield* bus.publish(DrainReleased, released)
+      const r2 = yield* bus.publish(DrainReleased, released)
       const e1 = yield* bus.publish(TerminalExited, exited)
-      const r3 = yield* bus.publish(RuntimeReset, released)
+      const r3 = yield* bus.publish(DrainReleased, released)
       assert.deepStrictEqual(yield* PubSub.takeAll(one), [e1])
       assert.deepStrictEqual(yield* PubSub.takeAll(both), [r1, r2, e1, r3])
       assert.strictEqual((yield* PubSub.takeAll(all)).length, 4)

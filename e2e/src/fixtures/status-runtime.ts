@@ -27,7 +27,6 @@ const quote = (s: string) => "'" + s.replaceAll("'", "'\\''") + "'"
 const runtime: Omit<Runtime.TypedRuntimeDefinition<typeof Terminal.Type>, "events"> = {
   id: "status-fixture",
   terminal: Terminal,
-  status: () => Effect.succeed({ status: "online" }),
   open: (input) =>
     hc(
       "run",
@@ -88,6 +87,7 @@ export default Plugin.define({
             return Stream.fromIterable(fresh)
           }),
           Stream.map((name) => ({ type: "status", terminal: { id: prefix + name }, status: "idle" }) as const),
+          Stream.prepend([{ type: "runtime", status: { status: "online" } } as const]),
         ),
       })
 

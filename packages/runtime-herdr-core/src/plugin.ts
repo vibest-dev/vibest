@@ -54,7 +54,9 @@ export const plugin = Effect.gen(function* () {
         yield* Machines.mirror(
           context.environment,
           home,
-          definition.events.pipe(Stream.filter((event) => event.type === "reset")),
+          definition.events.pipe(
+            Stream.filter((event) => event.type === "runtime" && event.status.status === "online"),
+          ),
         )
       }),
   })

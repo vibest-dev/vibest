@@ -148,10 +148,13 @@ describe("pane events", () => {
 
       for (let i = 0; i < 10; i++) yield* Effect.yieldNow
       yield* Deferred.succeed(go, undefined)
-      assert.deepStrictEqual(yield* Fiber.join(first), [
-        { type: "reset" },
-        { type: "status", terminal: TerminalRuntime.terminalOf("s", "w1:p2"), status: "done" },
-      ])
+      const [status, done] = yield* Fiber.join(first)
+      assert.strictEqual(status?.type, "runtime")
+      assert.deepStrictEqual(done, {
+        type: "status",
+        terminal: TerminalRuntime.terminalOf("s", "w1:p2"),
+        status: "done",
+      })
     }).pipe(Effect.provide(services)),
   )
 })
@@ -177,7 +180,7 @@ describe("terminal targets", () => {
 })
 
 describe("herdr event stream", () => {
-  it.effect("a failed herdr event stream is logged with its cause and emits reset", () => {
+  it.effect("a failed herdr event stream is logged with its cause", () => {
     const logs: Array<unknown> = []
 
     return Effect.gen(function* () {
@@ -203,9 +206,10 @@ describe("herdr event stream", () => {
         Effect.forkScoped,
       )
       yield* Effect.yieldNow
-      assert.deepStrictEqual(yield* Queue.take(seen), { type: "reset" })
+      assert.strictEqual((yield* Queue.take(seen)).type, "runtime")
       yield* Deferred.succeed(open, undefined)
-      assert.deepStrictEqual(yield* Queue.take(seen), { type: "reset" })
+
+      for (let i = 0; i < 10 && !JSON.stringify(logs).includes("socket closed"); i++) yield* Effect.yieldNow
       assert.include(JSON.stringify(logs), "socket closed")
       assert.strictEqual(yield* Queue.size(seen), 0)
     }).pipe(

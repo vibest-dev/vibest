@@ -147,12 +147,18 @@ const fakeCore = Effect.gen(function* () {
     Stream.runForEach((e) => Queue.offer(seen, e)),
     Effect.forkScoped,
   )
-  assert.deepStrictEqual(yield* Queue.take(seen), { type: "reset" })
+
+  const online = Effect.gen(function* () {
+    for (;;) {
+      const event = yield* Queue.take(seen)
+
+      if (event.type === "runtime" && event.status.status === "online") return
+    }
+  })
 
   const follow = Effect.gen(function* () {
-    yield* runtime.process(terminal)
     const sub = yield* Queue.take(subscribers)
-    assert.deepStrictEqual(yield* Queue.take(seen), { type: "reset" })
+    yield* online
 
     return sub
   })
@@ -172,6 +178,9 @@ const fakeCore = Effect.gen(function* () {
   }
 })
 
+const statusOf = (event: VibestPlugin.Runtime.RuntimeEvent) =>
+  event.type === "runtime" ? event.status.status : event.type
+
 const sentCount = (calls: Ref.Ref<ReadonlyArray<string>>) =>
   Ref.get(calls).pipe(Effect.map((all) => all.filter((m) => m === "terminal.send").length))
 
@@ -183,25 +192,26 @@ const live = <A, E>(
 
 describe("runtime-herdr-core against a fake core", () => {
   live(
-    "missed events drop the subscription; the next snapshot publishes reset",
+    "missed events drop the subscription: the runtime goes offline, then online with the next snapshot",
     Effect.gen(function* () {
       const core = yield* fakeCore
       const first = yield* core.follow
       yield* first.push(MISSED)
+      assert.strictEqual(statusOf(yield* core.next), "offline")
       yield* core.subscriber
-      assert.deepStrictEqual(yield* core.next, { type: "reset" })
+      assert.strictEqual(statusOf(yield* core.next), "online")
     }),
   )
 
   live(
-    "a lost subscription publishes reset at once, then is made again, and its snapshot publishes reset",
+    "a lost subscription takes the runtime offline at once; it is made again, and its snapshot brings it online",
     Effect.gen(function* () {
       const core = yield* fakeCore
       const first = yield* core.follow
       yield* first.close
-      assert.deepStrictEqual(yield* core.next, { type: "reset" })
+      assert.strictEqual(statusOf(yield* core.next), "offline")
       yield* core.subscriber
-      assert.deepStrictEqual(yield* core.next, { type: "reset" })
+      assert.strictEqual(statusOf(yield* core.next), "online")
     }),
   )
 

@@ -1,4 +1,4 @@
-import { Context, Deferred, Effect, HashMap, Layer, Option, PubSub, Ref, Schema } from "effect"
+import { Context, Deferred, Effect, HashMap, Layer, Option, Ref, Schema } from "effect"
 
 import { type Launch, Runtime as R } from "../src/builtin/index.ts"
 
@@ -11,8 +11,6 @@ type FakeTerminal = typeof FakeTerminal.Type
 type Terminal = R.Terminal
 
 type RuntimeError = R.RuntimeError
-
-type RuntimeEvent = R.RuntimeEvent<FakeTerminal>
 
 type AgentStatus = R.AgentStatus
 
@@ -128,7 +126,7 @@ export class FakeRuntime extends Context.Service<
     readonly onKilled: Ref.Ref<(sessions: ReadonlyArray<string>) => Effect.Effect<void>>
     readonly onPrompted: Ref.Ref<(session: string, text: string) => Effect.Effect<void>>
     readonly skipPromptUpdates: Ref.Ref<number>
-    readonly events: PubSub.PubSub<RuntimeEvent>
+    readonly events: R.RuntimeEvents<FakeTerminal>
   }
 >()("test/FakeRuntime") {
   static readonly make = (options: FakeRuntimeOptions) =>
@@ -151,7 +149,10 @@ export class FakeRuntime extends Context.Service<
       const workspaces = yield* Ref.make(HashMap.empty<string, Workspace>())
       const panes = yield* Ref.make(HashMap.empty<string, { readonly workspaceId: string; readonly cwd: string }>())
       const holds = yield* Ref.make(HashMap.empty<HoldMethod, Hold>())
-      const events = yield* PubSub.unbounded<RuntimeEvent>()
+
+      const events = yield* R.makeEvents<FakeTerminal>(
+        options.offline === undefined ? { status: "online" } : { status: "offline", reason: options.offline },
+      )
 
       const onStarted = yield* Ref.make<
         (
@@ -196,7 +197,7 @@ export class FakeRuntime extends Context.Service<
                     yield* (yield* Ref.get(onKilled))([after.vibestSession])
 
                   if (options.statusEvents) {
-                    yield* PubSub.publish(events, {
+                    yield* events.publish({
                       type: "status",
                       terminal: { id },
                       status: after.status,
@@ -383,12 +384,6 @@ export class FakeRuntime extends Context.Service<
         terminal: FakeTerminal,
         format: (t) => t.id,
         ...(!options.noRun && { run }),
-        status: () =>
-          Effect.succeed(
-            options.offline === undefined
-              ? { status: "online" as const }
-              : { status: "offline" as const, reason: options.offline },
-          ),
         open: (input) =>
           call(
             "open",
@@ -527,7 +522,7 @@ export class FakeRuntime extends Context.Service<
               return { running: true }
             }),
           ),
-        events: R.eventsFrom(events),
+        events: events.events,
         harnessSessionId: (terminal) =>
           call(
             "harnessSessionId",
@@ -586,7 +581,7 @@ export class FakeRuntime extends Context.Service<
 
               yield* kill(gone)
 
-              if (options.statusEvents) yield* PubSub.publish(events, { type: "exited", terminal: { id: terminal.id } })
+              if (options.statusEvents) yield* events.publish({ type: "exited", terminal: { id: terminal.id } })
             }),
           ),
         present: (terminal, info) =>

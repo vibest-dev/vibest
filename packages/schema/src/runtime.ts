@@ -1,5 +1,7 @@
 import { Schema } from "effect"
 
+import { ephemeral } from "./event.ts"
+
 export * as Runtime from "./runtime.ts"
 
 export const Status = Schema.Struct({
@@ -10,6 +12,10 @@ export const Status = Schema.Struct({
 }).annotate({ identifier: "RuntimeStatus" })
 
 export type Status = typeof Status.Type
+
+export const Event = {
+  Status: ephemeral({ type: "runtime.status", schema: Status.fields }),
+}
 
 export const CheckInput = Schema.Struct({ harnesses: Schema.Array(Schema.String) }).annotate({
   identifier: "RuntimeCheckInput",

@@ -4,7 +4,7 @@ import { ListScope } from "@vibest/core/environment/remote"
 import { Identity } from "@vibest/core/identity"
 import type { RemoteScope } from "@vibest/core/remote/sql"
 import { RemoteStore } from "@vibest/core/remote/store"
-import { Runtimes, runtimesHere } from "@vibest/core/runtime/registry"
+import { Runtimes } from "@vibest/core/runtime/registry"
 import { VibestApi } from "@vibest/protocol/api"
 import { Forbidden } from "@vibest/protocol/errors"
 import { Caller, type CallerIdentity } from "@vibest/protocol/middleware"
@@ -94,7 +94,7 @@ export const RemoteHandler = HttpApiBuilder.group(VibestApi, "server.remote", (h
 
           if (id !== self.id) yield* remoteStore.noteRemote({ id, name, callsMe })
 
-          return { environmentId: self.id, name: self.name, version, kind, runtimes: yield* runtimesHere(runtimes) }
+          return { environmentId: self.id, name: self.name, version, kind, runtimes: yield* runtimes.here }
         }),
       )
       .handle("remote.run", ({ payload }) =>

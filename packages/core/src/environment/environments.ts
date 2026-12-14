@@ -136,7 +136,6 @@ const make = Effect.gen(function* () {
   const runtimes = yield* Runtimes.Service
   const entries = new Map<Environment.Id, Entry>()
   const fibers = new Map<Environment.Id, Fiber.Fiber<void>>()
-  const there = new Map<Environment.Id, { readonly runtimes: ReadonlyArray<RuntimeStatus> }>()
 
   const noted = new Map<
     Environment.Id,
@@ -146,8 +145,10 @@ const make = Effect.gen(function* () {
   const lock = yield* KeyedMutex.make<Environment.Id>()
   const changes = yield* PubSub.unbounded<EnvironmentChange>()
 
-  const heard = (environmentId: Environment.Id, runtimes: ReadonlyArray<RuntimeStatus> | undefined) =>
-    Effect.sync(() => void there.set(environmentId, { runtimes: runtimes ?? [] }))
+  const heard = (environmentId: Environment.Id, rows: ReadonlyArray<RuntimeStatus> | undefined) =>
+    runtimes.heard(environmentId, rows ?? [])
+
+  const reported = (environmentId: Environment.Id) => Effect.map(runtimes.at(environmentId), (rows) => rows ?? [])
 
   const entryOf = (row: EnvironmentRow): Entry => ({
     ...(entries.get(row.environmentId) ?? { status: "connecting" as const }),
@@ -160,7 +161,7 @@ const make = Effect.gen(function* () {
 
       const fired = yield* plugins.environment(
         hook,
-        { ...info(entry), runtimes: there.get(row.environmentId)?.runtimes ?? [] },
+        { ...info(entry), runtimes: yield* reported(row.environmentId) },
         runtime,
       )
 
@@ -182,8 +183,8 @@ const make = Effect.gen(function* () {
     })
 
   const coreNotes = ({ name, environmentId }: EnvironmentRow) =>
-    Effect.map(runtimes.all, (here) =>
-      (there.get(environmentId)?.runtimes ?? [])
+    Effect.map(Effect.zip(runtimes.all, reported(environmentId)), ([here, there]) =>
+      there
         .filter((r) => !here.some((h) => h.id === r.runtime && h.locate !== undefined))
         .map((r): PluginNote => ({ message: cannotShow(name, shownKind(here, r.runtime)) })),
     )
@@ -206,21 +207,21 @@ const make = Effect.gen(function* () {
     const label = shownKind(here, kind)
 
     if (row === undefined || locate === undefined) return { terminals: NONE, note: cannotShow(name, label) }
-    const seen = there.get(environmentId)
-    const reported = seen?.runtimes.find((r) => r.runtime === kind)
+    const seen = yield* runtimes.at(environmentId)
+    const status = seen?.find((r) => r.runtime === kind)
 
-    if (reported?.link === undefined)
+    if (status?.link === undefined)
       return {
         terminals: NONE,
         note:
           seen === undefined
             ? `${name} has not answered since vibestd started`
-            : reported === undefined
+            : status === undefined
               ? `${name} has no ${kind} runtime`
-              : `${kind} on ${name} is ${reported.status}${reported.reason ? ` (${reported.reason})` : ""}`,
+              : `${kind} on ${name} is ${status.status}${status.reason ? ` (${status.reason})` : ""}`,
       }
 
-    const found = yield* locate({ environmentName: row.name, target: row.target, link: reported.link }, sessions).pipe(
+    const found = yield* locate({ environmentName: row.name, target: row.target, link: status.link }, sessions).pipe(
       Effect.catchCause((cause) =>
         Effect.succeed({
           missing: false,
@@ -350,6 +351,15 @@ const make = Effect.gen(function* () {
       yield* link.ack([item.itemId])
     })
 
+  const changed = (row: EnvironmentRow, status: RuntimeStatus) =>
+    Effect.gen(function* () {
+      const before = (yield* reported(row.environmentId)).find((r) => r.runtime === status.runtime)
+      yield* runtimes.report(row.environmentId, status)
+
+      if (status.status === "online" && before?.status !== "online")
+        yield* lock.withLock(row.environmentId)(fire(entryOf(row), "connect.after", status.runtime))
+    })
+
   type First = {
     readonly row: EnvironmentRow
     readonly opened: Link.Opened
@@ -379,6 +389,16 @@ const make = Effect.gen(function* () {
       if (first === undefined)
         yield* Effect.forkScoped(lock.withLock(row.environmentId)(fire(entryOf(row), "connect.after")))
       const link = opened.link
+
+      yield* link.events(["runtime.status"]).pipe(
+        Stream.runForEach((item) => (item.type === "runtime.status" ? changed(row, item.data) : Effect.void)),
+        Effect.catchCause((cause) =>
+          Cause.hasInterruptsOnly(cause)
+            ? Effect.failCause(cause)
+            : Effect.logWarning(`${row.name}'s runtime status changes stopped reaching this vibestd`, cause),
+        ),
+        Effect.forkScoped,
+      )
 
       const outbox = link.outbox.pipe(
         Stream.runForEach((item) => receive(row, link, item)),
@@ -502,10 +522,10 @@ const make = Effect.gen(function* () {
       rows,
       (environment) =>
         Effect.gen(function* () {
-          const runtimes = there.get(environment.environmentId)?.runtimes ?? []
+          const rows = yield* reported(environment.environmentId)
 
           const here = yield* Effect.forEach(
-            runtimes,
+            rows,
             (r) =>
               (environment.status === "connected"
                 ? look(environment.environmentId, r.runtime, new Map())
@@ -518,7 +538,7 @@ const make = Effect.gen(function* () {
             kept.notes.map((note) => ({ ...note, at: kept.at })),
           )
 
-          return EnvironmentInfo.listed(environment, runtimes, here, notes)
+          return EnvironmentInfo.listed(environment, rows, here, notes)
         }),
       { concurrency: "unbounded" },
     ),
@@ -759,7 +779,7 @@ const make = Effect.gen(function* () {
           if (!(yield* remoteStore.removeEnvironment(environmentId))) return yield* notFound(environmentId)
           yield* PubSub.publish(changes, EnvironmentChanges.Removed({ environmentId }))
           const notes = yield* fire(last ?? entryOf(row), "remove.after")
-          there.delete(environmentId)
+          yield* runtimes.forget(environmentId)
           noted.delete(environmentId)
 
           for (const key of unrepaired.keys()) if (key.startsWith(`${environmentId}\0`)) unrepaired.delete(key)

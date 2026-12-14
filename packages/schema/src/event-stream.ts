@@ -5,6 +5,7 @@ import { Environment } from "./environment.ts"
 import { Event } from "./event.ts"
 import { Issue } from "./issue.ts"
 import { Project } from "./project.ts"
+import { Runtime } from "./runtime.ts"
 import { Server } from "./server.ts"
 import { HarnessEvent, Session } from "./session.ts"
 
@@ -18,6 +19,7 @@ export const ViewEvents = Event.inventory(
   Session.Event.Removed,
   Session.Event.Status,
   Environment.Event.Updated,
+  Runtime.Event.Status,
   HarnessEvent.Updated,
   Issue.Event.Updated,
 )
