@@ -51,4 +51,5 @@ the tarballs `pnpm verify --packs <dir>` kept; it packs nothing. It checks `<dir
 published package, that each holds what its package.json declares (files, bin, main, exports, the harness plugins) and
 `<version>`, installs `@vibest/cli` with this platform's binary package from them into an empty npm prefix and checks
 that `vibest --version` prints `<version>`. It writes `publish-order` (dependencies first), which the publish job
-publishes in that order, or checks an existing one. No harness, no model.
+publishes in that order, or checks an existing one. No harness, no model. With `--libraries` it checks only the
+`@vibest/schema` and `@vibest/plugin` tarballs and installs nothing; CI runs that on each pull request.
