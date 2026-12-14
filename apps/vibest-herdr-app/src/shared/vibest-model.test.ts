@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 
-import { cannotWatch, MODS_OUTDATED, NOT_CONNECTED, REFUSED, refusalNote } from "./vibest-model.ts"
+import { environmentOf, LOCAL, MINI, mockState, sessionOf } from "./vibest-mock.ts"
+import { cannotWatch, hiddenTerminalNote, MODS_OUTDATED, NOT_CONNECTED, REFUSED, refusalNote } from "./vibest-model.ts"
 
 describe("watch notes", () => {
   it("tells the person to update the mods when vibest refuses their protocol", () => {
@@ -15,5 +16,21 @@ describe("watch notes", () => {
   it("counts every failed connection as not watching, and waiting or live as watching", () => {
     expect([NOT_CONNECTED, MODS_OUTDATED, REFUSED].map(cannotWatch)).toEqual([true, true, true])
     expect(["", "Connecting…", "Reconnecting to vibest…"].map(cannotWatch)).toEqual([false, false, false])
+  })
+})
+
+describe("hiddenTerminalNote", () => {
+  it("gives vibest's note on why the terminal's runtime is not visible here, and none for a session without a terminal", () => {
+    const note = "hc on mini is offline"
+    const mini = { ...environmentOf(MINI, "mini", "connected"), here: [{ runtime: "hc", visible: false, note }] }
+    const state = { ...mockState(0), localEnvironmentId: LOCAL, environments: [mini] }
+
+    const running = sessionOf({
+      environmentId: MINI,
+      terminal: { runtime: "hc", environmentId: MINI, target: { address: "t2" } },
+    })
+
+    expect(hiddenTerminalNote(state, running.session)).toBe(note)
+    expect(hiddenTerminalNote(state, sessionOf({ environmentId: MINI }).session)).toBeNull()
   })
 })
