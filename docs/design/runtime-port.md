@@ -98,7 +98,8 @@ marks the runtime offline, logs and resubscribes with capped exponential backoff
 
 vibestd keeps one table of runtime statuses keyed by environment and runtime
 ([registry](../../packages/core/src/runtime/registry.ts)). This environment's rows come from each runtime's `events`,
-with the runtime's `link()` read when it comes online; another environment's rows come from its `remote.hello` and
+with the runtime's `link()` read when it comes online and again for each `remote.hello` it answers, because a link
+describes a live server that can start after the runtime came online; another environment's rows come from its `remote.hello` and
 then from its `runtime.status` events over the open link (a lost link leaves them). `server.ping`, `vibest doctor`,
 `vibest environment ls`, the online check before a launch, terminal views of other environments and reconcile read
 the table; nothing calls the runtime to ask. The one exception is the online check before a launch: when the row is
