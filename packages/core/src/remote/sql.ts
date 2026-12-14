@@ -1,8 +1,9 @@
 import type { Environment } from "@vibest/schema/environment"
 import { EnvironmentEvent } from "@vibest/schema/environment-event"
 import { type SessionActor } from "@vibest/schema/event"
-import { randomId, SessionId } from "@vibest/schema/id"
+import { SessionId } from "@vibest/schema/id"
 import { Effect } from "effect"
+import type { SecureRandom } from "effect/crypto"
 import type { SqlClient, Statement } from "effect/sql"
 
 import type { Bus } from "../bus.ts"
@@ -50,6 +51,7 @@ export const ofRemote = (sql: SqlClient.SqlClient, session: Statement.Fragment, 
 export const queueForRemote = (
   sql: SqlClient.SqlClient,
   publish: Bus.Interface["publish"],
+  random: SecureRandom.SecureRandom["Service"],
   remote: Environment.Id,
   recipientSession: string | null,
   row: {
@@ -82,7 +84,7 @@ export const queueForRemote = (
     yield* publish(
       EnvironmentEvent.OutboxQueued,
       {
-        itemId: randomId(),
+        itemId: yield* random.uuidV4(),
         environmentId: remote,
         sessionId: SessionId.make(row.sessionId),
         recipientSessionId: SessionId.make(recipientSession),

@@ -3,7 +3,6 @@ import { cliHeaders } from "@vibest/client/client"
 import { withHeaders } from "@vibest/client/unix-http"
 import { Environment } from "@vibest/schema/environment"
 import type { EventStream } from "@vibest/schema/event-stream"
-import { randomId } from "@vibest/schema/id"
 import {
   classifyChassisType,
   classifyDarwinModel,
@@ -11,7 +10,7 @@ import {
   parseIoregProductName,
   probeEnvironmentKind,
 } from "@vibest/server/environment/kind"
-import { until, untilVirtual } from "@vibest/testkit/fakes"
+import { until, untilVirtual, newUuid } from "@vibest/testkit/fakes"
 import { machineName, Net, repoStack, ssh } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
 import { fakeHandle } from "@vibest/util/fakes/fake-handle"
@@ -228,7 +227,7 @@ describe("environment kind across server.ping, server.connected, environment.lis
       yield* a.db.remote.addEnvironment({
         name: Environment.Name.make("offline-box"),
         target: ssh("offline-host"),
-        environmentId: Environment.Id.make(randomId()),
+        environmentId: Environment.Id.make(newUuid()),
       })
 
       const listed = yield* until(

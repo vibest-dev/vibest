@@ -3,6 +3,7 @@ import { type Actor } from "@vibest/schema/event"
 import { type Delivery, InboxRow, RequestConflict, type InboxStatus } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
 import { Clock, Effect, Match, Schema } from "effect"
+import type { SecureRandom } from "effect/crypto"
 import type { SqlClient, Statement } from "effect/sql"
 
 import { openOrphanAttention, resolveOpenAttention } from "../attention/sql.ts"
@@ -292,6 +293,7 @@ export const endUnanswered = (
 export const insertInboxRow = (
   sql: SqlClient.SqlClient,
   publish: Bus.Interface["publish"],
+  random: SecureRandom.SecureRandom["Service"],
   row: NewInboxRow,
   at?: number,
 ) =>
@@ -299,13 +301,13 @@ export const insertInboxRow = (
     const heir = yield* nearestAlive(sql, row.sessionId)
 
     if (heir === undefined) {
-      yield* openOrphanAttention(sql, publish, row.sessionId, row.text)
+      yield* openOrphanAttention(sql, publish, random, row.sessionId, row.text)
 
       return undefined
     }
 
     if ("remote" in heir) {
-      yield* queueForRemote(sql, publish, heir.remote, heir.session, {
+      yield* queueForRemote(sql, publish, random, heir.remote, heir.session, {
         sessionId: row.sessionId,
         text: row.text,
         type: "notice",
@@ -329,6 +331,7 @@ export const insertInboxRow = (
 export const tellSender = (
   sql: SqlClient.SqlClient,
   publish: Bus.Interface["publish"],
+  random: SecureRandom.SecureRandom["Service"],
   sender: string,
   content: string,
 ) =>
@@ -336,7 +339,7 @@ export const tellSender = (
     if ((yield* sql`SELECT 1 FROM session WHERE id = ${sender}`).length === 0) return
 
     if (yield* noticeTo(sql, publish, sender, content)) return
-    yield* insertInboxRow(sql, publish, { sessionId: sender, text: content })
+    yield* insertInboxRow(sql, publish, random, { sessionId: sender, text: content })
   })
 
 export const confirm = (sql: SqlClient.SqlClient, bus: Bus.Interface, sessionId: string, execution: number) =>

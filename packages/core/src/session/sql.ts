@@ -5,7 +5,6 @@ import {
   type ProcessEndReason,
   type Actor,
 } from "@vibest/schema/event"
-import { Identifier } from "@vibest/schema/identifier"
 import type { PageRequest } from "@vibest/schema/page"
 import { Routing } from "@vibest/schema/plugin"
 import { ProcessEvent } from "@vibest/schema/process-event"
@@ -13,7 +12,7 @@ import type { Project } from "@vibest/schema/project"
 import { type AgentStatus, Session, SessionNotFound } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
 import { canonicalTarget, TerminalTarget } from "@vibest/schema/terminal"
-import { Clock, Effect, Schema } from "effect"
+import { Effect, Schema } from "effect"
 import type { SqlClient, Statement } from "effect/sql"
 
 import { resolveOpenAttention } from "../attention/sql.ts"
@@ -741,10 +740,6 @@ export const sessionSql = (
       return rows.filter((r) => !moving.has(r.id))
     })
 
-  const ids = Identifier.make()
-
-  const unusedId = Clock.currentTimeMillis.pipe(Effect.map((at) => Session.Id.make(`ses_${ids.descending(at)}`)))
-
   const fromCurrentHarness = (sessionId: string, current: number, reporter?: number, pid?: number) =>
     Effect.gen(function* () {
       const processes = yield* sql<{
@@ -820,7 +815,6 @@ export const sessionSql = (
     processesAt,
     lastProjectTerminal,
     leftTerminal,
-    unusedId,
     fromCurrentHarness,
     canResumeConversation,
     latestReply,

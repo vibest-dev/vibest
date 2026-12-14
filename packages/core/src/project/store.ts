@@ -1,4 +1,3 @@
-import { Identifier } from "@vibest/schema/identifier"
 import { type PageRequest, pageOf } from "@vibest/schema/page"
 import { Project } from "@vibest/schema/project"
 import { ProjectEvent } from "@vibest/schema/project-event"
@@ -8,6 +7,8 @@ import { Clock, Context, Effect, Layer } from "effect"
 import { Bus, SessionChanged } from "../bus.ts"
 import { Database } from "../database/database.ts"
 import { type RepositoryRow } from "../database/rows.ts"
+import { PlatformNode } from "../effect/platform.ts"
+import { identifierSequence } from "../identifier.ts"
 import { Projectors } from "../reactor.ts"
 import { projectsFrom } from "./info.ts"
 import { projectSql, repositoriesOf, unarchive } from "./sql.ts"
@@ -22,7 +23,7 @@ export const make = Effect.gen(function* () {
   const { sql } = yield* Database.Service
   const { publish, transaction: tx } = yield* Bus.Service
   const { changedRepositories } = projectSql(sql)
-  const ids = Identifier.make()
+  const nextId = yield* identifierSequence("ascending")
 
   return {
     projectAt: Effect.fn("ProjectStore.projectAt")((root: string) =>
@@ -38,7 +39,7 @@ export const make = Effect.gen(function* () {
     createProject: Effect.fn("ProjectStore.createProject")(
       (directory: string, repositories: ReadonlyArray<RepositoryRow>) =>
         Effect.gen(function* () {
-          const fresh = Project.Id.make(`prj_${ids.ascending(yield* Clock.currentTimeMillis)}`)
+          const fresh = Project.Id.make(`prj_${yield* nextId(yield* Clock.currentTimeMillis)}`)
 
           return yield* tx(
             Effect.gen(function* () {
@@ -183,5 +184,5 @@ export const layer = Layer.effect(Service, make)
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [Database.node, Bus.node, Projectors.node],
+  deps: [Database.node, Bus.node, Projectors.node, PlatformNode.secureRandom],
 })

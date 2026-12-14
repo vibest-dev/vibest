@@ -4,8 +4,7 @@ import { Inbound } from "@vibest/core/environment/inbound"
 import { sessionHeaders } from "@vibest/protocol/protocol"
 import { Environment } from "@vibest/schema/environment"
 import { ENVIRONMENT_ID_HEADER } from "@vibest/schema/headers"
-import { randomId } from "@vibest/schema/id"
-import { until, newSessionId } from "@vibest/testkit/fakes"
+import { until, newSessionId, newUuid } from "@vibest/testkit/fakes"
 import { peerRow, repoStack, twoMachines } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
 import { Effect, Stream } from "effect"
@@ -71,7 +70,7 @@ describe("a Send retried with the same request across environments", () => {
       yield* arrived(1)
 
       yield* b.db.session.archive(middle)
-      const pastEnded = randomId()
+      const pastEnded = newUuid()
       yield* sendTwice(child, middle, pastEnded)
       yield* arrived(2)
       yield* sendTwice(child, middle, pastEnded)
@@ -84,12 +83,12 @@ describe("a Send retried with the same request across environments", () => {
     () =>
       Effect.gen(function* () {
         const b = yield* repoStack()
-        const remote = Environment.Id.make(randomId())
+        const remote = Environment.Id.make(newUuid())
         const recipients = Array.from({ length: 2500 }, () => newSessionId())
         yield* b.as(remote, "p1")
 
         for (const recipient of recipients)
-          yield* b.db.remote.sendToRemote(newSessionId(), remote, recipient, "x", randomId())
+          yield* b.db.remote.sendToRemote(newSessionId(), remote, recipient, "x", newUuid())
         const inbound = yield* b.run(Inbound.Service)
         const reads: Array<string> = []
 

@@ -1,6 +1,7 @@
 import type { Environment } from "@vibest/schema/environment"
-import { ID, randomId } from "@vibest/schema/id"
+import { ID } from "@vibest/schema/id"
 import { Clock, Effect } from "effect"
+import { SecureRandom } from "effect/crypto"
 import { SqlClient, type SqlError } from "effect/sql"
 
 import { environmentMigration } from "./migration/20261213000000-environment.ts"
@@ -36,7 +37,8 @@ export const installBaseline = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient
 
   for (const statement of [...LOG_SCHEMA, ...PROJECTION_SCHEMA, ...AUTOMATION_SCHEMA]) yield* sql.unsafe(statement)
-  yield* sql`INSERT INTO kv (key, value) VALUES ('event_log', ${randomId()})`
+  const random = yield* SecureRandom.SecureRandom
+  yield* sql`INSERT INTO kv (key, value) VALUES ('event_log', ${yield* random.uuidV4()})`
 })
 
 const identityMismatch = () =>

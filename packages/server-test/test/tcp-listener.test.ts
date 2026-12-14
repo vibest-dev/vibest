@@ -17,13 +17,14 @@ import {
   MINIMAL_ANSWER,
   PREFER_HEADER,
 } from "@vibest/schema/headers"
-import { randomId, SessionId } from "@vibest/schema/id"
+import { SessionId } from "@vibest/schema/id"
 import { EdgeMutual } from "@vibest/schema/session"
 import { PROTOCOL } from "@vibest/schema/version"
 import * as TcpListener from "@vibest/server/tcp-listener"
-import { makeRepository, until } from "@vibest/testkit/fakes"
+import { makeRepository, until, newUuid } from "@vibest/testkit/fakes"
 import { asEntry, client } from "@vibest/testkit/rpc-helpers"
 import { Effect, Predicate, Schema } from "effect"
+import { SecureRandom } from "effect/crypto"
 
 import { httpRequest, servedWithTcp } from "./http-fixture.ts"
 
@@ -115,8 +116,11 @@ describe("the TCP listener", () => {
       assert.strictEqual(info.url, `http://127.0.0.1:${info.port}`)
       assert.isAbove(info.port, 0)
       assert.match(info.token, /^[a-f0-9]{64}$/)
+      assert.strictEqual(info.token, "ab".repeat(32))
       assert.strictEqual(info.protocol, PROTOCOL)
-    }).pipe(Effect.provide(servedWithTcp())),
+    }).pipe(
+      Effect.provide(servedWithTcp({ crypto: () => SecureRandom.make((size) => new Uint8Array(size).fill(171)) })),
+    ),
   )
 
   it.live("rejects a missing or wrong bearer token with 401 and any Origin header with 403", () =>
@@ -173,7 +177,7 @@ describe("the TCP listener", () => {
 
       assert.strictEqual(named.status, 403)
       assert.strictEqual(JSON.parse(named.body)._tag, "InvalidCaller")
-      const environmentId = randomId()
+      const environmentId = newUuid()
 
       const addressed = yield* httpReq(
         info.port,

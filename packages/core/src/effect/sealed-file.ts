@@ -1,4 +1,4 @@
-import { Config, Data, Effect, FileSystem, Layer, Option, Path, Result, Schema } from "effect"
+import { Config, Data, Effect, FileSystem, Option, Path, Result, Schema } from "effect"
 import { Aead, SecureRandom } from "effect/crypto"
 import { Base64 } from "effect/encoding"
 
@@ -54,8 +54,6 @@ export const decodeKey = (text: string, message: string) =>
   decodeBase64(standardBase64(text), message).pipe(
     Effect.flatMap((bytes) => (bytes.length === KEY_BYTES ? Effect.succeed(bytes) : Effect.fail(failure(message)))),
   )
-
-const crypto = Aead.layerWebCrypto.pipe(Layer.provideMerge(SecureRandom.layerWebCrypto))
 
 export const make = (options: Options) =>
   Effect.gen(function* () {
@@ -141,4 +139,4 @@ export const make = (options: Options) =>
       })
 
     return { readPrivate, seal, open } satisfies Interface
-  }).pipe(Effect.provide(crypto))
+  })

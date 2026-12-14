@@ -1,10 +1,8 @@
 import { EndpointNotFound, Unknown, UnsupportedMediaType } from "@vibest/protocol/errors"
-import { Cause, Effect, Predicate, Schema } from "effect"
+import { Cause, Effect, Predicate, Random, Schema } from "effect"
 import { HttpRouter, HttpServerError, HttpServerRequest, HttpServerResponse } from "effect/http"
 
 const respond = HttpServerResponse.schemaJson(Schema.Union([Unknown, EndpointNotFound, UnsupportedMediaType]))
-
-const randomRef = () => `err_${Math.random().toString(16).slice(2, 10)}`
 
 const pathOf = (url: string) => url.split("?", 1)[0]!
 
@@ -37,7 +35,7 @@ export const frameworkResponseLayer = HttpRouter.middleware(
             return yield* Effect.failCause(Cause.combine(cause, Cause.die(body)))
           }
 
-          const ref = randomRef()
+          const ref = `err_${(yield* Random.next).toString(16).slice(2, 10)}`
           yield* Effect.logError("request failed", cause).pipe(
             Effect.annotateLogs({ ref, route: `${request.method} ${request.url}` }),
           )

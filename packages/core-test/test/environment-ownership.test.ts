@@ -48,14 +48,16 @@ const services = Effect.all({
 })
 
 const appendTo = (sql: SqlClient.SqlClient) => {
-  const ids = Identifier.make()
+  let counter = 0
 
   return (aggregate: string, type: string, data: Schema.JsonObject, created = 1) =>
     Effect.gen(function* () {
       const [row] = yield* sql<{ seq: number }>`INSERT INTO event_sequence VALUES (${aggregate},1)
       ON CONFLICT (aggregate_id) DO UPDATE SET seq=seq+1 RETURNING seq`
 
-      yield* sql`INSERT INTO event (id,aggregate_id,seq,created,type,data) VALUES (${"evt_" + ids.ascending()},${aggregate},${row!.seq},${created},${type},${JSON.stringify(data)})`
+      const id = `evt_${Identifier.encode(false, created, ++counter, "00000000000000")}`
+      yield* sql`INSERT INTO event (id,aggregate_id,seq,created,type,data)
+        VALUES (${id},${aggregate},${row!.seq},${created},${type},${JSON.stringify(data)})`
     })
 }
 

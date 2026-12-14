@@ -10,6 +10,7 @@ import { SessionEvent } from "@vibest/schema/session-event"
 import type { TerminalTarget } from "@vibest/schema/terminal"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Clock, Context, Effect, Layer, Predicate } from "effect"
+import { SecureRandom } from "effect/crypto"
 
 import { Bus } from "../bus.ts"
 import { Database } from "../database/database.ts"
@@ -24,6 +25,8 @@ import {
   type ProcessStart,
   type RunBefore,
 } from "../database/rows.ts"
+import { PlatformNode } from "../effect/platform.ts"
+import { identifierSequence } from "../identifier.ts"
 import {
   claimedIds,
   confirm,
@@ -70,10 +73,17 @@ export type SessionFilter = {
 
 export const make = Effect.gen(function* () {
   const { sql } = yield* Database.Service
+  const random = yield* SecureRandom.SecureRandom
   const bus = yield* Bus.Service
   const { publish, afterCommit, transaction: tx } = bus
   const sessionLive = yield* SessionLive.Service
   const now = Clock.currentTimeMillis
+  const nextId = yield* identifierSequence("descending")
+
+  const unusedId = Effect.gen(function* () {
+    return Session.Id.make(`ses_${yield* nextId(yield* now)}`)
+  })
+
   const moving = new Set<string>()
   const session = sessionSql(sql, bus, sessionLive, moving)
 
@@ -100,7 +110,6 @@ export const make = Effect.gen(function* () {
     applyTransition,
     setStatus,
     liveSessionsAt,
-    unusedId,
     fromCurrentHarness,
     canResumeConversation,
   } = session
@@ -765,7 +774,7 @@ export const make = Effect.gen(function* () {
           yield* finishExecution(id, execution, { outcome: "not_started" })
           yield* dropUnsent(sql, bus, id, "the session did not start")
 
-          if (notice !== undefined) yield* insertInboxRow(sql, publish, { sessionId: id, text: notice })
+          if (notice !== undefined) yield* insertInboxRow(sql, publish, random, { sessionId: id, text: notice })
 
           return process === undefined || (yield* endProcess(id, "launch_failed", at, process))
         }),
@@ -815,7 +824,7 @@ export const make = Effect.gen(function* () {
 
           yield* finishExecution(id, execution, { outcome: "not_started", failure: { message } })
 
-          if (!(yield* isRoot(id))) yield* insertInboxRow(sql, publish, { sessionId: id, text: message })
+          if (!(yield* isRoot(id))) yield* insertInboxRow(sql, publish, random, { sessionId: id, text: message })
 
           return true
         }),
@@ -924,7 +933,8 @@ export const make = Effect.gen(function* () {
 
             if (wrote && end.outcome === "succeeded") yield* confirm(sql, bus, id, execution)
 
-            if (notice !== undefined) yield* insertInboxRow(sql, publish, { sessionId: id, text: notice }, stamp)
+            if (notice !== undefined)
+              yield* insertInboxRow(sql, publish, random, { sessionId: id, text: notice }, stamp)
           }),
         ).pipe(Effect.orDie),
     ),
@@ -949,5 +959,5 @@ export const layer = Layer.effect(Service, make)
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [Database.node, Bus.node, Projectors.node, SessionLive.node],
+  deps: [Database.node, Bus.node, Projectors.node, PlatformNode.secureRandom, SessionLive.node],
 })

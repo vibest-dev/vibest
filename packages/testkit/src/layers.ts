@@ -12,7 +12,7 @@ import { LayerNode } from "@vibest/util/layer-node"
 import { Effect, Layer, Stream } from "effect"
 import { SqlClient } from "effect/sql"
 
-import { memorySqlite, services } from "./bun.ts"
+import { memorySqlOnly, memorySqlite, services } from "./bun.ts"
 
 export const platform = LayerNode.make({ name: "test/Platform", layer: services, deps: [] })
 
@@ -53,7 +53,7 @@ const replayChecked = Layer.effectDiscard(
   }),
 )
 
-export const checkedSqlite = replayChecked.pipe(Layer.provideMerge(memorySqlite))
+export const checkedSqlite = replayChecked.pipe(Layer.provideMerge(memorySqlOnly))
 
 export const base: LayerNode.Replacements = [
   PlatformNode.fileSystem.replace(platform),

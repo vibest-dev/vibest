@@ -5,10 +5,9 @@ import { caseFoldedWorktrees } from "@vibest/core/paths"
 import { RepositoryUrl } from "@vibest/core/project/repository-url"
 import { ProjectStore } from "@vibest/core/project/store"
 import { type RunInput, Session as CoreSession } from "@vibest/core/session"
-import { randomId } from "@vibest/schema/id"
 import { Session } from "@vibest/schema/session"
 import type { SessionStart } from "@vibest/schema/session-event"
-import { newSessionId, tempDirectory } from "@vibest/testkit/fakes"
+import { newSessionId, tempDirectory, newUuid } from "@vibest/testkit/fakes"
 import { COMMIT, entryOn, REMOTE, REPOSITORY, twoMachines } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
 import { databaseWithBusAndSql, testIdentityLayer } from "@vibest/testkit/unit-helpers"
@@ -58,7 +57,7 @@ const inboundOn = Effect.gen(function* () {
 
   const sync = (start: SessionStart) =>
     inbound
-      .run(randomId(), "aproj", undefined, { agent: "general", title: "x", start, prompt: "x", requestId: randomId() })
+      .run(newUuid(), "aproj", undefined, { agent: "general", title: "x", start, prompt: "x", requestId: newUuid() })
       .pipe(
         Effect.match({
           onFailure: (error) => ({ refused: error.message }),

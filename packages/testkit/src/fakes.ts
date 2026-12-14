@@ -21,7 +21,6 @@ import { SessionStore } from "@vibest/core/session/store"
 import * as Platform from "@vibest/platform-bun/bun"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { SessionId } from "@vibest/schema/id"
-import { Identifier } from "@vibest/schema/identifier"
 import { Layout } from "@vibest/schema/layout"
 import { Server } from "@vibest/schema/server"
 import { readServerInfo } from "@vibest/server/serve"
@@ -34,7 +33,7 @@ import { agentsLayer } from "./agents.ts"
 
 export const VERSION = "0.0.0-local"
 
-export const newSessionId = () => `ses_${Identifier.make().descending()}`
+export { newSessionId, newUuid } from "./ids.ts"
 
 export {
   agentsLayer,

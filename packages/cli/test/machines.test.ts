@@ -11,10 +11,10 @@ import { servePipe } from "@vibest/platform-bun/pipe-server"
 import { peerHeaders } from "@vibest/protocol/protocol"
 import { Environment, type OutboxItem, PROMPT_MAX } from "@vibest/schema/environment"
 import { ENVIRONMENT_ID_HEADER, SESSION_HEADER } from "@vibest/schema/headers"
-import { randomId, SessionId } from "@vibest/schema/id"
+import { SessionId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import { controlPath, REMOTE_LINE, sshArgv, wantsLogin } from "@vibest/server/environment/ssh"
-import { until, untilVirtual, yieldToIo } from "@vibest/testkit/fakes"
+import { until, untilVirtual, yieldToIo, newUuid } from "@vibest/testkit/fakes"
 import {
   A_ENTRY,
   COMMIT,
@@ -87,7 +87,7 @@ describe("the remote caller", () => {
       const layout = yield* Layout
       const self = yield* Identity.Service
       const client = yield* pipeToSocket(layout.socket)
-      const remote = Environment.Id.make(randomId())
+      const remote = Environment.Id.make(newUuid())
       const as = <A, E, R>(effect: Effect.Effect<A, E, R>) => withHeaders(effect, peerHeaders(remote))
       assert.strictEqual(
         failureTag(yield* Effect.exit(as(client["server.session"]["session.list"]({ headers: {}, query: {} })))),
@@ -145,7 +145,7 @@ describe("the remote caller", () => {
           client["server.remote"]["remote.hello"]({
             payload: { environmentId: remote, name: "x", callsMe: Environment.Name.make("y") },
           }),
-          peerHeaders(randomId()),
+          peerHeaders(newUuid()),
         ),
       )
 
@@ -227,14 +227,14 @@ describe("environment add, ls and rm", () => {
       const second = yield* Effect.flip(
         withHeaders(b.raw["server.harness"]["harness.list"](), {
           ...peerHeaders(a.id),
-          [ENVIRONMENT_ID_HEADER]: randomId(),
+          [ENVIRONMENT_ID_HEADER]: newUuid(),
         }),
       )
 
       assert.strictEqual(second._tag, "Forbidden")
 
       const unknown = yield* Effect.flip(
-        a.on(Environment.Id.make(randomId()), a.raw["server.harness"]["harness.list"]()),
+        a.on(Environment.Id.make(newUuid()), a.raw["server.harness"]["harness.list"]()),
       )
 
       assert.strictEqual(unknown._tag, "EnvironmentNotFound")
@@ -563,7 +563,7 @@ describe("another environment's vibestd runs agents here", () => {
   it.effect("remote.run refuses an agent unknown to environment B before creating a session", () =>
     Effect.gen(function* () {
       const b = yield* repoStack(undefined, { sessions: (sessions) => sessions })
-      const call = yield* b.as(randomId(), "aproj")
+      const call = yield* b.as(newUuid(), "aproj")
 
       const refused = yield* Effect.flip(
         call(
@@ -573,7 +573,7 @@ describe("another environment's vibestd runs agents here", () => {
               title: "x",
               start: { repository: REMOTE, commit: COMMIT },
               prompt: "x",
-              requestId: randomId(),
+              requestId: newUuid(),
             },
           }),
         ),
@@ -592,9 +592,9 @@ describe("another environment's vibestd runs agents here", () => {
     () =>
       Effect.gen(function* () {
         const b = yield* peerB
-        const a = Environment.Id.make(randomId())
+        const a = Environment.Id.make(newUuid())
         const call = yield* b.as(a, "aproj")
-        const request = randomId()
+        const request = newUuid()
         const ran = yield* b.start(call, request)
         assert.strictEqual(b.runs[0]!.root, b.directory)
         assert.strictEqual(b.runs[0]!.commit, COMMIT)
@@ -646,7 +646,7 @@ describe("another environment's vibestd runs agents here", () => {
                 title: "x",
                 start: { repository: REMOTE, commit: "fedcba9" },
                 prompt: "x",
-                requestId: randomId(),
+                requestId: newUuid(),
               },
             }),
           ),
@@ -662,7 +662,7 @@ describe("another environment's vibestd runs agents here", () => {
                 title: "x",
                 start: { repository: "other", commit: COMMIT },
                 prompt: "x",
-                requestId: randomId(),
+                requestId: newUuid(),
               },
             }),
           ),
@@ -679,7 +679,7 @@ describe("another environment's vibestd runs agents here", () => {
                 title: "x",
                 start: { repository: REMOTE, commit: COMMIT },
                 prompt: "é".repeat(PROMPT_MAX / 2 + 1),
-                requestId: randomId(),
+                requestId: newUuid(),
               },
             }),
           ),
@@ -693,7 +693,7 @@ describe("another environment's vibestd runs agents here", () => {
   it.effect("a result goes to the outbox, not to B's inbox delivery; the stream sends it and Ack settles it", () =>
     Effect.gen(function* () {
       const b = yield* peerB
-      const a = randomId()
+      const a = newUuid()
       const call = yield* b.as(a, "aproj")
       const { sessionId: session } = yield* b.start(call)
       const items = yield* Queue.unbounded<OutboxItem>()
@@ -725,7 +725,7 @@ describe("another environment's vibestd runs agents here", () => {
   it.effect("a reconnect sends what was not acknowledged, in order", () =>
     Effect.gen(function* () {
       const b = yield* peerB
-      const call = yield* b.as(randomId(), "aproj")
+      const call = yield* b.as(newUuid(), "aproj")
       const { sessionId: session } = yield* b.start(call)
       yield* finish(b.db, session, "one")
       yield* b.db.inbox.insertInbox({ sessionId: session, text: "two" })
@@ -749,8 +749,8 @@ describe("another environment's vibestd runs agents here", () => {
   it.effect("two peers: each gets only its own rows and cannot see or reach the other's session", () =>
     Effect.gen(function* () {
       const b = yield* peerB
-      const a1 = yield* b.as(randomId(), "p1")
-      const a2 = yield* b.as(randomId(), "p2")
+      const a1 = yield* b.as(newUuid(), "p1")
+      const a2 = yield* b.as(newUuid(), "p2")
       const { sessionId: session } = yield* b.start(a1)
       yield* finish(b.db, session, "for a1")
       const list = b.raw["server.session"]["session.list"]({ headers: {}, query: {} })
@@ -774,7 +774,7 @@ describe("another environment's vibestd runs agents here", () => {
         b.raw["server.session"]["session.archive"]({ params: { sessionId: session }, payload: {} }),
       ] as ReadonlyArray<Effect.Effect<unknown, unknown>>)
         assert.strictEqual(failureTag(yield* Effect.exit(a2(call))), "SessionNotFound")
-      const sameProjectOtherPeer = yield* b.as(randomId(), "p1")
+      const sameProjectOtherPeer = yield* b.as(newUuid(), "p1")
       assert.strictEqual(failureTag(yield* Effect.exit(sameProjectOtherPeer(get))), "SessionNotFound")
 
       const { sessionId: other } = yield* b.start(a2)
@@ -809,7 +809,7 @@ describe("another environment's vibestd runs agents here", () => {
   it.effect("a forwarded call with no session id is the user's; a session id that does not parse is refused", () =>
     Effect.gen(function* () {
       const b = yield* peerB
-      const a = randomId()
+      const a = newUuid()
       const call = yield* b.as(a, "aproj")
       const { sessionId: session } = yield* b.start(call)
       const get = b.raw["server.session"]["session.get"]({ params: { sessionId: session } })
@@ -826,7 +826,7 @@ describe("another environment's vibestd runs agents here", () => {
     () =>
       Effect.gen(function* () {
         const b = yield* peerB
-        const a = Environment.Id.make(randomId())
+        const a = Environment.Id.make(newUuid())
         const other = "ses_bbbbbbbbbbbbbbbbbbbbbbbbbb"
         const x = yield* b.as(a, "aproj")
         const z = yield* b.as(a, "aproj", other)
@@ -904,7 +904,7 @@ describe("another environment's vibestd runs agents here", () => {
   it.effect("a forwarded session sends only to what it started and manages the nearest living ones below it", () =>
     Effect.gen(function* () {
       const b = yield* peerB
-      const a = randomId()
+      const a = newUuid()
       const x = yield* b.as(a, "aproj")
       const { sessionId: session } = yield* b.start(x)
       const grandchild = SessionId.make("ses_cccccccccccccccccccccccccc")
@@ -962,7 +962,7 @@ describe("another environment's vibestd runs agents here", () => {
   it.effect("archive drops the session's rows; a peer cannot remove an environment", () =>
     Effect.gen(function* () {
       const b = yield* peerB
-      const call = yield* b.as(randomId(), "aproj")
+      const call = yield* b.as(newUuid(), "aproj")
       const kept = yield* b.start(call)
       const archived = yield* b.start(call)
       yield* finish(b.db, kept.sessionId, "waiting")
@@ -977,7 +977,7 @@ describe("another environment's vibestd runs agents here", () => {
           yield* Effect.exit(
             call(
               b.raw["server.environment"]["environment.remove"]({
-                params: { environmentId: Environment.Id.make(randomId()) },
+                params: { environmentId: Environment.Id.make(newUuid()) },
               }),
             ),
           ),

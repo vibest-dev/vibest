@@ -5,11 +5,10 @@ import { peerHeaders, sessionHeaders } from "@vibest/protocol/protocol"
 import { Entry } from "@vibest/schema/entry"
 import { Environment } from "@vibest/schema/environment"
 import { AUTHORIZATION_HEADER, bearer, ENVIRONMENT_ID_HEADER, PROTOCOL_HEADER } from "@vibest/schema/headers"
-import { randomId } from "@vibest/schema/id"
 import { Project } from "@vibest/schema/project"
 import { Session } from "@vibest/schema/session"
 import * as TcpListener from "@vibest/server/tcp-listener"
-import { FakeGit, tempDirectory, until } from "@vibest/testkit/fakes"
+import { FakeGit, tempDirectory, until, newUuid } from "@vibest/testkit/fakes"
 import {
   COMMIT,
   entryOn,
@@ -337,7 +336,7 @@ test("unix", "a remote target cannot execute a process-only endpoint or a route 
 
 test("unix", "a peer cannot forward a write through another registered peer", ({ a, b, register }) =>
   Effect.gen(function* () {
-    const origin = randomId()
+    const origin = newUuid()
     yield* a.as(origin, a.project, "user")
     const result = yield* register([a, b], b.id, undefined, peerHeaders(origin))
     assert.deepStrictEqual(result.owners, [])
@@ -356,7 +355,7 @@ test("unix", "remote.run consumes a peer launch without accepting another placem
       title: "test",
       start: { repository: REMOTE, commit: COMMIT },
       prompt: "go",
-      requestId: randomId(),
+      requestId: newUuid(),
     }
 
     const rejected = yield* request("/api/remote/run", undefined, { ...payload, environmentId: b.id }, peer)
@@ -422,7 +421,7 @@ test("unix", "retrying a linked sibling send after reciprocal registration deliv
       }),
     )
 
-    const requestId = randomId()
+    const requestId = newUuid()
     const text = "to linked sibling"
 
     const send = withHeaders(
@@ -492,7 +491,7 @@ for (const topology of ["one-way", "reciprocal"] as const)
         net.fail("b-host", 255, "offline")
         yield* net.cutAll("b-host")
         yield* until(list, (page) => page.data[0]?.status === "unreachable")
-        const requestId = randomId()
+        const requestId = newUuid()
 
         const reply = (delivery: "queue" | "steer", projectId = b.project, key = requestId) =>
           withHeaders(
@@ -516,7 +515,7 @@ for (const topology of ["one-way", "reciprocal"] as const)
         assert.include(rows[0], { sessionId, recipientSessionId: entryId, text: "to parent" })
         assert.isEmpty(yield* a.run(inboxOf(entryId)))
         const execution = yield* a.db.session.openExecution(entryId)
-        const denied = yield* Effect.flip(reply("steer", b.project, randomId()))
+        const denied = yield* Effect.flip(reply("steer", b.project, newUuid()))
 
         assert.strictEqual(denied._tag, topology === "one-way" ? "EnvironmentNotFound" : "SessionNotFound")
 
@@ -537,7 +536,7 @@ for (const topology of ["one-way", "reciprocal"] as const)
         yield* b.db.session.unlinkSessions([
           { from: { environmentId: b.id, sessionId }, to: { environmentId: a.id, sessionId: entryId } },
         ])
-        assert.strictEqual((yield* Effect.flip(reply("queue", b.project, randomId())))._tag, "SessionNotFound")
+        assert.strictEqual((yield* Effect.flip(reply("queue", b.project, newUuid())))._tag, "SessionNotFound")
         assert.isEmpty(yield* pending)
         assert.lengthOf(yield* a.run(inboxOf(entryId)), 1)
       }),
@@ -558,7 +557,7 @@ test("unix", "a session can steer its child running back on the originating envi
     assert.deepStrictEqual(yield* a.db.session.creatorOf(child.sessionId), { remote: b.id, session: parent.sessionId })
     const inbox = a.run(inboxOf(child.sessionId))
     assert.lengthOf(yield* inbox, 1)
-    const requestId = randomId()
+    const requestId = newUuid()
 
     const sent = yield* withHeaders(
       api["session.send"]({
@@ -586,7 +585,7 @@ test("unix", "the generated session.run client sends the placement and cannot fa
     const run = (environmentId: Environment.Id) =>
       asEntry(a.raw["server.session"]["session.run"]({ payload: { ...runInput, environmentId } }))
 
-    const missing = yield* Effect.flip(run(Environment.Id.make(randomId())))
+    const missing = yield* Effect.flip(run(Environment.Id.make(newUuid())))
     assert.strictEqual(missing._tag, "EnvironmentNotFound")
     const ack = yield* run(b.id)
     assert.strictEqual(ack.environmentId, b.id)

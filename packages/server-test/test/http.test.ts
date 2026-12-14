@@ -19,7 +19,6 @@ import {
   VIA_HEADER,
   viaOf,
 } from "@vibest/schema/headers"
-import { randomId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import { PROTOCOL } from "@vibest/schema/version"
 import * as Server from "@vibest/server/server"
@@ -34,6 +33,7 @@ import {
   type TestServices,
   until,
   projectOf,
+  newUuid,
 } from "@vibest/testkit/fakes"
 import * as Platform from "@vibest/testkit/platform"
 import { nextProcess } from "@vibest/testkit/sessions-helpers"
@@ -407,7 +407,7 @@ describe("vibestd's unified HTTP API", () => {
       const { worker, projectId, sessionStore } = yield* project
       const layout = yield* Layout
       yield* until(sessionStore.getSession(worker), (s) => (s?.process?.placedAt ?? null) !== null)
-      const environmentId = randomId()
+      const environmentId = newUuid()
 
       const values = new Map([
         [PROTOCOL_HEADER, String(PROTOCOL)],

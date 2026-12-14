@@ -9,7 +9,6 @@ import {
   type StoredRow,
 } from "@vibest/schema/durable-event-manifest"
 import { Event, InvalidDurableEvent } from "@vibest/schema/event"
-import { Identifier } from "@vibest/schema/identifier"
 import { McpEvent } from "@vibest/schema/mcp-event"
 import { AgentStatus, Session } from "@vibest/schema/session"
 import { TerminalTarget } from "@vibest/schema/terminal"
@@ -27,11 +26,13 @@ import {
   Ref,
   Schema,
   type Scope,
+  Semaphore,
 } from "effect"
 import { SqlClient, type SqlError } from "effect/sql"
 
 import { LOG_SCHEMA, MIGRATION_TABLE, PROJECTION_SCHEMA, PROJECTION_TABLES } from "./database/schema.sql.ts"
 import { PlatformNode } from "./effect/platform.ts"
+import { identifierSequence } from "./identifier.ts"
 
 export * as Bus from "./bus.ts"
 
@@ -195,8 +196,8 @@ const make = Effect.gen(function* () {
   const pubsub = yield* PubSub.unbounded<BusEvent>()
   const typed = new Map<string, Set<PubSub.PubSub<BusEvent>>>()
   const projectors = new Map<string, (event: ReadEvent) => ReturnType<Projector<Definition>>>()
-  const ids = Identifier.make()
-  const eventId = (at: number) => `evt_${ids.ascending(at)}`
+  const nextId = yield* identifierSequence("ascending")
+  const eventId = (at: number) => Effect.map(nextId(at), (id) => `evt_${id}`)
   const lastStamp = yield* Ref.make(Option.none<number>())
 
   const durableNow = Effect.gen(function* () {
@@ -263,28 +264,15 @@ const make = Effect.gen(function* () {
       discard: true,
     }).pipe(Effect.andThen(Metric.update(deliveredEvents, event.type)))
 
-  const batches: Array<ReadonlyArray<BusEvent>> = []
-  let delivering = false
-
-  const drain = Effect.gen(function* () {
-    for (let batch = batches.shift(); batch !== undefined; batch = batches.shift()) {
-      yield* PubSub.publishAll(pubsub, batch)
-      yield* Effect.forEach(batch, deliverTyped, { discard: true })
-    }
-  }).pipe(Effect.ensuring(Effect.sync(() => void (delivering = false))))
+  const delivery = Semaphore.makeUnsafe(1)
 
   const deliver = (events: ReadonlyArray<BusEvent>) =>
-    Effect.suspend(() => {
-      const all = withChanges(events, eventId)
-
-      if (all.length === 0) return Effect.void
-      batches.push(all)
-
-      if (delivering) return Effect.void
-      delivering = true
-
-      return Effect.uninterruptible(drain)
-    })
+    Effect.gen(function* () {
+      if (events.length === 0) return
+      const batch = yield* withChanges(events, eventId)
+      yield* PubSub.publishAll(pubsub, batch)
+      yield* Effect.forEach(batch, deliverTyped, { discard: true })
+    }).pipe(delivery.withPermit, Effect.uninterruptible)
 
   const subscribeTyped = (definitions: ReadonlyArray<{ readonly type: string }>) => {
     const types = new Set(definitions.map((definition) => definition.type))
@@ -348,7 +336,7 @@ const make = Effect.gen(function* () {
         ON CONFLICT(aggregate_id) DO UPDATE SET seq = seq + 1
         RETURNING seq`
 
-      const id = eventId(created)
+      const id = yield* eventId(created)
       const seq = sequence!.seq
       yield* sql`INSERT INTO event (id, aggregate_id, seq, created, type, data)
         VALUES (${id}, ${aggregateId}, ${seq}, ${created}, ${versionedType}, ${data})`
@@ -374,7 +362,7 @@ const make = Effect.gen(function* () {
     if (definition.durability === "ephemeral") {
       return Effect.gen(function* () {
         const created = options?.at ?? (yield* Clock.currentTimeMillis)
-        const id = eventId(created)
+        const id = yield* eventId(created)
 
         const event = yield* Schema.decodeUnknownEffect(definition)({
           id,
@@ -458,7 +446,11 @@ export class Service extends Context.Service<Service, Interface>()("vibest/Bus")
 
 export const layer = Layer.effect(Service, make)
 
-export const node = LayerNode.make({ service: Service, layer, deps: [PlatformNode.sqlClient] })
+export const node = LayerNode.make({
+  service: Service,
+  layer,
+  deps: [PlatformNode.sqlClient, PlatformNode.secureRandom],
+})
 
 type ProjectionRow = Readonly<Record<string, string | number | null>>
 
@@ -581,10 +573,10 @@ export const awaitEvent = <A, E, R>(
     }),
   )
 
-export const withChanges = (
+const withChanges = Effect.fnUntraced(function* (
   events: ReadonlyArray<BusEvent>,
-  eventId: (at: number) => string,
-): ReadonlyArray<BusEvent> => {
+  eventId: (at: number) => Effect.Effect<string>,
+) {
   const sessions = new Set<string>()
   const projects = new Set<string>()
 
@@ -604,7 +596,7 @@ export const withChanges = (
     ) {
       sessions.add(event.durable.aggregateId)
       changes.push({
-        id: eventId(event.created),
+        id: yield* eventId(event.created),
         type: "session.changed",
         created: event.created,
         data: { sessionId: event.durable.aggregateId },
@@ -616,7 +608,7 @@ export const withChanges = (
     ) {
       projects.add(event.durable.aggregateId)
       changes.push({
-        id: eventId(event.created),
+        id: yield* eventId(event.created),
         type: "project.changed",
         created: event.created,
         data: { projectId: event.durable.aggregateId },
@@ -625,4 +617,4 @@ export const withChanges = (
   }
 
   return [...events, ...changes]
-}
+})

@@ -18,6 +18,7 @@ import {
   Layer,
   Option,
   Path,
+  Random,
   Result,
   Schema,
 } from "effect"
@@ -404,7 +405,7 @@ const linkStable = (fs: FileSystem.FileSystem, path: Path.Path, link: string, ta
 
     const staged = path.join(
       path.dirname(link),
-      `.harnesses.${Date.now().toString(36)}.${Math.random().toString(36).slice(2, 10)}`,
+      `.harnesses.${(yield* Clock.currentTimeMillis).toString(36)}.${(yield* Random.next).toString(36).slice(2, 10)}`,
     )
 
     yield* fs.makeDirectory(path.dirname(link), { recursive: true })

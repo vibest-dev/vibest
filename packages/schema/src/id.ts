@@ -36,7 +36,3 @@ export const entryLabel = (directory: string) => {
 
   return name ? `Vibest/${name}` : "Vibest"
 }
-
-declare const crypto: { readonly randomUUID: () => string }
-
-export const randomId = (): string => crypto.randomUUID()

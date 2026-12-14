@@ -22,6 +22,7 @@ import {
   Scope,
   Semaphore,
 } from "effect"
+import { SecureRandom } from "effect/crypto"
 import { FetchHttpClient } from "effect/http"
 import { ChildProcessSpawner } from "effect/process"
 
@@ -143,6 +144,7 @@ const idleTimeToLive = (slotKey: SlotKey) => Duration.millis(Math.max(0, default
 
 export const make = Effect.fn("McpPool.make")(function* (options?: { readonly baseFetch?: FetchLike }) {
   const run = yield* FiberSet.makeRuntime<never, void, never>()
+  const random = yield* SecureRandom.SecureRandom
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
   const secrets = yield* Secret.Service
   const fs = yield* FileSystem.FileSystem
@@ -192,7 +194,7 @@ export const make = Effect.fn("McpPool.make")(function* (options?: { readonly ba
       lock: Semaphore.makeUnsafe(1),
       outcome: Deferred.makeUnsafe(),
       connected: false,
-      connection: McpConnection.make({
+      connection: McpConnection.make(random, {
         name: input.name,
         config: input.config,
         directory: input.directory,
@@ -296,7 +298,7 @@ export const make = Effect.fn("McpPool.make")(function* (options?: { readonly ba
     }
 
     const privately = (config: Mcp.ServerConfig) =>
-      McpConnection.make({
+      McpConnection.make(random, {
         ...input,
         config,
         app,
@@ -426,6 +428,7 @@ export const node = LayerNode.make({
     PlatformNode.fileSystem,
     PlatformNode.path,
     PlatformNode.fetch,
+    PlatformNode.secureRandom,
     Secret.node,
   ],
 })

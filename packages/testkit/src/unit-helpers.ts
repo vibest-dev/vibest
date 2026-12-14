@@ -1,6 +1,7 @@
 import { Bus } from "@vibest/core/bus"
 import { Database } from "@vibest/core/database/database"
 import type { NewSession } from "@vibest/core/database/rows"
+import { fakeRandom } from "@vibest/core/fakes/secure-random"
 import { Identity } from "@vibest/core/identity"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { ProjectStore } from "@vibest/core/project/store"
@@ -21,7 +22,7 @@ export const testIdentity = Identity.Service.of({
 
 export const testIdentityLayer = Layer.succeed(Identity.Service, testIdentity)
 
-export const memoryBus = Bus.layer.pipe(Layer.provide(Platform.sqlite(":memory:")))
+export const memoryBus = Bus.layer.pipe(Layer.provide([Platform.sqlite(":memory:"), fakeRandom]))
 
 const stores = () =>
   Layer.mergeAll(ProjectStore.layer, SessionStore.layer, InboxStore.layer, RemoteStore.layer).pipe(
@@ -31,20 +32,24 @@ const stores = () =>
   )
 
 export const database = (filename: string) =>
-  stores().pipe(Layer.provide(Bus.layer), Layer.provide(SessionLive.layer), Layer.provide(Platform.sqlite(filename)))
+  stores().pipe(
+    Layer.provide(Bus.layer),
+    Layer.provide(SessionLive.layer),
+    Layer.provide([Platform.sqlite(filename), fakeRandom]),
+  )
 
 export const databaseWithSql = (filename: string) =>
   stores().pipe(
     Layer.provide(Bus.layer),
     Layer.provide(SessionLive.layer),
-    Layer.provideMerge(Platform.sqlite(filename)),
+    Layer.provideMerge(Layer.merge(Platform.sqlite(filename), fakeRandom)),
   )
 
 export const databaseWithBusAndSql = (filename: string) =>
   stores().pipe(
     Layer.provideMerge(Bus.layer),
     Layer.provide(SessionLive.layer),
-    Layer.provideMerge(Platform.sqlite(filename)),
+    Layer.provideMerge(Layer.merge(Platform.sqlite(filename), fakeRandom)),
   )
 
 export const session = (

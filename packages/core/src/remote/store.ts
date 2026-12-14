@@ -4,10 +4,12 @@ import { type SessionActor } from "@vibest/schema/event"
 import { SessionId } from "@vibest/schema/id"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, Layer } from "effect"
+import { SecureRandom } from "effect/crypto"
 
 import { Bus } from "../bus.ts"
 import { Database } from "../database/database.ts"
 import { pinnedOwner } from "../database/rows.ts"
+import { PlatformNode } from "../effect/platform.ts"
 import { moveInbox, queuedFrom, queueInbox } from "../inbox/sql.ts"
 import { Projectors } from "../reactor.ts"
 import { noticeEnvelope, sessionEnvelope } from "../session/replies.ts"
@@ -30,6 +32,7 @@ export type { EnvironmentRow, OutboxRow, RemoteScope, RemoteStart } from "./sql.
 
 export const make = Effect.gen(function* () {
   const { sql } = yield* Database.Service
+  const random = yield* SecureRandom.SecureRandom
   const local = yield* pinnedOwner(sql)
   const bus = yield* Bus.Service
   const { publish, transaction: tx } = bus
@@ -248,7 +251,7 @@ export const make = Effect.gen(function* () {
             if (matches.length > 1) return { ambiguous: matches.map((m) => m.session) } as const
             const [match] = matches
 
-            const queued = yield* queueForRemote(sql, publish, remoteId, match!.session, {
+            const queued = yield* queueForRemote(sql, publish, random, remoteId, match!.session, {
               sessionId,
               type: "send",
               text,
@@ -265,7 +268,7 @@ export const make = Effect.gen(function* () {
       (sender: string, remoteId: Environment.Id, recipient: string, text: string, request?: string) =>
         tx(
           Effect.gen(function* () {
-            return yield* queueForRemote(sql, publish, remoteId, recipient, {
+            return yield* queueForRemote(sql, publish, random, remoteId, recipient, {
               sessionId: sender,
               type: "send",
               text,
@@ -287,5 +290,5 @@ export const layer = Layer.effect(Service, make)
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [Database.node, Bus.node, Projectors.node],
+  deps: [Database.node, Bus.node, Projectors.node, PlatformNode.secureRandom],
 })
