@@ -27,7 +27,11 @@ export const pluginBuiltin = {
     const file = normalized(context)
     const owner = /\/packages\/([^/]+)\//.exec(file)?.[1]
     const isPublicSource = /\/packages\/plugin\/src\/public\/(?!adapter\.ts$)/.test(file)
-    const mayImportInternal = isTest(file) || (owner !== undefined && BUILTIN_PACKAGES.has(owner))
+
+    const mayImportInternal =
+      isTest(file) ||
+      (owner !== undefined && BUILTIN_PACKAGES.has(owner)) ||
+      file.includes("/packages/cli/src/vibestd/")
 
     const check = (node) => {
       const source = specifierOf(node.source)

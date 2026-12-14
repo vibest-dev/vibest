@@ -3,8 +3,7 @@ import { ENVIRONMENT_ID_HEADER } from "@vibest/schema/headers"
 import { tempDirectory } from "@vibest/testkit/fakes"
 import { Effect, Schema } from "effect"
 
-import * as Platform from "#platform"
-
+import { services } from "../src/vibestd/platform.bun.ts"
 import { fakeVibestd, readBody, replyJson } from "./fake-vibestd.ts"
 import { runVibest as vibest } from "./run.ts"
 
@@ -74,7 +73,7 @@ describe("vibest CLI without vibestd", () => {
           assert.isNotNull(status.server, load)
           assert.isNull(status.load, load)
         }
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+      }).pipe(Effect.scoped, Effect.provide(services)),
     TIMEOUT,
   )
   it.effect(
@@ -91,7 +90,7 @@ describe("vibest CLI without vibestd", () => {
 
         assert.match(d.sends[0]!.request!, /^[0-9a-f-]{36}$/)
         assert.strictEqual(d.sends[1]!.request, d.sends[0]!.request)
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+      }).pipe(Effect.scoped, Effect.provide(services)),
     TIMEOUT,
   )
 })
@@ -189,7 +188,7 @@ describe("bare vibest --detach and non-TTY session.claim", () => {
         assert.strictEqual(d.launches[0]!.focus, false)
         assert.strictEqual(d.launches[1]!.focus, false)
         assert.lengthOf(d.claims, 0)
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+      }).pipe(Effect.scoped, Effect.provide(services)),
     TIMEOUT,
   )
 
@@ -205,7 +204,7 @@ describe("bare vibest --detach and non-TTY session.claim", () => {
         assert.include(r.stderr, "--detach")
         assert.lengthOf(d.claims, 0)
         assert.lengthOf(d.launches, 0)
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+      }).pipe(Effect.scoped, Effect.provide(services)),
     TIMEOUT,
   )
 })

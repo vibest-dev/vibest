@@ -2,8 +2,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { tempDirectory } from "@vibest/testkit/fakes"
 import { Effect } from "effect"
 
-import * as Platform from "#platform"
-
+import { services } from "../src/vibestd/platform.bun.ts"
 import { fakeVibestd, readBody, replyJson } from "./fake-vibestd.ts"
 import { runVibest as vibest } from "./run.ts"
 
@@ -82,7 +81,7 @@ describe("vibest mcp add positional command arguments", () => {
           assert.notStrictEqual(neither.code, 0)
           assert.include(neither.stderr, "Provide either --url or a local command")
         }),
-      ).pipe(Effect.provide(Platform.services)),
+      ).pipe(Effect.provide(services)),
     TIMEOUT,
   )
 
@@ -116,7 +115,7 @@ describe("vibest mcp add positional command arguments", () => {
           const oldAuto = yield* vibest(home, env, ["auto", "ls"])
           assert.notStrictEqual(oldAuto.code, 0)
         }),
-      ).pipe(Effect.provide(Platform.services)),
+      ).pipe(Effect.provide(services)),
     TIMEOUT,
   )
 })

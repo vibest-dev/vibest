@@ -357,15 +357,27 @@ importers:
 
   packages/cli:
     devDependencies:
+      '@effect/platform-bun':
+        specifier: 'catalog:'
+        version: 4.1.7(effect@4.1.7)
+      '@effect/sql-sqlite-bun':
+        specifier: 'catalog:'
+        version: 4.1.7(effect@4.1.7)
       '@effect/vitest':
         specifier: 'catalog:'
         version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0)))
       '@types/bun':
         specifier: 'catalog:'
         version: 1.4.5
+      '@vibest/a2ui':
+        specifier: workspace:*
+        version: link:../a2ui
       '@vibest/client':
         specifier: workspace:*
         version: link:../client
+      '@vibest/codemode':
+        specifier: workspace:*
+        version: link:../codemode
       '@vibest/core':
         specifier: workspace:*
         version: link:../core
@@ -384,6 +396,15 @@ importers:
       '@vibest/harness-pi':
         specifier: workspace:*
         version: link:../harness-pi
+      '@vibest/herdr-core-sdk':
+        specifier: workspace:*
+        version: link:../herdr-core-sdk
+      '@vibest/herdr-sdk':
+        specifier: workspace:*
+        version: link:../herdr-sdk
+      '@vibest/mcp':
+        specifier: workspace:*
+        version: link:../mcp
       '@vibest/platform-bun':
         specifier: workspace:*
         version: link:../platform-bun
@@ -414,6 +435,9 @@ importers:
       '@vibest/typescript':
         specifier: workspace:*
         version: link:../../tools/typescript
+      '@vibest/util':
+        specifier: workspace:*
+        version: link:../util
       '@vibest/vitest':
         specifier: workspace:*
         version: link:../../tools/vitest
@@ -1075,7 +1099,7 @@ importers:
         version: link:../../tools/vitest
       vitest:
         specifier: 'catalog:'
-        version: 5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0))
+        version: 5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))
 
   packages/plugin-harnesses:
     dependencies:
@@ -5484,6 +5508,15 @@ snapshots:
     optionalDependencies:
       vite: 8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0)
 
+  '@vitest/mocker@5.1.2(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))':
+    dependencies:
+      '@jridgewell/trace-mapping': 0.3.31
+      '@vitest/spy': 5.1.2
+      estree-walker: 3.0.3
+      magic-string: 1.4.5
+    optionalDependencies:
+      vite: 8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1)
+
   '@vitest/spy@5.1.2': {}
 
   '@vue/compiler-core@3.5.47':
@@ -6409,6 +6442,19 @@ snapshots:
       jiti: 2.7.0
       yaml: 2.9.0
 
+  vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1):
+    dependencies:
+      lightningcss: 1.33.0
+      picomatch: 4.0.7
+      postcss: 8.5.34
+      rolldown: 1.2.13
+      tinyglobby: 0.2.17
+    optionalDependencies:
+      '@types/node': 26.6.11
+      fsevents: 2.3.3
+      jiti: 2.7.0
+      yaml: 2.9.1
+
   vitepress@1.6.4(@algolia/client-search@5.65.1)(@types/node@26.6.11)(lightningcss@1.33.0)(postcss@8.5.34)(search-insights@2.17.3)(typescript@7.0.2):
     dependencies:
       '@docsearch/css': 3.8.2
@@ -6474,6 +6520,27 @@ snapshots:
       tinyexec: 1.4.0
       tinyglobby: 0.2.17
       vite: 8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0)
+      why-is-node-running: 3.2.1
+    optionalDependencies:
+      '@types/node': 26.6.11
+    transitivePeerDependencies:
+      - msw
+
+  vitest@5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1)):
+    dependencies:
+      '@types/chai': 5.2.3
+      '@vitest/mocker': 5.1.2(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))
+      chai: 6.3.0
+      es-module-lexer: 2.3.2
+      expect-type: 1.4.0
+      magic-string: 1.4.5
+      obug: 3.0.0
+      picomatch: 4.0.7
+      std-env: 4.3.0
+      tinybench: 6.2.5
+      tinyexec: 1.4.0
+      tinyglobby: 0.2.17
+      vite: 8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1)
       why-is-node-running: 3.2.1
     optionalDependencies:
       '@types/node': 26.6.11
