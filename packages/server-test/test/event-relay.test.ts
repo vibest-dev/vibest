@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
+import { services } from "@vibest/cli/vibestd/platform.bun"
 import { cliHeaders, connect } from "@vibest/client/client"
 import { withHeaders } from "@vibest/client/unix-http"
 import { Bus, SessionChanged } from "@vibest/core/bus"
@@ -15,7 +16,6 @@ import { Session } from "@vibest/schema/session"
 import { PROTOCOL } from "@vibest/schema/version"
 import { makeRepository, newSessionId, projectOf, until, untilVirtual } from "@vibest/testkit/fakes"
 import { machineName, Net, ssh } from "@vibest/testkit/machines-fakes"
-import * as Platform from "@vibest/testkit/platform"
 import { Deferred, Effect, FileSystem, Queue, Schema, Stream } from "effect"
 import { HttpServerResponse } from "effect/http"
 
@@ -292,7 +292,7 @@ describe("the event stream with remote environments", () => {
         )
 
         assert.strictEqual(removed.environmentId, a.id)
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+      }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect("forwarding preserves the exact bytes of undeclared, non-JSON and empty responses", () =>
@@ -334,7 +334,7 @@ describe("the event stream with remote environments", () => {
         assert.strictEqual(response.status, expected.status)
         assert.deepStrictEqual(new Uint8Array(yield* response.arrayBuffer), expected.bytes)
       }
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect("a connected environment whose stream never answers does not hold back the local server.connected", () =>
@@ -362,7 +362,7 @@ describe("the event stream with remote environments", () => {
       yield* Deferred.await(asked)
 
       assert.strictEqual(connected.environmentId, a.id)
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect("an offline environment never holds back the local server.connected", () =>
@@ -391,7 +391,7 @@ describe("the event stream with remote environments", () => {
 
       assert.isBelow(elapsedMs, 2_000)
       assert.strictEqual(connected.environmentId, a.id)
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect(
@@ -457,7 +457,7 @@ describe("the event stream with remote environments", () => {
         )
 
         assert.include(refused31.data.environment.why ?? "", `this environment ${GENERATION}`)
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+      }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect(
@@ -524,7 +524,7 @@ describe("the event stream with remote environments", () => {
         yield* untilVirtual(shown, (rows) => rows.length === 4)
         assert.deepStrictEqual(yield* shown, ["connected", s1, "connected", s2])
         assert.isAtLeast(attempts, 2)
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+      }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect(
@@ -591,7 +591,7 @@ describe("the event stream with remote environments", () => {
         net.route("hb-host", remote.socket)
         yield* untilVirtual(harnessRows, (rows) => rows.length === 3)
         assert.deepStrictEqual(yield* harnessRows, ["pi 1", "pi 100", "pi 2"])
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+      }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
   it.effect(
@@ -790,6 +790,6 @@ describe("the event stream with remote environments", () => {
         )
         assert.deepStrictEqual(gotRemote?.session.terminal, expectedRemote)
         assert.deepStrictEqual(directRow.data.session.terminal, expectedRemote)
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+      }).pipe(Effect.scoped, Effect.provide(services)),
   )
 })

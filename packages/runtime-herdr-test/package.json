@@ -12,6 +12,7 @@
     "@effect/platform-node-shared": "catalog:",
     "@effect/vitest": "catalog:",
     "@types/bun": "catalog:",
+    "@vibest/cli": "workspace:*",
     "@vibest/herdr-sdk": "workspace:*",
     "@vibest/plugin": "workspace:*",
     "@vibest/runtime-herdr": "workspace:*",

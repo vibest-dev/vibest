@@ -8,6 +8,7 @@ import { SessionStore } from "@vibest/core/session/store"
 import { copyIncluded } from "@vibest/core/worktree"
 import { Git } from "@vibest/core/worktree/git"
 import { Layout } from "@vibest/schema/layout"
+import { memorySqlOnly } from "@vibest/testkit/bun"
 import { FakeGit, makeRepository, tempDirectory } from "@vibest/testkit/fakes"
 import { database, session } from "@vibest/testkit/unit-helpers"
 import { fakeHandle } from "@vibest/util/fakes/fake-handle"
@@ -152,7 +153,7 @@ layer(FakeGit.layers.pipe(Layer.provideMerge(files)))("Git consumers", (it) => {
       assert.strictEqual(yield* sessions.sessionDirectory(inside), `${moved}/sub`)
       assert.strictEqual(yield* sessions.sessionDirectory(outside), `${repo}-other`)
     }).pipe(
-      Effect.provide(database(":memory:")),
+      Effect.provide(database(memorySqlOnly)),
       Effect.provide(Layer.effect(Layout, tempDirectory("vibest-home-").pipe(Effect.flatMap(Layout.make)))),
     ),
   )

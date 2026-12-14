@@ -36,7 +36,6 @@
     "@types/bun": "catalog:",
     "@vibest/core": "workspace:*",
     "@vibest/harness-build": "workspace:*",
-    "@vibest/platform-bun": "workspace:*",
     "@vibest/server": "workspace:*",
     "@vibest/testkit": "workspace:*",
     "@vibest/typescript": "workspace:*",

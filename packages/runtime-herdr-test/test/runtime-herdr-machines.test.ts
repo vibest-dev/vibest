@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
+import { services } from "@vibest/cli/vibestd/platform.bun"
 import type { HerdrClient } from "@vibest/herdr-sdk"
 import type { EnvironmentNote } from "@vibest/plugin/builtin"
 import { type Cli, link, locate, type Profile } from "@vibest/runtime-herdr/machines"
@@ -7,7 +8,6 @@ import { HerdrPool } from "@vibest/runtime-herdr/pool"
 import { agentName, fromPool, type HerdrTerminal } from "@vibest/runtime-herdr/terminal-runtime"
 import { Environment } from "@vibest/schema/environment"
 import { RuntimeUnreachable } from "@vibest/schema/session"
-import * as Platform from "@vibest/testkit/platform"
 import { Effect, Fiber, Stream } from "effect"
 import { ChildProcessSpawner } from "effect/process"
 import { TestClock } from "effect/testing"
@@ -351,6 +351,6 @@ describe("runtime-herdr machines: remote terminal targets", () => {
         assert.strictEqual(error.code, "not_found")
         assert.include(error.message, "is a pane on racknerd/vibest; vibest read and send reach it through vibest")
       }
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    }).pipe(Effect.scoped, Effect.provide(services)),
   )
 })

@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
+import { services } from "@vibest/cli/vibestd/platform.bun"
 import { tempDirectory } from "@vibest/core/fakes/directory"
 import { privateTmp, UserPlatform } from "@vibest/core/session/system-prompt"
-import * as Platform from "@vibest/testkit/bun"
 import { Cause, Effect, Exit, FileSystem } from "effect"
 
 describe("System prompt directory", () => {
@@ -42,6 +42,6 @@ describe("System prompt directory", () => {
         yield* fs.remove(dir)
         const asAnotherUid = { ...user, uid: uid + 1 }
         yield* refused(privateTmp("", parent).pipe(Effect.provideService(UserPlatform, asAnotherUid)))
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+      }).pipe(Effect.scoped, Effect.provide(services)),
   )
 })

@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
+import { services as bunServices } from "@vibest/cli/vibestd/platform.bun"
 import {
   Automation,
   AutomationEventStream,
@@ -14,7 +15,7 @@ import { Automation as AutomationSchema } from "@vibest/schema/automation"
 import { Mcp as McpSchema } from "@vibest/schema/mcp"
 import { ProjectEvent } from "@vibest/schema/project-event"
 import { SessionEvent } from "@vibest/schema/session-event"
-import { memorySqlite, services as bunServices } from "@vibest/testkit/bun"
+import { memorySqlite } from "@vibest/testkit/bun"
 import {
   Clock,
   Cron,

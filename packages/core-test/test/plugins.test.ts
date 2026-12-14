@@ -1,4 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
+import { services } from "@vibest/cli/vibestd/platform.bun"
+import { makePluginLoader } from "@vibest/cli/vibestd/plugin-loader.bun"
 import { harnessIdOf } from "@vibest/core/database/rows"
 import { projectOf } from "@vibest/core/fakes/directory"
 import { runtimesLayer, subscriptionsLayer, harnessesLayer } from "@vibest/core/fakes/harnesses"
@@ -24,7 +26,6 @@ import { Session as PublicSession } from "@vibest/schema"
 import { isPublicEventType, type PublicDurableEvent } from "@vibest/schema/durable-event-manifest"
 import { agentsLayer } from "@vibest/testkit/agents"
 import { memoryPluginHost } from "@vibest/testkit/bun"
-import * as Platform from "@vibest/testkit/platform"
 import { makePlugins } from "@vibest/testkit/session"
 import { makeRepository, PluginHost, testLayer, type TestOptions, type TestServices } from "@vibest/testkit/session"
 import { Deferred, Effect, Exit, Fiber, FileSystem, Layer, Option, Path, Result, type Scope, Stream } from "effect"
@@ -472,11 +473,7 @@ export default Plugin.define({ id: ${JSON.stringify(id)}, effect: (ctx) => ctx.s
 `
 
 const loaded = (dir: string) =>
-  supervise(
-    dir,
-    Layer.succeed(PluginLoader, { ...Platform.makePluginLoader(), prepare: Effect.void, builtin: () => true }),
-    [],
-  )
+  supervise(dir, Layer.succeed(PluginLoader, { ...makePluginLoader(), prepare: Effect.void, builtin: () => true }), [])
 
 const settledAfterLoad = (dir: string) =>
   loaded(dir).pipe(Effect.tap((plugins) => until(plugins.settled, (activated) => activated)))
@@ -546,7 +543,7 @@ describe("plugins: loading", () => {
         )
         assert.match(listed.find((p) => p.pluginId === "a")!.revision, /^[0-9a-f]{12}$/)
         assert.strictEqual((yield* first.start(event)).model, "from-f")
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+      }).pipe(Effect.scoped, Effect.provide(services)),
     LOADING_TIMEOUT,
   )
 
@@ -563,7 +560,7 @@ describe("plugins: loading", () => {
         const problems = yield* invalid.configProblems
         assert.ok(problems.some((problem) => problem.includes("file://[")))
         assert.ok(problems.some((problem) => problem.includes('rename that key to "plugin"')))
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+      }).pipe(Effect.scoped, Effect.provide(services)),
     LOADING_TIMEOUT,
   )
 
@@ -591,7 +588,7 @@ describe("plugins: loading", () => {
           (yield* running.list).map((plugin) => plugin.pluginId),
           "x",
         )
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+      }).pipe(Effect.scoped, Effect.provide(services)),
     LOADING_TIMEOUT,
   )
 
@@ -607,7 +604,7 @@ describe("plugins: loading", () => {
           ["y", "x"],
         )
         assert.strictEqual((yield* second.start(event)).model, "from-x")
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+      }).pipe(Effect.scoped, Effect.provide(services)),
     LOADING_TIMEOUT,
   )
 })

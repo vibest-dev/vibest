@@ -1,9 +1,9 @@
 import http from "node:http"
 
 import { BunHttpServer } from "@effect/platform-bun"
+import { makePluginLoader } from "@vibest/cli/vibestd/plugin-loader.bun"
 import { PluginLoader } from "@vibest/core/plugin"
 import * as TcpListener from "@vibest/server/tcp-listener"
-import * as Platform from "@vibest/testkit/platform"
 import { served } from "@vibest/testkit/rpc-helpers"
 import { Context, Deferred, Duration, Effect, Layer, Predicate } from "effect"
 
@@ -16,7 +16,7 @@ const listenerDeps = Layer.merge(
       gracefulShutdownTimeout: Duration.millis(100),
     }),
   ),
-  Layer.succeed(PluginLoader, Platform.makePluginLoader()),
+  Layer.succeed(PluginLoader, makePluginLoader()),
 )
 
 export const servedWithTcp = (

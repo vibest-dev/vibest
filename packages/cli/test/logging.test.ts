@@ -1,9 +1,10 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Logging } from "@vibest/client/logging"
-import * as Platform from "@vibest/platform-bun/bun"
 import { tempDirectory } from "@vibest/testkit/fakes"
 import { Cause, ConfigProvider, Deferred, Effect, FileSystem, Layer, Schedule } from "effect"
 import { TestConsole } from "effect/testing"
+
+import { services } from "../src/vibestd/platform.bun.ts"
 
 interface Cyclic {
   readonly name: string
@@ -41,7 +42,7 @@ describe.concurrent("Logging.layer", () => {
       assert.match(lines[0]!, /^timestamp=\S+ level=INFO run=[0-9a-f]{8} message="hello world" session\.id=s1$/)
       assert.strictEqual(/run=(\S+)/.exec(lines[0]!)?.[1], /run=(\S+)/.exec(lines[1]!)?.[1])
       assert.deepStrictEqual(stderr, [])
-    }).pipe(Effect.provide(Platform.services)),
+    }).pipe(Effect.provide(services)),
   )
 
   it.live("cycles, causes and nested annotations stay on one escaped line", () =>
@@ -63,7 +64,7 @@ describe.concurrent("Logging.layer", () => {
       assert.include(lines[1]!, "boom\\n")
       assert.include(lines[2]!, 'plugin.id="a b"')
       assert.include(lines[2]!, 'plugin.note="say \\"hi\\""')
-    }).pipe(Effect.provide(Platform.services)),
+    }).pipe(Effect.provide(services)),
   )
 })
 
@@ -121,7 +122,7 @@ describe.concurrent("Logging.trim", () => {
         )
       assert.isTrue(lines.every((line) => line === filler.trim() || line.startsWith("timestamp=")))
       assert.isAtMost(lines.length, Logging.LOG_KEEP_BYTES / filler.length + 21)
-    }).pipe(Effect.provide(Platform.services)),
+    }).pipe(Effect.provide(services)),
   )
 
   it.live("leaves a short file unchanged and keeps the tail of a long one from the next line", () =>
@@ -136,7 +137,7 @@ describe.concurrent("Logging.trim", () => {
       yield* Logging.trim(long, { max: 40, keep: 20 })
       assert.strictEqual(yield* fs.readFileString(long), "TAIL\n")
       assert.isFalse(yield* fs.exists(`${long}.trim`))
-    }).pipe(Effect.provide(Platform.services)),
+    }).pipe(Effect.provide(services)),
   )
 
   it.live("skips while another process holds the lock, and breaks a stale lock for the next round", () =>
@@ -154,6 +155,6 @@ describe.concurrent("Logging.trim", () => {
       assert.isFalse(yield* fs.exists(`${file}.trim`))
       yield* Logging.trim(file, { max: 40, keep: 20 })
       assert.strictEqual(yield* fs.readFileString(file), "TAIL\n")
-    }).pipe(Effect.provide(Platform.services)),
+    }).pipe(Effect.provide(services)),
   )
 })

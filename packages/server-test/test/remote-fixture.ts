@@ -1,3 +1,4 @@
+import { httpServer } from "@vibest/cli/vibestd/platform.bun"
 import { cliHeaders, connect } from "@vibest/client/client"
 import { SocketConnector } from "@vibest/client/socket-connector"
 import { withHeaders } from "@vibest/client/unix-http"
@@ -26,7 +27,6 @@ import { Layout } from "@vibest/schema/layout"
 import { CallerGuardsLive } from "@vibest/server/gates"
 import { newUuid, tempDirectory, until } from "@vibest/testkit/fakes"
 import { type Net, served } from "@vibest/testkit/machines-fakes"
-import * as Platform from "@vibest/testkit/platform"
 import { Effect, Layer, Stream } from "effect"
 import { Etag, HttpPlatform, HttpRouter, type HttpServerResponse } from "effect/http"
 import { HttpApi, HttpApiBuilder } from "effect/http-api"
@@ -122,7 +122,7 @@ export const fakeRemoteSocket = (options: {
     )
 
     const server = HttpRouter.serve(apiLayer).pipe(
-      Layer.provide(Platform.httpServer(socket)),
+      Layer.provide(httpServer(socket)),
       Layer.provide(Layer.merge(HttpPlatform.layer, Etag.layerWeak)),
     )
 

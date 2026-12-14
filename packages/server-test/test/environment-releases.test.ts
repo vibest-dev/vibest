@@ -1,11 +1,11 @@
 import { assert, describe, it } from "@effect/vitest"
+import { services } from "@vibest/cli/vibestd/platform.bun"
 import { cliHeaders } from "@vibest/client/client"
 import { withHeaders } from "@vibest/client/unix-http"
 import { GENERATION } from "@vibest/protocol/protocol"
 import { ENVIRONMENT_ID_HEADER } from "@vibest/schema/headers"
 import { newUuid, untilVirtual } from "@vibest/testkit/fakes"
 import { MB, Net, ssh } from "@vibest/testkit/machines-fakes"
-import * as Platform from "@vibest/testkit/platform"
 import { Effect } from "effect"
 import { HttpServerResponse } from "effect/http"
 
@@ -70,6 +70,6 @@ describe("M12 different releases", () => {
 
         yield* runsOn(same.socket)
         yield* listedAs("connected")
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+      }).pipe(Effect.scoped, Effect.provide(services)),
   )
 })

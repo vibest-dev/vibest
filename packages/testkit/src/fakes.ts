@@ -15,10 +15,9 @@ import {
   runtimesLayer,
   subscriptionsLayer,
 } from "@vibest/core/fakes/harnesses"
-import { Processes } from "@vibest/core/runtime/processes"
+import { livenessOf, Processes } from "@vibest/core/runtime/processes"
 import { Secret } from "@vibest/core/secret/secret"
 import { SessionStore } from "@vibest/core/session/store"
-import * as Platform from "@vibest/platform-bun/bun"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { SessionId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
@@ -245,6 +244,8 @@ export const recordedInfo = (serverInfo: string, instance: string | undefined) =
     return yield* Effect.die(new Error(`${serverInfo} never recorded vibestd ${instance}`))
   })
 
+const exited = (pid: number) => livenessOf(() => process.kill(pid, 0)) === "exited"
+
 const endServerPid = async (pid: number) => {
   try {
     process.kill(pid, "SIGTERM")
@@ -254,10 +255,10 @@ const endServerPid = async (pid: number) => {
     return
   }
 
-  for (const deadline = Date.now() + 2_000; Platform.liveness(pid) !== "exited" && Date.now() < deadline;)
+  for (const deadline = Date.now() + 2_000; !exited(pid) && Date.now() < deadline;)
     await new Promise((resolve) => setTimeout(resolve, 50))
 
-  if (Platform.liveness(pid) === "exited") return
+  if (exited(pid)) return
 
   try {
     process.kill(pid, "SIGKILL")

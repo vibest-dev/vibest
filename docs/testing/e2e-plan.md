@@ -216,8 +216,7 @@ every test its own `TMPDIR`. Plugin-loading tests make their `VIBEST_HOME` under
 the package, so plugin files resolve `@vibest/plugin` and `effect`; the reload tests load plugins with Node's `require`
 after evicting its cache, bypassing Vitest's module cache.
 
-`pnpm test` runs Vitest under Bun, so `#platform` resolves through the `bun` condition (`@vibest/vitest/config`) to the Bun
-layers. Concurrent tests of one file share a worker, and the timeout is 30 s. Unit tests use `FakeGit` for repository
+`pnpm test` runs Vitest under Bun, so tests bind vibestd's Bun layers from `packages/cli/src/vibestd` directly. Concurrent tests of one file share a worker, and the timeout is 30 s. Unit tests use `FakeGit` for repository
 facts and fake runtimes instead of starting installed terminal servers or coding agents.
 
 ## 5. Capabilities and their proof
