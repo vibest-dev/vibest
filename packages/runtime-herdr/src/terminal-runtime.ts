@@ -553,8 +553,14 @@ export const fromPool = (deps: PoolDeps): Effect.Effect<Runtime, never, FileSyst
         const place = yield* at(terminal, "read")
         const h = yield* client(place.session)
 
-        return (yield* failWith(h.call("pane.read", { pane_id: place.paneId, source: "recent_unwrapped", lines }))).read
-          .text
+        return (yield* failWith(
+          h.call(
+            "pane.read",
+            lines === 0
+              ? { pane_id: place.paneId, source: "visible" }
+              : { pane_id: place.paneId, source: "recent_unwrapped", lines },
+          ),
+        )).read.text
       })
 
     const process: VibestPlugin.Runtime.RuntimeDefinition<HerdrTerminal>["process"] = (terminal) =>

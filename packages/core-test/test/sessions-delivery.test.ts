@@ -31,14 +31,14 @@ import { TestClock } from "effect/testing"
 const TRUST_DIALOG_IN_ARGV: HarnessDefinition = {
   ...FIRST_IN_ARGV,
   id: "trust-dialog",
-  startup: Effect.succeed((pane) => pane.sendKeys(["enter"])),
+  startup: Effect.succeed((pane) => Effect.andThen(pane.screen, pane.sendKeys(["enter"]))),
 }
 
 const longScreen = Array.from({ length: 40 }, (_, i) => `line${i}`.padEnd(65_536, "x")).join("\n")
 
 describe.concurrent("Session", () => {
   test(
-    "a harness that reports blocked on its startup dialog right after launch gets the dialog answered, and its execution waits for working",
+    "a harness that reports blocked on its startup dialog right after launch gets the dialog answered from the visible screen only, and its execution waits for working",
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
       const sessions = yield* Session.Service
@@ -52,6 +52,8 @@ describe.concurrent("Session", () => {
       yield* Effect.forkChild(sessions.run(yield* runInput(yield* makeRepository, TRUST_DIALOG_IN_ARGV.id)))
       const id = SessionId.make(yield* Deferred.await(started))
       yield* untilVirtual(herdr.callsTo("send"), (calls) => calls.some((c) => c.keys?.includes("enter") === true))
+      const reads = yield* herdr.callsTo("read")
+      assert.deepStrictEqual([...new Set(reads.map((r) => r.lines))], [0])
       assert.isDefined(yield* sessionStore.openExecution(id))
       yield* herdr.updateAgent(id, (a) => ({ ...a, status: "working", seq: a.seq + 1 }))
       yield* untilVirtual(sessionStore.getSession(id), (row) => row?.status === "working")
@@ -258,6 +260,9 @@ describe.concurrent("Session", () => {
       assert.include(reply.failure, `):\n\n${shownTail(longScreen)}`)
       const notice = (yield* sqlNotices(id)).find((message) => message.includes("did not start working"))
       assert.include(notice, `):\n\n${shownTail(longScreen)}`)
+      const own = terminalOf((yield* sessionStore.getSession(id))!)?.target.id
+      const reads = (yield* (yield* FakeRuntime).callsTo("read")).filter((r) => r.terminal === own)
+      assert.deepStrictEqual([...new Set(reads.map((r) => r.lines))], [0])
     }),
     { promptsIgnored: true, hooked: ["pi"], screen: longScreen },
   )
