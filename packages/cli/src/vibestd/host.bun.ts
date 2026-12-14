@@ -6,7 +6,7 @@ import { BunServices } from "@effect/platform-bun"
 import { MACHINE_ID_FILES, readHostId } from "@vibest/core/identity"
 import { messageOf } from "@vibest/schema/error"
 import { type Host, LockFailed } from "@vibest/server/serve"
-import { Effect } from "effect"
+import { Effect, Queue, Stream } from "effect"
 
 const LIBC_SPEC = {
   flock: { args: [FFIType.i32, FFIType.i32], returns: FFIType.i32 },
@@ -96,9 +96,10 @@ export const hostId = readHostId(
     : { files: process.platform === "linux" ? MACHINE_ID_FILES : [] },
 ).pipe(Effect.provide(BunServices.layer))
 
-const onSignals: Host["onSignals"] = (onSignal) =>
+const signals: Host["signals"] = Stream.callback<string>((queue) =>
   Effect.acquireRelease(
     Effect.sync(() => {
+      const onSignal = (signal: string) => void Queue.offerUnsafe(queue, signal)
       const hangup = () => process.kill(process.pid, "SIGTERM")
       const interactive = process.stdin.isTTY || process.stdout.isTTY
       process.on("SIGTERM", onSignal)
@@ -113,11 +114,12 @@ const onSignals: Host["onSignals"] = (onSignal) =>
       }
     }),
     (off) => Effect.sync(off),
-  ).pipe(Effect.asVoid)
+  ),
+)
 
 export const server: Host = {
   lock,
-  onSignals,
+  signals,
   exit: (code) => Effect.sync(() => process.exit(code)),
 }
 

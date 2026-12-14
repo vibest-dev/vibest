@@ -1,9 +1,9 @@
 import { SHUTDOWN_DEADLINE, SHUTDOWN_FLUSH } from "@vibest/client/client"
 import type { Releases } from "@vibest/util/layer-node"
-import { Console, Deferred, Duration, Effect, Fiber, type Scope } from "effect"
+import { Deferred, Duration, Effect, Stream } from "effect"
 
 export interface ShutdownHost {
-  readonly onSignals: (onSignal: (signal: string) => void) => Effect.Effect<void, never, Scope.Scope>
+  readonly signals: Stream.Stream<string>
   readonly exit: (code: number) => Effect.Effect<void>
 }
 
@@ -17,11 +17,10 @@ const releasingText = (reason: string, pending: ReturnType<Releases["pending"]>)
 
 export const install = (host: ShutdownHost, releases: Releases, stopRequested: Deferred.Deferred<void>) =>
   Effect.gen(function* () {
-    const fork = Effect.runForkWith(yield* Effect.context<never>())
-    let timer: Fiber.Fiber<void> | undefined
+    const started = yield* Deferred.make<string>()
 
-    const arm = (cause: string) => {
-      timer = fork(
+    yield* Deferred.await(started).pipe(
+      Effect.flatMap((cause) =>
         Effect.gen(function* () {
           yield* Effect.logInfo("shutdown started", { cause })
           yield* Effect.sleep(SHUTDOWN_DEADLINE)
@@ -33,20 +32,25 @@ export const install = (host: ShutdownHost, releases: Releases, stopRequested: D
           yield* Effect.sleep(SHUTDOWN_FLUSH)
           yield* host.exit(1)
         }),
-      )
-    }
+      ),
+      Effect.forkScoped,
+    )
 
-    yield* host.onSignals((signal) => {
-      if (timer === undefined) return arm(signal)
-      fork(
-        Console.error(releasingText(`received ${signal} again during shutdown`, releases.pending())).pipe(
-          Effect.andThen(host.exit(1)),
+    yield* host.signals.pipe(
+      Stream.runForEach((signal) =>
+        Effect.flatMap(Deferred.succeed(started, signal), (first) =>
+          first
+            ? Effect.void
+            : Effect.logError(releasingText(`received ${signal} again during shutdown`, releases.pending())).pipe(
+                Effect.andThen(host.exit(1)),
+              ),
         ),
-      )
-    })
-    yield* Effect.addFinalizer(() => (timer === undefined ? Effect.void : Fiber.interrupt(timer)))
+      ),
+      Effect.forkScoped,
+    )
+
     yield* Deferred.await(stopRequested).pipe(
-      Effect.andThen(Effect.sync(() => timer === undefined && arm("stop request"))),
+      Effect.andThen(Deferred.succeed(started, "stop request")),
       Effect.forkScoped,
     )
   })
