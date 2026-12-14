@@ -7,13 +7,7 @@ import { compiled, expect, harnesses, type World } from "../world.ts"
 
 const outputOf = (r: { stdout: string; stderr: string }) => `${r.stdout}${r.stderr}`.replace(/\r/g, "")
 
-const buildServer = async (
-  w: World,
-  dir: string,
-  vibestd: string,
-  harnessesDir: string,
-  patchServer?: (bytes: Buffer) => void,
-) => {
+const buildServer = async (w: World, dir: string, vibestd: string, harnessesDir: string) => {
   const built = await w.run(directory, [
     process.execPath,
     require.resolve("@vibest/cli/build"),
@@ -26,12 +20,6 @@ const buildServer = async (
 
   expect(built.code === 0, `vibestd build exited ${built.code}: ${outputOf(built)}`)
 
-  if (patchServer !== undefined) {
-    const bytes = Buffer.from(await fs.readFile(vibestd))
-    patchServer(bytes)
-    await fs.writeFile(vibestd, bytes)
-  }
-
   await fs.chmod(vibestd, 0o755)
 
   if (process.platform === "darwin") {
@@ -40,38 +28,17 @@ const buildServer = async (
   }
 }
 
-const buildCli = async (w: World, dir: string, bin: string, from: string, patchCli?: (bytes: Buffer) => void) => {
+const buildCli = async (bin: string, from: string) => {
   await fs.mkdir(path.dirname(bin), { recursive: true })
   await fs.copyFile(from, bin)
   await fs.chmod(bin, 0o755)
-
-  if (patchCli === undefined) return
-  const bytes = Buffer.from(await fs.readFile(bin))
-  patchCli(bytes)
-  await fs.writeFile(bin, bytes)
-
-  if (process.platform === "darwin") {
-    const signed = await w.run(dir, ["codesign", "--force", "-s", "-", bin])
-    expect(signed.code === 0, `codesign: ${outputOf(signed)}`)
-  }
 }
 
-export const buildPackagedVibest = async (
-  w: World,
-  dir: string,
-  options: {
-    readonly harnessesDir?: string
-    readonly patchServer?: (bytes: Buffer) => void
-    readonly patchCli?: (bytes: Buffer) => void
-  } = {},
-) => {
+export const buildPackagedVibest = async (w: World, dir: string, options: { readonly harnessesDir?: string } = {}) => {
   const bin = path.join(dir, "bin", "vibest")
   const vibestd = path.join(dir, "libexec", "vibestd")
 
-  await Promise.all([
-    buildServer(w, dir, vibestd, options.harnessesDir ?? harnesses, options.patchServer),
-    buildCli(w, dir, bin, compiled, options.patchCli),
-  ])
+  await Promise.all([buildServer(w, dir, vibestd, options.harnessesDir ?? harnesses), buildCli(bin, compiled)])
 
   return bin
 }
