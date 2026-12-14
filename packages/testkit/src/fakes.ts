@@ -211,6 +211,7 @@ export type { TestOptions }
 export {
   GaveUp,
   EXECUTIONS,
+  joinVirtual,
   eventsOf,
   processEnds,
   replyText,

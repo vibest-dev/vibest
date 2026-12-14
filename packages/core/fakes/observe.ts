@@ -1,6 +1,6 @@
 import { DurableEvents } from "@vibest/schema/durable-event-manifest"
 import type { SessionId } from "@vibest/schema/id"
-import { Clock, Duration, Effect, Path, Predicate, Schema } from "effect"
+import { Clock, Duration, Effect, Fiber, Path, Predicate, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 
@@ -54,6 +54,17 @@ export const untilVirtual = <A, E, R>(
   done: Predicate.Predicate<A>,
   step: Duration.Input = "100 millis",
 ) => poll(f, done, yieldToIo.pipe(Effect.andThen(TestClock.adjust(step))), 1000, "untilVirtual")
+
+export const joinVirtual = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  Effect.gen(function* () {
+    const fiber = yield* Effect.forkChild(effect)
+    yield* untilVirtual(
+      Effect.sync(() => fiber.pollUnsafe()),
+      (exit) => exit !== undefined,
+    )
+
+    return yield* Fiber.join(fiber)
+  })
 
 export const settleEntry = (sessions: Session.Interface, entryId: SessionId) => sessions.check(entryId)
 

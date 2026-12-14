@@ -848,11 +848,18 @@ export const make = Effect.gen(function* () {
     ),
 
     startObserved: Effect.fn("SessionStore.startObserved")(
-      (id: string, typed: string | undefined, at: number, process?: number) =>
+      (id: string, typed: string | undefined, at: number, process?: number, newTurn?: boolean) =>
         tx(
           Effect.gen(function* () {
             if (!(yield* isLiveSession(sql, id))) return undefined
-            const { verdict } = yield* applyTransition(id, { type: "typed", text: typed, at, reporter: process })
+
+            const { verdict } = yield* applyTransition(id, {
+              type: "typed",
+              text: typed,
+              at,
+              reporter: process,
+              newTurn,
+            })
 
             if (verdict.kind !== "typed") return undefined
 

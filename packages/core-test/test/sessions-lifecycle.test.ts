@@ -2,7 +2,7 @@ import { assert, describe } from "@effect/vitest"
 import { archived, exitedAt, executionStateOf } from "@vibest/core/database/rows"
 import { rootPending } from "@vibest/core/fakes/directory"
 import { FakeGit } from "@vibest/core/fakes/fake-git"
-import { untilVirtual, writeEnd } from "@vibest/core/fakes/observe"
+import { joinVirtual, untilVirtual, writeEnd } from "@vibest/core/fakes/observe"
 import { SessionStore } from "@vibest/core/session/store"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { Layout } from "@vibest/schema/layout"
@@ -67,22 +67,20 @@ describe.concurrent("Session", () => {
     "a Send accepted just before vibest archive does not bring the removed session back; its message fails once",
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
-      const { id, sessions } = yield* idleSession(yield* makeRepository)
-
-      const counts = Effect.all([herdr.callsTo("open"), herdr.callsTo("send")]).pipe(
-        Effect.map((calls) => calls.map((c) => c.length)),
-      )
-
-      const before = yield* counts
-      const held = yield* herdr.hold("state", id)
+      const { id, sessions } = yield* runWorking(yield* makeRepository, "claude")
+      const opens = Effect.map(herdr.callsTo("open"), (calls) => calls.length)
+      const before = yield* opens
+      const held = yield* herdr.hold("send", id)
       const removing = yield* Effect.forkChild(sessions.archive(id, { keepWorktree: true }))
       yield* held.reached
       yield* sessions.send(id, "late")
+      yield* writeEnd(id, "claude", { type: "execution.end", reply: "", interrupted: true })
       yield* held.release()
       assert.deepInclude(yield* Fiber.join(removing), { worktree: "kept" })
       yield* TestClock.withLive(Effect.sleep("100 millis"))
       yield* sessions.check(id)
-      assert.deepStrictEqual(yield* counts, before)
+      assert.strictEqual(yield* opens, before)
+      assert.isFalse((yield* herdr.callsTo("send")).some((c) => c.text?.includes("late") === true))
       const notices = yield* sqlNotices(id)
       const late = notices.filter((m) => m.endsWith("\n\nlate"))
       assert.strictEqual(late.length, 1)
@@ -130,7 +128,7 @@ describe.concurrent("Session", () => {
         yield* held.release()
         yield* Fiber.join(removing)
         const after = yield* runWorking(repo, harness)
-        yield* after.sessions.archive(after.id)
+        yield* joinVirtual(after.sessions.archive(after.id))
         yield* writeEnd(after.id, harness, aborted, 60_000)
         yield* TestClock.adjust("2 minutes")
 
@@ -152,7 +150,26 @@ describe.concurrent("Session", () => {
     )
 
   test(
-    "interrupt that does not take: SessionBusy, the execution stays open, so the late aborted turn.complete is delivered as an interrupted result",
+    "vibest interrupt is confirmed by the execution's end hook, not by the terminal leaving working",
+    Effect.gen(function* () {
+      const herdr = yield* FakeRuntime
+      const { id, sessions, sessionStore } = yield* runWorking(yield* makeRepository, "claude")
+      const interrupting = yield* Effect.forkChild(sessions.interrupt(id))
+      yield* untilVirtual(herdr.callsTo("send"), (calls) => calls.some((c) => c.keys !== undefined))
+      yield* TestClock.adjust("5 seconds")
+      assert.isUndefined(interrupting.pollUnsafe())
+      assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "open")
+      yield* writeEnd(id, "claude", { type: "execution.end", reply: "", interrupted: true })
+      assert.include(
+        (yield* Fiber.join(interrupting)).message,
+        "interrupted; its terminal, worktree and session are kept",
+      )
+      assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "interrupted")
+    }),
+  )
+
+  test(
+    "interrupt that no end hook confirms: not confirmed, the execution stays open, so the late aborted turn.complete is delivered as an interrupted result",
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
       const { id, sessions, sessionStore, inboxStore } = yield* runWorking(yield* makeRepository, "claude")
@@ -161,7 +178,7 @@ describe.concurrent("Session", () => {
         Effect.sync(() => interrupting.pollUnsafe()),
         (exit) => exit !== undefined,
       )
-      assert.strictEqual((yield* Effect.flip(Fiber.join(interrupting)))._tag, "SessionBusy")
+      assert.include((yield* Fiber.join(interrupting)).message, "did not confirm the interrupt within 10s")
       assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "open")
       yield* writeEnd(id, "claude", { type: "execution.end", reply: "", interrupted: true })
       yield* herdr.endExecution(id)

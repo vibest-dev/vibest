@@ -1,11 +1,11 @@
 import type { Actor } from "@vibest/schema/event"
-import { Session, SessionNotFound, RuntimeUnreachable, SessionBusy } from "@vibest/schema/session"
+import { Session, SessionNotFound, RuntimeUnreachable } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Cause, Clock, Context, Duration, Effect, Layer, Option, Predicate, Ref } from "effect"
 
 import { AttentionStore } from "../attention/store.ts"
-import { awaitEvent, Bus } from "../bus.ts"
+import { Bus } from "../bus.ts"
 import {
   type SessionRow,
   harnessIdOf,
@@ -16,7 +16,6 @@ import {
   executionStateOf,
   archived,
 } from "../database/rows.ts"
-import { Harnesses } from "../harness/registry.ts"
 import { Inbox } from "../inbox.ts"
 import { InboxStore } from "../inbox/store.ts"
 import { errorMessage } from "../plugin.ts"
@@ -31,7 +30,7 @@ import {
   stateOf,
   type Terminal,
 } from "../runtime/registry.ts"
-import { Executions, HOOK_GRACE, STOP_WAIT } from "./executions.ts"
+import { Executions, STOP_WAIT } from "./executions.ts"
 import { Exits } from "./exits.ts"
 import { Launcher } from "./launcher.ts"
 import { SessionLive } from "./live.ts"
@@ -52,7 +51,6 @@ export const make = Effect.gen(function* () {
   const sessionStore = yield* SessionStore.Service
   const inboxStore = yield* InboxStore.Service
   const runtimes = yield* Runtimes.Service
-  const harnesses = yield* Harnesses.Service
   const inbox = yield* Inbox.Service
   const sessionLive = yield* SessionLive.Service
   const locks = yield* SessionLocks.Service
@@ -184,40 +182,12 @@ export const make = Effect.gen(function* () {
             message: `${id} is not working; its execution had already finished and its reply is recorded`,
           }
 
-        if (terminal === undefined) return { message: `${id} is not working; nothing to interrupt` }
-        const state = stateOf(yield* agentState(h, terminal)) ?? "unknown"
-
-        if (!(yield* sessionStore.executionAccepted(id)) && !busy(state))
+        if (terminal === undefined || !(yield* sessionStore.executionTaken(id)))
           return { message: `${id} is not working; nothing to interrupt` }
 
         if (!(yield* interruptAgent(h, session, terminal, actor)))
-          return yield* new SessionBusy({
-            sessionId: id,
-            message: `${id} did not stop within ${Duration.format(STOP_WAIT)}; it may still be working`,
-          })
-
-        const settled = Effect.map(sessionStore.openExecution(id), (open) => open !== execution)
-
-        const confirmed =
-          (yield* settled) || harnesses.find(harnessIdOf(session))?.executionEnd === undefined
-            ? yield* settled
-            : yield* awaitEvent(
-                Effect.map(settled, (done) => (done ? Option.some(true) : Option.none())),
-                (event) =>
-                  (event.type === "session.execution.interrupted" ||
-                    event.type === "session.execution.completed" ||
-                    event.type === "session.execution.failed" ||
-                    event.type === "session.execution.unresolved") &&
-                  event.data.sessionId === id
-                    ? Effect.map(settled, (done) => (done ? Option.some(true) : Option.none()))
-                    : Effect.succeed(Option.none()),
-                HOOK_GRACE,
-                settled,
-              ).pipe(Effect.provideService(Bus.Service, bus))
-
-        if (!confirmed)
           return {
-            message: `${id} is idle, but the interrupt was not confirmed; its execution is unchanged`,
+            message: `${id} did not confirm the interrupt within ${Duration.format(STOP_WAIT)}; its execution is unchanged and it may still be working`,
           }
         const last = yield* sessionStore.latestReply(id)
 
@@ -236,6 +206,7 @@ export const make = Effect.gen(function* () {
     text: string | undefined,
     at?: number,
     process?: number,
+    newTurn?: boolean,
   ) {
     const now = at ?? (yield* Clock.currentTimeMillis)
     const prompting = yield* Ref.get((yield* sessionLive.track(id)).prompting)
@@ -245,7 +216,7 @@ export const make = Effect.gen(function* () {
     return yield* bus
       .transaction(
         Effect.gen(function* () {
-          const started = yield* sessionStore.startObserved(id, text, now, process)
+          const started = yield* sessionStore.startObserved(id, text, now, process, newTurn)
 
           if (started?.allocated) yield* attentionStore.replied(id)
 
@@ -299,7 +270,6 @@ export const node = LayerNode.make({
     InboxStore.node,
     Executions.node,
     Exits.node,
-    Harnesses.node,
     Inbox.node,
     Launcher.node,
     Runtimes.node,

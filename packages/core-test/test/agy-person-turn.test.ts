@@ -12,6 +12,7 @@ import { KIND as RUNTIME } from "@vibest/runtime-herdr/terminal-runtime"
 import { makeRepository } from "@vibest/testkit/session"
 import { test } from "@vibest/testkit/sessions-helpers"
 import { Clock, Duration, Effect } from "effect"
+import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 
 describe.concurrent("agy person turn", () => {
@@ -34,8 +35,8 @@ describe.concurrent("agy person turn", () => {
       )
 
       const who = { id, harness: AGY.id }
-      yield* integration.prompt(who, JSON.stringify({ hookEventName: "PreInvocation" }))
-      yield* integration.prompt(who, JSON.stringify({ hookEventName: "PreInvocation" }))
+      yield* integration.prompt(who, JSON.stringify({ hookEventName: "PreInvocation", invocationNum: 0 }))
+      yield* integration.prompt(who, JSON.stringify({ hookEventName: "PreInvocation", invocationNum: 1 }))
       const opened = yield* sessionStore.openExecution(id)
       assert.strictEqual(opened, 1)
 
@@ -78,13 +79,50 @@ describe.concurrent("agy person turn", () => {
       )
       const typed = (yield* until(sessionStore.openExecution(id), (open) => open !== undefined))!
       const who = { id, harness: AGY.id }
-      yield* integration.prompt(who, JSON.stringify({ hookEventName: "PreInvocation" }))
+      yield* integration.prompt(who, JSON.stringify({ hookEventName: "PreInvocation", invocationNum: 0 }))
       yield* TestClock.adjust(Duration.millis(Duration.toMillis(CONFIRM_TIMEOUT) + 5_000))
       yield* sessions.check(id)
       assert.strictEqual(yield* sessionStore.openExecution(id), typed)
       yield* integration.executionEnd(who, JSON.stringify({ hookEventName: "Stop", text: "agy's reply" }))
       assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "completed")
       assert.strictEqual(yield* replyOf(id), "agy's reply")
+    }),
+  )
+
+  test(
+    "agy: after an Esc (no hook) the person's next prompt ends the open execution interrupted with no reply and starts a new one, which the next Stop completes",
+    Effect.gen(function* () {
+      const herdr = yield* FakeRuntime
+      const sessionStore = yield* SessionStore.Service
+      const integration = yield* Integration.Service
+      const sql = yield* SqlClient.SqlClient
+      const terminal = "test/agy-esc"
+      yield* herdr.seedAgent(terminal)
+      yield* herdr.updateAgent(terminal, (a) => ({ ...a, status: "unknown", registerPrompt: false }))
+
+      const { sessionId: id } = yield* sessionStore.startRoot(
+        yield* projectOf(yield* makeRepository),
+        "agy",
+        { runtime: RUNTIME, target: { id: terminal } },
+        { agent: "coordinator" },
+      )
+
+      const who = { id, harness: AGY.id }
+      yield* integration.prompt(who, JSON.stringify({ hookEventName: "PreInvocation", invocationNum: 0 }))
+      yield* integration.prompt(who, JSON.stringify({ hookEventName: "PreInvocation", invocationNum: 1 }))
+      assert.strictEqual(yield* sessionStore.openExecution(id), 1)
+      yield* integration.prompt(who, JSON.stringify({ hookEventName: "PreInvocation", invocationNum: 0 }))
+      assert.strictEqual(yield* sessionStore.openExecution(id), 2)
+      yield* integration.executionEnd(who, JSON.stringify({ hookEventName: "Stop", text: "the second reply" }))
+
+      assert.deepStrictEqual(
+        yield* sql<{ id: number; outcome: string; reply: string | null }>`SELECT id, outcome, reply FROM execution
+          WHERE session_id = ${id} ORDER BY id`,
+        [
+          { id: 1, outcome: "interrupted", reply: null },
+          { id: 2, outcome: "completed", reply: "the second reply" },
+        ],
+      )
     }),
   )
 })

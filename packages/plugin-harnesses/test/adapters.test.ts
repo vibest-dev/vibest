@@ -287,6 +287,13 @@ describe("HarnessAdapter", () => {
     assert.isUndefined(end({ hook_event_name: "UserPromptSubmit", sessionId: "s1", prompt: "hi" }))
   })
 
+  it("agy's prompt hook reports only the first model call of a turn, and every turn it reports is a new one", () => {
+    assert.isTrue(agy.promptStartsTurn)
+    assert.deepStrictEqual(agy.prompt!({ hookEventName: "PreInvocation", invocationNum: 0 }), {})
+    assert.isUndefined(agy.prompt!({ hookEventName: "PreInvocation", invocationNum: 1 }))
+    assert.isUndefined(agy.prompt!({ hookEventName: "SessionStart", conversationId: "c1" }))
+  })
+
   it("grok reads a typed prompt from UserPromptSubmit and its conversation from sessionId", () => {
     assert.deepStrictEqual(grok.prompt!({ hook_event_name: "UserPromptSubmit", prompt: "look here" }), {
       text: "look here",

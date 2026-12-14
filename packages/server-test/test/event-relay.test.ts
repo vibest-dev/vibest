@@ -14,7 +14,7 @@ import { Project } from "@vibest/schema/project"
 import type { HarnessInfo } from "@vibest/schema/session"
 import { Session } from "@vibest/schema/session"
 import { PROTOCOL } from "@vibest/schema/version"
-import { makeRepository, newSessionId, projectOf, until, untilVirtual } from "@vibest/testkit/fakes"
+import { joinVirtual, makeRepository, newSessionId, projectOf, until, untilVirtual } from "@vibest/testkit/fakes"
 import { machineName, Net, ssh } from "@vibest/testkit/machines-fakes"
 import { Deferred, Effect, FileSystem, Queue, Schema, Stream } from "effect"
 import { HttpServerResponse } from "effect/http"
@@ -254,7 +254,9 @@ describe("the event stream with remote environments", () => {
           Object.entries(statuses).every(([id, status]) => status.sessionId === id && status.environmentId === b.id),
         )
 
-        yield* b.cli(b.raw["server.session"]["session.archive"]({ params: { sessionId: bSub }, payload: {} }))
+        yield* joinVirtual(
+          b.cli(b.raw["server.session"]["session.archive"]({ params: { sessionId: bSub }, payload: {} })),
+        )
 
         const archived = yield* cli.next(
           (e): e is Of<"session.archived"> =>
