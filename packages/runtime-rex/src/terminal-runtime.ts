@@ -99,10 +99,9 @@ export const withEnv = (env: Readonly<Record<string, string>>, argv: ReadonlyArr
 }
 
 export const lastLines = (text: string, lines: number) => {
-  if (lines <= 0) return ""
   const all = text.replace(/\n+$/, "").split("\n")
 
-  return all.slice(-lines).join("\n")
+  return lines > 0 ? all.slice(-lines).join("\n") : all.join("\n")
 }
 
 const NOT_FOUND_CODES = new Set(["not_found", "session_not_found", "window_not_found", "block_not_found"])

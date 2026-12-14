@@ -72,7 +72,7 @@ export const make = Effect.gen(function* () {
         const reports = pulls(adapter)
         const reported = candidate === undefined ? reportedStatus(id) : Effect.succeed("unknown" as const)
         const step = adapter.startup ? yield* adapter.startup : undefined
-        const screen = h.read(terminal, 40).pipe(Effect.orElseSucceed(() => ""))
+        const screen = h.read(terminal, 0).pipe(Effect.orElseSucceed(() => ""))
 
         const look = Effect.gen(function* () {
           const seen = yield* sessionState(h, terminal, reported)

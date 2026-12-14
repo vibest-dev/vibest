@@ -135,7 +135,7 @@ export const make = Effect.gen(function* () {
       step === undefined
         ? Effect.void
         : step({
-            screen: h.read(terminal, 40).pipe(Effect.orElseSucceed(() => "")),
+            screen: h.read(terminal, 0).pipe(Effect.orElseSucceed(() => "")),
             sendKeys: (keys) => h.send(terminal, { keys: [...keys] }).pipe(Effect.ignore),
           })
 
