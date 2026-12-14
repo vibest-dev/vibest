@@ -90,8 +90,15 @@ const cases: ReadonlyArray<Case> = [
     verdict: { kind: "typed", execution: 2, allocated: true },
   },
   {
-    name: "a person turn whose text is unknown while an execution is open changes nothing",
+    name: "a person turn whose text is unknown starts the open execution vibest opened",
     rows: [row(1, { open: true })],
+    input: { type: "typed", text: undefined, at: 9 },
+    facts: [["session.execution.started", { sessionId: S, executionId: 1, processId: 2 }, 9]],
+    verdict: { kind: "typed", execution: 1, allocated: false },
+  },
+  {
+    name: "a person turn whose text is unknown while a started execution is open changes nothing",
+    rows: [row(1, { open: true, started: true })],
     input: { type: "typed", text: undefined, at: 9 },
     facts: [],
     verdict: { kind: "typed", execution: 1, allocated: false },

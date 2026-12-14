@@ -687,7 +687,7 @@ describe.concurrent("Session", () => {
   )
 
   test(
-    "agy on a runtime with no status for it: the task is in its launch argv; a prompt hook without text neither starts nor delivers an execution nor sets a status, and an unkeyed end finishes the sole owned execution without faking started_at",
+    "agy on a runtime with no status for it: the task is in its launch argv; a prompt hook without text starts that execution without setting a status or delivering anything else, and an unkeyed end finishes it",
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
       const sessions = yield* Session.Service
@@ -716,7 +716,7 @@ describe.concurrent("Session", () => {
 
       yield* integration.prompt(who, thought)
       assert.strictEqual((yield* sessionStore.getSession(id))!.status, "unknown")
-      assert.isFalse(yield* sessionStore.executionAccepted(id))
+      assert.isTrue(yield* sessionStore.executionAccepted(id))
 
       const after = yield* sql<{
         started: number | null
@@ -725,18 +725,11 @@ describe.concurrent("Session", () => {
           (SELECT count(*) FROM execution WHERE session_id = ${id} AND started_at IS NOT NULL) AS started,
           (SELECT count(*) FROM inbox WHERE recipient_session_id = ${id} AND status = 'delivered') AS delivered`
 
-      assert.deepStrictEqual(after, before)
+      assert.deepStrictEqual(after, [{ ...before[0]!, started: 1 }])
       yield* integration.executionEnd(who, JSON.stringify({ hookEventName: "Stop" }))
       const finished = (yield* sessionStore.getSession(id))!
       assert.strictEqual(executionStateOf(finished), "completed")
       assert.strictEqual(finished.status, "unknown")
-      assert.isFalse(yield* sessionStore.executionAccepted(id))
-
-      const afterEnd = yield* sql<{
-        started: number | null
-      }>`SELECT count(*) AS started FROM execution WHERE session_id = ${id} AND started_at IS NOT NULL`
-
-      assert.deepStrictEqual(afterEnd, [{ started: 0 }])
       assert.isFalse((yield* herdr.callsTo("send")).some((c) => c.keys?.includes("enter")))
     }),
   )

@@ -342,7 +342,7 @@ const checks: ReadonlyArray<Check> = [
     id: "S82",
     covers: ["S13"],
     title:
-      "a Claude subagent on a runtime that reports it idle before its execution-end hook: after one execution and a quiet period longer than the hook grace, a short taken send whose end comes seconds after the runtime's idle completes with its own reply, with no lost execution and no notice in between",
+      "a Claude subagent on a runtime that reports it idle before its execution-end hook: after one execution and a quiet period of 12 s, a short taken send whose end comes seconds after the runtime's idle completes with its own reply, with no lost execution and no notice in between",
     run: (w, evidence) =>
       statusCore(w, evidence, "S82", "claude", async ({ env, model, terminal, worker }) => {
         const claude = await worker("claude")

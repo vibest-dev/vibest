@@ -323,8 +323,8 @@ manifest round-trips.
 
 ## Memory
 
-- One-shot timers (engine): a session's execution-end grace and missed-execution check. Lost with the process; the
-  start-up reconcile stands in for them.
+- One-shot timer (engine): a session's missed-execution check. Lost with the process; the start-up reconcile stands
+  in for it.
 - Live status: from the integration's events (working between `session.execution.started` and a terminal execution event, plus `blocked`), and
   from the runtime only for a harness with no integration.
 - On start, a `delivering` row (a hand-over that started and was not confirmed) stays `delivering`. It is not

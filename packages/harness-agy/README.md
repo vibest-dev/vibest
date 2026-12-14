@@ -30,8 +30,8 @@ agy's other settings and credentials are not read or changed.
 
 ## Limits (agy 1.5.9)
 
-- Esc fires no `Stop`: on herdr the execution is recorded `lost` after the pane is idle for 10 s; on herdr-core it stays
-  open until the next `Stop` or `vibest interrupt`.
+- Esc fires no `Stop`: the execution stays open until the next `Stop`, `vibest interrupt` or the process exit, and
+  queued messages wait for it.
 - The guard is fail-open where agy is: a hook agy cannot start, or one past its 30 s timeout, is skipped and the tool
   runs, with nothing else asking first (`--dangerously-skip-permissions`).
 - Each new folder a session runs in (every worktree) is added to the profile's `trustedWorkspaces` by agy itself when

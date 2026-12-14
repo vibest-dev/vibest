@@ -202,9 +202,19 @@ const personTurn = (
   process: ProcessRow | undefined,
   at: number,
 ): Transition => {
-  if (open !== undefined) return nothing({ kind: "typed", execution: open.id, allocated: false })
+  const processId = process === undefined ? {} : { processId: process.id }
+
+  if (open !== undefined)
+    return open.started
+      ? nothing({ kind: "typed", execution: open.id, allocated: false })
+      : {
+          facts: [
+            { event: SessionEvent.ExecutionStarted, data: { sessionId, executionId: open.id, ...processId }, at },
+          ],
+          verdict: { kind: "typed", execution: open.id, allocated: false },
+        }
   const executionId = rows.reduce((max, row) => Math.max(max, row.id), 0) + 1
-  const data = { sessionId, executionId, ...(process !== undefined && { processId: process.id }) }
+  const data = { sessionId, executionId, ...processId }
 
   return {
     facts: [
