@@ -266,18 +266,59 @@ describe("contract diff: breaking (Appendix A, breaking 1-5)", () => {
     ])
   })
 
-  it("5: server.ping and server.stop take only a new optional field, even with a bump", () => {
+  it("4: the server.ping fields and server.stop parts an older release decides on take only a new optional field, even with a bump", () => {
     const ping = (output: Schema, protocol = 1) => contract({ id: "server.ping", output, protocol })
-    const old = ping(object({ protocol: { type: "number" } }))
+    const latest = (fields: Readonly<Record<string, Schema>>) => object({ latest: text, ...fields })
+    const old = ping(object({ protocol: { type: "number" }, kind: text, update: latest({}) }, ["protocol"]))
 
-    assert.isFalse(check(old, ping(object({ protocol: { type: "number" }, kind: text }, ["protocol"]))).fails)
-    assert.isTrue(check(old, ping(object({ protocol: { type: "number" }, kind: text }), 2)).fails)
-    assert.isTrue(check(old, ping(object({ version: text }, []), 2)).fails)
+    assert.isFalse(
+      check(old, ping(object({ protocol: { type: "number" }, update: latest({}) }, ["protocol"]), 2)).fails,
+    )
+    assert.isTrue(check(old, ping(object({ protocol: { type: "number" }, update: latest({}) }, ["protocol"]))).fails)
+    assert.isFalse(
+      check(
+        old,
+        ping(object({ protocol: { type: "number" }, kind: text, update: latest({ checked: text }) }, ["protocol"]), 2),
+      ).fails,
+    )
+    assert.isTrue(check(old, ping(object({ version: text, kind: text, update: latest({}) }, []), 2)).fails)
+    assert.isTrue(
+      check(
+        old,
+        ping(object({ protocol: { type: "number" }, kind: text, update: object({ checked: text }) }, ["protocol"]), 2),
+      ).fails,
+    )
+    assert.isTrue(check(old, ping(object({ protocol: { type: "number" }, kind: text }, ["protocol"]), 2)).fails)
     assert.isTrue(
       check(contract({ id: "server.stop" }), contract({ id: "server.stop", errors: ["Busy", "Gone"], protocol: 2 }))
         .fails,
     )
+    assert.isFalse(
+      check(contract({ id: "server.stop" }), contract({ id: "server.stop", output: object({}), protocol: 2 })).fails,
+    )
     assert.isFalse(check(contract({ id: "session.run" }), ping(object({ protocol: { type: "number" } }), 2)).fails)
+  })
+
+  it("4: a frozen server.ping field with two variants keeps both", () => {
+    const ping = (pid: Schema, protocol = 1) => contract({ id: "server.ping", output: object({ pid }), protocol })
+    const old = ping({ anyOf: [{ type: "number" }, { type: "string" }] })
+
+    assert.isTrue(check(old, ping({ anyOf: [{ type: "number" }, { type: "boolean" }] }, 2)).fails)
+  })
+
+  it("2, 4: a breaking change to a non-frozen field of a remote-callable server.ping needs a GENERATION raise", () => {
+    const ping = (fields: Readonly<Record<string, Schema>>, protocol: number, generation: number) =>
+      contract({ id: "server.ping", output: object(fields), protocol, generation, access: ["open", "remote"] })
+
+    const old = ping({ version: text, kind: text, generation: { type: "number" } }, 1, 1)
+
+    assert.isTrue(
+      check(old, ping({ version: text, kind: { type: "number" }, generation: { type: "number" } }, 2, 1)).fails,
+    )
+    assert.isFalse(
+      check(old, ping({ version: text, kind: { type: "number" }, generation: { type: "number" } }, 2, 2)).fails,
+    )
+    assert.isTrue(check(old, ping({ version: text, kind: text, generation: text }, 2, 2)).fails)
   })
 })
 
@@ -368,16 +409,16 @@ describe("contract diff: review round 1 pairs", () => {
       contract(
         {
           output: { $ref: "#/components/schemas/Info" },
-          components: { Info: object({ id: text, state: text }, fields) },
+          components: { Info: object({ id: text, version: text }, fields) },
         },
         { id: "server.ping", output: { $ref: "#/components/schemas/Info" } },
       )
 
-    assert.deepStrictEqual(breaking(shared(["id", "state"]), shared(["id"])), [
-      "session.run output.state: made optional",
-      "server.ping output.state: made optional",
+    assert.deepStrictEqual(breaking(shared(["id", "version"]), shared(["id"])), [
+      "session.run output.version: made optional",
+      "server.ping output.version: made optional",
     ])
-    assert.isTrue(check(shared(["id", "state"]), { ...shared(["id"]), protocol: 2 }).fails)
+    assert.isTrue(check(shared(["id", "version"]), { ...shared(["id"]), protocol: 2 }).fails)
   })
 
   it("union members without a discriminator are matched by their fields, not their position", () => {

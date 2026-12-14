@@ -121,7 +121,7 @@ On each `server.connected`, the owner reads that source's lists through vibestd 
 updates and replays them in order after the lists (`ListOrder` in `watch-state.ts`). Nothing polls.
 The vibestd home is `home` in `vibest.json` in the herdr-app home, or `~/.vibest`.
 
-Before reloading the mods together for protocol 62, save any unsent text: the composer lives in the running view.
+Before reloading the mods together for protocol 63, save any unsent text: the composer lives in the running view.
 On reload the app rebuilds its view from vibestd. An empty daemon shows no projects or tabs. The app neither
 replays old launch requests nor sends messages from the old cache. Tab selections and local reply read marks
 used machine names, which cannot identify an environment unambiguously. The app leaves those values untouched

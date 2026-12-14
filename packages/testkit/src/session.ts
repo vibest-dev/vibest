@@ -462,7 +462,7 @@ export interface TestOptions extends FakeRuntimeOptions {
   ) => Session.Interface
   readonly identity?: Server.Identity
   readonly version?: string
-  readonly machineKind?: EnvironmentKind
+  readonly kind?: EnvironmentKind
 }
 
 export const unusedRuntime = (
@@ -522,9 +522,9 @@ export const sessionFrom = (options: TestOptions = {}) =>
       ...(options.identity === undefined
         ? []
         : [ServerHandlers.identityNode.replace(Layer.succeed(ServerHandlers.Identity, options.identity))]),
-      ...(options.machineKind === undefined
+      ...(options.kind === undefined
         ? []
-        : [Kind.hostKindNode.replace(Layer.succeed(Kind.HostKind, { kind: options.machineKind }))]),
+        : [Kind.hostKindNode.replace(Layer.succeed(Kind.HostKind, { kind: options.kind }))]),
     ],
     pluginsHost(options.plugins ?? [], {
       ...(options.pluginTimeout !== undefined && { timeout: options.pluginTimeout }),

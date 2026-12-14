@@ -196,18 +196,18 @@ describe("probeEnvironmentKind", () => {
 })
 
 describe("environment kind across server.ping, server.connected, environment.list, and peer handshake", () => {
-  it.effect("exposes local machineKind and propagates remote kind over remote.hello; omits when never connected", () =>
+  it.effect("exposes the local kind and propagates remote kind over remote.hello; omits when never connected", () =>
     Effect.gen(function* () {
       const net = new Net()
-      const a = yield* repoStack(net, { machineKind: "mac-mini" })
-      const b = yield* repoStack(net, { machineKind: "cloud" })
-      const c = yield* repoStack(net, { machineKind: "desktop" })
+      const a = yield* repoStack(net, { kind: "mac-mini" })
+      const b = yield* repoStack(net, { kind: "cloud" })
+      const c = yield* repoStack(net, { kind: "desktop" })
 
       net.route("b-host", b.layout.socket)
       net.fail("offline-host", 255, "ssh: connect to host offline-host port 22: Connection refused")
 
       const pingA = yield* a.cli(a.raw["server.server"]["server.ping"]())
-      assert.strictEqual(pingA.machineKind, "mac-mini")
+      assert.strictEqual(pingA.kind, "mac-mini")
 
       const events = yield* Queue.unbounded<EventStream.Item>()
       yield* withHeaders(a.raw["server.event"]["event.subscribe"]({ query: {} }), cliHeaders()).pipe(
@@ -258,7 +258,7 @@ describe("environment kind across server.ping, server.connected, environment.lis
       assert.isUndefined(sessions.environments.find((m) => m.name === "offline-box")?.kind)
 
       const ping = yield* a.cli(a.raw["server.server"]["server.ping"]({}))
-      assert.strictEqual(ping.machineKind, "mac-mini")
+      assert.strictEqual(ping.kind, "mac-mini")
 
       net.fail("b-host", 255, "ssh: connect to host b-host port 22: Connection refused")
       yield* net.cutAll("b-host")

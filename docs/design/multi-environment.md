@@ -109,9 +109,9 @@ is not a local session on B, even if their IDs coincide. A user without a projec
 list. A peer request cannot be forwarded again. Process and link operations marked `here` in the protocol stay
 at the receiving vibestd; see [M22](../features/environments.md#m22-routing-a-call-to-another-environment).
 
-The current contract is protocol 62, generation 32. Releases can differ within a generation. A checks B's
+The current contract is protocol 63, generation 33. Releases can differ within a generation. A checks B's
 `remote` list before using an operation; a missing operation does not break other calls. `server.ping` and
-`server.stop` retain their frozen wire contracts, including `machineKind` on ping, not a new owner field.
+`server.stop` keep the parts an older release decides on.
 The upgrade handover and older harness `hook.executionEnd` bodies keep their separate
 [compatibility rules](../../.agents/rules/protocol-versioning.md).
 
@@ -126,7 +126,7 @@ Canonical kinds (`EnvironmentKind` in `packages/schema/src/environment.ts`): `se
 - **Other platforms or probe failures**: fall back to `server`.
 
 A keeps B's reported `kind` in memory. Before the first successful handshake it may be absent. The local
-`server.ping` still reports `machineKind`. Remote listings and `environment.updated` use `kind`.
+`server.ping`, remote listings and `environment.updated` all call it `kind`.
 
 ## SSH and connection states
 

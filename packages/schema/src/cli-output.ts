@@ -20,7 +20,7 @@ const Running = Schema.Struct({
   version: Schema.String,
   sameVersion: Schema.Boolean.annotate({ description: "Whether vibestd runs the same version as this vibest" }),
   protocol: Schema.NullOr(Schema.Number),
-  machineKind: Schema.NullOr(EnvironmentKind),
+  kind: Schema.NullOr(EnvironmentKind),
   update: Schema.NullOr(Update),
   socket: Schema.String,
   log: Schema.String,

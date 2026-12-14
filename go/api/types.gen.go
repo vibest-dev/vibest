@@ -6282,37 +6282,37 @@ func (v *ServerConcurrency) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type ServerInfoMachineKind string
+type ServerInfoKind string
 
-const ServerInfoMachineKindServer ServerInfoMachineKind = "server"
-const ServerInfoMachineKindCloud ServerInfoMachineKind = "cloud"
-const ServerInfoMachineKindLinux ServerInfoMachineKind = "linux"
-const ServerInfoMachineKindDesktop ServerInfoMachineKind = "desktop"
-const ServerInfoMachineKindLaptop ServerInfoMachineKind = "laptop"
-const ServerInfoMachineKindMacMini ServerInfoMachineKind = "mac-mini"
-const ServerInfoMachineKindMacStudio ServerInfoMachineKind = "mac-studio"
+const ServerInfoKindServer ServerInfoKind = "server"
+const ServerInfoKindCloud ServerInfoKind = "cloud"
+const ServerInfoKindLinux ServerInfoKind = "linux"
+const ServerInfoKindDesktop ServerInfoKind = "desktop"
+const ServerInfoKindLaptop ServerInfoKind = "laptop"
+const ServerInfoKindMacMini ServerInfoKind = "mac-mini"
+const ServerInfoKindMacStudio ServerInfoKind = "mac-studio"
 
-func (v ServerInfoMachineKind) serdeEnum() serdeEnum {
-	return serdeEnum{name: "ServerInfoMachineKind", variants: []string{"server", "cloud", "linux", "desktop", "laptop", "mac-mini", "mac-studio"}}
+func (v ServerInfoKind) serdeEnum() serdeEnum {
+	return serdeEnum{name: "ServerInfoKind", variants: []string{"server", "cloud", "linux", "desktop", "laptop", "mac-mini", "mac-studio"}}
 }
 
-func (v *ServerInfoMachineKind) UnmarshalJSON(data []byte) error {
+func (v *ServerInfoKind) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
 type ServerInfo struct {
-	Protocol     *Float                 `json:"protocol,omitzero"`
-	Version      string                 `json:"version"`
-	MachineKind  *ServerInfoMachineKind `json:"machineKind,omitzero"`
-	Runtimes     []ServerRuntime        `json:"runtimes,omitzero"`
-	Update       *ServerUpdate          `json:"update,omitzero"`
-	Pid          *Float                 `json:"pid,omitzero"`
-	Instance     *string                `json:"instance,omitzero"`
-	Command      []string               `json:"command,omitzero"`
-	StartedAt    *Float                 `json:"startedAt,omitzero"`
-	Capabilities map[string]bool        `json:"capabilities,omitzero"`
-	Generation   *Float                 `json:"generation,omitzero"`
-	Remote       []string               `json:"remote,omitzero"`
+	Protocol     *Float          `json:"protocol,omitzero"`
+	Version      string          `json:"version"`
+	Kind         *ServerInfoKind `json:"kind,omitzero"`
+	Runtimes     []ServerRuntime `json:"runtimes,omitzero"`
+	Update       *ServerUpdate   `json:"update,omitzero"`
+	Pid          *Float          `json:"pid,omitzero"`
+	Instance     *string         `json:"instance,omitzero"`
+	Command      []string        `json:"command,omitzero"`
+	StartedAt    *Float          `json:"startedAt,omitzero"`
+	Capabilities map[string]bool `json:"capabilities,omitzero"`
+	Generation   *Float          `json:"generation,omitzero"`
+	Remote       []string        `json:"remote,omitzero"`
 }
 
 func (v ServerInfo) MarshalJSON() ([]byte, error) {

@@ -314,7 +314,7 @@ func TestStatusPrintsPingAndLoadAndUpdateNotice(t *testing.T) {
 	h := harnessWithHomeAndWorkdir(t)
 	version := cliVersion(t)
 	_ = os.WriteFile(filepath.Join(h.home, "vibestd.json"), []byte(`{"pid":4242,"version":"`+version+`","socket":"`+h.sock+`","startedAt":1700000000000}`), 0o644)
-	ping := `{"protocol":` + sock.Protocol + `,"version":"` + version + `","machineKind":"mac-mini","runtimes":[{"kind":"hc","status":"online"}],"update":{"checked":1,"latest":"99.0.0","checking":false},"pid":4242,"instance":"ins_1","command":["/bin/vibest"],"startedAt":1700000000000,"capabilities":{"load":true}}`
+	ping := `{"protocol":` + sock.Protocol + `,"version":"` + version + `","kind":"mac-mini","runtimes":[{"kind":"hc","status":"online"}],"update":{"checked":1,"latest":"99.0.0","checking":false},"pid":4242,"instance":"ins_1","command":["/bin/vibest"],"startedAt":1700000000000,"capabilities":{"load":true}}`
 	load := `{"sampledAt":1700000001000,"cpu":{"count":8,"utilization":0.15},"memory":{"total":16000,"available":8000},"executions":{"working":0}}`
 	server := spawnScriptedServer(t, h.sock, ok200(ping), ok200(load))
 	out := h.run(t, []string{"status"})

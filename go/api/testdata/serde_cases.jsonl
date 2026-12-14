@@ -96,9 +96,9 @@
 {"type":"ServerPingResponse","input":"1.5","want":"ERR invalid type: floating point `1.5`, expected struct ServerInfo at line 1 column 3"}
 {"type":"ServerPingResponse","input":"true","want":"ERR invalid type: boolean `true`, expected struct ServerInfo at line 1 column 4"}
 {"type":"ServerPingResponse","input":"null","want":"ERR invalid type: null, expected struct ServerInfo at line 1 column 4"}
-{"type":"ServerPingResponse","input":"{\"version\":\"v\",\"machineKind\":\"nope\"}","want":"ERR unknown variant `nope`, expected one of `server`, `cloud`, `linux`, `desktop`, `laptop`, `mac-mini`, `mac-studio` at line 1 column 35"}
-{"type":"ServerPingResponse","input":"{\"version\":\"v\",\"machineKind\":1}","want":"ERR expected value at line 1 column 30"}
-{"type":"ServerPingResponse","input":"{\"version\":\"v\",\"machineKind\":null}","want":"OK"}
+{"type":"ServerPingResponse","input":"{\"version\":\"v\",\"kind\":\"nope\"}","want":"ERR unknown variant `nope`, expected one of `server`, `cloud`, `linux`, `desktop`, `laptop`, `mac-mini`, `mac-studio` at line 1 column 28"}
+{"type":"ServerPingResponse","input":"{\"version\":\"v\",\"kind\":1}","want":"ERR expected value at line 1 column 23"}
+{"type":"ServerPingResponse","input":"{\"version\":\"v\",\"kind\":null}","want":"OK"}
 {"type":"ServerPingResponse","input":"{\"version\":\"v\",\"pid\":\"a\u0001b\"}","want":"ERR control character (\\u0000-\\u001F) found while parsing a string at line 1 column 24"}
 {"type":"ServerPingResponse","input":"{\"version\":\"v\",\"pid\":\"tab\there\"}","want":"ERR control character (\\u0000-\\u001F) found while parsing a string at line 1 column 26"}
 {"type":"ServerPingResponse","input":"{\"version\":\"v\",\"pid\":\"é\"}","want":"ERR invalid type: string \"é\", expected f64 at line 1 column 25"}

@@ -212,7 +212,7 @@ func TestServerStatusReportsRunningAndStoppedVibestd(t *testing.T) {
 	}
 
 	out, _ := h.mockOne(t, []string{"server", "status"}, "200 OK", `{"version":"1.2.3","pid":77,"instance":"inst_1"}`)
-	want = `{"status":"running","pid":77,"instance":"inst_1","command":null,"startedAt":null,"version":"1.2.3","sameVersion":false,"protocol":null,"machineKind":null,"update":null,"socket":"` + h.sock + `","log":"` + log + `","recordedPid":null}` + "\n"
+	want = `{"status":"running","pid":77,"instance":"inst_1","command":null,"startedAt":null,"version":"1.2.3","sameVersion":false,"protocol":null,"kind":null,"update":null,"socket":"` + h.sock + `","log":"` + log + `","recordedPid":null}` + "\n"
 	if out.Code != 0 || out.Stdout != want {
 		t.Fatalf("running: %+v", out)
 	}
