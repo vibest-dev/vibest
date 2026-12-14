@@ -1,6 +1,6 @@
 import { assert, describe } from "@effect/vitest"
 import { exitedAt, terminalOf } from "@vibest/core/database/rows"
-import { settled, until } from "@vibest/core/fakes/observe"
+import { joinVirtual, settled, until } from "@vibest/core/fakes/observe"
 import { Runtimes } from "@vibest/core/runtime/registry"
 import { Secret } from "@vibest/core/secret/secret"
 import { Exits } from "@vibest/core/session/exits"
@@ -99,7 +99,7 @@ describe.concurrent("vibest archive", () => {
         (yield* owner.sessions.archive(owner.id, { keepWorktree: true }))!.reasons.join("\n"),
         "--keep-worktree",
       )
-      const out = (yield* owner.sessions.archive(id))!
+      const out = (yield* joinVirtual(owner.sessions.archive(id)))!
       assert.strictEqual(out.worktree, "removed")
       assert.isFalse(yield* fs.exists(worktree))
     }),

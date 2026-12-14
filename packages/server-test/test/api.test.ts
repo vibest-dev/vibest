@@ -20,6 +20,7 @@ import {
   until,
   VERSION,
   writeEnd,
+  joinVirtual,
 } from "@vibest/testkit/fakes"
 import { test, client, asCli, asClaimedEntry, asEntry, asSession, failureTag } from "@vibest/testkit/rpc-helpers"
 import { session as draftSession } from "@vibest/testkit/unit-helpers"
@@ -275,7 +276,9 @@ describe("vibest.sock", () => {
         payload: { text: "more", requestId: "6f1c2a3e-8b7d-4c5a-9e10-2d3f4a5b6c7d" },
       })
 
-      yield* c["server.session"]["session.archive"]({ params: { sessionId: first.sessionId }, payload: { yes: true } })
+      yield* joinVirtual(
+        c["server.session"]["session.archive"]({ params: { sessionId: first.sessionId }, payload: { yes: true } }),
+      )
       assert.deepStrictEqual(
         yield* c["server.session"]["session.send"]({
           headers: {},
@@ -860,7 +863,9 @@ describe("vibest.sock", () => {
       assert.strictEqual(
         failureTag(
           yield* Effect.exit(
-            user["server.session"]["session.archive"]({ params: { sessionId: id }, payload: { yes: true } }),
+            joinVirtual(
+              user["server.session"]["session.archive"]({ params: { sessionId: id }, payload: { yes: true } }),
+            ),
           ),
         ),
         "success",

@@ -134,7 +134,13 @@ const make = Effect.gen(function* () {
       return
     }
 
-    const execution = yield* sessions.userPrompt(who.id, prompt.text, yield* Clock.currentTimeMillis, who.process)
+    const execution = yield* sessions.userPrompt(
+      who.id,
+      prompt.text,
+      yield* Clock.currentTimeMillis,
+      who.process,
+      definition.promptStartsTurn === true,
+    )
 
     return execution === undefined ? undefined : { executionId: execution }
   })

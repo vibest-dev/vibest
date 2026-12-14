@@ -64,6 +64,7 @@ export const AGY: HarnessDefinition = {
   delivery: "typed",
   id: "agy",
   binary: "agy",
+  promptStartsTurn: true,
   ownHarnessSessionId: false,
   systemPromptInPrompt: true,
   interrupt: { keys: ["esc"] },
@@ -90,7 +91,7 @@ export const AGY: HarnessDefinition = {
         ...(error !== "" && { failure: error }),
       }
     }),
-  prompt: (event) => (event.hookEventName === "PreInvocation" ? {} : undefined),
+  prompt: (event) => (event.hookEventName === "PreInvocation" && event.invocationNum === 0 ? {} : undefined),
 }
 
 export const GROK: HarnessDefinition = {

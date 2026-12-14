@@ -24,6 +24,7 @@ import {
   tempDirectory,
   until,
   type TestServices,
+  joinVirtual,
 } from "@vibest/testkit/fakes"
 import { asCli, client, test as rpcTest } from "@vibest/testkit/rpc-helpers"
 import { Effect, Fiber, Layer, Queue, type Scope, Stream } from "effect"
@@ -122,7 +123,7 @@ describe("the event stream", () => {
         repositories: [{ path: other, identity: null }],
       })
 
-      yield* c["server.session"]["session.archive"]({ params: { sessionId: id }, payload: {} })
+      yield* joinVirtual(c["server.session"]["session.archive"]({ params: { sessionId: id }, payload: {} }))
 
       const archived = yield* next(
         (e): e is Of<"session.archived"> => e.type === "session.archived" && e.data.sessionId === id,
