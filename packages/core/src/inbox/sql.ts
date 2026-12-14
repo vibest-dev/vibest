@@ -73,6 +73,10 @@ export const untakenTask = (sql: SqlClient.SqlClient, id: string) =>
     WHERE i.recipient_session_id = ${id} AND i.status = 'pending' AND i.recipient_execution_id IS NULL
     LIMIT 1`.pipe(Effect.map((rows) => rows[0]))
 
+export const unhandedTaskWhere = (sql: SqlClient.SqlClient, sessionId: string) =>
+  sql`recipient_session_id = ${sessionId} AND id = (SELECT message_id FROM session WHERE id = ${sessionId})
+    AND (status = 'pending' OR (status = 'delivering' AND recipient_execution_id IS NULL))`
+
 export const moveInbox = (
   sql: SqlClient.SqlClient,
   bus: Bus.Interface,

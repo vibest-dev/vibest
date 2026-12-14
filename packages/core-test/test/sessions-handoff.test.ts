@@ -274,7 +274,7 @@ test(
 )
 
 test(
-  "archive of a subagent still working on its first task needs no --yes",
+  "archive of a subagent still working on its first task needs no --yes and tells its creator nothing was undelivered",
   Effect.gen(function* () {
     const sessions = yield* Session.Service
     const sessionStore = yield* SessionStore.Service
@@ -287,6 +287,11 @@ test(
     for (let i = 0; i < 12; i++) yield* TestClock.adjust("5 seconds")
     yield* Fiber.join(archiving)
     assert.isTrue(archived((yield* sessionStore.getSession(id))!))
+    assert.deepStrictEqual(
+      yield* (yield* SqlClient.SqlClient)`SELECT id FROM inbox WHERE sender_type = 'vibest'
+        AND instr(text, 'was not delivered') > 0`,
+      [],
+    )
   }),
   { promptsIgnored: true },
 )
