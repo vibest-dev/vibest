@@ -2,7 +2,6 @@ import { normalized } from "../shared.mjs"
 
 const pending = [
   "/packages/core/src/automation/execute.ts",
-  "/packages/core/src/automation/notice.ts",
   "/packages/core/src/automation/watch.ts",
   "/packages/mcp/src/connection.ts",
   "/packages/mcp/src/entry.ts",

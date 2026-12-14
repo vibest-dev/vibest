@@ -11,8 +11,6 @@ import {
   DateTime,
   Duration,
   Effect,
-  FiberMap,
-  FiberSet,
   Layer,
   Option,
   Ref,
@@ -23,14 +21,11 @@ import {
 
 import { sessionMcpScope } from "../agent/mcp-scope.ts"
 import { Agents } from "../agent/registry.ts"
-import { AttentionStore } from "../attention/store.ts"
 import { CodeMode } from "../codemode.ts"
 import { archived } from "../database/rows.ts"
 import { PlatformNode } from "../effect/platform.ts"
 import { identifierSequence } from "../identifier.ts"
 import { Mcp } from "../mcp.ts"
-import { ProjectStore } from "../project/store.ts"
-import { logFailure } from "../reactor.ts"
 import { Secret } from "../secret/secret.ts"
 import { Session } from "../session.ts"
 import { SessionStore } from "../session/store.ts"
@@ -50,6 +45,7 @@ import {
   parseTime,
   resolveZone,
 } from "./schedule.ts"
+import { AutomationScheduler } from "./scheduler.ts"
 import { type ListFilter, toInfo } from "./sql.ts"
 import { AutomationStore } from "./store.ts"
 import { createWatchManager } from "./watch.ts"
@@ -100,7 +96,6 @@ export class Service extends Context.Service<Service, Interface>()("vibest/Autom
 
 export const make = Effect.gen(function* () {
   const store = yield* AutomationStore.Service
-  const attention = yield* AttentionStore.Service
   const secrets = yield* Secret.Service
   const codemode = yield* CodeMode.Service
   const toolOutput = yield* ToolOutput.Service
@@ -108,23 +103,13 @@ export const make = Effect.gen(function* () {
   const sessions = yield* Session.Service
   const sessionStore = yield* SessionStore.Service
   const agents = yield* Agents.Service
-  const projectStore = yield* ProjectStore.Service
   const nextId = yield* identifierSequence("ascending")
-  const timers = yield* FiberMap.make<string>()
-  const handlers = yield* FiberSet.make()
+  const { arm, cancel } = yield* AutomationScheduler.Service
+  const notice = yield* AutomationNotice.Service
   const armLock = yield* Semaphore.make(1)
   const tickLock = yield* Semaphore.make(1)
   const tickRunning = yield* Ref.make(false)
   const runLocks = yield* KeyedMutex.make<Automation.ID>()
-
-  const arm = (key: string, delay: Duration.Duration, effect: Effect.Effect<unknown, unknown>): Effect.Effect<void> =>
-    FiberMap.run(
-      timers,
-      key,
-      Effect.sleep(delay).pipe(Effect.andThen(FiberSet.run(handlers, logFailure(key)(effect)))),
-    ).pipe(Effect.asVoid)
-
-  const cancel = (key: string): Effect.Effect<void> => FiberMap.remove(timers, key)
 
   const resolveMcpScope = (sessionId: string) => sessionMcpScope(sessionStore, agents, sessionId)
 
@@ -169,20 +154,6 @@ export const make = Effect.gen(function* () {
     return checkedSend(id)
   })
 
-  const notifyPaused = AutomationNotice.make({
-    sessions,
-    attention,
-    projectOf: (info) => projectOfAutomation(info),
-    projectOfSession: (sessionId) =>
-      sessionStore.resolveSession(sessionId).pipe(
-        Effect.flatMap(sessionStore.sessionIdentity),
-        Effect.map((identity) =>
-          identity === undefined ? undefined : { projectId: identity.projectId, sessionId: identity.id },
-        ),
-        Effect.orElseSucceed(() => undefined),
-      ),
-  })
-
   const folderOf = Effect.fn("Automation.folderOf")(function* (info: Automation.Info) {
     const creator = Automation.actorSessionId(info.actor)
     const directory = creator === undefined ? undefined : yield* sessionStore.sessionDirectory(creator)
@@ -197,7 +168,7 @@ export const make = Effect.gen(function* () {
 
   const { pauseWith, executeRow, kept, checkSavedTarget } = createExecutor({
     store,
-    notifyPaused,
+    notifyPaused: notice.paused,
     codemode,
     toolOutput,
     sessions,
@@ -216,17 +187,6 @@ export const make = Effect.gen(function* () {
     executeRow,
     resolveMcpScope,
   })
-
-  const projectOfAutomation = (info: Automation.Info): Effect.Effect<AutomationNotice.Project, ProjectNotFound> =>
-    projectStore
-      .projectDirectory(info.projectId)
-      .pipe(
-        Effect.flatMap((directory) =>
-          directory === undefined
-            ? Effect.fail(new ProjectNotFound({ projectId: info.projectId }))
-            : Effect.succeed({ id: info.projectId, directory }),
-        ),
-      )
 
   const tickCore = Effect.fn("Automation.tick")(function* () {
     const from = yield* Clock.currentTimeMillis
@@ -632,13 +592,13 @@ export const node = LayerNode.make({
     PlatformNode.secureRandom,
     Secret.node,
     AutomationStore.node,
-    AttentionStore.node,
     CodeMode.node,
     ToolOutput.node,
     Mcp.node,
     Session.node,
     SessionStore.node,
     Agents.node,
-    ProjectStore.node,
+    AutomationNotice.node,
+    AutomationScheduler.node,
   ],
 })

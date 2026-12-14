@@ -1,11 +1,14 @@
 import { Automation } from "@vibest/schema/automation"
-import type { ProjectNotFound } from "@vibest/schema/project"
+import { ProjectNotFound } from "@vibest/schema/project"
 import { Session as DomainSession } from "@vibest/schema/session"
-import { Effect, Option, Schema } from "effect"
+import { LayerNode } from "@vibest/util/layer-node"
+import { Context, Effect, Layer, Option, Schema } from "effect"
 
-import type { AttentionStore } from "../attention/store.ts"
+import { AttentionStore } from "../attention/store.ts"
+import { ProjectStore } from "../project/store.ts"
 import { logFailure } from "../reactor.ts"
-import type { Session } from "../session.ts"
+import { Session } from "../session.ts"
+import { SessionStore } from "../session/store.ts"
 
 export * as AutomationNotice from "./notice.ts"
 
@@ -51,23 +54,39 @@ export const pausedText = (info: Automation.Info, reason: string, cause: Cause =
   ].join("\n")
 }
 
-export interface Deps {
-  readonly sessions: Session.Interface
-  readonly attention: AttentionStore.Interface
-  readonly projectOf: (info: Automation.Info) => Effect.Effect<Project, ProjectNotFound>
-  readonly projectOfSession: (
-    sessionId: string,
-  ) => Effect.Effect<{ readonly projectId: string; readonly sessionId: DomainSession.Id } | undefined>
+export interface Interface {
+  readonly paused: (info: Automation.Info, reason: string, at: number, cause?: Cause) => Effect.Effect<void>
 }
 
-export interface Project {
-  readonly id: string
-  readonly directory: string
-}
+export class Service extends Context.Service<Service, Interface>()("vibest/AutomationNotice") {}
 
-export const make =
-  ({ sessions, attention, projectOf, projectOfSession }: Deps) =>
-  (info: Automation.Info, reason: string, at: number, cause: Cause = "run"): Effect.Effect<void> => {
+export const make = Effect.gen(function* () {
+  const sessions = yield* Session.Service
+  const attention = yield* AttentionStore.Service
+  const sessionStore = yield* SessionStore.Service
+  const projectStore = yield* ProjectStore.Service
+
+  const projectOf = (info: Automation.Info) =>
+    projectStore
+      .projectDirectory(info.projectId)
+      .pipe(
+        Effect.flatMap((directory) =>
+          directory === undefined
+            ? Effect.fail(new ProjectNotFound({ projectId: info.projectId }))
+            : Effect.succeed({ id: info.projectId, directory }),
+        ),
+      )
+
+  const projectOfSession = (sessionId: string) =>
+    sessionStore.resolveSession(sessionId).pipe(
+      Effect.flatMap(sessionStore.sessionIdentity),
+      Effect.map((identity) =>
+        identity === undefined ? undefined : { projectId: identity.projectId, sessionId: identity.id },
+      ),
+      Effect.orElseSucceed(() => undefined),
+    )
+
+  const paused = (info: Automation.Info, reason: string, at: number, cause: Cause = "run"): Effect.Effect<void> => {
     const text = pausedText(info, reason, cause)
 
     const askUser = projectOf(info).pipe(
@@ -114,3 +133,14 @@ export const make =
 
     return tell.pipe(logFailure("automation paused notice"))
   }
+
+  return Service.of({ paused })
+})
+
+export const layer = Layer.effect(Service, make)
+
+export const node = LayerNode.make({
+  service: Service,
+  layer,
+  deps: [Session.node, AttentionStore.node, SessionStore.node, ProjectStore.node],
+})
