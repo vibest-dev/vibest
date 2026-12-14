@@ -584,7 +584,7 @@ export const focusProjectTab = (
   if (!live) return false
 
   if (live.address === null) {
-    if (live.parent !== null || live.session.terminal !== null) return false
+    if (live.parent !== null) return false
 
     showStopped(group?.key ?? projectKey, live)
 
