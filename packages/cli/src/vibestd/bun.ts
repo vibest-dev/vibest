@@ -47,7 +47,7 @@ const dropEnv = (names: ReadonlyArray<string>) => {
   for (const name of names) delete process.env[name]
 }
 
-const platformNode = LayerNode.make({ name: "vibest/Platform", layer: services, deps: [] })
+export const platformNode = LayerNode.make({ name: "vibest/Platform", layer: services, deps: [] })
 
 export const replacements: LayerNode.Replacements = [
   PlatformNode.fileSystem.replace(platformNode),
