@@ -5,15 +5,15 @@ import { makePlugins } from "@vibest/cli/fakes/session"
 import { services } from "@vibest/cli/vibestd/platform.bun"
 import { testIdentity } from "@vibest/core/fakes/db"
 import { runtimesLayer, subscriptionsLayer, harnessesLayer } from "@vibest/core/fakes/harnesses"
+import * as FakeSpawner from "@vibest/core/fakes/spawner"
 import { Harness } from "@vibest/core/harness"
 import { Harnesses } from "@vibest/core/harness/registry"
 import { Subscriptions } from "@vibest/core/harness/subscriptions"
 import { claude, claudePlugin, pi, piPlugin } from "@vibest/plugin-harnesses"
 import { type Harness as HarnessTypes, Plugin } from "@vibest/plugin/builtin"
 import { HarnessUnavailable } from "@vibest/schema/session"
-import { fakeHandle } from "@vibest/util/fakes/fake-handle"
 import { ConfigProvider, Context, Effect, Fiber, FileSystem, Layer, Logger, Stream } from "effect"
-import { ChildProcess, ChildProcessSpawner } from "effect/process"
+import { ChildProcessSpawner } from "effect/process"
 import { TestClock } from "effect/testing"
 
 const CLAUDE_SECRET = "claude-token-do-not-log"
@@ -31,9 +31,6 @@ interface Spawned {
   readonly args: ReadonlyArray<string>
   readonly stdin: unknown
 }
-
-const output = (stdout: string, exitCode: Effect.Effect<number> = Effect.succeed(0)) =>
-  fakeHandle(Stream.make(new TextEncoder().encode(stdout)), { exitCode, all: Stream.empty })
 
 const harnessLayer = (installed: ReadonlyArray<string>) =>
   Layer.succeed(Harness.Service, {
@@ -56,15 +53,12 @@ const fakeEnvironment = (options: {
   const logs: Array<unknown> = []
   const hanging = new Set(options.commandsThatNeverExit ?? [])
 
-  const spawner = ChildProcessSpawner.make((command) => {
-    if (!ChildProcess.isStandardCommand(command)) return Effect.die("piped")
-    const args = command.args.map(String)
-    const id = [command.command, ...args].join(" ")
-    spawned.push({ command: command.command, args, stdin: command.options.stdin })
+  const { spawner } = FakeSpawner.make((call) => {
+    spawned.push({ command: call.command, args: call.args, stdin: call.stdin })
 
-    return Effect.succeed(
-      output(hanging.has(id) ? "" : (options.commands[id] ?? ""), hanging.has(id) ? Effect.never : Effect.succeed(0)),
-    )
+    return hanging.has(call.line)
+      ? { exitCode: Effect.never, all: "" }
+      : { stdout: options.commands[call.line] ?? "", all: "" }
   })
 
   const registered = (assembled: typeof claudePlugin) =>

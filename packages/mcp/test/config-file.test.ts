@@ -1,13 +1,15 @@
 import fs from "node:fs"
 import path from "node:path"
 
-import { BunServices } from "@effect/platform-bun"
+import { BunFileSystem, BunPath } from "@effect/platform-bun"
 import { Mcp as McpSchema } from "@vibest/schema/mcp"
-import { Effect, FileSystem, Path } from "effect"
+import { Effect, FileSystem, Layer, Path } from "effect"
 import { describe, expect, it } from "vitest"
 
 import { deleteServer, insertServer, readConfigFile } from "../src/helpers.ts"
 import { withTempDirAsync } from "./support.ts"
+
+const files = Layer.mergeAll(BunFileSystem.layer, BunPath.layer)
 
 const added: McpSchema.ServerConfig = { type: "remote", url: "https://example.com/mcp" }
 
@@ -19,7 +21,7 @@ const migrated: McpSchema.ServerConfig = {
 }
 
 const run = <A, E>(effect: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path>) =>
-  effect.pipe(Effect.provide(BunServices.layer), Effect.runPromise)
+  effect.pipe(Effect.provide(files), Effect.runPromise)
 
 const read = (fileSystem: FileSystem.FileSystem, configPath: string) =>
   Effect.map(readConfigFile(fileSystem, configPath), (config) => config.servers)

@@ -1,17 +1,13 @@
-import fs from "node:fs"
-import os from "node:os"
-import path from "node:path"
-
-import { BunServices } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
+import * as FakeSpawner from "@vibest/core/fakes/spawner"
 import type { Harness as HarnessPlugin } from "@vibest/plugin/builtin"
-import { Effect } from "effect"
+import { Effect, Stream } from "effect"
 
 import { listModels, MODELS_OUTPUT_LIMIT } from "../src/harness/models.ts"
 
-const shell = (script: string): HarnessPlugin.HarnessDefinition => ({
+const lister: HarnessPlugin.HarnessDefinition = {
   id: "fake",
-  binary: "sh",
+  binary: "lister",
   ownHarnessSessionId: false,
   systemPromptInPrompt: false,
   interrupt: { keys: ["esc"] },
@@ -19,63 +15,41 @@ const shell = (script: string): HarnessPlugin.HarnessDefinition => ({
   promptArgs: [],
   launchArgs: () => [],
   models: {
-    args: () => ["-c", script],
+    args: () => ["models"],
     answer: (lines) =>
       lines.length === 0 ? undefined : lines.map((model) => ({ model: model.slice(0, 40), name: "", default: false })),
   },
-})
-
-const alive = (pid: number) => {
-  try {
-    process.kill(pid, 0)
-
-    return true
-  } catch {
-    return false
-  }
 }
 
-const list = (script: string) => listModels(shell(script), null).pipe(Effect.provide(BunServices.layer))
+const list = (stdout: FakeSpawner.Process["stdout"]) =>
+  listModels(lister, null).pipe(Effect.provide(FakeSpawner.make(() => ({ stdout })).layer))
+
+const endless = (text: string) => Stream.forever(Stream.make(new TextEncoder().encode(text.repeat(64 * 1024))))
 
 describe("listModels", () => {
-  it.live(
-    "returns the list when the command exits while a descendant still holds its output, and ends the descendant",
-    () =>
-      Effect.gen(function* () {
-        const pidFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "vibest-list-models-")), "pid")
-        const started = Date.now()
-        const models = yield* list(`sleep 300 & echo $! > "${pidFile}"; echo m1; echo m2`)
+  it.effect("returns the lines the lister printed", () =>
+    Effect.gen(function* () {
+      const models = yield* list("m1\nm2\n")
 
-        assert.deepStrictEqual(
-          models.map((m) => m.model),
-          ["m1", "m2"],
-        )
-        assert.isBelow(Date.now() - started, 5000)
-        const pid = Number(fs.readFileSync(pidFile, "utf8"))
-
-        yield* Effect.promise(async () => {
-          for (let i = 0; i < 100 && alive(pid); i++) await new Promise((resolve) => setTimeout(resolve, 20))
-        })
-        assert.isFalse(alive(pid))
-      }),
+      assert.deepStrictEqual(
+        models.map((m) => m.model),
+        ["m1", "m2"],
+      )
+    }),
   )
 
-  for (const [name, script] of [
-    ["a flood of lines", "yes model | head -c 200000000"],
-    ["one huge line", "head -c 200000000 /dev/zero | tr '\\0' a"],
+  for (const [name, text] of [
+    ["a flood of lines", "model\n"],
+    ["one huge line", "a"],
   ] as const)
-    it.live(`refuses ${name} past the output bound, fast and in bounded memory`, () =>
+    it.effect(`refuses ${name} past the output bound`, () =>
       Effect.gen(function* () {
-        const before = process.memoryUsage().rss
-        const started = Date.now()
-        const refused = yield* Effect.flip(list(script))
+        const refused = yield* Effect.flip(list(endless(text)))
 
         assert.strictEqual(
           refused.message,
-          `sh printed more than ${MODELS_OUTPUT_LIMIT} bytes while listing its models`,
+          `lister printed more than ${MODELS_OUTPUT_LIMIT} bytes while listing its models`,
         )
-        assert.isBelow(Date.now() - started, 5000)
-        assert.isBelow(process.memoryUsage().rss - before, 100 * 1024 * 1024)
       }),
     )
 })

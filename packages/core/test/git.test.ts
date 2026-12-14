@@ -4,6 +4,7 @@ import { database, session } from "@vibest/core/fakes/db"
 import { tempDirectory } from "@vibest/core/fakes/directory"
 import { FakeGit } from "@vibest/core/fakes/fake-git"
 import { makeRepository } from "@vibest/core/fakes/repository"
+import * as FakeSpawner from "@vibest/core/fakes/spawner"
 import { memorySqlOnly } from "@vibest/core/fakes/sqlite"
 import { createIsolatedWorktrees, createProject } from "@vibest/core/project/create"
 import { locateProject, moveProjectHere, resolveProject } from "@vibest/core/project/identity"
@@ -13,9 +14,8 @@ import { SessionStore } from "@vibest/core/session/store"
 import { copyIncluded } from "@vibest/core/worktree"
 import { Git } from "@vibest/core/worktree/git"
 import { Layout } from "@vibest/schema/layout"
-import { fakeHandle } from "@vibest/util/fakes/fake-handle"
-import { Deferred, Effect, Exit, Fiber, FileSystem, Layer, Path, Stream } from "effect"
-import { ChildProcess, ChildProcessSpawner } from "effect/process"
+import { Deferred, Effect, Exit, Fiber, FileSystem, Layer, Path } from "effect"
+import { ChildProcessSpawner } from "effect/process"
 
 const files = Layer.merge(BunFileSystem.layer, BunPath.layer)
 
@@ -172,15 +172,14 @@ it.effect("Git.layer reads status without optional locks and distinguishes loose
     const dir = yield* tempDirectory("vibest-status-")
     let status = "# branch.head (detached)\n"
 
-    const spawner = ChildProcessSpawner.make((command) => {
-      if (!ChildProcess.isStandardCommand(command)) return Effect.die("unexpected pipeline")
-      assert.strictEqual(command.command, "git")
-      assert.strictEqual(command.args[0], "--no-optional-locks")
+    const { spawner } = FakeSpawner.make((call) => {
+      assert.strictEqual(call.command, "git")
+      assert.strictEqual(call.args[0], "--no-optional-locks")
 
-      if (command.args[1] === "for-each-ref") return Effect.succeed(fakeHandle(Stream.empty))
-      assert.strictEqual(command.args[1], "status")
+      if (call.args[1] === "for-each-ref") return {}
+      assert.strictEqual(call.args[1], "status")
 
-      return Effect.succeed(fakeHandle(Stream.make(new TextEncoder().encode(status))))
+      return { stdout: status }
     })
 
     const git = yield* Git.Service.pipe(
@@ -214,30 +213,26 @@ it.effect("Git.layer makes a list through an alias wait for the same repository'
     const release = yield* Deferred.make<void>()
     const calls: string[] = []
 
-    const spawner = ChildProcessSpawner.make((command) => {
-      if (!ChildProcess.isStandardCommand(command)) return Effect.die("unexpected pipeline")
-      assert.strictEqual(command.command, "git")
-      const [, verb, op] = command.args
+    const { spawner } = FakeSpawner.make((call) => {
+      assert.strictEqual(call.command, "git")
+      const [, verb, op] = call.args
 
-      if (verb === "rev-parse") {
-        const common = command.options.cwd === alias ? alias : repo
-
-        return Effect.succeed(fakeHandle(Stream.make(new TextEncoder().encode(common))))
-      }
+      if (verb === "rev-parse") return { stdout: call.cwd === alias ? alias : repo }
 
       assert.strictEqual(verb, "worktree")
 
       if (op === "add") {
         calls.push("add")
-        const exitCode = Deferred.await(release).pipe(Effect.as(0))
 
-        return Deferred.succeed(adding, undefined).pipe(Effect.as(fakeHandle(Stream.empty, { exitCode })))
+        return Deferred.succeed(adding, undefined).pipe(
+          Effect.as({ exitCode: Deferred.await(release).pipe(Effect.as(0)) }),
+        )
       }
 
       assert.strictEqual(op, "list")
       calls.push("list")
 
-      return Effect.succeed(fakeHandle(Stream.empty))
+      return {}
     })
 
     const git = yield* Git.Service.pipe(

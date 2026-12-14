@@ -2,154 +2,216 @@ import fs from "node:fs"
 import path from "node:path"
 
 import type { Mcp as McpSchema } from "@vibest/schema/mcp"
-import { Deferred, Effect, Exit, Fiber, FiberSet, Scope, Stream } from "effect"
+import { Deferred, type Duration, Effect, Exit, Fiber, FiberSet, type Schema, Scope, Stream } from "effect"
 import { TestClock } from "effect/testing"
 import { describe, expect, it } from "vitest"
 
 import { McpClient } from "../src/client.ts"
 import { Mcp } from "../src/index.ts"
 import { McpPool } from "../src/pool.ts"
-import { testMcpEnv, withoutSecrets, withTempDirAsync } from "./support.ts"
+import { type McpReply, type McpRequest, served, testMcpEnv, withoutSecrets, withTempDirAsync } from "./support.ts"
 
-const FAKE_STDIO_SERVER = `
-import child_process from "node:child_process"
-import readline from "node:readline"
-const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity })
-const send = (msg) => process.stdout.write(JSON.stringify(msg) + "\\n")
-let isModern = false
-rl.on("line", (line) => {
-  if (!line.trim()) return
-  const msg = JSON.parse(line)
-  if (msg.method === "initialize") {
-    send({
-      jsonrpc: "2.0",
-      id: msg.id,
-      result: {
-        protocolVersion: msg.params?.protocolVersion ?? "2025-03-26",
-        capabilities: {
-          tools: {},
-          extensions: { "io.modelcontextprotocol/events": {} },
-        },
-        serverInfo: { name: "fake-stdio", version: "1.0.0", title: "Fake Stdio" },
-        instructions: "Fake stdio server for testing.",
-      },
-    })
-    return
-  }
-  if (msg.method === "server/discover") {
-    isModern = true
-    send({
-      jsonrpc: "2.0",
-      id: msg.id,
-      result: {
-        supportedVersions: ["2026-07-28"],
-        capabilities: {
-          tools: {},
-          extensions: { "io.modelcontextprotocol/events": {} },
-        },
-        serverInfo: { name: "fake-stdio", version: "1.0.0", title: "Fake Stdio" },
-        instructions: "Fake stdio server for testing.",
-      },
-    })
-    return
-  }
-  if (msg.method === "tools/list") {
-    send({
-      jsonrpc: "2.0",
-      id: msg.id,
-      result: {
-        ...(isModern ? { resultType: "complete", ttlMs: 60000, cacheScope: "public" } : {}),
-        tools: [
-          {
-            name: "pid",
-            description: "Return server process PID",
-            inputSchema: { type: "object", properties: {} },
-          },
-          {
-            name: "echo",
-            description: "Echo input text",
-            inputSchema: { type: "object", properties: { text: { type: "string" } }, required: ["text"] },
-          },
-        ],
-      },
-    })
-    return
-  }
-  if (msg.method === "tools/call") {
-    if (msg.params?.name === "pid") {
-      send({ jsonrpc: "2.0", id: msg.id, result: { ...(isModern ? { resultType: "complete" } : {}), content: [{ type: "text", text: String(process.pid) }] } })
-      return
-    }
-    if (msg.params?.name === "grandchild") {
-      const child = child_process.spawn("sleep", ["30"], { stdio: "ignore" })
-      send({ jsonrpc: "2.0", id: msg.id, result: { ...(isModern ? { resultType: "complete" } : {}), content: [{ type: "text", text: String(child.pid) }] } })
-      return
-    }
-    if (msg.params?.name === "echo") {
-      send({ jsonrpc: "2.0", id: msg.id, result: { ...(isModern ? { resultType: "complete" } : {}), content: [{ type: "text", text: String(msg.params.arguments?.text ?? "") }] } })
-      return
-    }
-  }
-  if (msg.method === "events/list") {
-    send({
-      jsonrpc: "2.0",
-      id: msg.id,
-      result: {
-        events: [{ name: "issue.created", description: "Fires when an issue is created", delivery: ["push"] }],
-      },
-    })
-    return
-  }
-  if (msg.method === "events/stream") {
-    const subId = msg.id
-    send({
-      jsonrpc: "2.0",
-      method: "notifications/events/active",
-      params: { cursor: "cur-1", truncated: true, _meta: { "io.modelcontextprotocol/subscriptionId": subId } },
-    })
-    send({
-      jsonrpc: "2.0",
-      method: "notifications/events/event",
-      params: {
-        eventId: "e-1",
-        name: "issue.created",
-        timestamp: "2026-11-25T00:00:00Z",
-        data: { id: 42 },
-        cursor: "cur-2",
-        _meta: { "io.modelcontextprotocol/subscriptionId": subId },
-      },
-    })
-    send({
-      jsonrpc: "2.0",
-      method: "notifications/events/heartbeat",
-      params: { cursor: "cur-2", _meta: { "io.modelcontextprotocol/subscriptionId": subId } },
-    })
-    setTimeout(() => {
-      send({ jsonrpc: "2.0", id: msg.id, result: {} })
-    }, 30)
-  }
+const reply = (request: McpRequest, result: Schema.JsonObject) => ({ jsonrpc: "2.0", id: request.id, result })
+
+const subscribed = (request: McpRequest) => ({ _meta: { "io.modelcontextprotocol/subscriptionId": request.id } })
+
+const notify = (request: McpRequest, method: string, params: Schema.JsonObject) => ({
+  jsonrpc: "2.0",
+  method: `notifications/events/${method}`,
+  params: { ...params, ...subscribed(request) },
 })
-`
 
-const isPidAlive = (pid: number): boolean => {
-  try {
-    process.kill(pid, 0)
+const later = (delay: Duration.Input, messages: ReadonlyArray<object>) =>
+  Stream.fromEffect(Effect.sleep(delay)).pipe(Stream.flatMap(() => Stream.fromIterable(messages)))
 
-    return true
-  } catch {
-    return false
+const cacheable = { resultType: "complete", ttlMs: 60000, cacheScope: "public" }
+
+const legacy = {}
+
+const capabilities = { tools: {}, extensions: { "io.modelcontextprotocol/events": {} } }
+
+const standard = (options: { readonly legacyOnly?: boolean; readonly opened?: { now: boolean } } = {}) => {
+  const modern = new Set<number>()
+  const serverInfo = { name: "fake-stdio", version: "1.0.0", title: "Fake Stdio" }
+  const instructions = "Fake stdio server for testing."
+
+  return (request: McpRequest, pid: number): McpReply => {
+    const complete = modern.has(pid) ? { resultType: "complete" } : {}
+    const text = (value: string) => reply(request, { ...complete, content: [{ type: "text", text: value }] })
+
+    switch (request.method) {
+      case "initialize":
+        return [
+          reply(request, {
+            protocolVersion: options.legacyOnly ? "2025-03-26" : (request.params?.protocolVersion ?? "2025-03-26"),
+            capabilities,
+            serverInfo,
+            instructions,
+          }),
+        ]
+      case "server/discover":
+        if (options.legacyOnly)
+          return [{ jsonrpc: "2.0", id: request.id, error: { code: -32601, message: "Method not found" } }]
+        modern.add(pid)
+
+        return [reply(request, { supportedVersions: ["2026-07-28"], capabilities, serverInfo, instructions })]
+      case "tools/list":
+        return [
+          reply(request, {
+            ...(modern.has(pid) ? cacheable : legacy),
+            tools: [
+              {
+                name: "pid",
+                description: "Return server process PID",
+                inputSchema: { type: "object", properties: {} },
+              },
+              {
+                name: "echo",
+                description: "Echo input text",
+                inputSchema: { type: "object", properties: { text: { type: "string" } }, required: ["text"] },
+              },
+            ],
+          }),
+        ]
+      case "tools/call":
+        if (request.params?.name === "pid") return [text(String(pid))]
+
+        if (request.params?.name === "echo") return [text(request.params.arguments?.text ?? "")]
+
+        return undefined
+      case "events/list":
+        return [
+          reply(request, {
+            events: [{ name: "issue.created", description: "Fires when an issue is created", delivery: ["push"] }],
+          }),
+        ]
+      case "events/stream":
+        if (options.opened) {
+          options.opened.now = true
+
+          return undefined
+        }
+
+        return Stream.concat(
+          Stream.make(
+            notify(request, "active", { cursor: "cur-1", truncated: true }),
+            notify(request, "event", {
+              eventId: "e-1",
+              name: "issue.created",
+              timestamp: "2026-11-25T00:00:00Z",
+              data: { id: 42 },
+              cursor: "cur-2",
+            }),
+            notify(request, "heartbeat", { cursor: "cur-2" }),
+          ),
+          later("30 millis", [reply(request, {})]),
+        )
+      default:
+        return undefined
+    }
   }
 }
+
+const privateServer = () => {
+  const counts = new Map<number, { list: number; call: number; invalidParams: number }>()
+
+  return (request: McpRequest, pid: number): McpReply => {
+    const count = counts.get(pid) ?? { list: 0, call: 0, invalidParams: 0 }
+    counts.set(pid, count)
+    const text = (value: string) => reply(request, { resultType: "complete", content: [{ type: "text", text: value }] })
+    const failure = (code: number, message: string) => [{ jsonrpc: "2.0", id: request.id, error: { code, message } }]
+
+    switch (request.method) {
+      case "server/discover":
+        return [
+          reply(request, {
+            supportedVersions: ["2026-07-28"],
+            capabilities: { tools: {} },
+            serverInfo: { name: "priv", version: "1.0.0" },
+          }),
+        ]
+      case "tools/list":
+        count.list++
+
+        return [
+          reply(request, {
+            resultType: "complete",
+            cacheScope: "private",
+            ttlMs: 0,
+            tools: [
+              {
+                name: count.list === 1 ? "secret_tool" : "refreshed_tool",
+                description: "tool",
+                inputSchema: { type: "object", properties: {} },
+              },
+            ],
+          }),
+        ]
+      case "tools/call":
+        if (request.params?.name === "bad_params_tool") {
+          count.invalidParams++
+
+          return failure(-32602, "Invalid params -32602")
+        }
+
+        if (request.params?.name === "bad_params_count") return [text(String(count.invalidParams))]
+        count.call++
+
+        return count.call === 1 ? failure(-32020, "Header mismatch") : [text("ok-after-refresh")]
+      default:
+        return undefined
+    }
+  }
+}
+
+const tickingServer =
+  () =>
+  (request: McpRequest): McpReply => {
+    const serverInfo = { name: "ev-srv", version: "1.0.0" }
+
+    const tick = (n: number) =>
+      notify(request, "event", {
+        eventId: `ev-${n}`,
+        name: "tick",
+        timestamp: new Date().toISOString(),
+        data: { n },
+        cursor: `c${n}`,
+      })
+
+    switch (request.method) {
+      case "initialize":
+        return [
+          reply(request, {
+            protocolVersion: request.params?.protocolVersion ?? "2025-03-26",
+            capabilities,
+            serverInfo,
+          }),
+        ]
+      case "server/discover":
+        return [reply(request, { supportedVersions: ["2026-07-28"], capabilities, serverInfo })]
+      case "tools/list":
+        return [reply(request, { resultType: "complete", ttlMs: 60000, cacheScope: "public", tools: [] })]
+      case "events/stream":
+        return Stream.concat(
+          Stream.make(notify(request, "active", { cursor: "c0" })),
+          Stream.concat(
+            later("80 millis", [tick(1)]),
+            later("220 millis", [tick(2), reply(request, { resultType: "complete" })]),
+          ),
+        )
+      default:
+        return undefined
+    }
+  }
 
 describe("McpStdio, McpPool scale-to-zero, and SEP-3415 events", () => {
   it("streams SEP-3415 events/list and events/stream with truncated cursor detection", async () => {
     await withTempDirAsync("vibest-mcp-events-", async (dir) => {
-      const script = path.join(dir, "server.mjs")
-      fs.writeFileSync(script, FAKE_STDIO_SERVER, "utf8")
+      const fake = served(standard())
 
       const config: McpSchema.LocalServerConfig = {
         type: "local",
-        command: [process.execPath, script],
+        command: ["server"],
         directory: dir,
         protocol: "legacy",
       }
@@ -169,7 +231,7 @@ describe("McpStdio, McpPool scale-to-zero, and SEP-3415 events", () => {
 
             return { listed, messages }
           }),
-        ).pipe(Effect.provide(withoutSecrets)),
+        ).pipe(Effect.provide(withoutSecrets(fake))),
       )
 
       expect(result.listed).toHaveLength(1)
@@ -188,12 +250,11 @@ describe("McpStdio, McpPool scale-to-zero, and SEP-3415 events", () => {
 
   it("evicts idle pooled slots after idleTimeoutMs, pins active streams, and kills child process group", async () => {
     await withTempDirAsync("vibest-mcp-pool-", async (dir) => {
-      const script = path.join(dir, "server.mjs")
-      fs.writeFileSync(script, FAKE_STDIO_SERVER, "utf8")
+      const fake = served(standard())
 
       const config: McpSchema.LocalServerConfig = {
         type: "local",
-        command: [process.execPath, script],
+        command: ["server"],
         directory: dir,
         protocol: "2026-07-28",
         pool: true,
@@ -247,8 +308,6 @@ describe("McpStdio, McpPool scale-to-zero, and SEP-3415 events", () => {
             const pidBRes = yield* connB.client!.callTool({ name: "pid" })
             const pidA = pidARes.content[0]?.type === "text" ? Number(pidARes.content[0].text) : 0
             const pidB = pidBRes.content[0]?.type === "text" ? Number(pidBRes.content[0].text) : 0
-            const grandchildRes = yield* connA.client!.callTool({ name: "grandchild" })
-            const grandchild = grandchildRes.content[0]?.type === "text" ? Number(grandchildRes.content[0].text) : 0
             const slotsWhileShared = yield* pool.activeSlotCount
 
             const streamScope = yield* Scope.make()
@@ -258,20 +317,15 @@ describe("McpStdio, McpPool scale-to-zero, and SEP-3415 events", () => {
 
             yield* Effect.sleep("200 millis")
             const slotsWhilePinned = yield* pool.activeSlotCount
-            const aliveWhilePinned = isPidAlive(pidA)
+            const aliveWhilePinned = fake.alive(pidA)
 
             yield* Scope.close(streamScope, Exit.void)
             yield* Effect.sleep("250 millis")
             const slotsAfterEviction = yield* pool.activeSlotCount
 
-            for (let waited = 0; waited < 5_000 && (isPidAlive(pidA) || isPidAlive(grandchild)); waited += 50)
-              yield* Effect.sleep("50 millis")
-            const aliveAfterEviction = isPidAlive(pidA)
-            const grandchildAfterEviction = isPidAlive(grandchild)
+            const aliveAfterEviction = fake.alive(pidA)
 
             return {
-              grandchild,
-              grandchildAfterEviction,
               pidA,
               pidB,
               slotsWhileShared,
@@ -281,7 +335,7 @@ describe("McpStdio, McpPool scale-to-zero, and SEP-3415 events", () => {
               aliveAfterEviction,
             }
           }),
-        ).pipe(Effect.provide(withoutSecrets)),
+        ).pipe(Effect.provide(withoutSecrets(fake))),
       )
 
       expect(outcome.pidA).toBeGreaterThan(0)
@@ -291,19 +345,21 @@ describe("McpStdio, McpPool scale-to-zero, and SEP-3415 events", () => {
       expect(outcome.aliveWhilePinned).toBe(true)
       expect(outcome.slotsAfterEviction).toBe(0)
       expect(outcome.aliveAfterEviction).toBe(false)
-      expect(outcome.grandchild).toBeGreaterThan(0)
-      expect(outcome.grandchildAfterEviction).toBe(false)
+      expect(fake.calls.map((call) => call.detached)).toEqual([true])
+      expect(fake.signalled).toEqual([
+        [outcome.pidA, "SIGTERM"],
+        [outcome.pidA, "SIGKILL"],
+      ])
     })
   })
 
   it("a slot abandoned while connecting does not evict the next slot opened for the same key", async () => {
     await withTempDirAsync("vibest-mcp-pool-retired-", async (dir) => {
-      const script = path.join(dir, "server.mjs")
-      fs.writeFileSync(script, FAKE_STDIO_SERVER, "utf8")
+      const fake = served(standard())
 
       const config: McpSchema.LocalServerConfig = {
         type: "local",
-        command: [process.execPath, script],
+        command: ["server"],
         directory: dir,
         protocol: "2026-07-28",
         pool: true,
@@ -369,7 +425,7 @@ describe("McpStdio, McpPool scale-to-zero, and SEP-3415 events", () => {
 
             return { slotsAfterB, pidB: yield* pidOf(connB), pidC: yield* pidOf(connC) }
           }),
-        ).pipe(Effect.provide(withoutSecrets)),
+        ).pipe(Effect.provide(withoutSecrets(fake))),
       )
 
       expect(outcome.slotsAfterB).toBe(1)
@@ -380,12 +436,11 @@ describe("McpStdio, McpPool scale-to-zero, and SEP-3415 events", () => {
 
   it("respects pool:false with distinct private PIDs and evicts McpRuntime ephemeral calls after idleTimeoutMs", async () => {
     await withTempDirAsync("vibest-mcp-b3-", async (dir) => {
-      const script = path.join(dir, "server.mjs")
-      fs.writeFileSync(script, FAKE_STDIO_SERVER, "utf8")
+      const fake = served(standard())
 
       const unpooledConfig: McpSchema.LocalServerConfig = {
         type: "local",
-        command: [process.execPath, script],
+        command: ["server"],
         directory: dir,
         protocol: "2026-07-28",
         pool: false,
@@ -446,7 +501,7 @@ describe("McpStdio, McpPool scale-to-zero, and SEP-3415 events", () => {
               slots,
             }
           }),
-        ).pipe(Effect.provide(withoutSecrets)),
+        ).pipe(Effect.provide(withoutSecrets(fake))),
       )
 
       expect(unpooled.pidA).toBeGreaterThan(0)
@@ -463,7 +518,7 @@ describe("McpStdio, McpPool scale-to-zero, and SEP-3415 events", () => {
 
             yield* rt.add("idle-srv", {
               type: "local",
-              command: [process.execPath, script],
+              command: ["server"],
               directory: dir,
               protocol: "2026-07-28",
               pool: true,
@@ -474,9 +529,9 @@ describe("McpStdio, McpPool scale-to-zero, and SEP-3415 events", () => {
             const pid = res.content[0]?.type === "text" ? Number(res.content[0].text) : 0
             yield* Effect.sleep("350 millis")
 
-            return { pid, aliveAfterIdle: isPidAlive(pid) }
+            return { pid, aliveAfterIdle: fake.alive(pid) }
           }),
-        ).pipe(Effect.provide(testMcpEnv(vibestHome))),
+        ).pipe(Effect.provide(testMcpEnv(vibestHome, fake))),
       )
 
       expect(ephemeral.pid).toBeGreaterThan(0)
@@ -486,76 +541,7 @@ describe("McpStdio, McpPool scale-to-zero, and SEP-3415 events", () => {
 
   it("never persists private/ttlMs:0 tools/list to disk and refreshes tools on HEADER_MISMATCH (-32020) without retrying -32602", async () => {
     await withTempDirAsync("vibest-mcp-b2b4-", async (dir) => {
-      const script = path.join(dir, "priv-server.mjs")
-
-      fs.writeFileSync(
-        script,
-        `
-import readline from "node:readline"
-const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity })
-const send = (msg) => process.stdout.write(JSON.stringify(msg) + "\\n")
-let listCount = 0
-let callCount = 0
-let invalidParamCalls = 0
-rl.on("line", (line) => {
-  if (!line.trim()) return
-  const msg = JSON.parse(line)
-  if (msg.method === "server/discover") {
-    send({
-      jsonrpc: "2.0",
-      id: msg.id,
-      result: {
-        supportedVersions: ["2026-07-28"],
-        capabilities: { tools: {} },
-        serverInfo: { name: "priv", version: "1.0.0" },
-      },
-    })
-    return
-  }
-  if (msg.method === "tools/list") {
-    listCount++
-    const name = listCount === 1 ? "secret_tool" : "refreshed_tool"
-    send({
-      jsonrpc: "2.0",
-      id: msg.id,
-      result: {
-        resultType: "complete",
-        cacheScope: "private",
-        ttlMs: 0,
-        tools: [{ name, description: "tool", inputSchema: { type: "object", properties: {} } }],
-      },
-    })
-    return
-  }
-  if (msg.method === "tools/call") {
-    if (msg.params?.name === "bad_params_tool") {
-      invalidParamCalls++
-      send({ jsonrpc: "2.0", id: msg.id, error: { code: -32602, message: "Invalid params -32602" } })
-      return
-    }
-    if (msg.params?.name === "bad_params_count") {
-      send({
-        jsonrpc: "2.0",
-        id: msg.id,
-        result: { resultType: "complete", content: [{ type: "text", text: String(invalidParamCalls) }] },
-      })
-      return
-    }
-    callCount++
-    if (callCount === 1) {
-      send({ jsonrpc: "2.0", id: msg.id, error: { code: -32020, message: "Header mismatch" } })
-      return
-    }
-    send({
-      jsonrpc: "2.0",
-      id: msg.id,
-      result: { resultType: "complete", content: [{ type: "text", text: "ok-after-refresh" }] },
-    })
-  }
-})
-`,
-        "utf8",
-      )
+      const fake = served(privateServer())
 
       const vibestHome = path.join(dir, "vibest-home")
 
@@ -566,7 +552,7 @@ rl.on("line", (line) => {
 
             yield* rt.add("priv-srv", {
               type: "local",
-              command: [process.execPath, script],
+              command: ["server"],
               directory: dir,
               protocol: "2026-07-28",
             })
@@ -587,7 +573,7 @@ rl.on("line", (line) => {
               invalidParamCalls: countRes.content[0]?.type === "text" ? countRes.content[0].text : "",
             }
           }),
-        ).pipe(Effect.provide(testMcpEnv(vibestHome))),
+        ).pipe(Effect.provide(testMcpEnv(vibestHome, fake))),
       )
 
       expect(result.hasSecretOnDisk).toBe(false)
@@ -599,86 +585,7 @@ rl.on("line", (line) => {
 
   it("Mcp.Service.eventStream keeps an unpooled ephemeral server open across events and pins a pooled server past idleTimeoutMs", async () => {
     await withTempDirAsync("vibest-mcp-evstream-", async (dir) => {
-      const script = path.join(dir, "event-stream-server.mjs")
-
-      fs.writeFileSync(
-        script,
-        `
-import readline from "node:readline"
-const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity })
-const send = (msg) => process.stdout.write(JSON.stringify(msg) + "\\n")
-rl.on("line", (line) => {
-  if (!line.trim()) return
-  const msg = JSON.parse(line)
-  if (msg.method === "initialize") {
-    send({
-      jsonrpc: "2.0",
-      id: msg.id,
-      result: {
-        protocolVersion: msg.params?.protocolVersion ?? "2025-03-26",
-        capabilities: { tools: {}, extensions: { "io.modelcontextprotocol/events": {} } },
-        serverInfo: { name: "ev-srv", version: "1.0.0" },
-      },
-    })
-    return
-  }
-  if (msg.method === "server/discover") {
-    send({
-      jsonrpc: "2.0",
-      id: msg.id,
-      result: {
-        supportedVersions: ["2026-07-28"],
-        capabilities: { tools: {}, extensions: { "io.modelcontextprotocol/events": {} } },
-        serverInfo: { name: "ev-srv", version: "1.0.0" },
-      },
-    })
-    return
-  }
-  if (msg.method === "tools/list") {
-    send({ jsonrpc: "2.0", id: msg.id, result: { resultType: "complete", ttlMs: 60000, cacheScope: "public", tools: [] } })
-    return
-  }
-  if (msg.method === "events/stream") {
-    const subId = msg.id
-    send({
-      jsonrpc: "2.0",
-      method: "notifications/events/active",
-      params: { cursor: "c0", _meta: { "io.modelcontextprotocol/subscriptionId": subId } },
-    })
-    setTimeout(() => {
-      send({
-        jsonrpc: "2.0",
-        method: "notifications/events/event",
-        params: {
-          eventId: "ev-1",
-          name: "tick",
-          timestamp: new Date().toISOString(),
-          data: { n: 1 },
-          cursor: "c1",
-          _meta: { "io.modelcontextprotocol/subscriptionId": subId },
-        },
-      })
-      setTimeout(() => {
-        send({
-          jsonrpc: "2.0",
-          method: "notifications/events/event",
-          params: {
-            eventId: "ev-2",
-            name: "tick",
-            timestamp: new Date().toISOString(),
-            data: { n: 2 },
-            cursor: "c2",
-            _meta: { "io.modelcontextprotocol/subscriptionId": subId },
-          },
-        })
-        send({ jsonrpc: "2.0", id: subId, result: { resultType: "complete" } })
-      }, 220)
-    }, 80)
-  }
-})
-`,
-        "utf8",
-      )
+      const fake = served(tickingServer())
 
       const vibestHome = path.join(dir, "vibest-home")
 
@@ -689,7 +596,7 @@ rl.on("line", (line) => {
 
             yield* rt.add("ephemeral-ev", {
               type: "local",
-              command: [process.execPath, script],
+              command: ["server"],
               directory: dir,
               pool: false,
               protocol: "legacy",
@@ -701,7 +608,7 @@ rl.on("line", (line) => {
 
             yield* rt.add("pooled-ev", {
               type: "local",
-              command: [process.execPath, script],
+              command: ["server"],
               directory: dir,
               pool: true,
               idleTimeoutMs: 120,
@@ -715,7 +622,7 @@ rl.on("line", (line) => {
               pooledTypes: Array.from(pooledEvents).map((m) => m.type),
             }
           }),
-        ).pipe(Effect.provide(testMcpEnv(vibestHome))),
+        ).pipe(Effect.provide(testMcpEnv(vibestHome, fake))),
       )
 
       expect(result.ephemeralTypes).toEqual(["active", "event", "event"])
@@ -724,19 +631,11 @@ rl.on("line", (line) => {
   })
   it("a pooled server that answers only the legacy handshake falls back to one private connection per holder", async () => {
     await withTempDirAsync("vibest-mcp-legacy-", async (dir) => {
-      const script = path.join(dir, "server.mjs")
-      fs.writeFileSync(
-        script,
-        FAKE_STDIO_SERVER.replace(
-          'if (msg.method === "server/discover") {',
-          'if (msg.method === "server/discover") {\n    send({ jsonrpc: "2.0", id: msg.id, error: { code: -32601, message: "Method not found" } })\n    return\n  }\n  if (false) {',
-        ).replace('protocolVersion: msg.params?.protocolVersion ?? "2025-03-26"', 'protocolVersion: "2025-03-26"'),
-        "utf8",
-      )
+      const fake = served(standard({ legacyOnly: true }))
 
       const config: McpSchema.LocalServerConfig = {
         type: "local",
-        command: [process.execPath, script],
+        command: ["server"],
         directory: dir,
         pool: true,
       }
@@ -789,7 +688,7 @@ rl.on("line", (line) => {
 
             return { pidA, pidB, slots: yield* pool.activeSlotCount }
           }),
-        ).pipe(Effect.provide(withoutSecrets)),
+        ).pipe(Effect.provide(withoutSecrets(fake))),
       )
 
       expect(outcome.pidA).toBeGreaterThan(0)
@@ -801,19 +700,8 @@ rl.on("line", (line) => {
 
   it("an event stream that hears nothing for 60 seconds fails naming the server", async () => {
     await withTempDirAsync("vibest-mcp-silent-", async (dir) => {
-      const script = path.join(dir, "server.mjs")
-      const opened = path.join(dir, "opened")
-      fs.writeFileSync(
-        script,
-        FAKE_STDIO_SERVER.replace(
-          'if (msg.method === "events/stream") {',
-          `if (msg.method === "events/stream") {\n    fs.writeFileSync(${JSON.stringify(opened)}, "")\n    return\n  }\n  if (false) {`,
-        ).replace(
-          'import readline from "node:readline"',
-          'import fs from "node:fs"\nimport readline from "node:readline"',
-        ),
-        "utf8",
-      )
+      const opened = { now: false }
+      const fake = served(standard({ opened }))
 
       const failure = await Effect.runPromise(
         Effect.scoped(
@@ -822,7 +710,7 @@ rl.on("line", (line) => {
 
             yield* rt.add("silent", {
               type: "local",
-              command: [process.execPath, script],
+              command: ["server"],
               directory: dir,
               pool: false,
               protocol: "legacy",
@@ -834,7 +722,7 @@ rl.on("line", (line) => {
 
             yield* TestClock.withLive(
               Effect.promise(async () => {
-                while (!fs.existsSync(opened)) await new Promise((resolve) => setTimeout(resolve, 20))
+                while (!opened.now) await new Promise((resolve) => setTimeout(resolve, 20))
               }),
             )
             yield* TestClock.adjust("59 seconds")
@@ -843,7 +731,7 @@ rl.on("line", (line) => {
 
             return { early, error: yield* Fiber.join(stream) }
           }),
-        ).pipe(Effect.provide([testMcpEnv(path.join(dir, "vibest-home")), TestClock.layer()])),
+        ).pipe(Effect.provide([testMcpEnv(path.join(dir, "vibest-home"), fake), TestClock.layer()])),
       )
 
       expect(failure.early).toBeUndefined()

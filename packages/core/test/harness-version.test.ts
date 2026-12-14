@@ -1,16 +1,13 @@
-import fs from "node:fs"
-import os from "node:os"
-import path from "node:path"
-
-import { BunServices } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
+import { pathsLayer } from "@vibest/core/fakes/files"
 import { harnessesLayer } from "@vibest/core/fakes/harnesses"
+import * as FakeSpawner from "@vibest/core/fakes/spawner"
 import { memoryBus } from "@vibest/core/fakes/sqlite"
 import { Harness, startable } from "@vibest/core/harness"
 import type { Harness as HarnessPlugin } from "@vibest/plugin/builtin"
 import { EmbeddedAssets, Layout } from "@vibest/schema/layout"
 import { compareVersions, firstVersion } from "@vibest/schema/semver"
-import { ConfigProvider, Effect, Layer } from "effect"
+import { ConfigProvider, Effect, Layer, Path } from "effect"
 
 describe("compareVersions", () => {
   it("orders major, minor and patch numerically, and a pre-release before its release", () => {
@@ -57,44 +54,48 @@ const versioned: HarnessPlugin.HarnessDefinition = {
 }
 
 const world = () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-harness-version-"))
-  const shipped = path.join(root, "harnesses")
-  fs.mkdirSync(path.join(shipped, "versioned"), { recursive: true })
-  const bin = path.join(root, "bin")
-  fs.mkdirSync(bin)
-  const binary = path.join(bin, "versioned")
-  const probes = path.join(root, "probes")
+  const files = new Map<string, number>([["/shipped/versioned", 0]])
+  const shipped = { version: "", real: "", stderr: "" }
+  const counted = { probes: 0 }
 
-  const real = path.join(root, "real")
-
-  const install = (version: string, at = binary) => {
-    fs.writeFileSync(at, `#!/bin/sh\necho x >> "${probes}"\necho "versioned ${version} (build)"\n`)
-    fs.chmodSync(at, 0o755)
+  const install = (version: string, at: "binary" | "real" = "binary") => {
+    if (at === "real") shipped.real = version
+    else {
+      shipped.version = version
+      shipped.real = ""
+      files.set("/bin/versioned", (files.get("/bin/versioned") ?? 0) + 1)
+    }
   }
 
   const shim = (version: string) => {
-    install(version, real)
-    fs.writeFileSync(binary, `#!/bin/sh\nexec "${real}" "$@"\n`)
-    fs.chmodSync(binary, 0o755)
+    install(version)
+    shipped.real = version
   }
+
+  const spawner = FakeSpawner.make((call) => {
+    if (call.command === "/bin/sh") return { stdout: files.has("/bin/versioned") ? "/bin/versioned\n" : "" }
+    counted.probes++
+
+    return { stdout: `versioned ${shipped.real || shipped.version} (build)\n`, stderr: shipped.stderr }
+  })
 
   const layer = Harness.layer.pipe(
     Layer.provide(memoryBus),
     Layer.provideMerge(harnessesLayer([versioned])),
-    Layer.provideMerge(Layer.effect(Layout, Layout.make(path.join(root, "vibest")))),
-    Layer.provideMerge(
-      Layer.succeed(EmbeddedAssets, () => ({ harnesses: shipped, skills: path.join(root, "skills") })),
-    ),
-    Layer.provideMerge(BunServices.layer),
-    Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: root, PATH: `${bin}:/usr/bin:/bin` }))),
+    Layer.provideMerge(Layer.effect(Layout, Layout.make("/home/vibest"))),
+    Layer.provideMerge(Layer.succeed(EmbeddedAssets, () => ({ harnesses: "/shipped", skills: "/skills" }))),
+    Layer.provideMerge(Layer.mergeAll(spawner.layer, pathsLayer(files), Path.layer)),
+    Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: "/home", PATH: "/bin" }))),
   )
 
   return {
     layer,
     install,
     shim,
-    real,
-    probeCount: () => fs.readFileSync(probes, "utf8").split("\n").filter(Boolean).length,
+    warn: (line: string) => {
+      shipped.stderr = line
+    },
+    probeCount: () => counted.probes,
   }
 }
 
@@ -131,7 +132,7 @@ describe("harness minimum version", () => {
       const harness = yield* Harness.Service
       assert.include((yield* Effect.flip(startable("versioned", null))).message, "1.4.9 is too old")
 
-      w.install("1.5.0", w.real)
+      w.install("1.5.0", "real")
       assert.strictEqual(yield* harness.version("versioned"), "1.5.0")
       yield* startable("versioned", null)
     }).pipe(Effect.provide(w.layer))
@@ -140,11 +141,7 @@ describe("harness minimum version", () => {
   it.effect("reads the version from stdout only", () => {
     const w = world()
     w.install("1.5.0")
-    const script = fs.readFileSync(path.join(w.real, "..", "bin", "versioned"), "utf8")
-    fs.writeFileSync(
-      path.join(w.real, "..", "bin", "versioned"),
-      script.replace("#!/bin/sh\n", "#!/bin/sh\necho '(node:1) Warning v22.11.0' >&2\n"),
-    )
+    w.warn("(node:1) Warning v22.11.0\n")
 
     return Effect.gen(function* () {
       const harness = yield* Harness.Service
