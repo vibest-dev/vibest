@@ -1,14 +1,11 @@
 import { compile as compileUi } from "@vibest/a2ui/compile"
-import { CodeModeRuntime } from "@vibest/codemode/service"
 import { Agents } from "@vibest/core/agent/registry"
 import { App } from "@vibest/core/app"
 import { AttentionStore } from "@vibest/core/attention/store"
 import { AttentionUi } from "@vibest/core/attention/ui"
 import { Bus } from "@vibest/core/bus"
-import { CodeMode } from "@vibest/core/codemode"
 import { Database } from "@vibest/core/database/database"
 import { PlatformNode } from "@vibest/core/effect/platform"
-import { Link } from "@vibest/core/environment/link"
 import { tempDirectory } from "@vibest/core/fakes/directory"
 import { FakeProcesses } from "@vibest/core/fakes/fake-processes"
 import { harnessLayer, harnessesLayer, noHostEnv } from "@vibest/core/fakes/harnesses"
@@ -22,7 +19,6 @@ import { Identity } from "@vibest/core/identity"
 import { Inbox } from "@vibest/core/inbox"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { IssueStore } from "@vibest/core/issue/store"
-import { Mcp as CoreMcp } from "@vibest/core/mcp"
 import { type Candidate, makeHost, Plugins } from "@vibest/core/plugin"
 import type { HarnessDefinition, RuntimeDefinition } from "@vibest/core/plugin/domains"
 import { Hooks } from "@vibest/core/plugin/hooks"
@@ -43,7 +39,6 @@ import { Reconcile } from "@vibest/core/session/reconcile"
 import { Sends } from "@vibest/core/session/sends"
 import { SessionStore } from "@vibest/core/session/store"
 import { Git } from "@vibest/core/worktree/git"
-import { Mcp } from "@vibest/mcp/index"
 import { agentPlugin } from "@vibest/plugin-builtins/agent"
 import { guardPlugin } from "@vibest/plugin-builtins/guard"
 import { runtimeChoicePlugin } from "@vibest/plugin-builtins/runtime-choice"
@@ -52,7 +47,6 @@ import { FakeRuntime, type FakeRuntimeOptions } from "@vibest/plugin/fakes/fake-
 import { Environment, type EnvironmentKind } from "@vibest/schema/environment"
 import { Layout } from "@vibest/schema/layout"
 import { Server } from "@vibest/schema/server"
-import { VibestApiTools } from "@vibest/server/codemode/vibest-api-tools"
 import { Kind } from "@vibest/server/environment/kind"
 import { Line } from "@vibest/server/environment/line"
 import { Load } from "@vibest/server/environment/load"
@@ -78,15 +72,16 @@ import {
 import { SecureRandom } from "effect/crypto"
 import { ChildProcessSpawner } from "effect/process"
 
+import { platformNode } from "../src/vibestd/bun.ts"
 import { services as platformServices } from "../src/vibestd/platform.bun.ts"
-import { compile, fakeGit, fakeProcesses, fakeRuntime, platform } from "./layers.ts"
+import { compile, fakeGit, fakeProcesses, fakeRuntime } from "./layers.ts"
 
 export const runtimeNode = fakeRuntime()
 
 const home = LayerNode.make({
   service: Layout,
   layer: Layer.effect(Layout, tempDirectory("vibest-home-").pipe(Effect.flatMap(Layout.make))),
-  deps: [platform],
+  deps: [platformNode],
 })
 
 const ownTmpdir = LayerNode.make({
@@ -98,7 +93,7 @@ const ownTmpdir = LayerNode.make({
       ),
     ),
   ),
-  deps: [platform],
+  deps: [platformNode],
 })
 
 const runtimesFrom = (definitions: ReadonlyArray<RuntimeDefinition>) =>
@@ -191,7 +186,7 @@ export const pluginsHost = (
       SessionLive.node,
       Subscriptions.node,
       Infos.node,
-      platform,
+      platformNode,
       home,
     ],
   })
@@ -331,7 +326,7 @@ export const projectStoreReplacement = (decorate: (store: ProjectStore.Interface
 type SecureRandomService = Effect.Success<typeof SecureRandom.SecureRandom>
 
 export const cryptoReplacement = (decorate: (crypto: SecureRandomService) => SecureRandomService) =>
-  platform.replace(
+  platformNode.replace(
     LayerNode.make({
       name: "test/Platform",
       layer: Layer.effect(SecureRandom.SecureRandom, Effect.map(SecureRandom.SecureRandom, decorate)).pipe(
@@ -361,7 +356,7 @@ export const sessionLayer = (replacements: LayerNode.Replacements = [], plugins 
   compile(
     LayerNode.group([
       ownTmpdir,
-      platform,
+      platformNode,
       home,
       PlatformNode.sqlClient,
       Runtimes.hostEnvNode,
@@ -391,18 +386,13 @@ export const sessionLayer = (replacements: LayerNode.Replacements = [], plugins 
       Harness.node.replace(harnessLayer()),
       Harnesses.node.replace(harnessesLayer()),
       Subscriptions.node.replace(subscriptions),
-      CoreMcp.node.replace(Mcp.node),
-      CodeMode.hostNode.replace(Layer.succeed(CodeMode.Host, () => CodeModeRuntime.make())),
       AttentionUi.compilerNode.replace(
         Layer.succeed(AttentionUi.Compiler, (source) => Effect.sync(() => compileUi(source))),
       ),
-      VibestApiTools.httpConnectorNode.replace(platform),
-      CodeMode.builtinToolsNode.replace(VibestApiTools.node),
       Plugins.activationNode.replace(plugins.activation),
       PluginContexts.node.replace(plugins.host),
       RepositoryUrl.node.replace(defaultSsh),
       Line.environmentTransportNode.replace(defaultTransport),
-      Link.node.replace(Line.node),
       Kind.hostKindNode.replace(Layer.succeed(Kind.HostKind, { kind: "server" })),
       Load.hostSampleNode.replace(
         Layer.succeed(Load.HostSample, {

@@ -3,6 +3,7 @@ import { PlatformNode } from "@vibest/core/effect/platform"
 import { FakeGit } from "@vibest/core/fakes/fake-git"
 import { FakeProcesses } from "@vibest/core/fakes/fake-processes"
 import { memorySqlOnly, memorySqlite } from "@vibest/core/fakes/sqlite"
+import { Builtins, builtinsNode } from "@vibest/core/plugin"
 import { PluginLoader, pluginLoaderNode } from "@vibest/core/plugin/sources"
 import { Projectors } from "@vibest/core/reactor"
 import { Processes } from "@vibest/core/runtime/processes"
@@ -13,9 +14,7 @@ import { LayerNode } from "@vibest/util/layer-node"
 import { Effect, Layer, Stream } from "effect"
 import { SqlClient } from "effect/sql"
 
-import { services } from "../src/vibestd/platform.bun.ts"
-
-export const platform = LayerNode.make({ name: "test/Platform", layer: services, deps: [] })
+import { platformNode, replacements as vibestd } from "../src/vibestd/bun.ts"
 
 export const fakeProcesses = LayerNode.make({ service: FakeProcesses, layer: FakeProcesses.layer, deps: [] })
 
@@ -28,10 +27,10 @@ export const processes = LayerNode.make({
   deps: [fakeProcesses],
 })
 
-export const fakeGit = LayerNode.make({ name: "test/FakeGit", layer: FakeGit.layers, deps: [platform] })
+export const fakeGit = LayerNode.make({ name: "test/FakeGit", layer: FakeGit.layers, deps: [platformNode] })
 
 export const fakeRuntime = (options: FakeRuntimeOptions = {}) =>
-  LayerNode.make({ service: FakeRuntime, layer: FakeRuntime.layer(options), deps: [platform] })
+  LayerNode.make({ service: FakeRuntime, layer: FakeRuntime.layer(options), deps: [platformNode] })
 
 const hasEventLog = (sql: SqlClient.SqlClient) =>
   sql`SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'event'`.pipe(Effect.map((rows) => rows.length > 0))
@@ -57,14 +56,9 @@ const replayChecked = Layer.effectDiscard(
 export const checkedSqlite = replayChecked.pipe(Layer.provideMerge(memorySqlOnly))
 
 export const base: LayerNode.Replacements = [
-  PlatformNode.fileSystem.replace(platform),
-  PlatformNode.path.replace(platform),
-  PlatformNode.digest.replace(platform),
-  PlatformNode.secureRandom.replace(platform),
-  PlatformNode.childProcessSpawner.replace(platform),
-  PlatformNode.fetch.replace(platform),
   PlatformNode.sqlClient.replace(checkedSqlite),
   Git.node.replace(fakeGit),
+  builtinsNode.replace(Layer.succeed(Builtins, [])),
   pluginLoaderNode.replace(
     Layer.succeed(PluginLoader, {
       prepare: Effect.void,
@@ -80,4 +74,4 @@ export const base: LayerNode.Replacements = [
 ]
 
 export const compile = <A, E>(root: LayerNode.Graph<A, E>, replacements: LayerNode.Replacements = []) =>
-  LayerNode.compile(root, { replacements: [...base, ...replacements] })
+  LayerNode.compile(root, { replacements: [...vibestd, ...base, ...replacements] })
