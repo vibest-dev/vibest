@@ -1,4 +1,3 @@
-import { NodeFileSystem, NodePath } from "@effect/platform-node-shared"
 import type * as VibestPlugin from "@vibest/plugin/builtin"
 import { Runtime as RuntimeApi } from "@vibest/plugin/builtin"
 import { launchLine, typedLine } from "@vibest/plugin/builtin/launch"
@@ -9,16 +8,16 @@ import {
   Deferred,
   Duration,
   Effect,
-  type FileSystem,
+  FileSystem,
   Option,
-  type Path,
+  Path,
   Schedule,
   Schema,
   type Scope,
   Stream,
 } from "effect"
 
-import { API_REVISION, type Connection, type Pushed, type RexError } from "./client.ts"
+import { API_REVISION, type Connection, type Pushed, type RexError, RexConnector } from "./client.ts"
 import { keyEvents } from "./keys.ts"
 
 export const RexTerminal = Schema.Struct({
@@ -213,15 +212,17 @@ const projectLabel = (project: string) =>
 
 const clip = (label: string) => label.slice(0, LABEL_LIMIT)
 
-export const make = (deps: {
-  readonly connect: Effect.Effect<Connection, RexError, Scope.Scope>
+export const make = (options: {
   readonly socket: string
-  readonly scope: Scope.Scope
   readonly shell: string
   readonly typedLaunch?: Duration.Input
-}): Effect.Effect<Runtime> =>
+}): Effect.Effect<Runtime, never, RexConnector | Scope.Scope | FileSystem.FileSystem | Path.Path> =>
   Effect.gen(function* () {
-    const typedLaunchMs = Duration.toMillis(deps.typedLaunch ?? Duration.millis(TYPED_LAUNCH_MS))
+    const connect = (yield* RexConnector).connect(options.socket)
+    const scope = yield* Effect.scope
+    const fs = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    const typedLaunchMs = Duration.toMillis(options.typedLaunch ?? Duration.millis(TYPED_LAUNCH_MS))
     const busy = new Set<string>()
     const known = new Map<string, RexTerminal>()
     const typedAt = new Map<string, number>()
@@ -229,10 +230,10 @@ export const make = (deps: {
     let following = false
 
     const tooOld = (revision: number) =>
-      `the Rex server at ${deps.socket} speaks API revision ${revision}, vibest needs ${MIN_API_REVISION} or newer: restart Rex Server (quit Rex and open it again) or update Rex`
+      `the Rex server at ${options.socket} speaks API revision ${revision}, vibest needs ${MIN_API_REVISION} or newer: restart Rex Server (quit Rex and open it again) or update Rex`
 
     const compatible = Effect.gen(function* () {
-      const connection = yield* deps.connect.pipe(Effect.mapError(failure))
+      const connection = yield* connect.pipe(Effect.mapError(failure))
 
       if (connection.revision < MIN_API_REVISION)
         return yield* new RuntimeApi.RuntimeError({ code: "incompatible", message: tooOld(connection.revision) })
@@ -242,7 +243,7 @@ export const make = (deps: {
 
     const offline: VibestPlugin.Runtime.RuntimeStatus = {
       status: "offline",
-      reason: `no Rex server answers at ${deps.socket} (open Rex, or run rex server start)`,
+      reason: `no Rex server answers at ${options.socket} (open Rex, or run rex server start)`,
     }
 
     const statusOf = (e: RuntimeApi.RuntimeError): VibestPlugin.Runtime.RuntimeStatus =>
@@ -250,7 +251,7 @@ export const make = (deps: {
 
     const events = yield* RuntimeApi.makeEvents<RexTerminal>({
       status: "offline",
-      reason: `connecting to the Rex server at ${deps.socket}`,
+      reason: `connecting to the Rex server at ${options.socket}`,
     })
 
     const wake = (key: string) =>
@@ -384,7 +385,7 @@ export const make = (deps: {
       if (following) return Effect.void
       following = true
 
-      return follow.pipe(Effect.forkIn(deps.scope), Effect.asVoid)
+      return follow.pipe(Effect.forkIn(scope), Effect.asVoid)
     })
 
     const withConnection = <A>(use: (connection: Connection) => Effect.Effect<A, RuntimeApi.RuntimeError>) =>
@@ -406,14 +407,16 @@ export const make = (deps: {
     const written = <A>(line: Effect.Effect<A, { readonly message: string }, FileSystem.FileSystem | Path.Path>) =>
       line.pipe(
         Effect.mapError((e) => new RuntimeApi.RuntimeError({ code: "failed", message: e.message })),
-        Effect.provide(NodeFileSystem.layer),
-        Effect.provide(NodePath.layer),
+        Effect.provideService(FileSystem.FileSystem, fs),
+        Effect.provideService(Path.Path, path),
       )
 
     const commandOf = (launch: VibestPlugin.Launch) =>
       Effect.gen(function* () {
         const program =
-          launch.argv.length === 0 ? [deps.shell, "-li"] : inLoginShell(deps.shell, yield* written(launchLine(launch)))
+          launch.argv.length === 0
+            ? [options.shell, "-li"]
+            : inLoginShell(options.shell, yield* written(launchLine(launch)))
 
         return withEnv(launch.env, program)
       })
@@ -724,7 +727,7 @@ export const make = (deps: {
 
     const doctor: NonNullable<VibestPlugin.Runtime.RuntimeDefinition<RexTerminal>["doctor"]> = () =>
       Effect.gen(function* () {
-        const connection = yield* deps.connect
+        const connection = yield* connect
 
         const version = yield* connection.call("server.version", {}).pipe(
           decoded(Version),
@@ -733,7 +736,7 @@ export const make = (deps: {
         )
 
         const checks: ReadonlyArray<VibestPlugin.Runtime.RuntimeCheck> = [
-          { ok: true, text: `a Rex server answers at ${deps.socket}` },
+          { ok: true, text: `a Rex server answers at ${options.socket}` },
           connection.revision >= MIN_API_REVISION
             ? { ok: true, text: `it speaks API revision ${connection.revision}` }
             : {
@@ -752,7 +755,7 @@ export const make = (deps: {
             checks: [
               {
                 ok: false,
-                text: `no Rex server answers at ${deps.socket}`,
+                text: `no Rex server answers at ${options.socket}`,
                 fix: "open Rex, or run rex server start",
               },
             ],

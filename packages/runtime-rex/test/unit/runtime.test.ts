@@ -1,10 +1,17 @@
 import { assert, describe, it } from "@effect/vitest"
 import type * as VibestPlugin from "@vibest/plugin/builtin"
-import { Effect, Queue, Ref, Stream } from "effect"
+import { Effect, FileSystem, flow, Path, Queue, Ref, type Scope, Stream } from "effect"
 import { TestClock } from "effect/testing"
 
-import { type Connection, type Pushed, RexError } from "../../src/client.ts"
+import { type Connection, type Pushed, RexConnector, RexError } from "../../src/client.ts"
 import { make } from "../../src/terminal-runtime.ts"
+
+const provideRex = (connect: () => Effect.Effect<Connection, RexError, Scope.Scope>) =>
+  flow(
+    Effect.provideService(RexConnector, { host: { platform: "linux", home: "/home/u", uid: 1000 }, connect }),
+    Effect.provideService(FileSystem.FileSystem, FileSystem.makeNoop({})),
+    Effect.provide(Path.layer),
+  )
 
 const terminal = { session: "session:s", block: "block:b" }
 
@@ -31,16 +38,15 @@ describe("runtime-rex against a fake Rex connection", () => {
     Effect.gen(function* () {
       let attempts = 0
 
-      const runtime = yield* make({
-        connect: Effect.suspend(() => {
-          attempts++
+      const runtime = yield* make({ socket: "/nowhere/server.sock", shell: "/bin/sh" }).pipe(
+        provideRex(() =>
+          Effect.suspend(() => {
+            attempts++
 
-          return Effect.fail(new RexError({ method: "connect", code: "unreachable", message: "no server" }))
-        }),
-        socket: "/nowhere/server.sock",
-        scope: yield* Effect.scope,
-        shell: "/bin/sh",
-      })
+            return Effect.fail(new RexError({ method: "connect", code: "unreachable", message: "no server" }))
+          }),
+        ),
+      )
 
       yield* runtime.process(terminal).pipe(Effect.flip)
 
@@ -78,12 +84,9 @@ describe("runtime-rex against a fake Rex connection", () => {
         },
       }
 
-      const runtime = yield* make({
-        connect: Effect.succeed(connection),
-        socket: "/fake/server.sock",
-        scope: yield* Effect.scope,
-        shell: "/bin/sh",
-      })
+      const runtime = yield* make({ socket: "/fake/server.sock", shell: "/bin/sh" }).pipe(
+        provideRex(() => Effect.succeed(connection)),
+      )
 
       yield* runtime.process(terminal)
       yield* Effect.sleep("100 millis")
@@ -112,12 +115,9 @@ describe("runtime-rex against a fake Rex connection", () => {
           },
         }
 
-        const runtime = yield* make({
-          connect: Effect.succeed(connection),
-          socket: "/fake/server.sock",
-          scope: yield* Effect.scope,
-          shell: "/bin/sh",
-        })
+        const runtime = yield* make({ socket: "/fake/server.sock", shell: "/bin/sh" }).pipe(
+          provideRex(() => Effect.succeed(connection)),
+        )
 
         const seen = yield* Ref.make<ReadonlyArray<VibestPlugin.Runtime.RuntimeEvent>>([])
         yield* runtime.events.pipe(

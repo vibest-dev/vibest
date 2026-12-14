@@ -1,9 +1,5 @@
-import net from "node:net"
-import os from "node:os"
-
-import { Deferred, Duration, Effect, Predicate, Queue, Schema, type Scope, Stream } from "effect"
-import * as Socket from "effect/socket/Socket"
-import { WebSocket } from "ws"
+import { Context, Deferred, Duration, Effect, Predicate, Queue, Schema, type Scope, Stream } from "effect"
+import type * as Socket from "effect/socket/Socket"
 
 export class RexError extends Schema.TaggedError<RexError>()("RexError", {
   method: Schema.String,
@@ -34,33 +30,10 @@ const decodeIncoming = Schema.decodeUnknownEffect(Schema.fromJsonString(Incoming
 
 export const API_REVISION = 31
 
-const OPEN_TIMEOUT = Duration.seconds(5)
+export const OPEN_TIMEOUT = Duration.seconds(5)
 const CALL_TIMEOUT = Duration.seconds(30)
 
-const SUBPROTOCOL = "rex.control.v1"
-
-const PLATFORM = os.platform() === "darwin" ? "macos" : os.platform()
-
-const webSocket = (socketPath: string, onRefused: (statusLine: string) => void) =>
-  Socket.fromWebSocket(
-    Effect.acquireRelease(
-      Effect.sync(() => {
-        const ws = new WebSocket("ws://localhost/api/control", SUBPROTOCOL, {
-          createConnection: () => net.createConnection(socketPath),
-          perMessageDeflate: false,
-        })
-
-        ws.on("unexpected-response", (_request, response) => {
-          onRefused(`HTTP/${response.httpVersion} ${response.statusCode} ${response.statusMessage}`)
-          ws.terminate()
-        })
-
-        return ws
-      }),
-      (ws) => Effect.sync(() => ws.close(1000)),
-    ),
-    { openTimeout: OPEN_TIMEOUT },
-  )
+export const SUBPROTOCOL = "rex.control.v1"
 
 const reasonOf = ({ reason, message }: Socket.SocketError) => {
   if (Predicate.isTagged(reason, "SocketCloseError")) return "the server closed the connection"
@@ -74,121 +47,140 @@ const reasonOf = ({ reason, message }: Socket.SocketError) => {
     : message
 }
 
-export const connect = (socketPath: string): Effect.Effect<Connection, RexError, Scope.Scope> =>
-  Effect.gen(function* () {
-    const unreachable = (method: string) => (e: { readonly message: string }) =>
-      new RexError({ method, code: "unreachable", message: `${socketPath}: ${e.message}` })
+export type OpenSocket = (socketPath: string, onRefused: (statusLine: string) => void) => Effect.Effect<Socket.Socket>
 
-    let refused: string | undefined
+export interface Host {
+  readonly platform: string
+  readonly home: string
+  readonly uid: number
+}
 
-    const lostSocket = (method: string) => (e: Socket.SocketError) =>
-      unreachable(method)({ message: refused ?? reasonOf(e) })
+export class RexConnector extends Context.Service<
+  RexConnector,
+  {
+    readonly host: Host
+    readonly connect: (socketPath: string) => Effect.Effect<Connection, RexError, Scope.Scope>
+  }
+>()("vibest/RexConnector") {}
 
-    const socket = yield* webSocket(socketPath, (statusLine) => (refused = statusLine))
-    const { pull } = yield* socket.reader.pipe(Effect.mapError(lostSocket("connect")))
-    const writer = yield* socket.writer
+export const connectWith =
+  (open: OpenSocket, platform: string) =>
+  (socketPath: string): Effect.Effect<Connection, RexError, Scope.Scope> =>
+    Effect.gen(function* () {
+      const unreachable = (method: string) => (e: { readonly message: string }) =>
+        new RexError({ method, code: "unreachable", message: `${socketPath}: ${e.message}` })
 
-    const send = (message: Schema.JsonObject) =>
-      writer.write(JSON.stringify(message)).pipe(Effect.mapError(lostSocket("write")))
+      let refused: string | undefined
 
-    const pending = new Map<string, Deferred.Deferred<unknown, RexError>>()
-    const pushed = yield* Queue.unbounded<Pushed, RexError>()
-    const welcome = yield* Deferred.make<number, RexError>()
-    let nextId = 0
-    let closed: RexError | undefined
-    let welcomed = false
+      const lostSocket = (method: string) => (e: Socket.SocketError) =>
+        unreachable(method)({ message: refused ?? reasonOf(e) })
 
-    const route = (text: string) =>
-      decodeIncoming(text).pipe(
-        Effect.flatMap((m) => {
-          if (m.type === "welcome") {
-            welcomed = true
+      const socket = yield* open(socketPath, (statusLine) => (refused = statusLine))
+      const { pull } = yield* socket.reader.pipe(Effect.mapError(lostSocket("connect")))
+      const writer = yield* socket.writer
 
-            return Deferred.succeed(welcome, m.api_server_revision ?? 0)
-          }
+      const send = (message: Schema.JsonObject) =>
+        writer.write(JSON.stringify(message)).pipe(Effect.mapError(lostSocket("write")))
 
-          if (m.type === "error" && !welcomed)
-            return Deferred.fail(
-              welcome,
-              new RexError({
-                method: "hello",
-                code: "incompatible",
-                message: `${socketPath}: ${m.error?.message ?? "the server refused the hello"}`,
-              }),
-            )
+      const pending = new Map<string, Deferred.Deferred<unknown, RexError>>()
+      const pushed = yield* Queue.unbounded<Pushed, RexError>()
+      const welcome = yield* Deferred.make<number, RexError>()
+      let nextId = 0
+      let closed: RexError | undefined
+      let welcomed = false
 
-          if (m.type === "response" && m.id !== undefined) {
-            const waiter = pending.get(m.id)
+      const route = (text: string) =>
+        decodeIncoming(text).pipe(
+          Effect.flatMap((m) => {
+            if (m.type === "welcome") {
+              welcomed = true
 
-            if (waiter === undefined) return Effect.void
+              return Deferred.succeed(welcome, m.api_server_revision ?? 0)
+            }
 
-            return m.error === undefined
-              ? Deferred.succeed(waiter, m.payload)
-              : Deferred.fail(waiter, new RexError({ method: m.id, code: m.error.code, message: m.error.message }))
-          }
+            if (m.type === "error" && !welcomed)
+              return Deferred.fail(
+                welcome,
+                new RexError({
+                  method: "hello",
+                  code: "incompatible",
+                  message: `${socketPath}: ${m.error?.message ?? "the server refused the hello"}`,
+                }),
+              )
 
-          if (m.type === "event" || m.type === "error") return Queue.offer(pushed, { type: m.type, payload: m.payload })
+            if (m.type === "response" && m.id !== undefined) {
+              const waiter = pending.get(m.id)
 
-          return Effect.void
-        }),
-        Effect.ignore,
+              if (waiter === undefined) return Effect.void
+
+              return m.error === undefined
+                ? Deferred.succeed(waiter, m.payload)
+                : Deferred.fail(waiter, new RexError({ method: m.id, code: m.error.code, message: m.error.message }))
+            }
+
+            if (m.type === "event" || m.type === "error")
+              return Queue.offer(pushed, { type: m.type, payload: m.payload })
+
+            return Effect.void
+          }),
+          Effect.ignore,
+        )
+
+      const handle = (frame: Uint8Array | string) => (Predicate.isString(frame) ? route(frame) : Effect.void)
+
+      const lost = (error: RexError) =>
+        Effect.gen(function* () {
+          closed = error
+
+          for (const waiter of pending.values()) yield* Deferred.fail(waiter, error)
+          yield* Deferred.fail(welcome, error)
+          yield* Queue.fail(pushed, error)
+        })
+
+      yield* pull.pipe(
+        Effect.mapError(lostSocket("read")),
+        Effect.flatMap((frames) => Effect.forEach(frames, handle)),
+        Effect.forever,
+        Effect.catch(lost),
+        Effect.forkScoped,
       )
 
-    const handle = (frame: Uint8Array | string) => (Predicate.isString(frame) ? route(frame) : Effect.void)
-
-    const lost = (error: RexError) =>
-      Effect.gen(function* () {
-        closed = error
-
-        for (const waiter of pending.values()) yield* Deferred.fail(waiter, error)
-        yield* Deferred.fail(welcome, error)
-        yield* Queue.fail(pushed, error)
+      yield* send({
+        type: "hello",
+        api_revision: API_REVISION,
+        client: { kind: "cli", name: "vibest", version: "0", platform },
       })
 
-    yield* pull.pipe(
-      Effect.mapError(lostSocket("read")),
-      Effect.flatMap((frames) => Effect.forEach(frames, handle)),
-      Effect.forever,
-      Effect.catch(lost),
-      Effect.forkScoped,
-    )
+      const revision = yield* Deferred.await(welcome).pipe(
+        Effect.timeoutOrElse({
+          duration: OPEN_TIMEOUT,
+          orElse: () => Effect.fail(unreachable("connect")({ message: "no welcome" })),
+        }),
+      )
 
-    yield* send({
-      type: "hello",
-      api_revision: API_REVISION,
-      client: { kind: "cli", name: "vibest", version: "0", platform: PLATFORM },
+      const call = (method: string, payload: Schema.JsonObject) =>
+        Effect.suspend(() => {
+          const id = `vibest-${++nextId}`
+
+          return request(id, method, payload).pipe(Effect.ensuring(Effect.sync(() => pending.delete(id))))
+        })
+
+      const request = (id: string, method: string, payload: Schema.JsonObject) =>
+        Effect.gen(function* () {
+          if (closed !== undefined) return yield* new RexError({ method, code: closed.code, message: closed.message })
+          const waiter = yield* Deferred.make<unknown, RexError>()
+          pending.set(id, waiter)
+          yield* send({ type: "request", id, method, payload })
+
+          return yield* Deferred.await(waiter).pipe(
+            Effect.mapError((e) => (e.method === id ? new RexError({ method, code: e.code, message: e.message }) : e)),
+            Effect.timeoutOrElse({
+              duration: CALL_TIMEOUT,
+              orElse: () =>
+                Effect.fail(unreachable(method)({ message: `no answer within ${Duration.format(CALL_TIMEOUT)}` })),
+            }),
+          )
+        })
+
+      return { revision, call, pushed: Stream.fromQueue(pushed) } satisfies Connection
     })
-
-    const revision = yield* Deferred.await(welcome).pipe(
-      Effect.timeoutOrElse({
-        duration: OPEN_TIMEOUT,
-        orElse: () => Effect.fail(unreachable("connect")({ message: "no welcome" })),
-      }),
-    )
-
-    const call = (method: string, payload: Schema.JsonObject) =>
-      Effect.suspend(() => {
-        const id = `vibest-${++nextId}`
-
-        return request(id, method, payload).pipe(Effect.ensuring(Effect.sync(() => pending.delete(id))))
-      })
-
-    const request = (id: string, method: string, payload: Schema.JsonObject) =>
-      Effect.gen(function* () {
-        if (closed !== undefined) return yield* new RexError({ method, code: closed.code, message: closed.message })
-        const waiter = yield* Deferred.make<unknown, RexError>()
-        pending.set(id, waiter)
-        yield* send({ type: "request", id, method, payload })
-
-        return yield* Deferred.await(waiter).pipe(
-          Effect.mapError((e) => (e.method === id ? new RexError({ method, code: e.code, message: e.message }) : e)),
-          Effect.timeoutOrElse({
-            duration: CALL_TIMEOUT,
-            orElse: () =>
-              Effect.fail(unreachable(method)({ message: `no answer within ${Duration.format(CALL_TIMEOUT)}` })),
-          }),
-        )
-      })
-
-    return { revision, call, pushed: Stream.fromQueue(pushed) } satisfies Connection
-  })

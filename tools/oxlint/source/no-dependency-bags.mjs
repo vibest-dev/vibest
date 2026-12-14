@@ -6,7 +6,6 @@ const pending = [
   "/packages/core/src/automation/watch.ts",
   "/packages/mcp/src/connection.ts",
   "/packages/mcp/src/entry.ts",
-  "/packages/runtime-rex/src/terminal-runtime.ts",
 ]
 
 const message =

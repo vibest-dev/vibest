@@ -37,6 +37,7 @@ export const pre = (home: string) =>
     const opencode = yield* opencodePlugin
     const herdrCore = yield* runtimeHerdrCore
     const herdr = yield* runtimeHerdr
+    const rex = yield* runtimeRex
     const agentFiles = yield* agentFilesPlugin(home)
 
     return [
@@ -49,7 +50,7 @@ export const pre = (home: string) =>
       builtin(opencode),
       builtin(herdrCore),
       builtin(herdr),
-      builtin(runtimeRex),
+      builtin(rex),
       builtin(runtimeChoicePlugin()),
       { ...builtin(agentFiles.plugin), revise: agentFiles.revise },
       { ...builtin(reportReminder), optional: true },
